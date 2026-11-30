@@ -47,56 +47,62 @@
   color: var(--flv-ink);
 }
 
-.flv-cta {
-  background-image: linear-gradient(
-    105deg,
-    var(--color-flv-accent),
-    var(--color-flv-accent-hot)
-  );
-  color: white;
-  border-radius: 999px;
-}
+/*
+ * Component classes sit in the components layer, so a utility on the same
+ * element (a selected ring, a leader border, a menu's shadow) wins.
+ */
+@layer components {
+  .flv-cta {
+    background-image: linear-gradient(
+      105deg,
+      var(--color-flv-accent),
+      var(--color-flv-accent-hot)
+    );
+    color: white;
+    border-radius: 999px;
+  }
 
-.flv-cta:hover {
-  filter: brightness(0.95);
-}
+  .flv-cta:hover {
+    filter: brightness(0.95);
+  }
 
-.flv-panel {
-  background-color: white;
-  border: 1px solid var(--color-flv-line);
-  border-radius: var(--radius-flv);
-  box-shadow: var(--shadow-flv);
-}
+  .flv-panel {
+    background-color: white;
+    border: 1px solid var(--color-flv-line);
+    border-radius: var(--radius-flv);
+    box-shadow: var(--shadow-flv);
+  }
 
-.flv-concept-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  border: 1px solid var(--color-flv-line);
-  background: white;
-  color: var(--color-flv-muted);
-  font-size: 0.6rem;
-  letter-spacing: 0.14em;
-  padding: 0.25rem 0.65rem;
-  text-transform: uppercase;
-}
+  .flv-concept-badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--color-flv-line);
+    background: white;
+    color: var(--color-flv-muted);
+    font-size: 0.6rem;
+    letter-spacing: 0.14em;
+    padding: 0.25rem 0.65rem;
+    text-transform: uppercase;
+  }
 
-.flv-live-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  border-radius: 999px;
-  background-image: linear-gradient(
-    105deg,
-    var(--color-flv-accent),
-    var(--color-flv-accent-hot)
-  );
-  color: white;
-  font-size: 0.65rem;
-  letter-spacing: 0.12em;
-  padding: 0.35rem 0.7rem;
-  text-transform: uppercase;
-  animation: flv-live-pulse 2.4s ease-in-out infinite;
+  .flv-live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    background-image: linear-gradient(
+      105deg,
+      var(--color-flv-accent),
+      var(--color-flv-accent-hot)
+    );
+    color: white;
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    padding: 0.35rem 0.7rem;
+    text-transform: uppercase;
+    animation: flv-live-pulse 2.4s ease-in-out infinite;
+  }
 }
 
 .flv-vertical-tag {

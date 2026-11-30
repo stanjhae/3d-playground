@@ -25,6 +25,8 @@ export default function Comments({ slug }: { slug: string }) {
   const [message, setMessage] = useState<string | null>(null)
   // Commenting asks for the terms once, here, like voting (P1).
   const [needsTerms, setNeedsTerms] = useState(false)
+  // A delete or hide asks once, inline: a comment taken down can't be put back.
+  const [confirming, setConfirming] = useState<string | null>(null)
   const inputId = useId()
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export default function Comments({ slug }: { slug: string }) {
   }
 
   async function hide(comment: DesignComment) {
+    setConfirming(null)
     const result = await hideComment({ slug, commentId: comment.id })
 
     if (result.ok) {
@@ -108,13 +111,23 @@ export default function Comments({ slug }: { slug: string }) {
                 ) : (
                   <span className="font-medium text-flv-ink">{comment.authorName ?? 'A designer'}</span>
                 )}{' '}
-                · <time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleDateString()}</time>
+                · <time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time>
               </p>
               <p className="font-body text-sm whitespace-pre-line text-flv-ink [overflow-wrap:anywhere]">{comment.body}</p>
               {status === 'signed-in' ? (
                 <div className="flex gap-3 font-body text-xs text-flv-muted">
-                  {comment.canHide ? (
-                    <button type="button" className="underline hover:text-flv-accent" onClick={() => void hide(comment)}>
+                  {comment.canHide && confirming === comment.id ? (
+                    <span className="flex items-center gap-3" role="group" aria-label={comment.mine ? 'Delete this comment?' : 'Hide this comment?'}>
+                      <span className="text-flv-ink">{comment.mine ? 'Delete this comment?' : 'Hide this comment?'}</span>
+                      <button type="button" className="font-medium text-flv-accent underline" onClick={() => void hide(comment)}>
+                        {comment.mine ? 'Yes, delete' : 'Yes, hide'}
+                      </button>
+                      <button type="button" className="underline hover:text-flv-ink" onClick={() => setConfirming(null)}>
+                        Cancel
+                      </button>
+                    </span>
+                  ) : comment.canHide ? (
+                    <button type="button" className="underline hover:text-flv-accent" onClick={() => setConfirming(comment.id)}>
                       {comment.mine ? 'Delete' : 'Hide'}
                     </button>
                   ) : null}

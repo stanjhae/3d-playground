@@ -55,7 +55,7 @@ test('studio chrome and share page match their baselines', async ({ page, browse
   // The 3D view (masked, as every canvas) and its view buttons are up.
   await expect(share.getByTestId('share-stage')).toHaveAttribute('data-stage', 'ready', { timeout: 60_000 })
   // The publish date changes every day.
-  const published = share.getByText(/published \d/)
+  const published = share.getByText(/· published /)
   await expect(share).toHaveScreenshot('share-page.png', { ...shot, fullPage: true, mask: [...(await visualMasks({ page: share })), published] })
   await visitor.close()
 })

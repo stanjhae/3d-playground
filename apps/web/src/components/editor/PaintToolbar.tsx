@@ -391,12 +391,19 @@ export function PaintToolbar({
             </>
             )}
           </div>
+          {/* What the upload takes, said before the picker opens rather than after a refusal. */}
+          <p className="font-body text-xs text-flv-muted">
+            {cloudDesign
+              ? 'PNG or JPEG, up to 10 MB. A PNG with a transparent background sits cleanest on the cloth.'
+              : 'PNG, JPEG, WebP or GIF, up to 1.2 MB.'}
+          </p>
         </>
       ) : null}
       {showText ? (
         <>
           <div className="flex flex-wrap gap-2">
-            <label className="flex min-w-0 flex-1 items-center gap-2">
+            {/* The box gets a row of its own; Add and Tap to place share the next. */}
+            <label className="flex min-w-0 basis-full items-center gap-2">
               <span className="sr-only">{HOUSE_COPY.type}</span>
               <input
                 value={typeDraft}
@@ -418,13 +425,22 @@ export function PaintToolbar({
                 className="min-h-11 min-w-0 flex-1 border border-flv-line bg-flv-paper px-3 font-body text-sm text-flv-ink"
               />
             </label>
+            {/* A plain Add, so placing a word never depends on knowing Enter. */}
+            <button
+              type="button"
+              disabled={!typeDraft.trim()}
+              onClick={() => addText({ content: typeDraft, face: textFace, scale: textScale })}
+              className={cn(toolButtonClass({ selected: false }), 'flex-1 disabled:opacity-50')}
+            >
+              {HOUSE_COPY.addText}
+            </button>
             <button
               type="button"
               onClick={() => {
                 setPaintTool({ paintTool: 'type' })
               }}
               aria-pressed={paintTool === 'type'}
-              className={toolButtonClass({ selected: paintTool === 'type' })}
+              className={cn(toolButtonClass({ selected: paintTool === 'type' }), 'flex-1')}
             >
               {HOUSE_COPY.tapToPlace}
             </button>

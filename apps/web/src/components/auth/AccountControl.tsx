@@ -50,12 +50,21 @@ export function AccountControl({
       >
         {FLV_COPY.myStudio}
       </Link>
-      <span
-        className={menu ? 'truncate px-3 py-1 text-xs text-flv-muted' : 'hidden max-w-40 truncate text-xs text-flv-muted sm:inline'}
-        title={email ?? undefined}
-      >
-        {email}
-      </span>
+      {menu ? (
+        <span className="truncate px-3 py-1 text-xs text-flv-muted" title={email ?? undefined}>
+          {email}
+        </span>
+      ) : email ? (
+        // The bar shows who is signed in as an initial, not the address: it
+        // stays tidy and keeps the email out of screenshots and screen shares.
+        <span
+          className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-flv-soft font-medium text-flv-accent uppercase sm:inline-flex"
+          title={`Signed in as ${email}`}
+        >
+          <span aria-hidden>{email.trim().charAt(0)}</span>
+          <span className="sr-only">Signed in as {email}</span>
+        </span>
+      ) : null}
       <button
         type="button"
         className={menu ? MENU_LINK_CLASS : 'inline-flex min-h-11 items-center px-1 text-flv-muted hover:text-flv-accent'}

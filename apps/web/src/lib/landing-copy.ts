@@ -41,7 +41,7 @@ export const LANDING_NAV = [
 
 export const LANDING_COPY = {
   hero: {
-    eyebrow: '3D T-shirt studio · Early alpha',
+    eyebrow: '3D garment studio · Early alpha',
     lines: ['Sketch it.', 'See it in 3D.'],
     accent: 'Put it to the vote.',
     lead:
@@ -184,7 +184,7 @@ export const LANDING_COPY = {
       {
         question: 'Do I need design or pattern-making skills?',
         answer:
-          'No. You draw, type and place graphics on a ready-made T-shirt and see the result in 3D straight away.',
+          'No. You pick a ready-made garment, then draw, type and place graphics on it and see the result in 3D straight away.',
       },
       {
         question: 'What can I design right now?',

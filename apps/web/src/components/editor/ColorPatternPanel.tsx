@@ -35,7 +35,7 @@ function patternPreview({ id }: { id: BasePatternId }) {
   const ink = '#c9c4ba'
 
   if (id === 'stripe') {
-    return { backgroundImage: `repeating-linear-gradient(90deg, ${ink} 0 4px, transparent 4px 10px)` }
+    return { backgroundImage: `repeating-linear-gradient(180deg, ${ink} 0 4px, transparent 4px 10px)` }
   }
 
   if (id === 'check') {

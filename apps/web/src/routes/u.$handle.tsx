@@ -106,7 +106,7 @@ function ProfilePage() {
                   src={design.image}
                   alt={`${design.title}, front view`}
                   loading={index < 3 ? 'eager' : 'lazy'}
-                  className="aspect-[3/4] w-full rounded-xl border border-flv-line bg-flv-soft object-contain"
+                  className="aspect-[4/5] w-full rounded-xl border border-flv-line bg-flv-soft object-contain"
                 />
                 <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
                 <p className="font-body text-sm text-flv-muted">{getGarment({ garmentId: design.garmentId }).label}</p>

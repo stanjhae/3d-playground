@@ -208,7 +208,7 @@ export function VoteFeed() {
                   src={design.image}
                   alt={`${design.title}, front view`}
                   loading={index < 3 ? 'eager' : 'lazy'}
-                  className="aspect-[3/4] w-full object-contain"
+                  className="aspect-[4/5] w-full object-contain"
                 />
               </div>
               <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
@@ -226,7 +226,6 @@ export function VoteFeed() {
                 By {design.displayName ?? `@${design.ownerHandle}`}
               </Link>
             ) : null}
-            <GownCredit garmentId={design.garmentId} />
             {signedIn ? (
               <VoteButton
                 // A new account is a new button: "voted" belongs to one account.
@@ -245,6 +244,8 @@ export function VoteFeed() {
                 <VoteTally count={design.votes} pending={design.pending} />
               </p>
             )}
+            {/* After the vote, so Vote lines up across a row whether a card has a credit or not. */}
+            <GownCredit garmentId={design.garmentId} />
           </li>
         ))}
       </ul>}

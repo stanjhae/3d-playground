@@ -21,7 +21,7 @@ test('Create shows the pieces still to come as Coming soon, and none of them can
   }
   // The garment you can make stays the one chosen.
   await expect(garments.getByRole('radio', { checked: true })).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Create a tee' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeEnabled()
 })
 
 test('in a saved design, Accessories shows Coming soon tiles and the other garments say why they are locked', async ({ page }) => {

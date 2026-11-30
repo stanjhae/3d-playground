@@ -52,6 +52,66 @@ type DraftPose = {
 }
 
 /**
+ * The words of the selected text, editable in place: a typo is fixed here,
+ * not by removing the text and typing it again. Enter or leaving the box
+ * commits; Escape restores; an empty box keeps the old words.
+ */
+function TextContentField({
+  layerId,
+  content,
+  disabled,
+  onCommit,
+}: {
+  layerId: string
+  content: string
+  disabled: boolean
+  onCommit: ({ content }: { content: string }) => void
+}) {
+  const [text, setText] = useState(content)
+
+  useEffect(() => {
+    setText(content)
+  }, [content, layerId])
+
+  function commit() {
+    const trimmed = text.trim().slice(0, 32)
+
+    if (!trimmed) {
+      setText(content)
+      return
+    }
+
+    if (trimmed !== content) {
+      onCommit({ content: trimmed })
+    }
+  }
+
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="font-body text-xs font-medium text-flv-ink">Text</span>
+      <input
+        value={text}
+        maxLength={32}
+        disabled={disabled}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            commit()
+          } else if (event.key === 'Escape') {
+            event.preventDefault()
+            setText(content)
+          }
+        }}
+        data-type-field
+        className="min-h-11 min-w-0 border border-flv-line bg-flv-paper px-3 font-body text-sm text-flv-ink disabled:opacity-50"
+      />
+    </label>
+  )
+}
+
+/**
  * A typed value beside a slider (#156). Enter or leaving the box commits,
  * arrows step (Shift for ten), Escape restores. Refused input keeps its
  * message beside the box rather than being clamped.
@@ -311,6 +371,14 @@ export function TechInspector() {
   return (
     <aside ref={frameRef} className={railFrameClass()}>
       <p className={chromeKickerClass()}>{HOUSE_COPY.inspector}</p>
+      {selected.kind === 'text' ? (
+        <TextContentField
+          layerId={selected.id}
+          content={selected.content}
+          disabled={locked}
+          onCommit={({ content }) => commitDraft({ patch: { content } })}
+        />
+      ) : null}
       {/* Remove and copy sit first: a placed mark is never stuck on the cloth. */}
       <div className="flex gap-2">
         <button

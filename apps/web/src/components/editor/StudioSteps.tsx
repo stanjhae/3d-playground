@@ -35,6 +35,7 @@ export function StudioSteps({ className }: { className?: string }) {
               <button
                 type="button"
                 aria-current={isCurrent ? 'step' : undefined}
+                title={step.label}
                 onClick={() => setCreateStep({ createStep: step.id })}
                 className={cn(
                   'flex min-h-11 min-w-8 items-center justify-center gap-1.5 rounded-full font-body text-xs whitespace-nowrap focus-visible:bg-flv-soft sm:px-1 sm:text-sm',
