@@ -63,4 +63,4 @@ The buckets make these thresholds exact bucket bounds (500 ms, 1 s), which is wh
 
 ## Owner
 
-**Named operator: owner decision, not set yet.** The person who checks the counts and acts on an alert, and their backup, are to be named by the project owner before the hosted launch (#186). Until then no one is on call for these signals.
+**Named operator (interim, set 30 Nov 2026):** Chijindu, the developer, checks the counts and acts on alerts; the founder is the backup. They check the admin app (`apps/admin`, docs/admin.md) for health, reports and AI spend. This stands until the owner names someone else before the hosted launch (#186).
