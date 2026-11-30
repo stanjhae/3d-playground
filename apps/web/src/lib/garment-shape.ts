@@ -493,7 +493,7 @@ export function createShapeRig<M extends RigMesh>({
       parent = parent.parent as typeof parent
     }
 
-    const part = partOf({ names, parts })
+    const part = map?.eachMesh && parts === map.parts ? mesh.name : partOf({ names, parts })
     return part
       ? [{ mesh, part, original: mesh.geometry, toGarment: new Matrix4().multiplyMatrices(fromRoot, mesh.matrixWorld) }]
       : []
@@ -518,6 +518,7 @@ export function createShapeRig<M extends RigMesh>({
           parts: rigged.map(({ part, original, toGarment }) => ({
             part,
             positions: garmentSpacePositions({ geometry: original, toGarment }),
+            index: original.index?.array ?? null,
           })),
         })
       }

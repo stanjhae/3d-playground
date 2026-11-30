@@ -15,8 +15,14 @@ import type { PatternOp } from './pattern-ops.ts'
  * - trousers' legs: one `lengthen` of their mean, crotch to hem (the pattern
  *   lengthens both legs together, so two different legs come out even).
  * Trousers' waist width has no pattern edit yet and isn't carried over.
+ * Nor is the length of an outfit's skirt, shorts or trousers (the suit, tailored
+ * suit, and shirt & skirt): `lengthen` moves every body piece's hem, the
+ * jacket's or shirt's too.
  */
 const NECKLINE_DROP_MM = 80
+
+/** Templates whose `bodyLength` is the skirt's, shorts' or trousers' under a jacket or shirt. */
+const LOWER_LENGTH_TEMPLATES = new Set(['suit', 'tailored', 'mixed'])
 
 function heightOf(piece: { outline: { y: number }[] }) {
   const ys = piece.outline.map((point) => point.y)
@@ -50,7 +56,7 @@ export function shapeToOps({ shape, pattern }: { shape: GarmentShape; pattern: C
   const hemFlare = shape.hemFlare ?? 0
   const legs = ((shape.leftLegLength ?? 0) + (shape.rightLegLength ?? 0)) / 2
 
-  if (bodyLength !== 0) {
+  if (bodyLength !== 0 && !LOWER_LENGTH_TEMPLATES.has(pattern.basis.templateId)) {
     const hemY = Math.max(...rolePoints(front, 'hem').map((point) => point.y), 0)
     const armpits = rolePoints(front, 'armhole')
     const armpitY = armpits.length > 0 ? Math.min(...armpits.map((point) => point.y)) : heightOf(front) * 0.65

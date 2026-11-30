@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { bodyColliders } from '../cloth/colliders'
-import { SHAPE_LIMITS } from '../garment-shape-params'
+import { neutralShapeFor, SHAPE_LIMITS, shapeSpecFor } from '../garment-shape-params'
 import { flattenOutline, outlineRun, polylineLength, signedArea } from './bezier'
 import { clothFromPattern } from './build-cloth'
 import { expandPieces, mirrorOutline } from './mirror'
@@ -10,6 +10,7 @@ import { fixtureTeePattern } from './pattern-fixtures'
 import { PATTERN_OP_LIMITS, type PatternOp, applyPatternOps, isPatternOp } from './pattern-ops'
 import { pieceToPanel } from './pattern-uv'
 import { shapeToOps } from './shape-to-pattern'
+import { patternTemplateFor } from './templates'
 import { delaunay, triangulatePiece } from './triangulate'
 import { validateGeometry } from './validate-geometry'
 
@@ -240,6 +241,26 @@ describe('shape sliders as pattern edits', () => {
       { op: 'neckline', mm: 40 },
     ])
   })
+
+  test.each(['slip', 'overall', 'gown', 'coat', 'suit', 'tailored', 'mixed'])(
+    '%s: every slider at either end still sews; an outfit leaves its skirt, shorts or trousers length out',
+    (templateId) => {
+      const template = patternTemplateFor({ templateId, templateVersion: 1 })!
+      const spec = shapeSpecFor({ template: { id: templateId, version: 1 } })!
+
+      for (const field of spec.fields) {
+        for (const value of [spec.limits[field]!.min, spec.limits[field]!.max]) {
+          const ops = shapeToOps({ shape: { ...neutralShapeFor({ spec }), [field]: value }, pattern: template.pattern })
+          const result = applyPatternOps({ pattern: template.pattern, ops, frames: template.frames })
+          expect(result.ok, `${field} = ${value}: ${JSON.stringify(ops)}`).toBe(true)
+
+          if (field === 'bodyLength') {
+            expect(ops.some((op) => op.op === 'lengthen')).toBe(!['suit', 'tailored', 'mixed'].includes(templateId))
+          }
+        }
+      }
+    },
+  )
 })
 
 describe('prints on pieces', () => {
