@@ -5,8 +5,8 @@ import { type Page, expect, test } from '@playwright/test'
 import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
- * The production downloads (M5) beside Download image: the 3D model (GLB)
- * and the tech pack (PDF) for any design, and for a Pattern-mode design
+ * The design downloads (M5) beside Download image: the 3D model (GLB)
+ * and the spec sheet (PDF) for any design, and for a Pattern-mode design
  * its pieces as SVG and DXF. Each starts a download of the right type,
  * made in the browser. The suite's build turns `VITE_PATTERN_BETA` on.
  */
@@ -24,7 +24,7 @@ async function download({ page, label }: { page: Page; label: string }) {
   return { name: file.suggestedFilename(), bytes, head: bytes.subarray(0, 16).toString('latin1') }
 }
 
-test('the 3D model, tech pack and pattern pieces each download as their own file type', async ({ page }) => {
+test('the 3D model, spec sheet and pattern pieces each download as their own file type', async ({ page }) => {
   test.setTimeout(300_000)
   const email = newEmail({ label: 'downloads' })
   emails.push(email)
@@ -46,11 +46,11 @@ test('the 3D model, tech pack and pattern pieces each download as their own file
   expect(model.bytes.readUInt32LE(4)).toBe(2)
   expect(model.bytes.readUInt32LE(8)).toBe(model.bytes.length)
 
-  const pack = await download({ page, label: 'Tech pack (PDF)' })
-  expect(pack.name).toMatch(/-tech-pack-\d{4}-\d{2}-\d{2}\.pdf$/)
+  const pack = await download({ page, label: 'Spec sheet (PDF)' })
+  expect(pack.name).toMatch(/-spec-sheet-\d{4}-\d{2}-\d{2}\.pdf$/)
   expect(pack.head.startsWith('%PDF-1.4')).toBe(true)
   expect(pack.bytes.subarray(-6).toString('latin1')).toContain('%%EOF')
-  await expect(files).toContainText('Tech pack downloaded.')
+  await expect(files).toContainText('Spec sheet downloaded.')
 
   // Pattern mode: the pieces drape, and the pattern files appear.
   const url = new URL(page.url())

@@ -57,20 +57,20 @@ const useFileExport = create<{ busy: FileExport | null; message: string | null }
 
 const FILE_DONE: Record<FileExport, string> = {
   model: '3D model downloaded.',
-  'tech-pack': 'Tech pack downloaded.',
+  'tech-pack': 'Spec sheet downloaded.',
   'pattern-svg': 'Pattern pieces downloaded (SVG).',
   'pattern-dxf': 'Pattern pieces downloaded (DXF).',
 }
 
 const FILE_FAILED: Record<FileExport, string> = {
   model: 'The 3D model could not be made. Try again once the garment has loaded.',
-  'tech-pack': 'The tech pack could not be made. Try again once the 3D view has loaded.',
+  'tech-pack': 'The spec sheet could not be made. Try again once the 3D view has loaded.',
   'pattern-svg': 'This design has no pattern pieces to download.',
   'pattern-dxf': 'This design has no pattern pieces to download.',
 }
 
 /**
- * The production downloads (M5): the garment as a GLB, a PDF tech pack,
+ * The design downloads (M5): the garment as a GLB, a PDF spec sheet,
  * and in Pattern mode the pieces as SVG or DXF. All made in the browser;
  * the code that makes them loads on the first click.
  */
@@ -121,7 +121,7 @@ function DownloadFiles() {
   const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
   const buttons: { kind: FileExport; label: string; icon: typeof Box }[] = [
     { kind: 'model', label: '3D model (GLB)', icon: Box },
-    { kind: 'tech-pack', label: 'Tech pack (PDF)', icon: FileText },
+    { kind: 'tech-pack', label: 'Spec sheet (PDF)', icon: FileText },
     ...(hasPattern
       ? [
           { kind: 'pattern-svg' as const, label: 'Pattern (SVG)', icon: Scissors },
@@ -154,8 +154,8 @@ function DownloadFiles() {
       <p className={chromeMutedClass()} aria-live="polite">
         {message ??
           (hasPattern
-            ? 'For presentations and production. Pattern pieces are 1:1 in millimetres with a 10 mm seam allowance.'
-            : 'For presentations and production: the garment with its print, and a PDF with every colour, font and side.')}
+            ? 'For presentations and pattern software. Pattern pieces are 1:1 in millimetres with a 10 mm seam allowance.'
+            : 'For presentations: the garment with its print, and a PDF with every colour, font and side.')}
       </p>
     </div>
   )

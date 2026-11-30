@@ -124,7 +124,7 @@ export function sheetPanels({ document, garmentId }: { document: DesignDocument;
 }
 
 /** What a download is: the kind in its name, then its type. */
-export type ExportKind = '3d' | 'sheet' | 'model' | 'tech-pack' | 'pattern'
+export type ExportKind = '3d' | 'sheet' | 'model' | 'spec-sheet' | 'pattern'
 export type ExportExtension = 'png' | 'glb' | 'pdf' | 'svg' | 'dxf'
 
 /** `fashion-leader-summer-tee-3d-2026-11-27.png`: safe on every system. */

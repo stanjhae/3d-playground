@@ -5,7 +5,7 @@ import { PIECE_CAPTION_PT, choosePatternScale, packPieces, wrapText } from './te
 import type { SpecSection } from './tech-pack-spec.ts'
 
 /**
- * The tech pack (M5): an A4 landscape PDF with the garment's 3D views, its
+ * The spec sheet (M5): an A4 landscape PDF with the garment's 3D views, its
  * flat sides, a page of specifications, and, for a Pattern-mode design,
  * every piece drawn to a stated scale with its seams measured in mm.
  */
@@ -30,7 +30,7 @@ function header(page: PdfPage, { title, heading, pageNumber, date }: { title: st
   page.text(MARGIN, MARGIN + 14, fitText({ text: title || 'Untitled design', size: 16, width: 460, bold: true }), { size: 16, bold: true })
   page.text(page.width - MARGIN, MARGIN + 14, heading, { size: 11, color: MUTED, align: 'right' })
   page.line(MARGIN, MARGIN + 24, page.width - MARGIN, MARGIN + 24, { color: LINE, width: 0.75 })
-  page.text(MARGIN, page.height - MARGIN + 14, `Fashion Leader Vote · tech pack · ${date}`, { size: 8, color: MUTED })
+  page.text(MARGIN, page.height - MARGIN + 14, `Fashion Leader Vote · spec sheet · ${date}`, { size: 8, color: MUTED })
   page.text(page.width - MARGIN, page.height - MARGIN + 14, `Page ${pageNumber}`, { size: 8, color: MUTED, align: 'right' })
 }
 
@@ -187,7 +187,7 @@ export function techPackPdf({
   sections: readonly SpecSection[]
   pieces: readonly ExportPiece[]
 }) {
-  const pdf = new PdfDocument({ title: `${title || 'Untitled design'}: tech pack`, date })
+  const pdf = new PdfDocument({ title: `${title || 'Untitled design'}: spec sheet`, date })
   const frame = { title, date: date.toISOString().slice(0, 10) }
 
   if (views.length > 0) {

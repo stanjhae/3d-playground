@@ -26,7 +26,7 @@ function designTitle() {
   return state.cloud?.title || state.title || ''
 }
 
-function save({ data, type, kind, extension }: { data: BlobPart; type: string; kind: 'model' | 'tech-pack' | 'pattern'; extension: 'glb' | 'pdf' | 'svg' | 'dxf' }) {
+function save({ data, type, kind, extension }: { data: BlobPart; type: string; kind: 'model' | 'spec-sheet' | 'pattern'; extension: 'glb' | 'pdf' | 'svg' | 'dxf' }) {
   return downloadBlob({ blob: new Blob([data], { type }), fileName: exportFileName({ title: designTitle(), kind, date: new Date(), extension }) })
 }
 
@@ -108,5 +108,5 @@ export async function downloadTechPack({ canvas, overlays, onProgress }: { canva
     pieces,
   })
   const bytes = techPackPdf({ title, date: new Date(), views, sides, sections, pieces })
-  return save({ data: bytes as Uint8Array<ArrayBuffer>, type: 'application/pdf', kind: 'tech-pack', extension: 'pdf' })
+  return save({ data: bytes as Uint8Array<ArrayBuffer>, type: 'application/pdf', kind: 'spec-sheet', extension: 'pdf' })
 }
