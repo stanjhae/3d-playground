@@ -38,3 +38,16 @@ export async function askForEdits({
 }) {
   return call<{ ops: PatternOp[]; notes: string }>({ path: 'ai/sketch', method: 'POST', body: { template, prompt, image } })
 }
+
+/** What "Start from a sketch" answers with (`flp-api/ai-start.ts`). */
+export type AiStart = {
+  garmentId: string
+  template: { id: string; version: number }
+  preset: string | null
+  ops: PatternOp[]
+  notes: string
+}
+
+export async function askForStart({ prompt, image }: { prompt: string; image: { mediaType: 'image/jpeg'; data: string } | null }) {
+  return call<AiStart>({ path: 'ai/start', method: 'POST', body: { prompt, image } })
+}

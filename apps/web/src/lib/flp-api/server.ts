@@ -74,6 +74,7 @@ import { TERMS_VERSION } from '../terms.ts'
 import { deleteAccountAndFiles } from './account-deletion.mjs'
 import { handlePatternMeshes } from './pattern-meshes.ts'
 import { AI_LIMITS, type AiEnv, type AiUsage, aiEnv, parseAiRequest, sketchToOps } from './ai-sketch.ts'
+import { parseAiStartRequest, sketchToStart } from './ai-start.ts'
 import { patternTemplateFor } from '../pattern/templates.ts'
 
 /**
@@ -1629,7 +1630,8 @@ async function recordAiUsage({ admin, userId, usage }: { admin: SupabaseClient; 
 }
 
 /**
- * POST /ai/sketch — the AI assist (`ai-sketch.ts`). Signed in, current
+ * POST /ai/sketch — the AI assist (`ai-sketch.ts`); POST /ai/start —
+ * start from a sketch (`ai-start.ts`). Signed in, current
  * terms accepted, under the month's budget and the account's refusal limit,
  * 5 a minute and the daily limit per account; refused when the limiter
  * can't answer, since each call costs money. Every call that reaches
@@ -1640,11 +1642,14 @@ async function handleAiSketch({
   admin,
   userId,
   env,
+  kind,
 }: {
   request: Request
   admin: SupabaseClient
   userId: string
   env: FlpServerEnv
+  /** `sketch`: edits to the design's own garment. `start`: pick a garment to start from, then edits (`ai-start.ts`). */
+  kind: 'sketch' | 'start'
 }) {
   if (request.method !== 'POST' || !env.ai) {
     return json({ status: 405, body: { error: { code: 'method_not_allowed', message: 'Method not allowed' } } })
@@ -1672,6 +1677,24 @@ async function handleAiSketch({
 
   if (!body.ok) {
     return fromError({ error: body.error })
+  }
+
+  if (kind === 'start') {
+    const start = parseAiStartRequest(body.value)
+
+    if (!start.ok) {
+      return fromError({ error: apiError({ code: 'invalid', message: start.message }) })
+    }
+
+    const started = await sketchToStart({ request: start.request, env: env.ai, fetchImpl: env.aiFetch })
+
+    if (started.usage) {
+      await recordAiUsage({ admin, userId, usage: started.usage })
+    }
+
+    return started.ok
+      ? json({ status: 200, body: started.body })
+      : json({ status: started.status, body: { error: { code: started.code, message: started.message } } })
   }
 
   const parsed = parseAiRequest(body.value)
@@ -1973,7 +1996,7 @@ export async function handleFlpRequest({
     }
   } else if (collection === 'ai') {
     // Off unless the server enables it: then it doesn't exist at all.
-    if (!env.ai || designId !== 'sketch' || action || rest.length > 0) {
+    if (!env.ai || (designId !== 'sketch' && designId !== 'start') || action || rest.length > 0) {
       return fromError({ error: apiError({ code: 'not_found', message: 'Not found' }) })
     }
   } else if (collection === 'pattern-meshes') {
@@ -2031,7 +2054,7 @@ export async function handleFlpRequest({
   }
 
   if (collection === 'ai') {
-    return handleAiSketch({ request, admin, userId: user.userId, env })
+    return handleAiSketch({ request, admin, userId: user.userId, env, kind: designId === 'start' ? 'start' : 'sketch' })
   }
 
   if (collection === 'pattern-meshes') {
