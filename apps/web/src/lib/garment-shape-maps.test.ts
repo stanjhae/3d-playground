@@ -27,7 +27,6 @@ import {
   type ShapeSpec,
   shapeSpecFor,
 } from './garment-shape-params'
-import { LATER_SHAPE_TEMPLATES } from './garment-shape-params'
 import { writableShapeSpec } from './shape-beta'
 import { toRenderDocument } from './render-projection'
 import { COAT_V1 } from './templates/coat'
@@ -409,15 +408,11 @@ describe.each(Object.keys(GARMENTS))('%s: shape map', (garmentId) => {
     expect('shape' in back.stack.document).toBe(false)
   })
 
-  test('the studio writes it only when the build turns its flag on (reader first)', () => {
+  test('the studio writes it only when the build turns on all garments', () => {
     const { manifest } = loaded[garmentId]!
-    const spec = shapeSpecFor({ template: manifest })
-    const later = LATER_SHAPE_TEMPLATES.includes(garmentId)
-    expect(writableShapeSpec({ template: manifest, allGarments: false, moreGarments: false })).toBeNull()
-    expect(writableShapeSpec({ template: manifest, allGarments: false, moreGarments: true })).toBeNull()
-    expect(writableShapeSpec({ template: manifest, allGarments: true, moreGarments: false })).toBe(later ? null : spec)
-    expect(writableShapeSpec({ template: manifest, allGarments: true, moreGarments: true })).toBe(spec)
-    expect(writableShapeSpec({ template: { id: 'tee-crew-short', version: 7 }, allGarments: false, moreGarments: false })).not.toBeNull()
+    expect(writableShapeSpec({ template: manifest, allGarments: false })).toBeNull()
+    expect(writableShapeSpec({ template: manifest, allGarments: true })).toBe(shapeSpecFor({ template: manifest }))
+    expect(writableShapeSpec({ template: { id: 'tee-crew-short', version: 7 }, allGarments: false })).not.toBeNull()
   })}, 60_000)
 
 describe('the rig on a loaded model', () => {

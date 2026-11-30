@@ -175,8 +175,8 @@ test('the hoodie and the trousers have their own sliders, which change the rende
 })
 
 /**
- * The garments that got sliders later (behind VITE_SHAPE_MORE_GARMENTS, on
- * in the `all` profile): each shows its own sliders, and one of them
+ * The garments that got sliders later (behind VITE_SHAPE_ALL_GARMENTS, on
+ * in the `all` and `beta` profiles): each shows its own sliders, and one of them
  * changes the render and saves.
  */
 const LATER = [

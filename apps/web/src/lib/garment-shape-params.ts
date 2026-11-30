@@ -249,11 +249,6 @@ const SPECS: Record<string, ShapeSpec> = {
   'mixed@1': MIXED_SPEC,
 }
 
-/**
- * The templates whose shape map came after the first five beyond the tee:
- * their writer has its own flag (`shape-beta.ts`), reader first.
- */
-export const LATER_SHAPE_TEMPLATES: readonly string[] = ['slip', 'overall', 'gown', 'coat', 'suit', 'tailored', 'mixed']
 
 /** The template's shape map, or null when it has none (and ignores `shape`). */
 export function shapeSpecFor({ template }: { template: { id: string; version: number } }): ShapeSpec | null {
