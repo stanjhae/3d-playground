@@ -42,6 +42,16 @@ export const FABRICS: Record<PatternFabric, ClothFabric> = {
   chiffon: { stretch: 1.5e-6, bend: 2e-4, massScale: 0.5 },
   canvas: { stretch: 4e-7, bend: 5e-6, massScale: 1.25 },
   wool: { stretch: 1.2e-6, bend: 2.5e-5, massScale: 1.2 },
+  // M6. Velvet: heavy and fluid, it pools in deep, rounded folds. Corduroy:
+  // heavy, with a firm hand across its wales. Tweed: the heaviest wool, and
+  // stiff. Organza: nearly as light as chiffon but crisp, so it stands away from
+  // the body in broad folds (effective bend 1.2e-5, near linen). Crêpe: a
+  // soft, slightly weighty fall, between satin and chiffon.
+  velvet: { stretch: 1.2e-6, bend: 4e-5, massScale: 1.4 },
+  corduroy: { stretch: 7e-7, bend: 1.2e-5, massScale: 1.25 },
+  tweed: { stretch: 8e-7, bend: 1.1e-5, massScale: 1.35 },
+  organza: { stretch: 6e-7, bend: 2.2e-5, massScale: 0.55 },
+  crepe: { stretch: 1.4e-6, bend: 9e-5, massScale: 0.8 },
 }
 
 export const DEFAULT_SPACING_MM = 25

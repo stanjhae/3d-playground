@@ -21,6 +21,12 @@ const DRAPE_BY_MAP_ID: Readonly<Record<string, PatternFabric>> = {
   'chiffon-gauze': 'chiffon',
   'canvas-duck': 'canvas',
   'leather-grain': 'firm',
+  'velvet-pile': 'velvet',
+  'corduroy-wale': 'corduroy',
+  'tweed-herringbone': 'tweed',
+  'organza-net': 'organza',
+  'crepe-pebble': 'crepe',
+  'vinyl-gloss': 'firm',
 }
 
 /** The base presets by id, for a preset without a texture of its own. */
@@ -35,6 +41,12 @@ const DRAPE_BY_PRESET_ID: Readonly<Record<string, PatternFabric>> = {
   chiffon: 'chiffon',
   canvas: 'canvas',
   leather: 'firm',
+  velvet: 'velvet',
+  corduroy: 'corduroy',
+  tweed: 'tweed',
+  organza: 'organza',
+  crepe: 'crepe',
+  vinyl: 'firm',
 }
 
 /**

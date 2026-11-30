@@ -5,6 +5,7 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  NoColorSpace,
   Texture,
 } from 'three'
 import { describe, expect, test } from 'vitest'
@@ -20,6 +21,7 @@ import {
   stampAncestorNames,
 } from './apply-overrides'
 import { detailNormalMap, type SurfaceChoice } from './fabric-detail'
+import { surfaceMapKey } from './fabric-maps'
 
 function createNamedMesh({ name }: { name: string }) {
   const mesh = new Mesh(
@@ -403,5 +405,57 @@ describe('surface detail', () => {
     expect(canvas.transparent).toBe(false)
     expect(canvas.opacity).toBe(1)
     expect(dress({ mapId: 'chiffon-gauze', color: '#e7b7b5' }).color.getHexString()).toBe('e7b7b5')
+  })
+})
+
+describe('fabric surface maps', () => {
+  const rough = new Texture()
+  const grain = new Texture()
+  const colour = new Texture()
+
+  function dress({ mapId, surface, withGrain = true }: { mapId: string; surface?: SurfaceChoice; withGrain?: boolean }) {
+    const body = createNamedMesh({ name: 'body' })
+    const root = new Group()
+    root.add(body)
+    applyDesignOverrides({
+      root,
+      overrides: [{ meshName: 'body', mapId }],
+      maps: {
+        [mapId]: colour,
+        [surfaceMapKey({ mapId, kind: 'rough' })]: rough,
+        ...(withGrain ? { [surfaceMapKey({ mapId, kind: 'normal' })]: grain } : {}),
+      },
+      surface,
+    })
+    return body.material as MeshPhysicalMaterial
+  }
+
+  test('every fabric takes its roughness map, repeated with its colour map', () => {
+    const denim = dress({ mapId: 'denim-twill', withGrain: false })
+
+    expect(denim.roughnessMap?.source).toBe(rough.source)
+    expect(denim.roughnessMap?.repeat.x).toBe(denim.map?.repeat.x)
+    expect(denim.roughnessMap?.colorSpace).toBe(NoColorSpace)
+    // Its relief is still the twill detail.
+    expect(denim.normalMap).toBe(detailNormalMap({ id: 'twill' }))
+  })
+
+  test('a cloth without a detail takes its own grain, and its coat follows it', () => {
+    const leather = dress({ mapId: 'leather-grain' })
+
+    expect(leather.normalMap?.source).toBe(grain.source)
+    expect(leather.normalScale.x).toBeCloseTo(0.45)
+    expect(leather.userData.detailId).toBe('grain')
+    expect(leather.clearcoatNormalMap).toBe(leather.normalMap)
+  })
+
+  test('a Surface choice replaces the grain, or takes it away', () => {
+    expect(dress({ mapId: 'velvet-pile', surface: 'quilting' }).normalMap).toBe(detailNormalMap({ id: 'quilting' }))
+    expect(dress({ mapId: 'velvet-pile', surface: 'none' }).normalMap).toBeNull()
+    expect(dress({ mapId: 'velvet-pile', surface: 'none' }).roughnessMap).not.toBeNull()
+  })
+
+  test('re-applying a fabric reuses its textures', () => {
+    expect(dress({ mapId: 'velvet-pile' }).normalMap).toBe(dress({ mapId: 'velvet-pile' }).normalMap)
   })
 })

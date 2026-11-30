@@ -24,17 +24,63 @@ export type FabricPreset = {
   detailId?: DetailId
   /** Normal-map strength for that relief; 1 when unset. */
   detailScale?: number
+  /**
+   * For a cloth without a `detailId`: the strength of its own grain normal
+   * map (`fabric-maps.ts`, drawn by scripts/build-fabric-maps.mjs); 1 when
+   * unset.
+   */
+  grainScale?: number
 }
 
 /**
- * The ten base cloths, one per texture, that a canonical `base.fabric` may
- * name (reader R2). Colourways ("Ivory Silk") are left out: each carries a
- * colour of its own, and the document's colour is the base's, so a stored
- * colourway would say two colours. The first ten `FABRIC_PRESETS`, in order.
+ * The base cloths, one per texture, that a canonical `base.fabric` may name
+ * (reader R2; the last six since fabric-reader M6). Colourways ("Ivory Silk")
+ * are left out: each carries a colour of its own, and the document's colour
+ * is the base's, so a stored colourway would say two colours. The first
+ * sixteen `FABRIC_PRESETS`, in order.
  */
-export const BASE_FABRIC_IDS = ['cotton', 'silk', 'wool', 'denim', 'leather', 'linen', 'satin', 'jersey', 'chiffon', 'canvas'] as const
+export const BASE_FABRIC_IDS = [
+  'cotton',
+  'silk',
+  'wool',
+  'denim',
+  'leather',
+  'linen',
+  'satin',
+  'jersey',
+  'chiffon',
+  'canvas',
+  'velvet',
+  'corduroy',
+  'tweed',
+  'organza',
+  'crepe',
+  'vinyl',
+] as const
 
 export type BaseFabricId = (typeof BASE_FABRIC_IDS)[number]
+
+/** The cloths added in M6, which every build reads but the studio offers only behind `VITE_MORE_FABRICS`. */
+export const M6_FABRIC_IDS = ['velvet', 'corduroy', 'tweed', 'organza', 'crepe', 'vinyl'] as const satisfies readonly BaseFabricId[]
+
+/**
+ * Whether the studio offers the M6 cloths. Every build reads and renders a
+ * design that names one; the pickers write one only when the build sets
+ * `VITE_MORE_FABRICS=true`. The owner turns it on once a release carrying
+ * the reader has been deployed for 24 h (reader first, `docs/release.md`).
+ */
+export const MORE_FABRICS = import.meta.env?.VITE_MORE_FABRICS === 'true'
+
+/** The base cloths a picker offers, from `order`: the M6 ones only when `more`. */
+export function offeredFabricIds<T extends BaseFabricId>({
+  order,
+  more = MORE_FABRICS,
+}: {
+  order: readonly T[]
+  more?: boolean
+}): T[] {
+  return order.filter((id) => more || !(M6_FABRIC_IDS as readonly string[]).includes(id))
+}
 
 const FABRIC_PRESETS: readonly FabricPreset[] = [
   {
@@ -99,7 +145,8 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     mapId: 'leather-grain',
     clearcoat: 0.22,
     clearcoatRoughness: 0.36,
-    mapRepeat: 2.4,
+    mapRepeat: 4,
+    grainScale: 0.45,
   },
   {
     id: 'linen',
@@ -163,6 +210,89 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     mapRepeat: 5,
     detailId: 'canvas',
     detailScale: 0.4,
+  },
+  {
+    id: 'velvet',
+    name: 'Velvet',
+    color: '#5a1f3c',
+    // Matte at the pile's tips, with a strong sheen at grazing angles: the
+    // bright rim and dark face of real velvet.
+    roughness: 0.92,
+    metalness: 0,
+    mapId: 'velvet-pile',
+    sheen: 1,
+    sheenRoughness: 0.45,
+    sheenColor: '#f3ece8',
+    mapRepeat: 1.5,
+    grainScale: 0.9,
+  },
+  {
+    id: 'corduroy',
+    name: 'Corduroy',
+    color: '#8b5e3c',
+    roughness: 0.95,
+    metalness: 0,
+    mapId: 'corduroy-wale',
+    sheen: 0.4,
+    sheenRoughness: 0.7,
+    sheenColor: '#fff1e0',
+    mapRepeat: 3,
+    grainScale: 1,
+  },
+  {
+    id: 'tweed',
+    name: 'Tweed',
+    color: '#7a6d58',
+    roughness: 1,
+    metalness: 0,
+    mapId: 'tweed-herringbone',
+    // Hairy yarn: a soft halo of fibres.
+    sheen: 0.25,
+    sheenRoughness: 0.95,
+    sheenColor: '#ffffff',
+    mapRepeat: 4,
+    grainScale: 0.8,
+  },
+  {
+    id: 'organza',
+    name: 'Organza',
+    color: '#f4eee6',
+    roughness: 0.32,
+    metalness: 0,
+    mapId: 'organza-net',
+    sheen: 0.8,
+    sheenRoughness: 0.25,
+    sheenColor: '#ffffff',
+    mapRepeat: 6,
+    // Crisper and more see-through than chiffon.
+    opacity: 0.45,
+    grainScale: 0.6,
+  },
+  {
+    id: 'crepe',
+    name: 'Crêpe',
+    color: '#3a3440',
+    roughness: 0.86,
+    metalness: 0,
+    mapId: 'crepe-pebble',
+    sheen: 0.2,
+    sheenRoughness: 0.6,
+    sheenColor: '#ffffff',
+    mapRepeat: 4,
+    grainScale: 0.7,
+  },
+  {
+    id: 'vinyl',
+    name: 'Vinyl',
+    color: '#17171a',
+    // A hard, glossy coat over a smooth base.
+    roughness: 0.3,
+    metalness: 0,
+    mapId: 'vinyl-gloss',
+    clearcoat: 1,
+    clearcoatRoughness: 0.06,
+    mapRepeat: 3,
+    grainScale: 0.5,
   },
   {
     id: 'ivory-silk',
@@ -248,7 +378,8 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     mapId: 'leather-grain',
     clearcoat: 0.28,
     clearcoatRoughness: 0.32,
-    mapRepeat: 2.4,
+    mapRepeat: 4,
+    grainScale: 0.45,
   },
   {
     id: 'tobacco-leather',
@@ -259,7 +390,8 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     mapId: 'leather-grain',
     clearcoat: 0.2,
     clearcoatRoughness: 0.4,
-    mapRepeat: 2.4,
+    mapRepeat: 4,
+    grainScale: 0.45,
   },
   {
     id: 'slate-denim',
