@@ -79,6 +79,10 @@ Studio views and published stills share one camera setup, `src/lib/studio-camera
 - Old versions stay in `TEMPLATE_ARCHIVE` for good, so saved designs keep opening. The scene builds only the newest geometry, and each archived version says how its panels project onto that geometry (`renderMirrorX`), so a design's stored content is never rewritten.
 - A design pinned to a missing version shows the `unsupported-version` message; it is never silently opened on newer geometry.
 
+### Shape maps need no new version
+
+A shape map (`docs/canonical-document.md`, "Parametric shape") moves a template's vertices at render time; it changes no geometry, UVs or structure in the GLB, so adding one to an existing version (`hoodie@1`, `coat@1`, …) needs no new version and leaves the GLB hash test alone. Each map is pinned to its version (`id@version` in `garment-shape-params.ts`), and `garment-shape-maps.test.ts` re-reads each GLB to check the map's landmarks against it. A new version of a template gets no shape map until its own landmarks are measured.
+
 ### Image proportions: `@2` → `@3`
 
 The atlas's rectangles don't match the garment. A square in the atlas measured 0.71:1 across the whole front and 1.70:1 on a sleeve, and every 2D panel was a further 6:7. So an uploaded square came out about 1.24:1 on the panel and 0.74:1 on the tee.
