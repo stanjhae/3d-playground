@@ -1,6 +1,6 @@
 import { firstCreateStep, useStudioMode } from '../lib/studio-mode'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { RequireSession } from '../components/auth/RequireSession'
 import { cn } from '../lib/cn'
@@ -41,6 +41,12 @@ import { resolveTemplate, templateForGarment } from '../lib/template-manifest'
 import { trackAssumption } from '../lib/assumption-events'
 import { PLANNED_GARMENTS } from '../lib/landing-demo'
 import { ComingSoonBadge } from '../components/ui/ComingSoonBadge'
+
+import { AI_ASSIST } from '../lib/ai-assist'
+import type { CanonicalPattern } from '../lib/pattern/pattern-document'
+import { PATTERN_BETA } from '../lib/pattern-beta'
+
+const StartFromSketch = lazy(() => import('../components/pattern/StartFromSketch'))
 
 export const Route = createFileRoute('/studio')({
   // `?new=1` is where Create lands: the start of a new design, not the library.
@@ -273,6 +279,40 @@ function MyStudio() {
     void navigate({ to: '/create', search: { cloud: result.data.designId, step } })
   }
 
+  /**
+   * A new design on the garment "Start from a sketch" picked, already in
+   * Pattern mode with its pattern, opened on the step with the pattern
+   * editor. False when it wasn't created; `createError` says why.
+   */
+  async function createFromSketch({ garmentId, pattern }: { garmentId: string; pattern: CanonicalPattern }) {
+    const template = templateForGarment({ garmentId })
+
+    if (!TEE.ok || !template) {
+      return false
+    }
+
+    setCreating(true)
+    setCreateError(null)
+    const base = garmentId === 'tee' ? initialStudioDocument({ handoff: null }).document : createEmptyCanonicalDocument({ templateId: template.id })
+    const result = await createOwnedDesign({
+      request: { mutationKey: crypto.randomUUID(), title: untitledTitle({ garmentId }), content: { ...base, pattern } },
+    })
+    setCreating(false)
+
+    if (!result.ok) {
+      if (result.code !== 'account-changed') {
+        setCreateError(
+          result.code === 'quota_exceeded' ? result.message : failureSentence({ lead: 'Your design was not created', reason: result.message }),
+        )
+      }
+      return false
+    }
+
+    void trackAssumption({ name: 'design_created' })
+    void navigate({ to: '/create', search: { cloud: result.data.designId, step: 'select' } })
+    return true
+  }
+
   /** A private copy of the example, the person's own to change. */
   async function openExample() {
     setCreating(true)
@@ -468,6 +508,11 @@ function MyStudio() {
           >
             Start from an example
           </button>
+          {AI_ASSIST && PATTERN_BETA ? (
+            <Suspense fallback={null}>
+              <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
+            </Suspense>
+          ) : null}
         </div>
 
         <p role="status" aria-live="polite" className="min-h-5 font-body text-sm text-flv-accent">
@@ -541,6 +586,11 @@ function MyStudio() {
           >
             Start from an example
           </button>
+          {AI_ASSIST && PATTERN_BETA ? (
+            <Suspense fallback={null}>
+              <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
+            </Suspense>
+          ) : null}
           {newTemplate ? (
             <p className="font-body text-xs text-flv-muted">Prints on: {printAreas({ garmentId: newGarment })}</p>
           ) : null}

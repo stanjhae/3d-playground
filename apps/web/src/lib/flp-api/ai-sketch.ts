@@ -100,7 +100,7 @@ export function estimateCostMicros({ usage, models }: { usage: UsageCounts; mode
   return Math.ceil(cost)
 }
 
-function usageOf({ response, model, outcome }: { response: { model?: string; usage?: UsageCounts | null }; model: string; outcome: AiUsage['outcome'] }): AiUsage {
+export function usageOf({ response, model, outcome }: { response: { model?: string; usage?: UsageCounts | null }; model: string; outcome: AiUsage['outcome'] }): AiUsage {
   const usage = response.usage ?? {}
   const answered = typeof response.model === 'string' && response.model ? response.model : model
   return {
@@ -175,7 +175,7 @@ export type AiResult =
   | { ok: true; body: AiSketchResponse; usage: AiUsage }
   | { ok: false; status: 404 | 422 | 502 | 503 | 504; code: string; message: string; usage?: AiUsage }
 
-const fail = (status: 404 | 422 | 502 | 503 | 504, code: string, message: string, usage?: AiUsage): AiResult => ({
+export const fail = (status: 404 | 422 | 502 | 503 | 504, code: string, message: string, usage?: AiUsage): AiResult => ({
   ok: false,
   status,
   code,
@@ -259,7 +259,7 @@ export const AI_OUTPUT_SCHEMA = {
 } as const
 
 /** What the garment is made of, in words Claude can act on. */
-function garmentSummary(template: PatternTemplate) {
+export function garmentSummary(template: PatternTemplate) {
   const lines = template.pattern.pieces.map((piece) => {
     const roles = Object.keys(piece.roles ?? {}).join(', ')
     const seams = slitSeams({ pattern: template.pattern, pieceId: piece.id }).map((seam) => seam.id)
@@ -272,7 +272,7 @@ function garmentSummary(template: PatternTemplate) {
   return lines.join('\n')
 }
 
-function opsGuide() {
+export function opsGuide() {
   const meaning: Record<PatternOp['op'], string> = {
     lengthen: 'body length change at the hem (positive = longer)',
     widen: 'width change of each body piece below the armpits (positive = wider)',
@@ -350,21 +350,32 @@ export function cleanOps(raw: unknown, pattern?: PatternTemplate['pattern']): Pa
   return cleaned
 }
 
+/** A failure, or Claude's parsed JSON answer and what the call cost. */
+export type ClaudeJson =
+  | { ok: false; result: AiResult }
+  | { ok: true; parsed: Record<string, unknown>; usage: AiUsage }
+
 /**
- * Asks Claude for edits. `fetchImpl` lets tests stub the API. The caller
- * has already checked the account, its terms and its limits.
+ * One structured-output call to Claude, shared by every assist route. The
+ * sketch, if any, is validated and stripped of metadata first; the
+ * designer's words go in as tagged data. Refusals, outages and unusable
+ * answers come back as plain-language failures, with the call's usage
+ * whenever Claude answered at all. `fetchImpl` lets tests stub the API.
  */
-export async function sketchToOps({
+export async function askClaudeForJson({
   request,
-  template,
+  system,
+  schema,
   env,
   fetchImpl,
 }: {
-  request: AiSketchRequest
-  template: PatternTemplate
+  request: { prompt: string; image: AiSketchRequest['image'] }
+  system: string
+  schema: object
   env: AiEnv
   fetchImpl?: typeof fetch
-}): Promise<AiResult> {
+}): Promise<ClaudeJson> {
+  const failure = (result: AiResult): ClaudeJson => ({ ok: false, result })
   let image: AiSketchRequest['image'] = null
 
   if (request.image) {
@@ -372,7 +383,7 @@ export async function sketchToOps({
     const checked = await validateImage({ bytes })
 
     if (!checked.ok) {
-      return fail(422, 'invalid', checked.message)
+      return failure(fail(422, 'invalid', checked.message))
     }
 
     // The validated, metadata-stripped bytes go out, never the upload as sent.
@@ -397,8 +408,8 @@ export async function sketchToOps({
       max_tokens: 4000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: AI_OUTPUT_SCHEMA } },
-      system: [{ type: 'text', text: systemPrompt(template), cache_control: { type: 'ephemeral' } }],
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
       messages: [
         {
           role: 'user',
@@ -411,44 +422,74 @@ export async function sketchToOps({
     } as unknown as Anthropic.Beta.MessageCreateParamsNonStreaming)) as Anthropic.Beta.BetaMessage
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) {
-      return fail(503, 'unavailable', 'The assist is busy. Try again in a minute.')
+      return failure(fail(503, 'unavailable', 'The assist is busy. Try again in a minute.'))
     }
 
     if (error instanceof Anthropic.APIConnectionTimeoutError) {
-      return fail(504, 'timeout', 'The assist took too long. Try again.')
+      return failure(fail(504, 'timeout', 'The assist took too long. Try again.'))
     }
 
     if (error instanceof Anthropic.APIError) {
       console.error('flp ai sketch failed', { status: error.status })
-      return fail(502, 'upstream', 'The assist isn’t working right now. Try again later.')
+      return failure(fail(502, 'upstream', 'The assist isn’t working right now. Try again later.'))
     }
 
     console.error('flp ai sketch failed', { name: error instanceof Error ? error.name : 'unknown' })
-    return fail(502, 'upstream', 'The assist isn’t working right now. Try again later.')
+    return failure(fail(502, 'upstream', 'The assist isn’t working right now. Try again later.'))
   }
 
   if (response.stop_reason === 'refusal') {
-    return fail(422, 'refused', 'The assist can’t help with that one. Try another sketch or description.', usageOf({ response, model: env.model, outcome: 'refused' }))
+    return failure(
+      fail(422, 'refused', 'The assist can’t help with that one. Try another sketch or description.', usageOf({ response, model: env.model, outcome: 'refused' })),
+    )
   }
 
   const failed = usageOf({ response, model: env.model, outcome: 'failed' })
   const text = response.content.find((block) => block.type === 'text')
 
   if (!text || text.type !== 'text') {
-    return fail(502, 'upstream', 'The assist gave no answer. Try again.', failed)
+    return failure(fail(502, 'upstream', 'The assist gave no answer. Try again.', failed))
   }
 
-  let parsed: { ops?: unknown; notes?: unknown }
+  let parsed: unknown
 
   try {
-    parsed = JSON.parse(text.text) as { ops?: unknown; notes?: unknown }
+    parsed = JSON.parse(text.text)
   } catch {
-    return fail(502, 'upstream', 'The assist gave an answer it couldn’t use. Try again.', failed)
+    return failure(fail(502, 'upstream', 'The assist gave an answer it couldn’t use. Try again.', failed))
+  }
+
+  if (typeof parsed !== 'object' || parsed === null) {
+    return failure(fail(502, 'upstream', 'The assist gave an answer it couldn’t use. Try again.', failed))
+  }
+
+  return { ok: true, parsed: parsed as Record<string, unknown>, usage: usageOf({ response, model: env.model, outcome: 'answered' }) }
+}
+
+/**
+ * Asks Claude for edits to the design's own garment. The caller has
+ * already checked the account, its terms and its limits.
+ */
+export async function sketchToOps({
+  request,
+  template,
+  env,
+  fetchImpl,
+}: {
+  request: AiSketchRequest
+  template: PatternTemplate
+  env: AiEnv
+  fetchImpl?: typeof fetch
+}): Promise<AiResult> {
+  const answer = await askClaudeForJson({ request, system: systemPrompt(template), schema: AI_OUTPUT_SCHEMA, env, fetchImpl })
+
+  if (!answer.ok) {
+    return answer.result
   }
 
   return {
     ok: true,
-    body: { ops: cleanOps(parsed.ops, template.pattern), notes: cleanNotes(parsed.notes) },
-    usage: usageOf({ response, model: env.model, outcome: 'answered' }),
+    body: { ops: cleanOps(answer.parsed.ops, template.pattern), notes: cleanNotes(answer.parsed.notes) },
+    usage: answer.usage,
   }
 }
