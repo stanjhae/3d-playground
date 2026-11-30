@@ -47,7 +47,24 @@ export const PATTERN_ANCHORS = [
   'leg-right',
 ] as const
 export const PATTERN_WRAPS = ['plane', 'cylinder'] as const
-export const PATTERN_FABRICS = ['jersey', 'woven', 'fleece', 'denim', 'satin', 'firm', 'linen', 'chiffon', 'canvas', 'wool'] as const
+export const PATTERN_FABRICS = [
+  'jersey',
+  'woven',
+  'fleece',
+  'denim',
+  'satin',
+  'firm',
+  'linen',
+  'chiffon',
+  'canvas',
+  'wool',
+  // Fabric-reader M6.
+  'velvet',
+  'corduroy',
+  'tweed',
+  'organza',
+  'crepe',
+] as const
 export const PATTERN_SEAM_KINDS = ['sew', 'ease'] as const
 
 export type PatternRole = (typeof PATTERN_ROLES)[number]

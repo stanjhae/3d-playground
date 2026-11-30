@@ -14,7 +14,7 @@ import {
 } from './canonical-document'
 import { hashCanonicalDocument, serializeCanonicalDocument } from './canonical-hash'
 import { DEFAULT_FILL_TILE, getCanonicalDocument, layerPlacement, useEditorStore } from './editor-store'
-import { BASE_FABRIC_IDS, baseFabricFor, getFabricById } from './fabrics'
+import { BASE_FABRIC_IDS, type BaseFabricId, baseFabricFor, getFabricById, offeredFabricIds } from './fabrics'
 import { fabricSurface, toRenderDocument } from './render-projection'
 
 /**
@@ -140,6 +140,10 @@ describe('rendering a fabric', () => {
     expect(material('chiffon').opacity).toBeCloseTo(0.62)
     expect(material('leather').clearcoat).toBeGreaterThan(0)
     expect(material('canvas').roughness).toBeGreaterThan(0.9)
+    expect(material('velvet').sheen).toBe(1)
+    expect(material('vinyl').clearcoat).toBe(1)
+    expect(material('organza').transparent).toBe(true)
+    expect(material('organza').opacity).toBeLessThan(material('chiffon').opacity)
   })
 })
 
@@ -183,8 +187,26 @@ describe('the fabric picker in the store', () => {
     expect(useEditorStore.getState().baseFabricId).toBe('chiffon')
     const options = fabricOptions({ selected: useEditorStore.getState().baseFabricId })
     expect(options.filter((option) => option.pressed).map((option) => option.id)).toEqual(['chiffon'])
-    expect(options.map((option) => option.id)).toEqual([...BASE_FABRIC_IDS])
+    expect(options.map((option) => option.id)).toEqual(offeredFabricIds({ order: BASE_FABRIC_IDS }))
     expect(options.every((option) => option.map?.startsWith('/fabrics/'))).toBe(true)
+  })
+
+  test('the M6 cloths are offered only behind VITE_MORE_FABRICS, but a saved one always shows', () => {
+    const ids = ({ selected, more }: { selected: BaseFabricId | null; more: boolean }) =>
+      fabricOptions({ selected, more }).map((option) => option.id)
+
+    expect(ids({ selected: null, more: true })).toEqual([...BASE_FABRIC_IDS])
+    expect(ids({ selected: null, more: false })).toEqual(BASE_FABRIC_IDS.slice(0, 10))
+    expect(ids({ selected: 'velvet', more: false })).toEqual([...BASE_FABRIC_IDS.slice(0, 10), 'velvet'])
+  })
+
+  test('every build reads a design in an M6 cloth', () => {
+    const saved = createEmptyCanonicalDocument()
+    saved.base = { kind: 'solid', color: '#5a1f3c', fabric: 'velvet' }
+    open(saved)
+
+    expect(useEditorStore.getState().baseFabricId).toBe('velvet')
+    expect(useEditorStore.getState().overrides[0]).toMatchObject({ color: '#5a1f3c', mapId: 'velvet-pile', sheen: 1 })
   })
 })
 

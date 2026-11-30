@@ -59,3 +59,23 @@ test('studio chrome and share page match their baselines', async ({ page, browse
   await expect(share).toHaveScreenshot('share-page.png', { ...shot, fullPage: true, mask: [...(await visualMasks({ page: share })), published] })
   await visitor.close()
 })
+
+test('the fabric picker matches its baseline', async ({ page }) => {
+  // M6: every cloth's swatch is its colour map, drawn by scripts/build-fabric-maps.mjs.
+  test.setTimeout(120_000)
+  const email = newEmail({ label: 'visual-fabrics' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expectSaved({ page })
+  const url = new URL(page.url())
+  url.searchParams.set('step', 'color')
+  await page.goto(url.toString())
+  await expectSaved({ page })
+
+  const chooser = page.getByTestId('fabric-chooser')
+  await expect(chooser.locator('[data-fabric-id]')).toHaveCount(16)
+  await page.waitForLoadState('networkidle')
+  await chooser.scrollIntoViewIfNeeded()
+  await expect(chooser).toHaveScreenshot('fabric-picker.png', shot)
+})

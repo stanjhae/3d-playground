@@ -1,19 +1,28 @@
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { FABRIC_MAP_SRC } from '../../lib/fabric-maps'
-import { BASE_FABRIC_IDS, type BaseFabricId, getFabricById } from '../../lib/fabrics'
+import { BASE_FABRIC_IDS, type BaseFabricId, getFabricById, offeredFabricIds } from '../../lib/fabrics'
 import { useGarmentMaterialProbe } from '../../lib/garment-material-probe'
 import { chromeTextClass } from '../../lib/studio-chrome'
 
-/** The picker's buttons: each base fabric in `order`, the saved one pressed. */
+/**
+ * The picker's buttons: each base fabric in `order` that this build offers
+ * (`offeredFabricIds`), the saved one pressed. A saved M6 cloth is always
+ * shown, so a design opened on a build without the flag still shows its own.
+ */
 export function fabricOptions({
   selected,
   order = BASE_FABRIC_IDS,
+  more,
 }: {
   selected: BaseFabricId | null
   order?: readonly BaseFabricId[]
+  more?: boolean
 }) {
-  return order.flatMap((id) => {
+  const offered = offeredFabricIds({ order, more })
+  const shown = selected && order.includes(selected) && !offered.includes(selected) ? [...offered, selected] : offered
+
+  return shown.flatMap((id) => {
     const preset = getFabricById({ id })
 
     if (!preset) {
