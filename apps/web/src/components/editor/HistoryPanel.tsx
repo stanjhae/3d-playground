@@ -302,8 +302,7 @@ export function HistoryPanel() {
                 <li key={row.seq} className="flex flex-col gap-1 border-t border-flv-line pt-1">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className={cn('min-w-0 flex-1 truncate', chromeTextClass())}>
-                      {/* A named checkpoint keeps its number beside it; an unnamed one is just "Version 8". */}
-                      {row.title === `Version ${row.seq}` ? row.title : `v${row.seq} · ${row.title}`}
+                      v{row.seq} · {row.title}
                     </span>
                     <span className={chromeMutedClass()}>
                       {row.kind} · {row.when}
