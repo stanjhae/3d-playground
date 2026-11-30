@@ -5,7 +5,7 @@ What to do with each kind of message that reaches the alpha contact address. The
 ## Who handles them
 
 - **Contact address:** `VITE_FLP_CONTACT_EMAIL`, shown on `/privacy` and behind every share page's "Report this design" link. On beta it is `tech@fashionleadervote.com`. A deployed build refuses to build without it (`src/lib/build-env.ts`).
-- **Accountable person: owner decision, not set yet.** Someone named, plus a backup, who reads that inbox and acts on it. Until then, the owner is.
+- **Accountable person (interim, set 30 Nov 2026):** Chijindu reads that inbox and the admin app's reports queue and acts on them; the founder is the backup. This stands until the owner names someone else.
 - **Proposed response time:** reply within 3 working days, and act on a report of illegal or harmful content the same day. To be confirmed by the owner.
 - **Keep a record** of each request: date, what was asked, what was done, when. Don't copy design content or anything beyond the email address into it.
 
