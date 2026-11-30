@@ -37,6 +37,8 @@ New panels add a route there, behind the same `requireAdmin` gate, and add it to
 
 ## Deploy (one-time, in Vercel)
 
+**Status (30 Nov 2026):** the Vercel project `flv-admin` exists with Root Directory `apps/admin`, linked to the repo, with `SUPABASE_URL`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set. Still to do by the owner: add `SUPABASE_SECRET_KEY` (until then every admin route answers 503), optionally a custom domain, and grant the first admin.
+
 1. Create a second Vercel project from this repository, with **Root Directory** `apps/admin`. Framework preset: Vite.
 2. Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (browser), `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (server only, never `VITE_`). Optional, server only: `FLV_SITE_URL` (the site's origin, e.g. `https://fashionleadervote.com`, for Health, Flags and the share-page links) and `FLV_POSTHOG_URL` (a PostHog dashboard to link to).
 3. A domain, for example `admin.fashionleadervote.com`. The app sends `X-Robots-Tag: noindex` and a strict content policy (`apps/admin/vercel.json`).

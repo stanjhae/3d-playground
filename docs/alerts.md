@@ -71,4 +71,4 @@ SYNTHETIC_BASE_URL=https://beta.fashionleadervote.com node scripts/synthetic-che
 3. **Share API not 404** (5xx or 200): look at `api/flp.ts` function logs in Vercel and the matching Sentry issue.
 4. **A new Sentry issue:** the `route` and `mechanism` tags say where; the `release` tag is the commit.
 
-**Owner:** the same named operator as [operations.md](operations.md#owner), not set yet.
+**Owner:** the same named operator as [operations.md](operations.md#owner): Chijindu for now, the founder as backup.
