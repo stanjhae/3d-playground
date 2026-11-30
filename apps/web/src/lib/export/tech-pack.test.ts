@@ -1,0 +1,233 @@
+import { describe, expect, test } from 'vitest'
+
+import { GOLDEN_DOCUMENT } from '../canonical-fixtures'
+import { fixtureTeePattern } from '../pattern/pattern-fixtures'
+import { BAKE_BORDER, bakedPrintUv } from './garment-glb'
+import { exportPieces } from './pattern-pieces'
+import { A4_LANDSCAPE, PT_PER_MM, PdfDocument, fitText, jpegBytesOf, rgb, textWidth, winAnsiBytes } from './pdf-writer'
+import { techPackPdf } from './tech-pack'
+import { PATTERN_SCALES, choosePatternScale, packPieces, wrapText } from './tech-pack-layout'
+import { designColors, shapeRows, techPackSpec } from './tech-pack-spec'
+
+const latin1 = (bytes: Uint8Array) => Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
+
+/** Checks the cross-reference table: every offset lands on its object. */
+function expectValidPdf(bytes: Uint8Array) {
+  const text = latin1(bytes)
+  expect(text.startsWith('%PDF-1.4\n')).toBe(true)
+  expect(text.trimEnd().endsWith('%%EOF')).toBe(true)
+  const startxref = Number(/startxref\n(\d+)\n%%EOF/.exec(text)![1])
+  expect(text.slice(startxref, startxref + 4)).toBe('xref')
+  const [, count] = /xref\n0 (\d+)\n/.exec(text.slice(startxref))!
+  const entries = [...text.slice(startxref).matchAll(/(\d{10}) 00000 n \n/g)].map((match) => Number(match[1]))
+  expect(entries).toHaveLength(Number(count) - 1)
+  entries.forEach((offset, index) => expect(text.slice(offset, offset + `${index + 1} 0 obj`.length)).toBe(`${index + 1} 0 obj`))
+
+  // Each stream is as long as it says.
+  for (const match of text.matchAll(/\/Length (\d+)[^]*?>>\nstream\n/g)) {
+    const start = match.index! + match[0].length
+    expect(text.slice(start + Number(match[1]), start + Number(match[1]) + 10)).toBe('\nendstream')
+  }
+
+  return text
+}
+
+describe('pdf writer', () => {
+  test('writes pages, text, shapes and a JPEG that a reader can index', () => {
+    const pdf = new PdfDocument({ title: 'Test (one)', date: new Date('2026-11-30T12:00:00Z') })
+    const page = pdf.addPage()
+    page.text(36, 50, 'Hello (world) \\ Café — 1×2', { size: 12, bold: true })
+    page.rect(36, 60, 20, 20, { fill: '#e0141f', stroke: { color: '#000000' } })
+    page.path(
+      [
+        [0, 0],
+        [10, 10],
+      ],
+      { stroke: { dash: [3, 2] } },
+    )
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+    page.image(pdf.addJpeg({ bytes: jpeg, width: 2, height: 1 }), 36, 100, 200, 100)
+    pdf.addPage()
+    const text = expectValidPdf(pdf.toBytes())
+    expect(text).toContain('/Count 2')
+    expect(text).toContain('/Filter /DCTDecode')
+    expect(text).toContain('/MediaBox [0 0 841.89 595.28]')
+    // Brackets and backslashes escaped; é, — and × in WinAnsi.
+    expect(text).toContain('(Hello \\(world\\) \\\\ Caf\\351 \\227 1\\3272) Tj')
+    // y from the top: a baseline 50 pt down sits at height − 50.
+    expect(text).toContain(`36 ${Math.round((A4_LANDSCAPE.height - 50) * 100) / 100} Td`)
+    expect(text).toContain('[3 2] 0 d')
+    expect(text).toContain('/Title (Test \\(one\\))')
+  })
+
+  test('WinAnsi keeps Latin-1, folds accents it lacks, and marks the rest', () => {
+    expect(winAnsiBytes('Aé€')).toEqual([65, 0xe9, 0x80])
+    expect(winAnsiBytes('Ł')).toEqual([0x3f])
+    expect(winAnsiBytes('ő')).toEqual([0x6f])
+    expect(winAnsiBytes('雪')).toEqual([0x3f])
+  })
+
+  test('measures Helvetica as Adobe does, and cuts to fit', () => {
+    expect(textWidth({ text: 'Hi', size: 10 })).toBeCloseTo((722 + 222) / 100, 6)
+    expect(textWidth({ text: 'Hi', size: 10, bold: true })).toBeGreaterThan(textWidth({ text: 'Hi', size: 10 }))
+    const cut = fitText({ text: 'A very long design name indeed', size: 10, width: 60 })
+    expect(cut.endsWith('…')).toBe(true)
+    expect(textWidth({ text: cut, size: 10 })).toBeLessThanOrEqual(60)
+    expect(fitText({ text: 'Short', size: 10, width: 60 })).toBe('Short')
+  })
+
+  test('reads colours and JPEG data URLs', () => {
+    expect(rgb('#ff8000')).toEqual([1, 128 / 255, 0])
+    expect(rgb('nope')).toEqual([0, 0, 0])
+    expect(jpegBytesOf('data:image/jpeg;base64,/9j/2Q==')).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]))
+    expect(jpegBytesOf('data:image/png;base64,AAAA')).toBeNull()
+  })
+
+  test('one millimetre is 72 / 25.4 points', () => {
+    expect(PT_PER_MM * 25.4).toBeCloseTo(72, 9)
+  })
+})
+
+describe('tech pack layout', () => {
+  const pieces = exportPieces({ pattern: fixtureTeePattern() })
+  const area = { x: 36, y: 84, width: 769.89, height: 427.28 }
+
+  test('draws pieces at the largest standard scale that fits each on a page', () => {
+    const denominator = choosePatternScale({ pieces, area })
+    expect(PATTERN_SCALES).toContain(denominator)
+    const tallest = Math.max(...pieces.map((piece) => piece.heightMm))
+    // At 1:5 a 710 mm piece is 402 pt tall: it fits A4's content; at 1:4 it doesn't.
+    expect(denominator).toBe(5)
+    expect((tallest * PT_PER_MM) / denominator).toBeLessThan(area.height)
+    expect((tallest * PT_PER_MM) / 4).toBeGreaterThan(area.height)
+  })
+
+  test('packs pieces at scale inside the area without overlaps, onto more pages when needed', () => {
+    const many = [...pieces, ...pieces, ...pieces]
+    const placed = packPieces({ pieces: many, area, denominator: 5 })
+    expect(placed).toHaveLength(many.length)
+
+    for (const { index, box } of placed) {
+      expect(box.width).toBeCloseTo((many[index]!.widthMm * PT_PER_MM) / 5, 6)
+      expect(box.x).toBeGreaterThanOrEqual(area.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width + 1e-6)
+      expect(box.y + box.height).toBeLessThanOrEqual(area.y + area.height)
+    }
+
+    for (const a of placed) {
+      for (const b of placed) {
+        if (a !== b && a.page === b.page) {
+          const apart =
+            a.box.x + a.box.width <= b.box.x || b.box.x + b.box.width <= a.box.x || a.box.y + a.box.height <= b.box.y || b.box.y + b.box.height <= a.box.y
+          expect(apart).toBe(true)
+        }
+      }
+    }
+
+    expect(Math.max(...placed.map((item) => item.page))).toBeGreaterThan(0)
+  })
+
+  test('wraps words to a width', () => {
+    const lines = wrapText({ text: 'one two three four five six seven eight', size: 10, width: 60 })
+    expect(lines.length).toBeGreaterThan(1)
+    lines.forEach((line) => expect(textWidth({ text: line, size: 10 })).toBeLessThanOrEqual(60))
+    expect(lines.join(' ')).toBe('one two three four five six seven eight')
+    expect(wrapText({ text: '', size: 10, width: 60 })).toEqual([''])
+  })
+})
+
+describe('tech pack spec', () => {
+  test('lists fabric, colours, every layer by side, fonts and images', () => {
+    const sections = techPackSpec({
+      document: { ...GOLDEN_DOCUMENT, base: { ...GOLDEN_DOCUMENT.base, fabric: 'cotton' } },
+      overrides: [{ meshName: 'collar', color: '#ABCDEF' }],
+      garmentLabel: 'T-shirt',
+    })
+    const titles = sections.map((section) => section.title)
+    expect(titles).toEqual(['Garment', 'Colours', 'Prints by side', 'Text and fonts', 'Images and graphics', 'Shape'])
+    const flat = sections.flatMap((section) => section.rows.map((row) => `${row.label}: ${row.value}`)).join('\n')
+    expect(flat).toContain('T-shirt (template tee-crew-short v1)')
+    expect(flat).toContain('Fabric: Cotton')
+    expect(flat).toContain('Stripes: #111318 / #f4ead4, every 8% of the side, at 45°')
+    expect(flat).toContain('Front · Paint: 2 strokes, #1a1c22')
+    expect(flat).toContain('Front · Image: Crest: Uploaded image asset_3f9a1c22b7')
+    expect(flat).toMatch(/Back · Text: "Café 26", Serif \(Cormorant Garamond 600\), #c4a15a/)
+    expect(flat).toContain('Serif: Cormorant Garamond 600, @fontsource/cormorant-garamond, OFL-1.1')
+    expect(sections[1]!.rows[0]!.swatches).toEqual(['#111318', '#f4ead4', '#abcdef', '#1a1c22', '#c4a15a'])
+  })
+
+  test('names library graphics with their credit', () => {
+    const document = structuredClone(GOLDEN_DOCUMENT)
+    const image = document.panels.front!.layers[1]!
+    Object.assign(image, { assetId: 'asset_lib_not-a-real-graphic' })
+    const flat = JSON.stringify(techPackSpec({ document, garmentLabel: 'T-shirt' }))
+    expect(flat).toContain('Graphic not-a-real-graphic')
+  })
+
+  test('colours are lower-case and listed once', () => {
+    expect(designColors({ document: { ...GOLDEN_DOCUMENT, base: { kind: 'solid', color: '#FFFFFF' } }, overrides: [{ meshName: 'body', color: '#ffffff' }] })).toEqual([
+      '#ffffff',
+      '#1a1c22',
+      '#c4a15a',
+    ])
+  })
+
+  test('shape sliders: each with its value and range; neutral reads "As made"', () => {
+    const rows = shapeRows({ document: { ...GOLDEN_DOCUMENT, template: { id: 'tee-crew-short', version: 4 }, shape: { bodyLength: 0.12, necklineDepth: 0.5 } } })
+    const byLabel = new Map(rows.map((row) => [row.label, row.value]))
+    expect(byLabel.get('Length')).toMatch(/^\+12% \(range /)
+    expect(byLabel.get('Width')).toMatch(/^As made/)
+    expect(byLabel.get('Neckline depth')).toMatch(/^50% of the deepest/)
+    expect(shapeRows({ document: { ...GOLDEN_DOCUMENT, pattern: fixtureTeePattern() } })[0]!.value).toMatch(/pattern pieces/)
+  })
+
+  test('a Pattern-mode design lists each piece with its size and seams', () => {
+    const pieces = exportPieces({ pattern: fixtureTeePattern() })
+    const sections = techPackSpec({ document: { ...GOLDEN_DOCUMENT, pattern: fixtureTeePattern() }, garmentLabel: 'T-shirt', pieces })
+    const rows = sections.find((section) => section.title === 'Pattern pieces')!.rows
+    expect(rows.map((row) => row.label)).toEqual(['Front', 'Back', 'Right sleeve', 'Left sleeve (mirrored)'])
+    expect(rows[0]!.value).toMatch(/^\d+(\.\d)? mm × \d+(\.\d)? mm cut, .*A 440 mm to Back/)
+  })
+})
+
+describe('tech pack PDF', () => {
+  test('has the views, the sides, the specification and the pieces at scale', () => {
+    const pieces = exportPieces({ pattern: fixtureTeePattern() })
+    const jpeg = { jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 4, height: 3 }
+    const bytes = techPackPdf({
+      title: 'Summer tee',
+      date: new Date('2026-11-30T00:00:00Z'),
+      views: [
+        { ...jpeg, caption: 'Front' },
+        { ...jpeg, caption: 'Back' },
+      ],
+      sides: jpeg,
+      sections: techPackSpec({ document: { ...GOLDEN_DOCUMENT, pattern: fixtureTeePattern() }, garmentLabel: 'T-shirt', pieces }),
+      pieces,
+    })
+    const text = expectValidPdf(bytes)
+    expect(text).toContain('(3D views) Tj')
+    expect(text).toContain('(Flat sides) Tj')
+    expect(text).toContain('(Specification) Tj')
+    expect(text).toContain('(Pattern pieces \\267 scale 1:5) Tj')
+    expect((text.match(/\/Subtype \/Image/g) ?? []).length).toBe(3)
+    // The 100 mm scale bar is 100 mm / 5 long.
+    const bar = Math.round(((100 * PT_PER_MM) / 5 + 36) * 100) / 100
+    expect(text).toContain(`${bar} `)
+  })
+})
+
+describe('GLB print UVs', () => {
+  test('move inside the border, and send unprinted points to the border', () => {
+    const size = 1024
+    const total = size + 2 * BAKE_BORDER
+    const out = bakedPrintUv({ uv: [0, 0, 1, 1, 0.5, 0.25, -1, -1], size })
+    expect(out[0]).toBeCloseTo(BAKE_BORDER / total, 6)
+    expect(out[2]).toBeCloseTo((BAKE_BORDER + size) / total, 6)
+    expect(out[4]).toBeCloseTo((BAKE_BORDER + 512) / total, 6)
+    expect(out[5]).toBeCloseTo((BAKE_BORDER + 256) / total, 6)
+    // Inside the first texel: the cloth's own colour.
+    expect(out[6]! * total).toBeLessThan(BAKE_BORDER)
+    expect(out[7]! * total).toBeLessThan(BAKE_BORDER)
+  })
+})
