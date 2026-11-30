@@ -840,6 +840,13 @@ function AtelierHome() {
               {lgUp && showsPreviewRails({ step: createStep }) ? (
                 <AvatarRail />
               ) : null}
+              {/*
+                The downloads (a PNG of the look, the 3D model, the spec sheet,
+                the pattern), signed in or not. They scroll with the tools: in
+                the sticky publish panel below they made it taller than the
+                window once the review opened, and it covered the tools.
+              */}
+              {lgUp && showsShareRail({ step: createStep }) ? <DownloadImage /> : null}
               {/* The garment's credit, out of the bar and at the foot of the tools. */}
               {mode === 'design' ? (
                 <div className="px-1 pb-1">
@@ -898,8 +905,6 @@ function AtelierHome() {
                   }}
                 />
               ) : null}
-              {/* A PNG of the look to keep or send, signed in or not. */}
-              {lgUp && showsShareRail({ step: createStep }) ? <DownloadImage /> : null}
             </div>
           </div>
         ) : null}

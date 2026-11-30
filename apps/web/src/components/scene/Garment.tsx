@@ -51,6 +51,7 @@ import { readGarmentMaterial, useGarmentMaterialProbe } from '../../lib/garment-
 import { createClothingMesh } from '../../lib/tee-geometry'
 import { createShapeRig, garmentSpacePositions, shapeMapFor } from '../../lib/garment-shape'
 import { fitGarment } from '../../lib/garment-fit'
+import { clearStudioGarment, setStudioGarment } from '../../lib/export/studio-garment'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 import { SelectableMesh } from './SelectableMesh'
 
@@ -627,6 +628,16 @@ export function SeatedForm({
 
   // Nothing is on screen to be current once this form goes.
   useEffect(() => () => useAtlasBuild.setState({ build: null }), [])
+
+  // The studio's garment is what "3D model (GLB)" saves (`export/garment-glb.ts`).
+  useEffect(() => {
+    if (!picking) {
+      return
+    }
+
+    setStudioGarment({ meshes })
+    return () => clearStudioGarment({ meshes })
+  }, [meshes, picking])
 
   // Switching garments otherwise leaves these on the GPU.
   useEffect(

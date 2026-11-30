@@ -1,0 +1,112 @@
+import { captureAngleStills } from '../capture-still.ts'
+import { designAtlasCanvas, designSheetCanvas, downloadBlob, exportFileName, SHEET_ATLAS_SIZE } from '../design-export.ts'
+import { getCanonicalDocument, useEditorStore, type AngleCameraPreset } from '../editor-store.ts'
+import { getGarment } from '../garments.ts'
+import { waitForDrape } from '../pattern-drape-status.ts'
+import { STILL_FRAME } from '../studio-camera.ts'
+import { garmentGlb } from './garment-glb.ts'
+import { patternDxf } from './pattern-dxf.ts'
+import { exportPieces } from './pattern-pieces.ts'
+import { patternSvg } from './pattern-svg.ts'
+import { jpegBytesOf } from './pdf-writer.ts'
+import { getStudioGarment } from './studio-garment.ts'
+import { techPackPdf, type TechPackPicture } from './tech-pack.ts'
+import { techPackSpec } from './tech-pack-spec.ts'
+
+/**
+ * The studio's downloads beyond the PNG (M5), run in the browser: nothing
+ * is sent anywhere. Loaded on first use (`DownloadImage.tsx`), so none of
+ * it is in the studio's first load.
+ */
+
+type Overlays = Parameters<typeof designSheetCanvas>[0]['overlays']
+
+function designTitle() {
+  const state = useEditorStore.getState()
+  return state.cloud?.title || state.title || ''
+}
+
+function save({ data, type, kind, extension }: { data: BlobPart; type: string; kind: 'model' | 'spec-sheet' | 'pattern'; extension: 'glb' | 'pdf' | 'svg' | 'dxf' }) {
+  return downloadBlob({ blob: new Blob([data], { type }), fileName: exportFileName({ title: designTitle(), kind, date: new Date(), extension }) })
+}
+
+function currentPieces() {
+  const pattern = useEditorStore.getState().document.pattern?.pattern
+  return pattern ? exportPieces({ pattern }) : []
+}
+
+/** The garment as shown, print baked in; in Pattern mode, once the drape has landed. */
+export async function downloadModel() {
+  if (useEditorStore.getState().document.pattern) {
+    await waitForDrape({ timeoutMs: 60_000 })
+  }
+
+  const meshes = getStudioGarment()
+
+  if (!meshes || meshes.length === 0) {
+    return false
+  }
+
+  const document = useEditorStore.getState().document
+  const atlas = await designAtlasCanvas({ document, size: Math.max(SHEET_ATLAS_SIZE, document.atlasSize ?? 0) })
+  return save({ data: await garmentGlb({ meshes, atlas }), type: 'model/gltf-binary', kind: 'model', extension: 'glb' })
+}
+
+/** Every pattern piece at 1:1 in millimetres, as SVG or AAMA DXF. */
+export function downloadPattern({ format }: { format: 'svg' | 'dxf' }) {
+  const pieces = currentPieces()
+
+  if (pieces.length === 0) {
+    return false
+  }
+
+  const title = designTitle()
+  return format === 'svg'
+    ? save({ data: patternSvg({ pieces, title }), type: 'image/svg+xml', kind: 'pattern', extension: 'svg' })
+    : save({ data: patternDxf({ pieces, title }), type: 'application/dxf', kind: 'pattern', extension: 'dxf' })
+}
+
+const VIEWS: { preset: AngleCameraPreset; caption: string }[] = [
+  { preset: 'front', caption: 'Front' },
+  { preset: 'threeQuarter', caption: 'Three-quarter' },
+  { preset: 'back', caption: 'Back' },
+]
+
+function canvasPicture(canvas: HTMLCanvasElement): TechPackPicture | null {
+  const jpeg = jpegBytesOf(canvas.toDataURL('image/jpeg', 0.9))
+  return jpeg ? { jpeg, width: canvas.width, height: canvas.height } : null
+}
+
+/** The 3D views, the flat sides, the specification and any pattern pieces, as one PDF. */
+export async function downloadTechPack({ canvas, overlays, onProgress }: { canvas: HTMLCanvasElement | null; overlays?: Overlays; onProgress?: (message: string) => void }) {
+  const editor = useEditorStore.getState()
+  const title = designTitle()
+  onProgress?.('Rendering the 3D views…')
+  const stills = canvas
+    ? await captureAngleStills({
+        canvas,
+        setCameraPreset: editor.setCameraPreset,
+        setCapturingAngles: editor.setCapturingAngles,
+        restorePreset: editor.cameraPreset,
+        presets: VIEWS.map((view) => view.preset),
+      })
+    : []
+  // A view that couldn't be read is left out, so captions follow the views kept only when all came back.
+  const views = stills.flatMap((still, index) => {
+    const jpeg = jpegBytesOf(still)
+    return jpeg ? [{ jpeg, width: STILL_FRAME.width, height: STILL_FRAME.height, caption: stills.length === VIEWS.length ? VIEWS[index]!.caption : undefined }] : []
+  })
+  onProgress?.('Drawing the flat sides…')
+  const state = useEditorStore.getState()
+  const sheet = await designSheetCanvas({ document: state.document, garmentId: state.garmentId, title, view: null, overlays })
+  const sides = sheet ? canvasPicture(sheet) : null
+  const pieces = currentPieces()
+  const sections = techPackSpec({
+    document: getCanonicalDocument(),
+    overrides: state.document.overrides,
+    garmentLabel: getGarment({ garmentId: state.garmentId }).label,
+    pieces,
+  })
+  const bytes = techPackPdf({ title, date: new Date(), views, sides, sections, pieces })
+  return save({ data: bytes as Uint8Array<ArrayBuffer>, type: 'application/pdf', kind: 'spec-sheet', extension: 'pdf' })
+}

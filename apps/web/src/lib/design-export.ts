@@ -123,8 +123,22 @@ export function sheetPanels({ document, garmentId }: { document: DesignDocument;
   }))
 }
 
+/** What a download is: the kind in its name, then its type. */
+export type ExportKind = '3d' | 'sheet' | 'model' | 'spec-sheet' | 'pattern'
+export type ExportExtension = 'png' | 'glb' | 'pdf' | 'svg' | 'dxf'
+
 /** `fashion-leader-summer-tee-3d-2026-11-27.png`: safe on every system. */
-export function exportFileName({ title, kind, date }: { title: string; kind: '3d' | 'sheet'; date: Date }) {
+export function exportFileName({
+  title,
+  kind,
+  date,
+  extension = 'png',
+}: {
+  title: string
+  kind: ExportKind
+  date: Date
+  extension?: ExportExtension
+}) {
   const slug = title
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -135,7 +149,7 @@ export function exportFileName({ title, kind, date }: { title: string; kind: '3d
     .replace(/-+$/g, '')
   const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
 
-  return `fashion-leader-${slug || 'design'}-${kind}-${day}.png`
+  return `fashion-leader-${slug || 'design'}-${kind}-${day}.${extension}`
 }
 
 function canvasOf({ width, height }: { width: number; height: number }) {
@@ -173,6 +187,17 @@ export function studioViewCanvas({ canvas }: { canvas: HTMLCanvasElement | null 
   return out
 }
 
+/** The design's print atlas, every layer drawn with its pictures, `size` pixels square. */
+export async function designAtlasCanvas({ document: designDocument, size = SHEET_ATLAS_SIZE }: { document: DesignDocument; size?: number }) {
+  const images = await decodeDocumentImages({ document: designDocument })
+  const atlas = rasterizeLayers({ document: designDocument, width: size, height: size, images })
+  const atlasCanvas = canvasOf({ width: atlas.width, height: atlas.height })
+  atlasCanvas
+    .getContext('2d')
+    ?.putImageData(new ImageData(new Uint8ClampedArray(atlas.pixels), atlas.width, atlas.height), 0, 0)
+  return atlasCanvas
+}
+
 /** The 3D view beside every flat side, on one canvas. */
 export async function designSheetCanvas({
   document: designDocument,
@@ -194,17 +219,8 @@ export async function designSheetCanvas({
 }) {
   const panels = sheetPanels({ document: designDocument, garmentId })
   const layout = designSheetLayout({ panels, view: view ? { width: view.width, height: view.height } : null })
-  const images = await decodeDocumentImages({ document: designDocument })
-  const atlas = rasterizeLayers({
-    document: designDocument,
-    width: SHEET_ATLAS_SIZE,
-    height: SHEET_ATLAS_SIZE,
-    images,
-  })
-  const atlasCanvas = canvasOf({ width: atlas.width, height: atlas.height })
-  atlasCanvas
-    .getContext('2d')
-    ?.putImageData(new ImageData(new Uint8ClampedArray(atlas.pixels), atlas.width, atlas.height), 0, 0)
+  const atlasCanvas = await designAtlasCanvas({ document: designDocument })
+  const atlas = { width: atlasCanvas.width, height: atlasCanvas.height }
   const sheet = canvasOf(layout)
   const context = sheet.getContext('2d')
 
@@ -272,10 +288,11 @@ export async function downloadCanvas({ canvas, fileName }: { canvas: HTMLCanvasE
     canvas.toBlob(resolve, 'image/png')
   })
 
-  if (!blob) {
-    return false
-  }
+  return blob ? downloadBlob({ blob, fileName }) : false
+}
 
+/** Saves any file through the browser's download. */
+export function downloadBlob({ blob, fileName }: { blob: Blob; fileName: string }) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
