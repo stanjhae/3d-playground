@@ -26,12 +26,36 @@ runs:
     # storage, the gateway and Mailpit.
     # Docker on the runner sometimes fails to bring up a container, so retry
     # this step alone, clearing any half-started stack between tries.
+    #
+    # Stopping the stack isn't always enough: twice (Nov 2026) every try
+    # failed with "address already in use" on 54324, held by something
+    # outside the stack (a stale docker-proxy, or a process that took the
+    # port before the range moved). Before each try, free Supabase's ports
+    # (supabase/config.toml), logging what held them; before the last, also
+    # restart Docker, which drops any stale port bindings it kept.
     - name: Start Supabase
       shell: bash
       run: |
+        ports="54320 54321 54322 54323 54324 54327 54329 8083"
+        free_ports() {
+          for port in $ports; do
+            holders=$(sudo ss -Htlnp "sport = :$port" || true)
+            if [ -n "$holders" ]; then
+              echo "::warning::port $port was already in use: $holders"
+              sudo fuser -k -n tcp "$port" || true
+            fi
+          done
+        }
         for try in 1 2 3; do
+          free_ports
           supabase start -x realtime,studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta && exit 0
           echo "::warning::supabase start failed on try $try of 3"
-          if [ "$try" -lt 3 ]; then supabase stop --no-backup || true; fi
+          if [ "$try" -lt 3 ]; then
+            supabase stop --no-backup || true
+            if [ "$try" -eq 2 ]; then
+              echo "Restarting Docker before the last try"
+              sudo systemctl restart docker
+            fi
+          fi
         done
         exit 1
