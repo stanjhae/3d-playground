@@ -261,7 +261,7 @@ test('save, history, publishing and sharing work from the keyboard alone', async
   await page.keyboard.press('Enter')
   const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
-  await expect(page.getByRole('status').filter({ hasText: /^Published\. Copy the link to share it/ })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /^Copy the link to share it/ })).toBeVisible()
   await expect(page.getByTestId('publication-live')).toBeFocused()
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
