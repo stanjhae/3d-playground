@@ -67,6 +67,7 @@ test('comment on a design, hide it as its owner, and follow its designer', async
   await page.goto(`/s/${slug}`)
   await expect(page.getByText('Love the cuffs')).toBeVisible()
   await page.getByRole('button', { name: 'Hide' }).click()
+  await page.getByRole('button', { name: 'Yes, hide' }).click()
   await expect(page.getByText('Comment hidden')).toBeVisible()
   await fanPage.reload()
   await expect(fanPage.getByRole('heading', { name: 'Comments (0)' })).toBeVisible()

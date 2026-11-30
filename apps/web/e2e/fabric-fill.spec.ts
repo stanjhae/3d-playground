@@ -199,7 +199,7 @@ test('stripes on all sides are one undo step, and publish into the pictures', as
 
   const patterns = page.getByRole('group', { name: 'Patterns' })
   await patterns.getByRole('button', { name: 'Stripes', exact: true }).click()
-  await patterns.getByRole('button', { name: 'Ground Night' }).click()
+  await patterns.getByRole('button', { name: 'Ground Navy' }).click()
   await patterns.getByRole('button', { name: 'Stripes Ink' }).click()
   await patterns.getByRole('button', { name: 'All sides' }).click()
   await expectSaved({ page })

@@ -324,7 +324,7 @@ export function StudioHint() {
         ref={ring}
         aria-hidden
         data-hint-ring
-        className="pointer-events-none fixed top-0 left-0 z-30 hidden rounded-[calc(var(--radius-flv)+4px)] border-2 border-flv-accent"
+        className="pointer-events-none fixed top-0 left-0 z-30 hidden rounded-[calc(var(--radius-flv)+4px)] border-2 border-dashed border-flv-accent/60 shadow-[0_0_0_4px_rgb(224_20_31/0.08)]"
       />
     </>
   )

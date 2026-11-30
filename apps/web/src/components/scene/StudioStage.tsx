@@ -310,15 +310,20 @@ export function StudioCamera({
     : capturingAngles
       ? stillSeat({ preset: seatPreset, framing })
       : liveSeat({ preset: seatPreset, framing })
-  // A phone's live stage comes closer; stills keep their own framing.
+  // A phone's live stage comes closer; stills keep their own framing. A
+  // garment fitted by its own size (`modelSeat`) is already framed for its
+  // width, and closer still would cut a wide one (the hoodie) off at the
+  // sides; a narrow 3D column beside the flat sides on a desktop isn't a
+  // phone either.
+  const phoneStage = stageWidth < COMPACT_STAGE_WIDTH && typeof window !== 'undefined' && window.innerWidth < 1024
   const presetSeat = useMemo(
     () =>
-      capturingAngles
+      capturingAngles || fitted || !phoneStage
         ? baseSeat
         : compactLiveSeat({ seat: baseSeat, aim: presetAim, preset: seatPreset, stageWidth }),
     // The seat and aim are new arrays each render; their values are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [capturingAngles, seatPreset, stageWidth, ...baseSeat, ...presetAim],
+    [capturingAngles, fitted, phoneStage, seatPreset, stageWidth, ...baseSeat, ...presetAim],
   )
 
   const controls = useThree((state) => state.controls) as

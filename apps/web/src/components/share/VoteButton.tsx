@@ -159,7 +159,13 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
           </button>
           {count}
         </div>
-        <p className="max-w-xs font-body text-xs text-flv-muted">You can’t vote for your own design.</p>
+        <p className="max-w-xs font-body text-xs text-flv-muted">
+          You can’t vote for your own design.{' '}
+          {/* The owner's way back to editing it. */}
+          <Link to="/studio" className="text-flv-ink underline underline-offset-2 hover:text-flv-accent">
+            Edit it in My Studio
+          </Link>
+        </p>
         {rule}
         <FeedbackPanel slug={slug} voted={false} own />
       </div>

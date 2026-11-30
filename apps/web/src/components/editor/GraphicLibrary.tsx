@@ -85,10 +85,6 @@ export function GraphicLibrary() {
           {decodeError}
         </p>
       ) : null}
-      {/* A whole side in one click (writer W): the selected graphic, or stripes or a check. */}
-      <Suspense fallback={null}>
-        <SectionFill />
-      </Suspense>
       <label className="sr-only" htmlFor={searchId}>
         Search graphics
       </label>
@@ -220,6 +216,11 @@ export function GraphicLibrary() {
           ))}
         </ul>
       )}
+      {/* A whole side in one click (writer W): the selected graphic, or stripes
+          or a check. After the graphics, which are what this tab is for. */}
+      <Suspense fallback={null}>
+        <SectionFill />
+      </Suspense>
     </aside>
   )
 }

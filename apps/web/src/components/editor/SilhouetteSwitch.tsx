@@ -30,6 +30,7 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
+import { FormGlyph, PlannedGlyph } from '../ui/GarmentGlyph'
 
 const FIT_LABEL: Partial<Record<GarmentId, string>> = {
   tee: FLV_COPY.selectFitClassic,
@@ -50,102 +51,11 @@ const FIT_LABEL: Partial<Record<GarmentId, string>> = {
 /** Every fit we mean to offer; each garment has one built so far. */
 const FITS = [FLV_COPY.selectFitClassic, FLV_COPY.selectFitRelaxed, 'Slim Fit'] as const
 
-function FormGlyph({
-  garmentId,
-}: {
-  garmentId: GarmentId
-}) {
-  if (garmentId === 'tee') {
-    return (
-      <svg
-        viewBox="0 0 48 48"
-        aria-hidden
-        className="h-12 w-12 fill-current"
-      >
-        <path d="M16 10 L8 16 L12 20 L16 16 L16 38 L32 38 L32 16 L36 20 L40 16 L32 10 L28 14 L20 14 Z" />
-      </svg>
-    )
-  }
-
-  if (garmentId === 'crop') {
-    // The tee, cut short.
-    return (
-      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-        <path d="M16 12 L8 18 L12 22 L16 18 L16 30 L32 30 L32 18 L36 22 L40 18 L32 12 L28 16 L20 16 Z" />
-      </svg>
-    )
-  }
-
-  if (garmentId === 'vest') {
-    // Sleeveless, deep armholes, a V front.
-    return (
-      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-        <path d="M17 8 L24 22 L31 8 L34 10 Q31 18 35 23 L35 40 L13 40 L13 23 Q17 18 14 10 Z" />
-      </svg>
-    )
-  }
-
-  if (garmentId === 'trousers') {
-    return (
-      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-        <path d="M14 8 L34 8 L37 41 L27 41 L24 19 L21 41 L11 41 Z" />
-      </svg>
-    )
-  }
-
-  if (garmentId === 'gown' || garmentId === 'slip' || garmentId === 'overall' || garmentId === 'dress') {
-    return (
-      <svg
-        viewBox="0 0 48 48"
-        aria-hidden
-        className="h-12 w-12 fill-current"
-      >
-        <path d="M20 8 L18 14 L12 40 L36 40 L30 14 L28 8 Z M22 8 L26 8 L26 12 L22 12 Z" />
-      </svg>
-    )
-  }
-
-  return (
-    <svg
-      viewBox="0 0 48 48"
-      aria-hidden
-      className="h-12 w-12 fill-current"
-    >
-      <path d="M14 12 L8 18 L12 22 L16 18 L16 40 L32 40 L32 18 L36 22 L40 18 L34 12 L28 16 L20 16 Z" />
-    </svg>
-  )
-}
-
 function NewDesignLink() {
   return (
     <Link to="/studio" search={{ new: true }} className="text-flv-accent underline underline-offset-2">
       Start a new design
     </Link>
-  )
-}
-
-/** Outline glyphs for pieces not built yet. */
-function PlannedGlyph({ id }: { id: string }) {
-  if (id === 'cap') {
-    return (
-      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-        <path d="M10 30 Q10 14 24 14 Q38 14 38 30 Z M8 30 L44 30 L44 34 L8 34 Z" />
-      </svg>
-    )
-  }
-
-  if (id === 'tote') {
-    return (
-      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-        <path d="M12 18 L36 18 L38 42 L10 42 Z M18 18 Q18 8 24 8 Q30 8 30 18 L27 18 Q27 11 24 11 Q21 11 21 18 Z" />
-      </svg>
-    )
-  }
-
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-      <path d="M11 32 Q11 12 24 12 Q37 12 37 32 Z M9 32 L39 32 L39 38 L9 38 Z" />
-    </svg>
   )
 }
 

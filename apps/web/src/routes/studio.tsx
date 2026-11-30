@@ -41,6 +41,7 @@ import { resolveTemplate, templateForGarment } from '../lib/template-manifest'
 import { trackAssumption } from '../lib/assumption-events'
 import { PLANNED_GARMENTS } from '../lib/landing-demo'
 import { ComingSoonBadge } from '../components/ui/ComingSoonBadge'
+import { FormGlyph, PlannedGlyph } from '../components/ui/GarmentGlyph'
 
 import { AI_ASSIST } from '../lib/ai-assist'
 import type { CanonicalPattern } from '../lib/pattern/pattern-document'
@@ -451,10 +452,18 @@ function MyStudio() {
                 role="radio"
                 aria-checked={newGarment === garment.id}
                 onClick={() => setNewGarment(garment.id)}
-                className={cn('flv-panel flex min-h-24 flex-col items-start justify-between gap-2 p-4 text-left', {
-                  'border-flv-accent ring-2 ring-flv-accent': newGarment === garment.id,
+                className={cn('flv-panel flex min-h-24 flex-col items-start justify-between gap-2 p-4 text-left transition-colors hover:border-flv-ink', {
+                  'border-flv-accent ring-2 ring-flv-accent hover:border-flv-accent': newGarment === garment.id,
                 })}
               >
+                <span
+                  className={cn('flex w-full justify-center rounded-xl bg-flv-soft py-3', {
+                    'text-flv-accent': newGarment === garment.id,
+                    'text-flv-ink': newGarment !== garment.id,
+                  })}
+                >
+                  <FormGlyph garmentId={garment.id} />
+                </span>
                 <span className="font-display text-lg text-flv-ink">{garment.label}</span>
                 <span className="font-body text-xs text-flv-muted">Prints on: {printAreas({ garmentId: garment.id })}</span>
               </button>
@@ -471,6 +480,9 @@ function MyStudio() {
                 data-planned-garment={piece.id}
                 className="flv-panel flex min-h-24 flex-col items-start justify-between gap-2 border-dashed p-4 text-left"
               >
+                <span className="flex w-full justify-center rounded-xl bg-flv-paper py-3 text-flv-line">
+                  <PlannedGlyph id={piece.id} />
+                </span>
                 <span className="font-display text-lg text-flv-muted">{piece.label}</span>
                 <ComingSoonBadge />
               </button>
@@ -497,7 +509,9 @@ function MyStudio() {
             <button type="button" className={buttonClass} disabled={creating || !newTemplate} onClick={() => void create()}>
               {creating
                 ? 'Creating…'
-                : `Create ${withArticle({ noun: getGarment({ garmentId: newGarment }).label.toLowerCase() })}`}
+                : newGarment === 'tee'
+                  ? 'Create a T-shirt'
+                  : `Create ${withArticle({ noun: getGarment({ garmentId: newGarment }).label.toLowerCase() })}`}
             </button>
           )}
           <button
@@ -531,7 +545,7 @@ function MyStudio() {
 
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-12">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-2">
           <p className="font-body text-xs font-medium tracking-[0.08em] text-flv-accent uppercase">My Studio</p>
           <h1 ref={designsHeading} tabIndex={-1} data-focus-target className="font-display text-4xl leading-none uppercase">

@@ -22,7 +22,7 @@ describe('publishTitleLead', () => {
 
   it('falls back to the garment with no cloth chosen', () => {
     expect(publishTitleLead({ facts: facts() })).toBe('Tee')
-    expect(publishTitleLead({ facts: facts({ bodyColor: '#111318' }) })).toBe('Night Tee')
+    expect(publishTitleLead({ facts: facts({ bodyColor: '#1f2a44' }) })).toBe('Navy Tee')
     expect(publishTitleLead({ facts: facts({ bodyColor: '#123456' }) })).toBe('Tee')
   })
 })

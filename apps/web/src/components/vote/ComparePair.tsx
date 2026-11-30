@@ -18,6 +18,8 @@ export function ComparePair() {
   const [state, setState] = useState<'loading' | 'ready' | 'empty' | 'failed'>('loading')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Each pick says it counted: with few designs the next pair can look the same.
+  const [picked, setPicked] = useState<{ title: string; count: number } | null>(null)
 
   useEffect(() => {
     if (status !== 'signed-in') {
@@ -61,6 +63,8 @@ export function ComparePair() {
     }
 
     void track({ name: 'compare_chosen' })
+    const title = (pair.left.slug === slug ? pair.left : pair.right).title
+    setPicked((current) => ({ title, count: (current?.count ?? 0) + 1 }))
     setPair(result.data.pair)
     setState(result.data.pair ? 'ready' : 'empty')
   }
@@ -94,10 +98,23 @@ export function ComparePair() {
         Pick the one you would rather wear. Designs you have seen less often come up first, and the ranking uses these
         picks as well as the vote count.
       </p>
+      <p role="status" className={error ? 'font-body text-xs text-flv-accent' : picked ? 'font-body text-sm text-flv-ink' : 'sr-only'}>
+        {error ?? (picked ? `Picked “${picked.title}”. ${picked.count === 1 ? '1 pick' : `${picked.count} picks`} so far. Here’s the next pair.` : '')}
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
         {[pair.left, pair.right].map((design) => (
           <article key={design.slug} className="flv-panel flex flex-col gap-3 p-4">
-            <img src={design.image} alt={`${design.title}, front view`} className="aspect-[3/4] w-full rounded-xl border border-flv-line object-contain" />
+            {/* Capped so both pictures and their buttons fit one screen; the picture picks too. */}
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-hidden
+              disabled={busy}
+              onClick={() => void choose({ slug: design.slug })}
+              className="flex justify-center rounded-xl border border-flv-line bg-flv-soft hover:border-flv-accent"
+            >
+              <img src={design.image} alt={`${design.title}, front view`} className="aspect-[4/5] max-h-[50vh] w-auto max-w-full rounded-xl object-contain" />
+            </button>
             <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
             <p className="font-body text-sm text-flv-muted">{getGarment({ garmentId: design.garmentId }).label}</p>
             <button
@@ -111,9 +128,6 @@ export function ComparePair() {
           </article>
         ))}
       </div>
-      <p role="status" className={error ? 'font-body text-xs text-flv-accent' : 'sr-only'}>
-        {error ?? ''}
-      </p>
     </div>
   )
 }

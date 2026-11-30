@@ -57,7 +57,7 @@ function ViewTile({ view, src, title, lazy = false }: { view: View; src: string;
         // Sleeves sit below the fold: lazy, so they never slow the front view.
         loading={lazy ? 'lazy' : undefined}
         alt={`${title}, ${view.alt}`}
-        className="aspect-[3/4] w-full border border-flv-line bg-flv-paper object-contain"
+        className="aspect-[4/5] w-full border border-flv-line bg-flv-paper object-contain"
       />
       <span className="font-body text-xs tracking-[0.08em] text-flv-muted uppercase">{view.label}</span>
     </li>
@@ -202,7 +202,7 @@ function SharedDesign() {
           <p className="font-body text-sm text-flv-muted">
             {design.displayName ? `By ${design.displayName} · ` : ''}
             {getGarment({ garmentId: design.garmentId }).label} · version {design.seq} · published{' '}
-            {new Date(design.publishedAt).toLocaleDateString()}
+            {new Date(design.publishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
           </p>
           <GownCredit garmentId={design.garmentId} />
           <div className="mt-2">

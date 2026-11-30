@@ -91,7 +91,7 @@ function staticShareMarkup({ payload }: { payload: PublicDesign }) {
   const byline = `${payload.displayName ? `By ${escapeHtml({ value: payload.displayName })} · ` : ''}${garment}version ${payload.seq}`
   // Sleeves sit below the fold: lazy, so they never slow the front view.
   const item = (view: StaticView, src: string, lazy = false) =>
-    `<li class="flex min-w-0 flex-col gap-2"><img src="${escapeHtml({ value: src })}"${lazy ? ' loading="lazy"' : ''} alt="${title}, ${escapeHtml({ value: view.alt })}" class="aspect-[3/4] w-full border border-flv-line bg-flv-paper object-contain" /><span class="font-body text-xs tracking-[0.08em] text-flv-muted uppercase">${escapeHtml({ value: view.label })}</span></li>`
+    `<li class="flex min-w-0 flex-col gap-2"><img src="${escapeHtml({ value: src })}"${lazy ? ' loading="lazy"' : ''} alt="${title}, ${escapeHtml({ value: view.alt })}" class="aspect-[4/5] w-full border border-flv-line bg-flv-paper object-contain" /><span class="font-body text-xs tracking-[0.08em] text-flv-muted uppercase">${escapeHtml({ value: view.label })}</span></li>`
   const views = STATIC_VIEWS.map((view) => item(view, payload.renders[view.kind]!)).join('')
   // Older publications have no sleeve views; show only what exists.
   const sleeves = STATIC_SLEEVE_VIEWS.flatMap((view) => {

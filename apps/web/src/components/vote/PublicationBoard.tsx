@@ -141,7 +141,11 @@ export function PublicationBoard() {
       ) : null}
       {load.state === 'ready' && designs.length === 0 && following ? (
         <p className="font-body text-sm text-flv-muted">
-          Nothing here yet. Follow designers from their profile pages to see their new designs here.
+          Nothing here yet. Follow designers from their profile pages to see their new designs here. Find them on{' '}
+          <Link to="/vote" className="text-flv-ink underline underline-offset-2">
+            Vote
+          </Link>{' '}
+          or in the rankings: their name on a design opens their profile.
         </p>
       ) : null}
       {load.state === 'ready' && designs.length === 0 && !following && (garmentId || shownWindow !== 'all') ? (
@@ -184,7 +188,7 @@ export function PublicationBoard() {
                   src={design.image}
                   alt={`${design.title}, front view`}
                   loading={index < 3 ? 'eager' : 'lazy'}
-                  className="aspect-[3/4] w-full object-contain"
+                  className="aspect-[4/5] w-full object-contain"
                 />
               </div>
               <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
@@ -203,7 +207,7 @@ export function PublicationBoard() {
               </Link>
             ) : null}
             <GownCredit garmentId={design.garmentId} />
-            <p className="font-body text-sm text-flv-muted">
+            <p className="mt-auto font-body text-sm text-flv-muted">
               <VoteTally
                 count={design.votes}
                 pending={design.pending}

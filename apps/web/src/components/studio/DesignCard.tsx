@@ -226,7 +226,7 @@ export function DesignCard({
             <Lock aria-hidden className="size-3.5" />
           )}
           {design.visibility === 'published' ? 'Published · ' : 'Private · '}
-          edited {new Date(design.updatedAt).toLocaleString()}
+          edited {new Date(design.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
         </span>
         {design.visibility === 'published' && standing ? (
           <span className="flex flex-col gap-0.5 font-body text-xs">

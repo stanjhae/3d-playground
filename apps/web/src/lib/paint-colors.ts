@@ -11,8 +11,8 @@ export const INK_COLORS: readonly InkColor[] = [
   { id: 'blush', name: 'Blush', value: '#e8c4b8' },
   { id: 'oxblood', name: 'Oxblood', value: '#6b1d2a' },
   { id: 'meadow', name: 'Meadow', value: '#6b7c4a' },
-  { id: 'night', name: 'Night', value: '#111318' },
-  { id: 'house', name: 'House white', value: '#f7f3ea' },
+  { id: 'night', name: 'Navy', value: '#1f2a44' },
+  { id: 'house', name: 'White', value: '#ffffff' },
 ]
 
 export const INK_WIDTHS = [0.014, 0.024, 0.04] as const

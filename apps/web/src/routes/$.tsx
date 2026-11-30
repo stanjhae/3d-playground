@@ -1,5 +1,7 @@
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 
+import { useSessionStore } from '../lib/auth/session-store'
+
 /**
  * Anything the router doesn't know. Hosting already answers these with a
  * 404 and this shell; the page says so and offers a way on. `/sign-up` is
@@ -19,6 +21,8 @@ export function isSignUpPath({ pathname }: { pathname: string }) {
 }
 
 function MissingPage() {
+  // Signed in, the way on is My Studio, not a sign-in page.
+  const signedIn = useSessionStore((state) => state.status === 'signed-in')
   return (
     <section className="mx-auto flex w-full max-w-xl flex-col items-start gap-4 px-4 py-24">
       <h1 className="font-display text-4xl leading-tight">That page isn’t here</h1>
@@ -29,9 +33,15 @@ function MissingPage() {
         <Link to="/" search={{}} className="flv-cta inline-flex min-h-11 items-center px-5 font-body text-sm font-medium">
           Back to the home page
         </Link>
-        <Link to="/sign-in" search={{ returnTo: '/studio' }} className="inline-flex min-h-11 items-center font-body text-sm text-flv-ink underline underline-offset-4 hover:text-flv-accent">
-          Sign in
-        </Link>
+        {signedIn ? (
+          <Link to="/studio" className="inline-flex min-h-11 items-center font-body text-sm text-flv-ink underline underline-offset-4 hover:text-flv-accent">
+            My Studio
+          </Link>
+        ) : (
+          <Link to="/sign-in" search={{ returnTo: '/studio' }} className="inline-flex min-h-11 items-center font-body text-sm text-flv-ink underline underline-offset-4 hover:text-flv-accent">
+            Sign in
+          </Link>
+        )}
       </div>
     </section>
   )
