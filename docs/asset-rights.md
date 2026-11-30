@@ -34,8 +34,7 @@ Credits appear wherever a Style3D form is shown, all from `garments.ts`: the stu
 
 | File | Source | Evidence | Status |
 | --- | --- | --- | --- |
-| `fabrics/cotton-weave.png`, `denim-twill.png`, `leather-grain.png`, `silk-shine.png`, `wool-nap.png` | Small tiles (333–1,446 bytes) added in `83ed9b9` with `fabrics.ts`; no external source recorded | The commit adds them alongside code (co-authored by Cursor); no generator script | **Needs confirmation** that they were made for the project. Not used by the tee MVP (its material is fixed by the template). |
-| `fabrics/linen-slub.png`, `satin-sheen.png`, `jersey-knit.png`, `chiffon-gauze.png`, `canvas-duck.png` | Drawn from formulas by `scripts/build-fabric-maps.mjs` (`pnpm fabric-maps`) | Generator script in this repo; no outside source | Project-made. Concept fabrics, like the five above. |
+| `fabrics/*.png`: every fabric's colour map, its roughness map (`*-rough.png`) and, for eight cloths, a grain normal map (`*-normal.png`), 16 cloths | Drawn from formulas by `scripts/build-fabric-maps.mjs` (`pnpm fabric-maps`). The five tiles of unrecorded origin from `83ed9b9` (`cotton-weave`, `denim-twill`, `leather-grain`, `silk-shine`, `wool-nap`) were redrawn by the script for M6 (30 Nov) and no longer exist in their old form | Generator script in this repo; no outside source or reference image; `fabrics.test.ts` checks that every listed map is one the script draws | Project-made |
 | Cloth surface normal maps (`src/lib/fabric-detail.ts`: knit, twill, quilting, rib, satin, canvas; the tee's knit was `fabric-normal.ts`) | Computed in the browser from formulas in this repo | No file and no outside source | Project-made. |
 | `images/meadow.jpg` | 1920×1280 photograph; EXIF reads Nikon D7200 | Added in `4436995` from the archived campus app. **No code references it.** | **Removed on 4 Nov.** Unknown photographer and unused. Confirm ownership or delete. |
 | `stills/look-house-ink.png` | Rendered from the app by `scripts/bake-stills.mjs` (Puppeteer screenshots of the seed looks); tee | Script and `data/designs.json` | **Seed content needs confirmation** (see the seed looks section) |
@@ -95,7 +94,7 @@ No fabric weight (gsm/oz), size chart, production-ready, tech-pack or manufactur
 ## Items needing the owner's confirmation
 
 1. ~~`public/images/meadow.jpg`~~: deleted on 4 Nov, since nothing used it.
-2. `public/fabrics/*.png`: confirm they were made for the project.
+2. ~~`public/fabrics/*.png`~~: redrawn by `scripts/build-fabric-maps.mjs` on 30 Nov (M6), so no tile of unknown origin is left.
 3. `public/graphics/*.svg`: confirm they are original or derived from the founder's own mockups.
 4. `logo-flv.svg`: brand decision (V03 #198).
 5. Seed creators in `data/designs.json`: real people with consent, or samples to label or remove.

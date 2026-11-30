@@ -4,6 +4,7 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  NoColorSpace,
   RepeatWrapping,
   SRGBColorSpace,
   Vector2,
@@ -13,6 +14,7 @@ import {
 
 import type { MaterialOverride } from './design-schema'
 import { detailNormalMap, resolveDetail, type SurfaceChoice } from './fabric-detail'
+import { surfaceMapKey } from './fabric-maps'
 import { getFabricForOverride } from './fabrics'
 import { overrideMatchesMesh } from './mesh-match'
 
@@ -163,31 +165,52 @@ function toPhysicalMaterial({
   return sealClothMaterial({ material: next })
 }
 
+/** One clone per map and repeat, so re-applying a fabric reuses its textures. */
+const fabricMapClones = new WeakMap<Texture, Map<string, Texture>>()
+
 function cloneFabricMap({
   map,
   repeat,
+  color = true,
 }: {
   map: Texture
   repeat: number
+  /** A colour map (sRGB); roughness and normal maps are data. */
+  color?: boolean
 }) {
+  const key = `${repeat}:${color ? 'srgb' : 'data'}`
+  const clones = fabricMapClones.get(map) ?? new Map<string, Texture>()
+  fabricMapClones.set(map, clones)
+  const cached = clones.get(key)
+
+  if (cached) {
+    return cached
+  }
+
   const cloned = map.clone()
-  cloned.colorSpace = SRGBColorSpace
+  cloned.colorSpace = color ? SRGBColorSpace : NoColorSpace
   cloned.wrapS = RepeatWrapping
   cloned.wrapT = RepeatWrapping
   cloned.repeat.set(repeat, repeat)
   cloned.needsUpdate = true
+  clones.set(key, cloned)
   return cloned
 }
+
+/** A fabric's roughness map and, for a cloth with a grain of its own, its normal map. */
+type SurfaceMaps = { rough?: Texture; normal?: Texture }
 
 function applyOverrideToMaterial({
   material,
   override,
   map,
+  surfaceMaps,
   surface,
 }: {
   material: MeshStandardMaterial
   override: MaterialOverride
   map?: Texture
+  surfaceMaps?: SurfaceMaps
   surface?: SurfaceChoice
 }) {
   const nextMaterial = toPhysicalMaterial({ material })
@@ -234,27 +257,38 @@ function applyOverrideToMaterial({
     nextMaterial.clearcoat = 0
   }
 
+  const repeat = fabric?.mapRepeat ?? 3
+
   // A chosen fabric brings its own relief, or none: a model's own normal map
   // or an earlier fabric's never shows through it. A colour alone leaves the
-  // surface to the model.
+  // surface to the model. The relief is the fabric's detail (knit, twill…)
+  // when it names one, else its own grain map (leather, velvet, corduroy…),
+  // laid on in step with its colour map. A Surface choice overrides either.
   if (override.mapId !== undefined) {
     const detail = resolveDetail({
       detailId: override.detailId ?? fabric?.detailId,
       detailScale: override.detailScale ?? fabric?.detailScale,
       surface,
     })
+    const grain = !detail && (surface ?? 'preset') === 'preset' && surfaceMaps?.normal
+      ? cloneFabricMap({ map: surfaceMaps.normal, repeat, color: false })
+      : null
+    const scale = detail?.scale ?? (grain ? (fabric?.grainScale ?? 1) : 1)
 
-    nextMaterial.normalMap = detail ? detailNormalMap({ id: detail.id }) : null
-    nextMaterial.normalScale = new Vector2(detail?.scale ?? 1, detail?.scale ?? 1)
-    nextMaterial.userData.detailId = detail?.id ?? 'none'
+    nextMaterial.normalMap = detail ? detailNormalMap({ id: detail.id }) : grain
+    nextMaterial.normalScale = new Vector2(scale, scale)
+    nextMaterial.userData.detailId = detail?.id ?? (grain ? 'grain' : 'none')
+    // A coat (leather, vinyl) follows the grain it sits on.
+    nextMaterial.clearcoatNormalMap = nextMaterial.clearcoat > 0 ? nextMaterial.normalMap : null
+    nextMaterial.clearcoatNormalScale = new Vector2(scale * 0.5, scale * 0.5)
+    // Threads, floats and pores each catch the light their own way; the
+    // preset's roughness still sets the overall finish.
+    nextMaterial.roughnessMap = surfaceMaps?.rough ? cloneFabricMap({ map: surfaceMaps.rough, repeat, color: false }) : null
     nextMaterial.needsUpdate = true
   }
 
   if (map) {
-    nextMaterial.map = cloneFabricMap({
-      map,
-      repeat: fabric?.mapRepeat ?? 3,
-    })
+    nextMaterial.map = cloneFabricMap({ map, repeat })
     nextMaterial.needsUpdate = true
   }
 
@@ -275,18 +309,20 @@ function applyOverrideToSlot({
   material,
   override,
   map,
+  surfaceMaps,
   surface,
 }: {
   material: Material
   override: MaterialOverride
   map?: Texture
+  surfaceMaps?: SurfaceMaps
   surface?: SurfaceChoice
 }) {
   if (!(material instanceof MeshStandardMaterial)) {
     return material
   }
 
-  return applyOverrideToMaterial({ material, override, map, surface })
+  return applyOverrideToMaterial({ material, override, map, surfaceMaps, surface })
 }
 
 function findOverrideForMesh({
@@ -385,11 +421,15 @@ export function applyDesignOverrides({
       return
     }
 
-    const map = override.mapId ? maps?.[override.mapId] : undefined
+    const { mapId } = override
+    const map = mapId ? maps?.[mapId] : undefined
+    const surfaceMaps = mapId
+      ? { rough: maps?.[surfaceMapKey({ mapId, kind: 'rough' })], normal: maps?.[surfaceMapKey({ mapId, kind: 'normal' })] }
+      : undefined
 
     if (Array.isArray(node.material)) {
       node.material = node.material.map((material) =>
-        applyOverrideToSlot({ material, override, map, surface }),
+        applyOverrideToSlot({ material, override, map, surfaceMaps, surface }),
       )
       return
     }
@@ -398,6 +438,7 @@ export function applyDesignOverrides({
       material: node.material,
       override,
       map,
+      surfaceMaps,
       surface,
     })
   })

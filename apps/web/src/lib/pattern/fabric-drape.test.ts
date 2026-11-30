@@ -27,6 +27,12 @@ describe('a render fabric to a pattern fabric', () => {
     ['chiffon', 'chiffon'],
     ['canvas', 'canvas'],
     ['leather', 'firm'],
+    ['velvet', 'velvet'],
+    ['corduroy', 'corduroy'],
+    ['tweed', 'tweed'],
+    ['organza', 'organza'],
+    ['crepe', 'crepe'],
+    ['vinyl', 'firm'],
   ] as const)('%s drapes as %s', (fabricId, fabric) => {
     expect(drapeFabricFor({ fabricId })).toBe(fabric)
   })

@@ -121,6 +121,31 @@ test('picking Satin saves base.fabric, changes the 3D cloth, keeps the colour an
   await expect(page.getByTestId('garment-material')).toHaveAttribute('data-map-id', 'satin-sheen', { timeout: 30_000 })
 })
 
+test('the M6 cloths: velvet has sheen and its own grain, vinyl is coated, and the pick is saved', async ({ page }) => {
+  // M6: designers asked for cloth that looks real; six more cloths behind VITE_MORE_FABRICS (on in the `all` profile).
+  test.setTimeout(150_000)
+  await newTee({ page, label: 'fabric-m6' })
+  await goToStep({ page, step: 'color' })
+  const chooser = page.getByTestId('fabric-chooser')
+  const material = page.getByTestId('garment-material')
+
+  for (const name of ['Velvet', 'Corduroy', 'Tweed', 'Organza', 'Crêpe', 'Vinyl']) {
+    await expect(chooser.getByRole('button', { name, exact: true })).toBeVisible()
+  }
+
+  await chooser.getByRole('button', { name: 'Velvet', exact: true }).click()
+  await expect(material).toHaveAttribute('data-map-id', 'velvet-pile')
+  await expect(material).toHaveAttribute('data-sheen', '1')
+  // Its relief is its own grain map, once the maps have loaded.
+  await expect(material).toHaveAttribute('data-detail', 'grain', { timeout: 30_000 })
+
+  await chooser.getByRole('button', { name: 'Vinyl', exact: true }).click()
+  await expect(material).toHaveAttribute('data-map-id', 'vinyl-gloss')
+  await expect(material).toHaveAttribute('data-clearcoat', '1')
+  await expectSaved({ page })
+  await expect.poll(async () => (await savedContent({ page })).base.fabric, { timeout: 20_000 }).toBe('vinyl')
+})
+
 test('fill the front with a library graphic: it is in the layer list and the saved design, retiles and undoes', async ({ page }) => {
   test.setTimeout(150_000)
   await newTee({ page, label: 'fill' })
