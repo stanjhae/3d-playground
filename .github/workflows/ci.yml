@@ -16,6 +16,30 @@ permissions:
   contents: read
 
 jobs:
+  # Which parts of the repo a pull request touches. The slow jobs still
+  # start for every pull request, so each required check reports, but they
+  # skip their steps (and finish in seconds) when nothing they test changed.
+  # A skipped matrix job would report the shard names unexpanded and block
+  # the merge, which is why this gates steps, not jobs. Pushes to master
+  # always run everything.
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.areas.outputs.web }}
+      db: ${{ steps.areas.outputs.db }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/changed-areas.sh | tee -a "$GITHUB_OUTPUT"
+
   check:
     name: Lint, typecheck, unit tests, build
     runs-on: ubuntu-24.04
@@ -48,14 +72,19 @@ jobs:
       - run: pnpm test
 
   database:
+    needs: changes
     name: Database and API integration
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: needs.changes.outputs.db == 'true'
       - uses: ./.github/actions/start-supabase
+        if: needs.changes.outputs.db == 'true'
       - run: supabase test db
+        if: needs.changes.outputs.db == 'true'
       - name: API integration tests
+        if: needs.changes.outputs.db == 'true'
         run: |
           eval "$(supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY|SECRET_KEY)=')"
           SUPABASE_URL="$API_URL" \
@@ -66,7 +95,9 @@ jobs:
       # over a connection URL: dump, restore check, encrypt, then decrypt
       # with the throwaway key and check the copy again (P1).
       - uses: ./.github/actions/postgres-client
+        if: needs.changes.outputs.db == 'true'
       - name: Encrypted backup round trip
+        if: needs.changes.outputs.db == 'true'
         shell: bash
         run: |
           eval "$(supabase status -o env | grep -E '^(API_URL|SECRET_KEY)=')"
@@ -88,6 +119,7 @@ jobs:
   # limit as tests are added. Each part has its own Supabase stack and tests
   # the production build (`pnpm build` + `pnpm preview`, Q2); see docs/e2e.md.
   browser:
+    needs: changes
     name: Browser journey tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
     # Setup alone can take 7 minutes when the runner's packages are slow, and
@@ -100,11 +132,15 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: needs.changes.outputs.web == 'true'
       - uses: ./.github/actions/start-supabase
+        if: needs.changes.outputs.web == 'true'
       - uses: ./.github/actions/playwright-browsers
+        if: needs.changes.outputs.web == 'true'
         with:
           browser: chromium
       - name: Browser journey tests
+        if: needs.changes.outputs.web == 'true'
         env:
           E2E_SERVER: preview
         run: |
@@ -115,7 +151,7 @@ jobs:
       # A missing baseline is written, not compared, so a retry would pass
       # without one. Fail instead, and upload what was written to commit.
       - name: Visual baselines are committed
-        if: always()
+        if: always() && needs.changes.outputs.web == 'true'
         run: |
           written=$(git status --porcelain --untracked-files=all apps/web/e2e/__screenshots__)
           if [ -n "$written" ]; then
@@ -136,16 +172,21 @@ jobs:
   # WebKit smoke (Q2): non-blocking until WebGL2 is proven in WebKit on
   # Linux. A failure shows as a warning on a passing job.
   webkit:
+    needs: changes
     name: WebKit smoke (non-blocking)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: needs.changes.outputs.web == 'true'
       - uses: ./.github/actions/start-supabase
+        if: needs.changes.outputs.web == 'true'
       - uses: ./.github/actions/playwright-browsers
+        if: needs.changes.outputs.web == 'true'
         with:
           browser: webkit
       - name: WebKit smoke
+        if: needs.changes.outputs.web == 'true'
         id: smoke
         continue-on-error: true
         env:
@@ -157,7 +198,7 @@ jobs:
           export VITE_SUPABASE_URL="$API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY" MAILPIT_URL="$MAILPIT_URL"
           pnpm e2e --project=webkit-smoke
       - name: Report
-        if: always()
+        if: always() && needs.changes.outputs.web == 'true'
         run: |
           if [ "${{ steps.smoke.outcome }}" = "success" ]; then
             echo "WebKit smoke passed: WebGL2 works in WebKit on Linux." >> "$GITHUB_STEP_SUMMARY"
@@ -179,16 +220,21 @@ jobs:
   # (Pattern (beta) and community on, the AI suggestion off;
   # docs/decisions.md), so the shipped combination is tested too.
   beta-flags:
+    needs: changes
     name: Beta flags journey
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: needs.changes.outputs.web == 'true'
       - uses: ./.github/actions/start-supabase
+        if: needs.changes.outputs.web == 'true'
       - uses: ./.github/actions/playwright-browsers
+        if: needs.changes.outputs.web == 'true'
         with:
           browser: chromium
       - name: Core journeys with beta's flags
+        if: needs.changes.outputs.web == 'true'
         env:
           E2E_SERVER: preview
           E2E_FLAGS: beta
