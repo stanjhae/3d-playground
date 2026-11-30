@@ -21,6 +21,7 @@ describe.skipIf(!env)('the AI assist route', () => {
   let accepted: Account
   let notYet: Account
   let pausedAccount: Account
+  let starter: Account
   let calls = 0
 
   const claude = (async () => {
@@ -61,8 +62,9 @@ describe.skipIf(!env)('the AI assist route', () => {
     accepted = await createAccount({ admin, env: base, label: 'ai-yes' })
     notYet = await createAccount({ admin, env: base, label: 'ai-no' })
     pausedAccount = await createAccount({ admin, env: base, label: 'ai-paused' })
+    starter = await createAccount({ admin, env: base, label: 'ai-start' })
 
-    for (const account of [accepted, pausedAccount]) {
+    for (const account of [accepted, pausedAccount, starter]) {
       const terms = await handleFlpRequest({
         env: base,
         request: new Request('http://localhost/api/flp/terms', {
@@ -76,7 +78,7 @@ describe.skipIf(!env)('the AI assist route', () => {
   })
 
   afterAll(async () => {
-    for (const account of [accepted, notYet, pausedAccount]) {
+    for (const account of [accepted, notYet, pausedAccount, starter]) {
       if (account) {
         await admin.from('ai_usage').delete().eq('owner_id', account.id)
         await admin.auth.admin.deleteUser(account.id)
@@ -137,6 +139,49 @@ describe.skipIf(!env)('the AI assist route', () => {
     expect(response.status).toBe(429)
     expect((await response.json()).error.code).toBe('paused')
     expect(calls).toBe(before)
+  })
+
+  test('start from a sketch picks a garment, behind the same gates, and records its cost', async () => {
+    const picks = (async () =>
+      new Response(
+        JSON.stringify({
+          id: 'msg_start',
+          type: 'message',
+          role: 'assistant',
+          model: 'claude-opus-5-5',
+          content: [{ type: 'text', text: JSON.stringify({ garment: 'dress', ops: [{ op: 'flare', mm: 80 }], notes: 'A fuller skirt.' }) }],
+          stop_reason: 'end_turn',
+          stop_sequence: null,
+          usage: { input_tokens: 2, output_tokens: 1 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )) as typeof fetch
+    const start = (serverEnv: FlpServerEnv, token?: string) =>
+      handleFlpRequest({
+        env: serverEnv,
+        request: new Request('http://localhost/api/flp/ai/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ prompt: 'a dress with a fuller skirt' }),
+        }),
+      })
+
+    expect((await start(off, starter.token)).status).toBe(404)
+    expect((await start({ ...on, aiFetch: picks })).status).toBe(401)
+    expect((await start({ ...on, aiFetch: picks }, notYet.token)).status).toBe(403)
+
+    const response = await start({ ...on, aiFetch: picks }, starter.token)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      garmentId: 'dress',
+      template: { id: 'dress', version: 1 },
+      preset: null,
+      ops: [{ op: 'flare', mm: 80 }],
+      notes: 'A fuller skirt.',
+    })
+
+    const { data } = await admin.from('ai_usage').select('cost_micros, outcome').eq('owner_id', starter.id)
+    expect(data).toEqual([{ cost_micros: 28, outcome: 'answered' }])
   })
 
   test('no browser key can read what the assist cost', async () => {

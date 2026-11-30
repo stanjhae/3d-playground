@@ -244,3 +244,41 @@ test('trousers start as shorts from a length preset, which drapes and saves', as
   const front = (saved.pattern as { pieces: Array<{ id: string; outline: Array<{ id: string; y: number }> }> }).pieces.find((piece) => piece.id === 'trouserFront')!
   expect(front.outline.find((point) => point.id === 'waistR')!.y).toBe(420)
 })
+
+test('start from a sketch creates the design on the garment Claude picked, with its pattern, in the pattern editor', async ({ page }) => {
+  test.setTimeout(180_000)
+  const email = newEmail({ label: 'pattern-start' })
+  emails.push(email)
+  // Claude is mocked here: nothing goes to Anthropic.
+  let asked: { prompt?: string } = {}
+  await page.route('**/api/flp/ai/start', async (route) => {
+    asked = route.request().postDataJSON()
+    await route.fulfill({
+      json: { garmentId: 'dress', template: { id: 'dress', version: 1 }, preset: null, ops: [{ op: 'flare', mm: 80 }], notes: 'Started from the dress with a fuller skirt.' },
+    })
+  })
+
+  await signIn({ page, email })
+  await page.getByTestId('start-from-sketch-open').click()
+  const start = page.getByTestId('start-from-sketch')
+  await start.getByLabel('Describe it (optional)').fill('A dress with a fuller skirt')
+  await start.getByRole('button', { name: 'Start' }).click()
+
+  // A new design on the dress, opened where the pattern editor is.
+  await expect(page).toHaveURL(/\/create\?.*cloud=[0-9a-f-]{36}/, { timeout: 30_000 })
+  expect(new URL(page.url()).searchParams.get('step')).toBe('select')
+  await expectSaved({ page })
+  await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
+  expect(asked.prompt).toBe('A dress with a fuller skirt')
+
+  // Saved with the dress's pattern, the skirt flared by the suggestion.
+  const saved = (await savedPattern({ page })).pattern as {
+    basis: { templateId: string }
+    pieces: Array<{ id: string; outline: Array<{ id: string; x: number }> }>
+  }
+  expect(saved.basis.templateId).toBe('dress')
+  const skirt = saved.pieces.find((piece) => piece.id === 'skirtFront')!
+  expect(skirt).toBeDefined()
+  await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+  await test.info().attach('started from a sketch', { body: await page.screenshot(), contentType: 'image/png' })
+})
