@@ -9,8 +9,12 @@ import { createShapeRig, deformGeometry, shapeMapFor } from './garment-shape'
 import {
   CROP_FRAME,
   DRESS_FRAME,
+  GOWN_FRAME,
   HOODIE_FRAME,
+  OVERALL_FRAME,
   type ShapeMap,
+  SLIP_FRAME,
+  type SleevedMeasure,
   TROUSERS_FRAME,
   VEST_FRAME,
 } from './garment-shape-maps'
@@ -23,11 +27,19 @@ import {
   type ShapeSpec,
   shapeSpecFor,
 } from './garment-shape-params'
+import { LATER_SHAPE_TEMPLATES } from './garment-shape-params'
 import { writableShapeSpec } from './shape-beta'
 import { toRenderDocument } from './render-projection'
+import { COAT_V1 } from './templates/coat'
 import { CROP_V1 } from './templates/crop'
 import { DRESS_V1 } from './templates/dress'
+import { GOWN_V1 } from './templates/gown'
 import { HOODIE_V1 } from './templates/hoodie'
+import { MIXED_V1 } from './templates/mixed'
+import { OVERALL_V1 } from './templates/overall'
+import { SLIP_V1 } from './templates/slip'
+import { SUIT_V1 } from './templates/suit'
+import { TAILORED_V1 } from './templates/tailored'
 import { TROUSERS_V1 } from './templates/trousers'
 import { VEST_V1 } from './templates/vest'
 import type { TemplateManifest } from './template-manifest'
@@ -47,6 +59,11 @@ type ModelMesh = {
   positions: Float32Array
   uv: Float32Array
   index: Uint32Array
+}
+
+/** The part the rig gives a mesh: its own name on a map of every mesh, else the map's. */
+function partOf({ map, name }: { map: ShapeMap; name: string }) {
+  return map.eachMesh ? name : map.parts[name]
 }
 
 /** Each mesh of a template's GLB, in garment space. */
@@ -95,6 +112,13 @@ const GARMENTS: Record<string, TemplateManifest> = {
   crop: CROP_V1,
   dress: DRESS_V1,
   trousers: TROUSERS_V1,
+  slip: SLIP_V1,
+  overall: OVERALL_V1,
+  gown: GOWN_V1,
+  coat: COAT_V1,
+  suit: SUIT_V1,
+  tailored: TAILORED_V1,
+  mixed: MIXED_V1,
 }
 
 const loaded: Record<string, Garment> = {}
@@ -104,7 +128,9 @@ beforeAll(async () => {
     const map = shapeMapFor({ garmentId, garmentVersion: manifest.version })!
     const meshes = await loadModel({ manifest })
     const frame = map.measure({
-      parts: meshes.filter((mesh) => map.parts[mesh.name]).map((mesh) => ({ part: map.parts[mesh.name]!, positions: mesh.positions })),
+      parts: meshes
+        .filter((mesh) => partOf({ map, name: mesh.name }))
+        .map((mesh) => ({ part: partOf({ map, name: mesh.name })!, positions: mesh.positions, index: mesh.index })),
     })
     loaded[garmentId] = { manifest, spec: shapeSpecFor({ template: manifest })!, map, meshes, frame }
   }
@@ -113,7 +139,7 @@ beforeAll(async () => {
 /** Every mesh's positions after `shape` (meshes the map doesn't reach stay put). */
 function deformAll({ garment, shape }: { garment: Garment; shape: GarmentShape }) {
   return garment.meshes.map((mesh) => {
-    const part = garment.map.parts[mesh.name]
+    const part = partOf({ map: garment.map, name: mesh.name })
     return part ? garment.map.deform({ positions: mesh.positions, part, shape, frame: garment.frame }) : mesh.positions
   })
 }
@@ -158,6 +184,15 @@ function coincidentPairs({ meshes, gap = 0.0005 }: { meshes: ModelMesh[]; gap?: 
   return pairs
 }
 
+/** Vertices where a sleeve only rests on the body, which may part as the sleeve moves (see the seam test). */
+const MAX_RESTING = 25
+
+/** A vertex's sleeve on a sleeved outfit (1, -1, or 0 for the body); null on other maps. */
+function sleeveSide({ garment, mesh, at }: { garment: Garment; mesh: number; at: number }) {
+  const pieces = (garment.frame as Partial<SleevedMeasure> | null)?.pieces
+  return pieces ? (pieces[garment.meshes[mesh]!.name]?.side[at] ?? 0) : null
+}
+
 /** The extremes each slider reaches, alone and together, and the pair pulled apart. */
 function extremeShapes({ spec }: { spec: ShapeSpec }): GarmentShape[] {
   const at = (pick: (field: ShapeField) => number) => Object.fromEntries(spec.fields.map((field) => [field, pick(field)]))
@@ -175,6 +210,15 @@ function extremeShapes({ spec }: { spec: ShapeSpec }): GarmentShape[] {
   }
 
   return shapes.filter((shape) => !isNeutralShape({ shape }))
+}
+
+/** Triangles narrower than this (their shortest altitude, metres) are needles. */
+const NEEDLE = 0.001
+
+function longestEdge(positions: ArrayLike<number>, a: number, b: number, c: number) {
+  const length = (i: number, j: number) =>
+    Math.hypot(positions[i * 3]! - positions[j * 3]!, positions[i * 3 + 1]! - positions[j * 3 + 1]!, positions[i * 3 + 2]! - positions[j * 3 + 2]!)
+  return Math.max(length(a, b), length(b, c), length(c, a))
 }
 
 function triangleNormal(positions: ArrayLike<number>, a: number, b: number, c: number) {
@@ -202,7 +246,7 @@ describe.each(Object.keys(GARMENTS))('%s: shape map', (garmentId) => {
   test('a neutral shape is the identity', () => {
     const garment = loaded[garmentId]!
     const moved = deformAll({ garment, shape: neutralShapeFor({ spec: garment.spec }) })
-    garment.meshes.forEach((mesh, at) => expect(moved[at]).toEqual(mesh.positions))
+    garment.meshes.forEach((mesh, at) => expect(moved[at]!.every((value, index) => value === mesh.positions[index])).toBe(true))
   })
 
   test('every slider moves the cloth, within the model', () => {
@@ -233,16 +277,28 @@ describe.each(Object.keys(GARMENTS))('%s: shape map', (garmentId) => {
       const moved = deformAll({ garment, shape })
       let torn = 0
 
+      let resting = 0
+
       for (const [meshA, a, meshB, b] of pairs) {
         const [p, q] = [moved[meshA]!, moved[meshB]!]
         const distance = Math.hypot(p[a * 3]! - q[b * 3]!, p[a * 3 + 1]! - q[b * 3 + 1]!, p[a * 3 + 2]! - q[b * 3 + 2]!)
 
         if (distance > 0.001) {
-          torn += 1
+          // On a sleeved outfit an arm rests on the body in places: a sleeve may slide off it there.
+          const sideA = sleeveSide({ garment, mesh: meshA, at: a })
+          const sideB = sleeveSide({ garment, mesh: meshB, at: b })
+
+          if (sideA !== null && sideB !== null && (sideA === 0) !== (sideB === 0)) {
+            resting += 1
+          } else {
+            torn += 1
+          }
         }
       }
 
       expect(torn, JSON.stringify(shape)).toBe(0)
+      // A handful of touching vertices (each arm's sewn armhole has hundreds), never a seam.
+      expect(resting, JSON.stringify(shape)).toBeLessThanOrEqual(MAX_RESTING)
 
       let flipped = 0
       let counted = 0
@@ -253,8 +309,10 @@ describe.each(Object.keys(GARMENTS))('%s: shape map', (garmentId) => {
           const before = triangleNormal(mesh.positions, a, b, c)
           const area = Math.hypot(...before)
 
-          // Slivers have no reliable facing.
-          if (area < 1e-7) {
+          // Slivers and needles (the downloaded models sew their seams with
+          // triangles a few centimetres long and well under a millimetre wide)
+          // have no reliable facing: a bend too small to see turns them over.
+          if (area < 1e-7 || area / longestEdge(mesh.positions, a, b, c) < NEEDLE) {
             continue
           }
 
@@ -274,16 +332,20 @@ describe.each(Object.keys(GARMENTS))('%s: shape map', (garmentId) => {
 
   test('deformGeometry keeps vertex, index and UV counts and the UVs themselves', () => {
     const garment = loaded[garmentId]!
-    const mesh = garment.meshes.find((entry) => garment.map.parts[entry.name])!
+    const max = Object.fromEntries(garment.spec.fields.map((field) => [field, garment.spec.limits[field]!.max]))
+    // The largest mesh the shape moves.
+    const moved = deformAll({ garment, shape: max })
+    const mesh = garment.meshes
+      .filter((entry, at) => partOf({ map: garment.map, name: entry.name }) && moved[at]!.some((value, index) => value !== entry.positions[index]))
+      .reduce((most, entry) => (entry.positions.length > most.positions.length ? entry : most))
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(mesh.positions.slice(), 3))
     geometry.setAttribute('uv1', new BufferAttribute(mesh.uv.slice(), 2))
     geometry.setIndex(new BufferAttribute(mesh.index.slice(), 1))
-    const max = Object.fromEntries(garment.spec.fields.map((field) => [field, garment.spec.limits[field]!.max]))
     const out = deformGeometry({
       geometry,
       toGarment: new Matrix4(),
-      part: garment.map.parts[mesh.name]!,
+      part: partOf({ map: garment.map, name: mesh.name })!,
       shape: max,
       frame: garment.frame,
       map: garment.map,
@@ -294,7 +356,7 @@ describe.each(Object.keys(GARMENTS))('%s: shape map', (garmentId) => {
     expect(out.getIndex()!.count).toBe(geometry.getIndex()!.count)
     expect(out.getAttribute('uv1').array).toEqual(geometry.getAttribute('uv1').array)
     expect(out.getAttribute('position').array).not.toEqual(geometry.getAttribute('position').array)
-    expect(deformGeometry({ geometry, toGarment: new Matrix4(), part: 'body', shape: neutralShapeFor({ spec: garment.spec }), frame: garment.frame, map: garment.map })).toBe(geometry)
+    expect(deformGeometry({ geometry, toGarment: new Matrix4(), part: partOf({ map: garment.map, name: mesh.name })!, shape: neutralShapeFor({ spec: garment.spec }), frame: garment.frame, map: garment.map })).toBe(geometry)
   })
 
   test('the document refuses values past the limits and fields of another garment', () => {
@@ -337,22 +399,26 @@ describe.each(Object.keys(GARMENTS))('%s: shape map', (garmentId) => {
     const { manifest, spec } = loaded[garmentId]!
     const document = createEmptyCanonicalDocument({ templateId: manifest.id })
     const field = spec.fields[0]!
-    const set = applyCanonicalCommand({ stack: createCanonicalStack({ document }), command: { type: 'setShape', shape: { [field]: 0.1 } } })
+    const value = Math.min(0.1, spec.limits[field]!.max)
+    const set = applyCanonicalCommand({ stack: createCanonicalStack({ document }), command: { type: 'setShape', shape: { [field]: value } } })
     expect(set.ok).toBe(true)
-    expect(set.stack.document.shape).toEqual({ ...neutralShapeFor({ spec }), [field]: 0.1 })
-    expect(toRenderDocument({ document: set.stack.document }).document.shape).toEqual({ ...neutralShapeFor({ spec }), [field]: 0.1 })
+    expect(set.stack.document.shape).toEqual({ ...neutralShapeFor({ spec }), [field]: value })
+    expect(toRenderDocument({ document: set.stack.document }).document.shape).toEqual({ ...neutralShapeFor({ spec }), [field]: value })
 
     const back = applyCanonicalCommand({ stack: set.stack, command: { type: 'setShape', shape: { [field]: 0 } } })
     expect('shape' in back.stack.document).toBe(false)
   })
 
-  test('the studio writes it only when the build turns on all garments (reader first)', () => {
+  test('the studio writes it only when the build turns its flag on (reader first)', () => {
     const { manifest } = loaded[garmentId]!
-    expect(writableShapeSpec({ template: manifest, allGarments: false })).toBeNull()
-    expect(writableShapeSpec({ template: manifest, allGarments: true })).toBe(shapeSpecFor({ template: manifest }))
-    expect(writableShapeSpec({ template: { id: 'tee-crew-short', version: 7 }, allGarments: false })).not.toBeNull()
-  })
-})
+    const spec = shapeSpecFor({ template: manifest })
+    const later = LATER_SHAPE_TEMPLATES.includes(garmentId)
+    expect(writableShapeSpec({ template: manifest, allGarments: false, moreGarments: false })).toBeNull()
+    expect(writableShapeSpec({ template: manifest, allGarments: false, moreGarments: true })).toBeNull()
+    expect(writableShapeSpec({ template: manifest, allGarments: true, moreGarments: false })).toBe(later ? null : spec)
+    expect(writableShapeSpec({ template: manifest, allGarments: true, moreGarments: true })).toBe(spec)
+    expect(writableShapeSpec({ template: { id: 'tee-crew-short', version: 7 }, allGarments: false, moreGarments: false })).not.toBeNull()
+  })}, 60_000)
 
 describe('the rig on a loaded model', () => {
   test('reaches the map’s meshes, swaps deformed copies in and puts the originals back', () => {
@@ -478,8 +544,8 @@ describe('the landmarks match the models they were measured from', () => {
       const hem = byHeight[0]!
       const neck = loops.reduce((top, loop) => (range(loop.map((p) => p.y)).max > range(top.map((p) => p.y)).max ? loop : top))
       expect(range(hem.map((p) => p.y)).min, garmentId).toBeCloseTo(frame.hemY, 2)
-      expect(range(neck.map((p) => p.y)).min, garmentId).toBeCloseTo(frame.neck.bottomY, 2)
-      expect(Math.max(...neck.map((p) => Math.abs(p.x - frame.centerX))), garmentId).toBeCloseTo(frame.neck.halfWidth, 2)
+      expect(range(neck.map((p) => p.y)).min, garmentId).toBeCloseTo(frame.neck!.bottomY, 2)
+      expect(Math.max(...neck.map((p) => Math.abs(p.x - frame.centerX))), garmentId).toBeCloseTo(frame.neck!.halfWidth, 2)
     }
 
     // Sleeveless: the armholes' lowest points are the armpits.
@@ -538,6 +604,97 @@ describe('the landmarks match the models they were measured from', () => {
   })
 })
 
+describe('the downloaded dresses: length, width and flare from position alone', () => {
+  test.each([
+    ['slip', SLIP_FRAME],
+    ['overall', OVERALL_FRAME],
+    ['gown', GOWN_FRAME],
+  ] as const)('%s: the hem is the lowest cloth, and nothing above the bust moves', (garmentId, frame) => {
+    const garment = loaded[garmentId]!
+    const cloth = garment.meshes.filter((mesh) => !mesh.name.startsWith('hardware'))
+    const lowest = Math.min(...cloth.map((mesh) => range(Array.from(mesh.positions.filter((_, at) => at % 3 === 1))).min))
+    expect(lowest).toBeCloseTo(frame.hemY, 2)
+    expect(frame.lengthTopY).toBeLessThanOrEqual(frame.armpitY)
+
+    const moved = deformAll({ garment, shape: Object.fromEntries(garment.spec.fields.map((field) => [field, garment.spec.limits[field]!.max])) })
+
+    garment.meshes.forEach((mesh, which) => {
+      for (let at = 1; at < mesh.positions.length; at += 3) {
+        if (mesh.positions[at]! >= frame.armpitY) {
+          expect(moved[which]![at - 1]).toBe(mesh.positions[at - 1])
+          expect(moved[which]![at]).toBe(mesh.positions[at])
+        }
+      }
+    })
+  })
+})
+
+describe('the sleeved outfits: sleeves sorted from the body piece by piece', () => {
+  const OUTFITS = ['coat', 'suit', 'tailored', 'mixed'] as const
+
+  /** Each vertex with its sleeve (1, -1, or 0) and position. */
+  function sorted({ garmentId }: { garmentId: string }) {
+    const garment = loaded[garmentId]!
+    const frame = garment.frame as SleevedMeasure
+    return garment.meshes.flatMap((mesh) =>
+      Array.from({ length: mesh.positions.length / 3 }, (_, at) => ({
+        side: frame.pieces[mesh.name]!.side[at]!,
+        x: mesh.positions[at * 3]!,
+        y: mesh.positions[at * 3 + 1]!,
+      })),
+    )
+  }
+
+  test.each(OUTFITS)('%s: each sleeve keeps to its own side, below the shoulder, and is most of its capsule', (garmentId) => {
+    const frame = loaded[garmentId]!.frame as SleevedMeasure
+    const vertices = sorted({ garmentId })
+
+    for (const side of [1, -1] as const) {
+      const sleeve = vertices.filter((vertex) => vertex.side === side)
+      // A sleeve shell alone is thousands of vertices.
+      expect(sleeve.length, `${garmentId} ${side}`).toBeGreaterThan(5_000)
+      expect(Math.min(...sleeve.map((vertex) => side * (vertex.x - frame.centerX))), `${garmentId} ${side}`).toBeGreaterThan(0.09)
+    }
+
+    // The armpit sits between the shoulders and the hem, and each sleeve reaches well past it.
+    expect(frame.armpitY).toBeLessThan(Math.min(frame.sleeves.plusX.shoulder[1], frame.sleeves.minusX.shoulder[1]))
+    expect(frame.armpitY).toBeGreaterThan(frame.length.topY)
+    expect(frame.reach.plusX).toBeGreaterThan(0.3)
+    expect(frame.reach.minusX).toBeGreaterThan(0.3)
+  })
+
+  test.each(['suit', 'tailored', 'mixed'] as const)('%s: length starts below the cuffs, so only the skirt, shorts or trousers move', (garmentId) => {
+    const frame = loaded[garmentId]!.frame as SleevedMeasure
+    const sleeves = sorted({ garmentId }).filter((vertex) => vertex.side !== 0)
+    expect(Math.min(...sleeves.map((vertex) => vertex.y))).toBeGreaterThan(frame.length.topY)
+  })
+
+  test.each(OUTFITS)('%s: a shorter sleeve lifts its cuff; the other sleeve and the body above the armpit stay', (garmentId) => {
+    const garment = loaded[garmentId]!
+    const frame = garment.frame as SleevedMeasure
+    const amount = garment.spec.limits.leftSleeveLength!.min
+    const moved = deformAll({ garment, shape: { ...neutralShapeFor({ spec: garment.spec }), leftSleeveLength: amount } })
+    let cuffBefore = Infinity
+    let cuffAfter = Infinity
+
+    garment.meshes.forEach((mesh, which) => {
+      const piece = frame.pieces[mesh.name]!
+
+      for (let at = 0; at < mesh.positions.length / 3; at += 1) {
+        if (piece.side[at] === 1) {
+          cuffBefore = Math.min(cuffBefore, mesh.positions[at * 3 + 1]!)
+          cuffAfter = Math.min(cuffAfter, moved[which]![at * 3 + 1]!)
+        } else {
+          expect(moved[which]![at * 3 + 1]).toBe(mesh.positions[at * 3 + 1])
+        }
+      }
+    })
+
+    // The cuff rises by most of the shortening (the arm hangs a little off vertical).
+    expect(cuffAfter - cuffBefore).toBeGreaterThan(-amount * frame.reach.plusX * 0.7)
+  })
+})
+
 describe('the tee keeps shape v1', () => {
   test('its spec is shape v1, unchanged', () => {
     for (const version of [4, 5, 6, 7]) {
@@ -551,6 +708,6 @@ describe('the tee keeps shape v1', () => {
     }
 
     expect(shapeSpecFor({ template: { id: 'tee-crew-short', version: 3 } })).toBeNull()
-    expect(shapeSpecFor({ template: { id: 'coat', version: 1 } })).toBeNull()
+    expect(shapeSpecFor({ template: { id: 'jacket', version: 1 } })).toBeNull()
   })
 })

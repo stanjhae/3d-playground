@@ -130,7 +130,7 @@ The founder asked (call agenda, round 3) for development effort, costs, and whet
 
 | | Built so far | Left before it's a dependable feature for testers |
 | --- | --- | --- |
-| Tier 1: shape sliders | Done on the tee (Phase 6) | Same sliders on the newer garments: about 1–2 weeks |
+| Tier 1: shape sliders | Done on the tee (Phase 6); on every other garment behind `VITE_SHAPE_ALL_GARMENTS` and `VITE_SHAPE_MORE_GARMENTS` (30 Nov) | Turning the second flag on for beta, 24 h after its reader deploys |
 | Tier 2: Pattern (beta) | Pattern document, cloth solver, 2D editor, cut-outs, fabric-driven drape, stored meshes (#378–#383, #394, #395) | Real-phone drape timing (target under 6 s for a tee), a tester round, and fixes from it: about 3–6 weeks |
 | Tier 3: AI suggestion | Built behind two flags, with no key set (#384) | An API key, a cost cap per account and overall, moderation of inputs, and a claims-audit entry: about 1–2 weeks once Tier 2 is open to testers |
 

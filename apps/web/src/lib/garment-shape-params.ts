@@ -13,7 +13,12 @@ export type ShapeField =
   | 'leftSleeveLength'
   /** Wearer's right sleeve, as a fraction of its own length. */
   | 'rightSleeveLength'
-  /** Armpit-to-hem length (the dress: waist-to-hem), as a fraction of itself. */
+  /**
+   * Armpit-to-hem length, as a fraction of itself. The dresses measure it
+   * from the waist (the slip from under the bust); the suit its shorts and
+   * the shirt & skirt its skirt, below the jacket or cuffs; the tailored
+   * suit its trousers, crotch to hem.
+   */
   | 'bodyLength'
   /** Width below the armpits, as a fraction of itself. */
   | 'bodyWidth'
@@ -173,6 +178,61 @@ const TROUSERS_SPEC: ShapeSpec = {
   pair: { fields: ['leftLegLength', 'rightLegLength'], label: 'Mirror legs', together: 'Legs' },
 }
 
+/** A downloaded dress: its length and flare from the waist, its width below the bust. */
+function dressSpec({ length, flare = { min: -0.3, max: 0.6 } }: { length: { min: number; max: number }; flare?: { min: number; max: number } }): ShapeSpec {
+  return {
+    fields: ['bodyLength', 'bodyWidth', 'hemFlare'],
+    limits: { bodyLength: length, bodyWidth: { min: -0.1, max: 0.2 }, hemFlare: flare },
+    controls: DRESS_SPEC.controls,
+  }
+}
+
+/** The slip hangs from under the bust, to mid-calf. */
+const SLIP_SPEC = dressSpec({ length: { min: -0.4, max: 0.25 } })
+/** The overall dress's skirt runs from the waist to above the knee: it may go to the ankle. Stiff denim flares less. */
+const OVERALL_SPEC = dressSpec({ length: { min: -0.4, max: 0.6 }, flare: { min: -0.3, max: 0.45 } })
+/** The gown already reaches the floor: it shortens, and only just lengthens. */
+const GOWN_SPEC = dressSpec({ length: { min: -0.5, max: 0.02 } })
+
+/** A sleeved outfit: each sleeve, a length (`lengthLabel`), and the width. */
+function sleevedSpec({
+  sleeve,
+  length,
+  lengthLabel,
+}: {
+  sleeve: { min: number; max: number }
+  length: { min: number; max: number }
+  lengthLabel: string
+}): ShapeSpec {
+  return {
+    fields: ['leftSleeveLength', 'rightSleeveLength', 'bodyLength', 'bodyWidth'],
+    limits: { leftSleeveLength: sleeve, rightSleeveLength: sleeve, bodyLength: length, bodyWidth: { min: -0.1, max: 0.2 } },
+    controls: [
+      { field: 'rightSleeveLength', label: "Right sleeve (wearer's)", step: STEP },
+      { field: 'leftSleeveLength', label: "Left sleeve (wearer's)", step: STEP },
+      { field: 'bodyLength', label: lengthLabel, step: STEP },
+      { field: 'bodyWidth', label: 'Width', step: STEP },
+    ],
+    pair: SLEEVE_PAIR,
+  }
+}
+
+/**
+ * The coat's long sleeves reach the wrist already. Its hem moves ±30%: its
+ * pattern's print frames hold no longer a coat (Pattern mode folds the shape in).
+ */
+const COAT_SPEC = sleevedSpec({ sleeve: { min: -0.5, max: 0.15 }, length: { min: -0.3, max: 0.3 }, lengthLabel: 'Length' })
+/**
+ * The suit's shorts show below the jacket: they may double, to below the knee.
+ * Its sleeves shorten to three-quarter: further, the cloth folded under the
+ * arm turns over.
+ */
+const SUIT_SPEC = sleevedSpec({ sleeve: { min: -0.3, max: 0.15 }, length: { min: -0.5, max: 1 }, lengthLabel: 'Shorts length' })
+/** The tailored suit's trousers, crotch to hem: to shorts, or a little longer. Both legs together. */
+const TAILORED_SPEC = sleevedSpec({ sleeve: { min: -0.5, max: 0.15 }, length: { min: -0.7, max: 0.1 }, lengthLabel: 'Trouser length' })
+/** The shirt's sleeves roll up to short; the skirt runs from the knee to the ankle. */
+const MIXED_SPEC = sleevedSpec({ sleeve: { min: -0.6, max: 0.15 }, length: { min: -0.5, max: 0.25 }, lengthLabel: 'Skirt length' })
+
 /** Template versions with a shape map besides the tee (`id@version`). */
 const SPECS: Record<string, ShapeSpec> = {
   'hoodie@1': HOODIE_SPEC,
@@ -180,7 +240,20 @@ const SPECS: Record<string, ShapeSpec> = {
   'crop@1': CROP_SPEC,
   'dress@1': DRESS_SPEC,
   'trousers@1': TROUSERS_SPEC,
+  'slip@1': SLIP_SPEC,
+  'overall@1': OVERALL_SPEC,
+  'gown@1': GOWN_SPEC,
+  'coat@1': COAT_SPEC,
+  'suit@1': SUIT_SPEC,
+  'tailored@1': TAILORED_SPEC,
+  'mixed@1': MIXED_SPEC,
 }
+
+/**
+ * The templates whose shape map came after the first five beyond the tee:
+ * their writer has its own flag (`shape-beta.ts`), reader first.
+ */
+export const LATER_SHAPE_TEMPLATES: readonly string[] = ['slip', 'overall', 'gown', 'coat', 'suit', 'tailored', 'mixed']
 
 /** The template's shape map, or null when it has none (and ignores `shape`). */
 export function shapeSpecFor({ template }: { template: { id: string; version: number } }): ShapeSpec | null {

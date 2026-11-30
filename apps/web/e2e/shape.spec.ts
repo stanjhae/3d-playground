@@ -175,13 +175,54 @@ test('the hoodie and the trousers have their own sliders, which change the rende
 })
 
 /**
+ * The garments that got sliders later (behind VITE_SHAPE_MORE_GARMENTS, on
+ * in the `all` profile): each shows its own sliders, and one of them
+ * changes the render and saves.
+ */
+const LATER = [
+  { label: /^Slip/, button: 'Create a slip', sliders: ['Length', 'Width', 'Hem flare'], move: ['Length', '-0.4'], saved: { bodyLength: -0.4, bodyWidth: 0, hemFlare: 0 } },
+  { label: /^Overall dress/, button: 'Create an overall dress', sliders: ['Length', 'Width', 'Hem flare'], move: ['Hem flare', '0.45'], saved: { bodyLength: 0, bodyWidth: 0, hemFlare: 0.45 } },
+  { label: /^Gown/, button: 'Create a gown', sliders: ['Length', 'Width', 'Hem flare'], move: ['Length', '-0.5'], saved: { bodyLength: -0.5, bodyWidth: 0, hemFlare: 0 } },
+  { label: /^Coat/, button: 'Create a coat', sliders: ['Sleeves', 'Length', 'Width'], move: ['Sleeves', '-0.5'], saved: { leftSleeveLength: -0.5, rightSleeveLength: -0.5, bodyLength: 0, bodyWidth: 0 } },
+  { label: /^Suit/, button: 'Create a suit', sliders: ['Sleeves', 'Shorts length', 'Width'], move: ['Shorts length', '1'], saved: { leftSleeveLength: 0, rightSleeveLength: 0, bodyLength: 1, bodyWidth: 0 } },
+  { label: /^Tailored suit/, button: 'Create a tailored suit', sliders: ['Sleeves', 'Trouser length', 'Width'], move: ['Trouser length', '-0.7'], saved: { leftSleeveLength: 0, rightSleeveLength: 0, bodyLength: -0.7, bodyWidth: 0 } },
+  { label: /^Shirt & skirt/, button: 'Create a shirt & skirt', sliders: ['Sleeves', 'Skirt length', 'Width'], move: ['Sleeves', '-0.6'], saved: { leftSleeveLength: -0.6, rightSleeveLength: -0.6, bodyLength: 0, bodyWidth: 0 } },
+] as const
+
+test('the slip, overall dress, gown, coat, suits and shirt & skirt have their own sliders, which change the render and save', async ({ page }) => {
+  test.setTimeout(420_000)
+  const email = newEmail({ label: 'shape-later' })
+  emails.push(email)
+  await signIn({ page, email })
+
+  for (const garment of LATER) {
+    await createGarment({ page, label: garment.label, button: garment.button })
+    const rail = page.getByTestId('shape-rail')
+    await expect(rail).toBeVisible()
+    await expect(rail.getByRole('slider')).toHaveCount(garment.sliders.length)
+
+    for (const name of garment.sliders) {
+      await expect(rail.getByRole('slider', { name, exact: true })).toBeVisible()
+    }
+
+    const before = await sceneShot({ page })
+    await rail.getByRole('slider', { name: garment.move[0], exact: true }).fill(garment.move[1])
+    const after = await sceneShot({ page })
+    expect(await changedShare({ page, before, after }), garment.button).toBeGreaterThan(0.005)
+    await expectSaved({ page })
+    await expect.poll(() => savedShape({ page })).toEqual(garment.saved)
+  }
+})
+
+/**
  * Evidence, not a check: each garment as made and at its sliders' limits,
  * saved to `../../docs/evidence/shape-<garment>-<look>.png`. Off unless
- * `SHAPE_EVIDENCE` is set:
+ * `SHAPE_EVIDENCE` is set (`1` for every garment, or a list such as
+ * `coat,suit`):
  *
  *   SHAPE_EVIDENCE=1 pnpm e2e --project=chromium shape -g evidence
  */
-const EVIDENCE = [
+const EVIDENCE: { file: string; label: RegExp; button: string | RegExp; looks: Record<string, Record<string, string>> }[] = [
   {
     file: 'tee',
     label: /^Tee/,
@@ -218,16 +259,60 @@ const EVIDENCE = [
     button: 'Create a pair of trousers',
     looks: { long: { Legs: '0.1', 'Waist & hips': '0.25' }, short: { Legs: '-0.75', 'Waist & hips': '-0.15' } },
   },
+  {
+    file: 'slip',
+    label: /^Slip/,
+    button: 'Create a slip',
+    looks: { long: { Length: '0.25', Width: '0.2', 'Hem flare': '0.6' }, short: { Length: '-0.4', Width: '-0.1', 'Hem flare': '-0.3' } },
+  },
+  {
+    file: 'overall',
+    label: /^Overall dress/,
+    button: 'Create an overall dress',
+    looks: { long: { Length: '0.6', Width: '0.2', 'Hem flare': '0.45' }, short: { Length: '-0.4', Width: '-0.1', 'Hem flare': '-0.3' } },
+  },
+  {
+    file: 'gown',
+    label: /^Gown/,
+    button: 'Create a gown',
+    looks: { long: { Length: '0.02', Width: '0.2', 'Hem flare': '0.6' }, short: { Length: '-0.5', Width: '-0.1', 'Hem flare': '-0.3' } },
+  },
+  {
+    file: 'coat',
+    label: /^Coat/,
+    button: 'Create a coat',
+    looks: { long: { Sleeves: '0.15', Length: '0.3', Width: '0.2' }, short: { Sleeves: '-0.5', Length: '-0.3', Width: '-0.1' } },
+  },
+  {
+    file: 'suit',
+    label: /^Suit/,
+    button: 'Create a suit',
+    looks: { long: { Sleeves: '0.15', 'Shorts length': '1', Width: '0.2' }, short: { Sleeves: '-0.3', 'Shorts length': '-0.5', Width: '-0.1' } },
+  },
+  {
+    file: 'tailored',
+    label: /^Tailored suit/,
+    button: 'Create a tailored suit',
+    looks: { long: { Sleeves: '0.15', 'Trouser length': '0.1', Width: '0.2' }, short: { Sleeves: '-0.5', 'Trouser length': '-0.7', Width: '-0.1' } },
+  },
+  {
+    file: 'mixed',
+    label: /^Shirt & skirt/,
+    button: 'Create a shirt & skirt',
+    looks: { long: { Sleeves: '0.15', 'Skirt length': '0.25', Width: '0.2' }, short: { Sleeves: '-0.6', 'Skirt length': '-0.5', Width: '-0.1' } },
+  },
 ]
 
 test('evidence: every garment as made and at its limits', async ({ page }) => {
   test.skip(!process.env.SHAPE_EVIDENCE, 'evidence only: set SHAPE_EVIDENCE=1')
-  test.setTimeout(300_000)
+  test.setTimeout(900_000)
   const email = newEmail({ label: 'shape-evidence' })
   emails.push(email)
   await signIn({ page, email })
 
-  for (const garment of EVIDENCE) {
+  const only = process.env.SHAPE_EVIDENCE === '1' ? null : process.env.SHAPE_EVIDENCE!.split(',')
+
+  for (const garment of EVIDENCE.filter((entry) => !only || only.includes(entry.file))) {
     await createGarment({ page, label: garment.label, button: garment.button })
     const rail = page.getByTestId('shape-rail')
     await expect(rail).toBeVisible()
