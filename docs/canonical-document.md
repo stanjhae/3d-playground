@@ -100,6 +100,14 @@ This release reads four additions. The writers (plan section W) merge right afte
 - **`scaleY`** is written by the 2D editor: the mid-edge handles stretch one side (left and right change `scale`, top and bottom `scaleY`, the opposite edge staying put), Shift on the corner sizes width and height freely, and the inspector's Width and Height fields (with Keep proportions) take exact values. `updateLayer` accepts `scaleY` on image and text layers; the corner and Size keep a stretched layer's proportions.
 - **`tee-crew-short@6`** has its manifest (`src/lib/templates/tee-v6.ts`) and is the tee's current version: new tee designs pin it, and designs on `@5` and earlier keep theirs (`docs/template-manifest.md`).
 
+### Fabric-reader M6: six more cloths
+
+This release reads six more values of `base.fabric` and five more pattern-piece fabrics. Nothing else about either field changes, and a design without them serializes and hashes exactly as before.
+
+- **`base.fabric`** may also be `velvet`, `corduroy`, `tweed`, `organza`, `crepe` or `vinyl` (`BASE_FABRIC_IDS`, now sixteen; the six are `M6_FABRIC_IDS`). Each is a base preset with its own texture in `src/lib/fabrics.ts`, rendered like the first ten (`fabricSurface`).
+- **A pattern piece's `fabric`** may also be `velvet`, `corduroy`, `tweed`, `organza` or `crepe` (`PATTERN_FABRICS`). Their stiffness and weight are in `FABRICS` in `build-cloth.ts`. Velvet is heavy and fluid, corduroy and tweed heavy and firm, organza light but crisp, and crêpe soft. Vinyl drapes as `firm`, like leather (`fabric-drape.ts`).
+- **Writer:** both Fabric pickers (the Color step's and the Pattern editor's) offer the six only when the build sets `VITE_MORE_FABRICS=true` (`offeredFabricIds`). A design already saved in one shows it in the picker on any build. Turn the flag on once this reader has been deployed for 24 h (`docs/release.md`).
+
 ### The tee's @7 (18 Nov)
 
 - **`tee-crew-short@7`**: the tee re-baked so both sleeves print all round and lay out as mirror images (`docs/template-manifest.md`). It has its manifest (`src/lib/templates/tee-v7.ts`) and is the tee's current version: new tee designs pin it, and designs on `@6` and earlier keep theirs until their author takes the upgrade. Its panels are the tee's (`front`, `back`, `left`, `right`), so nothing in the document's shape changes.

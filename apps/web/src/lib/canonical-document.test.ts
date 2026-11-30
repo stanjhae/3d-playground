@@ -359,8 +359,14 @@ describe('reader R2 contract', () => {
     }
   })
 
+  test('the M6 cloths are read (fabric-reader M6)', () => {
+    for (const fabric of ['velvet', 'corduroy', 'tweed', 'organza', 'crepe', 'vinyl']) {
+      expect(validateCanonicalDocument({ value: mutate((d) => (d.base.fabric = fabric)) }).ok, fabric).toBe(true)
+    }
+  })
+
   test('an unknown fabric, or a colourway, is refused', () => {
-    expect(issuesFor({ value: mutate((d) => (d.base.fabric = 'tweed')) })).toEqual([
+    expect(issuesFor({ value: mutate((d) => (d.base.fabric = 'gabardine')) })).toEqual([
       { path: '$.base.fabric', message: expect.stringMatching(/^expected one of cotton, silk, /) },
     ])
     expect(paths({ value: mutate((d) => (d.base.fabric = 'ivory-silk')) })).toEqual(['$.base.fabric'])
