@@ -1,4 +1,4 @@
-import { useGLTF, useTexture } from '@react-three/drei'
+import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -10,7 +10,6 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
-  RepeatWrapping,
   SRGBColorSpace,
   Vector3,
   type Object3D,
@@ -47,7 +46,7 @@ import { createLiveAtlas } from '../../lib/paint-atlas'
 import { LIVE_STROKE_CACHE } from '../../lib/studio-flags'
 import { useTextFacesVersion } from '../../lib/text-faces'
 import { detailNormalMap, resolveDetail } from '../../lib/fabric-detail'
-import { FABRIC_MAP_SRC } from '../../lib/fabric-maps'
+import { useFabricTextures } from '../../lib/fabric-textures'
 import { readGarmentMaterial, useGarmentMaterialProbe } from '../../lib/garment-material-probe'
 import { createClothingMesh } from '../../lib/tee-geometry'
 import { createShapeRig, garmentSpacePositions, shapeMapFor } from '../../lib/garment-shape'
@@ -373,7 +372,8 @@ export function SeatedForm({
     picking && state.createStep === 'design' && !state.capturingAngles ? state.paintPanel : null,
   )
   const panelShapes = usePanelShapes((state) => (state.src === inkDocument.modelSrc ? state.shapes : null))
-  const loadedMaps = useTexture(FABRIC_MAP_SRC)
+  // Only the fabrics this garment wears; a newly picked one shows once its maps land.
+  const loadedMaps = useFabricTextures({ mapIds: overrides.map((override) => override.mapId) })
   // The studio's Surface choice; anywhere else, each fabric's own relief.
   const storeSurface = useEditorStore((state) => state.surface)
   const surface = picking ? storeSurface : 'preset'
@@ -467,19 +467,11 @@ export function SeatedForm({
   }, [fitTo, invalidate, meshes, shape, shapeRig, toGarment])
 
   useLayoutEffect(() => {
-    for (const texture of Object.values(loadedMaps)) {
-      texture.colorSpace = SRGBColorSpace
-      texture.wrapS = RepeatWrapping
-      texture.wrapT = RepeatWrapping
-    }
-  }, [loadedMaps])
-
-  useLayoutEffect(() => {
     applyLiveOverrides({
       meshes,
       baseMaterials,
       overrides,
-      maps: loadedMaps as Record<string, Texture>,
+      maps: loadedMaps,
       animate: picking,
       surface,
     })
@@ -629,7 +621,9 @@ export function SeatedForm({
         },
       })
     }
-  }, [activeLayerEdit, activeStroke, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, meshes, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
+    // `loadedMaps`: a fabric's maps land after the pick and the cloth's
+    // materials are rebuilt with them, so the print is bound again.
+  }, [activeLayerEdit, activeStroke, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, meshes, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
 
   // Nothing is on screen to be current once this form goes.
   useEffect(() => () => useAtlasBuild.setState({ build: null }), [])

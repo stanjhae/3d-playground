@@ -667,8 +667,28 @@ export default function PatternEditor() {
   )
 }
 
-/** The cloths offered here: one of each, in rough order from light to stiff. */
-const PATTERN_CLOTHS = ['chiffon', 'silk', 'satin', 'jersey', 'cotton', 'linen', 'wool', 'denim', 'canvas', 'leather'] as const
+/**
+ * The cloths offered here: one of each, in rough order from light to stiff
+ * (the M6 ones only behind `VITE_MORE_FABRICS`, `FabricGrid`).
+ */
+const PATTERN_CLOTHS = [
+  'organza',
+  'chiffon',
+  'silk',
+  'satin',
+  'crepe',
+  'jersey',
+  'velvet',
+  'cotton',
+  'linen',
+  'wool',
+  'tweed',
+  'corduroy',
+  'denim',
+  'canvas',
+  'vinyl',
+  'leather',
+] as const
 
 /**
  * The cloth the pattern is cut from. Picking one sets the garment's

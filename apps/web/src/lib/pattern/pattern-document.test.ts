@@ -221,8 +221,8 @@ describe('holes (pattern-reader R: read, not yet written)', () => {
   })
 })
 
-describe('simulation fabrics (pattern-reader R)', () => {
-  test.each(['linen', 'chiffon', 'canvas', 'wool'])('a piece may name %s', (fabric) => {
+describe('simulation fabrics (pattern-reader R, fabric-reader M6)', () => {
+  test.each(['linen', 'chiffon', 'canvas', 'wool', 'velvet', 'corduroy', 'tweed', 'organza', 'crepe'])('a piece may name %s', (fabric) => {
     expect(issues(withPattern((p) => (p.pieces[2].fabric = fabric)))).toEqual([])
   })
 })

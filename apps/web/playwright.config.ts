@@ -31,11 +31,11 @@ function storageFor({ url }: { url: string }) {
   return { cookies: [], origins: [{ origin: new URL(url).origin, localStorage: [{ name: 'flp-pro-tools', value: 'on' }] }] }
 }
 
-// Pattern (beta), shape sliders beyond the tee, the AI suggestion and the community (comments, follows) are off in production until the owner
+// Pattern (beta), shape sliders beyond the tee, the M6 fabrics, the AI suggestion and the community (comments, follows) are off in production until the owner
 // turns them on; the suite drives them (the AI route itself is mocked in the browser, so no request leaves for
 // Anthropic). FLP_COMMUNITY turns the community routes on in the dev API.
 /** Every feature flag the app reads, with the browser and server halves listed separately where both exist. */
-const FLAG_KEYS = ['VITE_PATTERN_BETA', 'VITE_SHAPE_ALL_GARMENTS', 'VITE_AI_ASSIST', 'VITE_COMMUNITY', 'FLP_COMMUNITY'] as const
+const FLAG_KEYS = ['VITE_PATTERN_BETA', 'VITE_SHAPE_ALL_GARMENTS', 'VITE_AI_ASSIST', 'VITE_COMMUNITY', 'FLP_COMMUNITY', 'VITE_MORE_FABRICS'] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
 
 /** Every flag set explicitly, so nothing leaks in from the shell or an .env file. */

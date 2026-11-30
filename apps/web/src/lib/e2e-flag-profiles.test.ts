@@ -10,7 +10,7 @@ import config from '../../playwright.config.ts?raw'
  * of #414 found VITE_SHAPE_ALL_GARMENTS missing from both).
  */
 
-/** Flags the app reads as on/off switches: `import.meta.env.VITE_X === 'true'`. */
+/** Flags the app reads as on/off switches: `import.meta.env.VITE_X === 'true'` (or `env?.`, in code the server shares). */
 function switchesReadByTheApp() {
   const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}'], {
     query: '?raw',
@@ -19,7 +19,7 @@ function switchesReadByTheApp() {
   })
   const names = new Set<string>()
   for (const source of Object.values(sources)) {
-    for (const match of source.matchAll(/import\.meta\.env\.(VITE_[A-Z0-9_]+)\s*===\s*'true'/g)) {
+    for (const match of source.matchAll(/import\.meta\.env\??\.(VITE_[A-Z0-9_]+)\s*===\s*'true'/g)) {
       names.add(match[1]!)
     }
   }
