@@ -586,6 +586,11 @@ function MyStudio() {
           >
             Start from an example
           </button>
+          {AI_ASSIST && PATTERN_BETA ? (
+            <Suspense fallback={null}>
+              <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
+            </Suspense>
+          ) : null}
           {newTemplate ? (
             <p className="font-body text-xs text-flv-muted">Prints on: {printAreas({ garmentId: newGarment })}</p>
           ) : null}
