@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /** Every tool is on hand: there is no Guided or Pro mode (folded in, 1 Dec). */
 
