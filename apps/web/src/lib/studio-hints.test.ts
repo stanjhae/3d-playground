@@ -21,7 +21,7 @@ describe('studio hints', () => {
   })
 
   test('stop when all are dismissed or hidden', () => {
-    expect(nextHint({ step: 'design', dismissed: ['panels', 'drawing', 'precise', 'saving'] })).toBeNull()
+    expect(nextHint({ step: 'design', dismissed: ['panels', 'drawing', 'precise', 'saving', 'commands'] })).toBeNull()
     expect(nextHint({ step: 'design', dismissed: allHintsHidden() })).toBeNull()
   })
 
