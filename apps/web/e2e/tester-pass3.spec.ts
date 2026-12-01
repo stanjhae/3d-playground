@@ -85,10 +85,9 @@ test('the header keeps its height while a save starts and ends', async ({ page }
   expect(sizes.indicator).toHaveLength(1)
 })
 
-test('each Back says where it goes: the step bar names the step, the camera names the view', async ({ page }) => {
+test('only the camera says just "Back": it names the view', async ({ page }) => {
   await openDesign({ page, label: 'backlabels' })
   await gotoStep({ page, step: 'design' })
-  await expect(page.getByRole('button', { name: 'Back to Color', exact: true })).toBeVisible()
   // Only the camera's view of the garment's back is called just "Back".
   // (The flat panel captioned "Back" is a name, not a control.)
   const bare = await page.evaluate(() =>
@@ -102,8 +101,6 @@ test('each Back says where it goes: the step bar names the step, the camera name
   )
   expect(bare).toEqual(['radio'])
   await expect(page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Back', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Back to Color', exact: true }).click()
-  await expect(page).toHaveURL(/step=color/)
 })
 
 test('the "Pick a side" hint never covers a control such as the Pro tools switch', async ({ page }) => {

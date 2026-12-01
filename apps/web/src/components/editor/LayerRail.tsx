@@ -225,7 +225,7 @@ export function LayerRail() {
         ) : null}
       </div>
       {orderedIds.length === 0 ? (
-        <p className={chromeMutedClass()}>Nothing on the cloth yet. What you draw, type or add shows here, one layer each.</p>
+        <p className={chromeMutedClass()}>Nothing here yet. What you add shows up here.</p>
       ) : null}
       <div ref={listRef} className="flex flex-col gap-3">
         {groups.map((group) => {

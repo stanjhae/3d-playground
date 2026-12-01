@@ -451,7 +451,7 @@ export function CloudPublish() {
       ) : (
         <p className="flex items-center gap-2 font-body text-sm text-flv-ink">
           <Lock aria-hidden className="size-4 text-flv-muted" />
-          Private. Only you can see this design. Save it privately and publish later, or publish it now for votes.
+          Private until you publish.
         </p>
       )}
 

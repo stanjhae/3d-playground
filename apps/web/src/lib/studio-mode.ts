@@ -58,6 +58,9 @@ type StudioModeState = {
   setPro: ({ pro }: { pro: boolean }) => void
   flatSides: boolean
   setFlatSides: ({ flatSides }: { flatSides: boolean }) => void
+  /** Whether the open rail entry's panel shows; folded away, the garment takes its room. Per visit. */
+  panelOpen: boolean
+  setPanelOpen: ({ panelOpen }: { panelOpen: boolean }) => void
 }
 
 export const useStudioMode = create<StudioModeState>((set) => ({
@@ -70,6 +73,10 @@ export const useStudioMode = create<StudioModeState>((set) => ({
   setFlatSides: ({ flatSides }) => {
     writeFlatSides({ on: flatSides })
     set({ flatSides })
+  },
+  panelOpen: true,
+  setPanelOpen: ({ panelOpen }) => {
+    set({ panelOpen })
   },
 }))
 

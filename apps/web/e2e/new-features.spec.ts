@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, signIn, graphicTile } from './helpers'
 
 /** The description field, off-panel warning, tool hints and example design. */
 
@@ -20,9 +20,8 @@ async function openDesign({ page, label, pro = true }: { page: Page; label: stri
 
 test('the description takes up to 500 characters, says how many, and is there after a reload', async ({ page }) => {
   await openDesign({ page, label: 'describe' })
-  // The note is publishing metadata: it is on Preview & Publish, not in the studio bar.
-  const steps = page.getByRole('navigation', { name: 'Create steps' })
-  await steps.getByRole('button', { name: /Preview & Publish$/ }).click()
+  // The note is publishing metadata: it is in the Publish panel, not in the studio bar.
+  await openPanel({ page, name: 'Publish' })
   await page.getByRole('button', { name: 'Add a description' }).click()
   const box = page.getByRole('textbox', { name: 'Design description' })
   const saved = page.waitForResponse((response) => response.request().method() === 'PATCH')
@@ -66,16 +65,16 @@ test('hints come one at a time, stay out of the way, and stay dismissed', async 
   await page.setViewportSize({ width: 1366, height: 768 })
   // Hints are for Guided: Pro turns them off.
   await openDesign({ page, label: 'hints', pro: false })
-  await page.getByRole('button', { name: 'Continue' }).click()
+  await chooseTool({ page, tool: 'Draw' })
   const hint = page.getByRole('complementary', { name: 'Hint' })
   await expect(hint).toContainText('Pick a side')
 
-  // In the tools rail, clear of the panels, the garment and the step buttons.
+  // In the tools column, clear of the panels, the garment and the bar's Publish.
   const box = (await hint.boundingBox())!
   for (const locator of [
     page.locator('canvas[aria-label^="Design panel Front"]'),
     page.locator('canvas[data-engine]'),
-    page.getByRole('button', { name: 'Continue' }),
+    page.locator('[data-studio-part="header"]').getByRole('button', { name: 'Publish', exact: true }),
   ]) {
     const other = (await locator.boundingBox())!
     const overlaps = box.x < other.x + other.width && other.x < box.x + box.width && box.y < other.y + other.height && other.y < box.y + box.height

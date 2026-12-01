@@ -3,10 +3,9 @@ import {
   Outlet,
   createRootRoute,
   useLocation,
-  useMatch,
   useRouterState,
 } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { activeNav } from '../lib/active-nav'
 import { navLinkClass } from '../lib/nav-link-class'
@@ -15,14 +14,11 @@ import { BrandMark, LandingHeader, MENU_LINK_CLASS } from '../components/site/La
 import { SiteFooter } from '../components/site/SiteFooter'
 import { SiteMenu, menuLinkClass } from '../components/site/SiteMenu'
 import { onAccountChange, startSession, useSessionStore } from '../lib/auth/session-store'
-import { AUTH_REQUIRED, authConfigured, getSupabaseClient } from '../lib/auth/supabase-client'
+import { authConfigured, getSupabaseClient } from '../lib/auth/supabase-client'
 import { useEditorStore } from '../lib/editor-store'
-import { listDesigns } from '../lib/designs-api'
 import { listSnapshots } from '../lib/design-snapshots'
 import { FLV_COPY } from '../lib/flv-copy'
 import { ownsPageTitle, pageTitle, routeLabel } from '../lib/page-title'
-import { HOUSE_LOOK_FALLBACK_ID, lookIdFromPathname } from '../lib/paths'
-import { rankDesigns } from '../lib/rank-designs'
 import { releaseStaticShell } from '../lib/static-shell'
 
 export const Route = createRootRoute({
@@ -75,16 +71,7 @@ function LandingAccountLink({ className }: { className: string }) {
 }
 
 function RootShell() {
-  const lookMatch = useMatch({
-    from: '/look/$lookId',
-    shouldThrow: false,
-  })
   const location = useLocation()
-  const [leaderId, setLeaderId] = useState<string | null>(null)
-  const lookId =
-    lookMatch?.params.lookId ??
-    lookIdFromPathname({ pathname: location.pathname }) ??
-    leaderId
   const isLanding = location.pathname === '/'
   // The studio is a workspace: its own slim bar replaces the site header,
   // so the garment and the tools get the whole screen (studio mode, 26 Nov).
@@ -124,31 +111,6 @@ function RootShell() {
 
   useEffect(() => {
     void startSession({ client: getSupabaseClient() })
-  }, [])
-
-  useEffect(() => {
-    // The guest leaderboard only feeds the guest Look link (F09 #144).
-    if (AUTH_REQUIRED) {
-      return
-    }
-
-    let cancelled = false
-
-    void listDesigns()
-      .then((designs) => {
-        if (!cancelled) {
-          setLeaderId(rankDesigns({ designs })[0]?.id ?? null)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLeaderId(null)
-        }
-      })
-
-    return () => {
-      cancelled = true
-    }
   }, [])
 
   return (
@@ -194,11 +156,6 @@ function RootShell() {
               {/* Voting is the point: Vote (find designs) and Ranking (the top ones) are in the main nav in every build. */}
               <NavLink to="/vote" label="Vote" active={tab === 'vote'} />
               <NavLink to="/ranking" label="Ranking" active={tab === 'ranking'} />
-              {AUTH_REQUIRED ? null : (
-                <span className="hidden md:contents">
-                  <LookLink lookId={lookId} active={tab === 'look'} className={navLinkClass({ active: tab === 'look' })} />
-                </span>
-              )}
               <span className="hidden md:contents">
                 <AccountControl studioActive={tab === 'studio'} />
               </span>
@@ -212,9 +169,6 @@ function RootShell() {
               >
                 Home
               </Link>
-              {AUTH_REQUIRED ? null : (
-                <LookLink lookId={lookId} active={tab === 'look'} className={menuLinkClass({ current: tab === 'look' })} />
-              )}
               <AccountControl studioActive={tab === 'studio'} variant="menu" />
             </SiteMenu>
           </div>
@@ -231,19 +185,6 @@ function RootShell() {
       </main>
       {showsSiteFooter({ pathname: location.pathname }) ? <SiteFooter /> : null}
     </div>
-  )
-}
-
-function LookLink({ lookId, active, className }: { lookId: string | null; active: boolean; className: string }) {
-  return (
-    <Link
-      to="/look/$lookId"
-      params={{ lookId: lookId ?? HOUSE_LOOK_FALLBACK_ID }}
-      aria-current={active ? 'page' : undefined}
-      className={className}
-    >
-      Look
-    </Link>
   )
 }
 

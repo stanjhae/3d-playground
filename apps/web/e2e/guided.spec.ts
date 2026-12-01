@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /** Guided is the default: a first design walks the steps with the expert controls tucked away. */
 
@@ -28,7 +28,7 @@ test('a new design from My Studio starts on Colour (its garment is chosen) and k
   await expectSaved({ page })
 
   await expect(page).toHaveURL(/step=color/)
-  await page.getByRole('button', { name: 'Skip' }).click()
+  await chooseTool({ page, tool: 'Draw' })
   await expect(page).toHaveURL(/step=design/)
 
   // Guided: one way to set the brush, no checkpoints, no numeric placement.

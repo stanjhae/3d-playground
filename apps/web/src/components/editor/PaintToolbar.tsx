@@ -440,12 +440,12 @@ export function PaintToolbar({
                 setPaintTool({ paintTool: 'type' })
               }}
               aria-pressed={paintTool === 'type'}
+              title={HOUSE_COPY.typeHint}
               className={cn(toolButtonClass({ selected: paintTool === 'type' }), 'flex-1')}
             >
               {HOUSE_COPY.tapToPlace}
             </button>
           </div>
-          <p className="font-body text-sm text-flv-muted">{HOUSE_COPY.typeHint}</p>
           {/* Each font named in itself (tester, 22 Nov: more fonts to choose from). */}
           <div role="group" aria-label="Font" className="grid grid-cols-2 gap-2">
             {TEXT_FACES.map((face) => {

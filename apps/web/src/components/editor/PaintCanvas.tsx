@@ -1728,9 +1728,6 @@ export function PaintCanvas({
           ))}
         </nav>
       </div>
-      {garmentId === 'tee' ? (
-        <p className="font-body text-xs text-flv-muted">{HOUSE_COPY.panelOrientationHint}</p>
-      ) : null}
       {quad && lgUp ? (
         <div
           className="grid min-h-0 flex-1 grid-cols-2 gap-2"

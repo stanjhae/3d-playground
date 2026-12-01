@@ -197,7 +197,16 @@ export async function openLayerMenu({ rail, name }: { rail: Locator; name: strin
   await expect(rail.page().getByTestId('layer-row-menu')).toBeVisible()
 }
 
-/** Picks a Design step tool from the rail. Picking the current one changes nothing. */
+/**
+ * Opens a panel from the studio rail (studio redesign, 1 Dec): Garment,
+ * Colour or Publish. The design tools are radios: use `chooseTool`.
+ */
+export async function openPanel({ page, name, tap = false }: { page: Page; name: 'Garment' | 'Colour' | 'Publish'; tap?: boolean }) {
+  const entry = page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name, exact: true })
+  await (tap ? entry.tap() : entry.click())
+}
+
+/** Picks a design tool from the rail. Picking the current one changes nothing. */
 export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' }) {
   await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: tool, exact: true }).click()
 }
