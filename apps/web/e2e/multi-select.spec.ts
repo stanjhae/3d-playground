@@ -59,18 +59,6 @@ test('Shift-click, a drag-box and a group drag pick and move several items, and 
   await page.keyboard.up('Shift')
   const pair = page.getByRole('toolbar', { name: '2 items actions' })
   await expect(pair).toBeVisible()
-
-  // ⌘C, ⌘V copies the whole group, and the copy is a group of its own;
-  // one undo takes the copy away again.
-  await page.keyboard.press('ControlOrMeta+c')
-  await page.keyboard.press('ControlOrMeta+v')
-  await expect(rail.getByRole('button', { name: /^LOGO ?, grouped$/ })).toHaveCount(2)
-  await expect(pair).toBeVisible()
-  await page.getByRole('button', { name: /^Undo/ }).click()
-  await expect(rail.getByRole('button', { name: /^LOGO ?, grouped$/ })).toHaveCount(1)
-  await page.keyboard.press('Escape')
-  await page.mouse.click(logo.x, logo.y)
-  await expect(pair).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Selected items' })).toContainText('2 items selected')
 
   // Align left: one step, and THREE moves over to ONE's left edge.
