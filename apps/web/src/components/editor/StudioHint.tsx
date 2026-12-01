@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useEditorStore } from '../../lib/editor-store'
-import { useStudioMode } from '../../lib/studio-mode'
 import {
   HINT_ANCHOR_ATTRIBUTE,
   HINT_KEEP_CLEAR_SELECTOR,
@@ -98,10 +97,9 @@ const DOCKED_BELOW_WIDTH = 1024
 export function StudioHint() {
   const step = useEditorStore((state) => state.createStep)
   const [dismissed, setDismissed] = useState(() => readDismissedHints({ storage: hintStorage() }))
-  const pro = useStudioMode((state) => state.pro)
   // A hint whose lesson the design already shows is skipped, not just dismissed by hand.
   const learnt = useEditorStore((state) => hintsDoneBy({ layers: state.document.layers }).join(' '))
-  const hint = pro ? null : nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed })
+  const hint = nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed })
   const card = useRef<HTMLElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const decision = useRef<Decision | null>(null)

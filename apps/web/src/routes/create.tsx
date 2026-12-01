@@ -7,7 +7,6 @@ import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
 import { StudioRail } from '../components/editor/StudioRail'
 import { StudioExit } from '../components/editor/StudioExit'
 import { UndoRedo } from '../components/editor/UndoRedo'
-import { ProToolsSwitch } from '../components/editor/ProToolsSwitch'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
 import { StudioHint } from '../components/editor/StudioHint'
@@ -20,7 +19,6 @@ import { TemplateUpgradeBanner } from '../components/editor/TemplateUpgradeBanne
 import { Button } from '../components/ui/Button'
 import { StudioViewToggle } from '../components/editor/StudioViewToggle'
 import { TechInspector } from '../components/editor/TechInspector'
-import { VersionRail } from '../components/editor/VersionRail'
 import { HistoryPanel } from '../components/editor/HistoryPanel'
 import { GownCredit } from '../components/editor/GownCredit'
 import {
@@ -208,7 +206,6 @@ function AtelierHome() {
   const createStep = useEditorStore((state) => state.createStep)
   const designTool = useEditorStore((state) => state.designTool)
   const selectedLayerId = useEditorStore((state) => state.selectedLayerId)
-  const pro = useStudioMode((state) => state.pro)
   const panelOpen = useStudioMode((state) => state.panelOpen)
   const setPanelOpen = useStudioMode((state) => state.setPanelOpen)
   const setCreateStep = useEditorStore((state) => state.setCreateStep)
@@ -706,8 +703,6 @@ function AtelierHome() {
             <div className={studioBarEndClass()}>
               {/* No steps to walk through: the rail opens any panel, and Publish is always one press away. */}
               <div className="ml-auto flex shrink-0 items-center gap-1 lg:col-start-3 lg:justify-self-end">
-                {/* Pro adds controls to every panel, so it lives in the bar, not in one of them. */}
-                <ProToolsSwitch />
                 <UndoRedo />
                 {showsShareRail({ step: createStep }) ? null : (
                   <Button
@@ -832,7 +827,6 @@ function AtelierHome() {
                   {designTool === 'draw' && !selectedLayerId ? null : <TechInspector />}
                   <LayerRail />
                   <HistoryPanel />
-                  {pro ? <VersionRail /> : null}
                 </>
               ) : null}
               {showsDesignRails({ step: createStep }) && !canPaint ? (

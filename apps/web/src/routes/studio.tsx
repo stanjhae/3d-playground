@@ -1,4 +1,4 @@
-import { firstCreateStep, useStudioMode } from '../lib/studio-mode'
+import { FIRST_CREATE_STEP } from '../lib/studio-mode'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -276,7 +276,7 @@ function MyStudio() {
     }
 
     // A design brought from the landing already has its garment and colour.
-    const step = landing ? 'design' : firstCreateStep({ pro: useStudioMode.getState().pro })
+    const step = landing ? 'design' : FIRST_CREATE_STEP
     void navigate({ to: '/create', search: { cloud: result.data.designId, step } })
   }
 

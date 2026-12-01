@@ -127,8 +127,8 @@ const GATED = /^\/(studio|create)(?:[/?#]|$)/
 
 /**
  * Signs in with an email code; new accounts are created on first sign-in.
- * Pro tools start on for the suite (playwright.config.ts). `pro: false` starts
- * this tab in Guided once; a later switch to Pro then survives reloads.
+ * Hints start hidden for the suite (playwright.config.ts). `hints: true` shows
+ * them in this tab once; dismissing them then survives reloads.
  * A new account is then asked to accept the terms of use (P1); this accepts
  * them and waits for the page behind, so the test starts where it did before
  * the gate existed. `acceptTerms: false` leaves the gate for the test.
@@ -137,20 +137,20 @@ export async function signIn({
   page,
   email,
   returnTo = '/studio',
-  pro = true,
+  hints = false,
   acceptTerms = true,
 }: {
   page: Page
   email: string
   returnTo?: string
-  pro?: boolean
+  hints?: boolean
   acceptTerms?: boolean
 }) {
-  if (!pro) {
+  if (hints) {
     await page.addInitScript(() => {
-      if (!window.sessionStorage.getItem('flp-guided-seeded')) {
-        window.sessionStorage.setItem('flp-guided-seeded', '1')
-        window.localStorage.setItem('flp-pro-tools', 'off')
+      if (!window.sessionStorage.getItem('flp-hints-seeded')) {
+        window.sessionStorage.setItem('flp-hints-seeded', '1')
+        window.localStorage.removeItem('flp-hints-dismissed')
       }
     })
   }

@@ -4,7 +4,6 @@ import { textInkFor } from '../../lib/cloth-color'
 import { cn } from '../../lib/cn'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { useEditorStore } from '../../lib/editor-store'
-import { useStudioMode } from '../../lib/studio-mode'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { garmentPanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
@@ -12,7 +11,7 @@ import { TEXT_FACES } from '../../lib/design-document'
 import { selectedTextLayer } from '../../lib/layer-hit'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
 import { isSafeLayerSrc } from '../../lib/look-thumbnail'
-import { INK_COLORS, INK_WIDTHS, TYPE_SIZES } from '../../lib/paint-colors'
+import { INK_COLORS, TYPE_SIZES } from '../../lib/paint-colors'
 import {
   chromeMutedClass,
   chromeTextClass,
@@ -23,18 +22,6 @@ import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ProColour } from './ProColour'
 import { Swatch } from '../ui/Swatch'
-
-function inkWidthLabel({ width }: { width: number }) {
-  if (width === INK_WIDTHS[0]) {
-    return HOUSE_COPY.fine
-  }
-
-  if (width === INK_WIDTHS[2]) {
-    return HOUSE_COPY.bold
-  }
-
-  return HOUSE_COPY.line
-}
 
 function toolButtonClass({ selected }: { selected: boolean }) {
   return cn('min-h-11 border px-3', chromeTextClass(), {
@@ -95,7 +82,6 @@ export function PaintToolbar({
   const showInk = tools === 'all' || tools === 'ink'
   const showText = tools === 'all' || tools === 'text'
   const showUpload = tools === 'all' || tools === 'upload'
-  const pro = useStudioMode((state) => state.pro)
 
   return (
     <aside className={railFrameClass()}>
@@ -210,26 +196,7 @@ export function PaintToolbar({
               </li>
             ))}
           </ul>
-          <div className="flex gap-2">
-            {INK_WIDTHS.map((width) => (
-              <button
-                key={width}
-                type="button"
-                aria-pressed={paintWidth === width}
-                onClick={() => {
-                  setPaintWidth({ paintWidth: width })
-                }}
-                className={cn('min-h-11 flex-1 border', chromeTextClass(), {
-                  'border-flv-accent text-flv-accent': paintWidth === width,
-                  'border-flv-line text-flv-muted': paintWidth !== width,
-                })}
-              >
-                {inkWidthLabel({ width })}
-              </button>
-            ))}
-          </div>
-          {pro ? (
-          <>
+          {/* Any colour, an eyedropper and recent colours, for everyone (Pro folded in, 1 Dec). */}
           <ProColour
             label="Brush colour"
             value={paintColor}
@@ -286,8 +253,6 @@ export function PaintToolbar({
               className="w-full accent-flv-accent"
             />
           </label>
-          </>
-          ) : null}
         </>
       ) : null}
       {showUpload ? (

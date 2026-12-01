@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
-/** Guided is the default: a first design walks the steps with the expert controls tucked away. */
+/** Every tool is on hand: there is no Guided or Pro mode (folded in, 1 Dec). */
 
 const emails: string[] = []
 
@@ -19,48 +19,39 @@ async function savedSeq({ page }: { page: Page }) {
   }, designId)
 }
 
-test('a new design from My Studio starts on Colour (its garment is chosen) and keeps expert controls out of the way until Pro is on', async ({ page }) => {
+test('a new design from My Studio opens on Draw, and every tool is there without a mode switch', async ({ page }) => {
   const email = newEmail({ label: 'guided' })
   emails.push(email)
   await page.setViewportSize({ width: 1366, height: 768 })
-  await signIn({ page, email, pro: false })
+  await signIn({ page, email })
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expectSaved({ page })
 
-  await expect(page).toHaveURL(/step=color/)
-  await chooseTool({ page, tool: 'Draw' })
   await expect(page).toHaveURL(/step=design/)
 
-  // Guided: one way to set the brush, no checkpoints, no numeric placement.
-  await expect(page.getByRole('button', { name: 'Line' })).toBeVisible()
+  // The brush: any colour, one Size slider, opacity and hardness (Pro folded in, 1 Dec).
+  await expect(page.getByRole('switch', { name: 'Pro tools' })).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Brush colour: hex' })).toBeVisible()
   for (const name of ['Size', 'Opacity', 'Hardness']) {
-    await expect(page.getByRole('slider', { name, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('slider', { name, exact: true })).toBeVisible()
   }
+
+  // A placed word: exact numbers, position and Mirror to other side.
   await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: 'Text' }).click()
   await page.getByPlaceholder('Your text').fill('HI')
   await page.getByPlaceholder('Your text').press('Enter')
   await expectSaved({ page })
-  await expect(page.getByRole('slider', { name: 'Rotate', exact: true })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Position X, percent of panel' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Mirror to other side' })).toHaveCount(0)
+  const before = await savedSeq({ page })
+  await expect(page.getByRole('textbox', { name: 'Rotate, degrees' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Position X, percent of panel' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mirror to other side' })).toBeVisible()
+
+  // Named checkpoints in History; the old browser-only Quick save is gone.
   const history = page.getByRole('complementary', { name: 'Version history' })
   await history.getByRole('button', { name: 'Show' }).click()
-  await expect(history.getByRole('button', { name: 'Save checkpoint' })).toHaveCount(0)
-
-  // Pro adds them, and switching changes only what is shown.
-  const before = await savedSeq({ page })
-  const pro = page.getByRole('switch', { name: 'Pro tools' })
-  await pro.click()
-  await expect(pro).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByRole('textbox', { name: 'Position X, percent of panel' })).toBeVisible()
   await expect(history.getByRole('button', { name: 'Save checkpoint' })).toBeVisible()
-  await expect(page.getByRole('complementary', { name: 'Hint' })).toHaveCount(0)
-  await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: 'Draw' }).click()
-  await expect(page.getByRole('slider', { name: 'Hardness', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save this look' })).toHaveCount(0)
 
-  // Remembered on this device; still the same saved design.
-  await page.reload()
-  await expectSaved({ page })
-  await expect(page.getByRole('switch', { name: 'Pro tools' })).toHaveAttribute('aria-checked', 'true')
+  // Showing tools changes nothing saved.
   expect(await savedSeq({ page })).toBe(before)
 })

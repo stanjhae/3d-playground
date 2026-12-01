@@ -18,10 +18,10 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
-async function openDesign({ page, label, pro = true }: { page: Page; label: string; pro?: boolean }) {
+async function openDesign({ page, label, hints = false }: { page: Page; label: string; hints?: boolean }) {
   const email = newEmail({ label })
   emails.push(email)
-  await signIn({ page, email, pro })
+  await signIn({ page, email, hints })
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expectSaved({ page })
 }
@@ -103,9 +103,9 @@ test('only the camera says just "Back": it names the view', async ({ page }) => 
   await expect(page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Back', exact: true })).toBeVisible()
 })
 
-test('the "Pick a side" hint never covers a control such as the Pro tools switch', async ({ page }) => {
+test('the "Pick a side" hint never covers a control such as Publish', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
-  await openDesign({ page, label: 'hintclear', pro: false })
+  await openDesign({ page, label: 'hintclear', hints: true })
   await gotoStep({ page, step: 'design' })
   const hint = page.getByRole('complementary', { name: 'Hint' })
   await expect(hint).toContainText('Pick a side')
@@ -130,11 +130,8 @@ test('the "Pick a side" hint never covers a control such as the Pro tools switch
       .map((control) => control.getAttribute('aria-label') ?? control.textContent?.trim() ?? control.tagName)
   })
   expect(covered).toEqual([])
-  const pro = (await page.getByRole('switch', { name: 'Pro tools' }).boundingBox())!
-  expect(overlaps((await hint.boundingBox())!, pro)).toBe(false)
-  // And the switch takes its click.
-  await page.getByRole('switch', { name: 'Pro tools' }).click()
-  await expect(page.getByRole('switch', { name: 'Pro tools' })).toHaveAttribute('aria-checked', 'true')
+  const publish = page.locator('[data-studio-part="header"]').getByRole('button', { name: 'Publish', exact: true })
+  expect(overlaps((await hint.boundingBox())!, (await publish.boundingBox())!)).toBe(false)
 })
 
 test('with Draw on, a drag on the 3D garment draws in a held view but turns it in Orbit', async ({ page }) => {

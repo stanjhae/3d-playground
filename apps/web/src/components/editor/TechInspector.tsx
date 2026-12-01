@@ -18,7 +18,6 @@ import { Swatch } from '../ui/Swatch'
 import { ProColour } from './ProColour'
 import { useEditorStore } from '../../lib/editor-store'
 import { isCanonicalGarment } from '../../lib/concept-flags'
-import { useStudioMode } from '../../lib/studio-mode'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { type PlaceableLayer, layerMostlyOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
 import { LOCKED_REASON, layerLockMessage } from '../../lib/layer-list'
@@ -241,7 +240,6 @@ export function TechInspector() {
   const frameRef = useRef<HTMLElement | null>(null)
   const layer = layers.find((entry) => entry.id === selectedLayerId)
   const [draft, setDraft] = useState<DraftPose | null>(null)
-  const pro = useStudioMode((state) => state.pro)
   const lockReasonId = useId()
   // W and H move together until this is turned off (stretch one side, W).
   const [keepProportions, setKeepProportions] = useState(true)
@@ -404,6 +402,16 @@ export function TechInspector() {
           </button>
         ) : null}
       </div>
+      {/* The other side in one press: the back of a front print, the other sleeve. */}
+      <button
+        type="button"
+        onClick={() => {
+          copyLayerToOpposite({ layerId: selected.id })
+        }}
+        className={alignButtonClass}
+      >
+        {HOUSE_COPY.copyOpposite}
+      </button>
       {selected.kind !== 'pattern' ? (
         <div className="flex flex-col gap-1">
           <button
@@ -446,7 +454,7 @@ export function TechInspector() {
             className="min-h-9 min-w-0 flex-1 accent-[var(--color-flv-accent)]"
             {...bindRange({ key: 'scale' })}
           />
-          {pro ? numberField({ key: 'scale' }) : null}
+          {numberField({ key: 'scale' })}
         </div>
       </div>
       {layerStretches({ layer: selected }) && selected.kind !== 'pattern' ? (
@@ -512,7 +520,7 @@ export function TechInspector() {
             className="min-h-9 min-w-0 flex-1 accent-[var(--color-flv-accent)]"
             {...bindRange({ key: 'rotation' })}
           />
-          {pro ? numberField({ key: 'rotation' }) : null}
+          {numberField({ key: 'rotation' })}
         </div>
       </div>
       {selected.kind === 'text' && isCanonicalGarment({ garmentId }) ? (
@@ -550,14 +558,12 @@ export function TechInspector() {
             />
           ))}
         </div>
-        {/* Any colour for words, not only the swatches (tester, 22 Nov). */}
-        {pro || selected.kind === 'text' ? (
-          <ProColour
-            label={`${selected.kind === 'text' ? 'Word' : 'Item'} colour`}
-            value={color}
-            onChange={({ color: next }) => commitDraft({ patch: { color: next } })}
-          />
-        ) : null}
+        {/* Any colour, not only the swatches (tester, 22 Nov). */}
+        <ProColour
+          label={`${selected.kind === 'text' ? 'Word' : 'Item'} colour`}
+          value={color}
+          onChange={({ color: next }) => commitDraft({ patch: { color: next } })}
+        />
       </div>
       )}
       {selected.kind !== 'pattern' ? (
@@ -608,9 +614,8 @@ export function TechInspector() {
           </div>
         </div>
       ) : null}
-      {pro ? (
-        <div className="flex flex-col gap-3 border-t border-flv-line pt-3">
-          <span className="font-body text-xs font-medium text-flv-ink">Exact placement</span>
+      <div className="flex flex-col gap-3 border-t border-flv-line pt-3">
+          <span className="font-body text-xs font-medium text-flv-ink">Position</span>
       <div className="flex flex-col gap-1">
         <span className={cn('text-flv-muted', chromeTextClass())}>
           {HOUSE_COPY.position} X
@@ -658,20 +663,7 @@ export function TechInspector() {
             {...bindRange({ key: 'opacity' })}
           />
         </label>
-      <button
-        type="button"
-        onClick={() => {
-          copyLayerToOpposite({ layerId: selected.id })
-        }}
-        className={cn(
-          'min-h-11 border border-flv-line px-3 text-flv-muted hover:text-flv-accent',
-          chromeTextClass(),
-        )}
-      >
-        {HOUSE_COPY.copyOpposite}
-      </button>
-        </div>
-      ) : null}
+      </div>
       </fieldset>
     </aside>
   )

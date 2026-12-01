@@ -26,9 +26,9 @@ const DEV_ONLY = /@dev-server/
 // Touch and iPad cover input and layout, not every journey (A6, A7).
 const TOUCH_SPECS = ['touch.spec.ts', 'smoke.spec.ts', 'landing-demo.spec.ts']
 
-/** Pro tools start on: the suite drives the expert controls. */
+/** Hints start hidden, as after "Hide all hints": they would sit over the controls a test drives. `signIn({ hints: true })` brings them back. */
 function storageFor({ url }: { url: string }) {
-  return { cookies: [], origins: [{ origin: new URL(url).origin, localStorage: [{ name: 'flp-pro-tools', value: 'on' }] }] }
+  return { cookies: [], origins: [{ origin: new URL(url).origin, localStorage: [{ name: 'flp-hints-dismissed', value: '["all"]' }] }] }
 }
 
 // Pattern (beta), shape sliders beyond the tee, the M6 fabrics, the AI suggestion and the community (comments, follows) are off in production until the owner

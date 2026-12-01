@@ -10,10 +10,10 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
-async function openDesign({ page, label, pro = true }: { page: Page; label: string; pro?: boolean }) {
+async function openDesign({ page, label, hints = false }: { page: Page; label: string; hints?: boolean }) {
   const email = newEmail({ label })
   emails.push(email)
-  await signIn({ page, email, pro })
+  await signIn({ page, email, hints })
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expectSaved({ page })
 }
@@ -63,8 +63,7 @@ test('a layer mostly off its panel gets a note, which goes when it moves back', 
 
 test('hints come one at a time, stay out of the way, and stay dismissed', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
-  // Hints are for Guided: Pro turns them off.
-  await openDesign({ page, label: 'hints', pro: false })
+  await openDesign({ page, label: 'hints', hints: true })
   await chooseTool({ page, tool: 'Draw' })
   const hint = page.getByRole('complementary', { name: 'Hint' })
   await expect(hint).toContainText('Pick a side')
