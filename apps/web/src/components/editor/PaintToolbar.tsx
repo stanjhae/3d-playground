@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react'
 
 import { textInkFor } from '../../lib/cloth-color'
+import { Brush, Eraser, PaintBucket, Rotate3d, Trash2 } from 'lucide-react'
+
 import { cn } from '../../lib/cn'
+import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { useEditorStore } from '../../lib/editor-store'
-import { useStudioMode } from '../../lib/studio-mode'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { garmentPanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
@@ -12,7 +14,7 @@ import { TEXT_FACES } from '../../lib/design-document'
 import { selectedTextLayer } from '../../lib/layer-hit'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
 import { isSafeLayerSrc } from '../../lib/look-thumbnail'
-import { INK_COLORS, INK_WIDTHS, TYPE_SIZES } from '../../lib/paint-colors'
+import { INK_COLORS, TYPE_SIZES } from '../../lib/paint-colors'
 import {
   chromeMutedClass,
   chromeTextClass,
@@ -23,18 +25,6 @@ import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ProColour } from './ProColour'
 import { Swatch } from '../ui/Swatch'
-
-function inkWidthLabel({ width }: { width: number }) {
-  if (width === INK_WIDTHS[0]) {
-    return HOUSE_COPY.fine
-  }
-
-  if (width === INK_WIDTHS[2]) {
-    return HOUSE_COPY.bold
-  }
-
-  return HOUSE_COPY.line
-}
 
 function toolButtonClass({ selected }: { selected: boolean }) {
   return cn('min-h-11 border px-3', chromeTextClass(), {
@@ -95,7 +85,6 @@ export function PaintToolbar({
   const showInk = tools === 'all' || tools === 'ink'
   const showText = tools === 'all' || tools === 'text'
   const showUpload = tools === 'all' || tools === 'upload'
-  const pro = useStudioMode((state) => state.pro)
 
   return (
     <aside className={railFrameClass()}>
@@ -103,62 +92,87 @@ export function PaintToolbar({
       <LimitMeter />
       {showInk ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          {/* One segmented bar of icons; each names itself on hover, by keyboard and to screen readers. */}
+          <div role="toolbar" aria-label="Brush tools" className="flex items-center gap-1 rounded-xl border border-flv-line bg-white p-1">
+            {(
+              [
+                {
+                  id: 'brush',
+                  label: HOUSE_COPY.brush,
+                  tip: 'Brush',
+                  shortcut: STUDIO_SHORTCUT.brush,
+                  icon: Brush,
+                  on: paintTool === 'brush' && !rotateView,
+                  press: () => {
+                    setPaintTool({ paintTool: 'brush' })
+                    setRotateView({ rotateView: false })
+                  },
+                },
+                {
+                  id: 'eraser',
+                  label: HOUSE_COPY.erase,
+                  tip: 'Eraser',
+                  shortcut: STUDIO_SHORTCUT.erase,
+                  icon: Eraser,
+                  on: paintTool === 'eraser' && !rotateView,
+                  press: () => {
+                    setPaintTool({ paintTool: 'eraser' })
+                    setRotateView({ rotateView: false })
+                  },
+                },
+                {
+                  id: 'rotate',
+                  label: HOUSE_COPY.rotateView,
+                  tip: HOUSE_COPY.rotateViewHint,
+                  shortcut: undefined,
+                  icon: Rotate3d,
+                  on: rotateView,
+                  press: () => setRotateView({ rotateView: !rotateView }),
+                },
+                ...(v2Tee
+                  ? []
+                  : [
+                      {
+                        id: 'fill',
+                        label: FLV_COPY.fillTool,
+                        tip: FLV_COPY.fillTool,
+                        shortcut: undefined,
+                        icon: PaintBucket,
+                        on: paintTool === 'fill',
+                        press: () => setPaintTool({ paintTool: 'fill' }),
+                      },
+                    ]),
+              ] as const
+            ).map((tool) => {
+              const Icon = tool.icon
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  aria-label={tool.label}
+                  aria-pressed={tool.on}
+                  data-tip={tool.tip}
+                  data-shortcut={tool.shortcut}
+                  onClick={tool.press}
+                  className={cn('flex min-h-10 flex-1 items-center justify-center rounded-lg transition-colors', {
+                    'bg-flv-soft text-flv-accent': tool.on,
+                    'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !tool.on,
+                  })}
+                >
+                  <Icon aria-hidden className="size-5" />
+                </button>
+              )
+            })}
+            <span aria-hidden className="mx-0.5 h-6 w-px bg-flv-line" />
             <button
               type="button"
-              onClick={() => {
-                setPaintTool({ paintTool: 'brush' })
-                setRotateView({ rotateView: false })
-              }}
-              aria-pressed={paintTool === 'brush' && !rotateView}
-              className={toolButtonClass({ selected: paintTool === 'brush' && !rotateView })}
-            >
-              {HOUSE_COPY.brush}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPaintTool({ paintTool: 'eraser' })
-                setRotateView({ rotateView: false })
-              }}
-              aria-pressed={paintTool === 'eraser' && !rotateView}
-              className={toolButtonClass({ selected: paintTool === 'eraser' && !rotateView })}
-            >
-              {HOUSE_COPY.erase}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRotateView({ rotateView: !rotateView })
-              }}
-              aria-pressed={rotateView}
-              title={HOUSE_COPY.rotateViewHint}
-              className={toolButtonClass({ selected: rotateView })}
-            >
-              {HOUSE_COPY.rotateView}
-            </button>
-            {v2Tee ? null : (
-            <button
-              type="button"
-              onClick={() => {
-                setPaintTool({ paintTool: 'fill' })
-              }}
-              aria-pressed={paintTool === 'fill'}
-              className={toolButtonClass({ selected: paintTool === 'fill' })}
-            >
-              {FLV_COPY.fillTool}
-            </button>
-            )}
-            <button
-              type="button"
+              aria-label={HOUSE_COPY.clearInk}
               aria-expanded={confirmingClear}
+              data-tip={`Clear ink on the ${panelLabel.toLowerCase()}`}
               onClick={() => setConfirmingClear(true)}
-              className={cn(
-                'min-h-11 text-flv-muted hover:text-flv-accent',
-                chromeTextClass(),
-              )}
+              className="flex min-h-10 flex-1 items-center justify-center rounded-lg text-flv-muted transition-colors hover:bg-flv-soft hover:text-flv-accent"
             >
-              {HOUSE_COPY.clearInk}
+              <Trash2 aria-hidden className="size-5" />
             </button>
           </div>
           {confirmingClear ? (
@@ -210,26 +224,7 @@ export function PaintToolbar({
               </li>
             ))}
           </ul>
-          <div className="flex gap-2">
-            {INK_WIDTHS.map((width) => (
-              <button
-                key={width}
-                type="button"
-                aria-pressed={paintWidth === width}
-                onClick={() => {
-                  setPaintWidth({ paintWidth: width })
-                }}
-                className={cn('min-h-11 flex-1 border', chromeTextClass(), {
-                  'border-flv-accent text-flv-accent': paintWidth === width,
-                  'border-flv-line text-flv-muted': paintWidth !== width,
-                })}
-              >
-                {inkWidthLabel({ width })}
-              </button>
-            ))}
-          </div>
-          {pro ? (
-          <>
+          {/* Any colour, an eyedropper and recent colours, for everyone (Pro folded in, 1 Dec). */}
           <ProColour
             label="Brush colour"
             value={paintColor}
@@ -286,8 +281,6 @@ export function PaintToolbar({
               className="w-full accent-flv-accent"
             />
           </label>
-          </>
-          ) : null}
         </>
       ) : null}
       {showUpload ? (
@@ -440,12 +433,12 @@ export function PaintToolbar({
                 setPaintTool({ paintTool: 'type' })
               }}
               aria-pressed={paintTool === 'type'}
+              data-tip={HOUSE_COPY.typeHint}
               className={cn(toolButtonClass({ selected: paintTool === 'type' }), 'flex-1')}
             >
               {HOUSE_COPY.tapToPlace}
             </button>
           </div>
-          <p className="font-body text-sm text-flv-muted">{HOUSE_COPY.typeHint}</p>
           {/* Each font named in itself (tester, 22 Nov: more fonts to choose from). */}
           <div role="group" aria-label="Font" className="grid grid-cols-2 gap-2">
             {TEXT_FACES.map((face) => {

@@ -1,32 +1,27 @@
 import { Link, createFileRoute, redirect, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
-import { StudioSteps } from '../components/editor/StudioSteps'
+import { StudioRail } from '../components/editor/StudioRail'
+import { TooltipLayer } from '../components/ui/TooltipLayer'
 import { StudioExit } from '../components/editor/StudioExit'
 import { UndoRedo } from '../components/editor/UndoRedo'
-import { DesignToolRail } from '../components/editor/DesignToolRail'
-import { ProToolsSwitch } from '../components/editor/ProToolsSwitch'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
 import { StudioHint } from '../components/editor/StudioHint'
 import { GraphicLibrary } from '../components/editor/GraphicLibrary'
-import { KeyboardHelp } from '../components/editor/KeyboardHelp'
 import { LayerRail } from '../components/editor/LayerRail'
 import { StudioAnnouncer } from '../components/editor/StudioAnnouncer'
 import { PaintToolbar } from '../components/editor/PaintToolbar'
 import { StructureRail } from '../components/editor/StructureRail'
 import { TemplateUpgradeBanner } from '../components/editor/TemplateUpgradeBanner'
-import { StepActions } from '../components/editor/StepActions'
-import { StepIntro } from '../components/editor/StepIntro'
+import { Button } from '../components/ui/Button'
 import { StudioViewToggle } from '../components/editor/StudioViewToggle'
 import { TechInspector } from '../components/editor/TechInspector'
-import { VersionRail } from '../components/editor/VersionRail'
 import { HistoryPanel } from '../components/editor/HistoryPanel'
 import { GownCredit } from '../components/editor/GownCredit'
-import { ModeToggle } from '../components/editor/ModeToggle'
 import {
   PublishBar,
   PublishThumbnailSync,
@@ -87,7 +82,11 @@ import {
   studioBarStartClass,
   studioHeaderClass,
   studioOverlayClass,
+  STUDIO_LEFT_FOLDED,
+  STUDIO_LEFT_OPEN,
+  STUDIO_LEFT_VAR,
   studioCameraBarClass,
+  studioRailClass,
   studioPhoneDrawClass,
   studioSectionClass,
   studioToolColumnClass,
@@ -208,7 +207,8 @@ function AtelierHome() {
   const createStep = useEditorStore((state) => state.createStep)
   const designTool = useEditorStore((state) => state.designTool)
   const selectedLayerId = useEditorStore((state) => state.selectedLayerId)
-  const pro = useStudioMode((state) => state.pro)
+  const panelOpen = useStudioMode((state) => state.panelOpen)
+  const setPanelOpen = useStudioMode((state) => state.setPanelOpen)
   const setCreateStep = useEditorStore((state) => state.setCreateStep)
   const setGarmentId = useEditorStore((state) => state.setGarmentId)
   const applyBaseColor = useEditorStore((state) => state.applyBaseColor)
@@ -666,7 +666,12 @@ function AtelierHome() {
   const cloudFailed = cloudStatus === 'missing' || cloudStatus === 'error' || cloudStatus === 'unsupported'
 
   return (
-    <section ref={sectionRef} className={studioSectionClass({ drawInFlow })}>
+    <section
+      ref={sectionRef}
+      className={studioSectionClass({ drawInFlow })}
+      // Where the stage starts at lg: past the rail, and past the panel while it is open.
+      style={{ [STUDIO_LEFT_VAR]: panelOpen && !cloudFailed ? STUDIO_LEFT_OPEN : STUDIO_LEFT_FOLDED } as CSSProperties}
+    >
       <div ref={overlayRef} className={studioOverlayClass({ drawInFlow })}>
         {adoptError ? (
           <p role="alert" className="px-4 pt-3 font-body text-sm text-flv-accent">
@@ -682,7 +687,6 @@ function AtelierHome() {
         <div ref={headerRef} className={studioHeaderClass()} data-studio-part="header">
           <div className={studioBarStartClass()}>
             <StudioExit />
-            {AUTH_REQUIRED ? null : <ModeToggle mode={mode} />}
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveStatus /> : null}
             {cloudStatus === 'loading' ? (
@@ -698,13 +702,20 @@ function AtelierHome() {
           </div>
           {mode === 'design' && !cloudFailed ? (
             <div className={studioBarEndClass()}>
-              <StudioSteps className="shrink-0 lg:justify-self-center" />
-              <div className="ml-auto flex shrink-0 items-center gap-1 lg:justify-self-end">
-                {/* On a phone the Garment step has nothing to undo yet, and its button is the longest. */}
-                <span className={createStep === 'select' ? 'max-sm:hidden' : undefined}>
-                  <UndoRedo />
-                </span>
-                <StepActions />
+              {/* No steps to walk through: the rail opens any panel, and Publish is always one press away. */}
+              <div className="ml-auto flex shrink-0 items-center gap-1 lg:col-start-3 lg:justify-self-end">
+                <UndoRedo />
+                {showsShareRail({ step: createStep }) ? null : (
+                  <Button
+                    className="px-4!"
+                    onClick={() => {
+                      setCreateStep({ createStep: 'share' })
+                      setPanelOpen({ panelOpen: true })
+                    }}
+                  >
+                    {HOUSE_COPY.publishOpen}
+                  </Button>
+                )}
               </div>
             </div>
           ) : null}
@@ -747,6 +758,11 @@ function AtelierHome() {
 
           </div>
         </div>
+        {lgUp && mode === 'design' && !cloudFailed ? (
+          <div className={studioRailClass()}>
+            <StudioRail variant="side" />
+          </div>
+        ) : null}
         {lgUp && mode === 'design' && showsPreviewRails({ step: createStep }) ? (
           <div className={studioCameraBarClass()}>
             <CameraPresetBar />
@@ -777,7 +793,7 @@ function AtelierHome() {
           <div
             ref={toolColumnRef}
             className={studioToolColumnClass({
-              side: showsDesignRails({ step: createStep }) ? 'left' : 'right',
+              open: panelOpen,
               singleScroll: showsShareRail({ step: createStep }),
             })}
           >
@@ -787,13 +803,10 @@ function AtelierHome() {
               data-hint-keep-clear
               data-studio-part="tools"
             >
-              <StepIntro />
-              {/* Pro adds controls to these tools, so it is switched here, not in the bar. */}
-              {mode === 'design' ? (
-                <div className="-my-1 flex justify-end">
-                  <ProToolsSwitch />
-                </div>
-              ) : null}
+              {/* Below lg the rail is a row of tabs over the panels. */}
+              <div className="lg:hidden">
+                <StudioRail variant="bar" />
+              </div>
               {cloudStatus === 'loaded' ? <StudioHint /> : null}
               {showsSilhouetteRail({ step: createStep }) ? (
                 <SilhouetteSwitch />
@@ -807,7 +820,6 @@ function AtelierHome() {
               ) : null}
               {showsDesignRails({ step: createStep }) && canPaint ? (
                 <>
-                  <DesignToolRail />
                   {designTool === 'draw' ? <PaintToolbar tools="ink" /> : null}
                   {designTool === 'text' ? <PaintToolbar tools="text" /> : null}
                   {designTool === 'upload' ? <PaintToolbar tools="upload" /> : null}
@@ -816,8 +828,6 @@ function AtelierHome() {
                   {designTool === 'draw' && !selectedLayerId ? null : <TechInspector />}
                   <LayerRail />
                   <HistoryPanel />
-                  <KeyboardHelp />
-                  {pro ? <VersionRail /> : null}
                 </>
               ) : null}
               {showsDesignRails({ step: createStep }) && !canPaint ? (
@@ -922,6 +932,7 @@ function AtelierHome() {
         </DualStudio>
       )}
       <StudioAnnouncer />
+      <TooltipLayer />
     </section>
   )
 }

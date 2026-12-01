@@ -198,15 +198,15 @@ test('both bundled faces are available, load from this site and draw differently
   expect(external).toEqual([])
 })
 
-test('in Guided, a word takes any font, any colour, and bends along an arc', async ({ page }) => {
+test('a word takes any font, any colour, and bends along an arc', async ({ page }) => {
   // Tester, 22 Nov: more fonts, more colours, and text in a circle or along an arc.
   test.setTimeout(150_000)
   const email = newEmail({ label: 'word-arc' })
   emails.push(email)
-  await signIn({ page, email, pro: false })
+  await signIn({ page, email })
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expectSaved({ page })
-  // Guided opens on the garment: go on to Design.
+  // A new design opens on Draw already; the address says so either way.
   const url = new URL(page.url())
   url.searchParams.set('step', 'design')
   await page.goto(url.toString())
@@ -219,7 +219,7 @@ test('in Guided, a word takes any font, any colour, and bends along an arc', asy
   await fonts.getByRole('button', { name: 'Script', exact: true }).click()
   await saved({ read: async () => (await word())?.face }).toBe('script')
 
-  // Any colour, not only the swatches, without Pro tools.
+  // Any colour, not only the swatches.
   const hex = page.getByRole('textbox', { name: 'Word colour: hex' })
   await hex.fill('#2a7f62')
   await hex.press('Enter')

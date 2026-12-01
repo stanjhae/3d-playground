@@ -286,6 +286,24 @@ export function historyShortcuts({ apple = IS_APPLE_KEYBOARD }: { apple?: boolea
     : { undo: 'Ctrl+Z', redo: 'Ctrl+Shift+Z', undoAria: 'Control+Z', redoAria: 'Control+Shift+Z Control+Y' }
 }
 
+/** A control's key, as its tooltip shows it beside the name (`data-shortcut`). Matches `studioKeyList`. */
+export const STUDIO_SHORTCUT = {
+  remove: '⌫',
+  duplicate: IS_APPLE_KEYBOARD ? '⌘D' : 'Ctrl+D',
+  forward: IS_APPLE_KEYBOARD ? '⌘]' : 'Ctrl+]',
+  backward: IS_APPLE_KEYBOARD ? '⌘[' : 'Ctrl+[',
+  lock: IS_APPLE_KEYBOARD ? '⌘L' : 'Ctrl+L',
+  zoomIn: '+',
+  zoomOut: '−',
+  fit: '0',
+  brush: 'B',
+  erase: 'E',
+  text: 'T',
+  graphics: 'G',
+  help: '?',
+  download: IS_APPLE_KEYBOARD ? '⇧⌘E' : 'Ctrl+Shift+E',
+} as const
+
 /** The studio's keys, as the Keyboard help lists them. */
 export function studioKeyList({ mod = MOD }: { mod?: string } = {}) {
   return [

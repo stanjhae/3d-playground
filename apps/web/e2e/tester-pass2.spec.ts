@@ -47,9 +47,8 @@ test('Draw draws on a striped garment, Undo takes it back, and Back walks the st
   await page.getByRole('button', { name: 'Stripe', exact: true }).click()
   await expect.poll(async () => (await savedHead({ page })).content.base.kind, { timeout: 20_000 }).toBe('stripes')
 
-  await page.getByRole('button', { name: 'Continue', exact: true }).first().click()
-  await expect(page).toHaveURL(/step=design/)
   await chooseTool({ page, tool: 'Draw' })
+  await expect(page).toHaveURL(/step=design/)
   await drawStroke({ page, panel: 'Front' })
   await expect.poll(async () => frontStrokes(await savedHead({ page })), { timeout: 20_000 }).toBe(1)
   expect((await savedHead({ page })).content.base.kind).toBe('stripes')
@@ -62,7 +61,7 @@ test('Draw draws on a striped garment, Undo takes it back, and Back walks the st
   // Browser Back returns to the previous step instead of leaving the studio.
   await page.goBack()
   await expect(page).toHaveURL(/\/create\?.*step=color/)
-  await expect(page.getByRole('heading', { name: 'Make it yours' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Colour', exact: true })).toHaveAttribute('aria-current', 'true')
   await page.goForward()
   await expect(page).toHaveURL(/step=design/)
   await expect(page.getByRole('radiogroup', { name: 'Tools' })).toBeVisible()

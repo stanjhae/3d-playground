@@ -54,6 +54,7 @@ import { useTextFacesVersion } from '../../lib/text-faces'
 import { atlasSourceRect } from '../../lib/panel-uv'
 import { clothColorOf } from '../../lib/cloth-color'
 import { cn } from '../../lib/cn'
+import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { BringToFront, Copy, Minus, Plus, SendToBack, Trash2 } from 'lucide-react'
 import { LOCKED_NOTICE, announce, flashNotice } from '../../lib/studio-announcer'
 import { PanelShapeIcon } from './PanelShapeIcon'
@@ -462,7 +463,8 @@ function SelectionToolbar({
       <button
         type="button"
         aria-label={`Remove ${name}`}
-        title="Remove"
+        data-tip="Remove"
+        data-shortcut={STUDIO_SHORTCUT.remove}
         className={button}
         onClick={() => {
           removeLayer({ layerId: layer.id })
@@ -475,7 +477,8 @@ function SelectionToolbar({
         <button
           type="button"
           aria-label={`Duplicate ${name}`}
-          title="Duplicate"
+          data-tip="Duplicate"
+          data-shortcut={STUDIO_SHORTCUT.duplicate}
           className={button}
           onClick={() => {
             duplicateLayer({ layerId: layer.id })
@@ -487,7 +490,8 @@ function SelectionToolbar({
       <button
         type="button"
         aria-label={`Bring ${name} forward`}
-        title="Bring forward"
+        data-tip="Bring forward"
+        data-shortcut={STUDIO_SHORTCUT.forward}
         className={button}
         onClick={() => {
           moveLayer({ layerId: layer.id, direction: 'up' })
@@ -499,7 +503,8 @@ function SelectionToolbar({
       <button
         type="button"
         aria-label={`Send ${name} backward`}
-        title="Send backward"
+        data-tip="Send backward"
+        data-shortcut={STUDIO_SHORTCUT.backward}
         className={button}
         onClick={() => {
           moveLayer({ layerId: layer.id, direction: 'down' })
@@ -575,7 +580,8 @@ function ZoomControl({ panel, label, view }: { panel: PanelId; label: string; vi
       <button
         type="button"
         aria-label={`Zoom out ${label}`}
-        title="Zoom out (−)"
+        data-tip="Zoom out"
+        data-shortcut={STUDIO_SHORTCUT.zoomOut}
         className={button}
         disabled={view.zoom <= 1}
         onClick={() => setView({ panel, view: stepZoom({ view, direction: 'out' }) })}
@@ -588,7 +594,8 @@ function ZoomControl({ panel, label, view }: { panel: PanelId; label: string; vi
       <button
         type="button"
         aria-label={`Zoom in ${label}`}
-        title="Zoom in (+)"
+        data-tip="Zoom in"
+        data-shortcut={STUDIO_SHORTCUT.zoomIn}
         className={button}
         disabled={view.zoom >= 8}
         onClick={() => setView({ panel, view: stepZoom({ view, direction: 'in' }) })}
@@ -598,7 +605,8 @@ function ZoomControl({ panel, label, view }: { panel: PanelId; label: string; vi
       <button
         type="button"
         aria-label={`Fit ${label}`}
-        title="Fit (0)"
+        data-tip="Fit"
+        data-shortcut={STUDIO_SHORTCUT.fit}
         className="inline-flex h-8 items-center rounded-full px-2 hover:bg-flv-soft hover:text-flv-accent"
         onClick={() => fit({ panel })}
       >
@@ -1728,9 +1736,6 @@ export function PaintCanvas({
           ))}
         </nav>
       </div>
-      {garmentId === 'tee' ? (
-        <p className="font-body text-xs text-flv-muted">{HOUSE_COPY.panelOrientationHint}</p>
-      ) : null}
       {quad && lgUp ? (
         <div
           className="grid min-h-0 flex-1 grid-cols-2 gap-2"

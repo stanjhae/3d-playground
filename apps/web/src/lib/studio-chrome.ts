@@ -53,6 +53,14 @@ export function lookSheetBodyClass() {
  * overlays the panel canvases.
  */
 export const STUDIO_TOOL_COLUMN = '20rem'
+/**
+ * Where the stage starts at lg (studio redesign, 1 Dec): past the tool rail
+ * (`studioRailClass`), and past the open panel beside it. The create route
+ * sets it on the section; folding the panel away gives the garment the room.
+ */
+export const STUDIO_LEFT_VAR = '--studio-left'
+export const STUDIO_LEFT_OPEN = '26rem'
+export const STUDIO_LEFT_FOLDED = '5.5rem'
 export const STUDIO_CHROME_BOTTOM_VAR = '--studio-chrome-bottom'
 export const STUDIO_TOP_VAR = '--studio-top'
 /** Below lg, the height of the tools and publishing under the stage (measured by the create route). */
@@ -114,14 +122,14 @@ export function studioBarEndClass() {
  * publishing: `captureFov` fits the capture to the canvas's aspect.
  */
 export function studioSceneClass() {
-  return 'relative h-full min-h-80 w-full pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] lg:pr-[21rem] lg:pb-0'
+  return 'relative h-full min-h-80 w-full pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] lg:pb-0 lg:pl-[var(--studio-left,26rem)]'
 }
 
 /** Below lg only the scene shows here, between the header and the tools, as in `studioSceneClass`. */
 export function dualStudioGridClass({ flatSides = true }: { flatSides?: boolean } = {}) {
   // With the flat sides folded away (wide screens), the garment takes the stage.
   const columns = flatSides ? 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]' : 'lg:grid-cols-1'
-  return `grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(12rem,1fr)] pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] ${columns} lg:grid-rows-[minmax(20rem,1fr)] lg:gap-3 lg:pt-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] lg:pr-3 lg:pb-3 lg:pl-[21.25rem]`
+  return `grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(12rem,1fr)] pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] ${columns} lg:grid-rows-[minmax(20rem,1fr)] lg:gap-3 lg:pt-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] lg:pr-3 lg:pb-3 lg:pl-[var(--studio-left,26rem)]`
 }
 
 /**
@@ -129,10 +137,11 @@ export function dualStudioGridClass({ flatSides = true }: { flatSides?: boolean 
  * lg its children stay in the page's flow.
  */
 export function studioToolColumnClass({
-  side,
+  open = true,
   singleScroll = false,
 }: {
-  side: 'left' | 'right'
+  /** At lg the rail's open entry can fold its panel away. */
+  open?: boolean
   /**
    * Preview & Publish: the try-on cards and the publish panel scroll as one
    * column at lg. Two scrollers squeezed the try-on card to a sliver at
@@ -141,15 +150,20 @@ export function studioToolColumnClass({
   singleScroll?: boolean
 }) {
   return cn(
-    'contents lg:pointer-events-auto lg:absolute lg:top-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] lg:bottom-3 lg:flex lg:w-80 lg:flex-col lg:gap-2',
-    side === 'left' ? 'lg:left-3' : 'lg:right-3',
+    'contents lg:pointer-events-auto lg:absolute lg:top-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] lg:bottom-3 lg:left-[5.5rem] lg:w-80 lg:flex-col lg:gap-2',
+    open ? 'lg:flex' : 'lg:hidden',
     { 'lg:overflow-y-auto lg:overscroll-contain': singleScroll },
   )
 }
 
 /** The camera views float over the bottom of the stage at lg, clear of the tool column. */
 export function studioCameraBarClass() {
-  return 'pointer-events-auto absolute bottom-4 left-[calc(50%_-_10.5rem)] -translate-x-1/2'
+  return 'pointer-events-auto absolute bottom-4 left-[calc(50%_+_var(--studio-left,26rem)_/_2)] -translate-x-1/2'
+}
+
+/** The tool rail at lg: a slim column at the left, under the bar. */
+export function studioRailClass() {
+  return 'pointer-events-auto absolute top-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] bottom-3 left-3 z-10'
 }
 
 /**

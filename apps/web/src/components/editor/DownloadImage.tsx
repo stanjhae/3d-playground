@@ -266,7 +266,7 @@ export function DownloadImageButton() {
       type="button"
       disabled={busy}
       aria-label="Download image"
-      title="Download image"
+      data-tip="Download image"
       data-testid="download-image-button"
       onClick={() => {
         useDownloadImage.setState({ withSides: false })

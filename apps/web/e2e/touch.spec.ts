@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, savedStrokes, showPanels, signIn, touchStroke } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, touchStroke } from './helpers'
 
 /**
  * Touch input on a phone-sized and an iPad-sized Chromium (Q2): a finger
@@ -50,10 +50,10 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
   await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
   await expect(page).toHaveURL(/\/create\?cloud=/)
 
-  const steps = page.getByRole('navigation', { name: 'Create steps' })
+  const rail = page.getByRole('navigation', { name: 'Studio' })
 
-  for (const step of [/Garment$/, /Color & Pattern$/, /Design$/, /Preview & Publish$/]) {
-    await steps.getByRole('button', { name: step }).tap()
+  for (const entry of ['Garment', 'Colour', 'Draw', 'Publish'] as const) {
+    await (entry === 'Draw' ? rail.getByRole('radio', { name: entry, exact: true }) : rail.getByRole('button', { name: entry, exact: true })).tap()
     // Let the header and tools settle before measuring.
     await page.waitForTimeout(400)
 
@@ -76,11 +76,11 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
       }
     })
 
-    expect(boxes.stage, `${step}: the garment stage shows`).not.toBeNull()
+    expect(boxes.stage, `${entry}: the garment stage shows`).not.toBeNull()
     const stage = boxes.stage!
     // The garment keeps a real share of the screen (a quarter at least), not a sliver.
     const viewportHeight = page.viewportSize()!.height
-    expect(stage.bottom - stage.top, `${step}: stage height`).toBeGreaterThanOrEqual(viewportHeight / 4)
+    expect(stage.bottom - stage.top, `${entry}: stage height`).toBeGreaterThanOrEqual(viewportHeight / 4)
 
     for (const { part, box } of boxes.others) {
       if (!box) continue
@@ -88,7 +88,7 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
         Math.max(0, Math.min(stage.right, box.right) - Math.max(stage.left, box.left)) *
         Math.max(0, Math.min(stage.bottom, box.bottom) - Math.max(stage.top, box.top))
       // A pixel of shared edge is fine; anything more covers the garment.
-      expect(overlap, `${step}: ${part} covers the stage`).toBeLessThanOrEqual(stage.right - stage.left)
+      expect(overlap, `${entry}: ${part} covers the stage`).toBeLessThanOrEqual(stage.right - stage.left)
     }
   }
 })
@@ -272,8 +272,8 @@ test('two fingers on a 2D panel with nothing selected zoom and pan it, and draw 
   await page.getByRole('button', { name: 'Fit Front' }).tap()
   await expect(readout).toHaveText('100%')
 
-  // On a touch screen, Download image rides the 3D stage on Preview & Publish.
-  await page.getByRole('navigation', { name: 'Create steps' }).getByRole('button', { name: /Preview & Publish$/ }).tap()
+  // On a touch screen, Download image rides the 3D stage in Publish.
+  await openPanel({ page, name: 'Publish', tap: true })
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-image-button').tap()])
   expect(download.suggestedFilename()).toMatch(/^fashion-leader-.+-3d-\d{4}-\d{2}-\d{2}\.png$/)
 })
@@ -402,41 +402,4 @@ test('on a phone the camera views fit one row on Design, and a two-finger turn l
   for (const panel of ['front', 'back'] as const) {
     expect(await savedStrokes({ page, panel })).toHaveLength(0)
   }
-})
-
-test('what Pro tools add: a tap shows it, a second tap hides it, and switching then asking still explains', async ({ page }) => {
-  // Review of #414: on iPhone a second tap didn't close the note, the info
-  // button closed the after-switching note instead of explaining, and the note
-  // stayed put while the page scrolled under it.
-  test.setTimeout(120_000)
-  const email = newEmail({ label: 'touch-pro-info' })
-  emails.push(email)
-  await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
-  await expect(page).toHaveURL(/\/create\?cloud=/)
-  await expectSaved({ page })
-
-  const info = page.getByRole('button', { name: 'What Pro tools add' })
-  const note = page.locator('.flv-panel.fixed', { hasText: 'Pro tools add' })
-  await info.tap()
-  await expect(note).toBeVisible()
-  const box = (await note.boundingBox())!
-  const width = page.viewportSize()!.width
-  // On screen, not cut off at the right edge.
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(width)
-
-  await info.tap()
-  await expect(note).toBeHidden()
-
-  // After switching, the info button explains rather than just closing the switch's note.
-  const pro = page.getByRole('switch', { name: 'Pro tools' })
-  await pro.tap()
-  await expect(page.locator('.flv-panel.fixed', { hasText: /Pro tools (on|off)/ })).toBeVisible()
-  await info.tap()
-  await expect(note).toBeVisible()
-
-  // A scroll closes it, so it never floats over something else.
-  await page.evaluate(() => window.dispatchEvent(new Event('scroll')))
-  await expect(note).toBeHidden()
 })

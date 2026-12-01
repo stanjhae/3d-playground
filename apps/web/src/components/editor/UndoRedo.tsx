@@ -34,7 +34,8 @@ export function UndoRedo() {
         }}
         aria-label={HOUSE_COPY.undo}
         aria-keyshortcuts={keys.undoAria}
-        title={`${HOUSE_COPY.undo} (${keys.undo})`}
+        data-tip={HOUSE_COPY.undo}
+        data-shortcut={keys.undo}
         className={historyButtonClass()}
       >
         <span aria-hidden="true">↶</span>
@@ -48,7 +49,8 @@ export function UndoRedo() {
         }}
         aria-label={HOUSE_COPY.redo}
         aria-keyshortcuts={keys.redoAria}
-        title={`${HOUSE_COPY.redo} (${keys.redo})`}
+        data-tip={HOUSE_COPY.redo}
+        data-shortcut={keys.redo}
         className={historyButtonClass()}
       >
         <span aria-hidden="true">↷</span>

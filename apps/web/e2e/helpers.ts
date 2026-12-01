@@ -127,8 +127,8 @@ const GATED = /^\/(studio|create)(?:[/?#]|$)/
 
 /**
  * Signs in with an email code; new accounts are created on first sign-in.
- * Pro tools start on for the suite (playwright.config.ts). `pro: false` starts
- * this tab in Guided once; a later switch to Pro then survives reloads.
+ * Hints start hidden for the suite (playwright.config.ts). `hints: true` shows
+ * them in this tab once; dismissing them then survives reloads.
  * A new account is then asked to accept the terms of use (P1); this accepts
  * them and waits for the page behind, so the test starts where it did before
  * the gate existed. `acceptTerms: false` leaves the gate for the test.
@@ -137,20 +137,20 @@ export async function signIn({
   page,
   email,
   returnTo = '/studio',
-  pro = true,
+  hints = false,
   acceptTerms = true,
 }: {
   page: Page
   email: string
   returnTo?: string
-  pro?: boolean
+  hints?: boolean
   acceptTerms?: boolean
 }) {
-  if (!pro) {
+  if (hints) {
     await page.addInitScript(() => {
-      if (!window.sessionStorage.getItem('flp-guided-seeded')) {
-        window.sessionStorage.setItem('flp-guided-seeded', '1')
-        window.localStorage.setItem('flp-pro-tools', 'off')
+      if (!window.sessionStorage.getItem('flp-hints-seeded')) {
+        window.sessionStorage.setItem('flp-hints-seeded', '1')
+        window.localStorage.removeItem('flp-hints-dismissed')
       }
     })
   }
@@ -197,7 +197,16 @@ export async function openLayerMenu({ rail, name }: { rail: Locator; name: strin
   await expect(rail.page().getByTestId('layer-row-menu')).toBeVisible()
 }
 
-/** Picks a Design step tool from the rail. Picking the current one changes nothing. */
+/**
+ * Opens a panel from the studio rail (studio redesign, 1 Dec): Garment,
+ * Colour or Publish. The design tools are radios: use `chooseTool`.
+ */
+export async function openPanel({ page, name, tap = false }: { page: Page; name: 'Garment' | 'Colour' | 'Publish'; tap?: boolean }) {
+  const entry = page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name, exact: true })
+  await (tap ? entry.tap() : entry.click())
+}
+
+/** Picks a design tool from the rail. Picking the current one changes nothing. */
 export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' }) {
   await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: tool, exact: true }).click()
 }

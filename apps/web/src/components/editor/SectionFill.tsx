@@ -86,10 +86,10 @@ export function SectionFill() {
           </div>
         </div>
       ) : (
-        <p className={chromeMutedClass()}>Pick a graphic below, then repeat it over a whole side.</p>
+        <p className={chromeMutedClass()}>Pick a graphic to repeat it over a side.</p>
       )}
       <div role="group" aria-label="Patterns" className="flex flex-col gap-2">
-        <p className={chromeMutedClass()}>Patterns, on the {sideLabel} or every side, under what is already there</p>
+        <p className={chromeMutedClass()}>Patterns sit under your artwork.</p>
         <div className="flex gap-2">
           {PATTERNS.map((entry) => (
             <button

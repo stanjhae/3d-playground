@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * "Publish publicly…" opens the publish review every time. Twice on 1 Nov a click
@@ -114,7 +114,7 @@ test('moving to Publish keeps the 3D canvas and never reports the preview as gon
     }).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
 
-  await page.getByRole('button', { name: /Preview & Publish/ }).click()
+  await openPanel({ page, name: 'Publish' })
   await expect(page.getByRole('button', { name: 'Publish publicly…' })).toBeVisible()
   await expectSaved({ page })
 

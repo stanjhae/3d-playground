@@ -198,7 +198,7 @@ export function CloudSaveStatus() {
       aria-live="polite"
       data-hint-anchor="saving"
       data-save-indicator
-      title={description}
+      data-tip={description}
     >
       <span className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
         <span

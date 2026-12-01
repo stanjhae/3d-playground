@@ -17,7 +17,7 @@ test('the Logos category lists the marks, search finds a crest, and it prints on
   test.setTimeout(120_000)
   const email = newEmail({ label: 'logos' })
   emails.push(email)
-  await signIn({ page, email, pro: true })
+  await signIn({ page, email })
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expectSaved({ page })
 

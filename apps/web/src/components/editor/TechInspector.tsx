@@ -1,4 +1,17 @@
+import {
+  AlignCenterVertical,
+  ArrowLeftRight,
+  ArrowUpToLine,
+  Copy,
+  FlipHorizontal2,
+  FlipVertical2,
+  Lock,
+  LockOpen,
+  Trash2,
+} from 'lucide-react'
+
 import { LAYER_SCALE_RANGE } from '../../lib/layer-scale'
+import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import {
   Suspense,
   lazy,
@@ -18,7 +31,6 @@ import { Swatch } from '../ui/Swatch'
 import { ProColour } from './ProColour'
 import { useEditorStore } from '../../lib/editor-store'
 import { isCanonicalGarment } from '../../lib/concept-flags'
-import { useStudioMode } from '../../lib/studio-mode'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { type PlaceableLayer, layerMostlyOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
 import { LOCKED_REASON, layerLockMessage } from '../../lib/layer-list'
@@ -42,6 +54,13 @@ import {
 } from '../../lib/transform-fields'
 
 const FillInspector = lazy(() => import('./FillInspector'))
+
+function iconActionClass({ on }: { on: boolean }) {
+  return cn(
+    'flex min-h-11 items-center justify-center rounded-lg border text-flv-ink transition-colors hover:border-flv-ink disabled:opacity-40 disabled:hover:border-flv-line',
+    on ? 'border-flv-accent bg-flv-soft text-flv-accent' : 'border-flv-line bg-white',
+  )
+}
 
 type DraftPose = {
   x: number
@@ -241,7 +260,6 @@ export function TechInspector() {
   const frameRef = useRef<HTMLElement | null>(null)
   const layer = layers.find((entry) => entry.id === selectedLayerId)
   const [draft, setDraft] = useState<DraftPose | null>(null)
-  const pro = useStudioMode((state) => state.pro)
   const lockReasonId = useId()
   // W and H move together until this is turned off (stretch one side, W).
   const [keepProportions, setKeepProportions] = useState(true)
@@ -306,10 +324,6 @@ export function TechInspector() {
   const locked = selected.kind !== 'pattern' && selected.locked === true
   // Only the tee's chest is measured.
   const chest = garmentId === 'tee' && !realModel && selected.kind !== 'pattern' ? chestLineY({ panel: selected.panel }) : null
-  const alignButtonClass = cn(
-    'min-h-11 flex-1 border border-flv-line px-3 text-flv-muted hover:text-flv-accent disabled:opacity-50 disabled:hover:text-flv-muted',
-    chromeTextClass(),
-  )
 
   function commitDraft({ patch }: { patch: LayerPatch }) {
     updateLayer({
@@ -379,50 +393,73 @@ export function TechInspector() {
           onCommit={({ content }) => commitDraft({ patch: { content } })}
         />
       ) : null}
-      {/* Remove and copy sit first: a placed mark is never stuck on the cloth. */}
-      <div className="flex gap-2">
+      {/*
+        The item's actions in one row of icons, each named for screen readers
+        and in its tooltip with its key (1 Dec). Remove comes first: a placed
+        mark is never stuck on the cloth.
+      */}
+      <div role="toolbar" aria-label="Item actions" className="grid grid-cols-4 gap-1.5">
         <button
           type="button"
           disabled={locked}
+          aria-label={HOUSE_COPY.removeItem}
+          data-tip={HOUSE_COPY.removeItem}
+          data-shortcut={STUDIO_SHORTCUT.remove}
           onClick={() => {
             removeLayer({ layerId: selected.id })
             announce({ message: `${layerVoice({ layer: selected })} removed. Undo brings it back.` })
           }}
-          className={alignButtonClass}
+          className={iconActionClass({ on: false })}
         >
-          {HOUSE_COPY.removeItem}
+          <Trash2 aria-hidden className="size-4" />
         </button>
         {selected.kind !== 'pattern' ? (
           <button
             type="button"
+            aria-label={HOUSE_COPY.duplicateItem}
+            data-tip={HOUSE_COPY.duplicateItem}
+            data-shortcut={STUDIO_SHORTCUT.duplicate}
             onClick={() => {
               duplicateLayer({ layerId: selected.id })
             }}
-            className={alignButtonClass}
+            className={iconActionClass({ on: false })}
           >
-            {HOUSE_COPY.duplicateItem}
+            <Copy aria-hidden className="size-4" />
           </button>
         ) : null}
-      </div>
-      {selected.kind !== 'pattern' ? (
-        <div className="flex flex-col gap-1">
+        {/* The other side in one press: the back of a front print, the other sleeve. */}
+        <button
+          type="button"
+          aria-label={HOUSE_COPY.copyOpposite}
+          data-tip={HOUSE_COPY.copyOpposite}
+          onClick={() => {
+            copyLayerToOpposite({ layerId: selected.id })
+          }}
+          className={iconActionClass({ on: false })}
+        >
+          <ArrowLeftRight aria-hidden className="size-4" />
+        </button>
+        {selected.kind !== 'pattern' ? (
           <button
             type="button"
+            aria-label="Lock"
             aria-pressed={locked}
+            data-tip={locked ? 'Unlock' : 'Lock'}
+            data-shortcut={STUDIO_SHORTCUT.lock}
             onClick={() => {
               commitDraft({ patch: { locked: !locked } })
               announce({ message: layerLockMessage({ name: layerVoice({ layer: selected }), locked: !locked }) })
             }}
-            className={cn(alignButtonClass, { 'border-flv-accent text-flv-accent': locked })}
+            className={iconActionClass({ on: locked })}
           >
-            Lock
+            {locked ? <Lock aria-hidden className="size-4" /> : <LockOpen aria-hidden className="size-4" />}
           </button>
-          {locked ? (
-            <p id={lockReasonId} className="font-body text-xs text-flv-muted">
-              Locked. {LOCKED_REASON}.
-            </p>
-          ) : null}
-        </div>
+        ) : null}
+      </div>
+      {locked ? (
+        <p id={lockReasonId} className="font-body text-xs text-flv-muted">
+          Locked. {LOCKED_REASON}.
+        </p>
       ) : null}
       {/* `disabled` reaches every control inside; `contents` keeps the layout. */}
       <fieldset disabled={locked} aria-describedby={locked ? lockReasonId : undefined} className="contents">
@@ -446,7 +483,7 @@ export function TechInspector() {
             className="min-h-9 min-w-0 flex-1 accent-[var(--color-flv-accent)]"
             {...bindRange({ key: 'scale' })}
           />
-          {pro ? numberField({ key: 'scale' }) : null}
+          {numberField({ key: 'scale' })}
         </div>
       </div>
       {layerStretches({ layer: selected }) && selected.kind !== 'pattern' ? (
@@ -512,7 +549,7 @@ export function TechInspector() {
             className="min-h-9 min-w-0 flex-1 accent-[var(--color-flv-accent)]"
             {...bindRange({ key: 'rotation' })}
           />
-          {pro ? numberField({ key: 'rotation' }) : null}
+          {numberField({ key: 'rotation' })}
         </div>
       </div>
       {selected.kind === 'text' && isCanonicalGarment({ garmentId }) ? (
@@ -550,67 +587,68 @@ export function TechInspector() {
             />
           ))}
         </div>
-        {/* Any colour for words, not only the swatches (tester, 22 Nov). */}
-        {pro || selected.kind === 'text' ? (
-          <ProColour
-            label={`${selected.kind === 'text' ? 'Word' : 'Item'} colour`}
-            value={color}
-            onChange={({ color: next }) => commitDraft({ patch: { color: next } })}
-          />
-        ) : null}
+        {/* Any colour, not only the swatches (tester, 22 Nov). */}
+        <ProColour
+          label={`${selected.kind === 'text' ? 'Word' : 'Item'} colour`}
+          value={color}
+          onChange={({ color: next }) => commitDraft({ patch: { color: next } })}
+        />
       </div>
       )}
       {selected.kind !== 'pattern' ? (
-        <div role="group" aria-label="Align" className="flex flex-col gap-1">
-          <span className={cn('text-flv-muted', chromeTextClass())}>Align</span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => commitDraft({ patch: { x: 0.5 } })}
-              disabled={pose.x === 0.5}
-              className={alignButtonClass}
-            >
-              Centre
-            </button>
-            {chest !== null ? (
+        // Align and flip as one row of icons; each says what it does on hover and to screen readers.
+        <div className="flex flex-col gap-1">
+          <span className={cn('text-flv-muted', chromeTextClass())}>Align and flip</span>
+          <div className="flex gap-1.5">
+            <div role="group" aria-label="Align" className="flex flex-1 gap-1.5">
               <button
                 type="button"
-                onClick={() => commitDraft({ patch: { y: chest } })}
-                disabled={pose.y === chest}
-                className={alignButtonClass}
+                aria-label="Centre"
+                data-tip="Centre on the panel"
+                onClick={() => commitDraft({ patch: { x: 0.5 } })}
+                disabled={pose.x === 0.5}
+                className={cn(iconActionClass({ on: false }), 'flex-1')}
               >
-                {selected.panel === 'back' ? 'On shoulder blades' : 'On chest'}
+                <AlignCenterVertical aria-hidden className="size-4" />
               </button>
-            ) : null}
+              {chest !== null ? (
+                <button
+                  type="button"
+                  aria-label={selected.panel === 'back' ? 'On shoulder blades' : 'On chest'}
+                  data-tip={selected.panel === 'back' ? 'Move to the shoulder blades' : 'Move to the chest'}
+                  onClick={() => commitDraft({ patch: { y: chest } })}
+                  disabled={pose.y === chest}
+                  className={cn(iconActionClass({ on: false }), 'flex-1')}
+                >
+                  <ArrowUpToLine aria-hidden className="size-4" />
+                </button>
+              ) : null}
+            </div>
+            <div role="group" aria-label="Flip" className="flex flex-1 gap-1.5">
+              {(
+                [
+                  ['flipX', 'Left to right', FlipHorizontal2],
+                  ['flipY', 'Upside down', FlipVertical2],
+                ] as const
+              ).map(([flag, name, Icon]) => (
+                <button
+                  key={flag}
+                  type="button"
+                  aria-label={name}
+                  aria-pressed={Boolean(selected[flag])}
+                  data-tip={`Flip ${name.toLowerCase()}`}
+                  onClick={() => commitDraft({ patch: { [flag]: !selected[flag] } })}
+                  className={cn(iconActionClass({ on: Boolean(selected[flag]) }), 'flex-1')}
+                >
+                  <Icon aria-hidden className="size-4" />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
-      {selected.kind !== 'pattern' ? (
-        <div role="group" aria-label="Flip" className="flex flex-col gap-1">
-          <span className={cn('text-flv-muted', chromeTextClass())}>Flip</span>
-          <div className="flex gap-2">
-            {(
-              [
-                ['flipX', 'Left to right'],
-                ['flipY', 'Upside down'],
-              ] as const
-            ).map(([flag, name]) => (
-              <button
-                key={flag}
-                type="button"
-                aria-pressed={Boolean(selected[flag])}
-                onClick={() => commitDraft({ patch: { [flag]: !selected[flag] } })}
-                className={cn(alignButtonClass, { 'border-flv-accent text-flv-accent': Boolean(selected[flag]) })}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      {pro ? (
-        <div className="flex flex-col gap-3 border-t border-flv-line pt-3">
-          <span className="font-body text-xs font-medium text-flv-ink">Exact placement</span>
+      <div className="flex flex-col gap-3 border-t border-flv-line pt-3">
+          <span className="font-body text-xs font-medium text-flv-ink">Position</span>
       <div className="flex flex-col gap-1">
         <span className={cn('text-flv-muted', chromeTextClass())}>
           {HOUSE_COPY.position} X
@@ -658,20 +696,7 @@ export function TechInspector() {
             {...bindRange({ key: 'opacity' })}
           />
         </label>
-      <button
-        type="button"
-        onClick={() => {
-          copyLayerToOpposite({ layerId: selected.id })
-        }}
-        className={cn(
-          'min-h-11 border border-flv-line px-3 text-flv-muted hover:text-flv-accent',
-          chromeTextClass(),
-        )}
-      >
-        {HOUSE_COPY.copyOpposite}
-      </button>
-        </div>
-      ) : null}
+      </div>
       </fieldset>
     </aside>
   )
