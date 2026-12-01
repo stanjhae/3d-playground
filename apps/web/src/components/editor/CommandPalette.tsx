@@ -405,21 +405,48 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     }
   }, [current])
 
-  // Focus goes back to where it was before anything else happens.
-  function close() {
+  /**
+   * Closes, puts focus back where it was, then does `then`. Closed by a key,
+   * focus moves only once the key is let go: an Enter still going down would
+   * otherwise press the header's Search button and open the palette again.
+   */
+  function close({ byKey = false, then }: { byKey?: boolean; then?: () => void } = {}) {
     const back = returnTo
     onClose()
-    requestAnimationFrame(() => {
+
+    function restore() {
       if (back?.isConnected) {
         back.focus({ preventScroll: true })
       }
-    })
+
+      // After focus is back, so the command acts on the studio.
+      then?.()
+    }
+
+    if (!byKey) {
+      requestAnimationFrame(restore)
+      return
+    }
+
+    let done = false
+    const timer = window.setTimeout(release, 400)
+
+    function release() {
+      if (done) {
+        return
+      }
+
+      done = true
+      window.clearTimeout(timer)
+      window.removeEventListener('keyup', release, true)
+      requestAnimationFrame(restore)
+    }
+
+    window.addEventListener('keyup', release, true)
   }
 
-  function run(command: StudioCommand) {
-    close()
-    // After the palette has gone and focus is back, so the command acts on the studio.
-    requestAnimationFrame(() => command.run())
+  function run(command: StudioCommand, { byKey = false }: { byKey?: boolean } = {}) {
+    close({ byKey, then: () => command.run() })
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -444,7 +471,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       event.preventDefault()
 
       if (current) {
-        run(current)
+        run(current, { byKey: true })
       }
       return
     }
@@ -452,7 +479,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      close()
+      close({ byKey: true })
     }
   }
 
@@ -470,7 +497,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[180] flex items-start justify-center bg-black/25 px-4 pt-[12vh] backdrop-blur-[2px]" onPointerDown={close}>
+    <div className="fixed inset-0 z-[180] flex items-start justify-center bg-black/25 px-4 pt-[12vh] backdrop-blur-[2px]" onPointerDown={() => close()}>
       <div
         role="dialog"
         aria-modal="true"
