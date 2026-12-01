@@ -25,7 +25,7 @@ function StarterPreview({ starter, sideName }: { starter: StarterDesign; sideNam
   const note = side !== 'front' ? sideName(side) : others.length > 0 ? `+ ${others.map(sideName).join(', ')}` : null
 
   return (
-    <span className="relative flex h-[4.5rem] w-full items-center justify-center overflow-hidden rounded-lg bg-flv-soft">
+    <span aria-hidden className="relative flex h-[4.5rem] w-full items-center justify-center overflow-hidden rounded-lg bg-flv-soft">
       {/* Cropped to the shirt, so what is on it reads at this size. */}
       <svg viewBox="7 8 34 31" aria-hidden className="h-16 w-16">
         <path
@@ -99,9 +99,9 @@ export function StarterPicker({ heading = 'Start from a layout' }: { heading?: s
       <ul className="grid grid-cols-3 gap-1.5">
         {starters.map((starter) => (
           <li key={starter.id}>
+            {/* Named by what it shows (voice control says what it sees), described after. */}
             <button
               type="button"
-              aria-label={`Start from ${starter.name}: ${starter.description}`}
               data-tip={starter.description}
               className="flex w-full flex-col items-stretch gap-1 rounded-xl border border-flv-line p-1 text-left transition-colors hover:border-flv-ink"
               onClick={() => {
@@ -110,7 +110,10 @@ export function StarterPicker({ heading = 'Start from a layout' }: { heading?: s
               }}
             >
               <StarterPreview starter={starter} sideName={sideName} />
-              <span className="truncate px-0.5 font-body text-[11px] text-flv-ink">{starter.name}</span>
+              <span className="truncate px-0.5 font-body text-[11px] text-flv-ink">
+                {starter.name}
+                <span className="sr-only">: {starter.description}</span>
+              </span>
             </button>
           </li>
         ))}

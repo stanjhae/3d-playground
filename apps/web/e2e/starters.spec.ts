@@ -24,7 +24,7 @@ test('a blank tee offers layouts; one is added grouped, saved, and undone in one
 
   const layouts = page.getByRole('region', { name: 'Start from a layout' })
   await expect(layouts.getByRole('button')).toHaveCount(6)
-  await layouts.getByRole('button', { name: /^Start from Club crest/ }).click()
+  await layouts.getByRole('button', { name: /^Club crest/ }).click()
 
   const rail = page.getByRole('complementary', { name: HOUSE_COPY.onTheCloth })
   await expect(rail.getByRole('button', { name: /^EST\. 2026 ?, grouped$/ })).toBeVisible()
@@ -36,7 +36,7 @@ test('a blank tee offers layouts; one is added grouped, saved, and undone in one
   await expect(layouts).toBeVisible()
 
   // Added again, it is saved with its group.
-  await layouts.getByRole('button', { name: /^Start from Club crest/ }).click()
+  await layouts.getByRole('button', { name: /^Club crest/ }).click()
   await expectSaved({ page })
   await page.reload()
   await expect(rail.getByRole('button', { name: /^EST\. 2026 ?, grouped$/ })).toBeVisible()
