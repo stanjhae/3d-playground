@@ -18,13 +18,20 @@ export const STUDIO_HINTS = [
     id: 'precise',
     steps: ['design'],
     title: 'Add words and graphics',
-    text: 'Choose Text, Graphics or Upload. Drag a piece to move it, and use its handles to size and rotate it.',
+    text: 'Choose Text, Graphics or Upload, or start from a layout. Drag a piece to move it, and use its handles to size and rotate it.',
   },
   {
     id: 'saving',
     steps: ['design'],
     title: 'It saves itself',
     text: 'Changes save to your account as you work. History lets you go back to an earlier version.',
+  },
+  {
+    // The step from beginner to quick (2 Dec): every action by name, and several items at once.
+    id: 'commands',
+    steps: ['design'],
+    title: 'Find any action',
+    text: 'Search (or ⌘K, Ctrl+K) finds any action by name. Shift-click, or drag a box over bare cloth, to pick several items and move, line up or group them.',
   },
   {
     id: 'publishing',
