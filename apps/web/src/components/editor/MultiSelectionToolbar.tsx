@@ -9,6 +9,8 @@ import {
   AlignVerticalDistributeCenter,
   ChevronDown,
   Copy,
+  Group,
+  Ungroup,
   Lock,
   Trash2,
   type LucideIcon,
@@ -26,6 +28,7 @@ import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { Swatch } from '../ui/Swatch'
 import { ProColour } from './ProColour'
+import { groupActionFor, runGroupToggle } from './studio-actions'
 import { BUTTON, Divider, ToolbarPopover, selectionColour, useFollowAnchor } from './SelectionToolbar'
 
 export const ALIGN_ACTIONS: readonly { edge: AlignEdge; label: string; icon: LucideIcon }[] = [
@@ -86,6 +89,7 @@ export function MultiSelectionToolbar({
   }
 
   const ids = layers.map((layer) => layer.id)
+  const grouping = groupActionFor({ layerIds: ids })
   const count = `${layers.length} items`
   const below = all.top > 0.86
   const left = Math.min(0.85, Math.max(0.15, (all.left + all.right) / 2))
@@ -151,6 +155,18 @@ export function MultiSelectionToolbar({
             </button>
           ) : null}
           <Divider />
+          {grouping ? (
+            <button
+              type="button"
+              aria-label={`${grouping === 'group' ? 'Group' : 'Ungroup'} ${count}`}
+              data-tip={grouping === 'group' ? 'Group: move them together' : 'Ungroup'}
+              data-shortcut={grouping === 'group' ? STUDIO_SHORTCUT.group : STUDIO_SHORTCUT.ungroup}
+              className={BUTTON}
+              onClick={() => runGroupToggle({ layerIds: ids })}
+            >
+              {grouping === 'group' ? <Group aria-hidden className="size-4" /> : <Ungroup aria-hidden className="size-4" />}
+            </button>
+          ) : null}
           <button
             type="button"
             aria-label={`Duplicate ${count}`}

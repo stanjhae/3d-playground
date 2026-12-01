@@ -12,7 +12,7 @@ import {
 import { documentHasInk } from '../../lib/design-document'
 import { trackAssumption } from '../../lib/assumption-events'
 import type { DesignDocument, PanelId } from '../../lib/design-document'
-import { type DesignTool, liveStrokeLayerId, useEditorStore, useSelectionIds } from '../../lib/editor-store'
+import { type DesignTool, groupMemberIds, liveStrokeLayerId, useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
 import { surfaceGesture } from '../../lib/surface-gesture'
 import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
@@ -984,7 +984,8 @@ function PaintSurface({
             .map((layer) => ({ layerId: layer.id, x: layer.x, y: layer.y })),
           session: `drag:${Date.now()}:${Math.random()}`,
           moved: false,
-          hitId: picked.id,
+          // Tapping a grouped one keeps its group picked.
+          hitId: groupMemberIds({ document: liveDocument, layerId: picked.id }).length > 1 ? '' : picked.id,
         }
         return
       }
@@ -1050,6 +1051,26 @@ function PaintSurface({
       hitsLayer: Boolean(hit),
       rotatingView: false,
     })
+
+    // A grouped item is picked, and moved, with its whole group.
+    const members = hit ? groupMemberIds({ document: liveDocument, layerId: hit.id }) : []
+
+    if (gesture === 'drag-layer' && hit && members.length > 1) {
+      useEditorStore.getState().selectLayers({ layerIds: [...members.filter((id) => id !== hit.id), hit.id] })
+      groupDragRef.current = {
+        originX: point.x,
+        originY: point.y,
+        starts: members.flatMap((id) => {
+          const layer = liveDocument.layers.find((entry) => entry.id === id)
+          return layer && (layer.kind === 'graphic' || layer.kind === 'text') && !layer.locked ? [{ layerId: id, x: layer.x, y: layer.y }] : []
+        }),
+        session: `drag:${Date.now()}:${Math.random()}`,
+        moved: false,
+        // A tap keeps the group picked; the layer list picks one of it on its own.
+        hitId: '',
+      }
+      return
+    }
 
     if (gesture === 'drag-layer' && hit) {
       selectLayer({ selectedLayerId: hit.id })
@@ -1300,8 +1321,9 @@ function PaintSurface({
     if (group) {
       groupDragRef.current = null
 
-      // A tap on one of them, without a drag, picks just that one.
-      if (!group.moved) {
+      // A tap on one of several picked, without a drag, picks just that one
+      // (a group's tap keeps the group).
+      if (!group.moved && group.hitId) {
         selectLayer({ selectedLayerId: group.hitId })
       }
       return
@@ -1337,8 +1359,9 @@ function PaintSurface({
           top: Math.max(box.originY, point.y),
         },
         aspect: canvasSize.height / canvasSize.width,
-      }).map((layer) => layer.id)
-      const ids = [...box.base.filter((id) => !hits.includes(id)), ...hits]
+      }).flatMap((layer) => groupMemberIds({ document: liveDocument, layerId: layer.id }))
+      const touched = [...new Set(hits)]
+      const ids = [...box.base.filter((id) => !touched.includes(id)), ...touched]
 
       if (ids.length > 0) {
         useEditorStore.getState().selectLayers({ layerIds: ids })

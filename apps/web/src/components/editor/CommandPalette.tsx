@@ -5,14 +5,16 @@ import { create } from 'zustand'
 import { cn } from '../../lib/cn'
 import type { CreateStepId } from '../../lib/create-steps'
 import { isLockedLayer } from '../../lib/design-document'
-import { type DesignTool, useEditorStore } from '../../lib/editor-store'
+import { type DesignTool, groupMemberIds, useEditorStore } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
+import { garmentPanels } from '../../lib/garments'
+import { startersFor } from '../../lib/starter-designs'
 import { layerVoice } from '../../lib/layer-hit'
 import { announce } from '../../lib/studio-announcer'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { STUDIO_SHORTCUT, historyShortcuts } from '../../lib/studio-keys'
 import { useStudioMode } from '../../lib/studio-mode'
-import { runStudioAction, studioActionContext } from './studio-actions'
+import { groupActionFor, runGroupToggle, runStudioAction, studioActionContext } from './studio-actions'
 import { panelAspectOf } from './MultiInspector'
 import { ALIGN_ACTIONS, arrangeSelection } from './MultiSelectionToolbar'
 
@@ -106,6 +108,24 @@ function studioCommands(): StudioCommand[] {
         run: () => runStudioAction({ action: { type: 'duplicate' } }),
       },
     )
+  }
+
+  if (context.canGroup) {
+    const ids = context.multi ? context.selection : context.placeable ? [context.placeable.id] : []
+    const what = groupActionFor({
+      layerIds: ids.length === 1 ? groupMemberIds({ document: state.document, layerId: ids[0]! }) : ids,
+    })
+
+    if (what) {
+      commands.push({
+        id: 'group',
+        label: what === 'group' ? 'Group: move them together' : 'Ungroup',
+        group: 'Selected item',
+        keywords: what === 'group' ? ['group', 'combine', 'together', 'join'] : ['ungroup', 'split', 'separate'],
+        shortcut: what === 'group' ? STUDIO_SHORTCUT.group : STUDIO_SHORTCUT.ungroup,
+        run: () => runGroupToggle({ layerIds: ids }),
+      })
+    }
   }
 
   if (context.canSelectAll && !(context.multi && context.selection.length === context.onSide.length)) {
@@ -392,6 +412,20 @@ function studioCommands(): StudioCommand[] {
       keywords: ['export', 'png', 'save', 'picture'],
       shortcut: STUDIO_SHORTCUT.download,
       run: () => runStudioAction({ action: { type: 'export' } }),
+    })
+  }
+
+  for (const starter of startersFor({ panels: garmentPanels({ garmentId: state.garmentId }).map((panel) => panel.id) })) {
+    commands.push({
+      id: `starter-${starter.id}`,
+      label: `Start from a layout: ${starter.name}`,
+      group: 'Design',
+      keywords: ['template', 'layout', 'starter', 'example', ...starter.description.toLowerCase().split(' ')],
+      run: () => {
+        open({ step: 'design' })
+        state.applyStarter({ starterId: starter.id })
+        announce({ message: `${starter.name} added. Undo takes it away.` })
+      },
     })
   }
 

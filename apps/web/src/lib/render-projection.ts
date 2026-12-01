@@ -181,8 +181,13 @@ function panelUvOf({ manifest }: { manifest: TemplateManifest }) {
   }
 }
 
-function flipsOf(layer: { flipX?: true; flipY?: true }) {
-  return { ...(layer.flipX ? { flipX: true } : {}), ...(layer.flipY ? { flipY: true } : {}) }
+/** Flips and group, as the render layers carry them. */
+function flipsOf(layer: { flipX?: true; flipY?: true; group?: string }) {
+  return {
+    ...(layer.flipX ? { flipX: true } : {}),
+    ...(layer.flipY ? { flipY: true } : {}),
+    ...(layer.group ? { group: layer.group } : {}),
+  }
 }
 
 /** A stretched object's height scale (reader R2); a uniform one carries none. */
@@ -387,6 +392,8 @@ export function toRenderDocument({
         scale: layer.scale,
         ...scaleYOf(layer),
         ...(layer.curve ? { curve: layer.curve } : {}),
+        ...(layer.tracking ? { tracking: layer.tracking } : {}),
+        ...(layer.outline ? { outline: { ...layer.outline } } : {}),
         opacity: layer.opacity,
         visible: layer.visible,
         ...flipsOf(layer),

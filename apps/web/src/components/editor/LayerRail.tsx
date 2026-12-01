@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  Group,
   Lock,
   LockOpen,
   Pencil,
@@ -43,6 +44,7 @@ import {
 import { announce } from '../../lib/studio-announcer'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { IS_APPLE_KEYBOARD } from '../../lib/studio-keys'
+import { StarterPicker } from './StarterPicker'
 import { LayerRowMenu } from './LayerRowMenu'
 
 const MOD = IS_APPLE_KEYBOARD ? '⌘' : 'Ctrl+'
@@ -227,7 +229,11 @@ export function LayerRail() {
         ) : null}
       </div>
       {orderedIds.length === 0 ? (
-        <p className={chromeMutedClass()}>Nothing here yet. What you add shows up here.</p>
+        <>
+          <p className={chromeMutedClass()}>Nothing here yet. What you add shows up here.</p>
+          {/* A blank garment is hard to start: a few layouts to begin from (1 Dec). */}
+          <StarterPicker />
+        </>
       ) : null}
       <div ref={listRef} className="flex flex-col gap-3">
         {groups.map((group) => {
@@ -243,6 +249,7 @@ export function LayerRail() {
                 {group.rows.map((row) => {
                   const { layer, name } = row
                   const selected = selection.includes(layer.id)
+                  const grouped = (layer.kind === 'graphic' || layer.kind === 'text') && layer.group !== undefined
                   const canDuplicate = layer.kind === 'graphic' || layer.kind === 'text' || layer.kind === 'pattern'
                   const locked = isLockedLayer({ layer })
                   const lockable = isLockableLayer({ layer })
@@ -381,7 +388,11 @@ export function LayerRail() {
                               'opacity-40': !layer.visible,
                             })}
                           >
+                            {grouped ? (
+                              <Group aria-hidden data-tip="In a group: picked and moved together" className="mr-1 inline size-3.5 align-[-2px] text-flv-muted" />
+                            ) : null}
                             {name}
+                            {grouped ? <span className="sr-only">, grouped</span> : null}
                             {layer.visible ? null : <span className="sr-only">, hidden</span>}
                             {locked ? <span className="sr-only">, locked</span> : null}
                           </button>

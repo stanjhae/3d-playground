@@ -1,4 +1,4 @@
-import { AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, Copy, Lock, Trash2, X } from 'lucide-react'
+import { AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, Copy, Group, Lock, Trash2, Ungroup, X } from 'lucide-react'
 
 import { isLockedLayer } from '../../lib/design-document'
 import { useEditorStore } from '../../lib/editor-store'
@@ -10,6 +10,7 @@ import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { Swatch } from '../ui/Swatch'
 import { ALIGN_ACTIONS, arrangeSelection } from './MultiSelectionToolbar'
 import { ProColour } from './ProColour'
+import { groupActionFor, runGroupToggle } from './studio-actions'
 import { selectionColour } from './SelectionToolbar'
 
 /** The panel's height over its width, from its canvas on screen (6:7 when it isn't drawn). */
@@ -31,6 +32,7 @@ export function MultiInspector({ layers }: { layers: readonly PlaceableLayer[] }
   const garmentId = useEditorStore((state) => state.garmentId)
   const store = useEditorStore.getState
   const ids = layers.map((layer) => layer.id)
+  const grouping = groupActionFor({ layerIds: ids })
   const count = `${layers.length} items`
   const aspect = panelAspectOf({ panel: layers[0]?.panel ?? 'front' })
   const colours = layers.map((layer) => selectionColour({ layer, garmentId }))
@@ -104,7 +106,19 @@ export function MultiInspector({ layers }: { layers: readonly PlaceableLayer[] }
         </div>
       ) : null}
 
-      <div role="toolbar" aria-label={`Actions for ${count}`} className="grid grid-cols-4 gap-1.5 border-t border-flv-line pt-3">
+      <div role="toolbar" aria-label={`Actions for ${count}`} className="grid grid-cols-5 gap-1.5 border-t border-flv-line pt-3">
+        {grouping ? (
+          <button
+            type="button"
+            aria-label={`${grouping === 'group' ? 'Group' : 'Ungroup'} ${count}`}
+            data-tip={grouping === 'group' ? 'Group: move them together' : 'Ungroup'}
+            data-shortcut={grouping === 'group' ? STUDIO_SHORTCUT.group : STUDIO_SHORTCUT.ungroup}
+            className={ACTION}
+            onClick={() => runGroupToggle({ layerIds: ids })}
+          >
+            {grouping === 'group' ? <Group aria-hidden className="size-4" /> : <Ungroup aria-hidden className="size-4" />}
+          </button>
+        ) : null}
         <button
           type="button"
           aria-label={`Duplicate ${count}`}

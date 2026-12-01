@@ -34,6 +34,8 @@ export type StudioKeyAction =
   | { type: 'help' }
   /** Select every item on the side being worked on (multi-select). */
   | { type: 'selectAll' }
+  /** Group the picked items (⌘G), or take them out of their group (⇧⌘G). */
+  | { type: 'group'; ungroup: boolean }
 
 /** Single-letter tools, as in most drawing apps. */
 export type StudioToolKey = 'brush' | 'eraser' | 'text' | 'graphics'
@@ -130,6 +132,7 @@ export function studioKeyAction({
   canExport = false,
   canDeselect = hasSelection,
   canSelectAll = false,
+  canGroup = false,
 }: {
   key: string
   shiftKey?: boolean
@@ -155,6 +158,8 @@ export function studioKeyAction({
   canDeselect?: boolean
   /** The side being worked on has two or more items to select. */
   canSelectAll?: boolean
+  /** Two or more are picked, or a group is: ⌘G and ⇧⌘G mean something. */
+  canGroup?: boolean
 }): StudioKeyAction | null {
   // Esc drops a stroke mid-draw, wherever focus is.
   if (key === 'Escape' && drawing) {
@@ -200,6 +205,11 @@ export function studioKeyAction({
 
     if (hasSelection && (key === '[' || key === '{')) {
       return { type: 'arrange', direction: shiftKey ? 'back' : 'down' }
+    }
+
+    // ⌘G groups, ⇧⌘G ungroups, as in most design apps; otherwise the browser's Find next.
+    if (lower === 'g' && canGroup && inDesign) {
+      return { type: 'group', ungroup: shiftKey }
     }
 
     // As in Figma; without the 3D view on screen, the browser keeps it.
@@ -313,6 +323,8 @@ export const STUDIO_SHORTCUT = {
   help: '?',
   palette: IS_APPLE_KEYBOARD ? '⌘K' : 'Ctrl+K',
   selectAll: IS_APPLE_KEYBOARD ? '⌘A' : 'Ctrl+A',
+  group: IS_APPLE_KEYBOARD ? '⌘G' : 'Ctrl+G',
+  ungroup: IS_APPLE_KEYBOARD ? '⇧⌘G' : 'Ctrl+Shift+G',
   download: IS_APPLE_KEYBOARD ? '⇧⌘E' : 'Ctrl+Shift+E',
 } as const
 
@@ -326,6 +338,7 @@ export function studioKeyList({ mod = MOD }: { mod?: string } = {}) {
     { keys: `${mod} + D`, does: 'Duplicate the selected mark or word' },
     { keys: 'Shift + click, or drag a box', does: 'Select several items on a side' },
     { keys: `${mod} + A`, does: 'Select every item on the side' },
+    { keys: `${mod} + G, or Shift + ${mod} + G`, does: 'Group the selected items, or ungroup them' },
     { keys: `${mod} + C, then ${mod} + V`, does: 'Copy it, then paste onto the side you are working on' },
     { keys: 'B, E, T, G', does: 'Brush, eraser, text, graphics' },
     { keys: `${mod} + ] or ${mod} + [`, does: 'Bring the selected item forward, or send it back' },

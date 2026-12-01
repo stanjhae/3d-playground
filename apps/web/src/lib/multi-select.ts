@@ -164,3 +164,31 @@ export function shiftMoves({
 
   return starts.map((start) => ({ layerId: start.layerId, x: clamp(start.x + sx), y: clamp(start.y + sy) }))
 }
+
+/**
+ * What the Group button does for these: 'ungroup' when they are one whole
+ * group already, else 'group' when two or more can be grouped (images and
+ * words), else nothing.
+ */
+export function groupAction({
+  layers,
+  wholeGroupSize,
+}: {
+  layers: readonly PlaceableLayer[]
+  /** How many items the first one's group holds on its side (1 when it has none). */
+  wholeGroupSize: number
+}): 'group' | 'ungroup' | null {
+  const groupable = layers.flatMap((layer) => (layer.kind === 'pattern' ? [] : [layer]))
+  const group = groupable[0]?.group
+  const oneGroup =
+    group !== undefined &&
+    groupable.length === layers.length &&
+    groupable.every((layer) => layer.group === group) &&
+    wholeGroupSize === layers.length
+
+  if (oneGroup) {
+    return 'ungroup'
+  }
+
+  return groupable.length >= 2 ? 'group' : null
+}

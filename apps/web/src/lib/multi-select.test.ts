@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { GraphicLayer } from './design-document'
 import { layerBox } from './layer-hit'
-import { alignMoves, distributeMoves, layerBounds, marqueeHits, shiftMoves, unionBounds } from './multi-select'
+import { alignMoves, distributeMoves, groupAction, layerBounds, marqueeHits, shiftMoves, unionBounds } from './multi-select'
 
 function mark({ id, x, y, scale = 0.2, rotation = 0 }: { id: string; x: number; y: number; scale?: number; rotation?: number }) {
   return {
@@ -93,5 +93,21 @@ describe('shiftMoves', () => {
       { layerId: 'a', x: 0, y: 0.5 },
       { layerId: 'b', x: 0.2, y: 0.5 },
     ])
+  })
+})
+
+describe('groupAction', () => {
+  const grouped = (id: string) => ({ ...mark({ id, x: 0.5, y: 0.5 }), group: 'group-1' }) as GraphicLayer
+
+  it('offers Group for two or more loose items', () => {
+    expect(groupAction({ layers: [mark({ id: 'a', x: 0.2, y: 0.2 }), mark({ id: 'b', x: 0.4, y: 0.4 })], wholeGroupSize: 1 })).toBe('group')
+  })
+
+  it('offers Ungroup for one whole group', () => {
+    expect(groupAction({ layers: [grouped('a'), grouped('b')], wholeGroupSize: 2 })).toBe('ungroup')
+  })
+
+  it('offers Group again for part of a group with something else', () => {
+    expect(groupAction({ layers: [grouped('a'), mark({ id: 'c', x: 0.1, y: 0.1 })], wholeGroupSize: 2 })).toBe('group')
   })
 })

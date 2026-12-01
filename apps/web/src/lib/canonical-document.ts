@@ -179,6 +179,14 @@ type Flips = {
   flipY?: true
 }
 
+/**
+ * Items in one group are picked and moved together (grouping, 1 Dec): they
+ * share an id, on the same side. Left out of an item in no group.
+ */
+type Grouped = {
+  group?: string
+}
+
 export type Placement = {
   x: number
   y: number
@@ -199,7 +207,8 @@ export type CanonicalPaintLayer = LayerCommon & {
 
 export type CanonicalImageLayer = LayerCommon &
   Placement &
-  Flips & {
+  Flips &
+  Grouped & {
     kind: 'image'
     /** Immutable uploaded asset; bytes never live in the document. */
     assetId: string
@@ -217,13 +226,18 @@ export type CanonicalImageLayer = LayerCommon &
 
 export type CanonicalTextLayer = LayerCommon &
   Placement &
-  Flips & {
+  Flips &
+  Grouped & {
     kind: 'text'
     content: string
     face: CanonicalTextFace
     color: Color
     /** Set along an arc, −1…1 (`text-curve.ts`); left out when straight. */
     curve?: number
+    /** Extra room between letters, in ems (`TEXT_TRACKING`); left out at 0. */
+    tracking?: number
+    /** A line round each letter, under its fill; `width` in ems (`TEXT_OUTLINE_WIDTH`). */
+    outline?: { color: Color; width: number }
   }
 
 /** What a `fill` layer repeats: an uploaded image, or stripes or a check. */
@@ -916,10 +930,16 @@ export const IMAGE_SATURATION_MAX = 2
 /** Strongest curve of a word: all the way round (`text-curve.ts`). */
 export const TEXT_CURVE_MAX = 1
 
+/** Letter spacing of a word, in ems: a little tighter up to very open (1 Dec). */
+export const TEXT_TRACKING = { min: -0.1, max: 0.5 } as const
+
+/** Outline of a word, in ems of its size (1 Dec). */
+export const TEXT_OUTLINE_WIDTH = { min: 0.02, max: 0.2 } as const
+
 const LAYER_OPTIONAL_FIELDS: Record<CanonicalLayerKind, readonly string[]> = {
   paint: ['name', 'locked'],
-  image: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'saturation'],
-  text: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'curve'],
+  image: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'saturation', 'group'],
+  text: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'curve', 'group', 'tracking', 'outline'],
   fill: ['name', 'locked', 'offsetX', 'offsetY'],
 }
 
@@ -987,6 +1007,38 @@ function checkLayer({
   }
 
   checkId({ context, value: value.id, path: `${path}.id` })
+
+  if (kind === 'text' && 'tracking' in value) {
+    checkNumber({ context, value: value.tracking, path: `${path}.tracking`, min: TEXT_TRACKING.min, max: TEXT_TRACKING.max })
+
+    // One form per look: even spacing leaves it out.
+    if (value.tracking === 0) {
+      report({ context, path: `${path}.tracking`, message: 'equal to 0; leave it out' })
+    }
+  }
+
+  if (kind === 'text' && 'outline' in value) {
+    const outline = value.outline
+
+    if (!isRecord(outline) || !checkRecord({ context, value: outline, path: `${path}.outline`, required: ['color', 'width'], optional: [] })) {
+      report({ context, path: `${path}.outline`, message: 'expected { color, width }' })
+    } else {
+      checkColor({ context, value: outline.color, path: `${path}.outline.color` })
+      checkNumber({ context, value: outline.width, path: `${path}.outline.width`, min: TEXT_OUTLINE_WIDTH.min, max: TEXT_OUTLINE_WIDTH.max })
+    }
+  }
+
+  // Shared by every member, so its form is checked, not its uniqueness.
+  if (
+    'group' in value &&
+    (typeof value.group !== 'string' ||
+      value.group.length === 0 ||
+      value.group.length > CANONICAL_LIMITS.idLength ||
+      !ID_PATTERN.test(value.group))
+  ) {
+    report({ context, path: `${path}.group`, message: 'expected a group id' })
+  }
+
   checkBoolean({ context, value: value.visible, path: `${path}.visible` })
   checkNumber({ context, value: value.opacity, path: `${path}.opacity`, min: 0, max: 1 })
 

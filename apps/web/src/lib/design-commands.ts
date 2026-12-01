@@ -36,6 +36,12 @@ export type LayerPatch = {
   saturation?: number
   /** A word's arc, −1…1; 0 is straight. */
   curve?: number
+  /** The group it is picked and moved with; null takes it out (grouping). */
+  group?: string | null
+  /** A word's letter spacing in ems; 0 is even. */
+  tracking?: number
+  /** A word's outline, colour and width in ems; null takes it off. */
+  outline?: { color: string; width: number } | null
 }
 import type { MaterialOverride } from './design-schema'
 
@@ -259,6 +265,15 @@ function applyToDocument({
         }
       }
 
+      // Grouping: images and words only; null takes it out of its group.
+      if (layer.kind === 'graphic' || layer.kind === 'text') {
+        if (typeof command.patch.group === 'string') {
+          layer.group = command.patch.group
+        } else if (command.patch.group === null) {
+          delete layer.group
+        }
+      }
+
       if (layer.kind === 'paint' || layer.kind === 'graphic' || layer.kind === 'text') {
         if (command.patch.locked === true) {
           layer.locked = true
@@ -268,6 +283,20 @@ function applyToDocument({
       }
 
       if (layer.kind === 'text') {
+        if (command.patch.tracking !== undefined) {
+          if (command.patch.tracking === 0) {
+            delete layer.tracking
+          } else {
+            layer.tracking = command.patch.tracking
+          }
+        }
+
+        if (command.patch.outline === null) {
+          delete layer.outline
+        } else if (command.patch.outline !== undefined) {
+          layer.outline = { ...command.patch.outline }
+        }
+
         if (command.patch.content !== undefined) {
           layer.content = command.patch.content
         }

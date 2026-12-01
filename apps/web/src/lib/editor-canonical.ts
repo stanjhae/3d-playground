@@ -22,6 +22,8 @@ import {
   CANONICAL_LIMITS,
   IMAGE_SATURATION_MAX,
   TEXT_CURVE_MAX,
+  TEXT_OUTLINE_WIDTH,
+  TEXT_TRACKING,
   panelIdsOf,
   createEmptyCanonicalDocument,
   validateCanonicalDocument,
@@ -219,8 +221,13 @@ function unit({ value }: { value: number }) {
 }
 
 /** A copy keeps its flips; only the ones that are on are stored. */
-function flipsFrom(layer: { flipX?: boolean; flipY?: boolean }) {
-  return { ...(layer.flipX ? { flipX: true as const } : {}), ...(layer.flipY ? { flipY: true as const } : {}) }
+/** Flips and group, carried as they are (each about the item itself). */
+function flipsFrom(layer: { flipX?: boolean; flipY?: boolean; group?: string }) {
+  return {
+    ...(layer.flipX ? { flipX: true as const } : {}),
+    ...(layer.flipY ? { flipY: true as const } : {}),
+    ...(layer.group ? { group: layer.group } : {}),
+  }
 }
 
 /**
@@ -268,6 +275,7 @@ function translatePatch({
   // Flips are about the item's own axes, so a mirrored panel keeps them as they are.
   if (patch.flipX !== undefined) next.flipX = patch.flipX
   if (patch.flipY !== undefined) next.flipY = patch.flipY
+  if (patch.group !== undefined) next.group = patch.group
   if (patch.saturation !== undefined && kind === 'image') {
     next.saturation = Math.min(IMAGE_SATURATION_MAX, Math.max(0, patch.saturation))
   }
@@ -277,6 +285,18 @@ function translatePatch({
     if (patch.content !== undefined) next.content = patch.content
     if (patch.face !== undefined) next.face = patch.face
     if (patch.curve !== undefined) next.curve = Math.min(TEXT_CURVE_MAX, Math.max(-TEXT_CURVE_MAX, patch.curve))
+    if (patch.tracking !== undefined) next.tracking = Math.round(Math.min(TEXT_TRACKING.max, Math.max(TEXT_TRACKING.min, patch.tracking)) * 1000) / 1000
+    if (patch.outline === null) next.outline = null
+    if (patch.outline) {
+      const color = toColor({ value: patch.outline.color })
+
+      if (color) {
+        next.outline = {
+          color,
+          width: Math.min(TEXT_OUTLINE_WIDTH.max, Math.max(TEXT_OUTLINE_WIDTH.min, patch.outline.width)),
+        }
+      }
+    }
     if (patch.color !== undefined) {
       const color = toColor({ value: patch.color })
 
@@ -440,6 +460,16 @@ export function translateCommand({
           color,
           // A copy keeps its arc; a straight word leaves it out.
           ...(layer.curve ? { curve: Math.min(TEXT_CURVE_MAX, Math.max(-TEXT_CURVE_MAX, layer.curve)) } : {}),
+          // A copy keeps its spacing and outline too.
+          ...(layer.tracking ? { tracking: Math.min(TEXT_TRACKING.max, Math.max(TEXT_TRACKING.min, layer.tracking)) } : {}),
+          ...(layer.outline && toColor({ value: layer.outline.color })
+            ? {
+                outline: {
+                  color: toColor({ value: layer.outline.color })!,
+                  width: Math.min(TEXT_OUTLINE_WIDTH.max, Math.max(TEXT_OUTLINE_WIDTH.min, layer.outline.width)),
+                },
+              }
+            : {}),
           ...flipsFrom(layer),
         },
       },

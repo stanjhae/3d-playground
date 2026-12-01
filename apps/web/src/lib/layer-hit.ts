@@ -106,10 +106,13 @@ function atlasBox({
 }) {
   if (layer.kind === 'text') {
     const letters = Math.max(1, layer.content.trim().length)
+    // Spacing adds (or takes) an em-share between letters; an outline grows every edge.
+    const spacing = (letters - 1) * (layer.tracking ?? 0)
+    const outline = 2 * (layer.outline?.width ?? 0)
     const straight = {
-      width: Math.max(0.1, layer.scale * (0.7 + letters * 0.36)),
+      width: Math.max(0.1, layer.scale * (0.7 + letters * 0.36 + spacing + outline)),
       // A stretched word (reader R2) is taller or shorter, never wider.
-      height: Math.max(0.06, (layer.scaleY ?? layer.scale) * 0.9),
+      height: Math.max(0.06, (layer.scaleY ?? layer.scale) * (0.9 + outline)),
     }
 
     // A word on an arc fills the arc's box (tester, 22 Nov).
