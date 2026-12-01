@@ -415,7 +415,11 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     onClose()
 
     function restore() {
-      if (back?.isConnected) {
+      // Only into the gap the palette left: never out of a palette opened
+      // again since, or from wherever focus has gone in the meantime.
+      const lost = document.activeElement === null || document.activeElement === document.body
+
+      if (back?.isConnected && lost && !useCommandPalette.getState().open) {
         back.focus({ preventScroll: true })
       }
 
@@ -424,7 +428,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     }
 
     if (!byKey) {
-      requestAnimationFrame(restore)
+      window.setTimeout(restore, 0)
       return
     }
 
@@ -439,7 +443,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       done = true
       window.clearTimeout(timer)
       window.removeEventListener('keyup', release, true)
-      requestAnimationFrame(restore)
+      window.setTimeout(restore, 0)
     }
 
     window.addEventListener('keyup', release, true)
