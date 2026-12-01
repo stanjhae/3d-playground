@@ -68,6 +68,7 @@ test('Shift-click, a drag-box and a group drag pick and move several items, and 
   await expect(pair).toBeVisible()
   await page.getByRole('button', { name: /^Undo/ }).click()
   await expect(rail.getByRole('button', { name: /^LOGO ?, grouped$/ })).toHaveCount(1)
+  await page.keyboard.press('Escape')
   await page.mouse.click(logo.x, logo.y)
   await expect(pair).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Selected items' })).toContainText('2 items selected')
@@ -167,6 +168,7 @@ test('a group is saved, comes back after a reload, copies whole, and a click pic
   await expect(pair).toBeVisible()
   await page.getByRole('button', { name: /^Undo/ }).click()
   await expect(rail.getByRole('button', { name: /^LOGO ?, grouped$/ })).toHaveCount(1)
+  await page.keyboard.press('Escape')
   await page.mouse.click(logo.x, logo.y)
   await expect(pair).toBeVisible()
 
