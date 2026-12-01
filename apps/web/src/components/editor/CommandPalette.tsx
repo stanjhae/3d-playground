@@ -7,6 +7,8 @@ import type { CreateStepId } from '../../lib/create-steps'
 import { isLockedLayer } from '../../lib/design-document'
 import { type DesignTool, groupMemberIds, useEditorStore } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
+import { garmentPanels } from '../../lib/garments'
+import { startersFor } from '../../lib/starter-designs'
 import { layerVoice } from '../../lib/layer-hit'
 import { announce } from '../../lib/studio-announcer'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
@@ -410,6 +412,20 @@ function studioCommands(): StudioCommand[] {
       keywords: ['export', 'png', 'save', 'picture'],
       shortcut: STUDIO_SHORTCUT.download,
       run: () => runStudioAction({ action: { type: 'export' } }),
+    })
+  }
+
+  for (const starter of startersFor({ panels: garmentPanels({ garmentId: state.garmentId }).map((panel) => panel.id) })) {
+    commands.push({
+      id: `starter-${starter.id}`,
+      label: `Start from a layout: ${starter.name}`,
+      group: 'Design',
+      keywords: ['template', 'layout', 'starter', 'example', ...starter.description.toLowerCase().split(' ')],
+      run: () => {
+        open({ step: 'design' })
+        state.applyStarter({ starterId: starter.id })
+        announce({ message: `${starter.name} added. Undo takes it away.` })
+      },
     })
   }
 

@@ -102,6 +102,7 @@ import { clampShape, type GarmentShape, type ShapeSpec } from './garment-shape-p
 import { writableShapeSpec } from './shape-beta'
 import { roundPlacement } from './transform-fields'
 import type { LayerMove } from './multi-select'
+import { STARTER_DESIGNS } from './starter-designs'
 import { layerNameMessage } from './glyph-coverage'
 import { textInkFor } from './cloth-color'
 
@@ -413,6 +414,11 @@ type EditorState = {
   removeLayers: ({ layerIds }: { layerIds: string[] }) => void
   /** Copies them, a step aside, and selects the copies. */
   duplicateLayers: ({ layerIds }: { layerIds: string[] }) => void
+  /**
+   * Adds a starter layout's words and marks (`starter-designs.ts`) as one
+   * undo step, grouped as it says, and selects what it added.
+   */
+  applyStarter: ({ starterId }: { starterId: string }) => void
   /** Makes them one group, picked and moved together (images and words on one side). */
   groupLayers: ({ layerIds }: { layerIds: string[] }) => void
   /** Takes them out of their groups; they stay selected. */
@@ -2160,6 +2166,96 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       return runCommand({
         command: { type: 'batch', commands: copies.map((copy) => copy.command) },
         extra: { selectedLayerId: ids.at(-1)!, multiSelection: ids.length > 1 ? ids : [], activeLayerEdit: null },
+      })
+    })
+  },
+  applyStarter: ({ starterId }) => {
+    set((state) => {
+      const starter = STARTER_DESIGNS.find((entry) => entry.id === starterId)
+      const panels = garmentPanels({ garmentId: state.garmentId }).map((panel) => panel.id)
+
+      if (!starter || !starter.items.every((item) => panels.includes(item.panel))) {
+        return state
+      }
+
+      const groups = new Map<number, string>()
+      const groupOf = (number: number | undefined) => {
+        if (number === undefined) {
+          return {}
+        }
+
+        const id = groups.get(number) ?? createObjectId({ prefix: 'group' })
+        groups.set(number, id)
+        return { group: id }
+      }
+      const ink = textInkFor({ textColor: state.textColor, document: state.document })
+      const added: { id: string; panel: string; command: DesignCommand }[] = starter.items.map((item) => {
+        if (item.kind === 'text') {
+          const id = createObjectId({ prefix: 'word' })
+          return {
+            id,
+            panel: item.panel,
+            command: {
+              type: 'addText',
+              layer: {
+                id,
+                kind: 'text',
+                panel: item.panel,
+                content: item.content,
+                face: item.face,
+                color: ink,
+                x: item.x,
+                y: item.y,
+                scale: item.scale,
+                rotation: 0,
+                opacity: 1,
+                visible: true,
+                ...(item.curve ? { curve: item.curve } : {}),
+                ...groupOf(item.group),
+              },
+            },
+          }
+        }
+
+        const id = createObjectId({ prefix: 'mark' })
+        return {
+          id,
+          panel: item.panel,
+          command: {
+            type: 'addGraphic',
+            layer: {
+              id,
+              kind: 'graphic',
+              panel: item.panel,
+              src: `/graphics/${item.graphic}.svg`,
+              x: item.x,
+              y: item.y,
+              scale: placementScale({
+                panel: item.panel,
+                scale: item.scale,
+                aspect: 1,
+                surface: panelSurface({ template: tee.stack.document.template, panel: item.panel }),
+              }),
+              rotation: 0,
+              opacity: 1,
+              visible: true,
+              ...groupOf(item.group),
+            },
+          },
+        }
+      })
+      // What lands on the first side it uses is selected there.
+      const firstPanel = added[0]!.panel
+      const shown = added.filter((entry) => entry.panel === firstPanel).map((entry) => entry.id)
+
+      return runCommand({
+        command: { type: 'batch', commands: added.map((entry) => entry.command) },
+        extra: {
+          selectedLayerId: shown.at(-1) ?? null,
+          multiSelection: shown.length > 1 ? shown : [],
+          paintPanel: firstPanel,
+          activeLayerEdit: null,
+        },
       })
     })
   },

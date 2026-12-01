@@ -44,6 +44,7 @@ import {
 import { announce } from '../../lib/studio-announcer'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { IS_APPLE_KEYBOARD } from '../../lib/studio-keys'
+import { StarterPicker } from './StarterPicker'
 import { LayerRowMenu } from './LayerRowMenu'
 
 const MOD = IS_APPLE_KEYBOARD ? '⌘' : 'Ctrl+'
@@ -228,7 +229,11 @@ export function LayerRail() {
         ) : null}
       </div>
       {orderedIds.length === 0 ? (
-        <p className={chromeMutedClass()}>Nothing here yet. What you add shows up here.</p>
+        <>
+          <p className={chromeMutedClass()}>Nothing here yet. What you add shows up here.</p>
+          {/* A blank garment is hard to start: a few layouts to begin from (1 Dec). */}
+          <StarterPicker />
+        </>
       ) : null}
       <div ref={listRef} className="flex flex-col gap-3">
         {groups.map((group) => {
