@@ -35,7 +35,6 @@ import {
   movableOnSurface,
   isEdgeHandle,
   layerStretches,
-  layerVoice,
   scaleCorner,
   stretchEdge,
   placedType,
@@ -55,9 +54,10 @@ import { atlasSourceRect } from '../../lib/panel-uv'
 import { clothColorOf } from '../../lib/cloth-color'
 import { cn } from '../../lib/cn'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
-import { BringToFront, Copy, Minus, Plus, SendToBack, Trash2 } from 'lucide-react'
-import { LOCKED_NOTICE, announce, flashNotice } from '../../lib/studio-announcer'
+import { Minus, Plus } from 'lucide-react'
+import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { PanelShapeIcon } from './PanelShapeIcon'
+import { SelectionToolbar } from './SelectionToolbar'
 import { chromeKickerClass, chromeTextClass } from '../../lib/studio-chrome'
 import { useLgUp } from '../../lib/viewport'
 import { CANONICAL_LIMITS } from '../../lib/canonical-document'
@@ -364,6 +364,8 @@ function WordOnCloth({
       <span className="sr-only">{HOUSE_COPY.type}</span>
       <input
         autoFocus
+        // The whole word is selected to start: typing replaces it, an arrow key keeps it.
+        onFocus={(event) => event.currentTarget.select()}
         value={draftWord}
         maxLength={CANONICAL_LIMITS.textLength}
         onChange={(event) => {
@@ -405,117 +407,6 @@ function WordOnCloth({
 }
 
 /** Chest line and collar band, faint and out of the pointer's way. */
-/**
- * Remove, Duplicate, Bring forward and Send backward right beside the selected mark, so
- * nobody hunts for them (tester feedback). Sits above the mark, or below it
- * when the mark is near the top of the panel; hidden while it is dragged.
- */
-function SelectionToolbar({
-  layer,
-  canvasWidth,
-  canvasHeight,
-  zoom,
-}: {
-  layer: PlaceableLayer
-  canvasWidth: number
-  canvasHeight: number
-  /** The panel's zoom: the toolbar keeps its size on screen. */
-  zoom: number
-}) {
-  const removeLayer = useEditorStore((state) => state.removeLayer)
-  const duplicateLayer = useEditorStore((state) => state.duplicateLayer)
-  const moveLayer = useEditorStore((state) => state.moveLayer)
-  const dragging = useEditorStore((state) => state.activeLayerEdit !== null)
-  const locked = layer.kind !== 'pattern' && layer.locked === true
-
-  if (dragging || locked) {
-    return null
-  }
-
-  const frame = canvasLayerFrame({ layer, width: canvasWidth, height: canvasHeight })
-  const top = (frame.y - frame.height / 2 - frame.rotateGap) / canvasHeight
-  const below = top < 0.14
-  const left = Math.min(0.85, Math.max(0.15, frame.x / canvasWidth))
-  // Clear of the rotate handle when it has moved below the box.
-  const bottom = frame.y + frame.height / 2 + (rotateHandleBelow({ layer }) ? frame.rotateGap + 6 : 0)
-  const at = below ? bottom / canvasHeight : top
-  const name = layerVoice({ layer })
-  const button =
-    'inline-flex size-9 items-center justify-center rounded-full text-flv-ink hover:bg-flv-soft hover:text-flv-accent'
-
-  return (
-    <div
-      role="toolbar"
-      aria-label={`${name} actions`}
-      className={cn(
-        'pointer-events-auto absolute z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-flv-line bg-white/95 p-0.5 shadow-md',
-        below ? 'mt-2' : '-translate-y-full -mt-2',
-      )}
-      style={{
-        left: `${left * 100}%`,
-        top: `${Math.min(0.92, Math.max(0, at)) * 100}%`,
-        scale: zoom === 1 ? undefined : String(1 / zoom),
-        transformOrigin: below ? 'top center' : 'bottom center',
-      }}
-      // A press here is for the toolbar, not a stroke on the panel below.
-      onPointerDown={(event) => event.stopPropagation()}
-    >
-      <button
-        type="button"
-        aria-label={`Remove ${name}`}
-        data-tip="Remove"
-        data-shortcut={STUDIO_SHORTCUT.remove}
-        className={button}
-        onClick={() => {
-          removeLayer({ layerId: layer.id })
-          announce({ message: `${name} removed. Undo brings it back.` })
-        }}
-      >
-        <Trash2 aria-hidden className="size-4" />
-      </button>
-      {layer.kind === 'pattern' ? null : (
-        <button
-          type="button"
-          aria-label={`Duplicate ${name}`}
-          data-tip="Duplicate"
-          data-shortcut={STUDIO_SHORTCUT.duplicate}
-          className={button}
-          onClick={() => {
-            duplicateLayer({ layerId: layer.id })
-          }}
-        >
-          <Copy aria-hidden className="size-4" />
-        </button>
-      )}
-      <button
-        type="button"
-        aria-label={`Bring ${name} forward`}
-        data-tip="Bring forward"
-        data-shortcut={STUDIO_SHORTCUT.forward}
-        className={button}
-        onClick={() => {
-          moveLayer({ layerId: layer.id, direction: 'up' })
-        }}
-      >
-        <BringToFront aria-hidden className="size-4" />
-      </button>
-      {/* Behind another mark too, without hunting for the Layers panel (tester, 22 Nov). */}
-      <button
-        type="button"
-        aria-label={`Send ${name} backward`}
-        data-tip="Send backward"
-        data-shortcut={STUDIO_SHORTCUT.backward}
-        className={button}
-        onClick={() => {
-          moveLayer({ layerId: layer.id, direction: 'down' })
-        }}
-      >
-        <SendToBack aria-hidden className="size-4" />
-      </button>
-    </div>
-  )
-}
-
 function PanelGuideOverlay({ guides, zoom }: { guides: PanelGuides; zoom: number }) {
   return (
     <div
@@ -1480,7 +1371,18 @@ function PaintSurface({
         {guides ? <PanelGuideOverlay guides={guides} zoom={view.zoom} /> : null}
         {snapGuides.length ? <SnapGuideOverlay guides={snapGuides} zoom={view.zoom} /> : null}
         {selected && selected.panel === panel && selected.visible && !isBaseFill({ layer: selected }) && !editingWord ? (
-          <SelectionToolbar layer={selected} canvasWidth={canvasSize.width} canvasHeight={canvasSize.height} zoom={view.zoom} />
+          <SelectionToolbar
+            layer={selected}
+            canvasWidth={canvasSize.width}
+            canvasHeight={canvasSize.height}
+            onEditText={() => {
+              if (selected.kind === 'text') {
+                editStartContentRef.current = selected.content
+                setDraftWord(selected.content)
+                setEditingWord(true)
+              }
+            }}
+          />
         ) : null}
         {editingWord && selected?.kind === 'text' && selected.panel === panel ? (
           <WordOnCloth
