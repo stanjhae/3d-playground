@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
-import { stillFrontBox, storedRenderSrc, teeOutlinePoints, teeStillScale, thumbnailKey } from './design-thumbnail'
+import { STILL_EXTRAS, stillExtrasOf, stillFrontBox, storedRenderSrc, teeOutlinePoints, teeStillScale, thumbnailKey } from './design-thumbnail'
+import { FRONT_OUTLINES } from './front-outlines.gen'
 import type { DesignSummary } from './flp-api/client'
 import { copyTitle, isUntitled, readStudioSort, visibleDesigns, writeStudioSort } from './my-studio-list'
 
@@ -106,6 +107,33 @@ describe('stillFrontBox', () => {
       expect(box.x * 2 + box.width).toBeCloseTo(240)
       expect(box.y * 2 + box.height).toBeCloseTo(260)
     }
+  })
+
+  test('a hoodie card draws a hood and sleeves around its front, all of it inside the card', () => {
+    const extras = stillExtrasOf({ template: { id: 'hoodie', version: 1 } })!
+    expect(extras.behind.length).toBeGreaterThanOrEqual(3)
+    const box = stillFrontBox({ tee: false, aspect: 0.855643, width: 240, height: 260, extent: extras.extent })
+    expect(box.width / box.height).toBeCloseTo(0.855643)
+
+    for (const [x, y] of [...extras.behind, ...extras.seams].flat()) {
+      expect(x).toBeGreaterThanOrEqual(extras.extent.left)
+      expect(x).toBeLessThanOrEqual(extras.extent.right)
+      expect(y).toBeGreaterThanOrEqual(extras.extent.bottom)
+      expect(y).toBeLessThanOrEqual(extras.extent.top)
+      const px = box.x + x * box.width
+      const py = box.y + (1 - y) * box.height
+      expect(px).toBeGreaterThanOrEqual(0)
+      expect(px).toBeLessThanOrEqual(240)
+      expect(py).toBeGreaterThanOrEqual(0)
+      expect(py).toBeLessThanOrEqual(260)
+    }
+  })
+
+  test('extras belong to a traced front outline, and other garments have none', () => {
+    for (const key of Object.keys(STILL_EXTRAS)) {
+      expect(FRONT_OUTLINES[key]).toBeDefined()
+    }
+    expect(stillExtrasOf({ template: { id: 'coat', version: 1 } })).toBeNull()
   })
 })
 
