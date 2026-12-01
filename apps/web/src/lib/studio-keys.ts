@@ -301,6 +301,7 @@ export const STUDIO_SHORTCUT = {
   text: 'T',
   graphics: 'G',
   help: '?',
+  palette: IS_APPLE_KEYBOARD ? '⌘K' : 'Ctrl+K',
   download: IS_APPLE_KEYBOARD ? '⇧⌘E' : 'Ctrl+Shift+E',
 } as const
 
@@ -325,6 +326,7 @@ export function studioKeyList({ mod = MOD }: { mod?: string } = {}) {
     { keys: `${mod} + Z`, does: 'Undo' },
     { keys: `Shift + ${mod} + Z`, does: 'Redo' },
     { keys: 'Enter in the type field', does: 'Place the word on the active panel' },
+    { keys: `${mod} + K`, does: 'Search every command by name' },
     { keys: '?', does: 'Show or hide these shortcuts' },
   ]
 }
