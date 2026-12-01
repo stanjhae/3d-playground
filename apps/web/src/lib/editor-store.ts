@@ -878,6 +878,21 @@ function layerPatchChanges({
     return true
   }
 
+  // A word's spacing (absent means even) and outline (absent means none).
+  if (patch.tracking !== undefined && layer.kind === 'text' && patch.tracking !== (layer.tracking ?? 0)) {
+    return true
+  }
+
+  if (
+    patch.outline !== undefined &&
+    layer.kind === 'text' &&
+    (patch.outline === null
+      ? layer.outline !== undefined
+      : patch.outline.color.toLowerCase() !== layer.outline?.color.toLowerCase() || patch.outline.width !== layer.outline?.width)
+  ) {
+    return true
+  }
+
   // A word's arc; absent means straight (0).
   if (patch.curve !== undefined && layer.kind === 'text' && patch.curve !== (layer.curve ?? 0)) {
     return true

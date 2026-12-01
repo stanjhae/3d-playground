@@ -392,6 +392,8 @@ export function toRenderDocument({
         scale: layer.scale,
         ...scaleYOf(layer),
         ...(layer.curve ? { curve: layer.curve } : {}),
+        ...(layer.tracking ? { tracking: layer.tracking } : {}),
+        ...(layer.outline ? { outline: { ...layer.outline } } : {}),
         opacity: layer.opacity,
         visible: layer.visible,
         ...flipsOf(layer),

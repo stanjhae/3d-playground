@@ -31,6 +31,7 @@ import { Swatch } from '../ui/Swatch'
 import { ProColour } from './ProColour'
 import { useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { MultiInspector } from './MultiInspector'
+import { TextStyleControls } from './TextStyleControls'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { type PlaceableLayer, layerMostlyOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
@@ -572,6 +573,16 @@ export function TechInspector() {
           curve={selected.curve ?? 0}
           disabled={locked}
           onCommit={({ curve }) => commitDraft({ patch: { curve } })}
+        />
+      ) : null}
+      {selected.kind === 'text' && isCanonicalGarment({ garmentId }) ? (
+        <TextStyleControls
+          key={`${selected.id}-style`}
+          name={layerVoice({ layer: selected })}
+          tracking={selected.tracking ?? 0}
+          outline={selected.outline ?? null}
+          disabled={locked}
+          onCommit={({ patch }) => commitDraft({ patch })}
         />
       ) : null}
       {/* An image on the tee keeps its own colours: swatches there did nothing.

@@ -606,25 +606,63 @@ function drawTextMark({
         context.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1)
       }
 
-      const arc = layer.curve ? arcGeometry({ length: context.measureText(shown).width, curve: layer.curve }) : null
+      // Letter spacing (in ems) and an outline under the fill (1 Dec).
+      const tracking = (layer.tracking ?? 0) * fontSize
+      const glyphs = Array.from(shown)
+      // Only a word set letter by letter (spaced or on an arc) is measured;
+      // a plain word is drawn whole, as it always was.
+      const lettered = Boolean(layer.curve) || tracking !== 0
+      const advances = lettered ? glyphs.map((glyph) => context.measureText(glyph).width) : []
+      const length = !lettered
+        ? 0
+        : tracking === 0
+          ? context.measureText(shown).width
+          : advances.reduce((sum, advance) => sum + advance, 0) + tracking * Math.max(0, glyphs.length - 1)
+      const outline = layer.outline
 
-      if (arc) {
-        // Letter by letter round the arc, each turned to follow it.
-        let along = -context.measureText(shown).width / 2
-
-        for (const glyph of Array.from(shown)) {
-          const advance = context.measureText(glyph).width
-          const at = arcGlyph({ arc, offset: along + advance / 2 })
-          context.save()
-          context.translate(at.x, at.y)
-          context.rotate(at.rotation)
-          context.fillText(glyph, 0, 0)
-          context.restore()
-          along += advance
-        }
-      } else {
-        context.fillText(shown, 0, 0)
+      if (outline) {
+        context.strokeStyle = outline.color
+        context.lineWidth = outline.width * fontSize * 2
+        context.lineJoin = 'round'
+        context.miterLimit = 2
       }
+
+      const arc = layer.curve ? arcGeometry({ length, curve: layer.curve }) : null
+
+      // Every outline first, then every fill over them, so no letter's
+      // outline covers its neighbour.
+      const pass = (paint: (text: string, x: number, y: number) => void) => {
+        if (!lettered) {
+          paint(shown, 0, 0)
+          return
+        }
+
+        // Letter by letter: round the arc, each turned to follow it, or spaced apart.
+        let along = -length / 2
+
+        for (const [index, glyph] of glyphs.entries()) {
+          const advance = advances[index]!
+
+          if (arc) {
+            const at = arcGlyph({ arc, offset: along + advance / 2 })
+            context.save()
+            context.translate(at.x, at.y)
+            context.rotate(at.rotation)
+            paint(glyph, 0, 0)
+            context.restore()
+          } else {
+            paint(glyph, along + advance / 2, 0)
+          }
+
+          along += advance + tracking
+        }
+      }
+
+      if (outline) {
+        pass((text, x, y) => context.strokeText(text, x, y))
+      }
+
+      pass((text, x, y) => context.fillText(text, x, y))
 
       context.restore()
       const pixels = context.getImageData(0, 0, buffer.width, buffer.height)

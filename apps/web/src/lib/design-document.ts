@@ -150,6 +150,10 @@ export type TextLayer = {
   scaleY?: number
   /** Set along an arc, −1…1 (canonical `curve`); absent is straight. */
   curve?: number
+  /** Extra room between letters, in ems (canonical `tracking`); absent is even. */
+  tracking?: number
+  /** A line round each letter, under its fill; width in ems (canonical `outline`). */
+  outline?: { color: string; width: number }
   rotation: number
   opacity: number
   visible: boolean

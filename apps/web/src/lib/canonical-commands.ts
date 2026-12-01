@@ -55,6 +55,10 @@ export type CanonicalLayerPatch = {
   curve?: number
   /** The group it moves and is picked with; null takes it out of its group. */
   group?: string | null
+  /** A word's letter spacing in ems; 0 removes it. */
+  tracking?: number
+  /** A word's outline; null removes it. */
+  outline?: { color: Color; width: number } | null
 }
 
 /**
@@ -370,7 +374,7 @@ function applyToDocument({
         ? ['opacity', 'visible', 'name', 'locked']
         : found.layer.kind === 'image'
           ? ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'flipX', 'flipY', 'locked', 'saturation', 'group']
-          : ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'content', 'face', 'color', 'flipX', 'flipY', 'locked', 'curve', 'group']
+          : ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'content', 'face', 'color', 'flipX', 'flipY', 'locked', 'curve', 'group', 'tracking', 'outline']
 
     for (const [key, value] of Object.entries(command.patch)) {
       if (value === undefined) {
@@ -384,7 +388,7 @@ function applyToDocument({
         }
       }
 
-      if (((key === 'flipX' || key === 'flipY' || key === 'locked') && value === false) || (key === 'group' && value === null)) {
+      if (((key === 'flipX' || key === 'flipY' || key === 'locked') && value === false) || ((key === 'group' || key === 'outline') && value === null)) {
         delete (found.layer as Record<string, unknown>)[key]
         continue
       }
@@ -406,6 +410,11 @@ function applyToDocument({
     // A word made straight again leaves `curve` out.
     if (found.layer.kind === 'text' && found.layer.curve === 0) {
       delete found.layer.curve
+    }
+
+    // Even spacing again leaves `tracking` out.
+    if (found.layer.kind === 'text' && found.layer.tracking === 0) {
+      delete found.layer.tracking
     }
 
     return { ok: true, document: next }

@@ -38,6 +38,10 @@ export type LayerPatch = {
   curve?: number
   /** The group it is picked and moved with; null takes it out (grouping). */
   group?: string | null
+  /** A word's letter spacing in ems; 0 is even. */
+  tracking?: number
+  /** A word's outline, colour and width in ems; null takes it off. */
+  outline?: { color: string; width: number } | null
 }
 import type { MaterialOverride } from './design-schema'
 
@@ -279,6 +283,20 @@ function applyToDocument({
       }
 
       if (layer.kind === 'text') {
+        if (command.patch.tracking !== undefined) {
+          if (command.patch.tracking === 0) {
+            delete layer.tracking
+          } else {
+            layer.tracking = command.patch.tracking
+          }
+        }
+
+        if (command.patch.outline === null) {
+          delete layer.outline
+        } else if (command.patch.outline !== undefined) {
+          layer.outline = { ...command.patch.outline }
+        }
+
         if (command.patch.content !== undefined) {
           layer.content = command.patch.content
         }
