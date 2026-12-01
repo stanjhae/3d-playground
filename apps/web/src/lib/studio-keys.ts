@@ -32,6 +32,8 @@ export type StudioKeyAction =
   | { type: 'export' }
   /** Open or close the keyboard shortcuts (`?`). */
   | { type: 'help' }
+  /** Select every item on the side being worked on (multi-select). */
+  | { type: 'selectAll' }
 
 /** Single-letter tools, as in most drawing apps. */
 export type StudioToolKey = 'brush' | 'eraser' | 'text' | 'graphics'
@@ -127,6 +129,7 @@ export function studioKeyAction({
   canZoom = false,
   canExport = false,
   canDeselect = hasSelection,
+  canSelectAll = false,
 }: {
   key: string
   shiftKey?: boolean
@@ -150,6 +153,8 @@ export function studioKeyAction({
   canExport?: boolean
   /** Something is selected on the design step, of any kind. */
   canDeselect?: boolean
+  /** The side being worked on has two or more items to select. */
+  canSelectAll?: boolean
 }): StudioKeyAction | null {
   // Esc drops a stroke mid-draw, wherever focus is.
   if (key === 'Escape' && drawing) {
@@ -204,6 +209,11 @@ export function studioKeyAction({
 
     if (shiftKey) {
       return null
+    }
+
+    // Without items to pick, ⌘A keeps selecting the page's text.
+    if (lower === 'a' && canSelectAll && inDesign) {
+      return { type: 'selectAll' }
     }
 
     // Without a selection these keep their browser meaning (bookmark, copy
@@ -302,6 +312,7 @@ export const STUDIO_SHORTCUT = {
   graphics: 'G',
   help: '?',
   palette: IS_APPLE_KEYBOARD ? '⌘K' : 'Ctrl+K',
+  selectAll: IS_APPLE_KEYBOARD ? '⌘A' : 'Ctrl+A',
   download: IS_APPLE_KEYBOARD ? '⇧⌘E' : 'Ctrl+Shift+E',
 } as const
 
@@ -313,6 +324,8 @@ export function studioKeyList({ mod = MOD }: { mod?: string } = {}) {
     { keys: 'Delete or Backspace', does: 'Remove the selected mark or word' },
     { keys: 'Esc', does: 'Cancel the stroke you are drawing, or deselect' },
     { keys: `${mod} + D`, does: 'Duplicate the selected mark or word' },
+    { keys: 'Shift + click, or drag a box', does: 'Select several items on a side' },
+    { keys: `${mod} + A`, does: 'Select every item on the side' },
     { keys: `${mod} + C, then ${mod} + V`, does: 'Copy it, then paste onto the side you are working on' },
     { keys: 'B, E, T, G', does: 'Brush, eraser, text, graphics' },
     { keys: `${mod} + ] or ${mod} + [`, does: 'Bring the selected item forward, or send it back' },

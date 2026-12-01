@@ -297,6 +297,22 @@ export function translateCommand({
   engine: TeeEngine
   command: DesignCommand
 }): { command: CanonicalCommand; assetSources: Record<string, string> } | null {
+  if (command.type === 'batch') {
+    // Each part against the same document: a batch changes separate layers.
+    const parts = command.commands
+      .map((entry) => translateCommand({ engine, command: entry }))
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+
+    if (parts.length === 0) {
+      return null
+    }
+
+    return {
+      command: { type: 'batch', commands: parts.map((part) => part.command) },
+      assetSources: Object.assign({}, engine.assetSources, ...parts.map((part) => part.assetSources)),
+    }
+  }
+
   const document = engine.stack.document
   const same = engine.assetSources
   // Store commands are in render space; mirrored panels (the @2 back)

@@ -1,5 +1,5 @@
 import { BringToFront, ChevronDown, Copy, Lock, PencilLine, SendToBack, Trash2 } from 'lucide-react'
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { cn } from '../../lib/cn'
@@ -15,10 +15,10 @@ import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
 import { Swatch } from '../ui/Swatch'
 import { ProColour } from './ProColour'
 
-const BUTTON =
+export const BUTTON =
   'inline-flex size-9 shrink-0 items-center justify-center rounded-full text-flv-ink hover:bg-flv-soft hover:text-flv-accent aria-expanded:bg-flv-soft'
 
-function Divider() {
+export function Divider() {
   return <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-flv-line" />
 }
 
@@ -40,7 +40,7 @@ export function selectionColour({ layer, garmentId }: { layer: PlaceableLayer; g
  * panel's own edges never clip it. Esc or a press elsewhere closes it and
  * focus goes back to the button. A dialog, so Esc here never also deselects.
  */
-function ToolbarPopover({
+export function ToolbarPopover({
   anchor,
   label,
   above,
@@ -119,51 +119,19 @@ function ToolbarPopover({
   )
 }
 
-type Open = 'font' | 'colour' | null
-
 /**
- * Everything for the selected mark or word right beside it, like any design
- * app (1 Dec): edit a word, its font and colour, then Remove, Duplicate,
- * Bring forward, Send backward and Lock. Sits above the mark, or below it
- * when the mark is near the top of the panel; hidden while it is dragged.
- * A locked item keeps only Unlock, so it is never stuck.
+ * Keeps a toolbar fixed to the window beside an anchor on a panel, so a
+ * small panel's edges never cut it off: each frame it follows the anchor
+ * (which moves as the panel pans, zooms or scrolls), above it or, with
+ * `data-below`, under it, and hides once it is scrolled out of view.
  */
-export function SelectionToolbar({
-  layer,
-  canvasWidth,
-  canvasHeight,
-  onEditText,
+export function useFollowAnchor({
+  anchor,
+  bar,
 }: {
-  layer: PlaceableLayer
-  canvasWidth: number
-  canvasHeight: number
-  /** Opens the word for typing on the cloth. */
-  onEditText: () => void
+  anchor: RefObject<HTMLDivElement | null>
+  bar: RefObject<HTMLDivElement | null>
 }) {
-  const removeLayer = useEditorStore((state) => state.removeLayer)
-  const duplicateLayer = useEditorStore((state) => state.duplicateLayer)
-  const moveLayer = useEditorStore((state) => state.moveLayer)
-  const updateLayer = useEditorStore((state) => state.updateLayer)
-  const setTextFace = useEditorStore((state) => state.setTextFace)
-  const garmentId = useEditorStore((state) => state.garmentId)
-  const dragging = useEditorStore((state) => state.activeLayerEdit !== null)
-  const [open, setOpen] = useState<Open>(null)
-  const fontButton = useRef<HTMLButtonElement | null>(null)
-  const colourButton = useRef<HTMLButtonElement | null>(null)
-  const fontId = useId()
-  const colourId = useId()
-
-  const anchor = useRef<HTMLDivElement | null>(null)
-  const bar = useRef<HTMLDivElement | null>(null)
-
-  // A different selection starts with its menus shut.
-  useEffect(() => {
-    setOpen(null)
-  }, [layer.id])
-
-  // Fixed to the window, so a small panel's edges never cut it off: each
-  // frame it follows the anchor left on the mark (it moves as the panel pans,
-  // zooms or scrolls) and hides once the mark is scrolled out of view.
   useLayoutEffect(() => {
     const element = bar.current
     const mark = anchor.current
@@ -216,6 +184,52 @@ export function SelectionToolbar({
     follow()
     return () => cancelAnimationFrame(frame)
   })
+
+}
+
+type Open = 'font' | 'colour' | null
+
+/**
+ * Everything for the selected mark or word right beside it, like any design
+ * app (1 Dec): edit a word, its font and colour, then Remove, Duplicate,
+ * Bring forward, Send backward and Lock. Sits above the mark, or below it
+ * when the mark is near the top of the panel; hidden while it is dragged.
+ * A locked item keeps only Unlock, so it is never stuck.
+ */
+export function SelectionToolbar({
+  layer,
+  canvasWidth,
+  canvasHeight,
+  onEditText,
+}: {
+  layer: PlaceableLayer
+  canvasWidth: number
+  canvasHeight: number
+  /** Opens the word for typing on the cloth. */
+  onEditText: () => void
+}) {
+  const removeLayer = useEditorStore((state) => state.removeLayer)
+  const duplicateLayer = useEditorStore((state) => state.duplicateLayer)
+  const moveLayer = useEditorStore((state) => state.moveLayer)
+  const updateLayer = useEditorStore((state) => state.updateLayer)
+  const setTextFace = useEditorStore((state) => state.setTextFace)
+  const garmentId = useEditorStore((state) => state.garmentId)
+  const dragging = useEditorStore((state) => state.activeLayerEdit !== null)
+  const [open, setOpen] = useState<Open>(null)
+  const fontButton = useRef<HTMLButtonElement | null>(null)
+  const colourButton = useRef<HTMLButtonElement | null>(null)
+  const fontId = useId()
+  const colourId = useId()
+
+  const anchor = useRef<HTMLDivElement | null>(null)
+  const bar = useRef<HTMLDivElement | null>(null)
+
+  // A different selection starts with its menus shut.
+  useEffect(() => {
+    setOpen(null)
+  }, [layer.id])
+
+  useFollowAnchor({ anchor, bar })
 
   if (dragging) {
     return null
