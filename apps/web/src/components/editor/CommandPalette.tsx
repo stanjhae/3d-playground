@@ -222,14 +222,14 @@ function studioCommands(): StudioCommand[] {
       commands.push(
         {
           id: 'spacing-wider',
-          label: `Space out the letters of ${name}`,
+          label: `Wider letter spacing for ${name}`,
           group: 'Selected item',
           keywords: ['letter spacing', 'tracking', 'wider', 'kerning'],
           run: () => state.updateLayer({ layerId: item.id, patch: { tracking: Math.round(((item.tracking ?? 0) + 0.05) * 100) / 100 } }),
         },
         {
           id: 'spacing-tighter',
-          label: `Bring the letters of ${name} closer`,
+          label: `Tighter letter spacing for ${name}`,
           group: 'Selected item',
           keywords: ['letter spacing', 'tracking', 'tighter', 'kerning'],
           run: () => state.updateLayer({ layerId: item.id, patch: { tracking: Math.round(((item.tracking ?? 0) - 0.05) * 100) / 100 } }),
