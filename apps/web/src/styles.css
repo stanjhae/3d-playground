@@ -190,6 +190,11 @@ html {
   outline: none;
 }
 
+/* The palette's search row shows focus with its accent underline instead. */
+[data-palette-input]:focus-visible {
+  outline: none;
+}
+
 /* Inside scrolling rails an outset ring would be clipped; draw it inside. */
 .flv-panel :focus-visible {
   outline-offset: -2px;

@@ -1,0 +1,210 @@
+import { hasCopiedLayer, layerPlacement, useEditorStore } from '../../lib/editor-store'
+import { showsDesignRails } from '../../lib/create-steps'
+import { garmentPanels } from '../../lib/garments'
+import { layerVoice } from '../../lib/layer-hit'
+import { isLockableLayer, isLockedLayer } from '../../lib/design-document'
+import {
+  layerDeletedMessage,
+  layerEdgeMessage,
+  layerLockedMessage,
+  layerLockMessage,
+  layerMovedMessage,
+} from '../../lib/layer-list'
+import { announce } from '../../lib/studio-announcer'
+import { useShortcutsHelp } from '../../lib/shortcuts-help'
+import { type StudioKeyAction, isTypingTarget } from '../../lib/studio-keys'
+import { panelViewOf, stepZoom, usePanelViews, zoomLabel } from '../../lib/panel-zoom'
+import { canDownloadDesignImage, downloadDesignImage } from './DownloadImage'
+
+const TOOL_NAMES = { brush: 'Brush', eraser: 'Eraser', text: 'Text', graphics: 'Graphics' } as const
+
+/**
+ * What the studio can act on right now: the selected item, if it can be
+ * moved or locked, and whether there is a copy, a flat side or an image to
+ * work with. The keys and the command palette both ask this, so a command
+ * is offered exactly when its key would work.
+ */
+export function studioActionContext() {
+  const state = useEditorStore.getState()
+  const inDesign = showsDesignRails({ step: state.createStep })
+  const layer = state.selectedLayerId
+    ? state.document.layers.find((entry) => entry.id === state.selectedLayerId)
+    : undefined
+  const placeable =
+    inDesign && (layer?.kind === 'graphic' || layer?.kind === 'text' || layer?.kind === 'pattern') ? layer : null
+  const lockable = inDesign && isLockableLayer({ layer }) ? layer : null
+
+  return {
+    layer,
+    placeable,
+    lockable,
+    inDesign,
+    drawing: state.activeStroke !== null,
+    canPaste: hasCopiedLayer(),
+    canLock: lockable !== null,
+    // The active flat side is on screen to zoom.
+    canZoom: typeof document !== 'undefined' && document.querySelector(`[data-panel-frame="${state.paintPanel}"]`) !== null,
+    canExport: canDownloadDesignImage(),
+    canDeselect: inDesign && layer !== undefined,
+  }
+}
+
+/**
+ * Does what a studio key (or the same command in the palette) means, and
+ * says so to screen readers. `target` is where a key was pressed, if it was.
+ */
+export function runStudioAction({ action, target = null }: { action: StudioKeyAction; target?: EventTarget | null }) {
+  const state = useEditorStore.getState()
+  const { layer, placeable, lockable } = studioActionContext()
+
+  if (action.type === 'undo') {
+    state.undoLast()
+    return
+  }
+
+  if (action.type === 'redo') {
+    state.redoLast()
+    return
+  }
+
+  if (action.type === 'zoom') {
+    const views = usePanelViews.getState()
+
+    if (action.direction === 'fit') {
+      views.fit({ panel: state.paintPanel })
+    } else {
+      views.setView({
+        panel: state.paintPanel,
+        view: stepZoom({ view: panelViewOf({ views: views.views, panel: state.paintPanel }), direction: action.direction }),
+      })
+    }
+
+    const zoom = panelViewOf({ views: usePanelViews.getState().views, panel: state.paintPanel }).zoom
+    announce({ message: `Zoom ${zoomLabel({ zoom })}.` })
+    return
+  }
+
+  if (action.type === 'export') {
+    void downloadDesignImage()
+    return
+  }
+
+  if (action.type === 'help') {
+    useShortcutsHelp.getState().toggle()
+    return
+  }
+
+  if (action.type === 'deselect') {
+    // Esc deselects from the type field (a word just placed with Enter),
+    // and leaves it so the next keys are the studio's. Any other field
+    // (a name, a search, a note) keeps Esc to itself.
+    if (isTypingTarget({ target })) {
+      if (!(target instanceof HTMLElement) || !target.closest('[data-type-field]')) {
+        return
+      }
+
+      target.blur()
+    }
+
+    state.selectLayer({ selectedLayerId: null })
+    announce({ message: layer ? `${layerVoice({ layer })} deselected.` : 'Deselected.' })
+    return
+  }
+
+  if (action.type === 'cancelStroke') {
+    state.discardStroke()
+    announce({ message: 'Stroke cancelled.' })
+    return
+  }
+
+  if (action.type === 'tool') {
+    state.setDesignTool({ designTool: action.tool === 'brush' || action.tool === 'eraser' ? 'draw' : action.tool })
+
+    if (action.tool === 'brush' || action.tool === 'eraser') {
+      state.setPaintTool({ paintTool: action.tool })
+    }
+
+    announce({ message: `${TOOL_NAMES[action.tool]} selected.` })
+    return
+  }
+
+  if (action.type === 'paste') {
+    const before = state.selectedLayerId
+    state.pasteLayer()
+    const after = useEditorStore.getState()
+
+    if (after.selectedLayerId !== before) {
+      const pasted = after.document.layers.find((entry) => entry.id === after.selectedLayerId)
+      announce({ message: pasted ? `${layerVoice({ layer: pasted })} pasted.` : 'Pasted.' })
+    }
+    return
+  }
+
+  if (action.type === 'lock') {
+    if (lockable) {
+      const locked = !isLockedLayer({ layer: lockable })
+      state.updateLayer({ layerId: lockable.id, patch: { locked } })
+      announce({ message: layerLockMessage({ name: layerVoice({ layer: lockable }), locked }) })
+    }
+    return
+  }
+
+  if (!placeable) {
+    return
+  }
+
+  // A locked item stays put until it is unlocked (W3); the store refuses
+  // these too, so this only says why nothing happened.
+  if (
+    isLockedLayer({ layer: placeable }) &&
+    (action.type === 'nudge' || action.type === 'delete' || action.type === 'arrange')
+  ) {
+    announce({ message: layerLockedMessage({ name: layerVoice({ layer: placeable }) }) })
+    return
+  }
+
+  if (action.type === 'duplicate') {
+    state.duplicateLayer({ layerId: placeable.id })
+
+    if (useEditorStore.getState().selectedLayerId !== placeable.id) {
+      announce({ message: `${layerVoice({ layer: placeable })} duplicated.` })
+    }
+    return
+  }
+
+  if (action.type === 'arrange') {
+    const before = layerPlacement({ layerId: placeable.id })
+    state.moveLayer({ layerId: placeable.id, direction: action.direction })
+    const after = layerPlacement({ layerId: placeable.id })
+    const name = layerVoice({ layer: placeable })
+    announce({
+      message:
+        !after || after.index === before?.index
+          ? layerEdgeMessage({ name, direction: action.direction })
+          : layerMovedMessage({ name, direction: action.direction, placement: after, panelLabel: garmentPanels({ garmentId: state.garmentId }).find((entry) => entry.id === after.panel)?.label ?? after.panel }),
+    })
+    return
+  }
+
+  if (action.type === 'copy') {
+    state.copyLayer({ layerId: placeable.id })
+    announce({ message: `${layerVoice({ layer: placeable })} copied.` })
+    return
+  }
+
+  if (action.type === 'nudge') {
+    state.nudgeLayer({ layerId: placeable.id, dx: action.dx, dy: action.dy })
+    return
+  }
+
+  if (action.type === 'delete') {
+    state.removeLayer({ layerId: placeable.id })
+    announce({ message: layerDeletedMessage({ name: layerVoice({ layer: placeable }) }) })
+    // Focus was on the deleted row's controls: keep it in the list.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>('[data-layer-control="select"]')?.focus()
+      }
+    })
+  }
+}

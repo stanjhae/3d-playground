@@ -6,6 +6,9 @@ import { CameraPresetBar } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
 import { StudioRail } from '../components/editor/StudioRail'
 import { TooltipLayer } from '../components/ui/TooltipLayer'
+import { CommandPalette, useCommandPalette } from '../components/editor/CommandPalette'
+import { IS_APPLE_KEYBOARD, STUDIO_SHORTCUT } from '../lib/studio-keys'
+import { Search } from 'lucide-react'
 import { StudioExit } from '../components/editor/StudioExit'
 import { UndoRedo } from '../components/editor/UndoRedo'
 import { DualStudio } from '../components/editor/DualStudio'
@@ -704,6 +707,18 @@ function AtelierHome() {
             <div className={studioBarEndClass()}>
               {/* No steps to walk through: the rail opens any panel, and Publish is always one press away. */}
               <div className="ml-auto flex shrink-0 items-center gap-1 lg:col-start-3 lg:justify-self-end">
+                {/* Every command by name: ⌘K, or this for anyone who doesn't know the key. */}
+                <button
+                  type="button"
+                  aria-label="Search commands"
+                  aria-keyshortcuts={IS_APPLE_KEYBOARD ? 'Meta+K' : 'Control+K'}
+                  data-tip="Search commands"
+                  data-shortcut={STUDIO_SHORTCUT.palette}
+                  onClick={() => useCommandPalette.getState().setOpen({ open: true })}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-flv-muted hover:text-flv-accent"
+                >
+                  <Search aria-hidden className="size-4" />
+                </button>
                 <UndoRedo />
                 {showsShareRail({ step: createStep }) ? null : (
                   <Button
@@ -933,6 +948,7 @@ function AtelierHome() {
       )}
       <StudioAnnouncer />
       <TooltipLayer />
+      {mode === 'design' ? <CommandPalette /> : null}
     </section>
   )
 }
