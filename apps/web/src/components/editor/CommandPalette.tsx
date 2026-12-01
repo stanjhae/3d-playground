@@ -107,6 +107,14 @@ function studioCommands(): StudioCommand[] {
         shortcut: STUDIO_SHORTCUT.duplicate,
         run: () => runStudioAction({ action: { type: 'duplicate' } }),
       },
+      {
+        id: 'copy',
+        label: `Copy ${count}`,
+        group: 'Selected item',
+        keywords: ['clipboard'],
+        shortcut: history.undo.replace('Z', 'C'),
+        run: () => runStudioAction({ action: { type: 'copy' } }),
+      },
     )
   }
 

@@ -343,7 +343,9 @@ type EditorState = {
   duplicateLayer: ({ layerId }: { layerId: string }) => void
   /** Remembers the selected mark or word for `pasteLayer`, this session only. */
   copyLayer: ({ layerId }: { layerId: string }) => void
-  /** Adds the copied mark or word to the panel being worked on. */
+  /** Remembers several items at once; whole groups stay groups when pasted. */
+  copyLayers: ({ layerIds }: { layerIds: readonly string[] }) => void
+  /** Adds what was copied to the panel being worked on, selected. */
   pasteLayer: () => void
   /** Drops the stroke being drawn, whatever drew it (Esc). */
   discardStroke: () => void
@@ -700,11 +702,14 @@ function syncFromStack({
 
 type PlaceableLayer = Extract<DesignLayer, { kind: 'graphic' | 'text' | 'pattern' }>
 
-/** What ⌘C copied: a snapshot, so later edits to the original don't follow. */
-let clipboardLayer: PlaceableLayer | null = null
+/**
+ * What ⌘C copied: a snapshot, so later edits to the originals don't follow.
+ * An item keeps its `group` only when its whole group was copied with it.
+ */
+let clipboardLayers: PlaceableLayer[] = []
 
 export function hasCopiedLayer() {
-  return clipboardLayer !== null
+  return clipboardLayers.length > 0
 }
 
 /** A duplicate or paste lands this share of the panel away, down and right. */
@@ -1838,28 +1843,66 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     })
   },
   copyLayer: ({ layerId }) => {
-    const layer = placeableLayer({ document: get().document, layerId })
+    get().copyLayers({ layerIds: [layerId] })
+  },
+  copyLayers: ({ layerIds }) => {
+    const document = get().document
+    const layers = layerIds.flatMap((layerId) => {
+      const layer = placeableLayer({ document, layerId })
 
-    if (layer) {
-      clipboardLayer = layer
+      if (!layer) {
+        return []
+      }
+
+      const group = layer.kind === 'pattern' ? undefined : layer.group
+      const whole = group !== undefined && groupMemberIds({ document, layerId }).every((id) => layerIds.includes(id))
+
+      if (group === undefined || whole) {
+        return [layer]
+      }
+
+      const { group: _group, ...rest } = layer as PlaceableLayer & { group?: string }
+      return [rest as PlaceableLayer]
+    })
+
+    if (layers.length > 0) {
+      clipboardLayers = layers
     }
   },
   pasteLayer: () => {
     set((state) => {
-      if (!clipboardLayer) {
+      if (clipboardLayers.length === 0) {
         return state
       }
 
       // On its own panel a paste steps aside, as a duplicate does, and the
       // next paste steps from there. On another panel it keeps its place.
-      const layer =
-        clipboardLayer.panel === state.paintPanel
-          ? offsetCopy({ layer: clipboardLayer })
-          : { ...clipboardLayer, panel: state.paintPanel }
-      const next = addCopy({ layer })
+      // Copied as one, the items all step together, so their layout holds.
+      const stepAside = clipboardLayers.some((layer) => layer.panel === state.paintPanel)
+      const placed = clipboardLayers.map((layer) =>
+        stepAside ? offsetCopy({ layer: { ...layer, panel: state.paintPanel } }) : { ...layer, panel: state.paintPanel },
+      )
+      // Each copied group becomes a new group of its own.
+      const newGroups = new Map<string, string>()
+      const copies = placed.map((layer) => {
+        const from = layer.kind === 'pattern' ? undefined : layer.group
+        let group: string | undefined
+
+        if (from) {
+          group = newGroups.get(from) ?? createObjectId({ prefix: 'group' })
+          newGroups.set(from, group)
+        }
+
+        return copyCommand({ layer, group })
+      })
+      const ids = copies.map((copy) => copy.id)
+      const next = runCommand({
+        command: copies.length === 1 ? copies[0]!.command : { type: 'batch', commands: copies.map((copy) => copy.command) },
+        extra: { selectedLayerId: ids.at(-1)!, multiSelection: ids.length > 1 ? ids : [], activeLayerEdit: null },
+      })
 
       if (next.selectedLayerId !== state.selectedLayerId) {
-        clipboardLayer = layer
+        clipboardLayers = placed
       }
 
       return next

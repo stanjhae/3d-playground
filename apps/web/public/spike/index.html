@@ -1,0 +1,108 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Cloth spike</title>
+<style>
+  body { margin: 0; background: #e9e6e1; font: 13px system-ui; }
+  #bar { position: fixed; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
+  button { padding: 4px 8px; }
+  #grid { display: grid; grid-template-columns: repeat(3, 1fr); height: 100vh; }
+  canvas { width: 100% !important; height: 100% !important; display: block; }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="grid"></div>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three'
+
+const params = new URLSearchParams(location.search)
+const file = params.get('f') ?? 'tee-25'
+const which = params.get('s') === 'start' ? 'start' : 'positions'
+const data = params.get('gallery') ? {} : await (await fetch(`./${file}.json?${Date.now()}`)).json()
+const colours = [0xd9534f, 0x4a7fc1, 0x5cae6a, 0xe0a33a, 0x9b6bc2, 0x3fb3b3, 0xc27b4a, 0x777777]
+
+function scene() {
+  const s = new THREE.Scene()
+  s.add(new THREE.HemisphereLight(0xffffff, 0x8a7f70, 1.4))
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6)
+  sun.position.set(1, 2, 2)
+  s.add(sun)
+
+  const body = new THREE.MeshStandardMaterial({ color: 0xc4a07a, roughness: 0.8 })
+  for (const c of data.colliders) {
+    const a = new THREE.Vector3(...c.a)
+    const b = new THREE.Vector3(...c.b)
+    const len = a.distanceTo(b)
+    const g = new THREE.CapsuleGeometry(c.r, len, 6, 16)
+    const m = new THREE.Mesh(g, body)
+    const mid = a.clone().add(b).multiplyScalar(0.5)
+    if (len > 0) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())
+    const holder = new THREE.Group()
+    holder.position.copy(mid)
+    holder.scale.set(...c.s)
+    holder.add(m)
+    s.add(holder)
+  }
+
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(data[which], 3))
+  const col = []
+  for (const p of data.pieceOf) { const c = new THREE.Color(colours[p % colours.length]); col.push(c.r, c.g, c.b) }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  geo.setIndex(data.triangles)
+  geo.computeVertexNormals()
+  s.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 })))
+  if (params.get('wire')) s.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ wireframe: true, color: 0x000000, transparent: true, opacity: 0.15 })))
+  return s
+}
+
+const gallery = params.get('gallery')
+const views = gallery ? [] : [[0, 1.1, 3.2], [3.2, 1.1, 0], [0, 1.1, -3.2]]
+if (gallery) {
+  const grid = document.getElementById('grid')
+  grid.style.gridTemplateColumns = 'repeat(5, 1fr)'
+  grid.style.gridTemplateRows = 'repeat(2, 1fr)'
+  for (const name of gallery.split(',')) {
+    const d = await (await fetch(`./${name}.json?${Date.now()}`)).json()
+    Object.assign(data, d)
+    const host = document.createElement('div')
+    host.style.position = 'relative'
+    grid.append(host)
+    const r = new THREE.WebGLRenderer({ antialias: true })
+    host.append(r.domElement)
+    const label = document.createElement('div')
+    label.textContent = name
+    label.style.cssText = 'position:absolute;bottom:4px;left:6px;font:12px system-ui'
+    host.append(label)
+    const w = host.clientWidth, h = host.clientHeight
+    r.setSize(w, h)
+    const cam = new THREE.PerspectiveCamera(30, w / h, 0.01, 50)
+    cam.position.set(1.6, 1.15, 3.2)
+    cam.lookAt(0, 0.95, 0)
+    r.setClearColor(0xe9e6e1)
+    r.render(scene(), cam)
+  }
+}
+for (const eye of views) {
+  const host = document.createElement('div')
+  document.getElementById('grid').append(host)
+  const r = new THREE.WebGLRenderer({ antialias: true })
+  r.setPixelRatio(devicePixelRatio)
+  host.append(r.domElement)
+  const w = host.clientWidth, h = host.clientHeight
+  r.setSize(w, h)
+  const cam = new THREE.PerspectiveCamera(30, w / h, 0.01, 50)
+  cam.position.set(...eye)
+  cam.lookAt(0, 1.12, 0)
+  r.setClearColor(0xe9e6e1)
+  r.render(scene(), cam)
+}
+document.getElementById('bar').textContent = `${file} · ${which}`
+</script>
+</body>
+</html>
