@@ -1,5 +1,6 @@
-import { hasCopiedLayer, layerPlacement, selectionIds, useEditorStore } from '../../lib/editor-store'
-import { shiftMoves } from '../../lib/multi-select'
+import { groupMemberIds, hasCopiedLayer, layerPlacement, selectionIds, useEditorStore } from '../../lib/editor-store'
+import { groupAction, shiftMoves } from '../../lib/multi-select'
+import type { PlaceableLayer } from '../../lib/layer-hit'
 import { showsDesignRails } from '../../lib/create-steps'
 import { garmentPanels } from '../../lib/garments'
 import { layerVoice } from '../../lib/layer-hit'
@@ -47,9 +48,12 @@ export function studioActionContext() {
       )
     : []
 
+  const grouped = placeable !== null && placeable.kind !== 'pattern' && placeable.group !== undefined
+
   return {
     selection,
     multi,
+    canGroup: multi || grouped,
     onSide: onSide.map((entry) => entry.id),
     canSelectAll: onSide.length > 1,
     layer,
@@ -73,6 +77,11 @@ export function studioActionContext() {
 export function runStudioAction({ action, target = null }: { action: StudioKeyAction; target?: EventTarget | null }) {
   const state = useEditorStore.getState()
   const { layer, placeable, lockable, selection, multi, onSide } = studioActionContext()
+
+  if (action.type === 'group') {
+    runGroupToggle({ layerIds: selection, ungroup: action.ungroup })
+    return
+  }
 
   if (action.type === 'selectAll') {
     state.selectLayers({ layerIds: onSide })
@@ -277,4 +286,38 @@ function runOnSelection({ action, selection }: { action: StudioKeyAction; select
   }
 
   return false
+}
+
+/** What Group would do for these items now (see `groupAction`). */
+export function groupActionFor({ layerIds }: { layerIds: readonly string[] }) {
+  const state = useEditorStore.getState()
+  const layers = layerIds.flatMap((id) => {
+    const entry = state.document.layers.find((candidate) => candidate.id === id)
+    return entry && (entry.kind === 'graphic' || entry.kind === 'text' || entry.kind === 'pattern') ? [entry as PlaceableLayer] : []
+  })
+  const first = layers[0]
+  return groupAction({ layers, wholeGroupSize: first ? groupMemberIds({ document: state.document, layerId: first.id }).length : 1 })
+}
+
+/**
+ * Groups the items, or ungroups them: `ungroup` asks for that (⇧⌘G);
+ * otherwise the button's own choice (Ungroup for one whole group).
+ */
+export function runGroupToggle({ layerIds, ungroup }: { layerIds: readonly string[]; ungroup?: boolean }) {
+  const state = useEditorStore.getState()
+  // A single grouped item stands for its whole group.
+  const ids = layerIds.length === 1 ? groupMemberIds({ document: state.document, layerId: layerIds[0]! }) : [...layerIds]
+  const what = ungroup === undefined ? groupActionFor({ layerIds: ids }) : ungroup ? 'ungroup' : 'group'
+
+  if (what === 'ungroup') {
+    state.ungroupLayers({ layerIds: ids })
+    announce({ message: `${ids.length} items ungrouped.` })
+    return
+  }
+
+  if (what === 'group' && ids.length > 1) {
+    state.groupLayers({ layerIds: ids })
+    state.selectLayers({ layerIds: ids })
+    announce({ message: `${ids.length} items grouped. They move together now.` })
+  }
 }

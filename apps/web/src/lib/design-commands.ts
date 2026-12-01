@@ -36,6 +36,8 @@ export type LayerPatch = {
   saturation?: number
   /** A word's arc, −1…1; 0 is straight. */
   curve?: number
+  /** The group it is picked and moved with; null takes it out (grouping). */
+  group?: string | null
 }
 import type { MaterialOverride } from './design-schema'
 
@@ -256,6 +258,15 @@ function applyToDocument({
           } else if (command.patch[flag] === false) {
             delete layer[flag]
           }
+        }
+      }
+
+      // Grouping: images and words only; null takes it out of its group.
+      if (layer.kind === 'graphic' || layer.kind === 'text') {
+        if (typeof command.patch.group === 'string') {
+          layer.group = command.patch.group
+        } else if (command.patch.group === null) {
+          delete layer.group
         }
       }
 

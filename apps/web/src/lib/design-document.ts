@@ -130,6 +130,8 @@ export type GraphicLayer = {
   /** Mirrored about the object's own axes. */
   flipX?: boolean
   flipY?: boolean
+  /** Picked and moved together with the others sharing it, on its side (grouping). */
+  group?: string
   /** Can't be selected on the panel or changed until unlocked; absent when unlocked. */
   locked?: true
 }
@@ -157,6 +159,8 @@ export type TextLayer = {
   /** Mirrored about the object's own axes. */
   flipX?: boolean
   flipY?: boolean
+  /** Picked and moved together with the others sharing it, on its side (grouping). */
+  group?: string
   /** Can't be selected on the panel or changed until unlocked; absent when unlocked. */
   locked?: true
 }

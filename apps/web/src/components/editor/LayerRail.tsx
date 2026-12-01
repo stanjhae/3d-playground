@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  Group,
   Lock,
   LockOpen,
   Pencil,
@@ -243,6 +244,7 @@ export function LayerRail() {
                 {group.rows.map((row) => {
                   const { layer, name } = row
                   const selected = selection.includes(layer.id)
+                  const grouped = (layer.kind === 'graphic' || layer.kind === 'text') && layer.group !== undefined
                   const canDuplicate = layer.kind === 'graphic' || layer.kind === 'text' || layer.kind === 'pattern'
                   const locked = isLockedLayer({ layer })
                   const lockable = isLockableLayer({ layer })
@@ -381,7 +383,11 @@ export function LayerRail() {
                               'opacity-40': !layer.visible,
                             })}
                           >
+                            {grouped ? (
+                              <Group aria-hidden data-tip="In a group: picked and moved together" className="mr-1 inline size-3.5 align-[-2px] text-flv-muted" />
+                            ) : null}
                             {name}
+                            {grouped ? <span className="sr-only">, grouped</span> : null}
                             {layer.visible ? null : <span className="sr-only">, hidden</span>}
                             {locked ? <span className="sr-only">, locked</span> : null}
                           </button>

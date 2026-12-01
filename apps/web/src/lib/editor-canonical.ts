@@ -219,8 +219,13 @@ function unit({ value }: { value: number }) {
 }
 
 /** A copy keeps its flips; only the ones that are on are stored. */
-function flipsFrom(layer: { flipX?: boolean; flipY?: boolean }) {
-  return { ...(layer.flipX ? { flipX: true as const } : {}), ...(layer.flipY ? { flipY: true as const } : {}) }
+/** Flips and group, carried as they are (each about the item itself). */
+function flipsFrom(layer: { flipX?: boolean; flipY?: boolean; group?: string }) {
+  return {
+    ...(layer.flipX ? { flipX: true as const } : {}),
+    ...(layer.flipY ? { flipY: true as const } : {}),
+    ...(layer.group ? { group: layer.group } : {}),
+  }
 }
 
 /**
@@ -268,6 +273,7 @@ function translatePatch({
   // Flips are about the item's own axes, so a mirrored panel keeps them as they are.
   if (patch.flipX !== undefined) next.flipX = patch.flipX
   if (patch.flipY !== undefined) next.flipY = patch.flipY
+  if (patch.group !== undefined) next.group = patch.group
   if (patch.saturation !== undefined && kind === 'image') {
     next.saturation = Math.min(IMAGE_SATURATION_MAX, Math.max(0, patch.saturation))
   }

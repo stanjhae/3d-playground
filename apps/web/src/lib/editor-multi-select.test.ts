@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import { getCanonicalDocument, selectionIds, useEditorStore } from './editor-store'
+import { validateCanonicalDocument } from './canonical-document'
+import { getCanonicalDocument, groupMemberIds, selectionIds, useEditorStore } from './editor-store'
 import { shiftMoves } from './multi-select'
 
 /** Several items picked together (multi-select, 1 Dec), on the tee's canonical stack. */
@@ -108,5 +109,66 @@ describe('multi-select', () => {
     store().selectLayers({ layerIds: [one, two, three] })
     store().removeLayer({ layerId: one })
     expect(selectionIds(store())).not.toContain(one)
+  })
+})
+
+describe('grouping', () => {
+  beforeEach(() => {
+    store().reset()
+    store().setPaintPanel({ paintPanel: 'front' })
+  })
+
+  const canonicalText = () => getCanonicalDocument().panels.front.layers.filter((layer) => layer.kind === 'text')
+
+  test('a group is saved on each member, still a valid document, and undoes as one step', () => {
+    const [one, two, three] = threeWords()
+    const steps = store().undoCount
+    store().groupLayers({ layerIds: [one, two] })
+    expect(store().undoCount).toBe(steps + 1)
+    expect(groupMemberIds({ document: store().document, layerId: one })).toEqual([one, two])
+    expect(groupMemberIds({ document: store().document, layerId: three })).toEqual([three])
+
+    const saved = canonicalText()
+    const groups = saved.map((layer) => ('group' in layer ? layer.group : undefined))
+    expect(groups[0]).toBeDefined()
+    expect(groups[0]).toBe(groups[1])
+    expect(groups[2]).toBeUndefined()
+    expect(validateCanonicalDocument({ value: getCanonicalDocument() }).ok).toBe(true)
+
+    store().undoLast()
+    expect(groupMemberIds({ document: store().document, layerId: one })).toEqual([one])
+  })
+
+  test('Shift-click on a grouped item takes in, or out, the whole group', () => {
+    const [one, two, three] = threeWords()
+    store().groupLayers({ layerIds: [one, two] })
+    store().selectLayer({ selectedLayerId: three })
+    store().toggleInSelection({ layerId: one })
+    expect(new Set(selectionIds(store()))).toEqual(new Set([one, two, three]))
+    store().toggleInSelection({ layerId: two })
+    expect(selectionIds(store())).toEqual([three])
+  })
+
+  test('copies of a whole group share a new group; a copy of one member joins none', () => {
+    const [one, two] = threeWords()
+    store().groupLayers({ layerIds: [one, two] })
+    store().duplicateLayers({ layerIds: [one, two] })
+    const copies = selectionIds(store())
+    const copied = copies.map((id) => store().document.layers.find((layer) => layer.id === id))
+    const original = store().document.layers.find((layer) => layer.id === one)
+    const groupOf = (layer: unknown) => (layer as { group?: string } | undefined)?.group
+    expect(groupOf(copied[0])).toBeDefined()
+    expect(groupOf(copied[0])).toBe(groupOf(copied[1]))
+    expect(groupOf(copied[0])).not.toBe(groupOf(original))
+
+    store().duplicateLayer({ layerId: one })
+    expect(groupOf(store().document.layers.find((layer) => layer.id === store().selectedLayerId))).toBeUndefined()
+  })
+
+  test('ungroup takes them out, and the saved document leaves the field out', () => {
+    const [one, two] = threeWords()
+    store().groupLayers({ layerIds: [one, two] })
+    store().ungroupLayers({ layerIds: [one, two] })
+    expect(canonicalText().every((layer) => !('group' in layer))).toBe(true)
   })
 })

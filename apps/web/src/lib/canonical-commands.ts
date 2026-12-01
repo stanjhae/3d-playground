@@ -53,6 +53,8 @@ export type CanonicalLayerPatch = {
   saturation?: number
   /** A word's arc, −1…1; 0 (straight) removes it. */
   curve?: number
+  /** The group it moves and is picked with; null takes it out of its group. */
+  group?: string | null
 }
 
 /**
@@ -367,8 +369,8 @@ function applyToDocument({
       found.layer.kind === 'paint' || found.layer.kind === 'fill'
         ? ['opacity', 'visible', 'name', 'locked']
         : found.layer.kind === 'image'
-          ? ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'flipX', 'flipY', 'locked', 'saturation']
-          : ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'content', 'face', 'color', 'flipX', 'flipY', 'locked', 'curve']
+          ? ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'flipX', 'flipY', 'locked', 'saturation', 'group']
+          : ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'content', 'face', 'color', 'flipX', 'flipY', 'locked', 'curve', 'group']
 
     for (const [key, value] of Object.entries(command.patch)) {
       if (value === undefined) {
@@ -382,7 +384,7 @@ function applyToDocument({
         }
       }
 
-      if ((key === 'flipX' || key === 'flipY' || key === 'locked') && value === false) {
+      if (((key === 'flipX' || key === 'flipY' || key === 'locked') && value === false) || (key === 'group' && value === null)) {
         delete (found.layer as Record<string, unknown>)[key]
         continue
       }

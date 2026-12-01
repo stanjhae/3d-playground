@@ -413,6 +413,10 @@ type EditorState = {
   removeLayers: ({ layerIds }: { layerIds: string[] }) => void
   /** Copies them, a step aside, and selects the copies. */
   duplicateLayers: ({ layerIds }: { layerIds: string[] }) => void
+  /** Makes them one group, picked and moved together (images and words on one side). */
+  groupLayers: ({ layerIds }: { layerIds: string[] }) => void
+  /** Takes them out of their groups; they stay selected. */
+  ungroupLayers: ({ layerIds }: { layerIds: string[] }) => void
   startLayerEdit: ({ edit }: { edit: LayerEdit }) => void
   moveLayerEdit: ({ edit }: { edit: LayerEdit }) => void
   endLayerEdit: () => void
@@ -738,11 +742,13 @@ function unlocked<T extends PlaceableLayer>({ layer }: { layer: T }): T {
 }
 
 /** A new item that is a copy of `layer`, with its own id, and the command that adds it. */
-function copyCommand({ layer }: { layer: PlaceableLayer }): { id: string; command: DesignCommand } {
+function copyCommand({ layer, group }: { layer: PlaceableLayer; group?: string }): { id: string; command: DesignCommand } {
   const id = createObjectId({
     prefix: layer.kind === 'text' ? 'word' : layer.kind === 'pattern' ? 'print' : 'mark',
   })
-  const copy = { ...unlocked({ layer }), id }
+  // A copy never joins the original's group; copies of a whole group share a new one.
+  const { group: _group, ...ungrouped } = unlocked({ layer }) as PlaceableLayer & { group?: string }
+  const copy = { ...ungrouped, ...(group ? { group } : {}), id } as PlaceableLayer
   const command: DesignCommand =
     copy.kind === 'graphic'
       ? { type: 'addGraphic', layer: copy }
@@ -858,6 +864,11 @@ function layerPatchChanges({
 
   // Back to uniform: a stretched layer given its width as its height.
   if (patch.scaleY !== undefined && layer.kind !== 'pattern' && layer.scaleY !== undefined && patch.scaleY === (patch.scale ?? layer.scale)) {
+    return true
+  }
+
+  // Into a group, or out of one (null).
+  if (patch.group !== undefined && (layer.kind === 'graphic' || layer.kind === 'text') && (patch.group ?? undefined) !== layer.group) {
     return true
   }
 
@@ -1048,6 +1059,23 @@ function dropNewestStep() {
   } else {
     commandStack = { ...commandStack, past: commandStack.past.slice(0, -1) }
   }
+}
+
+/**
+ * The items picked with `layerId`: its group on its side, or itself alone.
+ * In the document's order, so a group keeps its stacking.
+ */
+export function groupMemberIds({ document, layerId }: { document: DesignDocument; layerId: string }) {
+  const layer = placeableLayer({ document, layerId })
+  const group = layer && layer.kind !== 'pattern' ? layer.group : undefined
+
+  if (!layer || !group) {
+    return [layerId]
+  }
+
+  return document.layers.flatMap((entry) =>
+    (entry.kind === 'graphic' || entry.kind === 'text') && entry.group === group && entry.panel === layer.panel ? [entry.id] : [],
+  )
 }
 
 /**
@@ -2016,7 +2044,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         return { selectedLayerId: layer ? layerId : state.selectedLayerId, multiSelection: [], activeLayerEdit: null, paintPanel: panel }
       }
 
-      const next = current.includes(layerId) ? current.filter((id) => id !== layerId) : [...current, layerId]
+      // A grouped item comes or goes with its whole group.
+      const members = groupMemberIds({ document: state.document, layerId })
+      const next = members.every((id) => current.includes(id))
+        ? current.filter((id) => !members.includes(id))
+        : [...current.filter((id) => !members.includes(id)), ...members.filter((id) => id !== layerId), layerId]
       return {
         selectedLayerId: next.at(-1) ?? null,
         multiSelection: next.length > 1 ? next : [],
@@ -2099,9 +2131,25 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
   duplicateLayers: ({ layerIds }) => {
     set((state) => {
+      // Each group copied whole gets its own new group.
+      const newGroups = new Map<string, string>()
       const copies = layerIds.flatMap((layerId) => {
         const layer = placeableLayer({ document: state.document, layerId })
-        return layer ? [copyCommand({ layer: offsetCopy({ layer }) })] : []
+
+        if (!layer) {
+          return []
+        }
+
+        const from = layer.kind === 'pattern' ? undefined : layer.group
+        const whole = from !== undefined && groupMemberIds({ document: state.document, layerId }).every((id) => layerIds.includes(id))
+        let group: string | undefined
+
+        if (from && whole) {
+          group = newGroups.get(from) ?? createObjectId({ prefix: 'group' })
+          newGroups.set(from, group)
+        }
+
+        return [copyCommand({ layer: offsetCopy({ layer }), group })]
       })
 
       if (copies.length === 0) {
@@ -2114,6 +2162,23 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         extra: { selectedLayerId: ids.at(-1)!, multiSelection: ids.length > 1 ? ids : [], activeLayerEdit: null },
       })
     })
+  },
+  groupLayers: ({ layerIds }) => {
+    const state = get()
+    const layers = layerIds.flatMap((id) => {
+      const layer = placeableLayer({ document: state.document, layerId: id })
+      return layer && layer.kind !== 'pattern' ? [layer] : []
+    })
+
+    // One side, two or more.
+    if (layers.length < 2 || layers.some((layer) => layer.panel !== layers[0]!.panel)) {
+      return
+    }
+
+    get().updateLayers({ layerIds: layers.map((layer) => layer.id), patch: { group: createObjectId({ prefix: 'group' }) } })
+  },
+  ungroupLayers: ({ layerIds }) => {
+    get().updateLayers({ layerIds, patch: { group: null } })
   },
   startLayerEdit: ({ edit }) => {
     set((state) =>

@@ -114,3 +114,46 @@ test('Shift-click, a drag-box and a group drag pick and move several items, and 
     await expect(rail.getByRole('button', { name: word, exact: true })).toBeVisible()
   }
 })
+
+test('a group is saved, comes back after a reload, and a click picks it whole until it is ungrouped', async ({ page }) => {
+  const email = newEmail({ label: 'grouping' })
+  emails.push(email)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expectSaved({ page })
+
+  await chooseTool({ page, tool: 'Text' })
+  for (const word of ['LOGO', 'EST']) {
+    await page.getByPlaceholder('Your text').fill(word)
+    await page.getByPlaceholder('Your text').press('Enter')
+  }
+
+  await place({ page, word: 'LOGO', x: 50, y: 70 })
+  await place({ page, word: 'EST', x: 50, y: 55 })
+  // Shift-click in the layer list adds LOGO to EST.
+  const rail = page.getByRole('complementary', { name: HOUSE_COPY.onTheCloth })
+  await rail.getByRole('button', { name: 'LOGO', exact: true }).click({ modifiers: ['Shift'] })
+  await page.getByRole('toolbar', { name: '2 items actions' }).getByRole('button', { name: 'Group 2 items' }).click()
+  await expect(rail.getByRole('button', { name: /^LOGO ?, grouped$/ })).toBeVisible()
+  await expectSaved({ page })
+
+  // Saved: after a reload the group is still there.
+  await page.reload()
+  await expect(rail.getByRole('button', { name: /^EST ?, grouped$/ })).toBeVisible()
+
+  // A click on one word picks the whole group, and a drag moves both.
+  const logo = await onFront({ page, x: 50, y: 70 })
+  await page.mouse.click(logo.x, logo.y)
+  const pair = page.getByRole('toolbar', { name: '2 items actions' })
+  await expect(pair).toBeVisible()
+
+  // Ungroup: a click picks one again.
+  await pair.getByRole('button', { name: 'Ungroup 2 items' }).click()
+  await expect(rail.getByRole('button', { name: 'LOGO', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.mouse.click(logo.x, logo.y)
+  // Just LOGO: a click on a single word opens it for typing.
+  await expect(pair).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: HOUSE_COPY.type }).and(page.locator(':not([data-type-field])'))).toHaveValue('LOGO')
+})
