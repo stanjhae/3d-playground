@@ -50,6 +50,7 @@ export function DualStudio({
         canZoom: context.canZoom,
         canExport: context.canExport,
         canDeselect: context.canDeselect,
+        canSelectAll: context.canSelectAll,
       })
 
       if (!action) {

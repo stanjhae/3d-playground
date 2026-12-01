@@ -13,6 +13,8 @@ import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { STUDIO_SHORTCUT, historyShortcuts } from '../../lib/studio-keys'
 import { useStudioMode } from '../../lib/studio-mode'
 import { runStudioAction, studioActionContext } from './studio-actions'
+import { panelAspectOf } from './MultiInspector'
+import { ALIGN_ACTIONS, arrangeSelection } from './MultiSelectionToolbar'
 
 /** Whether the palette is open; the header button and ⌘K both set it. */
 export const useCommandPalette = create<{ open: boolean; setOpen: ({ open }: { open: boolean }) => void }>((set) => ({
@@ -47,7 +49,75 @@ function studioCommands(): StudioCommand[] {
     mode.setPanelOpen({ panelOpen: true })
   }
 
-  const item = context.placeable
+  const item = context.multi ? null : context.placeable
+
+  if (context.multi) {
+    const layers = context.selection.flatMap((id) => {
+      const entry = state.document.layers.find((candidate) => candidate.id === id)
+      return entry && (entry.kind === 'graphic' || entry.kind === 'text' || entry.kind === 'pattern') ? [entry] : []
+    })
+    const count = `${layers.length} items`
+    const aspect = panelAspectOf({ panel: layers[0]?.panel ?? state.paintPanel })
+
+    for (const action of ALIGN_ACTIONS) {
+      commands.push({
+        id: `align-${action.edge}`,
+        label: action.label,
+        group: 'Selected item',
+        keywords: ['align', 'line up', count],
+        run: () => arrangeSelection({ layers, aspect, how: action.edge }),
+      })
+    }
+
+    if (layers.length > 2) {
+      commands.push(
+        {
+          id: 'space-across',
+          label: 'Space evenly across',
+          group: 'Selected item',
+          keywords: ['distribute', 'gap', 'horizontal'],
+          run: () => arrangeSelection({ layers, aspect, how: 'across' }),
+        },
+        {
+          id: 'space-up',
+          label: 'Space evenly up',
+          group: 'Selected item',
+          keywords: ['distribute', 'gap', 'vertical'],
+          run: () => arrangeSelection({ layers, aspect, how: 'up' }),
+        },
+      )
+    }
+
+    commands.push(
+      {
+        id: 'remove',
+        label: `${HOUSE_COPY.removeItem} ${count}`,
+        group: 'Selected item',
+        keywords: ['delete', 'trash'],
+        shortcut: STUDIO_SHORTCUT.remove,
+        run: () => runStudioAction({ action: { type: 'delete' } }),
+      },
+      {
+        id: 'duplicate',
+        label: `${HOUSE_COPY.duplicateItem} ${count}`,
+        group: 'Selected item',
+        keywords: ['copy', 'clone'],
+        shortcut: STUDIO_SHORTCUT.duplicate,
+        run: () => runStudioAction({ action: { type: 'duplicate' } }),
+      },
+    )
+  }
+
+  if (context.canSelectAll && !(context.multi && context.selection.length === context.onSide.length)) {
+    commands.push({
+      id: 'select-all',
+      label: 'Select all on this side',
+      group: 'Selected item',
+      keywords: ['everything', 'every', 'multi'],
+      shortcut: STUDIO_SHORTCUT.selectAll,
+      run: () => runStudioAction({ action: { type: 'selectAll' } }),
+    })
+  }
 
   if (item) {
     const name = layerVoice({ layer: item })
@@ -151,8 +221,11 @@ function studioCommands(): StudioCommand[] {
   }
 
   if (context.canLock && context.lockable) {
-    const name = layerVoice({ layer: context.lockable })
-    const locked = isLockedLayer({ layer: context.lockable })
+    const name = context.multi ? `${context.selection.length} items` : layerVoice({ layer: context.lockable })
+    // Several: Lock while any of them is free, as the key does.
+    const locked = context.multi
+      ? context.selection.every((id) => isLockedLayer({ layer: state.document.layers.find((entry) => entry.id === id) }))
+      : isLockedLayer({ layer: context.lockable })
     commands.push({
       id: 'lock',
       label: locked ? `Unlock ${name}` : `Lock ${name}`,

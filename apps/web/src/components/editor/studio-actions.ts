@@ -1,4 +1,5 @@
-import { hasCopiedLayer, layerPlacement, useEditorStore } from '../../lib/editor-store'
+import { hasCopiedLayer, layerPlacement, selectionIds, useEditorStore } from '../../lib/editor-store'
+import { shiftMoves } from '../../lib/multi-select'
 import { showsDesignRails } from '../../lib/create-steps'
 import { garmentPanels } from '../../lib/garments'
 import { layerVoice } from '../../lib/layer-hit'
@@ -33,8 +34,24 @@ export function studioActionContext() {
   const placeable =
     inDesign && (layer?.kind === 'graphic' || layer?.kind === 'text' || layer?.kind === 'pattern') ? layer : null
   const lockable = inDesign && isLockableLayer({ layer }) ? layer : null
+  // Several picked together: what a key does, it does to all of them.
+  const selection = placeable ? selectionIds(state) : []
+  const multi = selection.length > 1
+  const onSide = inDesign
+    ? state.document.layers.filter(
+        (entry) =>
+          (entry.kind === 'graphic' || entry.kind === 'text' || entry.kind === 'pattern') &&
+          entry.panel === state.paintPanel &&
+          entry.visible &&
+          !isLockedLayer({ layer: entry }),
+      )
+    : []
 
   return {
+    selection,
+    multi,
+    onSide: onSide.map((entry) => entry.id),
+    canSelectAll: onSide.length > 1,
     layer,
     placeable,
     lockable,
@@ -55,7 +72,17 @@ export function studioActionContext() {
  */
 export function runStudioAction({ action, target = null }: { action: StudioKeyAction; target?: EventTarget | null }) {
   const state = useEditorStore.getState()
-  const { layer, placeable, lockable } = studioActionContext()
+  const { layer, placeable, lockable, selection, multi, onSide } = studioActionContext()
+
+  if (action.type === 'selectAll') {
+    state.selectLayers({ layerIds: onSide })
+    announce({ message: `${onSide.length} items selected.` })
+    return
+  }
+
+  if (multi && runOnSelection({ action, selection })) {
+    return
+  }
 
   if (action.type === 'undo') {
     state.undoLast()
@@ -207,4 +234,47 @@ export function runStudioAction({ action, target = null }: { action: StudioKeyAc
       }
     })
   }
+}
+
+/**
+ * What a key does to several items at once. True when it was theirs to
+ * do; restacking and copying stay with the one the inspector shows.
+ */
+function runOnSelection({ action, selection }: { action: StudioKeyAction; selection: string[] }) {
+  const state = useEditorStore.getState()
+  const layers = selection.flatMap((id) => {
+    const entry = state.document.layers.find((candidate) => candidate.id === id)
+    return entry && (entry.kind === 'graphic' || entry.kind === 'text' || entry.kind === 'pattern') ? [entry] : []
+  })
+  const count = `${layers.length} items`
+
+  if (action.type === 'delete') {
+    state.removeLayers({ layerIds: selection })
+    announce({ message: `${count} removed. Undo brings them back.` })
+    return true
+  }
+
+  if (action.type === 'duplicate') {
+    state.duplicateLayers({ layerIds: selection })
+    announce({ message: `${count} duplicated.` })
+    return true
+  }
+
+  if (action.type === 'nudge') {
+    const movable = layers.filter((entry) => !isLockedLayer({ layer: entry }))
+    state.placeLayers({
+      moves: shiftMoves({ starts: movable.map((entry) => ({ layerId: entry.id, x: entry.x, y: entry.y })), dx: action.dx, dy: action.dy }),
+      session: `nudge:${selection.join(',')}`,
+    })
+    return true
+  }
+
+  if (action.type === 'lock') {
+    const lock = layers.some((entry) => !isLockedLayer({ layer: entry }))
+    state.updateLayers({ layerIds: selection, patch: { locked: lock } })
+    announce({ message: lock ? `${count} locked.` : `${count} unlocked.` })
+    return true
+  }
+
+  return false
 }

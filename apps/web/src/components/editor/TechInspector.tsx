@@ -29,7 +29,8 @@ import { cn } from '../../lib/cn'
 import type { LayerPatch } from '../../lib/design-commands'
 import { Swatch } from '../ui/Swatch'
 import { ProColour } from './ProColour'
-import { useEditorStore } from '../../lib/editor-store'
+import { useEditorStore, useSelectionIds } from '../../lib/editor-store'
+import { MultiInspector } from './MultiInspector'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { type PlaceableLayer, layerMostlyOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
@@ -259,6 +260,13 @@ export function TechInspector() {
   const duplicateLayer = useEditorStore((state) => state.duplicateLayer)
   const frameRef = useRef<HTMLElement | null>(null)
   const layer = layers.find((entry) => entry.id === selectedLayerId)
+  const selection = useSelectionIds()
+  const multiLayers = selection.length > 1
+    ? selection.flatMap((id) => {
+        const entry = layers.find((candidate) => candidate.id === id)
+        return entry && (entry.kind === 'graphic' || entry.kind === 'text' || entry.kind === 'pattern') ? [entry] : []
+      })
+    : []
   const [draft, setDraft] = useState<DraftPose | null>(null)
   const lockReasonId = useId()
   // W and H move together until this is turned off (stretch one side, W).
@@ -291,6 +299,11 @@ export function TechInspector() {
       opacity: layer.opacity,
     })
   }, [layer])
+
+  // Several picked together have their own settings (multi-select, 1 Dec).
+  if (multiLayers.length > 1) {
+    return <MultiInspector layers={multiLayers} />
+  }
 
   // A whole-side fill has its own settings (writer W).
   if (layer?.kind === 'fill') {

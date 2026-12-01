@@ -19,7 +19,7 @@ import { cn } from '../../lib/cn'
 import { isLockableLayer, isLockedLayer } from '../../lib/design-document'
 import { layerNameMessage } from '../../lib/glyph-coverage'
 import { garmentPanels } from '../../lib/garments'
-import { layerPlacement, useEditorStore } from '../../lib/editor-store'
+import { layerPlacement, useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import {
@@ -70,6 +70,8 @@ export function LayerRail() {
   const layers = useEditorStore((state) => state.document.layers)
   const garmentId = useEditorStore((state) => state.garmentId)
   const selectedLayerId = useEditorStore((state) => state.selectedLayerId)
+  // Several picked together are all marked; Shift- or ⌘-click adds one (multi-select).
+  const selection = useSelectionIds()
   const selectLayer = useEditorStore((state) => state.selectLayer)
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const setLayersVisible = useEditorStore((state) => state.setLayersVisible)
@@ -240,7 +242,7 @@ export function LayerRail() {
               <ul aria-labelledby={groupId} className="flex flex-col gap-2">
                 {group.rows.map((row) => {
                   const { layer, name } = row
-                  const selected = selectedLayerId === layer.id
+                  const selected = selection.includes(layer.id)
                   const canDuplicate = layer.kind === 'graphic' || layer.kind === 'text' || layer.kind === 'pattern'
                   const locked = isLockedLayer({ layer })
                   const lockable = isLockableLayer({ layer })
@@ -363,9 +365,14 @@ export function LayerRail() {
                             type="button"
                             data-layer-control="select"
                             aria-current={selected ? 'true' : undefined}
-                            data-tip={locked ? name : `${name}. Double-click to rename`}
-                            onClick={() => {
-                              selectLayer({ selectedLayerId: selected ? null : layer.id })
+                            data-tip={locked ? name : `${name}. Shift-click to add to the selection, double-click to rename`}
+                            onClick={(event) => {
+                              if (event.shiftKey || event.metaKey || event.ctrlKey) {
+                                useEditorStore.getState().toggleInSelection({ layerId: layer.id })
+                                return
+                              }
+
+                              selectLayer({ selectedLayerId: selected && selection.length === 1 ? null : layer.id })
                             }}
                             onDoubleClick={startRename}
                             className={cn('min-h-8 min-w-0 flex-1 truncate px-1 text-left pointer-coarse:min-h-11', chromeTextClass(), {

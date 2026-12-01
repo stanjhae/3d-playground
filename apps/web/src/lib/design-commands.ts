@@ -60,6 +60,8 @@ export type DesignCommand =
   | { type: 'moveLayerToPanel'; layerId: string; panel: PanelId; patch?: LayerPatch }
   | { type: 'setStructural'; structural: StructuralParams }
   | { type: 'applyFabric'; override: MaterialOverride }
+  /** Several changes as one undo step (a move or restyle of a multi-selection). */
+  | { type: 'batch'; commands: DesignCommand[] }
 
 export type CommandStack = {
   document: DesignDocument
@@ -100,9 +102,13 @@ export function editsLockedLayer({
 }: {
   document: DesignDocument
   command: DesignCommand
-}) {
+}): boolean {
   const lockedLayer = (layerId: string) =>
     isLockedLayer({ layer: document.layers.find((layer) => layer.id === layerId) })
+
+  if (command.type === 'batch') {
+    return command.commands.some((entry) => editsLockedLayer({ document, command: entry }))
+  }
 
   if (command.type === 'updateLayer') {
     return lockedLayer(command.layerId) && !isLockFreePatch({ patch: command.patch })
@@ -129,6 +135,10 @@ function applyToDocument({
   document: DesignDocument
   command: DesignCommand
 }): DesignDocument {
+  if (command.type === 'batch') {
+    return command.commands.reduce((current, entry) => applyToDocument({ document: current, command: entry }), document)
+  }
+
   const next = cloneDocument({ document })
 
   if (command.type === 'addStroke') {

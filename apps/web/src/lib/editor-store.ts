@@ -4,6 +4,7 @@ import type { CanonicalPattern } from './pattern/pattern-document'
 import { drapeFabricFor, withDrapeFabric } from './pattern/fabric-drape'
 import type { CanonicalCommand } from './canonical-commands'
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 
 import { DEFAULT_AVATAR_MEASUREMENTS } from './avatars'
 import type { AvatarMeasurements } from './avatar-geometry'
@@ -100,6 +101,7 @@ import { NUDGE_MERGE_MS } from './studio-keys'
 import { clampShape, type GarmentShape, type ShapeSpec } from './garment-shape-params'
 import { writableShapeSpec } from './shape-beta'
 import { roundPlacement } from './transform-fields'
+import type { LayerMove } from './multi-select'
 import { layerNameMessage } from './glyph-coverage'
 import { textInkFor } from './cloth-color'
 
@@ -193,6 +195,12 @@ type EditorState = {
   studioView: StudioView
   activeStroke: Stroke | null
   selectedLayerId: string | null
+  /**
+   * Items picked together with the selected one (multi-select, 1 Dec). It
+   * counts only while it holds `selectedLayerId`, so any other way of
+   * selecting ends it: read it through `selectionIds`.
+   */
+  multiSelection: string[]
   activeLayerEdit: LayerEdit | null
   textFace: TextFace
   textScale: number
@@ -391,6 +399,20 @@ type EditorState = {
   }: {
     selectedLayerId: string | null
   }) => void
+  /** Shift-click: adds an item on the same side to the selection, or takes it out. */
+  toggleInSelection: ({ layerId }: { layerId: string }) => void
+  /** Selects these items together (a drag-box, Select all); the last is the one the inspector shows. */
+  selectLayers: ({ layerIds }: { layerIds: string[] }) => void
+  /**
+   * Puts each item at its x and y as one undo step. A drag passes one
+   * `session` for all its moves, and they merge into a single step.
+   */
+  placeLayers: ({ moves, session }: { moves: LayerMove[]; session?: string }) => void
+  /** The same change to several items, as one undo step; locked ones are left as they are. */
+  updateLayers: ({ layerIds, patch }: { layerIds: string[]; patch: LayerPatch }) => void
+  removeLayers: ({ layerIds }: { layerIds: string[] }) => void
+  /** Copies them, a step aside, and selects the copies. */
+  duplicateLayers: ({ layerIds }: { layerIds: string[] }) => void
   startLayerEdit: ({ edit }: { edit: LayerEdit }) => void
   moveLayerEdit: ({ edit }: { edit: LayerEdit }) => void
   endLayerEdit: () => void
@@ -715,19 +737,25 @@ function unlocked<T extends PlaceableLayer>({ layer }: { layer: T }): T {
   return rest as T
 }
 
-function addCopy({ layer }: { layer: PlaceableLayer }) {
+/** A new item that is a copy of `layer`, with its own id, and the command that adds it. */
+function copyCommand({ layer }: { layer: PlaceableLayer }): { id: string; command: DesignCommand } {
   const id = createObjectId({
     prefix: layer.kind === 'text' ? 'word' : layer.kind === 'pattern' ? 'print' : 'mark',
   })
   const copy = { ...unlocked({ layer }), id }
-  const command =
+  const command: DesignCommand =
     copy.kind === 'graphic'
-      ? { type: 'addGraphic' as const, layer: copy }
+      ? { type: 'addGraphic', layer: copy }
       : copy.kind === 'text'
-        ? { type: 'addText' as const, layer: copy }
-        : { type: 'addPattern' as const, layer: copy }
+        ? { type: 'addText', layer: copy }
+        : { type: 'addPattern', layer: copy }
 
-  return runCommand({ command, extra: { selectedLayerId: id } })
+  return { id, command }
+}
+
+function addCopy({ layer }: { layer: PlaceableLayer }) {
+  const { id, command } = copyCommand({ layer })
+  return runCommand({ command, extra: { selectedLayerId: id, multiSelection: [] } })
 }
 
 /**
@@ -915,6 +943,7 @@ const INITIAL_EDITOR_STATE = {
   studioView: 'cloth' as StudioView,
   activeStroke: null as Stroke | null,
   selectedLayerId: null as string | null,
+  multiSelection: [] as string[],
   activeLayerEdit: null as LayerEdit | null,
   textFace: 'display' as TextFace,
   textScale: TYPE_SIZES[1]?.scale ?? 0.12,
@@ -1007,6 +1036,44 @@ let lastNudge: { layerId: string; at: number; marker: unknown } | null = null
 
 function historyMarker() {
   return teeActive() ? tee.stack : commandStack
+}
+
+/** The last move of a multi-selection drag, so the next can merge into its step. */
+let lastPlace: { session: string; marker: unknown } | null = null
+
+/** Forgets the newest undo step's "before", so the step before it undoes both. */
+function dropNewestStep() {
+  if (teeActive()) {
+    tee = { ...tee, stack: { ...tee.stack, past: tee.stack.past.slice(0, -1) } }
+  } else {
+    commandStack = { ...commandStack, past: commandStack.past.slice(0, -1) }
+  }
+}
+
+/**
+ * The items selected now, the inspector's one last: the multi-selection
+ * while it still holds the selected item and they share its side, else the
+ * selected item alone. Anything removed since is left out.
+ */
+export function selectionIds(state: Pick<EditorState, 'selectedLayerId' | 'multiSelection' | 'document'>): string[] {
+  const primaryId = state.selectedLayerId
+
+  if (!primaryId) {
+    return []
+  }
+
+  const primary = placeableLayer({ document: state.document, layerId: primaryId })
+
+  if (!primary || state.multiSelection.length < 2 || !state.multiSelection.includes(primaryId)) {
+    return [primaryId]
+  }
+
+  const ids = state.multiSelection.filter((id) => {
+    const layer = placeableLayer({ document: state.document, layerId: id })
+    return layer !== null && layer.panel === primary.panel
+  })
+  // The selected one is last: the inspector and the toolbar's name follow it.
+  return [...ids.filter((id) => id !== primaryId), primaryId]
 }
 
 /** Asset id → drawable source for the tee engine (uploads, S01 #170). */
@@ -1934,7 +2001,118 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       // The panel follows its layer, so a typed word lands beside it.
       const layer = state.document.layers.find((entry) => entry.id === selectedLayerId)
       const panel = layer && 'panel' in layer ? layer.panel : state.paintPanel
-      return { selectedLayerId, activeLayerEdit: null, paintPanel: panel }
+      return { selectedLayerId, multiSelection: [], activeLayerEdit: null, paintPanel: panel }
+    })
+  },
+  toggleInSelection: ({ layerId }) => {
+    set((state) => {
+      const layer = placeableLayer({ document: state.document, layerId })
+      const current = selectionIds(state)
+      const primary = current.length > 0 ? placeableLayer({ document: state.document, layerId: current.at(-1)! }) : null
+
+      // Nothing yet, or another side: it starts a new selection.
+      if (!layer || !primary || primary.panel !== layer.panel) {
+        const panel = layer?.panel ?? state.paintPanel
+        return { selectedLayerId: layer ? layerId : state.selectedLayerId, multiSelection: [], activeLayerEdit: null, paintPanel: panel }
+      }
+
+      const next = current.includes(layerId) ? current.filter((id) => id !== layerId) : [...current, layerId]
+      return {
+        selectedLayerId: next.at(-1) ?? null,
+        multiSelection: next.length > 1 ? next : [],
+        activeLayerEdit: null,
+      }
+    })
+  },
+  selectLayers: ({ layerIds }) => {
+    set((state) => {
+      const ids = layerIds.filter((id) => placeableLayer({ document: state.document, layerId: id }))
+      const last = ids.at(-1)
+      const layer = last ? placeableLayer({ document: state.document, layerId: last }) : null
+      return {
+        selectedLayerId: last ?? null,
+        multiSelection: ids.length > 1 ? ids : [],
+        activeLayerEdit: null,
+        paintPanel: layer?.panel ?? state.paintPanel,
+      }
+    })
+  },
+  placeLayers: ({ moves, session }) => {
+    set((state) => {
+      const commands = moves.flatMap((move): DesignCommand[] => {
+        const layer = placeableLayer({ document: state.document, layerId: move.layerId })
+        return layer && !isLockedLayer({ layer }) && (layer.x !== move.x || layer.y !== move.y)
+          ? [{ type: 'updateLayer', layerId: move.layerId, patch: { x: move.x, y: move.y } }]
+          : []
+      })
+
+      if (commands.length === 0) {
+        return state
+      }
+
+      const before = historyMarker()
+      const merge = session !== undefined && lastPlace !== null && lastPlace.session === session && lastPlace.marker === before
+      const next = runCommand({ command: { type: 'batch', commands }, extra: { activeLayerEdit: null } })
+
+      if (historyMarker() === before) {
+        return next
+      }
+
+      if (merge) {
+        dropNewestStep()
+      }
+
+      lastPlace = session === undefined ? null : { session, marker: historyMarker() }
+      return merge ? syncFromStack({ extra: { activeLayerEdit: null } }) : next
+    })
+  },
+  updateLayers: ({ layerIds, patch }) => {
+    set((state) => {
+      const commands = layerIds.flatMap((layerId): DesignCommand[] => {
+        const layer = state.document.layers.find((entry) => entry.id === layerId)
+        return layer && layerPatchChanges({ layer, patch }) && !editsLockedLayer({ document: state.document, command: { type: 'updateLayer', layerId, patch } })
+          ? [{ type: 'updateLayer', layerId, patch }]
+          : []
+      })
+
+      return commands.length === 0 ? state : runCommand({ command: { type: 'batch', commands } })
+    })
+  },
+  removeLayers: ({ layerIds }) => {
+    set((state) => {
+      const commands = layerIds.flatMap((layerId): DesignCommand[] =>
+        state.document.layers.some((entry) => entry.id === layerId && !isLockedLayer({ layer: entry }))
+          ? [{ type: 'removeLayer', layerId }]
+          : [],
+      )
+
+      if (commands.length === 0) {
+        return state
+      }
+
+      const left = selectionIds(state).filter((id) => !commands.some((command) => command.type === 'removeLayer' && command.layerId === id))
+      return runCommand({
+        command: { type: 'batch', commands },
+        extra: { selectedLayerId: left.at(-1) ?? null, multiSelection: left.length > 1 ? left : [], activeLayerEdit: null },
+      })
+    })
+  },
+  duplicateLayers: ({ layerIds }) => {
+    set((state) => {
+      const copies = layerIds.flatMap((layerId) => {
+        const layer = placeableLayer({ document: state.document, layerId })
+        return layer ? [copyCommand({ layer: offsetCopy({ layer }) })] : []
+      })
+
+      if (copies.length === 0) {
+        return state
+      }
+
+      const ids = copies.map((copy) => copy.id)
+      return runCommand({
+        command: { type: 'batch', commands: copies.map((copy) => copy.command) },
+        extra: { selectedLayerId: ids.at(-1)!, multiSelection: ids.length > 1 ? ids : [], activeLayerEdit: null },
+      })
     })
   },
   startLayerEdit: ({ edit }) => {
@@ -2471,3 +2649,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     )
   },
 }))
+
+/** The items selected now (see `selectionIds`), for a component to follow. */
+export function useSelectionIds() {
+  return useEditorStore(useShallow((state) => selectionIds(state)))
+}

@@ -12,7 +12,8 @@ import {
 import { documentHasInk } from '../../lib/design-document'
 import { trackAssumption } from '../../lib/assumption-events'
 import type { DesignDocument, PanelId } from '../../lib/design-document'
-import { type DesignTool, liveStrokeLayerId, useEditorStore } from '../../lib/editor-store'
+import { type DesignTool, liveStrokeLayerId, useEditorStore, useSelectionIds } from '../../lib/editor-store'
+import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
 import { surfaceGesture } from '../../lib/surface-gesture'
 import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
 import { PanelShapeLoader } from './PanelShapeLoader'
@@ -55,9 +56,10 @@ import { clothColorOf } from '../../lib/cloth-color'
 import { cn } from '../../lib/cn'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { Minus, Plus } from 'lucide-react'
-import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
+import { LOCKED_NOTICE, announce, flashNotice } from '../../lib/studio-announcer'
 import { PanelShapeIcon } from './PanelShapeIcon'
 import { SelectionToolbar } from './SelectionToolbar'
+import { MultiSelectionToolbar } from './MultiSelectionToolbar'
 import { chromeKickerClass, chromeTextClass } from '../../lib/studio-chrome'
 import { useLgUp } from '../../lib/viewport'
 import { CANONICAL_LIMITS } from '../../lib/canonical-document'
@@ -204,6 +206,7 @@ function paintPanelSurface({
   atlas,
   panel,
   selected,
+  multi = [],
   rects,
   ground,
   veil = null,
@@ -214,6 +217,8 @@ function paintPanelSurface({
   atlas: HTMLCanvasElement
   panel: PanelId
   selected: PlaceableLayer | null
+  /** Several picked together: each is outlined, with a dashed box round them all and no handles. */
+  multi?: readonly PlaceableLayer[]
   /** The bare cloth's colour, as the 3D garment draws it (`clothColorOf`). */
   ground: string
   /** Shades what lies off the garment, so the panel shows its true shape. */
@@ -265,6 +270,39 @@ function paintPanelSurface({
     context.lineWidth = OUTLINE_WIDTH
     context.strokeRect(OUTLINE_WIDTH / 2, OUTLINE_WIDTH / 2, canvas.width - OUTLINE_WIDTH, canvas.height - OUTLINE_WIDTH)
     context.restore()
+  }
+
+  const together = multi.filter((layer) => layer.panel === panel && layer.visible)
+
+  if (together.length > 1) {
+    context.save()
+    context.strokeStyle = SELECTION_COLOR
+    context.lineWidth = 1.5
+
+    for (const layer of together) {
+      const frame = canvasLayerFrame({ layer, width: canvas.width, height: canvas.height })
+      context.save()
+      context.translate(frame.x, frame.y)
+      context.rotate(-layer.rotation)
+      context.strokeRect(-frame.width / 2, -frame.height / 2, frame.width, frame.height)
+      context.restore()
+    }
+
+    const all = unionBounds({ layers: together, aspect: canvas.height / canvas.width })
+
+    if (all) {
+      context.setLineDash([5, 4])
+      context.lineWidth = 1
+      context.strokeRect(
+        all.left * canvas.width - 4,
+        (1 - all.top) * canvas.height - 4,
+        (all.right - all.left) * canvas.width + 8,
+        (all.top - all.bottom) * canvas.height + 8,
+      )
+    }
+
+    context.restore()
+    return
   }
 
   // A hidden layer, or the garment's own base pattern, gets no frame to grab.
@@ -568,6 +606,31 @@ function PaintSurface({
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const panelAspect = documentState.panelAspects?.[panel] ?? DEFAULT_PANEL_ASPECT
   const canvasSize = panelCanvasSize({ aspect: panelAspect })
+  // Several picked together (multi-select, 1 Dec): Shift-click adds or takes
+  // one out, a drag-box on bare cloth picks those it touches, and a drag on
+  // any of them moves them all, as one undo step.
+  const selection = useSelectionIds()
+  const multiLayers = useMemo(
+    () =>
+      selection.length > 1
+        ? selection.flatMap((id) => {
+            const layer = liveDocument.layers.find((entry) => entry.id === id)
+            return layer && (layer.kind === 'graphic' || layer.kind === 'text' || layer.kind === 'pattern') ? [layer] : []
+          })
+        : [],
+    [liveDocument, selection],
+  )
+  const multiHere = multiLayers.length > 1 && multiLayers[0]!.panel === panel
+  const groupDragRef = useRef<{
+    originX: number
+    originY: number
+    starts: { layerId: string; x: number; y: number }[]
+    session: string
+    moved: boolean
+    hitId: string
+  } | null>(null)
+  const marqueeRef = useRef<{ originX: number; originY: number; base: string[] } | null>(null)
+  const [marquee, setMarquee] = useState<{ left: number; right: number; bottom: number; top: number } | null>(null)
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([])
   const shapes = usePanelShapes((state) => state.shapes)
   const shapeSrc = usePanelShapes((state) => state.src)
@@ -691,6 +754,7 @@ function PaintSurface({
       atlas,
       panel,
       selected,
+      multi: multiLayers,
       rects: documentState.panelUv,
       ground,
       veil:
@@ -711,7 +775,7 @@ function PaintSurface({
           : null,
       outlineColor,
     })
-  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, outlineColor, panel, resolution, selected, shapeSrc, shapes])
+  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapes])
 
   // Two fingers on a selected mark resize and turn it, as on the cloth
   // (`ClothTwoFinger`). Whatever the first finger began (a stroke, a drag)
@@ -897,7 +961,36 @@ function PaintSurface({
         ? event.pressure
         : undefined
 
-    if (selected && selected.panel === panel && movableOnSurface({ layer: selected })) {
+    // Shift-click adds an item to what is picked, or takes it out.
+    if (event.shiftKey) {
+      const picked = hitPlaceableLayer({ document: liveDocument, panel, x: point.x, y: point.y })
+
+      if (picked) {
+        useEditorStore.getState().toggleInSelection({ layerId: picked.id })
+        return
+      }
+    }
+
+    // A press on any of several picked together takes hold of them all.
+    if (multiHere) {
+      const picked = hitPlaceableLayer({ document: liveDocument, panel, x: point.x, y: point.y })
+
+      if (picked && selection.includes(picked.id)) {
+        groupDragRef.current = {
+          originX: point.x,
+          originY: point.y,
+          starts: multiLayers
+            .filter((layer) => layer.kind === 'pattern' || !layer.locked)
+            .map((layer) => ({ layerId: layer.id, x: layer.x, y: layer.y })),
+          session: `drag:${Date.now()}:${Math.random()}`,
+          moved: false,
+          hitId: picked.id,
+        }
+        return
+      }
+    }
+
+    if (!multiHere && selected && selected.panel === panel && movableOnSurface({ layer: selected })) {
       const handle = hitLayerHandle({
         layer: selected,
         x: point.x,
@@ -1000,11 +1093,18 @@ function PaintSurface({
       return
     }
 
-    selectLayer({ selectedLayerId: null })
+    // Shift keeps what is picked, for a drag-box to add to.
+    if (gesture === 'stroke' || !event.shiftKey) {
+      selectLayer({ selectedLayerId: null })
+    }
 
     // Graphics, Upload and Text place by tapping their tiles or dropping on
-    // the panel: a press on bare cloth only clears the selection.
+    // the panel: a press on bare cloth clears the selection, and a drag from
+    // there draws a box that picks what it touches.
     if (gesture !== 'stroke') {
+      if (gesture === 'none') {
+        marqueeRef.current = { originX: point.x, originY: point.y, base: event.shiftKey ? selection : [] }
+      }
       return
     }
 
@@ -1035,6 +1135,39 @@ function PaintSurface({
       !acceptsPointer({ pointerType: event.pointerType }) ||
       isOtherPointer({ pointerId: event.pointerId })
     ) {
+      return
+    }
+
+    const group = groupDragRef.current
+
+    if (group) {
+      event.preventDefault()
+      const point = panelFromEvent({ event: event.nativeEvent, node })
+
+      if (!group.moved && !pointerMoved({ originX: group.originX, originY: group.originY, x: point.x, y: point.y })) {
+        return
+      }
+
+      group.moved = true
+      // Each move replaces the last in one undo step (`placeLayers`).
+      useEditorStore.getState().placeLayers({
+        moves: shiftMoves({ starts: group.starts, dx: point.x - group.originX, dy: point.y - group.originY }),
+        session: group.session,
+      })
+      return
+    }
+
+    const box = marqueeRef.current
+
+    if (box) {
+      event.preventDefault()
+      const point = panelFromEvent({ event: event.nativeEvent, node })
+      setMarquee({
+        left: Math.min(box.originX, point.x),
+        right: Math.max(box.originX, point.x),
+        bottom: Math.min(box.originY, point.y),
+        top: Math.max(box.originY, point.y),
+      })
       return
     }
 
@@ -1159,6 +1292,58 @@ function PaintSurface({
     event: ReactPointerEvent<HTMLCanvasElement>
   }) {
     if (isOtherPointer({ pointerId: event.pointerId }) || pinchRef.current) {
+      return
+    }
+
+    const group = groupDragRef.current
+
+    if (group) {
+      groupDragRef.current = null
+
+      // A tap on one of them, without a drag, picks just that one.
+      if (!group.moved) {
+        selectLayer({ selectedLayerId: group.hitId })
+      }
+      return
+    }
+
+    const box = marqueeRef.current
+    const node = canvasRef.current
+
+    if (box && node) {
+      marqueeRef.current = null
+      setMarquee(null)
+      const point = panelFromEvent({ event: event.nativeEvent, node })
+
+      // A tap, not a drag: the press already let go of the selection.
+      if (!pointerMoved({ originX: box.originX, originY: box.originY, x: point.x, y: point.y })) {
+        return
+      }
+
+      const candidates = liveDocument.layers.filter(
+        (layer): layer is PlaceableLayer =>
+          (layer.kind === 'graphic' || layer.kind === 'text' || layer.kind === 'pattern') &&
+          layer.panel === panel &&
+          layer.visible &&
+          !isBaseFill({ layer }) &&
+          (layer.kind === 'pattern' || !layer.locked),
+      )
+      const hits = marqueeHits({
+        layers: candidates,
+        rect: {
+          left: Math.min(box.originX, point.x),
+          right: Math.max(box.originX, point.x),
+          bottom: Math.min(box.originY, point.y),
+          top: Math.max(box.originY, point.y),
+        },
+        aspect: canvasSize.height / canvasSize.width,
+      }).map((layer) => layer.id)
+      const ids = [...box.base.filter((id) => !hits.includes(id)), ...hits]
+
+      if (ids.length > 0) {
+        useEditorStore.getState().selectLayers({ layerIds: ids })
+        announce({ message: ids.length === 1 ? '1 item selected.' : `${ids.length} items selected.` })
+      }
       return
     }
 
@@ -1363,6 +1548,9 @@ function PaintSurface({
             if (dragRef.current?.panel === panel) {
               dragRef.current = null
             }
+            groupDragRef.current = null
+            marqueeRef.current = null
+            setMarquee(null)
             setSnapGuides([])
             endLayerEdit()
             cancelStroke({ pointerType: event.pointerType })
@@ -1370,7 +1558,22 @@ function PaintSurface({
         />
         {guides ? <PanelGuideOverlay guides={guides} zoom={view.zoom} /> : null}
         {snapGuides.length ? <SnapGuideOverlay guides={snapGuides} zoom={view.zoom} /> : null}
-        {selected && selected.panel === panel && selected.visible && !isBaseFill({ layer: selected }) && !editingWord ? (
+        {marquee ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute border border-dashed border-flv-accent bg-flv-accent/10"
+            style={{
+              left: `${marquee.left * 100}%`,
+              width: `${(marquee.right - marquee.left) * 100}%`,
+              top: `${(1 - marquee.top) * 100}%`,
+              height: `${(marquee.top - marquee.bottom) * 100}%`,
+            }}
+          />
+        ) : null}
+        {multiHere && !editingWord ? (
+          <MultiSelectionToolbar layers={multiLayers} canvasWidth={canvasSize.width} canvasHeight={canvasSize.height} />
+        ) : null}
+        {!multiHere && selected && selected.panel === panel && selected.visible && !isBaseFill({ layer: selected }) && !editingWord ? (
           <SelectionToolbar
             layer={selected}
             canvasWidth={canvasSize.width}
