@@ -73,7 +73,7 @@ export function GraphicLibrary() {
 
   return (
     <aside className={railFrameClass()}>
-      <p className={chromeKickerClass()} title={FLV_COPY.suggestionsApply}>
+      <p className={chromeKickerClass()} data-tip={FLV_COPY.suggestionsApply}>
         {FLV_COPY.suggestionsTitle}
       </p>
       {added && addedStillSelected ? (
@@ -144,7 +144,7 @@ export function GraphicLibrary() {
             <li key={asset.id}>
               <button
                 type="button"
-                title={asset.tags.length > 0 ? `${asset.label}: ${asset.tags.join(', ')}` : asset.label}
+                data-tip={asset.tags.length > 0 ? `${asset.label}: ${asset.tags.join(', ')}` : asset.label}
                 draggable
                 data-graphic-tile={asset.id}
                 onDragStart={(event) => {

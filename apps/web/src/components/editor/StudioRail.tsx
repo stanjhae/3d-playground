@@ -90,7 +90,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
       <button
         type="button"
         aria-current={current ? 'true' : undefined}
-        title={entry.label}
+        data-tip={entry.label}
         data-rail-entry={entry.id}
         onClick={() => open(entry)}
         className={entryClass({ current, side })}
@@ -127,7 +127,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
               type="button"
               role="radio"
               aria-checked={checked}
-              title={tool.label}
+              data-tip={tool.label}
               data-rail-entry={tool.id}
               data-hint-anchor={tool.id === 'draw' ? 'drawing' : undefined}
               onClick={() => open(tool)}
@@ -144,7 +144,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
         <button
           type="button"
           aria-pressed={!panelOpen}
-          title={panelOpen ? 'Hide panel' : 'Show panel'}
+          data-tip={panelOpen ? 'Hide panel' : 'Show panel'}
           onClick={() => setPanelOpen({ panelOpen: !panelOpen })}
           className={cn(entryClass({ current: false, side }), 'mt-auto')}
         >

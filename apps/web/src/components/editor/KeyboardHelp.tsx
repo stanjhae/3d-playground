@@ -22,7 +22,8 @@ export function ShortcutsButton({ className, showLabel = false }: { className?: 
       aria-expanded={open}
       aria-keyshortcuts="Shift+?"
       aria-label="Keyboard shortcuts"
-      title="Keyboard shortcuts (?)"
+      data-tip="Keyboard shortcuts"
+      data-shortcut="?"
       data-testid="shortcuts-button"
       onClick={() => setOpen({ open: true })}
       className={cn(

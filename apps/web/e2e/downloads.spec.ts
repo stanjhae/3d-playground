@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * The design downloads (M5) beside Download image: the 3D model (GLB)
@@ -32,7 +32,7 @@ test('the 3D model, spec sheet and pattern pieces each download as their own fil
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
-  await page.getByRole('button', { name: /Preview & Publish/ }).click()
+  await openPanel({ page, name: 'Publish' })
 
   const files = page.getByTestId('download-files')
   await expect(files).toBeVisible()
@@ -61,7 +61,7 @@ test('the 3D model, spec sheet and pattern pieces each download as their own fil
   await expect(page.getByRole('switch', { name: 'Pattern (beta)' })).toBeChecked({ timeout: 30_000 })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
   await expectSaved({ page })
-  await page.getByRole('button', { name: /Preview & Publish/ }).click()
+  await openPanel({ page, name: 'Publish' })
   await expect(files.getByRole('button', { name: 'Pattern (SVG)' })).toBeVisible()
 
   const svg = await download({ page, label: 'Pattern (SVG)' })

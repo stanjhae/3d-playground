@@ -272,7 +272,7 @@ test('two fingers on a 2D panel with nothing selected zoom and pan it, and draw 
   await page.getByRole('button', { name: 'Fit Front' }).tap()
   await expect(readout).toHaveText('100%')
 
-  // On a touch screen, Download image rides the 3D stage on Preview & Publish.
+  // On a touch screen, Download image rides the 3D stage in Publish.
   await openPanel({ page, name: 'Publish', tap: true })
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-image-button').tap()])
   expect(download.suggestedFilename()).toMatch(/^fashion-leader-.+-3d-\d{4}-\d{2}-\d{2}\.png$/)

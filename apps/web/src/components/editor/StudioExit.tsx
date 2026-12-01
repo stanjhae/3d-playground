@@ -30,7 +30,7 @@ export function StudioExit() {
   if (status === 'signed-in') {
     const label = `Back to ${FLV_COPY.myStudio}`
     return (
-      <Link to="/studio" search={{}} aria-label={label} title={label} className={EXIT_CLASS}>
+      <Link to="/studio" search={{}} aria-label={label} data-tip={label} className={EXIT_CLASS}>
         <ExitMark />
       </Link>
     )
@@ -38,7 +38,7 @@ export function StudioExit() {
 
   if (AUTH_REQUIRED && authConfigured() && status === 'signed-out') {
     return (
-      <Link to="/sign-in" search={{ returnTo: '/create' }} title={FLV_COPY.login} className={EXIT_CLASS}>
+      <Link to="/sign-in" search={{ returnTo: '/create' }} data-tip={FLV_COPY.login} className={EXIT_CLASS}>
         <ExitMark />
         <span className="font-body text-sm">{FLV_COPY.login}</span>
       </Link>
@@ -46,7 +46,7 @@ export function StudioExit() {
   }
 
   return (
-    <Link to="/" search={{}} aria-label="Back to home" title="Back to home" className={EXIT_CLASS}>
+    <Link to="/" search={{}} aria-label="Back to home" data-tip="Back to home" className={EXIT_CLASS}>
       <ExitMark />
     </Link>
   )

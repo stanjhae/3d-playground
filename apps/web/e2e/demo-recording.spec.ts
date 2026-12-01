@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, drawStroke, expectSaved, latestCode, panelCanvas, passTermsGate } from './helpers'
+import { chooseTool, drawStroke, expectSaved, latestCode, openPanel, panelCanvas, passTermsGate } from './helpers'
 
 /**
  * Recorded fallback for the 1 Dec demo (#201). Plays docs/demo.md's
@@ -85,7 +85,7 @@ test('demo fallback recording', async ({ page }) => {
   await beat({ page, ms: 2_500 })
 
   // Publish the restored version.
-  await page.getByRole('button', { name: /Preview & Publish/ }).click()
+  await openPanel({ page, name: 'Publish' })
   await expect(page).toHaveURL(/step=share/)
   await expectSaved({ page })
   await beat({ page })

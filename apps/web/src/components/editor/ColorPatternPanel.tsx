@@ -190,7 +190,7 @@ export function ColorPatternPanel() {
         <>
           {/* Each part says what it changes (tester, 22 Nov: what does Surface do?). */}
           <fieldset className="flex flex-col gap-2 border-t border-flv-line pt-4" data-testid="fabric-chooser">
-            <legend className={cn(chromeKickerClass(), 'float-left w-full')} title={HOUSE_COPY.fabricHint}>
+            <legend className={cn(chromeKickerClass(), 'float-left w-full')} data-tip={HOUSE_COPY.fabricHint}>
               {HOUSE_COPY.fabric}
             </legend>
             <FabricGrid />

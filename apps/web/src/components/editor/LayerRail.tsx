@@ -193,7 +193,7 @@ export function LayerRail() {
             <button
               type="button"
               aria-disabled={others.length > 0 ? undefined : true}
-              title={selectedLayerId ? 'Hide every other layer' : 'Pick a layer first'}
+              data-tip={selectedLayerId ? 'Hide every other layer' : 'Pick a layer first'}
               onClick={() => {
                 if (others.length === 0) {
                   return
@@ -310,7 +310,7 @@ export function LayerRail() {
                           <span
                             aria-hidden
                             data-layer-control="grip"
-                            title={`Drag to reorder ${name}`}
+                            data-tip={`Drag to reorder ${name}`}
                             onPointerDown={(event) => {
                               event.preventDefault()
                               event.currentTarget.setPointerCapture(event.pointerId)
@@ -363,7 +363,7 @@ export function LayerRail() {
                             type="button"
                             data-layer-control="select"
                             aria-current={selected ? 'true' : undefined}
-                            title={locked ? name : `${name}. Double-click to rename`}
+                            data-tip={locked ? name : `${name}. Double-click to rename`}
                             onClick={() => {
                               selectLayer({ selectedLayerId: selected ? null : layer.id })
                             }}
@@ -399,7 +399,7 @@ export function LayerRail() {
                             data-layer-control="lock"
                             aria-label={`Lock ${name}`}
                             aria-pressed={locked}
-                            title={locked ? `Unlock ${name}` : `Lock ${name}`}
+                            data-tip={locked ? `Unlock ${name}` : `Lock ${name}`}
                             onClick={() => {
                               updateLayer({ layerId: layer.id, patch: { locked: !locked } })
                               announce({ message: layerLockMessage({ name, locked: !locked }) })
@@ -415,7 +415,7 @@ export function LayerRail() {
                           type="button"
                           data-layer-control="more"
                           aria-label={`More actions for ${name}`}
-                          title={`More actions for ${name}`}
+                          data-tip={`More actions for ${name}`}
                           aria-expanded={menuOpen}
                           aria-controls={menuOpen ? menuId : undefined}
                           onClick={(event) => {

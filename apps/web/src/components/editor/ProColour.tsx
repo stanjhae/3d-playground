@@ -105,7 +105,7 @@ export function ProColour({
           <button
             type="button"
             aria-label={`${label}: pick from screen`}
-            title="Pick a colour from the screen"
+            data-tip="Pick a colour from the screen"
             onClick={async () => {
               const picked = await pickScreenColour()
 

@@ -5,6 +5,7 @@ import { AvatarRail } from '../components/editor/AvatarRail'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
 import { StudioRail } from '../components/editor/StudioRail'
+import { TooltipLayer } from '../components/ui/TooltipLayer'
 import { StudioExit } from '../components/editor/StudioExit'
 import { UndoRedo } from '../components/editor/UndoRedo'
 import { DualStudio } from '../components/editor/DualStudio'
@@ -931,6 +932,7 @@ function AtelierHome() {
         </DualStudio>
       )}
       <StudioAnnouncer />
+      <TooltipLayer />
     </section>
   )
 }
