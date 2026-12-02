@@ -1,5 +1,5 @@
 import type { MotifId } from './base-motifs'
-import { patternAvailable } from './pattern-beta'
+import { patternAvailable, patternFit } from './pattern-beta'
 import type { CanonicalPattern } from './pattern/pattern-document'
 import { drapeFabricFor, withDrapeFabric } from './pattern/fabric-drape'
 import type { CanonicalCommand } from './canonical-commands'
@@ -1032,9 +1032,22 @@ export function useShapeSpec() {
   return useEditorStore((state) => (state.revision >= 0 && state.garmentId !== null ? editableShapeSpec() : null))
 }
 
-/** Whether Pattern (beta) is on for this build and the open garment has a pattern template. */
+/**
+ * Whether Pattern (beta) is on for this build and the open garment has a
+ * pattern template whose pieces resemble it (or is already in Pattern mode).
+ */
 export function usePatternAvailable() {
-  return useEditorStore((state) => state.revision >= 0 && teeActive() && patternAvailable({ template: tee.stack.document.template }))
+  return useEditorStore(
+    (state) =>
+      state.revision >= 0 &&
+      teeActive() &&
+      patternAvailable({ template: tee.stack.document.template, inPattern: Boolean(tee.stack.document.pattern) }),
+  )
+}
+
+/** How the open garment's pattern pieces compare with its model, for the switch's warning. */
+export function usePatternFit() {
+  return useEditorStore((state) => (state.revision >= 0 && teeActive() ? patternFit({ template: tee.stack.document.template }) : null))
 }
 
 /**
@@ -2591,7 +2604,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     })
   },
   enablePattern: async () => {
-    if (!teeActive() || tee.stack.document.pattern) {
+    // A pattern that would swap the garment for a different one isn't offered.
+    if (!teeActive() || tee.stack.document.pattern || patternFit({ template: tee.stack.document.template }) === 'differs') {
       return false
     }
 
