@@ -72,6 +72,32 @@ export async function uploadForStudio({
   }
 }
 
+/**
+ * An earlier upload made drawable again (the Uploads tray): its bytes are
+ * fetched once from the signed URL, as for a fresh upload, without
+ * uploading anything.
+ */
+export async function reuseUpload({
+  upload,
+  fetchImpl = fetch,
+  createUrl = (blob) => URL.createObjectURL(blob),
+}: {
+  upload: { assetId: string; width: number; height: number; readUrl: string }
+  fetchImpl?: typeof fetch
+  createUrl?: (blob: Blob) => string
+}): Promise<FlpResult<PlacedUpload>> {
+  const stillSameAccount = accountGuard()
+  const src = await objectUrl({ readUrl: upload.readUrl, fetchImpl, createUrl })
+
+  if (!stillSameAccount()) {
+    return { ok: false, code: 'account-changed', message: 'Account changed' }
+  }
+
+  return src
+    ? { ok: true, data: { assetId: upload.assetId, aspect: upload.width / Math.max(1, upload.height), src } }
+    : { ok: false, code: 'network', message: 'That upload could not be loaded. Try again.' }
+}
+
 /** Uploaded (non-library) asset ids a document draws. */
 export function uploadedAssetIds({ document }: { document: CanonicalDocument }) {
   const ids = new Set<string>()

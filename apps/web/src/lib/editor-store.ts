@@ -1,4 +1,5 @@
 import type { MotifId } from './base-motifs'
+import { isLibraryAssetId } from './library-assets'
 import { patternAvailable } from './pattern-beta'
 import type { CanonicalPattern } from './pattern/pattern-document'
 import { drapeFabricFor, withDrapeFabric } from './pattern/fabric-drape'
@@ -537,6 +538,11 @@ type EditorState = {
     src: string
     panel?: PanelId
   }) => void
+  /**
+   * Point an uploaded image at another ready asset (its background removed),
+   * as one undo step: Undo brings the original back. False when refused.
+   */
+  replaceUploadedImage: ({ layerId, assetId, src }: { layerId: string; assetId: string; src: string }) => boolean
   /** Teach the renderer how to draw asset ids (uploads resolved after load). */
   registerAssetSources: ({ sources }: { sources: Record<string, string> }) => void
   rememberMorning: ({ title }: { title: string }) => void
@@ -1140,6 +1146,25 @@ export function liveStrokeLayerId({ stroke }: { stroke: Stroke | null }): string
 
 export function getAssetSources(): Readonly<Record<string, string>> {
   return tee.assetSources
+}
+
+/**
+ * The uploaded asset a layer draws, or null for anything else (a library
+ * graphic, a word, a concept garment): only uploads have pixels to check
+ * for print and a background to remove.
+ */
+export function uploadedAssetOf({ layerId }: { layerId: string }): string | null {
+  if (!teeActive()) {
+    return null
+  }
+
+  const found = findLayer({ document: tee.stack.document, layerId })
+  return found?.layer.kind === 'image' && !isLibraryAssetId({ assetId: found.layer.assetId }) ? found.layer.assetId : null
+}
+
+/** The open canonical design's template, for its panels' real print sizes. */
+export function activeTemplate(): { id: string; version: number } | null {
+  return teeActive() ? tee.stack.document.template : null
 }
 
 export const useEditorStore = create<EditorState>()((set, get) => ({
@@ -2779,6 +2804,29 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
     tee = step.engine
     set(syncFromStack({ extra: { selectedLayerId: layerId } }))
+  },
+  replaceUploadedImage: ({ layerId, assetId, src }) => {
+    if (!uploadedAssetOf({ layerId })) {
+      return false
+    }
+
+    const step = runTeeCommand({
+      engine: { ...tee, assetSources: { ...tee.assetSources, [assetId]: src } },
+      command: { type: 'updateLayer', layerId, patch: { assetId } },
+    })
+
+    if (step.refusal) {
+      set({ limitNotice: step.refusal })
+      return false
+    }
+
+    if (!step.changed) {
+      return false
+    }
+
+    tee = step.engine
+    set(syncFromStack({ extra: { selectedLayerId: layerId } }))
+    return true
   },
   registerAssetSources: ({ sources }) => {
     tee = { ...tee, assetSources: { ...tee.assetSources, ...sources } }

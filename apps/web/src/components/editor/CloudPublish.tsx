@@ -24,6 +24,7 @@ import type { OwnerPublication, PublicRenderKind } from '../../lib/flp-api/publi
 import { publishBlockedReason, useWebglStore } from '../scene/webgl-status'
 import { useCloudSaveStore } from './CloudSave'
 import { getStudioCanvas } from './PublishBar'
+import { UploadPrintNote } from './UploadPrintNote'
 import { track, trackAssumption } from '../../lib/assumption-events'
 import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 
@@ -454,6 +455,7 @@ export function CloudPublish() {
           Private until you publish.
         </p>
       )}
+      <UploadPrintNote />
 
       {/*
         Above the actions: the panel is anchored to the bottom of the studio,

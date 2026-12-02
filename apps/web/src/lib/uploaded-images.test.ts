@@ -4,7 +4,8 @@ import { useSessionStore } from './auth/session-store'
 import { createEmptyCanonicalDocument } from './canonical-document'
 import { getAssetSources, getCanonicalDocument, useEditorStore } from './editor-store'
 import { imagesReady } from './save-controller'
-import { resolveUploadedSources, uploadForStudio, uploadedAssetIds } from './uploaded-images'
+import { listAssets } from './flp-api/assets'
+import { resolveUploadedSources, reuseUpload, uploadForStudio, uploadedAssetIds } from './uploaded-images'
 
 const ASSET = 'asset_0123456789abcdef'
 const DESIGN = '0f6e8b8c-3c1d-4f7a-9a52-2f1c5b7e9d10'
@@ -130,5 +131,49 @@ describe('editor uploads (S01 #170)', () => {
 
     expect(store().document.layers).toContainEqual(expect.objectContaining({ kind: 'graphic', src: 'blob:y' }))
     expect(store().revision).toBe(revision)
+  })
+
+  test('the Uploads tray lists earlier uploads and places one without uploading again', async () => {
+    const calls: string[] = []
+    const item = { ...READY, createdAt: '2026-12-01T09:00:00.000000+00:00' }
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      calls.push(`${init?.method ?? 'GET'} ${url}`)
+
+      if (url === '/api/flp/assets?before=2026-12-02T00%3A00%3A00Z&limit=10') {
+        return json({ items: [item], readUrlExpiresIn: 600, nextBefore: null })
+      }
+
+      return url === READY.readUrl ? new Response(new Blob(['png'])) : json({ error: { code: 'not_found', message: 'no' } }, 404)
+    }) as typeof fetch
+
+    const listed = await listAssets({ before: '2026-12-02T00:00:00Z', limit: 10, fetchImpl })
+    expect(listed).toMatchObject({ ok: true, data: { items: [{ assetId: ASSET, width: 400, height: 200 }], nextBefore: null } })
+
+    const reused = await reuseUpload({ upload: item, fetchImpl, createUrl: () => 'blob:again' })
+    expect(reused).toEqual({ ok: true, data: { assetId: ASSET, aspect: 2, src: 'blob:again' } })
+    expect(calls.some((call) => call.startsWith('POST'))).toBe(false)
+  })
+
+  test('removing a background points the image at the new upload in one undo step', () => {
+    store().addUploadedImage({ assetId: ASSET, aspect: 2, src: 'blob:original' })
+    const layerId = store().selectedLayerId!
+    const cleared = 'asset_fedcba9876543210'
+
+    expect(store().replaceUploadedImage({ layerId, assetId: cleared, src: 'blob:cleared' })).toBe(true)
+    expect(getCanonicalDocument().panels.front.layers.find((layer) => layer.id === layerId)).toMatchObject({ assetId: cleared, aspect: 2 })
+    expect(store().document.layers).toContainEqual(expect.objectContaining({ id: layerId, src: 'blob:cleared' }))
+
+    store().undoLast()
+    expect(getCanonicalDocument().panels.front.layers.find((layer) => layer.id === layerId)).toMatchObject({ assetId: ASSET })
+    expect(store().document.layers).toContainEqual(expect.objectContaining({ id: layerId, src: 'blob:original' }))
+  })
+
+  test('only an uploaded image can have its asset replaced', () => {
+    store().addText({ content: 'Hi', face: 'sans', scale: 0.2 })
+    const word = store().selectedLayerId!
+
+    expect(store().replaceUploadedImage({ layerId: word, assetId: ASSET, src: 'blob:x' })).toBe(false)
+    expect(store().replaceUploadedImage({ layerId: 'nope', assetId: ASSET, src: 'blob:x' })).toBe(false)
   })
 })
