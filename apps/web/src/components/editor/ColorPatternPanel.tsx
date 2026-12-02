@@ -18,6 +18,7 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { BasePatternControls } from './BasePatternControls'
+import { ColourwaysPanel } from './ColourwaysPanel'
 import { FabricGrid, GarmentMaterialHint } from './FabricChooser'
 import { ProColour } from './ProColour'
 import { SurfaceChooser } from './SurfaceChooser'
@@ -211,6 +212,7 @@ export function ColorPatternPanel() {
         ))}
       </div>
       {v2Tee ? <BasePatternControls /> : null}
+      {v2Tee ? <ColourwaysPanel /> : null}
       {v2Tee ? (
         <>
           {/* Each part says what it changes (tester, 22 Nov: what does Surface do?). */}

@@ -8,6 +8,7 @@ import { sleevePanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { chromeTextClass } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
+import { ColourwaySwitch } from './ColourwaysPanel'
 
 /**
  * The camera bar's views for a garment. Sleeve views come only with sleeve
@@ -52,7 +53,9 @@ export function CameraPresetBar({
   )
 
   return (
-    <div className="relative max-w-full">
+    <div className="relative flex max-w-full flex-col gap-1.5">
+      {/* The design's colourways, when it has any, on a phone: at lg they are in the studio bar. */}
+      {compact ? <ColourwaySwitch /> : null}
       {orbitTurnsInstead ? (
         // Above the bar, out of the layout and the pointer's way.
         <p

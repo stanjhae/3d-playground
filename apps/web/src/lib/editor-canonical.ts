@@ -42,6 +42,7 @@ import {
 } from './legacy-import.ts'
 import { LIBRARY_ASSET_SOURCES, libraryAssetId } from './library-assets.ts'
 import { normalizeRecolor } from './svg-recolor.ts'
+import { applyColourway } from './colourways.ts'
 import {
   canonicalPanel,
   mirrorToRender,
@@ -141,6 +142,43 @@ export function teeRenderDocument({ engine }: { engine: TeeEngine }) {
     assetSources: { ...LIBRARY_ASSET_SOURCES, ...engine.assetSources },
   })
   projectionCache.set(engine.stack.document, { assetSources: engine.assetSources, document })
+  return document
+}
+
+// The colourway shown last, so switching back and forth reuses its drawing.
+let colourwayProjection: {
+  source: CanonicalDocument
+  colourwayId: string
+  assetSources: TeeEngine['assetSources']
+  document: DesignDocument
+} | null = null
+
+/**
+ * The render document in one of the design's colourways (`applyColourway`).
+ * Null, the first colourway or an unknown id give `teeRenderDocument`.
+ */
+export function teeColourwayDocument({ engine, colourwayId }: { engine: TeeEngine; colourwayId: string | null }) {
+  const source = engine.stack.document
+  const applied = applyColourway({ document: source, colourwayId })
+
+  if (applied === source || !colourwayId) {
+    return teeRenderDocument({ engine })
+  }
+
+  if (
+    colourwayProjection &&
+    colourwayProjection.source === source &&
+    colourwayProjection.colourwayId === colourwayId &&
+    colourwayProjection.assetSources === engine.assetSources
+  ) {
+    return colourwayProjection.document
+  }
+
+  const { document } = toRenderDocument({
+    document: applied,
+    assetSources: { ...LIBRARY_ASSET_SOURCES, ...engine.assetSources },
+  })
+  colourwayProjection = { source, colourwayId, assetSources: engine.assetSources, document }
   return document
 }
 

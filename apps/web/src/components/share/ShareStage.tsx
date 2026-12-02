@@ -32,7 +32,18 @@ export const SHARE_STAGE_CLASS =
 
 type StageState = 'poster' | 'ask' | 'loading' | 'ready' | 'failed'
 
-export function ShareStage({ slug, seq, poster }: { slug: string; seq: number; poster: string }) {
+export function ShareStage({
+  slug,
+  seq,
+  poster,
+  colourwayId = null,
+}: {
+  slug: string
+  seq: number
+  poster: string
+  /** A colourway after the first, shown in 3D (2 Dec): the stills are of the first. */
+  colourwayId?: string | null
+}) {
   const [mode, setMode] = useState<Share3dMode | null>(null)
   const [stage, setStage] = useState<StageState>('poster')
   /** The view button that is current; null once the garment was turned by hand or by Runway. */
@@ -84,7 +95,16 @@ export function ShareStage({ slug, seq, poster }: { slug: string; seq: number; p
     return afterStillsPaint({ run: () => setStage((current) => (current === 'poster' ? 'loading' : current)) })
   }, [])
 
+  // Another colourway exists only in 3D: picking one starts the 3D view where it waits for a press.
+  useEffect(() => {
+    if (colourwayId) {
+      setStage((current) => (current === 'ask' ? 'loading' : current))
+    }
+  }, [colourwayId])
+
   const viewerMounted = stage === 'loading' || stage === 'ready'
+  // Where there is no 3D, the stills show only the first colourway: say so.
+  const noColourway = Boolean(colourwayId) && (mode === 'off' || stage === 'failed' || stage === 'poster')
 
   return (
     <div className="flex flex-col gap-3">
@@ -108,6 +128,7 @@ export function ShareStage({ slug, seq, poster }: { slug: string; seq: number; p
               <ShareViewer
                 slug={slug}
                 seq={seq}
+                colourwayId={colourwayId}
                 preset={seat}
                 turn={turn}
                 runway={runway && onScreen}
@@ -137,7 +158,13 @@ export function ShareStage({ slug, seq, poster }: { slug: string; seq: number; p
           </div>
         ) : null}
         <p role="status" className="absolute bottom-3 left-3 font-body text-xs text-flv-muted">
-          {stage === 'loading' ? 'Loading the 3D view…' : stage === 'failed' ? 'The 3D view isn’t available here. The published views are below.' : ''}
+          {stage === 'loading'
+            ? 'Loading the 3D view…'
+            : stage === 'failed'
+              ? 'The 3D view isn’t available here. The published views are below.'
+              : noColourway
+                ? 'Other colourways show in the 3D view, which isn’t available here. The pictures show the first.'
+                : ''}
         </p>
       </div>
 
