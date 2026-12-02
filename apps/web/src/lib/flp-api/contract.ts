@@ -41,6 +41,8 @@ export const API_ERROR_STATUS = {
   terms_required: 403,
   /** A vote on the voter's own design (docs/abuse.md). */
   own_design: 409,
+  /** The designer turned remixes off for this design. */
+  remix_off: 403,
 } as const
 
 export type ApiErrorCode = keyof typeof API_ERROR_STATUS
@@ -80,9 +82,39 @@ export type RestoreVersionRequest = {
   fromSeq: number
 }
 
+/** PATCH /designs/:id/versions/:seq — a version's name; null takes it off. */
+export type NameVersionRequest = {
+  label: string | null
+}
+
 export type PublishVersionRequest = {
   seq: number
   displayName?: string
+  /** Whether signed-in visitors may remix it; left out keeps the current choice (new: on). */
+  allowRemix?: boolean
+}
+
+/** `POST /public/:slug/remix`: copy the published version `seq` into a new draft. */
+export type RemixRequest = {
+  mutationKey: string
+  seq: number
+}
+
+/** A publication as a remix's credit or a remix list names it. */
+export type RemixLink = {
+  slug: string
+  title: string
+  displayName: string | null
+}
+
+/** `GET /public/:slug/remix`: what a published design's page says about remixing. */
+export type RemixInfo = {
+  allowRemix: boolean
+  /** What this design was remixed from, while that is still public. */
+  remixOf: RemixLink | null
+  /** Its published remixes; private ones are never counted. */
+  count: number
+  remixes: RemixLink[]
 }
 
 /** PATCH /designs/:id — design metadata, not a version (A06 #150). */
@@ -378,6 +410,7 @@ const SQLSTATE_CODES: Record<string, ApiErrorCode> = {
   FL422: 'invalid',
   FL429: 'quota_exceeded',
   FL451: 'taken_down',
+  FL403: 'remix_off',
 }
 
 /**
@@ -681,6 +714,18 @@ export function parseAssetListQuery({
   return { ok: true, query: { before, limit: limit as number } }
 }
 
+/**
+ * `PATCH /designs/:id/versions/:seq` (2 Dec): name any saved version, or
+ * take its name off with null. Only the name changes; the version doesn't.
+ */
+export function parseNameVersionRequest({ value }: { value: unknown }) {
+  return parseFields<NameVersionRequest>({
+    value,
+    required: ['label'],
+    check: (record) => (record.label === null ? [] : checkpointLabelIssues({ value: record.label })),
+  })
+}
+
 export function parseRestoreVersionRequest({ value }: { value: unknown }) {
   return parseFields<RestoreVersionRequest>({
     value,
@@ -697,10 +742,24 @@ export function parsePublishVersionRequest({ value }: { value: unknown }) {
   return parseFields<PublishVersionRequest>({
     value,
     required: ['seq'],
-    optional: ['displayName'],
+    optional: ['displayName', 'allowRemix'],
     check: (record) => [
       ...seqIssue({ value: record.seq, path: '$.seq' }),
       ...textIssue({ value: record.displayName, path: '$.displayName', max: 40 }),
+      ...(record.allowRemix === undefined || typeof record.allowRemix === 'boolean'
+        ? []
+        : [{ path: '$.allowRemix', message: 'expected true or false' }]),
+    ],
+  })
+}
+
+export function parseRemixRequest({ value }: { value: unknown }) {
+  return parseFields<RemixRequest>({
+    value,
+    required: ['mutationKey', 'seq'],
+    check: (record) => [
+      ...mutationKeyIssue({ value: record.mutationKey }),
+      ...seqIssue({ value: record.seq, path: '$.seq' }),
     ],
   })
 }

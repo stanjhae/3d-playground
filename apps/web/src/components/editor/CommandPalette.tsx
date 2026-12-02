@@ -1,20 +1,29 @@
-import { Search } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { Pencil, Search } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 
+import { trackAssumption } from '../../lib/assumption-events'
+import { useSessionStore } from '../../lib/auth/session-store'
 import { cn } from '../../lib/cn'
 import type { CreateStepId } from '../../lib/create-steps'
 import { isLockedLayer } from '../../lib/design-document'
-import { type DesignTool, groupMemberIds, useEditorStore } from '../../lib/editor-store'
+import { type DesignTool, getCanonicalDocument, groupMemberIds, useEditorStore } from '../../lib/editor-store'
+import { createOwnedDesign } from '../../lib/flp-api/client'
+import { failureSentence } from '../../lib/flp-api/plain-messages'
+import { FLV_COPY } from '../../lib/flv-copy'
 import { HOUSE_COPY } from '../../lib/house-copy'
+import { copyTitle, documentGarment } from '../../lib/my-studio-list'
 import { garmentPanels } from '../../lib/garments'
 import { startersFor } from '../../lib/starter-designs'
 import { layerVoice } from '../../lib/layer-hit'
-import { announce } from '../../lib/studio-announcer'
+import { announce, flashNotice } from '../../lib/studio-announcer'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { INK_COLORS } from '../../lib/paint-colors'
 import { STUDIO_SHORTCUT, historyShortcuts } from '../../lib/studio-keys'
 import { useStudioMode } from '../../lib/studio-mode'
+import { useCloudSaveStore } from './CloudSave'
+import { renameOpenDesign } from './CloudTitle'
 import { groupActionFor, runGroupToggle, runStudioAction, studioActionContext } from './studio-actions'
 import { panelAspectOf } from './MultiInspector'
 import { ALIGN_ACTIONS, arrangeSelection } from './MultiSelectionToolbar'
@@ -32,7 +41,7 @@ const LG_QUERY = '(min-width: 1024px)'
  * what the selected item takes, each tool and panel, undo, the view and the
  * design itself. A command is offered exactly when its key would work.
  */
-function studioCommands(): StudioCommand[] {
+function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
   const context = studioActionContext()
   const state = useEditorStore.getState()
   const mode = useStudioMode.getState()
@@ -453,7 +462,7 @@ function studioCommands(): StudioCommand[] {
 
   commands.push({
     id: 'help',
-    label: 'Keyboard shortcuts',
+    label: 'Show keyboard shortcuts',
     group: 'View',
     keywords: ['keys', 'help', 'hotkeys'],
     shortcut: STUDIO_SHORTCUT.help,
@@ -493,7 +502,86 @@ function studioCommands(): StudioCommand[] {
     run: () => open({ step: 'share' }),
   })
 
+  // The design as a file: its name, a copy, and the way back to the rest.
+  if (state.cloud) {
+    commands.push(
+      {
+        id: 'rename-design',
+        label: 'Rename this design',
+        group: 'Design',
+        keywords: ['title', 'name', 'call'],
+        opens: 'rename',
+        run: () => undefined,
+      },
+      {
+        id: 'duplicate-design',
+        label: 'Duplicate this design',
+        group: 'Design',
+        keywords: ['copy', 'clone', 'save as', 'version'],
+        run: () => void duplicateOpenDesign({ navigate }),
+      },
+    )
+  }
+
+  if (useSessionStore.getState().status === 'signed-in') {
+    commands.push({
+      id: 'my-studio',
+      label: `Go to ${FLV_COPY.myStudio}`,
+      group: 'Design',
+      keywords: ['home', 'library', 'files', 'designs', 'back', 'exit', 'leave'],
+      run: () => void navigate({ to: '/studio', search: {} }),
+    })
+  }
+
   return commands
+}
+
+type Navigate = ReturnType<typeof useNavigate>
+
+/**
+ * A private copy of the open design as it is on screen, unsaved changes
+ * included, then opened in its place. The original stays as it was.
+ */
+async function duplicateOpenDesign({ navigate }: { navigate: Navigate }) {
+  const cloud = useEditorStore.getState().cloud
+
+  if (!cloud) {
+    return
+  }
+
+  announce({ message: `Copying ${cloud.title}…` })
+
+  // The original keeps the latest changes too: opening the copy stops its autosave.
+  const controller = useCloudSaveStore.getState().controller
+
+  if (controller && controller.getState().status !== 'saved') {
+    const settled = await controller.settle()
+
+    if (settled.status !== 'saved') {
+      flashNotice({ message: 'Your latest changes could not be saved yet, so nothing was copied. Try again in a moment.' })
+      return
+    }
+  }
+
+  const document = getCanonicalDocument()
+  const title = copyTitle({ title: cloud.title, garmentId: documentGarment({ document }) })
+  const result = await createOwnedDesign({ request: { mutationKey: crypto.randomUUID(), title, content: document } })
+
+  if (!result.ok) {
+    if (result.code !== 'account-changed') {
+      flashNotice({
+        message:
+          result.code === 'quota_exceeded'
+            ? result.message
+            : failureSentence({ lead: `${cloud.title} was not copied`, reason: result.message }),
+      })
+    }
+    return
+  }
+
+  void trackAssumption({ name: 'design_created' })
+  await navigate({ to: '/create', search: { cloud: result.data.designId, step: 'design' } })
+  flashNotice({ message: `Copied as ${title}. You're working on the copy now.` })
 }
 
 /** ⌘K, or Ctrl+K: the same keys as most design apps. */
@@ -542,8 +630,11 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   )
   const baseId = useId()
   const listId = `${baseId}-list`
+  const navigate = useNavigate()
+  // "Rename this design" asks for the name right here, in place of the search.
+  const [renaming, setRenaming] = useState<string | null>(null)
   // Built once per opening, from what the studio can do at that moment.
-  const commands = useMemo(() => studioCommands(), [])
+  const commands = useMemo(() => studioCommands({ navigate }), [navigate])
   const shown = useMemo(() => matchCommands({ commands, query }), [commands, query])
   const current = shown[Math.min(active, shown.length - 1)]
 
@@ -613,7 +704,40 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   }
 
   function run(command: StudioCommand, { byKey = false }: { byKey?: boolean } = {}) {
+    if (command.opens === 'rename') {
+      setRenaming(useEditorStore.getState().cloud?.title ?? '')
+      return
+    }
+
     close({ byKey, then: () => command.run() })
+  }
+
+  function onRenameKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      const title = (renaming ?? '').trim()
+
+      if (!title) {
+        return
+      }
+
+      const unchanged = title === useEditorStore.getState().cloud?.title
+      close({
+        byKey: true,
+        then: unchanged
+          ? undefined
+          : () => void renameOpenDesign({ title }).then((error) => flashNotice({ message: error ?? `Renamed to ${title}.` })),
+      })
+      return
+    }
+
+    if (event.key === 'Escape') {
+      // Back to the commands, not out of the palette.
+      event.preventDefault()
+      event.stopPropagation()
+      setRenaming(null)
+      requestAnimationFrame(() => input.current?.focus())
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -672,6 +796,31 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         className="flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-flv-line bg-white shadow-[0_24px_60px_rgb(0_0_0/0.22)]"
         onPointerDown={(event) => event.stopPropagation()}
       >
+        {renaming !== null ? (
+          <div className="flex flex-col">
+            <div className="flex items-center gap-3 border-b border-flv-line px-4 focus-within:border-flv-accent">
+              <Pencil aria-hidden className="size-4 shrink-0 text-flv-muted" />
+              <input
+                // A fresh field, so focus and the selected name come with it.
+                key="rename"
+                autoFocus
+                aria-label="Design name"
+                aria-describedby={`${baseId}-rename-hint`}
+                autoComplete="off"
+                maxLength={80}
+                value={renaming}
+                onFocus={(event) => event.currentTarget.select()}
+                onChange={(event) => setRenaming(event.target.value)}
+                onKeyDown={onRenameKeyDown}
+                className="min-h-14 min-w-0 flex-1 bg-transparent font-body text-base text-flv-ink outline-none"
+              />
+            </div>
+            <p id={`${baseId}-rename-hint`} className="px-4 py-3 font-body text-sm text-flv-muted">
+              Enter saves the new name. Esc goes back to the commands.
+            </p>
+          </div>
+        ) : (
+        <>
         <div className="flex items-center gap-3 border-b border-flv-line px-4 focus-within:border-flv-accent">
           <Search aria-hidden className="size-4 shrink-0 text-flv-muted" />
           <input
@@ -737,6 +886,8 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
             </p>
           ) : null}
         </div>
+        </>
+        )}
       </div>
     </div>
   )

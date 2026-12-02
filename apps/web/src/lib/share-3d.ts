@@ -83,6 +83,32 @@ export const SHARE_VIEWS = [
 
 export type ShareViewPreset = (typeof SHARE_VIEWS)[number]['preset']
 
+/** The views a design shows: the sleeve views only on a garment with sleeves. */
+export function shareViews({ sleeves }: { sleeves: boolean }) {
+  return SHARE_VIEWS.filter((view) => sleeves || !('sleeve' in view))
+}
+
+/**
+ * Runway's step-through, for reduced motion: the view after `current`,
+ * round to the front again. From no view (turned by hand), the front.
+ */
+export function nextShareView({ current, sleeves }: { current: ShareViewPreset | null; sleeves: boolean }): ShareViewPreset {
+  const views = shareViews({ sleeves })
+  const index = current === null ? -1 : views.findIndex((view) => view.preset === current)
+  return views[(index + 1) % views.length]!.preset
+}
+
+/** Runway: one slow, full turn of the garment takes this long. */
+export const RUNWAY_SECONDS_PER_TURN = 24
+
+/**
+ * How far Runway turns the garment in one frame, in radians. A long frame
+ * (a slow device, a tab coming back) is capped, so the garment never jumps.
+ */
+export function runwayStep({ delta }: { delta: number }) {
+  return (Math.min(Math.max(delta, 0), 1 / 20) * 2 * Math.PI) / RUNWAY_SECONDS_PER_TURN
+}
+
 /** Runs `run` once the page has loaded and the main thread is idle (or after `timeout`). */
 export function afterStillsPaint({ run, timeout = 2_000 }: { run: () => void; timeout?: number }) {
   let cancelled = false

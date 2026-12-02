@@ -52,6 +52,8 @@ test('studio chrome and share page match their baselines', async ({ page, browse
   await expect(share.getByRole('img')).toHaveCount(5)
   // The vote count loads after the page (V1); wait so the picture is stable.
   await expect(share.getByTestId('vote-count')).toHaveText('0 votes')
+  // So is whether it may be remixed: new publications allow it.
+  await expect(share.getByRole('link', { name: 'Sign in to remix' })).toBeVisible()
   // The 3D view (masked, as every canvas) and its view buttons are up.
   await expect(share.getByTestId('share-stage')).toHaveAttribute('data-stage', 'ready', { timeout: 60_000 })
   // The publish date changes every day.

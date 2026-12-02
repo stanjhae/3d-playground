@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type HoldRow, type ModerationHold, ModerationError, holdFromRow } from '@flv/moderation'
 
+import { isPublicationSlug, slugFromSharePath } from '../publication-slug.ts'
+
 // The queue, closing reports, takedowns and hiding comments are shared with
 // the admin app (packages/moderation); they are re-exported here for the scripts.
 export {
@@ -25,7 +27,6 @@ export {
  * The share page then shows its usual "This design is not available".
  */
 
-const SLUG = /^[a-f0-9]{16}$/
 
 export type ModerationStatus = {
   slug: string
@@ -42,13 +43,12 @@ export type ModerationStatus = {
 export function slugFromReport({ value }: { value: string }) {
   const trimmed = value.trim()
 
-  if (SLUG.test(trimmed)) {
+  if (isPublicationSlug(trimmed)) {
     return trimmed
   }
 
   try {
-    const match = new URL(trimmed).pathname.match(/^\/s\/([a-f0-9]{16})\/?$/)
-    return match?.[1] ?? null
+    return slugFromSharePath(new URL(trimmed).pathname)
   } catch {
     return null
   }

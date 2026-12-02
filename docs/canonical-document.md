@@ -117,6 +117,23 @@ This release reads six more values of `base.fabric` and five more pattern-piece 
 - **`tee-crew-short@7`**: the tee re-baked so both sleeves print all round and lay out as mirror images (`docs/template-manifest.md`). It has its manifest (`src/lib/templates/tee-v7.ts`) and is the tee's current version: new tee designs pin it, and designs on `@6` and earlier keep theirs until their author takes the upgrade. Its panels are the tee's (`front`, `back`, `left`, `right`), so nothing in the document's shape changes.
 - **Reader and writer land together.** It was never listed in `UPCOMING_TEMPLATE_VERSIONS`, so a build before it reads a design on `@7` against the tee's panels, validates it, and reports the version as one it cannot open (`unsupported-version`), never dropping anything. `optional-fields.test.ts` loads, round-trips and hashes a design on it.
 
+### Colourways (2 Dec)
+
+A design may offer 2 to 4 **colourways**: the same layout in other colours. They are an optional root array, `colourways`, checked by `checkColourways`; a single colourway is the design itself, so it is never stored, and a design without them serializes and hashes as before.
+
+- **The first is the design as drawn:** `{ id, name }` only. Each other one is `{ id, name, cloth, print? }`. Ids are stable ids that share the document's id space with layers; names are 1 to 24 characters, trimmed, with no control characters.
+- **Showing one** is `applyColourway` (`src/lib/colourways.ts`), a pure function of the stored document: `cloth` replaces the base's colour (a patterned base's ground; its second colour stays), and `print`, when set, replaces the design's **print colour** wherever it is used: word fills and outlines, brush marks, recoloured graphics' swaps and pattern fills. The print colour is derived, not stored (`printColourOf`): the colour the visible words, brush marks and graphic swaps use most, ties to the first in panel and layer order. A graphic that keeps its own colours, an uploaded image and the fabric don't change.
+- **Commands:** `setColourways` (whole array; fewer than two removes it), `reorderColourways` (by id) and `makeColourwayFirst`, which redraws the design in that colourway's colours and gives the old first the colours it had, so every colourway still looks the same. Each studio change is one undo step.
+- **Studio:** the Colour panel's Colourways section adds, names, recolours, reorders and deletes them; the swatches there, in the studio bar at lg and on the phone camera bar switch the views. Which one is shown is a view setting, not saved; editing still changes the design itself, and publishing switches back to the first, so the published pictures are of it.
+- **Publishing:** the public payload lists `{ id, name, cloth }` per colourway (`publicColourways`); the share page's 3D view draws the others with `applyColourway`. A favourite pick per signed-in account is stored in `publication_colourway_picks` (`/public/:slug/colourway`).
+- **Reader and writer land together.** A build before this one refuses a document with `colourways` (`$.colourways: unknown field`), so cloud load shows it as unreadable and nothing is dropped. From the first design saved with colourways, the rollback floor is this release.
+
+### The chosen figure (2 Dec)
+
+- **`avatar`** (optional, at the root): `{ id }`, the house figure the designer tried the design on (`AVATAR_PRESETS` in `src/lib/avatars.ts`, such as `atelier-tall`). The id is lower-case words joined by hyphens, at most 64 characters; any other field is refused. An id this build doesn't know still reads, so a later release can add figures; it is drawn without one.
+- **Writer.** Picking a figure on the publish step runs `setAvatar` (one undo step; `null` leaves it out), so it autosaves and publishes with the version. The share page's 3D view (`ShareViewer`) wears the design on it, as the studio's try-on does. Published pictures still show the garment alone.
+- **Hashing.** A design without a figure serializes and hashes exactly as before.
+
 ## Content hashing
 
 `hashCanonicalDocument` returns `sha256:<hex>` over the UTF-8 bytes of `serializeCanonicalDocument`. The serialization:

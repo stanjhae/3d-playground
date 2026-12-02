@@ -47,15 +47,17 @@ function HouseCaption({
 function isTryOn({
   createStep,
   avatarId,
+  avatarHidden,
   garmentId,
   document,
 }: {
   createStep: string
   avatarId: string | null
+  avatarHidden: boolean
   garmentId: string
   document: { modelFrame?: unknown }
 }) {
-  return createStep === 'share' && Boolean(avatarId) && (garmentId === 'tee' || Boolean(document.modelFrame))
+  return createStep === 'share' && Boolean(avatarId) && !avatarHidden && (garmentId === 'tee' || Boolean(document.modelFrame))
 }
 
 function DesignGarment() {

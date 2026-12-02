@@ -16,7 +16,7 @@ test.afterAll(async () => {
 })
 
 type Layer = { kind: string; content?: string; x?: number; strokes?: unknown[] }
-type Head = { seq: number; content: { base: { kind: string; color?: string }; panels: Record<string, { layers: Layer[] }> } }
+type Head = { seq: number; content: { base: { kind: string; color?: string }; panels: Record<string, { layers: Layer[] }>; avatar?: { id: string } } }
 type Stats = { oxblood: number; meadow: number; blue: number; bright: number; skin: number; gold: number; tee: [number, number, number]; total: number }
 
 const color = (name: string) => INK_COLORS.find((ink) => ink.name === name)!.value
@@ -64,8 +64,15 @@ async function sceneShot({ page }: { page: Page }) {
 }
 
 /** Try-on is opt-in on the publish step: put the tee on the first figure. */
+/** Puts the figure on. It's saved with the design, so it may already be on, and a second click would take it off. */
 async function tryOn({ page }: { page: Page }) {
-  await page.getByRole('button', { name: 'Tall · Male', exact: true }).click()
+  const figure = page.getByRole('button', { name: 'Tall · Male', exact: true })
+
+  if ((await figure.getAttribute('aria-pressed')) !== 'true') {
+    await figure.click()
+  }
+
+  await expect(figure).toHaveAttribute('aria-pressed', 'true')
 }
 
 async function viewFrom({ page, side }: { page: Page; side: string }) {
@@ -146,7 +153,7 @@ async function publish({ page }: { page: Page }) {
   await page.getByRole('button', { name: /^(Publish publicly…|Publish latest)$/ }).click()
   await page.getByRole('button', { name: /^(Confirm publish|Publish v\d+)$/ }).click()
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   return (await link.getAttribute('href'))!.split('/s/')[1]!
 }
 
@@ -224,7 +231,7 @@ test('the base colour changes the cloth, not the figure, and keeps the artwork',
   expect(after.meadow).toBeGreaterThan(30)
 })
 
-test('publishing with a figure tried on photographs the tee alone, and keeps the figure in the studio', async ({ page, context }) => {
+test('publishing with a figure tried on photographs the tee alone, saves the figure, and the share page wears it', async ({ page, context }) => {
   test.setTimeout(180_000)
   const violations = await watchCsp({ context })
   await openDesign({ page, label: 'tryonpub' })
@@ -243,18 +250,35 @@ test('publishing with a figure tried on photographs the tee alone, and keeps the
     )
     .toBeGreaterThan(200)
 
-  const { seq } = await savedHead({ page })
+  // The figure is saved with the design, not just shown.
+  await expectSaved({ page })
+  const head = await savedHead({ page })
+  expect(head.content.avatar).toEqual({ id: 'atelier-tall' })
+  const { seq } = head
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })
-  // The figure is a studio preview: it says so, and comes back once the views are taken.
-  await expect(page.getByText('Preview only', { exact: true })).toBeVisible()
+  // The figure comes back once the views are taken, and the rail says it's saved.
+  await expect(page.getByText('Preview only', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/The figure you pick is saved with your design/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tall · Male', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   const slug = (await link.getAttribute('href'))!.split('/s/')[1]!
   const front = await publishedFront({ page, slug })
   expect((await statsOf({ page, ...front })).skin).toBeLessThan(worn.skin / 10)
+
+  // The share page's 3D view wears it on the figure it was saved with.
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 })
+    Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 })
+  })
+  const viewer = await context.newPage()
+  await viewer.setViewportSize({ width: 1280, height: 800 })
+  await viewer.goto(`/s/${slug}`)
+  await expect(viewer.getByTestId('share-stage')).toHaveAttribute('data-stage', 'ready', { timeout: 60_000 })
+  await expect(viewer.getByTestId('share-3d-canvas')).toHaveAttribute('data-figure', 'worn')
+  await viewer.close()
   expectNoCspViolations({ violations })
 })
 

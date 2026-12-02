@@ -32,7 +32,8 @@ describe('feed cursor', () => {
       'nonsense',
       btoa(JSON.stringify([2, '2026-11-17T10:20:30Z', SLUG])),
       btoa(JSON.stringify([0, 'yesterday', SLUG])),
-      btoa(JSON.stringify([0, '2026-11-17T10:20:30Z', 'not-a-slug'])),
+      btoa(JSON.stringify([0, '2026-11-17T10:20:30Z', 'Not a slug'])),
+      btoa(JSON.stringify([0, '2026-11-17T10:20:30Z', 'no-suffix'])),
       btoa(JSON.stringify({ group: 0 })),
       'a'.repeat(201),
     ]

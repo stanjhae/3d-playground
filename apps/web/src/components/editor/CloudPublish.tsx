@@ -25,10 +25,13 @@ import { failureSentence } from '../../lib/flp-api/plain-messages'
 import type { OwnerPublication, PublicRenderKind } from '../../lib/flp-api/publication'
 import { publishBlockedReason, useWebglStore } from '../scene/webgl-status'
 import { useCloudSaveStore } from './CloudSave'
+import { ShareButtons } from '../share/ShareButtons'
+import { shareCardUrl } from '../../lib/share-links'
 import { getStudioCanvas } from './PublishBar'
 import { BlankPublishWarning } from './BlankPublishWarning'
 import { documentHasInk } from '../../lib/design-document'
 import { UploadPrintNote } from './UploadPrintNote'
+import { REMIX_COPY } from '../../lib/remix-copy'
 import { track, trackAssumption } from '../../lib/assumption-events'
 import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 
@@ -89,6 +92,8 @@ export function CloudPublish() {
     ;(reviewing ? reviewRef.current : openRef.current)?.focus()
   }, [reviewing])
   const [displayName, setDisplayName] = useState('')
+  // Remixing: a new publication starts on; a republish starts at its current choice.
+  const [allowRemixChoice, setAllowRemix] = useState<boolean | null>(null)
   // An untitled design is named in the review; blank keeps the starting name.
   const [designName, setDesignName] = useState('')
   const [busy, setBusy] = useState<'publishing' | 'unpublishing' | null>(null)
@@ -153,6 +158,7 @@ export function CloudPublish() {
   }, [publishedName, statusKnown])
 
   const liveNow = publication?.status === 'published'
+  const allowRemix = allowRemixChoice ?? publication?.allowRemix ?? true
 
   // Just published: focus moves to the published state (link, Copy link, View
   // page, Unpublish) once the server's answer has drawn it.
@@ -185,16 +191,16 @@ export function CloudPublish() {
     setMessage(null)
     setNotice(null)
     const wasLive = live
+    // The published views are of the first colourway, the design as drawn;
+    // the others are shown live in 3D on the share page.
+    useEditorStore.getState().showColourway({ colourwayId: null })
     const editor = useEditorStore.getState()
 
-    // Published views show the garment alone, never the try-on mannequin. This
-    // comes first so the wait for the atlas below covers the garment remounting.
-    // The figure is a studio preview, so it comes back afterwards either way.
-    const triedOn = editor.avatarId
-
-    if (triedOn) {
-      editor.setAvatarId({ avatarId: null })
-    }
+    // Published pictures show the garment alone; the figure is saved with the
+    // design and the share page's 3D view wears it. This comes first so the wait
+    // for the atlas below covers the garment remounting; it comes back afterwards.
+    const wasHidden = editor.avatarHidden
+    editor.setAvatarHidden({ hidden: true })
 
     try {
       if (await countUnavailableImages({ document: editor.document })) {
@@ -310,6 +316,7 @@ export function CloudPublish() {
         designId,
         seq: headSeq,
         ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+        allowRemix,
       })
 
       setBusy(null)
@@ -357,9 +364,7 @@ export function CloudPublish() {
       setProgress(null)
       setBusy((current) => (current === 'publishing' ? null : current))
 
-      if (triedOn && useEditorStore.getState().avatarId === null) {
-        useEditorStore.getState().setAvatarId({ avatarId: triedOn })
-      }
+      useEditorStore.getState().setAvatarHidden({ hidden: wasHidden })
     }
   }
 
@@ -470,6 +475,14 @@ export function CloudPublish() {
               {busy === 'unpublishing' ? 'Unpublishing…' : 'Unpublish'}
             </button>
           </div>
+          <ShareButtons
+            url={shareUrl({ slug: publication.slug })}
+            title={cloud.title}
+            image={shareCardUrl({ origin: window.location.origin, slug: publication.slug })}
+            source="studio"
+            copy={false}
+            compact
+          />
           <ConfirmDialog
             open={confirmUnpublish}
             title="Unpublish this design?"
@@ -564,6 +577,21 @@ export function CloudPublish() {
               onChange={(event) => setDisplayName(event.target.value)}
               className="min-h-11 rounded-xl border border-flv-line bg-white px-3 text-base"
             />
+          </label>
+          {/* One line: the review sits in the sticky publish panel, and a taller one covers the tools. */}
+          <label className="inline-flex min-h-11 items-center gap-2 font-body text-sm">
+            <input
+              type="checkbox"
+              checked={allowRemix}
+              disabled={busy !== null}
+              aria-describedby="publish-allow-remix-hint"
+              onChange={(event) => setAllowRemix(event.target.checked)}
+              className="accent-[var(--color-flv-accent)]"
+            />
+            <span>{REMIX_COPY.allowLabel}</span>
+            <span id="publish-allow-remix-hint" className="sr-only">
+              {REMIX_COPY.allowHint}
+            </span>
           </label>
           {blank ? (
             <BlankPublishWarning

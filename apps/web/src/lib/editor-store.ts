@@ -1,3 +1,4 @@
+import type { RemixLink } from './flp-api/contract'
 import type { MotifId } from './base-motifs'
 import { isLibraryAssetId } from './library-assets'
 import { patternAvailable, patternFit } from './pattern-beta'
@@ -7,7 +8,7 @@ import type { CanonicalCommand } from './canonical-commands'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 
-import { DEFAULT_AVATAR_MEASUREMENTS } from './avatars'
+import { avatarMeasurementsFor, DEFAULT_AVATAR_MEASUREMENTS } from './avatars'
 import type { AvatarMeasurements } from './avatar-geometry'
 import { garmentPanels } from './garments'
 import {
@@ -80,14 +81,19 @@ import {
   runTranslated,
   strokeLayerId,
   strokeRefusal,
+  teeColourwayDocument,
   teeRenderDocument,
   undoTee,
 } from './editor-canonical'
+import { clothColourOf, cleanColourwayName, nextColourwayName } from './colourways'
 import { type ImportNote, toColor, wrapAngle } from './legacy-import'
 import {
+  type CanonicalColourway,
+  type Color,
   type CanonicalDocument,
   type CanonicalFabricId,
   type CanonicalFillLayer,
+  COLOURWAY_LIMITS,
   type CanonicalPanelId,
   type GarmentBase,
   type FillPattern,
@@ -121,6 +127,8 @@ export type CloudContext = {
   description?: string
   /** When the server stored the head that is open. ISO time. */
   savedAt?: string
+  /** Set on a remix: the original while it is still public, else null. */
+  remix?: { from: RemixLink | null }
 }
 export type StudioView = 'draw' | 'cloth'
 export type EditorPaintTool = StrokeTool | 'type'
@@ -230,6 +238,8 @@ type EditorState = {
   publishMethod: DesignMethod | null
   challengeId: string | null
   avatarId: string | null
+  /** True while publishing photographs the garment without its figure. */
+  avatarHidden: boolean
   avatarMeasurements: AvatarMeasurements
   cameraPreset: CameraPreset
   capturingAngles: boolean
@@ -248,6 +258,17 @@ type EditorState = {
    * legacy stack.
    */
   garmentBase: GarmentBase | null
+  /**
+   * The design's colourways (2 Dec), read from the document; null when it
+   * offers none, and on the legacy stack.
+   */
+  colourways: CanonicalColourway[] | null
+  /**
+   * The colourway the 3D and flat views show: an id after the first, or
+   * null for the design as drawn. A view setting, not saved: edits still
+   * change the design itself, and publishing shows the first.
+   */
+  colourwayShown: string | null
   /** Surface relief shown on chosen fabrics; a view setting, not saved. */
   surface: SurfaceChoice
   /**
@@ -273,6 +294,19 @@ type EditorState = {
    * Canonical garments only.
    */
   setBaseFabric: ({ fabricId }: { fabricId: CanonicalFabricId | null }) => void
+  /**
+   * Colourways (2 Dec), each change one undo step. Adding the first one
+   * also names the design as drawn ("Original"); the new one is shown.
+   * Returns its id, or null at the limit or off a canonical garment.
+   */
+  addColourway: () => string | null
+  /** Rename or recolour one; a null print draws it in the design's own print colour. */
+  updateColourway: ({ colourwayId, name, cloth, print }: { colourwayId: string; name?: string; cloth?: string; print?: string | null }) => void
+  /** Removing the first makes the next one the design as drawn. */
+  removeColourway: ({ colourwayId }: { colourwayId: string }) => void
+  /** Moving one to the front redraws the design in its colours (`makeColourwayFirst`). */
+  moveColourway: ({ colourwayId, toIndex }: { colourwayId: string; toIndex: number }) => void
+  showColourway: ({ colourwayId }: { colourwayId: string | null }) => void
   /**
    * Cover a whole side with a repeat (writer W): one `fill` layer on the
    * panel being worked on, or one on every panel, as one undo step. An
@@ -328,6 +362,8 @@ type EditorState = {
   }) => void
   setChallengeId: ({ challengeId }: { challengeId: string | null }) => void
   setAvatarId: ({ avatarId }: { avatarId: string | null }) => void
+  /** Takes the figure off the stage for a moment (publishing photographs the garment alone); not an edit. */
+  setAvatarHidden: ({ hidden }: { hidden: boolean }) => void
   setAvatarMeasurements: ({
     measurements,
   }: {
@@ -525,13 +561,18 @@ type EditorState = {
     document: DesignDocument
     garmentId?: GarmentId
   }) => void
-  /** Open a canonical v2 document from the cloud; resets undo. */
+  /**
+   * Open a canonical v2 document from the cloud; resets undo, unless
+   * `undoable` (a restore from history), when it is one undo step instead.
+   */
   loadCanonical: ({
     document,
     cloud,
+    undoable,
   }: {
     document: CanonicalDocument
     cloud: CloudContext
+    undoable?: boolean
   }) => void
   /** Record a cloud acknowledgement (autosave, S04 #173). */
   setCloudHead: ({ headSeq }: { headSeq: number }) => void
@@ -599,6 +640,8 @@ const garmentShelves = new Map<GarmentId, CommandStack>()
  * engine, and `canonicalShelves` keeps the others while one is away.
  */
 let tee: TeeEngine = createTeeEngine()
+/** The colourway the views show (`EditorState.colourwayShown`); kept beside the engine. */
+let colourwayShown: string | null = null
 let activeGarment: GarmentId = 'tee'
 const canonicalShelves = new Map<GarmentId, TeeEngine>()
 
@@ -695,13 +738,24 @@ function sleeveViewLeft({ cameraPreset, garmentId }: { cameraPreset: CameraPrese
     : {}
 }
 
+/** The store's figure from a canonical document's `avatar` (none, or one this build doesn't know: no figure). */
+function avatarFromDocument({ document }: { document: CanonicalDocument }) {
+  const measurements = avatarMeasurementsFor({ avatarId: document.avatar?.id })
+  return measurements ? { avatarId: document.avatar!.id, avatarMeasurements: measurements } : { avatarId: null }
+}
+
 function syncFromStack({
   extra,
 }: {
   extra?: Partial<EditorState>
 } = {}) {
   if (teeActive()) {
-    const document = teeRenderDocument({ engine: tee })
+    const colourways = tee.stack.document.colourways ?? null
+    // A colourway that was removed, or became the first, shows the design itself.
+    const shownAt = colourways?.findIndex((entry) => entry.id === colourwayShown) ?? -1
+    const shown = shownAt > 0 ? colourwayShown : null
+    colourwayShown = shown
+    const document = teeColourwayDocument({ engine: tee, colourwayId: shown })
 
     return {
       document,
@@ -716,6 +770,10 @@ function syncFromStack({
       // So does the fabric (writer W): a reload shows the saved cloth.
       baseFabricId: tee.stack.document.base.fabric ?? null,
       garmentBase: tee.stack.document.base,
+      colourways,
+      colourwayShown: shown,
+      // The figure is saved with the design, so undo and reopening keep it too.
+      ...avatarFromDocument({ document: tee.stack.document }),
       ...extra,
     }
   }
@@ -731,6 +789,8 @@ function syncFromStack({
     limitNotice: null,
     baseFabricId: null,
     garmentBase: null,
+    colourways: null,
+    colourwayShown: null,
     ...extra,
   }
 }
@@ -1041,6 +1101,7 @@ const INITIAL_EDITOR_STATE = {
   publishMethod: null as DesignMethod | null,
   challengeId: null as string | null,
   avatarId: null as string | null,
+  avatarHidden: false,
   avatarMeasurements: {
     height: DEFAULT_AVATAR_MEASUREMENTS.height,
     chest: DEFAULT_AVATAR_MEASUREMENTS.chest,
@@ -1053,6 +1114,8 @@ const INITIAL_EDITOR_STATE = {
   baseFinishId: 'matte' as BaseFinishId,
   baseFabricId: null as CanonicalFabricId | null,
   garmentBase: null as GarmentBase | null,
+  colourways: null as CanonicalColourway[] | null,
+  colourwayShown: null as string | null,
   surface: 'preset' as SurfaceChoice,
   outlineOnly: false,
 }
@@ -1352,6 +1415,120 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         },
       })
     })
+  },
+  addColourway: () => {
+    const colourways = tee.stack.document.colourways ?? []
+
+    if (!teeActive() || colourways.length >= COLOURWAY_LIMITS.max) {
+      return null
+    }
+
+    const id = createObjectId({ prefix: 'cw' })
+    const first: CanonicalColourway[] = colourways.length ? [] : [{ id: createObjectId({ prefix: 'cw' }), name: 'Original' }]
+    const used = new Set([clothColourOf({ base: tee.stack.document.base }), ...colourways.map((entry) => entry.cloth)])
+    // A cloth from the house colours not on any colourway yet, so the new one looks new.
+    const cloth = (INK_COLORS.find((ink) => !used.has(ink.value as Color))?.value ?? INK_COLORS[0]!.value) as Color
+    const added = { id, name: nextColourwayName({ taken: colourways.map((entry) => entry.name) }), cloth }
+    const step = runTeeCommand({ engine: tee, command: { type: 'setColourways', colourways: [...first, ...colourways, added] } })
+
+    if (!step.changed) {
+      return null
+    }
+
+    tee = step.engine
+    colourwayShown = id
+    set(syncFromStack())
+    return id
+  },
+  updateColourway: ({ colourwayId, name, cloth, print }) => {
+    const colourways = tee.stack.document.colourways ?? []
+    const index = colourways.findIndex((entry) => entry.id === colourwayId)
+
+    if (!teeActive() || index < 0) {
+      return
+    }
+
+    const next: CanonicalColourway = { ...colourways[index]! }
+    const cleaned = name === undefined ? '' : cleanColourwayName({ value: name })
+
+    if (cleaned) {
+      next.name = cleaned
+    }
+
+    // The first colourway is the design as drawn: its colours are the design's.
+    if (index > 0) {
+      const clothColor = cloth === undefined ? null : toColor({ value: cloth })
+      const printColor = print ? toColor({ value: print }) : null
+
+      if (clothColor) {
+        next.cloth = clothColor
+      }
+
+      if (print === null) {
+        delete next.print
+      } else if (printColor) {
+        next.print = printColor
+      }
+    }
+
+    const step = runTeeCommand({
+      engine: tee,
+      command: { type: 'setColourways', colourways: colourways.map((entry, at) => (at === index ? next : entry)) },
+    })
+    tee = step.engine
+    set(syncFromStack())
+  },
+  removeColourway: ({ colourwayId }) => {
+    const colourways = tee.stack.document.colourways ?? []
+    const index = colourways.findIndex((entry) => entry.id === colourwayId)
+
+    if (!teeActive() || index < 0) {
+      return
+    }
+
+    const commands: CanonicalCommand[] = []
+
+    // The next one becomes the design as drawn before the first goes.
+    if (index === 0) {
+      commands.push({ type: 'makeColourwayFirst', colourwayId: colourways[1]!.id })
+    }
+
+    const after = index === 0 ? [colourways[1]!, ...colourways.slice(2)].map((entry, at) => (at === 0 ? { id: entry.id, name: entry.name } : entry)) : colourways.filter((entry) => entry.id !== colourwayId)
+    commands.push({ type: 'setColourways', colourways: after.length >= COLOURWAY_LIMITS.min ? after : null })
+    const step = runTeeCommand({ engine: tee, command: { type: 'batch', commands } })
+    tee = step.engine
+    set(syncFromStack())
+  },
+  moveColourway: ({ colourwayId, toIndex }) => {
+    const colourways = tee.stack.document.colourways ?? []
+    const from = colourways.findIndex((entry) => entry.id === colourwayId)
+    const to = Math.max(0, Math.min(colourways.length - 1, Math.round(toIndex)))
+
+    if (!teeActive() || from < 0 || from === to) {
+      return
+    }
+
+    const order = colourways.map((entry) => entry.id)
+    order.splice(to, 0, ...order.splice(from, 1))
+    const commands: CanonicalCommand[] = []
+
+    // A new first colourway redraws the design in its colours; the old first keeps its own.
+    if (order[0] !== colourways[0]!.id) {
+      commands.push({ type: 'makeColourwayFirst', colourwayId: order[0]! })
+    }
+
+    commands.push({ type: 'reorderColourways', order })
+    const step = runTeeCommand({ engine: tee, command: { type: 'batch', commands } })
+    tee = step.engine
+    set(syncFromStack())
+  },
+  showColourway: ({ colourwayId }) => {
+    if (!teeActive()) {
+      return
+    }
+
+    colourwayShown = colourwayId
+    set(syncFromStack())
   },
   setBaseFabric: ({ fabricId }) => {
     if (!teeActive()) {
@@ -1710,7 +1887,20 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set({ challengeId })
   },
   setAvatarId: ({ avatarId }) => {
-    set({ avatarId })
+    const measurements = avatarMeasurementsFor({ avatarId })
+
+    // On a canonical garment the figure is part of the design: saved, published, one undo step.
+    if (teeActive()) {
+      const step = runTeeCommand({ engine: tee, command: { type: 'setAvatar', avatar: avatarId && measurements ? { id: avatarId } : null } })
+      tee = step.engine
+      set(syncFromStack())
+      return
+    }
+
+    set(measurements ? { avatarId, avatarMeasurements: measurements } : { avatarId })
+  },
+  setAvatarHidden: ({ hidden }) => {
+    set({ avatarHidden: hidden })
   },
   setAvatarMeasurements: ({ measurements }) => {
     set((state) => ({
@@ -2823,11 +3013,19 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       redoCount: 0,
     })
   },
-  loadCanonical: ({ document, cloud }) => {
-    canonicalShelves.clear()
+  loadCanonical: ({ document, cloud, undoable = false }) => {
     const resolved = resolveTemplate(document.template)
-    activeGarment = (resolved.ok ? resolved.manifest.garmentId : 'tee') as GarmentId
-    tee = { stack: replaceDocument({ stack: tee.stack, document }), assetSources: {} }
+    const garment = (resolved.ok ? resolved.manifest.garmentId : 'tee') as GarmentId
+    // A restore on the same garment is one more undo step: Undo brings back
+    // what was there before it, and autosave keeps that as a new version.
+    const pushed =
+      undoable && teeActive() && garment === activeGarment ? replaceDocumentUndoable({ stack: tee.stack, document }) : null
+
+    canonicalShelves.clear()
+    activeGarment = garment
+    tee = pushed?.ok
+      ? { ...tee, stack: pushed.stack }
+      : { stack: replaceDocument({ stack: tee.stack, document }), assetSources: {} }
     set({
       ...syncFromStack(),
       cloud,

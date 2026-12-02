@@ -7,6 +7,7 @@ import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
 import {
   getDesignVersion,
   listDesignVersions,
+  nameDesignVersion,
   restoreDesignVersion,
 } from '../../lib/flp-api/client'
 import { MAX_CHECKPOINT_LABEL } from '../../lib/flp-api/contract'
@@ -15,8 +16,10 @@ import {
   type HistoryList,
   type VersionPreview,
   checkCheckpointName,
+  checkVersionName,
   mergeHistoryPage,
   previewVersion,
+  renameInHistory,
   restoreFromHistory,
   versionRow,
 } from '../../lib/version-history'
@@ -50,6 +53,8 @@ export function HistoryPanel() {
   const [naming, setNaming] = useState<string | null>(null)
   const [nameError, setNameError] = useState<string | null>(null)
   const [restoring, setRestoring] = useState<{ seq: number; saveFirst: boolean } | null>(null)
+  // Naming a saved version in place ("Before the big print").
+  const [renaming, setRenaming] = useState<{ seq: number; value: string; error: string | null; busy: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const restoreKey = useRef<string | null>(null)
@@ -85,6 +90,7 @@ export function HistoryPanel() {
     setPreview(null)
     setRestoring(null)
     setNaming(null)
+    setRenaming(null)
     setNotice(null)
 
     if (open && designId) {
@@ -158,6 +164,36 @@ export function HistoryPanel() {
     void loadPage({ append: false })
   }
 
+  async function saveVersionName() {
+    if (!renaming || !designId) {
+      return
+    }
+
+    const checked = checkVersionName({ name: renaming.value })
+
+    if (!checked.ok) {
+      setRenaming({ ...renaming, error: checked.message })
+      return
+    }
+
+    const { seq } = renaming
+    setRenaming({ ...renaming, busy: true, error: null })
+    const result = await nameDesignVersion({ designId, seq, label: checked.label })
+
+    if (!result.ok) {
+      setRenaming((current) =>
+        current?.seq === seq
+          ? { ...current, busy: false, error: result.code === 'account-changed' ? null : `Not named. ${result.message}` }
+          : current,
+      )
+      return
+    }
+
+    setList((current) => renameInHistory({ list: current, seq, label: result.data.label }))
+    setRenaming(null)
+    setNotice(result.data.label ? `Named v${seq} “${result.data.label}”.` : `Took the name off v${seq}.`)
+  }
+
   async function confirmRestore() {
     if (!restoring || !controller || !designId) {
       return
@@ -172,7 +208,8 @@ export function HistoryPanel() {
       controller,
       mutationKey: restoreKey.current,
       restore: (request) => restoreDesignVersion({ designId, request }),
-      reload: async () => (await loadCloudDesign({ designId })).ok,
+      // One undo step, so Undo brings back what was there before.
+      reload: async () => (await loadCloudDesign({ designId, undoable: true })).ok,
     })
     setBusy(false)
 
@@ -191,7 +228,7 @@ export function HistoryPanel() {
     setPreview(null)
     setNotice(
       outcome.reloaded
-        ? `Restored v${outcome.version.restoredFromSeq} as v${outcome.version.seq}. Your published look is unchanged.`
+        ? `Restored v${outcome.version.restoredFromSeq} as v${outcome.version.seq}. Undo brings back what you had. Your published look is unchanged.`
         : `Restored as v${outcome.version.seq}. Reload the page to open it.`,
     )
     void loadPage({ append: false })
@@ -297,21 +334,84 @@ export function HistoryPanel() {
               const previewing = preview?.seq === row.seq
 
               return (
-                <li key={row.seq} className="flex flex-col gap-1 border-t border-flv-line pt-1">
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className={cn('min-w-0 flex-1 truncate', chromeTextClass())}>
-                      v{row.seq} · {row.title}
-                    </span>
-                    <span className={chromeMutedClass()}>
-                      {row.kind} · {row.when}
-                    </span>
+                <li key={row.seq} data-version={row.seq} className="flex flex-col gap-1 border-t border-flv-line pt-1">
+                  <div className="flex items-start gap-2">
+                    {designId ? <VersionThumb designId={designId} seq={row.seq} /> : null}
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className={cn('min-w-0 truncate', chromeTextClass())}>
+                        v{row.seq} · {row.title}
+                      </span>
+                      <span className={chromeMutedClass()}>
+                        {row.kind} ·{' '}
+                        <time dateTime={version.createdAt} title={new Date(version.createdAt).toLocaleString()}>
+                          {row.when}
+                        </time>
+                      </span>
+                      {row.badges.length > 0 ? (
+                        <p className="font-body text-[0.65rem] tracking-[0.12em] text-flv-accent uppercase">
+                          {row.badges.join(' · ')}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
-                  {row.badges.length > 0 ? (
-                    <p className="font-body text-[0.65rem] tracking-[0.12em] text-flv-accent uppercase">
-                      {row.badges.join(' · ')}
-                    </p>
+                  {renaming?.seq === row.seq ? (
+                    <form
+                      className="flex flex-col gap-1"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        void saveVersionName()
+                      }}
+                    >
+                      <label className={chromeMutedClass()} htmlFor={`version-name-${row.seq}`}>
+                        Name for v{row.seq}
+                      </label>
+                      <input
+                        id={`version-name-${row.seq}`}
+                        autoFocus
+                        value={renaming.value}
+                        maxLength={MAX_CHECKPOINT_LABEL + 20}
+                        placeholder="Before the big print"
+                        onChange={(event) => setRenaming({ ...renaming, value: event.target.value, error: null })}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            // Handled here: the studio's Esc (deselect) skips a handled key.
+                            event.preventDefault()
+                            setRenaming(null)
+                          }
+                        }}
+                        aria-invalid={renaming.error !== null}
+                        aria-describedby={renaming.error ? `version-name-${row.seq}-error` : undefined}
+                        className="min-h-11 border border-flv-line bg-transparent px-2 font-body text-sm text-flv-ink"
+                      />
+                      {renaming.error ? (
+                        <p id={`version-name-${row.seq}-error`} role="alert" className="font-body text-xs text-flv-accent">
+                          {renaming.error}
+                        </p>
+                      ) : null}
+                      <div className="flex gap-3">
+                        <button type="submit" disabled={renaming.busy} className={cn(action, chromeTextClass())}>
+                          {renaming.busy ? 'Saving…' : 'Save name'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={renaming.busy}
+                          onClick={() => setRenaming(null)}
+                          className={cn(action, chromeTextClass())}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
                   ) : null}
-                  <div className="flex gap-3">
+                  <div className="flex flex-wrap gap-x-3">
+                    <button
+                      type="button"
+                      aria-label={`${version.label ? 'Rename' : 'Name'} v${row.seq}`}
+                      onClick={() => setRenaming({ seq: row.seq, value: version.label ?? '', error: null, busy: false })}
+                      className={cn(action, chromeTextClass())}
+                    >
+                      {version.label ? 'Rename' : 'Name'}
+                    </button>
                     <button
                       type="button"
                       aria-expanded={previewing}
@@ -400,6 +500,75 @@ export function HistoryPanel() {
         </>
       ) : null}
     </aside>
+  )
+}
+
+/**
+ * A saved version's flat front, drawn in the browser from its stored
+ * document when the row comes near the screen. The drawing code loads on
+ * first use, so the studio doesn't carry it until history is open.
+ */
+function VersionThumb({ designId, seq }: { designId: string; seq: number }) {
+  const frame = useRef<HTMLDivElement>(null)
+  const [src, setSrc] = useState<string | null>(null)
+
+  useEffect(() => {
+    const element = frame.current
+
+    if (!element) {
+      return
+    }
+
+    let cancelled = false
+    const start = () => {
+      void import('../../lib/design-thumbnail')
+        .then(({ versionThumbnail }) => versionThumbnail({ designId, seq }))
+        .then((thumbnail) => {
+          if (!cancelled) {
+            setSrc(thumbnail?.src ?? null)
+          }
+        })
+        .catch(() => undefined)
+    }
+
+    // Already on screen: start now. An observer's first report waits for a
+    // rendered frame, which a page drawn in the background may not get.
+    const box = element.getBoundingClientRect()
+    const onScreen = box.bottom > -120 && box.top < window.innerHeight + 120
+
+    if (onScreen || typeof IntersectionObserver === 'undefined') {
+      start()
+      return () => {
+        cancelled = true
+      }
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect()
+          start()
+        }
+      },
+      { rootMargin: '120px' },
+    )
+    observer.observe(element)
+
+    return () => {
+      cancelled = true
+      observer.disconnect()
+    }
+  }, [designId, seq])
+
+  return (
+    <div
+      ref={frame}
+      aria-hidden
+      data-version-thumbnail={src ? 'still' : 'placeholder'}
+      className="flex h-13 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-flv-soft"
+    >
+      {src ? <img src={src} alt="" decoding="async" className="h-[92%] w-auto object-contain" /> : null}
+    </div>
   )
 }
 

@@ -76,3 +76,63 @@ test('a search runs a command, and the selected word’s commands come and go wi
   await expect(palette.getByRole('option', { name: /MAISON/ })).toHaveCount(0)
   await expect(palette.getByRole('option', { name: /^Undo/ })).toBeVisible()
 })
+
+test('the design itself from the palette: rename in place, duplicate, shortcuts and back to My Studio', async ({ page }) => {
+  test.setTimeout(120_000)
+  const email = newEmail({ label: 'palette-design' })
+  emails.push(email)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expectSaved({ page })
+
+  const palette = page.getByRole('dialog', { name: 'Commands' })
+  const search = palette.getByRole('combobox', { name: 'Search commands' })
+
+  // Rename: the palette asks for the name itself; Esc goes back to the commands first.
+  await page.keyboard.press('ControlOrMeta+k')
+  await search.fill('rename')
+  await page.keyboard.press('Enter')
+  const name = palette.getByRole('textbox', { name: 'Design name' })
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('Untitled tee')
+  await page.keyboard.press('Escape')
+  await expect(search).toBeFocused()
+  await search.fill('rename')
+  await page.keyboard.press('Enter')
+  await name.fill('Night market')
+  await page.keyboard.press('Enter')
+  await expect(palette).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue('Night market')
+  const original = new URL(page.url()).searchParams.get('cloud')
+
+  // ? shows the shortcuts sheet, listing the palette's own key; so does the palette.
+  await page.locator('body').press('?')
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByText('Search every command by name')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await page.keyboard.press('ControlOrMeta+k')
+  await search.fill('shortcuts')
+  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^Show keyboard shortcuts/)
+  await page.keyboard.press('Enter')
+  await expect(sheet).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // Duplicate: a copy opens in its place, and the original is untouched.
+  await page.keyboard.press('ControlOrMeta+k')
+  await search.fill('duplicate this')
+  await page.keyboard.press('Enter')
+  await expect(page).not.toHaveURL(new RegExp(`cloud=${original}`))
+  await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue('Night market copy')
+  await expectSaved({ page })
+
+  // And back to the library, where both are.
+  await page.keyboard.press('ControlOrMeta+k')
+  await search.fill('my studio')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Your designs', level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Night market', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Night market copy' })).toBeVisible()
+})

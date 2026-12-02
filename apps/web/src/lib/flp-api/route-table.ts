@@ -93,7 +93,13 @@ export function flpRoutes({ document, renders }: { document: unknown; renders: u
     { method: 'GET', path: ({ slug }) => `public/${slug}/vote`, scope: 'public' },
     { method: 'POST', path: ({ slug }) => `public/${slug}/vote`, scope: 'account' },
     { method: 'DELETE', path: ({ slug }) => `public/${slug}/vote`, scope: 'account' },
+    { method: 'GET', path: ({ slug }) => `public/${slug}/colourway`, scope: 'public' },
+    { method: 'POST', path: ({ slug }) => `public/${slug}/colourway`, body: () => ({ colourwayId: 'none' }), scope: 'account' },
+    { method: 'DELETE', path: ({ slug }) => `public/${slug}/colourway`, scope: 'account' },
     { method: 'POST', path: ({ slug }) => `public/${slug}/report`, body: () => ({ reason: 'other' }), scope: 'account' },
+    { method: 'GET', path: ({ slug }) => `public/${slug}/remix`, scope: 'public' },
+    // Copies only the published version into the caller's own new design.
+    { method: 'POST', path: ({ slug }) => `public/${slug}/remix`, body: () => ({ mutationKey: key(), seq: 1 }), scope: 'account' },
     { method: 'GET', path: () => 'public', scope: 'public' },
     { method: 'GET', path: () => 'public?window=week&garment=tee', scope: 'public' },
     { method: 'GET', path: () => 'public/feed', scope: 'public' },

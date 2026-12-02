@@ -238,7 +238,7 @@ test('the 101st named checkpoint is refused with a message in History', async ({
 
   await page.getByRole('button', { name: 'Show' }).click()
   await page.getByRole('button', { name: 'Save checkpoint' }).click()
-  await page.getByLabel(/name/i).last().fill('One too many')
+  await page.getByLabel('Checkpoint name', { exact: true }).fill('One too many')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('This design has 100 named checkpoints, the most it can keep.')
 })

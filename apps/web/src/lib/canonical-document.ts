@@ -299,6 +299,23 @@ export type CanonicalPanel = {
  */
 export type CanonicalShape = GarmentShape
 
+/**
+ * Colourways (2 Dec): the same design offered in other colours. The first
+ * is the design as drawn, so it holds only its id and name; each other one
+ * names its cloth (the base's colour, a patterned base's ground) and,
+ * optionally, a print colour drawn in place of the design's own
+ * (`printColourOf` in colourways.ts). See docs/canonical-document.md.
+ */
+export type CanonicalColourway = {
+  id: string
+  name: string
+  cloth?: Color
+  print?: Color
+}
+
+/** 2 to 4 colourways, or none: a single one is the design itself, so it is left out. */
+export const COLOURWAY_LIMITS = { min: 2, max: 4, nameLength: 24 } as const
+
 export type CanonicalDocument = {
   schemaVersion: typeof CANONICAL_SCHEMA_VERSION
   template: TemplateRef
@@ -312,7 +329,22 @@ export type CanonicalDocument = {
    * alongside `shape`: entering pattern mode folds the shape into the pieces.
    */
   pattern?: CanonicalPattern
+  /** Left out unless the design offers 2 to 4; see `CanonicalColourway`. */
+  colourways?: CanonicalColourway[]
+  /**
+   * The house figure the designer tried it on (`avatars.ts`), so the share
+   * page shows it worn as the studio did. Left out when none was chosen, so
+   * a design without one hashes as it always did. An id this build doesn't
+   * know still reads (a later release may add figures); it's drawn without one.
+   */
+  avatar?: CanonicalAvatar
 }
+
+export type CanonicalAvatar = { id: string }
+
+/** A figure id: lower-case words joined by hyphens, like the presets' (`atelier-tall`). */
+export const AVATAR_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const AVATAR_ID_MAX = 64
 
 /** The panels this document's template prints on, in template order. */
 export function panelIdsOf({ document }: { document: Pick<CanonicalDocument, 'panels'> }) {
@@ -567,6 +599,14 @@ function checkTemplate({
     max: Number.MAX_SAFE_INTEGER,
     integer: true,
   })
+}
+
+function checkAvatar({ context, value, path }: { context: Context; value: unknown; path: string }) {
+  const avatar = checkRecord({ context, value, path, required: ['id'] })
+
+  if (avatar && 'id' in avatar && (typeof avatar.id !== 'string' || avatar.id.length > AVATAR_ID_MAX || !AVATAR_ID_PATTERN.test(avatar.id))) {
+    report({ context, path: `${path}.id`, message: 'expected a figure id' })
+  }
 }
 
 function checkColorPair({
@@ -1278,6 +1318,68 @@ function checkShape({
   }
 }
 
+/** A colourway's name: 1 to `nameLength` characters, trimmed, no control characters. */
+export function isColourwayName({ value }: { value: unknown }): boolean {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= COLOURWAY_LIMITS.nameLength &&
+    value.trim() === value &&
+    // eslint-disable-next-line no-control-regex -- refusing control characters is the point
+    !/[\u0000-\u001f\u007f]/.test(value)
+  )
+}
+
+/**
+ * 2 to 4 colourways. The first is the design as drawn: an id and a name
+ * only. Each other one names its cloth, and may name a print colour.
+ */
+function checkColourways({ context, value, path }: { context: Context; value: unknown; path: string }) {
+  if (!Array.isArray(value)) {
+    report({ context, path, message: 'expected an array' })
+    return
+  }
+
+  if (value.length < COLOURWAY_LIMITS.min || value.length > COLOURWAY_LIMITS.max) {
+    report({
+      context,
+      path,
+      message: `expected ${COLOURWAY_LIMITS.min} to ${COLOURWAY_LIMITS.max} colourways; leave out a single one`,
+    })
+    return
+  }
+
+  value.forEach((entry, index) => {
+    const entryPath = `${path}[${index}]`
+    const first = index === 0
+    const colourway = checkRecord({
+      context,
+      value: entry,
+      path: entryPath,
+      required: first ? ['id', 'name'] : ['id', 'name', 'cloth'],
+      optional: first ? [] : ['print'],
+    })
+
+    if (!colourway) {
+      return
+    }
+
+    checkId({ context, value: colourway.id, path: `${entryPath}.id` })
+
+    if (!isColourwayName({ value: colourway.name })) {
+      report({ context, path: `${entryPath}.name`, message: `expected 1–${COLOURWAY_LIMITS.nameLength} characters, trimmed` })
+    }
+
+    if ('cloth' in colourway) {
+      checkColor({ context, value: colourway.cloth, path: `${entryPath}.cloth` })
+    }
+
+    if ('print' in colourway) {
+      checkColor({ context, value: colourway.print, path: `${entryPath}.print` })
+    }
+  })
+}
+
 /**
  * The template's panels when its id and version resolve, else the tee's. An
  * upcoming template's panels aren't known to this build, so the document's
@@ -1320,7 +1422,7 @@ export function validateCanonicalDocument({
     value,
     path: '$',
     required: ['schemaVersion', 'template', 'base', 'panels'],
-    optional: ['shape', 'pattern'],
+    optional: ['shape', 'pattern', 'colourways', 'avatar'],
   })
 
   if (root) {
@@ -1356,6 +1458,10 @@ export function validateCanonicalDocument({
       checkShape({ context, value: root.shape, path: '$.shape', template: root.template })
     }
 
+    if ('avatar' in root) {
+      checkAvatar({ context, value: root.avatar, path: '$.avatar' })
+    }
+
     if ('pattern' in root) {
       if ('shape' in root) {
         report({ context, path: '$.pattern', message: 'a pattern replaces the shape; store one or the other' })
@@ -1368,6 +1474,10 @@ export function validateCanonicalDocument({
         templateId: (root.template as { id?: unknown } | undefined)?.id,
         report: (path, message) => report({ context, path, message }),
       })
+    }
+
+    if ('colourways' in root) {
+      checkColourways({ context, value: root.colourways, path: '$.colourways' })
     }
   }
 

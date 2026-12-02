@@ -9,6 +9,7 @@ import {
   parseCreateDesignRequest,
   handleFromPath,
   isHandle,
+  parseNameVersionRequest,
   parseProfileRequest,
   parseReportRequest,
   parsePublishVersionRequest,
@@ -91,6 +92,16 @@ describe('request parsing', () => {
       }).ok,
     ).toBe(true)
     expect(parsePublishVersionRequest({ value: { seq: 4 } }).ok).toBe(true)
+  })
+
+  test('a version name is plain text up to 60 characters, or null to take it off', () => {
+    expect(parseNameVersionRequest({ value: { label: 'Before the big print' } }).ok).toBe(true)
+    expect(parseNameVersionRequest({ value: { label: null } }).ok).toBe(true)
+    expect(parseNameVersionRequest({ value: { label: '' } }).ok).toBe(false)
+    expect(parseNameVersionRequest({ value: { label: 'x'.repeat(61) } }).ok).toBe(false)
+    expect(parseNameVersionRequest({ value: { label: 'two\nlines' } }).ok).toBe(false)
+    expect(parseNameVersionRequest({ value: {} }).ok).toBe(false)
+    expect(parseNameVersionRequest({ value: { label: 'ok', seq: 3 } }).ok).toBe(false)
   })
 
   test('never accepts an owner from the request body', () => {

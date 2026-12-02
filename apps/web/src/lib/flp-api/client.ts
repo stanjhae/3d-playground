@@ -12,7 +12,9 @@ import type {
   ApiErrorCode,
   CreateDesignRequest,
   DesignDetails,
+  NameVersionRequest,
   ProfileResponse,
+  RemixLink,
   ReportRequest,
   RestoreVersionRequest,
   PublishResponse,
@@ -21,6 +23,7 @@ import type {
   VersionDetail,
   VersionPage,
   VersionResponse,
+  VersionSummary,
 } from './contract.ts'
 import type { OwnerPublication, PublicRenderKind } from './publication.ts'
 import { plainApiMessage } from './plain-messages.ts'
@@ -37,12 +40,18 @@ export type DesignSummary = {
   visibility: 'private' | 'published'
   headSeq: number | null
   updatedAt: string
+  /** When it was first made; older servers leave it out. */
+  createdAt?: string
+  /** The head version's template, for My Studio's garment filter; null with nothing saved. */
+  template?: { id: string; version: number } | null
   /** The public slug while published; lets My Studio find its board standing. */
   publicationSlug?: string | null
 }
 
 export type DesignWithHead = DesignSummary & {
   description: string
+  /** Set on a remix: the original while it is still public, else null. */
+  remix?: { from: RemixLink | null }
   head: {
     seq: number
     kind: VersionResponse['kind']
@@ -271,6 +280,26 @@ export function restoreDesignVersion({
   })
 }
 
+/** Name a saved version ("Before the big print"), or take its name off with null. */
+export function nameDesignVersion({
+  designId,
+  seq,
+  label,
+  fetchImpl,
+}: {
+  designId: string
+  seq: number
+  label: string | null
+  fetchImpl?: typeof fetch
+}) {
+  return call<VersionSummary>({
+    path: `designs/${designId}/versions/${seq}`,
+    method: 'PATCH',
+    body: { label } satisfies NameVersionRequest,
+    fetchImpl,
+  })
+}
+
 /** Rename or describe a design (A06 #150); not a new version. */
 export function updateDesign({
   designId,
@@ -405,17 +434,47 @@ export function publishDesign({
   designId,
   seq,
   displayName,
+  allowRemix,
   fetchImpl,
 }: {
   designId: string
   seq: number
   displayName?: string
+  /** Left out keeps the publication's current choice. */
+  allowRemix?: boolean
   fetchImpl?: typeof fetch
 }) {
   return call<PublishResponse>({
     path: `designs/${designId}/publication`,
     method: 'POST',
-    body: displayName ? { seq, displayName } : { seq },
+    body: {
+      seq,
+      ...(displayName ? { displayName } : {}),
+      ...(allowRemix === undefined ? {} : { allowRemix }),
+    },
+    fetchImpl,
+  })
+}
+
+/**
+ * Copies published version `seq` of `slug` into a new private design of the
+ * caller's. `mutationKey` makes a retry return the same remix.
+ */
+export function remixPublishedDesign({
+  slug,
+  seq,
+  mutationKey,
+  fetchImpl,
+}: {
+  slug: string
+  seq: number
+  mutationKey: string
+  fetchImpl?: typeof fetch
+}) {
+  return call<VersionResponse>({
+    path: `public/${encodeURIComponent(slug)}/remix`,
+    method: 'POST',
+    body: { seq, mutationKey },
     fetchImpl,
   })
 }

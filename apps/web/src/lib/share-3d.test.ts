@@ -1,6 +1,26 @@
 import { describe, expect, test } from 'vitest'
 
-import { getPublicScene, share3dMode } from './share-3d'
+import { RUNWAY_SECONDS_PER_TURN, getPublicScene, nextShareView, runwayStep, share3dMode } from './share-3d'
+
+describe('runway', () => {
+  test('steps through the views in order and back to the front', () => {
+    expect(nextShareView({ current: null, sleeves: true })).toBe('front')
+    expect(nextShareView({ current: 'front', sleeves: true })).toBe('threeQuarter')
+    expect(nextShareView({ current: 'back', sleeves: true })).toBe('left')
+    expect(nextShareView({ current: 'right', sleeves: true })).toBe('front')
+  })
+
+  test('skips the sleeve views on a garment without sleeves', () => {
+    expect(nextShareView({ current: 'back', sleeves: false })).toBe('front')
+  })
+
+  test('turns once every RUNWAY_SECONDS_PER_TURN, and never jumps on a long frame', () => {
+    const second = Array.from({ length: 60 }, () => runwayStep({ delta: 1 / 60 })).reduce((sum, step) => sum + step, 0)
+    expect(second * RUNWAY_SECONDS_PER_TURN).toBeCloseTo(2 * Math.PI)
+    expect(runwayStep({ delta: 5 })).toBe(runwayStep({ delta: 1 / 20 }))
+    expect(runwayStep({ delta: -1 })).toBe(0)
+  })
+})
 
 describe('the share page 3D view', () => {
   test('loads by itself only where it should', () => {

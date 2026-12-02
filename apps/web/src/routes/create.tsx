@@ -4,6 +4,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef,
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
+import { ColourwaySwitch } from '../components/editor/ColourwaysPanel'
 import { StudioRail } from '../components/editor/StudioRail'
 import { TooltipLayer } from '../components/ui/TooltipLayer'
 import { CommandPalette, useCommandPalette } from '../components/editor/CommandPalette'
@@ -43,6 +44,7 @@ import {
   useRecoveryStore,
 } from '../components/editor/CloudSave'
 import { CloudDescription, CloudTitle } from '../components/editor/CloudTitle'
+import { RemixCredit } from '../components/editor/RemixCredit'
 import { sessionExpiredOnStudio } from '../lib/auth/session-expiry'
 import { accountGuard, useSessionStore, waitForSession } from '../lib/auth/session-store'
 import {
@@ -592,14 +594,11 @@ function AtelierHome() {
   }, [remixId])
 
   // Try-on's rail only shows at lg. Smaller (a phone, an iPad turned to
-  // portrait) goes back to the tee alone rather than a figure with no way off.
-  const avatarId = useEditorStore((state) => state.avatarId)
-
+  // portrait) shows the garment alone rather than a figure with no way off;
+  // the figure stays saved with the design (the share page wears it).
   useEffect(() => {
-    if (!lgUp && avatarId) {
-      useEditorStore.getState().setAvatarId({ avatarId: null })
-    }
-  }, [avatarId, lgUp])
+    useEditorStore.getState().setAvatarHidden({ hidden: !lgUp })
+  }, [lgUp])
 
   // The lg studio grid starts below the header, however it wraps (#163).
   useLayoutEffect(() => {
@@ -739,6 +738,8 @@ function AtelierHome() {
                 >
                   <Search aria-hidden className="size-4" />
                 </button>
+                {/* Colourways, when the design has any: the views switch between them. Phones have them on the camera bar. */}
+                {lgUp ? <ColourwaySwitch /> : null}
                 <UndoRedo />
                 {showsShareRail({ step: createStep }) ? null : (
                   <Button
@@ -755,6 +756,7 @@ function AtelierHome() {
             </div>
           ) : null}
           <div className="flex basis-full flex-col gap-1 empty:hidden lg:col-span-3">
+            {cloudStatus === 'loaded' ? <RemixCredit /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveProblem /> : null}
             {cloudStatus === 'loaded' ? <RecoveryPrompt /> : null}
             {cloudStatus === 'loaded' && mode === 'design' ? <TemplateUpgradeBanner /> : null}

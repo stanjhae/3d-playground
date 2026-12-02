@@ -36,6 +36,7 @@ import {
   parseProfileRequest,
   parseCommentRequest,
   parseReportRequest,
+  parseNameVersionRequest,
   parseRestoreVersionRequest,
   parseSaveVersionRequest,
   parseUpdateDesignRequest,
@@ -48,6 +49,8 @@ import {
   uploadedAssetReferences,
 } from './contract.ts'
 import { type FeedbackView, parseFeedbackAnswer, storedFeedbackAnswer, summarizeFeedback } from './feedback.ts'
+import { colourwayPickView, parseColourwayPick } from './colourway-picks.ts'
+import { publicColourways } from '../colourways.ts'
 import { recordVoteSignal } from './vote-signals.ts'
 import {
   publishVersion,
@@ -65,6 +68,7 @@ import {
   uploadShareCard,
 } from './publication.ts'
 import { readPublicAsset, readPublicScene } from './public-scene.ts'
+import { readRemixInfo, remixCredit, remixPublication } from './remix.ts'
 import {
   type OutagePolicy,
   type PublicLimiter,
@@ -81,6 +85,7 @@ import { handlePatternMeshes } from './pattern-meshes.ts'
 import { AI_LIMITS, type AiEnv, type AiUsage, aiEnv, parseAiRequest, sketchToOps } from './ai-sketch.ts'
 import { parseAiStartRequest, sketchToStart } from './ai-start.ts'
 import { patternTemplateFor } from '../pattern/templates.ts'
+import { isPublicationSlug } from '../publication-slug.ts'
 
 /**
  * FLP design API (S03 #172) behind `/api/flp/*`. The server is the trust
@@ -120,6 +125,7 @@ export const RATE_LIMITS = {
   report: 5,
   comment: 6,
   follow: 30,
+  remix: 10,
   ai: AI_LIMITS.perMinute,
 } as const
 
@@ -155,12 +161,14 @@ export const RATE_OUTAGE_POLICY: Record<RateBucket, OutagePolicy> = {
   comment: 'refuse',
   // A follow is one row per pair and can be undone.
   follow: 'allow',
+  // A remix is a private draft: the 20-design and 100 MB quotas cap it in
+  // the database whatever the limiter says, as for a create or an upload.
+  remix: 'allow',
   // Each sketch costs real money: no limiter, no sketch.
   ai: 'refuse',
 }
 
 const RATE_WINDOW_SECONDS = 60
-const SLUG = /^[a-f0-9]{16}$/
 
 type DesignVersionRow = {
   design_id: string
@@ -826,6 +834,55 @@ function writeFailed({ fn, error }: { fn: string; error: { code: string; message
   return internalError()
 }
 
+// PATCH /designs/:id/versions/:seq — name a saved version, or take its name
+// off. The version itself, and the head, stay as they are (2 Dec).
+async function nameVersion({
+  request,
+  admin,
+  userId,
+  designId,
+  seqSegment,
+}: {
+  request: Request
+  admin: SupabaseClient
+  userId: string
+  designId: string
+  seqSegment: string
+}) {
+  const seq = parseVersionSeq({ segment: seqSegment })
+
+  if (seq === null) {
+    return designNotFound()
+  }
+
+  const body = await readJson({ request })
+
+  if (!body.ok) {
+    return fromError({ error: body.error })
+  }
+
+  const parsed = parseNameVersionRequest({ value: body.value })
+
+  if (!parsed.ok) {
+    return fromError({ error: parsed.error })
+  }
+
+  const { data, error } = await admin
+    .rpc('flp_name_version', {
+      p_owner_id: userId,
+      p_design_id: designId,
+      p_seq: seq,
+      p_label: parsed.request.label,
+    })
+    .single<VersionSummaryRow>()
+
+  if (error) {
+    return writeFailed({ fn: 'flp_name_version', error })
+  }
+
+  return json({ status: 200, body: versionSummary({ row: data }) })
+}
+
 // PATCH /designs/:id — rename or describe; history is untouched (A06 #150).
 async function updateDesign({
   request,
@@ -1167,7 +1224,7 @@ async function handleVote({
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug)) {
+  if (!slug || !isPublicationSlug(slug)) {
     return designUnavailable()
   }
 
@@ -1261,7 +1318,7 @@ async function handleFeedback({
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug)) {
+  if (!slug || !isPublicationSlug(slug)) {
     return designUnavailable()
   }
 
@@ -1416,6 +1473,144 @@ async function handleFeedback({
   return json({ status: 200, body: view })
 }
 
+/**
+ * GET /public/:slug/colourway — picks per colourway the published version
+ * offers, and the caller's own (2 Dec). POST `{ colourwayId }` sets the
+ * caller's favourite and DELETE takes it back; both need a session, and
+ * the owner can't pick on their own design. Separate from the vote.
+ */
+async function handleColourwayPick({
+  request,
+  env,
+  slug,
+}: {
+  request: Request
+  env: FlpServerEnv
+  slug: string | undefined
+}) {
+  if (request.method !== 'GET' && request.method !== 'POST' && request.method !== 'DELETE') {
+    return json({ status: 405, body: { error: { code: 'method_not_allowed', message: 'Method not allowed' } } })
+  }
+
+  const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  const user = await verifiedUser({ request, admin })
+
+  if (request.method !== 'GET' && !user) {
+    return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
+  }
+
+  if (!slug || !isPublicationSlug(slug)) {
+    return designUnavailable()
+  }
+
+  const publication = await admin
+    .from('publications')
+    .select('owner_id, design_id, version_seq, status')
+    .eq('slug', slug)
+    .maybeSingle<{ owner_id: string; design_id: string | null; version_seq: number | null; status: string }>()
+
+  if (publication.error) {
+    return writeFailed({ fn: 'publication_colourway_picks', error: publication.error })
+  }
+
+  if (!publication.data || publication.data.status !== 'published' || !publication.data.design_id || publication.data.version_seq == null) {
+    return designUnavailable()
+  }
+
+  const version = await admin
+    .from('design_versions')
+    .select('base:content->base, colourways:content->colourways')
+    .eq('design_id', publication.data.design_id)
+    .eq('seq', publication.data.version_seq)
+    .maybeSingle<{ base: unknown; colourways: unknown }>()
+
+  if (version.error) {
+    return writeFailed({ fn: 'publication_colourway_picks', error: version.error })
+  }
+
+  const offered = (publicColourways({ base: version.data?.base, colourways: version.data?.colourways }) ?? []).map((entry) => entry.id)
+  const own = user?.userId === publication.data.owner_id
+
+  if (request.method !== 'GET' && user) {
+    if (own) {
+      return fromError({ error: apiError({ code: 'own_design', message: 'You can’t pick a colourway of your own design' }) })
+    }
+
+    const limited = await rateLimited({ admin, userId: user.userId, bucket: 'vote', env })
+
+    if (limited) {
+      return limited
+    }
+
+    if (request.method === 'DELETE') {
+      const removed = await admin.from('publication_colourway_picks').delete().eq('slug', slug).eq('voter_id', user.userId)
+
+      if (removed.error) {
+        return writeFailed({ fn: 'publication_colourway_picks', error: removed.error })
+      }
+    } else {
+      const terms = await termsRefusal({ admin, userId: user.userId, message: 'Accept the current terms to pick a colourway' })
+
+      if (terms) {
+        return terms
+      }
+
+      const body = await readJson({ request })
+
+      if (!body.ok) {
+        return fromError({ error: body.error })
+      }
+
+      const parsed = parseColourwayPick({ value: body.value, offered })
+
+      if (!parsed.ok) {
+        return fromError({ error: parsed.error })
+      }
+
+      const saved = await admin.from('publication_colourway_picks').upsert(
+        { slug, voter_id: user.userId, colourway_id: parsed.colourwayId, updated_at: new Date().toISOString() },
+        { onConflict: 'slug,voter_id' },
+      )
+
+      if (saved.error) {
+        return writeFailed({ fn: 'publication_colourway_picks', error: saved.error })
+      }
+    }
+  }
+
+  const counted = offered.length
+    ? await admin.rpc('flp_colourway_pick_counts', { p_slug: slug })
+    : { data: [] as Array<{ colourway_id: string; picks: number }>, error: null }
+
+  if (counted.error) {
+    return writeFailed({ fn: 'flp_colourway_pick_counts', error: counted.error })
+  }
+
+  const mine =
+    user && offered.length
+      ? await admin
+          .from('publication_colourway_picks')
+          .select('colourway_id')
+          .eq('slug', slug)
+          .eq('voter_id', user.userId)
+          .maybeSingle<{ colourway_id: string }>()
+      : { data: null, error: null }
+
+  if (mine.error) {
+    return writeFailed({ fn: 'publication_colourway_picks', error: mine.error })
+  }
+
+  return json({
+    status: 200,
+    body: colourwayPickView({
+      offered,
+      rows: (counted.data ?? []) as Array<{ colourway_id: string; picks: number }>,
+      pick: mine.data?.colourway_id ?? null,
+      own,
+    }),
+  })
+}
+
 type CommentRow = {
   id: string
   body: string
@@ -1455,7 +1650,7 @@ async function handleComments({
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug) || (commentId && !isUuid(commentId))) {
+  if (!slug || !isPublicationSlug(slug) || (commentId && !isUuid(commentId))) {
     return designUnavailable()
   }
 
@@ -1584,6 +1779,52 @@ async function handleFollowingBoard({ request, env }: { request: Request; env: F
 }
 
 /** A 403 unless the account accepted the terms in force (P1). */
+/**
+ * GET /public/:slug/remix — whether it may be remixed, its credit and its
+ * published remixes; anyone may read it. POST copies the published version
+ * into a new private design of the caller's (`remix.ts`).
+ */
+async function handleRemix({ request, env, slug }: { request: Request; env: FlpServerEnv; slug: string | undefined }) {
+  if (request.method !== 'GET' && request.method !== 'POST') {
+    return json({ status: 405, body: { error: { code: 'method_not_allowed', message: 'Method not allowed' } } })
+  }
+
+  const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  if (request.method === 'GET') {
+    return !slug || !isPublicationSlug(slug) ? designUnavailable() : readRemixInfo({ admin, slug, respond })
+  }
+
+  const user = await verifiedUser({ request, admin })
+
+  if (!user) {
+    return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
+  }
+
+  if (!slug || !isPublicationSlug(slug)) {
+    return designUnavailable()
+  }
+
+  const limited = await rateLimited({ admin, userId: user.userId, bucket: 'remix', env })
+
+  if (limited) {
+    return limited
+  }
+
+  const body = await readJson({ request })
+
+  if (!body.ok) {
+    return fromError({ error: body.error })
+  }
+
+  try {
+    return await remixPublication({ admin, userId: user.userId, slug, value: body.value, respond })
+  } catch (error) {
+    console.error('flp remix failed', { error })
+    return internalError()
+  }
+}
+
 async function termsRefusal({ admin, userId, message }: { admin: SupabaseClient; userId: string; message: string }) {
   const { data, error } = await admin
     .from('profiles')
@@ -1618,7 +1859,7 @@ async function handleReport({ request, env, slug }: { request: Request; env: Flp
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug)) {
+  if (!slug || !isPublicationSlug(slug)) {
     return designUnavailable()
   }
 
@@ -1830,8 +2071,14 @@ function rateBucket({
     return 'publish'
   }
 
-  // Rename, delete, the public name, terms and deleting the account.
-  if (collection === 'profile' || collection === 'terms' || collection === 'account' || (designId && !action)) {
+  // Rename, delete, naming a version, the public name, terms and deleting the account.
+  if (
+    collection === 'profile' ||
+    collection === 'terms' ||
+    collection === 'account' ||
+    (designId && !action) ||
+    (action === 'versions' && method === 'PATCH')
+  ) {
     return 'details'
   }
 
@@ -1950,8 +2197,16 @@ export async function handleFlpRequest({
       return handleFeedback({ request, env, slug: designId })
     }
 
+    if (action === 'colourway' && rest.length === 0) {
+      return handleColourwayPick({ request, env, slug: designId })
+    }
+
     if (action === 'report' && rest.length === 0) {
       return handleReport({ request, env, slug: designId })
+    }
+
+    if (action === 'remix' && rest.length === 0) {
+      return handleRemix({ request, env, slug: designId })
     }
 
     // Comments and follows exist only where the server turns them on.
@@ -2187,6 +2442,11 @@ export async function handleFlpRequest({
     return handleVersionHistory({ request, asUser, designId, seqSegment: rest[0] })
   }
 
+  // PATCH /designs/:id/versions/:seq — name a version; nothing else changes.
+  if (request.method === 'PATCH' && designId && action === 'versions' && rest[0] !== undefined) {
+    return nameVersion({ request, admin, userId: user.userId, designId, seqSegment: rest[0] })
+  }
+
   // Only POST /designs/:id/versions takes no `:seq`.
   if (rest.length > 0) {
     return designNotFound()
@@ -2196,9 +2456,24 @@ export async function handleFlpRequest({
   if (request.method === 'GET' && !designId) {
     const { data, error } = await asUser
       .from('designs')
-      .select('id, title, visibility, head_seq, updated_at')
+      // The head's template too, read through the head foreign key, so My
+      // Studio can filter by garment without opening every design.
+      .select(
+        'id, title, visibility, head_seq, created_at, updated_at, head:design_versions!designs_id_head_seq_fkey(template_id:content->template->>id, template_version:content->template->>version)',
+      )
       .order('updated_at', { ascending: false })
       .limit(100)
+      .returns<
+        Array<{
+          id: string
+          title: string
+          visibility: 'private' | 'published'
+          head_seq: number | null
+          created_at: string
+          updated_at: string
+          head: { template_id: string | null; template_version: string | null } | null
+        }>
+      >()
 
     if (error) {
       console.error('flp list failed', { code: error.code })
@@ -2236,6 +2511,10 @@ export async function handleFlpRequest({
           visibility: row.visibility,
           headSeq: row.head_seq,
           updatedAt: row.updated_at,
+          createdAt: row.created_at,
+          template: row.head?.template_id
+            ? { id: row.head.template_id, version: Number(row.head.template_version) || 1 }
+            : null,
           publicationSlug: slugs.get(row.id) ?? null,
         })),
       },
@@ -2246,7 +2525,7 @@ export async function handleFlpRequest({
   if (request.method === 'GET' && designId && !action) {
     const { data: design, error: designError } = await asUser
       .from('designs')
-      .select('id, title, description, visibility, head_seq, updated_at')
+      .select('id, title, description, visibility, head_seq, updated_at, remixed_from_slug')
       .eq('id', designId)
       .maybeSingle()
 
@@ -2282,6 +2561,10 @@ export async function handleFlpRequest({
         visibility: design.visibility,
         headSeq: design.head_seq,
         updatedAt: design.updated_at,
+        // A remix's credit: the original while it is public, else just that it was one.
+        ...(design.remixed_from_slug
+          ? { remix: { from: await remixCredit({ admin, slug: design.remixed_from_slug as string }) } }
+          : {}),
         head: head
           ? {
               seq: head.seq,

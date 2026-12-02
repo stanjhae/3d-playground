@@ -216,7 +216,7 @@ Code: `src/lib/flp-api/publication.ts`, the studio panel `src/components/editor/
 | Route | Who | What |
 | --- | --- | --- |
 | `POST /api/flp/designs/:id/renders` | Owner | `{ seq, renders: [{ kind, data }] }` with exactly `view_front`, `view_three_quarter`, `view_back`, `view_left` and `view_right` (the sleeves, named like the render panels: `view_left` is the wearer's right), base64 JPEG or PNG. Each image is checked by `validateImage` and stored privately at `<owner>/<design>/v<seq>/<kind>.jpg`; the `render_artifacts` rows become `ready`. Optional `templateVersion` and `compilerVersion` (integers 1–1000) are stored on the new rows. A version's views are write-once: a ready view whose stored bytes still match its hash is kept as it is and listed in `kept`; only missing or broken views are written (C2). |
-| `GET /api/flp/designs/:id/publication` | Owner | `{ publication: { slug, status, seq, displayName, rendersReadyForHead } \| null }` |
+| `GET /api/flp/designs/:id/publication` | Owner | `{ publication: { slug, status, seq, displayName, allowRemix, rendersReadyForHead } \| null }` |
 | `POST /api/flp/designs/:id/publication` | Owner | `{ seq, displayName? }`. Refused (`422`, one issue per missing view) unless all five views of that exact version are ready. Then `flp_publish_version` moves the pointer in one step. Republishing keeps the slug. |
 | `DELETE /api/flp/designs/:id/publication` | Owner | `204`. The public page returns 404 immediately. |
 | `POST /api/flp/designs/:id/share-card` | Owner | `{ seq, title, displayName, data }`: the link-preview card the studio draws after publishing (`src/lib/share-card.ts`), base64 JPEG or PNG of exactly 1200×630. `409` unless `seq`, `title` and `displayName` are the live publication's (the publish answer returns `title` and `displayName` for this). Stored as the version's `og` render at `<owner>/<design>/v<seq>/og-<fingerprint>.jpg`, where the fingerprint hashes the title and name; unlike the views it is replaced on each publish. |
@@ -238,6 +238,24 @@ Code: `src/lib/flp-api/publication.ts`, the studio panel `src/components/editor/
 **Limits:**
 - Public images, the public payload and the share page are sent with `Cache-Control: no-store` (#183), so unpublishing takes effect immediately for every viewer and CDN. Images someone already downloaded can't be recalled (PRD §6.3).
 - The public page is static views only; read-only 3D (PRD S3) would need the published texture.
+
+## Remixing
+
+Code: `src/lib/flp-api/remix.ts`, migration `20261203100000_flp_remix.sql` (tests in `supabase/tests/flp_remix.test.sql`), the share page's `src/components/share/Remix.tsx` and the studio's `src/components/editor/RemixCredit.tsx`.
+
+A signed-in visitor presses **Remix** on a published design's page and gets a copy of that published version in their own studio as a new private draft, titled "Remix of <title>". Signed out, **Sign in to remix** goes through sign-in and back to `/s/:slug?remix=1`, which finishes the remix and opens the studio.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/flp/public/:slug/remix` | Anyone | `{ allowRemix, remixOf, count, remixes }`: whether the designer allows remixes, what this design was remixed from (`{ slug, title, displayName }`, only while that is published), and its published remixes, newest first (at most 12 listed). Private remixes are never counted. `404` when unpublished or unknown. |
+| `POST /api/flp/public/:slug/remix` | Any account | `{ mutationKey, seq }` → `201` with the new design's version 1 (as `POST /designs`). `409` if `seq` is no longer the published version (the page is stale), `403 remix_off` if the designer turned remixes off, `404` when unpublished. A retry with the same key returns the same remix. Counts against the `remix` rate limit (10 a minute) and the 20-design and 100 MB quotas. |
+| `POST /api/flp/designs/:id/publication` | Owner | Now also takes `allowRemix` (boolean). Left out, a republish keeps the current choice and a first publish is on. |
+| `GET /api/flp/designs/:id` | Owner | A remix also has `remix: { from }`, where `from` is the original (`{ slug, title, displayName }`) while it is public, else `null`. |
+
+- **What is copied.** Exactly what the share page's 3D view already shows a stranger (`publicSceneDocument`): the published version's visible layers, without layer names and locks. Never a later draft, the history or hidden layers.
+- **Uploaded images.** Uploads are private to their owner (RLS and the bucket's owner prefix), so a reference to the original's would not draw for the remixer. Each image the copy draws is copied byte for byte to `<remixer>/<new id>/normalized` and recorded as the remixer's own ready upload with the same hash and size. The new id is derived from the request's key, so a retry reuses the same copies. `flp_remix_publication` re-checks that every source is the designer's own ready upload and counts the copies against the remixer's 100 MB quota; copies are removed if the remix is refused.
+- **Credit.** `designs.remixed_from_slug` and `remixed_from_seq` record the publication and version copied (the slug, not the original's private design id). Credit is read live: the studio shows "Remix of <title> by <name>" with a link while the original is public, and "Remix of a design that's no longer public" after it is unpublished or deleted. A public name the designer cleared isn't shown. A published remix's page credits the original the same way, and the original's page lists its published remixes.
+- **The designer's choice.** `publications.allow_remix`, set in the publish review ("Let others remix this design", on for a new publication). Publications made before remixing existed are **off**: their designers never chose, and leaving them off only hides a button, while turning them on would hand out work nobody agreed to share. The share page hides Remix when it's off, and the server refuses it whatever the page says.
 
 ## Draped pattern meshes (Workflow 1, pattern v1)
 

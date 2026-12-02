@@ -120,4 +120,38 @@ describe('reloading after a restore (S08 #177)', () => {
     expect(h.sent).toHaveLength(0)
     h.autosave.stop()
   })
+
+  test('a restore is one undo step: Undo brings the work back, and that is saved as a new version', async () => {
+    store().addText({ content: 'MINE', panel: 'front' })
+    const h = harness()
+
+    store().loadCanonical({
+      document: createEmptyCanonicalDocument(),
+      cloud: { designId: DESIGN, headSeq: 5, title: 'Tee' },
+      undoable: true,
+    })
+    h.autosave.stop()
+    // The studio starts a fresh autosave for the reload, as it does.
+    const after = harness()
+    await after.elapse()
+
+    expect(store().document.layers.some((layer) => layer.kind === 'text')).toBe(false)
+    expect(store().undoCount).toBeGreaterThan(0)
+    expect(after.sent).toHaveLength(0)
+
+    store().undoLast()
+    expect(store().document.layers.some((layer) => layer.kind === 'text')).toBe(true)
+    await after.elapse()
+
+    expect(after.sent).toHaveLength(1)
+    expect(after.sent[0]).toMatchObject({ baseSeq: 5 })
+    expect(after.sent[0]?.document.panels.front.layers[0]).toMatchObject({ kind: 'text', content: 'MINE' })
+    after.autosave.stop()
+  })
+
+  test('opening a design still starts with nothing to undo', () => {
+    store().addText({ content: 'MINE', panel: 'front' })
+    store().loadCanonical({ document: createEmptyCanonicalDocument(), cloud: { designId: DESIGN, headSeq: 5, title: 'Tee' } })
+    expect(store().undoCount).toBe(0)
+  })
 })
