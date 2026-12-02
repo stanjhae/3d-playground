@@ -47,7 +47,7 @@ describe.skipIf(!env)('FLP history and restore against local Supabase', () => {
     body,
   }: {
     path: string
-    method?: 'GET' | 'POST'
+    method?: 'GET' | 'POST' | 'PATCH'
     token?: string
     body?: unknown
   }) {
@@ -204,6 +204,36 @@ describe.skipIf(!env)('FLP history and restore against local Supabase', () => {
       })
       expect(response.status).toBe(422)
     }
+  })
+
+  test('any saved version can be named and unnamed; nothing else about it changes', async () => {
+    const name = (label: unknown, { seq = 3, token = a.token }: { seq?: number; token?: string } = {}) =>
+      api({ path: `designs/${designId}/versions/${seq}`, method: 'PATCH', token, body: { label } })
+
+    const named = await name('Before the big print')
+    expect(named.status).toBe(200)
+    expect(await named.json()).toMatchObject({ seq: 3, kind: 'autosave', label: 'Before the big print', contentHash: hashes.get(3) })
+
+    const { data } = await admin.from('designs').select('head_seq').eq('id', designId).single()
+    expect(data?.head_seq).toBe(7)
+
+    expect((await name('Theirs', { token: b.token })).status).toBe(404)
+    expect((await name('Nowhere', { seq: 999 })).status).toBe(404)
+    expect((await name('x'.repeat(61))).status).toBe(422)
+
+    const cleared = await name(null)
+    expect(cleared.status).toBe(200)
+    expect(await cleared.json()).toMatchObject({ seq: 3, label: null })
+  })
+
+  test('the design list says when each design was made and which template its head uses', async () => {
+    const response = await api({ path: 'designs', token: a.token })
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { designs: Array<Record<string, unknown>> }
+    expect(body.designs.find((each) => each.id === designId)).toMatchObject({
+      createdAt: expect.any(String),
+      template: { id: DOCUMENT.template.id, version: DOCUMENT.template.version },
+    })
   })
 
   test('restore appends a copy with restoredFromSeq, keeps history and leaves the publication alone', async () => {

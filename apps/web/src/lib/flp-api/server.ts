@@ -36,6 +36,7 @@ import {
   parseProfileRequest,
   parseCommentRequest,
   parseReportRequest,
+  parseNameVersionRequest,
   parseRestoreVersionRequest,
   parseSaveVersionRequest,
   parseUpdateDesignRequest,
@@ -826,6 +827,55 @@ function writeFailed({ fn, error }: { fn: string; error: { code: string; message
 
   console.error('flp write failed', { fn, code: error.code })
   return internalError()
+}
+
+// PATCH /designs/:id/versions/:seq — name a saved version, or take its name
+// off. The version itself, and the head, stay as they are (2 Dec).
+async function nameVersion({
+  request,
+  admin,
+  userId,
+  designId,
+  seqSegment,
+}: {
+  request: Request
+  admin: SupabaseClient
+  userId: string
+  designId: string
+  seqSegment: string
+}) {
+  const seq = parseVersionSeq({ segment: seqSegment })
+
+  if (seq === null) {
+    return designNotFound()
+  }
+
+  const body = await readJson({ request })
+
+  if (!body.ok) {
+    return fromError({ error: body.error })
+  }
+
+  const parsed = parseNameVersionRequest({ value: body.value })
+
+  if (!parsed.ok) {
+    return fromError({ error: parsed.error })
+  }
+
+  const { data, error } = await admin
+    .rpc('flp_name_version', {
+      p_owner_id: userId,
+      p_design_id: designId,
+      p_seq: seq,
+      p_label: parsed.request.label,
+    })
+    .single<VersionSummaryRow>()
+
+  if (error) {
+    return writeFailed({ fn: 'flp_name_version', error })
+  }
+
+  return json({ status: 200, body: versionSummary({ row: data }) })
 }
 
 // PATCH /designs/:id — rename or describe; history is untouched (A06 #150).
@@ -1970,8 +2020,14 @@ function rateBucket({
     return 'publish'
   }
 
-  // Rename, delete, the public name, terms and deleting the account.
-  if (collection === 'profile' || collection === 'terms' || collection === 'account' || (designId && !action)) {
+  // Rename, delete, naming a version, the public name, terms and deleting the account.
+  if (
+    collection === 'profile' ||
+    collection === 'terms' ||
+    collection === 'account' ||
+    (designId && !action) ||
+    (action === 'versions' && method === 'PATCH')
+  ) {
     return 'details'
   }
 
@@ -2331,6 +2387,11 @@ export async function handleFlpRequest({
     return handleVersionHistory({ request, asUser, designId, seqSegment: rest[0] })
   }
 
+  // PATCH /designs/:id/versions/:seq — name a version; nothing else changes.
+  if (request.method === 'PATCH' && designId && action === 'versions' && rest[0] !== undefined) {
+    return nameVersion({ request, admin, userId: user.userId, designId, seqSegment: rest[0] })
+  }
+
   // Only POST /designs/:id/versions takes no `:seq`.
   if (rest.length > 0) {
     return designNotFound()
@@ -2340,9 +2401,24 @@ export async function handleFlpRequest({
   if (request.method === 'GET' && !designId) {
     const { data, error } = await asUser
       .from('designs')
-      .select('id, title, visibility, head_seq, updated_at')
+      // The head's template too, read through the head foreign key, so My
+      // Studio can filter by garment without opening every design.
+      .select(
+        'id, title, visibility, head_seq, created_at, updated_at, head:design_versions!designs_id_head_seq_fkey(template_id:content->template->>id, template_version:content->template->>version)',
+      )
       .order('updated_at', { ascending: false })
       .limit(100)
+      .returns<
+        Array<{
+          id: string
+          title: string
+          visibility: 'private' | 'published'
+          head_seq: number | null
+          created_at: string
+          updated_at: string
+          head: { template_id: string | null; template_version: string | null } | null
+        }>
+      >()
 
     if (error) {
       console.error('flp list failed', { code: error.code })
@@ -2380,6 +2456,10 @@ export async function handleFlpRequest({
           visibility: row.visibility,
           headSeq: row.head_seq,
           updatedAt: row.updated_at,
+          createdAt: row.created_at,
+          template: row.head?.template_id
+            ? { id: row.head.template_id, version: Number(row.head.template_version) || 1 }
+            : null,
           publicationSlug: slugs.get(row.id) ?? null,
         })),
       },

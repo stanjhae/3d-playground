@@ -19,15 +19,20 @@ import {
   getOwnedDesign,
   listOwnedDesigns,
 } from '../lib/flp-api/client'
+import { LayoutGrid, List } from 'lucide-react'
 import {
   STUDIO_SORTS,
+  STUDIO_STATUSES,
   type StudioSort,
+  type StudioView,
   copyTitle,
   documentGarment,
+  emptyListMessage,
+  garmentsInList,
+  readStudioView,
   untitledTitle,
-  readStudioSort,
   visibleDesigns,
-  writeStudioSort,
+  writeStudioView,
 } from '../lib/my-studio-list'
 import { failureSentence } from '../lib/flp-api/plain-messages'
 import { clearLandingHandoff, consumeLandingHandoff, peekLandingHandoff } from '../lib/landing-handoff'
@@ -159,7 +164,15 @@ function MyStudio() {
   const copyAttempts = useRef(new Map<string, { key: string; content: CanonicalDocument }>())
   const [copying, setCopying] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<StudioSort>(() => readStudioSort({ storage: sortStorage() }))
+  // Sort, filters and grid or list, remembered in this browser.
+  const [view, setView] = useState<StudioView>(() => readStudioView({ storage: sortStorage() }))
+  const changeView = (patch: Partial<StudioView>) => {
+    setView((current) => {
+      const next = { ...current, ...patch }
+      writeStudioView({ storage: sortStorage(), view: next })
+      return next
+    })
+  }
 
   const load = useCallback(async () => {
     setList({ status: 'loading' })
@@ -391,6 +404,8 @@ function MyStudio() {
       visibility: 'private',
       headSeq: result.data.seq,
       updatedAt: result.data.createdAt,
+      createdAt: result.data.createdAt,
+      template: { id: attempt.content.template.id, version: attempt.content.template.version },
     }
     setList((current) =>
       current.status === 'ready' && !current.designs.some((each) => each.id === copy.id)
@@ -419,7 +434,18 @@ function MyStudio() {
     </button>
   )
 
-  const shown = list.status === 'ready' ? visibleDesigns({ designs: list.designs, query, sort }) : []
+  const shown =
+    list.status === 'ready'
+      ? visibleDesigns({ designs: list.designs, query, sort: view.sort, garment: view.garment, status: view.status })
+      : []
+  const garmentChoices = list.status === 'ready' ? garmentsInList({ designs: list.designs }) : []
+
+  // A remembered garment that's no longer in the list still shows as chosen.
+  if (view.garment !== 'all' && !garmentChoices.some((each) => each.id === view.garment)) {
+    garmentChoices.push({ id: view.garment, label: getGarment({ garmentId: view.garment }).label })
+  }
+
+  const filtered = query.trim() !== '' || view.garment !== 'all' || view.status !== 'all'
 
   // Create: choosing what to make, apart from the library of what's made.
   if (startNew) {
@@ -640,7 +666,7 @@ function MyStudio() {
       </p>
 
       {list.status === 'loading' ? (
-        <p className="font-body text-sm text-flv-muted">Loading your designs…</p>
+        <CardSkeletons layout={view.layout} />
       ) : list.status === 'failed' ? (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="font-body text-sm text-flv-accent">
@@ -685,18 +711,34 @@ function MyStudio() {
               className="min-h-11 w-full rounded-lg border border-flv-line bg-white px-3 font-body text-base text-flv-ink sm:text-sm"
             />
           </div>
-          <div className="flex flex-col gap-1">
+          {garmentChoices.length > 1 || view.garment !== 'all' ? (
+            <div className="flex min-w-0 flex-[1_1_9rem] flex-col gap-1 sm:flex-none">
+              <label htmlFor="studio-garment" className="font-body text-xs text-flv-muted">
+                Clothing
+              </label>
+              <select
+                id="studio-garment"
+                value={view.garment}
+                onChange={(event) => changeView({ garment: event.target.value })}
+                className="min-h-11 rounded-lg border border-flv-line bg-white px-3 font-body text-base text-flv-ink sm:text-sm"
+              >
+                <option value="all">All clothing</option>
+                {garmentChoices.map((each) => (
+                  <option key={each.id} value={each.id}>
+                    {each.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <div className="flex min-w-0 flex-[1_1_9rem] flex-col gap-1 sm:flex-none">
             <label htmlFor="studio-sort" className="font-body text-xs text-flv-muted">
               Sort by
             </label>
             <select
               id="studio-sort"
-              value={sort}
-              onChange={(event) => {
-                const next = event.target.value as StudioSort
-                setSort(next)
-                writeStudioSort({ storage: sortStorage(), sort: next })
-              }}
+              value={view.sort}
+              onChange={(event) => changeView({ sort: event.target.value as StudioSort })}
               className="min-h-11 rounded-lg border border-flv-line bg-white px-3 font-body text-base text-flv-ink sm:text-sm"
             >
               {STUDIO_SORTS.map((each) => (
@@ -706,22 +748,86 @@ function MyStudio() {
               ))}
             </select>
           </div>
-          <p aria-live="polite" className="min-h-11 content-center font-body text-xs text-flv-muted">
-            {query.trim() ? `${shown.length} of ${list.designs.length} designs` : `${list.designs.length} ${list.designs.length === 1 ? 'design' : 'designs'}`}
-          </p>
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <div role="group" aria-label="Show" className="flex rounded-full border border-flv-line bg-white p-0.5">
+              {STUDIO_STATUSES.map((each) => (
+                <button
+                  key={each.id}
+                  type="button"
+                  aria-pressed={view.status === each.id}
+                  onClick={() => changeView({ status: each.id })}
+                  className={cn('min-h-10 rounded-full px-4 font-body text-sm text-flv-muted hover:text-flv-ink', {
+                    'bg-flv-ink text-white hover:text-white': view.status === each.id,
+                  })}
+                >
+                  {each.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-3">
+              <p aria-live="polite" className="font-body text-xs text-flv-muted">
+                {filtered
+                  ? `${shown.length} of ${list.designs.length} designs`
+                  : `${list.designs.length} ${list.designs.length === 1 ? 'design' : 'designs'}`}
+              </p>
+              <div role="group" aria-label="Layout" className="flex rounded-full border border-flv-line bg-white p-0.5">
+                {(
+                  [
+                    { id: 'grid', label: 'Grid', Icon: LayoutGrid },
+                    { id: 'list', label: 'List', Icon: List },
+                  ] as const
+                ).map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={view.layout === id}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => changeView({ layout: id })}
+                    className={cn('grid size-10 place-items-center rounded-full text-flv-muted hover:text-flv-ink', {
+                      'bg-flv-soft text-flv-ink': view.layout === id,
+                    })}
+                  >
+                    <Icon aria-hidden className="size-4" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
         {shown.length === 0 ? (
-          <div className="flv-panel flex flex-col items-center gap-3 p-8 text-center font-body text-sm text-flv-muted">
-            <p className="[overflow-wrap:anywhere]">No designs match “{query.trim()}”.</p>
-            <button type="button" className="min-h-9 underline underline-offset-2 hover:text-flv-ink" onClick={() => setQuery('')}>
-              Clear the search
-            </button>
-          </div>
+          (() => {
+            const empty = emptyListMessage({
+              query,
+              garmentLabel: view.garment === 'all' ? null : getGarment({ garmentId: view.garment }).label,
+              status: view.status,
+            })
+
+            return (
+              <div className="flv-panel flex flex-col items-center gap-3 p-8 text-center font-body text-sm text-flv-muted">
+                <p className="[overflow-wrap:anywhere]">{empty.text}</p>
+                <button
+                  type="button"
+                  className="min-h-9 underline underline-offset-2 hover:text-flv-ink"
+                  onClick={() => {
+                    setQuery('')
+                    changeView({ garment: 'all', status: 'all' })
+                  }}
+                >
+                  {empty.clear}
+                </button>
+              </div>
+            )
+          })()
         ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul
+          data-layout={view.layout}
+          className={view.layout === 'list' ? 'flex flex-col gap-3' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}
+        >
           {shown.map((design) => (
             <li key={design.id} className="min-w-0">
               <DesignCard
+                layout={view.layout}
                 design={design}
                 standing={design.publicationSlug ? (standings.get(design.publicationSlug) ?? null) : null}
                 onUnpublished={() => {
@@ -787,5 +893,36 @@ function MyStudio() {
         />
       </section>
     </section>
+  )
+}
+
+/**
+ * Grey cards in the shape of the real ones while the list loads, so the
+ * page doesn't jump when they arrive. Screen readers hear one line instead.
+ */
+function CardSkeletons({ layout }: { layout: 'grid' | 'list' }) {
+  const list = layout === 'list'
+
+  return (
+    <div data-testid="studio-skeletons">
+      <p role="status" className="sr-only">
+        Loading your designs…
+      </p>
+      <ul aria-hidden className={list ? 'flex flex-col gap-3' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
+        {Array.from({ length: list ? 4 : 6 }, (_, index) => (
+          <li key={index} className={cn('flv-panel flex min-w-0 gap-3 p-4', list ? 'flex-row items-center' : 'flex-col')}>
+            <div className={cn('aspect-[4/3] animate-pulse rounded-xl bg-flv-soft', list ? 'w-24 shrink-0 sm:w-32' : 'w-full')} />
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <div className="h-5 w-2/3 animate-pulse rounded bg-flv-soft" />
+              <div className="flex gap-2">
+                <div className="h-11 w-16 animate-pulse rounded-full bg-flv-soft" />
+                <div className="h-11 w-24 animate-pulse rounded-full bg-flv-soft" />
+              </div>
+              <div className="h-3 w-1/2 animate-pulse rounded bg-flv-soft" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

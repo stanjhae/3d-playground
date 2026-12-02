@@ -3,7 +3,19 @@ import { describe, expect, test } from 'vitest'
 import { STILL_EXTRAS, stillExtrasOf, stillFrontBox, storedRenderSrc, teeOutlinePoints, teeStillScale, thumbnailKey } from './design-thumbnail'
 import { FRONT_OUTLINES } from './front-outlines.gen'
 import type { DesignSummary } from './flp-api/client'
-import { copyTitle, isUntitled, readStudioSort, visibleDesigns, writeStudioSort } from './my-studio-list'
+import {
+  DEFAULT_STUDIO_VIEW,
+  copyTitle,
+  emptyListMessage,
+  garmentsInList,
+  isUntitled,
+  readStudioSort,
+  readStudioView,
+  summaryGarment,
+  visibleDesigns,
+  writeStudioSort,
+  writeStudioView,
+} from './my-studio-list'
 
 const design = (title: string, updatedAt: string): DesignSummary => ({
   id: title,
@@ -68,6 +80,69 @@ describe('My Studio list', () => {
         },
       }),
     ).toBe('recent')
+  })
+})
+
+describe('My Studio filters', () => {
+  const hoodie = { id: 'hoodie', version: 1 }
+  const list: DesignSummary[] = [
+    { ...design('Old tee', '2026-11-09T10:00:00.000Z'), createdAt: '2026-10-01T10:00:00.000Z', template: { id: 'tee-crew-short', version: 7 } },
+    {
+      ...design('New hoodie', '2026-11-02T10:00:00.000Z'),
+      createdAt: '2026-11-01T10:00:00.000Z',
+      template: hoodie,
+      visibility: 'published',
+    },
+    { ...design('Blank', '2026-11-05T10:00:00.000Z'), template: null },
+  ]
+  const titles = (designs: DesignSummary[]) => designs.map((each) => each.title)
+
+  test('newest first goes by when a design was made, edits aside', () => {
+    expect(titles(visibleDesigns({ designs: list, query: '', sort: 'created' }))).toEqual(['Blank', 'New hoodie', 'Old tee'])
+  })
+
+  test('status keeps drafts or published designs', () => {
+    expect(titles(visibleDesigns({ designs: list, query: '', sort: 'recent', status: 'draft' }))).toEqual(['Old tee', 'Blank'])
+    expect(titles(visibleDesigns({ designs: list, query: '', sort: 'recent', status: 'published' }))).toEqual(['New hoodie'])
+  })
+
+  test('garment keeps designs on that garment; one the list did not describe only shows under all', () => {
+    expect(summaryGarment({ design: list[0]! })).toBe('tee')
+    expect(summaryGarment({ design: list[2]! })).toBeNull()
+    expect(titles(visibleDesigns({ designs: list, query: '', sort: 'recent', garment: 'tee' }))).toEqual(['Old tee'])
+    expect(garmentsInList({ designs: list }).map((each) => each.id)).toContain('tee')
+  })
+
+  test('each empty list says what was looked for', () => {
+    expect(emptyListMessage({ query: ' zebra ', garmentLabel: null, status: 'all' })).toEqual({
+      text: 'No designs match “zebra”.',
+      clear: 'Clear the search',
+    })
+    expect(emptyListMessage({ query: '', garmentLabel: 'Hoodie', status: 'published' }).text).toBe(
+      'No published hoodie designs yet. Publish a design from its card when you want votes.',
+    )
+    expect(emptyListMessage({ query: '', garmentLabel: null, status: 'draft' })).toEqual({
+      text: 'No drafts. Everything here is published.',
+      clear: 'Show all designs',
+    })
+    expect(emptyListMessage({ query: 'crest', garmentLabel: 'Hoodie', status: 'all' })).toEqual({
+      text: 'No hoodie designs match “crest”.',
+      clear: 'Clear the search and filters',
+    })
+  })
+
+  test('the view is remembered; an older saved sort still counts, junk falls back', () => {
+    const stored = new Map<string, string>()
+    const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) }
+    expect(readStudioView({ storage })).toEqual(DEFAULT_STUDIO_VIEW)
+    writeStudioSort({ storage, sort: 'name' })
+    expect(readStudioView({ storage }).sort).toBe('name')
+    writeStudioView({ storage, view: { sort: 'created', garment: 'tee', status: 'draft', layout: 'list' } })
+    expect(readStudioView({ storage })).toEqual({ sort: 'created', garment: 'tee', status: 'draft', layout: 'list' })
+    stored.set('flp-studio-view', '{"garment":"spacesuit","status":"maybe","layout":7}')
+    expect(readStudioView({ storage })).toEqual({ sort: 'created', garment: 'all', status: 'all', layout: 'grid' })
+    stored.set('flp-studio-view', 'not json')
+    expect(readStudioView({ storage }).garment).toBe('all')
   })
 })
 

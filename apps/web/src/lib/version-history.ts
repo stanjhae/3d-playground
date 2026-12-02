@@ -107,6 +107,12 @@ export function formatVersionTime({
     return `${Math.floor(minutes / 60)} h ago`
   }
 
+  const days = Math.floor(minutes / (24 * 60))
+
+  if (days < 7) {
+    return days === 1 ? 'Yesterday' : `${days} days ago`
+  }
+
   return new Date(at).toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'short',
@@ -154,6 +160,26 @@ export function checkCheckpointName({ name }: { name: string }) {
   const label = name.replace(/\s+/g, ' ').trim()
   const issue = checkpointLabelIssues({ value: label })[0]
   return issue ? { ok: false as const, message: issue.message } : { ok: true as const, label }
+}
+
+/**
+ * A name for a saved version ("Before the big print"): trimmed and checked
+ * as the server will. Left empty, it takes the name off (null).
+ */
+export function checkVersionName({ name }: { name: string }) {
+  const label = name.replace(/\s+/g, ' ').trim()
+
+  if (!label) {
+    return { ok: true as const, label: null }
+  }
+
+  const issue = checkpointLabelIssues({ value: label })[0]
+  return issue ? { ok: false as const, message: issue.message } : { ok: true as const, label }
+}
+
+/** The history list with one version's name changed, as the server answered. */
+export function renameInHistory({ list, seq, label }: { list: HistoryList; seq: number; label: string | null }): HistoryList {
+  return { ...list, versions: list.versions.map((version) => (version.seq === seq ? { ...version, label } : version)) }
 }
 
 export type VersionPreview = {

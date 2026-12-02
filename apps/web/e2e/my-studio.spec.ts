@@ -86,3 +86,67 @@ test('cards show the design, and can be searched, sorted and copied', async ({ p
   await page.getByRole('button', { name: 'Clear the search' }).click()
   expect(await titles()).toHaveLength(2)
 })
+
+test('the list filters by clothing and status, shows a list view, and remembers both', async ({ page }) => {
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'studio-filters' })
+  emails.push(email)
+  await signIn({ page, email })
+
+  // A tee and a hoodie, so there is something to filter between.
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expectSaved({ page })
+  await page.goto('/studio')
+  await page.getByRole('main').getByRole('combobox', { name: 'Garment', exact: true }).selectOption('hoodie')
+  await page.getByRole('button', { name: 'Create a hoodie' }).click()
+  await expectSaved({ page })
+
+  // Loading shows card-shaped placeholders, then the cards.
+  await page.route('**/api/flp/designs', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    await route.continue()
+  })
+  await page.goto('/studio')
+  await expect(page.getByTestId('studio-skeletons')).toBeVisible()
+  await expect(page.getByTestId('studio-skeletons')).toHaveCount(0)
+  await page.unroute('**/api/flp/designs')
+
+  const cards = page.getByRole('list').filter({ has: page.getByRole('link', { name: 'Edit' }) }).getByRole('listitem')
+  await expect(cards).toHaveCount(2)
+
+  const clothing = page.getByRole('combobox', { name: 'Clothing' })
+  await clothing.selectOption({ label: 'Hoodie' })
+  await expect(cards).toHaveCount(1)
+  await expect(cards.getByRole('link', { name: 'Untitled hoodie' })).toBeVisible()
+  await expect(page.getByText('1 of 2 designs')).toBeVisible()
+
+  // Nothing is published yet: the empty list says so and offers the way back.
+  const status = page.getByRole('group', { name: 'Show' })
+  await status.getByRole('button', { name: 'Published' }).click()
+  await expect(status.getByRole('button', { name: 'Published' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('No published hoodie designs yet.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Show all designs' }).click()
+  await expect(cards).toHaveCount(2)
+  await expect(clothing).toHaveValue('all')
+
+  await status.getByRole('button', { name: 'Drafts' }).click()
+  await expect(cards).toHaveCount(2)
+
+  // List view: the picture sits beside the name. Both choices survive a reload.
+  await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'List' }).click()
+  await expect(page.locator('ul[data-layout="list"]')).toBeVisible()
+  await page.getByLabel('Sort by').selectOption('created')
+  expect(await cards.getByRole('link').filter({ hasNotText: /^(Edit|Publish…)$/ }).allTextContents()).toEqual([
+    'Untitled hoodie',
+    'Untitled tee',
+  ])
+  await page.reload()
+  await expect(page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Drafts' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('Sort by')).toHaveValue('created')
+
+  // On a phone the controls wrap; nothing scrolls sideways.
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(cards).toHaveCount(2)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+})

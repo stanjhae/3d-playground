@@ -7,9 +7,11 @@ import type { SaveState } from './save-controller'
 import {
   EMPTY_HISTORY,
   checkCheckpointName,
+  checkVersionName,
   formatVersionTime,
   mergeHistoryPage,
   previewVersion,
+  renameInHistory,
   restoreFromHistory,
   versionRow,
 } from './version-history'
@@ -80,6 +82,9 @@ describe('history rows', () => {
   test('times read coarsely', () => {
     expect(formatVersionTime({ createdAt: '2026-10-30T12:29:40.000Z', now })).toBe('Just now')
     expect(formatVersionTime({ createdAt: '2026-10-30T09:00:00.000Z', now })).toBe('3 h ago')
+    expect(formatVersionTime({ createdAt: '2026-10-29T08:00:00.000Z', now })).toBe('Yesterday')
+    expect(formatVersionTime({ createdAt: '2026-10-26T12:00:00.000Z', now })).toBe('4 days ago')
+    expect(formatVersionTime({ createdAt: '2026-10-01T12:00:00.000Z', now })).not.toMatch(/ago/)
     expect(formatVersionTime({ createdAt: 'nope', now })).toBe('')
   })
 
@@ -87,6 +92,19 @@ describe('history rows', () => {
     expect(checkCheckpointName({ name: '  Before   sleeves ' })).toEqual({ ok: true, label: 'Before sleeves' })
     expect(checkCheckpointName({ name: '   ' }).ok).toBe(false)
     expect(checkCheckpointName({ name: 'x'.repeat(61) }).ok).toBe(false)
+  })
+
+  test('a version name is trimmed; left empty it takes the name off', () => {
+    expect(checkVersionName({ name: '  Before the   big print ' })).toEqual({ ok: true, label: 'Before the big print' })
+    expect(checkVersionName({ name: '   ' })).toEqual({ ok: true, label: null })
+    expect(checkVersionName({ name: 'x'.repeat(61) }).ok).toBe(false)
+  })
+
+  test('naming changes only that row', () => {
+    const list = mergeHistoryPage({ list: EMPTY_HISTORY, page: page([3, 2, 1], null), append: false })
+    const named = renameInHistory({ list, seq: 2, label: 'Before the big print' })
+    expect(named.versions.map((each) => each.label)).toEqual([null, 'Before the big print', null])
+    expect(versionRow({ version: named.versions[1]!, headSeq: 3, publishedSeq: null }).title).toBe('Before the big print')
   })
 })
 
