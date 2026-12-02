@@ -1601,6 +1601,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       designTool,
       rotateView: false,
       ...(designTool !== 'text' && state.paintTool === 'type' ? { paintTool: 'brush' as StrokeTool } : {}),
+      // Picking Draw is picking up the brush: what was picked is let go, so
+      // the first stroke draws rather than only letting go of it.
+      ...(designTool === 'draw' && state.designTool !== 'draw' ? { selectedLayerId: null, multiSelection: [], activeLayerEdit: null } : {}),
     }))
   },
   setRotateView: ({ rotateView }) => {
@@ -2313,6 +2316,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           multiSelection: shown.length > 1 ? shown : [],
           paintPanel: firstPanel,
           activeLayerEdit: null,
+          // A layout is words and marks: the rail shows the text tools, not
+          // the brush, and a press on bare cloth never inks (beta pass, 2 Dec).
+          ...(state.designTool === 'draw' ? { designTool: 'text' as DesignTool, rotateView: false } : {}),
         },
       })
     })

@@ -12,6 +12,7 @@ import { startersFor } from '../../lib/starter-designs'
 import { layerVoice } from '../../lib/layer-hit'
 import { announce } from '../../lib/studio-announcer'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
+import { INK_COLORS } from '../../lib/paint-colors'
 import { STUDIO_SHORTCUT, historyShortcuts } from '../../lib/studio-keys'
 import { useStudioMode } from '../../lib/studio-mode'
 import { groupActionFor, runGroupToggle, runStudioAction, studioActionContext } from './studio-actions'
@@ -212,6 +213,46 @@ function studioCommands(): StudioCommand[] {
         keywords: ['vertical'],
         run: () => state.updateLayer({ layerId: item.id, patch: { flipY: !item.flipY } }),
       })
+    }
+
+    // Type styles (2 Dec): the outline and letter spacing, by name.
+    if (editable && item.kind === 'text') {
+      commands.push({
+        id: 'outline',
+        label: item.outline ? `Remove the outline from ${name}` : `Outline ${name}`,
+        group: 'Selected item',
+        keywords: ['stroke', 'border', 'edge', 'text'],
+        run: () => {
+          state.updateLayer({ layerId: item.id, patch: { outline: item.outline ? null : { color: INK_COLORS[0]?.value ?? '#1a1c22', width: 0.06 } } })
+          announce({ message: item.outline ? `Outline removed from ${name}.` : `${name} outlined. Its colour and width are in the panel.` })
+        },
+      })
+      commands.push(
+        {
+          id: 'spacing-wider',
+          label: `Wider letter spacing for ${name}`,
+          group: 'Selected item',
+          keywords: ['letter spacing', 'tracking', 'wider', 'kerning'],
+          run: () => state.updateLayer({ layerId: item.id, patch: { tracking: Math.round(((item.tracking ?? 0) + 0.05) * 100) / 100 } }),
+        },
+        {
+          id: 'spacing-tighter',
+          label: `Tighter letter spacing for ${name}`,
+          group: 'Selected item',
+          keywords: ['letter spacing', 'tracking', 'tighter', 'kerning'],
+          run: () => state.updateLayer({ layerId: item.id, patch: { tracking: Math.round(((item.tracking ?? 0) - 0.05) * 100) / 100 } }),
+        },
+      )
+
+      if (item.tracking) {
+        commands.push({
+          id: 'spacing-even',
+          label: `Even letter spacing for ${name}`,
+          group: 'Selected item',
+          keywords: ['letter spacing', 'tracking', 'reset', 'normal'],
+          run: () => state.updateLayer({ layerId: item.id, patch: { tracking: 0 } }),
+        })
+      }
     }
 
     commands.push(

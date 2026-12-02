@@ -628,6 +628,8 @@ function PaintSurface({
     session: string
     moved: boolean
     hitId: string
+    /** A tap goes inside the picked group to this word and opens it for typing. */
+    openWord?: boolean
   } | null>(null)
   const marqueeRef = useRef<{ originX: number; originY: number; base: string[] } | null>(null)
   const [marquee, setMarquee] = useState<{ left: number; right: number; bottom: number; top: number } | null>(null)
@@ -976,6 +978,11 @@ function PaintSurface({
       const picked = hitPlaceableLayer({ document: liveDocument, panel, x: point.x, y: point.y })
 
       if (picked && selection.includes(picked.id)) {
+        // With its group already picked, a second tap (or a double-click)
+        // goes inside the group to the one item, as in other design tools;
+        // a word opens for typing. Any other tap on a group keeps it picked.
+        const members = groupMemberIds({ document: liveDocument, layerId: picked.id })
+        const groupPicked = members.length > 1 && members.length === selection.length && members.every((id) => selection.includes(id))
         groupDragRef.current = {
           originX: point.x,
           originY: point.y,
@@ -984,8 +991,8 @@ function PaintSurface({
             .map((layer) => ({ layerId: layer.id, x: layer.x, y: layer.y })),
           session: `drag:${Date.now()}:${Math.random()}`,
           moved: false,
-          // Tapping a grouped one keeps its group picked.
-          hitId: groupMemberIds({ document: liveDocument, layerId: picked.id }).length > 1 ? '' : picked.id,
+          hitId: members.length > 1 && !groupPicked ? '' : picked.id,
+          openWord: groupPicked && picked.kind === 'text',
         }
         return
       }
@@ -1050,6 +1057,7 @@ function PaintSurface({
       wordArmed: Boolean(word),
       hitsLayer: Boolean(hit),
       rotatingView: false,
+      holding: selection.length > 0,
     })
 
     // A grouped item is picked, and moved, with its whole group.
@@ -1325,6 +1333,13 @@ function PaintSurface({
       // (a group's tap keeps the group).
       if (!group.moved && group.hitId) {
         selectLayer({ selectedLayerId: group.hitId })
+        const word = group.openWord ? useEditorStore.getState().document.layers.find((layer) => layer.id === group.hitId) : null
+
+        if (word?.kind === 'text' && !word.locked) {
+          editStartContentRef.current = word.content
+          setDraftWord(word.content)
+          setEditingWord(true)
+        }
       }
       return
     }
