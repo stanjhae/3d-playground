@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Group } from 'three'
 
 import {
   createProceduralAvatar,
   disposeAvatarGroup,
+  modelArmPose,
   modelShoulderLift,
   realGarmentSeat,
   type AvatarMeasurements,
 } from '../../lib/avatar-geometry'
 import { useEditorStore } from '../../lib/editor-store'
+import { useFitViewStore } from '../../lib/fit-view-store'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
+
+// The fit map loads when it is first turned on: it costs the studio's first load nothing.
+const FitMapOverlay = lazy(() => import('./FitMapOverlay'))
 
 /**
  * The mannequin wearing `children`. In the studio it follows the editor
@@ -35,8 +40,14 @@ export function AvatarBody({
   const modelSrc = modelSrcProp === undefined ? storeModelSrc : modelSrcProp
   const realSeat = useMemo(() => (modelSrc === null ? null : realGarmentSeat({ modelSrc })), [modelSrc])
   const avatarMeasurements = measurementsProp ?? storeMeasurements
+  const garmentId = garmentIdProp ?? storeGarmentId
+  // The arms hang at the angle of the model's sleeves, so they stay inside them.
+  const armPose = useMemo(() => modelArmPose({ modelSrc }), [modelSrc])
+  // The fit map is the studio's (the share page passes its own figure and shows none).
+  const fitSize = useFitViewStore((state) => (measurementsProp ? null : state.fitMap ? state.size : null))
+  const garmentRef = useRef<Group>(null)
   // The tee eases out over each figure's bust and hips (garment-fit.ts).
-  const fitsTee = (garmentIdProp ?? storeGarmentId) === 'tee'
+  const fitsTee = garmentId === 'tee'
   const fit = useMemo(
     () => (realSeat && fitsTee ? { measurements: avatarMeasurements, lift: modelShoulderLift({ modelSrc }) } : null),
     [avatarMeasurements, fitsTee, modelSrc, realSeat],
@@ -49,7 +60,7 @@ export function AvatarBody({
   mountRef.current = mount
 
   useEffect(() => {
-    const built = createProceduralAvatar({ measurements: avatarMeasurements })
+    const built = createProceduralAvatar({ measurements: avatarMeasurements, armPose })
     setMount((previous) => {
       if (previous) {
         disposeAvatarGroup({ group: previous.root })
@@ -60,7 +71,7 @@ export function AvatarBody({
         garment: built.garment,
       }
     })
-  }, [avatarMeasurements])
+  }, [armPose, avatarMeasurements])
 
   useEffect(() => {
     return () => {
@@ -79,7 +90,7 @@ export function AvatarBody({
   return (
     <group>
       <primitive object={mount.root} />
-      <group position={mount.garment.position} scale={mount.garment.scale}>
+      <group ref={garmentRef} position={mount.garment.position} scale={mount.garment.scale}>
         <ClothingPoseContext.Provider value="worn">
           {realSeat ? (
             <group position={realSeat.position} scale={realSeat.scale}>
@@ -90,6 +101,18 @@ export function AvatarBody({
           )}
         </ClothingPoseContext.Provider>
       </group>
+      {fitSize ? (
+        <Suspense fallback={null}>
+          <FitMapOverlay
+            garment={garmentRef}
+            body={mount.root}
+            garmentId={garmentId}
+            size={fitSize}
+            measurements={avatarMeasurements}
+            armPose={armPose}
+          />
+        </Suspense>
+      ) : null}
     </group>
   )
 }
