@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp } from './helpers'
 
 /**
  * Pattern (beta), Workflow 1 (the suite's build turns `VITE_PATTERN_BETA`
@@ -283,8 +283,9 @@ test('start from a sketch creates the design on the garment Claude picked, with 
   await test.info().attach('started from a sketch', { body: await page.screenshot(), contentType: 'image/png' })
 })
 
-test('the gown has no Pattern switch, and the coat says it is simplified before rebuilding', async ({ page }) => {
+test('the gown has no Pattern switch, and the coat says it is simplified before rebuilding', async ({ page, context }) => {
   test.setTimeout(180_000)
+  const violations = await watchCsp({ context })
   const email = newEmail({ label: 'pattern-fit' })
   emails.push(email)
   await signIn({ page, email })
@@ -327,4 +328,5 @@ test('the gown has no Pattern switch, and the coat says it is simplified before 
   await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
   await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('pattern-simplified')).toHaveCount(0)
+  expectNoCspViolations({ violations })
 })

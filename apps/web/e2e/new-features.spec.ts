@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, signIn, graphicTile } from './helpers'
+import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, graphicTile, watchCsp } from './helpers'
 
 /** The description field, off-panel warning, tool hints and example design. */
 
@@ -61,7 +61,9 @@ test('a layer mostly off its panel gets a note, which goes when it moves back', 
   await expect(note).toHaveCount(0)
 })
 
-test('hints come one at a time, stay out of the way, and stay dismissed', async ({ page }) => {
+test('hints come one at a time, stay out of the way, and stay dismissed', async ({ page, context }) => {
+  // The card is placed with inline styles: set through the DOM, which the CSP allows (beta audit).
+  const violations = await watchCsp({ context })
   await page.setViewportSize({ width: 1366, height: 768 })
   await openDesign({ page, label: 'hints', hints: true })
   await chooseTool({ page, tool: 'Draw' })
@@ -115,6 +117,7 @@ test('hints come one at a time, stay out of the way, and stay dismissed', async 
   await page.reload()
   await expectSaved({ page })
   await expect(hint).toHaveCount(0)
+  expectNoCspViolations({ violations })
 })
 
 test('on a phone the hint is one line with Got it, and its text opens with More', async ({ page }) => {

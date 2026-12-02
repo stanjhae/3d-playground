@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, newTeePanelAspect, panelCanvas, signIn, graphicTile } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, newEmail, newTeePanelAspect, panelCanvas, signIn, graphicTile, watchCsp } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -224,8 +224,9 @@ test('the base colour changes the cloth, not the figure, and keeps the artwork',
   expect(after.meadow).toBeGreaterThan(30)
 })
 
-test('publishing with a figure tried on photographs the tee alone, and keeps the figure in the studio', async ({ page }) => {
+test('publishing with a figure tried on photographs the tee alone, and keeps the figure in the studio', async ({ page, context }) => {
   test.setTimeout(180_000)
+  const violations = await watchCsp({ context })
   await openDesign({ page, label: 'tryonpub' })
   await goToStep({ page, step: 'share' })
   await tryOn({ page })
@@ -253,6 +254,7 @@ test('publishing with a figure tried on photographs the tee alone, and keeps the
   const slug = (await link.getAttribute('href'))!.split('/s/')[1]!
   const front = await publishedFront({ page, slug })
   expect((await statsOf({ page, ...front })).skin).toBeLessThan(worn.skin / 10)
+  expectNoCspViolations({ violations })
 })
 
 test('a moved layer shows in the 2D panel and the 3D view, and looks the same after reloading', async ({ page }) => {
