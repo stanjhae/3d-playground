@@ -50,6 +50,12 @@ function Look({ design, eager }: { design: ProfileDesign; eager: boolean }) {
         params={{ slug: design.slug }}
         className="group flex flex-col gap-2"
         onPointerEnter={() => show(true)}
+        // A page that opens under a resting pointer sends no enter, only moves.
+        onPointerMove={() => {
+          if (!peek) {
+            show(true)
+          }
+        }}
         onPointerLeave={() => show(false)}
         onFocus={() => show(true)}
         onBlur={() => show(false)}
