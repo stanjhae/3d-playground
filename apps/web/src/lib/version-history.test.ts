@@ -68,7 +68,7 @@ describe('history rows', () => {
       versionRow({ version: version(9, { kind: 'restore', restoredFromSeq: 3 }), headSeq: 9, publishedSeq: 9, now }),
     ).toEqual({
       seq: 9,
-      title: 'Version 9',
+      title: null,
       kind: 'Restore',
       when: '30 min ago',
       badges: ['Current', 'Published', 'From v3'],

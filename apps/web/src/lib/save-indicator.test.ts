@@ -50,7 +50,7 @@ describe('save indicator', () => {
     }
     expect(
       saveIndicator({ state: { status: 'saved', message: null }, keptLocally: false, audience: 'link' }).detail,
-    ).toBe('Anyone with the link can see it')
+    ).toBe('Public via its link')
     expect(
       saveIndicator({
         state: { status: 'saved', message: null },

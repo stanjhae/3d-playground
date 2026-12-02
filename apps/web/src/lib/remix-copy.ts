@@ -8,7 +8,7 @@ export const REMIX_COPY = {
   button: 'Remix',
   busy: 'Making your copy…',
   signIn: 'Sign in to remix',
-  hint: 'Opens a copy in your studio. The original stays as it is.',
+  hint: 'Copies it into your studio; the original stays as it is.',
   gone: 'Remix of a design that’s no longer public.',
   allowLabel: 'Let others remix this design',
   allowHint: 'Signed-in visitors can open a copy in their own studio. Their copy credits you and links here.',

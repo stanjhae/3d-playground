@@ -67,7 +67,7 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
   const voterContext = await browser.newContext()
   const visitor = await voterContext.newPage()
   await signIn({ page: visitor, email: voter, returnTo: `/s/${slug}` })
-  await expect(visitor.getByText(/Only votes from accounts more than a day old count/)).toBeVisible()
+  await expect(visitor.getByText(/Votes from accounts less than a day old count after 24 hours/)).toBeVisible()
   const count = visitor.getByTestId('vote-count')
   await expect(count).toHaveText('0 votes')
   // A first vote asks for the terms, then lands.
@@ -93,7 +93,6 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
   const card = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Unpublish / }) })
   await expect(card.getByTestId('vote-count')).toHaveText('0 votes')
   await expect(card.getByTestId('vote-pending')).toHaveText('+1 pending (counts within 24 h)')
-  await expect(card.getByText('Only votes from accounts over a day old count.')).toBeVisible()
 
   await voterContext.close()
 })
@@ -134,7 +133,7 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
   await expect(page.getByText('Loading designs…')).toHaveCount(0)
   await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
   const note = page.getByTestId('own-designs-note')
-  await expect(note).toContainText('Your own designs aren’t shown here')
+  await expect(note).toContainText('Your own designs are in My Studio')
   await note.getByRole('link', { name: 'My Studio' }).click()
   await expect(page).toHaveURL(/\/studio$/)
 

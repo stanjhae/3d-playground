@@ -230,8 +230,11 @@ function SharedDesign() {
 
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
+      {/* On a phone the picture comes straight after the title and vote, and
+          the share and remix buttons follow it (beta pass, 2 Dec): the header
+          dissolves into the column and the picture is ordered ahead. */}
+      <header className="flex flex-wrap items-end justify-between gap-4 max-sm:contents">
+        <div className="flex flex-col gap-1 max-sm:-order-2">
           <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p>
           <h1 ref={heading} tabIndex={-1} data-focus-target className="font-display text-4xl leading-tight [overflow-wrap:anywhere]">
             {design.title}
@@ -262,6 +265,7 @@ function SharedDesign() {
         </div>
       </header>
 
+      <div className="flex flex-col gap-6 max-sm:-order-1">
       {/* The design in 3D, over its front still; the views below stay the fallback. */}
       <ShareStage
         slug={design.slug}
@@ -279,6 +283,7 @@ function SharedDesign() {
           onShow={setColourwayShown}
         />
       ) : null}
+      </div>
 
       {/* Published with a figure: it leads, wearing the design (published looks). */}
       {looks.length > 0 ? (

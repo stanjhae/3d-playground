@@ -265,7 +265,7 @@ test('publishing with a figure tried on photographs the tee alone and on the fig
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })
   // The figure comes back once the views are taken, and the rail says it's saved.
   await expect(page.getByText('Preview only', { exact: true })).toHaveCount(0)
-  await expect(page.getByText(/The figure you pick is saved with your design/)).toBeVisible()
+  await expect(page.getByText(/Your pick is saved and shown when you publish/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tall · Male', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   const slug = (await link.getAttribute('href'))!.split('/s/')[1]!
@@ -356,7 +356,7 @@ test('a checked design keeps its look through save, restore and publishing, and 
   await history.getByRole('button', { name: 'Show' }).click()
   await history
     .getByRole('listitem')
-    .filter({ hasText: new RegExp(`\\bv${checkSeq}\\b`) })
+    .filter({ hasText: new RegExp(`\\bv${checkSeq}(?![0-9])`) })
     .getByRole('button', { name: 'Restore', exact: true })
     .click()
   await history.getByRole('dialog', { name: /^Restore version/ }).getByRole('button', { name: 'Restore', exact: true }).click()

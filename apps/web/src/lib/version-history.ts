@@ -71,7 +71,8 @@ const KIND_LABELS: Record<VersionSummary['kind'], string> = {
 
 export type VersionRow = {
   seq: number
-  title: string
+  /** The version's name; null for an unnamed one, which shows only as vN. */
+  title: string | null
   kind: string
   when: string
   badges: string[]
@@ -147,7 +148,7 @@ export function versionRow({
 
   return {
     seq: version.seq,
-    title: version.label ?? `Version ${version.seq}`,
+    title: version.label ?? null,
     kind: KIND_LABELS[version.kind],
     when: formatVersionTime({ createdAt: version.createdAt, now }),
     badges,

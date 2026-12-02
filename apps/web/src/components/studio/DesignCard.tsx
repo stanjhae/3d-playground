@@ -7,7 +7,6 @@ import { type DesignThumbnail, designStill, designThumbnail, keptThumbnail, thum
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { type DesignSummary, deleteDesign, unpublishDesign, updateDesign } from '../../lib/flp-api/client'
 import { tieLabel } from '../../lib/flp-api/compare'
-import { VOTE_RULE_SHORT } from '../../lib/flp-api/votes'
 import { VoteTally } from '../share/VoteTally'
 import { buttonClass } from '../ui/Button'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
@@ -249,8 +248,6 @@ export function DesignCard({
               </span>
               <VoteTally count={standing.votes} pending={standing.pending} />
             </span>
-            {/* The same rule as the share page and Ranking, so the numbers read alike. */}
-            <span className="text-flv-muted">{VOTE_RULE_SHORT}</span>
           </span>
         ) : null}
         {mode === 'view' ? (

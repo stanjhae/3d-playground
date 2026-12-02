@@ -104,7 +104,7 @@ export function RemixButton({ slug, seq, info }: { slug: string; seq: number; in
           {REMIX_COPY.signIn}
         </Link>
       )}
-      <p id="remix-hint" className="max-w-xs font-body text-xs text-flv-muted sm:text-right">
+      <p id="remix-hint" className="sr-only">
         {REMIX_COPY.hint}
       </p>
       <p role="status" aria-live="polite" className={message ? 'max-w-xs font-body text-xs text-flv-accent sm:text-right' : 'sr-only'}>
