@@ -62,7 +62,7 @@ test('an image that fails says so in the preview, and publishing stops', async (
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByRole('status').filter({ hasText: /hasn.t loaded|could not load/ }).first()).toBeVisible()
-  await expect(page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })).toHaveCount(0)
 })
 
 test('publishing waits for a slow image, then includes it', async ({ page }) => {
@@ -89,7 +89,7 @@ test('publishing waits for a slow image, then includes it', async ({ page }) => 
   await page.getByRole('button', { name: 'Confirm publish' }).click()
 
   // No pictures go up while the image is held, for longer than a capture takes.
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await page.waitForTimeout(15_000)
   expect(uploads).toBe(0)
   await expect(link).toHaveCount(0)
@@ -152,5 +152,5 @@ test('publishing never photographs an atlas that is still settling, and says why
 
   await expect(page.getByRole('status').filter({ hasText: 'Artwork on this design is still loading' })).toBeVisible({ timeout: 30_000 })
   expect(uploads).toBe(0)
-  await expect(page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })).toHaveCount(0)
 })

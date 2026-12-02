@@ -222,7 +222,7 @@ test('stripes on all sides are one undo step, and publish into the pictures', as
   await goToStep({ page, step: 'share' })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
   const slug = (await link.getAttribute('href'))!.split('/s/')[1]!
   const payload = (await (await page.request.get(`/api/flp/public/${slug}`)).json()) as { renders: Record<string, string> }

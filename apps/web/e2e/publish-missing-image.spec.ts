@@ -33,14 +33,14 @@ test('an image that fails to load blocks publishing, with a reason', async ({ pa
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByText(/would publish as a placeholder/)).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })).toHaveCount(0)
 
   await page.unroute('**/graphics/**')
   await page.goto(url.toString())
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
 
   // The public page and its images ask crawlers not to index them.

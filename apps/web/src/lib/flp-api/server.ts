@@ -81,6 +81,7 @@ import { handlePatternMeshes } from './pattern-meshes.ts'
 import { AI_LIMITS, type AiEnv, type AiUsage, aiEnv, parseAiRequest, sketchToOps } from './ai-sketch.ts'
 import { parseAiStartRequest, sketchToStart } from './ai-start.ts'
 import { patternTemplateFor } from '../pattern/templates.ts'
+import { isPublicationSlug } from '../publication-slug.ts'
 
 /**
  * FLP design API (S03 #172) behind `/api/flp/*`. The server is the trust
@@ -160,7 +161,6 @@ export const RATE_OUTAGE_POLICY: Record<RateBucket, OutagePolicy> = {
 }
 
 const RATE_WINDOW_SECONDS = 60
-const SLUG = /^[a-f0-9]{16}$/
 
 type DesignVersionRow = {
   design_id: string
@@ -1167,7 +1167,7 @@ async function handleVote({
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug)) {
+  if (!slug || !isPublicationSlug(slug)) {
     return designUnavailable()
   }
 
@@ -1261,7 +1261,7 @@ async function handleFeedback({
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug)) {
+  if (!slug || !isPublicationSlug(slug)) {
     return designUnavailable()
   }
 
@@ -1455,7 +1455,7 @@ async function handleComments({
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug) || (commentId && !isUuid(commentId))) {
+  if (!slug || !isPublicationSlug(slug) || (commentId && !isUuid(commentId))) {
     return designUnavailable()
   }
 
@@ -1618,7 +1618,7 @@ async function handleReport({ request, env, slug }: { request: Request; env: Flp
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug)) {
+  if (!slug || !isPublicationSlug(slug)) {
     return designUnavailable()
   }
 

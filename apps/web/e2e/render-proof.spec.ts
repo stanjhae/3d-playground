@@ -146,7 +146,7 @@ async function publish({ page }: { page: Page }) {
   await page.getByRole('button', { name: /^(Publish publicly…|Publish latest)$/ }).click()
   await page.getByRole('button', { name: /^(Confirm publish|Publish v\d+)$/ }).click()
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   return (await link.getAttribute('href'))!.split('/s/')[1]!
 }
 
@@ -251,7 +251,7 @@ test('publishing with a figure tried on photographs the tee alone, and keeps the
   // The figure is a studio preview: it says so, and comes back once the views are taken.
   await expect(page.getByText('Preview only', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tall · Male', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   const slug = (await link.getAttribute('href'))!.split('/s/')[1]!
   const front = await publishedFront({ page, slug })
   expect((await statsOf({ page, ...front })).skin).toBeLessThan(worn.skin / 10)

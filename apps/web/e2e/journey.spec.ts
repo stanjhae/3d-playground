@@ -71,10 +71,12 @@ test('create → edit → save → publish → view signed out → unpublish →
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
   const shareUrl = (await link.getAttribute('href'))!
   const slug = shareUrl.split('/s/')[1]!
+  // A new publication's link reads as its title, with a short suffix.
+  expect(slug).toMatch(/^e2e-tee-[a-z0-9]{4}$/)
 
   // A signed-out visitor sees the views and nothing private.
   const visitor = await browser.newContext()

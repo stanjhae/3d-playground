@@ -93,7 +93,7 @@ test('demo fallback recording', async ({ page }) => {
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await beat({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
   await beat({ page, ms: 2_500 })
   const shareUrl = (await link.getAttribute('href'))!

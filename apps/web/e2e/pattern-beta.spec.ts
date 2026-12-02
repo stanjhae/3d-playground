@@ -128,7 +128,7 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   // Reshaped but unprinted: still blank artwork, so it takes the deliberate tick.
   await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
-  await expect(page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })).toBeVisible({ timeout: 120_000 })
+  await expect(page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })).toBeVisible({ timeout: 120_000 })
 
   // A reload loads the stored drape: nothing is simulated.
   await page.goto(`/create?cloud=${designId}&step=select`)

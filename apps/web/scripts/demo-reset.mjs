@@ -324,7 +324,7 @@ async function publishInBrowser({ session, designId }) {
     await page.getByRole('status').filter({ hasText: 'Saved to cloud' }).waitFor({ timeout: 30_000 })
     await page.getByRole('button', { name: 'Publish…' }).click()
     await page.getByRole('button', { name: 'Confirm publish' }).click()
-    await page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ }).waitFor({ timeout: 120_000 })
+    await page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ }).waitFor({ timeout: 120_000 })
   } finally {
     await browser.close()
   }

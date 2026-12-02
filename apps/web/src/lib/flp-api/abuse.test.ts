@@ -81,6 +81,8 @@ describe('takedowns', () => {
     ['  3f9a1c22b7e04d11 ', '3f9a1c22b7e04d11'],
     ['https://beta.fashionleadervote.com/s/3f9a1c22b7e04d11', '3f9a1c22b7e04d11'],
     ['https://beta.fashionleadervote.com/s/3f9a1c22b7e04d11/?utm=x', '3f9a1c22b7e04d11'],
+    ['midnight-bloom-k3f9', 'midnight-bloom-k3f9'],
+    ['https://beta.fashionleadervote.com/s/midnight-bloom-k3f9?ref=x', 'midnight-bloom-k3f9'],
     ['https://beta.fashionleadervote.com/look/3f9a1c22b7e04d11', null],
     ['3F9A1C22B7E04D11', null],
     ['nonsense', null],

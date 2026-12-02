@@ -17,6 +17,7 @@ import { garmentOfTemplate, READABLE_TEMPLATE_IDS, templateForGarment } from '..
 import { orderedPair, pickComparison } from './compare.ts'
 import { BOARD_WINDOWS, type BoardWindow, handleFromPath } from './contract.ts'
 import { BASE_PUBLIC_RENDER_KINDS, PUBLIC_RENDER_KINDS } from './render-kinds.mjs'
+import { isPublicationSlug } from '../publication-slug.ts'
 import {
   type ApiError,
   type PublicationResponse,
@@ -58,7 +59,6 @@ export const PUBLIC_CACHE_CONTROL = 'no-store'
 export const PUBLIC_ROBOTS = 'noindex'
 
 const BUCKET = 'design-assets'
-const SLUG = /^[a-f0-9]{16}$/
 
 export type PublicDesign = {
   slug: string
@@ -783,7 +783,7 @@ export async function findPublication({
   admin: SupabaseClient
   slug: string | undefined
 }): Promise<Publication | null> {
-  if (!slug || !SLUG.test(slug)) {
+  if (!slug || !isPublicationSlug(slug)) {
     return null
   }
 
@@ -1253,7 +1253,7 @@ export function decodeFeedCursor({ cursor }: { cursor: string }): FeedCursor | n
       return null
     }
 
-    return SLUG.test(slug) && !Number.isNaN(Date.parse(publishedAt)) ? { group, publishedAt, slug } : null
+    return isPublicationSlug(slug) && !Number.isNaN(Date.parse(publishedAt)) ? { group, publishedAt, slug } : null
   } catch {
     return null
   }

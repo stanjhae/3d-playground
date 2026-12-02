@@ -161,7 +161,7 @@ test('sign-in, My Studio, studio, shared page and privacy have no serious violat
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
 
   const visitor = await browser.newContext()
@@ -214,7 +214,7 @@ test('the code step, history, publish review and published state have no serious
   await expectAccessible({ page, name: 'publish review' })
   await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
-  await expect(page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })).toBeVisible({ timeout: 120_000 })
+  await expect(page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })).toBeVisible({ timeout: 120_000 })
   await expectAccessible({ page, name: 'published' })
 })
 
@@ -266,7 +266,7 @@ test('save, history, publishing and sharing work from the keyboard alone', async
   await expect(blank).toBeChecked()
   await tabTo({ page, target: page.getByRole('button', { name: 'Confirm publish' }) })
   await page.keyboard.press('Enter')
-  const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
+  const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
   await expect(page.getByRole('status').filter({ hasText: /^Copy the link to share it/ })).toBeVisible()
   await expect(page.getByTestId('publication-live')).toBeFocused()
