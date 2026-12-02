@@ -64,8 +64,15 @@ async function sceneShot({ page }: { page: Page }) {
 }
 
 /** Try-on is opt-in on the publish step: put the tee on the first figure. */
+/** Puts the figure on. It's saved with the design, so it may already be on, and a second click would take it off. */
 async function tryOn({ page }: { page: Page }) {
-  await page.getByRole('button', { name: 'Tall · Male', exact: true }).click()
+  const figure = page.getByRole('button', { name: 'Tall · Male', exact: true })
+
+  if ((await figure.getAttribute('aria-pressed')) !== 'true') {
+    await figure.click()
+  }
+
+  await expect(figure).toHaveAttribute('aria-pressed', 'true')
 }
 
 async function viewFrom({ page, side }: { page: Page; side: string }) {
