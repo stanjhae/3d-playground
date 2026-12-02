@@ -132,6 +132,15 @@ describe('the store in Pattern mode', () => {
     })
   })
 
+  test('a garment whose pieces would turn it into another one is not entered', async () => {
+    useEditorStore.getState().loadCanonical({
+      document: createEmptyCanonicalDocument({ templateId: 'gown', version: 1 }),
+      cloud: { designId: 'g', headSeq: 1, title: 'Gown', visibility: 'private' } as never,
+    })
+    expect(await useEditorStore.getState().enablePattern()).toBe(false)
+    expect(getCanonicalDocument().pattern).toBeUndefined()
+  })
+
   test('enter, edit and leave, each one undo step', async () => {
     expect(await useEditorStore.getState().enablePattern()).toBe(true)
     const entered = getCanonicalDocument()

@@ -188,10 +188,9 @@ export function CloudPublish() {
     const editor = useEditorStore.getState()
 
     // Published views show the garment alone, never the try-on mannequin. This
-    // comes first so the wait for the atlas below covers the garment remounting;
-    // a publish that stops short puts the figure back.
+    // comes first so the wait for the atlas below covers the garment remounting.
+    // The figure is a studio preview, so it comes back afterwards either way.
     const triedOn = editor.avatarId
-    let published = false
 
     if (triedOn) {
       editor.setAvatarId({ avatarId: null })
@@ -321,7 +320,6 @@ export function CloudPublish() {
         return
       }
 
-      published = true
       void trackAssumption({ name: 'publish_succeeded' })
 
       // The link preview (1200×630) for the words just published. Awaited, so
@@ -359,7 +357,7 @@ export function CloudPublish() {
       setProgress(null)
       setBusy((current) => (current === 'publishing' ? null : current))
 
-      if (triedOn && !published) {
+      if (triedOn && useEditorStore.getState().avatarId === null) {
         useEditorStore.getState().setAvatarId({ avatarId: triedOn })
       }
     }

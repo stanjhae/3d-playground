@@ -7,29 +7,57 @@
 export const PATTERN_BETA = import.meta.env.VITE_PATTERN_BETA === 'true'
 
 /**
- * Garment template versions with a pattern template, as `id@version`. Kept
- * here, light, for the switch; `templates.test.ts` checks it matches the
- * templates themselves.
+ * How a template's pattern pieces compare with the garment's own baked
+ * model, since turning Pattern on replaces the model with cloth sewn from
+ * the pieces:
+ * - `matches`: the same garment (the tee, and models baked from their recipe).
+ * - `simplified`: the same kind of garment cut from simpler blocks, so the
+ *   switch says so before it rebuilds.
+ * - `differs`: a different garment (the beta audit's halter gown became a
+ *   loose A-line), so the switch is hidden.
  */
-export const PATTERN_TEMPLATE_VERSIONS: readonly string[] = [
-  'tee-crew-short@4',
-  'tee-crew-short@5',
-  'tee-crew-short@6',
-  'tee-crew-short@7',
-  'hoodie@1',
-  'coat@1',
-  'suit@1',
-  'tailored@1',
-  'mixed@1',
-  'slip@1',
-  'overall@1',
-  'gown@1',
-  'vest@1',
-  'crop@1',
-  'dress@1',
-  'trousers@1',
-]
+export type PatternFit = 'matches' | 'simplified' | 'differs'
 
-export function patternAvailable({ template }: { template: { id: string; version: number } }) {
-  return PATTERN_BETA && PATTERN_TEMPLATE_VERSIONS.includes(`${template.id}@${template.version}`)
+/**
+ * Garment template versions with a pattern template, as `id@version`, and
+ * how their pieces compare with the model. Kept here, light, for the switch;
+ * `templates.test.ts` checks the keys match the templates themselves, and
+ * `pattern-beta.test.ts` measures the fits against the models' bounds.
+ */
+export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
+  'tee-crew-short@4': 'matches',
+  'tee-crew-short@5': 'matches',
+  'tee-crew-short@6': 'matches',
+  'tee-crew-short@7': 'matches',
+  'hoodie@1': 'simplified',
+  'coat@1': 'simplified',
+  // The model is a jacket to mid-thigh with nothing below; the pieces add full-length trousers.
+  'suit@1': 'differs',
+  'tailored@1': 'simplified',
+  'mixed@1': 'simplified',
+  'slip@1': 'simplified',
+  'overall@1': 'simplified',
+  // The model is a fitted halter column; the pieces are a round-necked A-line twice its girth at the hem.
+  'gown@1': 'differs',
+  // Baked from their own recipes (scripts/bake-pattern-glb.mjs).
+  'vest@1': 'matches',
+  'crop@1': 'matches',
+  'dress@1': 'matches',
+  'trousers@1': 'matches',
+}
+
+export const PATTERN_TEMPLATE_VERSIONS: readonly string[] = Object.keys(PATTERN_TEMPLATE_FIT)
+
+/** How a template's pieces compare with its model; null when it has no pattern. */
+export function patternFit({ template }: { template: { id: string; version: number } }): PatternFit | null {
+  return PATTERN_TEMPLATE_FIT[`${template.id}@${template.version}`] ?? null
+}
+
+/**
+ * Whether the switch shows. A design already in Pattern mode keeps it,
+ * whatever the fit, so it can always leave.
+ */
+export function patternAvailable({ template, inPattern = false }: { template: { id: string; version: number }; inPattern?: boolean }) {
+  const fit = patternFit({ template })
+  return PATTERN_BETA && fit !== null && (fit !== 'differs' || inPattern)
 }

@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, signIn, graphicTile } from './helpers'
+import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, graphicTile, watchCsp } from './helpers'
 
 /** The description field, off-panel warning, tool hints and example design. */
 
@@ -61,7 +61,9 @@ test('a layer mostly off its panel gets a note, which goes when it moves back', 
   await expect(note).toHaveCount(0)
 })
 
-test('hints come one at a time, stay out of the way, and stay dismissed', async ({ page }) => {
+test('hints come one at a time, stay out of the way, and stay dismissed', async ({ page, context }) => {
+  // The card is placed with inline styles: set through the DOM, which the CSP allows (beta audit).
+  const violations = await watchCsp({ context })
   await page.setViewportSize({ width: 1366, height: 768 })
   await openDesign({ page, label: 'hints', hints: true })
   await chooseTool({ page, tool: 'Draw' })
@@ -99,6 +101,13 @@ test('hints come one at a time, stay out of the way, and stay dismissed', async 
   await page.keyboard.press('Enter')
   await expect(hint).toContainText('Draw')
   await ringAround(page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: 'Draw', exact: true }))
+
+  // The Draw hint is about Draw: with Text open the next hint shows, and Draw's comes back with Draw.
+  await chooseTool({ page, tool: 'Text' })
+  await expect(hint).toContainText('Add words and graphics')
+  await expect(hint).not.toContainText('Draw on a panel')
+  await chooseTool({ page, tool: 'Draw' })
+  await expect(hint).toContainText('Draw on a panel')
   await page.reload()
   await expectSaved({ page })
   await expect(hint).toContainText('Draw')
@@ -108,6 +117,30 @@ test('hints come one at a time, stay out of the way, and stay dismissed', async 
   await page.reload()
   await expectSaved({ page })
   await expect(hint).toHaveCount(0)
+  expectNoCspViolations({ violations })
+})
+
+test('on a phone the hint is one line with Got it, and its text opens with More', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openDesign({ page, label: 'hints-phone', hints: true })
+  const hint = page.getByRole('complementary', { name: 'Hint' })
+  await expect(hint).toContainText('Pick a side')
+  const more = hint.getByRole('button', { name: 'More' })
+  const text = page.locator(`[id="${await more.getAttribute('aria-controls')}"]`)
+  await expect(text).toBeHidden()
+  // One line: the title, More and Got it, not half the tool sheet.
+  expect((await hint.boundingBox())!.height).toBeLessThan(72)
+  expect(await hint.getByRole('button', { name: 'Got it' }).count()).toBe(1)
+
+  await more.click()
+  await expect(text).toBeVisible()
+  await expect(hint.getByRole('button', { name: 'Less' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(hint.getByRole('button', { name: 'Hide all hints' })).toBeVisible()
+
+  // Got it moves on, folded again.
+  await hint.getByRole('button', { name: 'Got it' }).click()
+  await expect(hint).not.toContainText('Pick a side')
+  await expect(hint.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('the example opens as a private copy, and changing one copy leaves another alone', async ({ page }) => {
