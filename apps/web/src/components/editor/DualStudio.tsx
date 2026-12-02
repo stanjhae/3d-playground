@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { type CSSProperties, useEffect, useRef, type ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
 import { showsDualStudio, showsPaintPane } from '../../lib/create-steps'
@@ -6,9 +6,10 @@ import { garmentCanPaint } from '../../lib/garments'
 import { useEditorStore } from '../../lib/editor-store'
 import { isOtherPointer } from '../../lib/pointer-owner'
 import { studioKeyAction } from '../../lib/studio-keys'
-import { dualStudioGridClass, studioSceneClass } from '../../lib/studio-chrome'
-import { useStudioMode } from '../../lib/studio-mode'
+import { STUDIO_SPLIT_VAR, dualStudioGridClass, studioSceneClass, studioSplitColumns } from '../../lib/studio-chrome'
+import { SIDES_SPLIT_MAX, SIDES_SPLIT_MIN, useStudioMode } from '../../lib/studio-mode'
 import { useLgUp } from '../../lib/viewport'
+import { Splitter } from '../ui/Splitter'
 import { CameraPresetBar } from './CameraPresetBar'
 import { PaintCanvas } from './PaintCanvas'
 import { runStudioAction, studioActionContext } from './studio-actions'
@@ -24,6 +25,9 @@ export function DualStudio({
   const lgUp = useLgUp()
   const flatSides = useStudioMode((state) => state.flatSides)
   const setFlatSides = useStudioMode((state) => state.setFlatSides)
+  const sidesSplit = useStudioMode((state) => state.sidesSplit)
+  const setSidesSplit = useStudioMode((state) => state.setSidesSplit)
+  const gridRef = useRef<HTMLDivElement | null>(null)
   const canPaint = garmentCanPaint({ garmentId })
   const dual = canPaint && showsDualStudio({ step: createStep })
   const paintPane = canPaint && showsPaintPane({ step: createStep })
@@ -92,11 +96,38 @@ export function DualStudio({
   // has to start again. Lay steps out by changing these classes and slots.
   // Below lg the create route draws the canvas in the page flow instead.
   return (
-    <div className={dual ? dualStudioGridClass({ flatSides }) : studioSceneClass()}>
+    <div
+      ref={gridRef}
+      className={dual ? dualStudioGridClass({ flatSides }) : studioSceneClass()}
+      style={dual ? ({ [STUDIO_SPLIT_VAR]: studioSplitColumns({ split: sidesSplit }) } as CSSProperties) : undefined}
+    >
       {lgUp && paintPane && flatSides ? (
         <div className="h-full min-h-0" data-hint-anchor="panels">
           <PaintCanvas layout="quad" />
         </div>
+      ) : null}
+      {/* How the stage is shared between the flat sides and the garment: drag, or arrow keys. */}
+      {lgUp && paintPane && flatSides ? (
+        <Splitter
+          label="Resize flat sides"
+          orientation="vertical"
+          value={sidesSplit * 100}
+          min={SIDES_SPLIT_MIN * 100}
+          max={SIDES_SPLIT_MAX * 100}
+          step={5}
+          valueText={`Flat sides ${Math.round(sidesSplit * 100)}% of the stage`}
+          onChange={({ value }) => setSidesSplit({ split: value / 100 })}
+          fromDrag={({ start, dx }) => {
+            // The two columns share the grid's width, less its padding and the splitter's own column.
+            const grid = gridRef.current
+            const style = grid ? getComputedStyle(grid) : null
+            const width = grid && style
+              ? grid.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight) - 12
+              : 1
+            return start + (dx / Math.max(1, width)) * 100
+          }}
+          className="h-full pointer-events-auto"
+        />
       ) : null}
       <div
         className={cn('relative h-full min-h-48 lg:min-h-80', {

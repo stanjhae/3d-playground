@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, drawStroke, expectSaved, latestCode, openPanel, panelCanvas, passTermsGate } from './helpers'
+import { chooseTool, drawStroke, expectSaved, focusSide, latestCode, openPanel, panelCanvas, passTermsGate } from './helpers'
 
 /**
  * Recorded fallback for the 1 Dec demo (#201). Plays docs/demo.md's
@@ -53,6 +53,7 @@ test('demo fallback recording', async ({ page }) => {
   await drawStroke({ page, panel: 'Front' })
   await beat({ page })
   await chooseTool({ page, tool: 'Text' })
+  await focusSide({ page, panel: 'Back' })
   await page.getByPlaceholder('Your text').pressSequentially('HELLO', { delay: 100 })
   await page.getByRole('button', { name: 'Tap to place', exact: true }).click()
   const back = await panelCanvas({ page, panel: 'Back' }).boundingBox()

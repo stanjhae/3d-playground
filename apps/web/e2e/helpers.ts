@@ -199,10 +199,20 @@ export async function openLayerMenu({ rail, name }: { rail: Locator; name: strin
 
 /**
  * Opens a panel from the studio rail (studio redesign, 1 Dec): Garment,
- * Colour or Publish. The design tools are radios: use `chooseTool`.
+ * Colour or Publish. The design tools are radios: use `chooseTool`. On a
+ * phone these three are under More in the bottom tool bar (studio
+ * workspace, 2 Dec), so More opens first when the entry is not shown.
  */
 export async function openPanel({ page, name, tap = false }: { page: Page; name: 'Garment' | 'Colour' | 'Publish'; tap?: boolean }) {
-  const entry = page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name, exact: true })
+  const rail = page.getByRole('navigation', { name: 'Studio' })
+  const entry = rail.getByRole('button', { name, exact: true })
+  const more = rail.getByRole('button', { name: 'More', exact: true })
+  await expect(entry.or(more).first()).toBeVisible()
+
+  if (!(await entry.isVisible())) {
+    await (tap ? more.tap() : more.click())
+  }
+
   await (tap ? entry.tap() : entry.click())
 }
 
@@ -266,7 +276,36 @@ export function panelCanvas({ page, panel }: { page: Page; panel: 'Front' | 'Bac
   return page.locator(`canvas[aria-label^="Design panel ${panel}"]`)
 }
 
-/** A short diagonal brush stroke across the middle of a panel. */
+/** A side's button in the thumbnails under the side being worked on (lg) or the tabs above it (phone). */
+export function sideButton({ page, panel }: { page: Page; panel: 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve' }) {
+  return page.getByRole('navigation', { name: 'Draw', exact: true }).getByRole('button', { name: panel, exact: true })
+}
+
+/**
+ * Brings a side's canvas on screen. At lg the studio shows one side large
+ * by default (studio workspace, 2 Dec), and a phone one at a time: the
+ * others are a press away on their thumbnail or tab. With every side shown
+ * this changes nothing.
+ */
+export async function focusSide({ page, panel }: { page: Page; panel: 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve' }) {
+  const canvas = panelCanvas({ page, panel })
+  const button = sideButton({ page, panel })
+  await expect(canvas.or(button).first()).toBeVisible()
+
+  if (!(await canvas.isVisible())) {
+    await button.click()
+    await expect(canvas).toBeVisible()
+  }
+}
+
+/** Every side at once in a grid, as the studio showed them at lg before one side large became the default. */
+export async function showAllSides({ page }: { page: Page }) {
+  const all = page.getByRole('radiogroup', { name: 'Sides shown' }).getByRole('radio', { name: 'All sides', exact: true })
+  await all.click()
+  await expect(all).toHaveAttribute('aria-checked', 'true')
+}
+
+/** A short diagonal brush stroke across the middle of a panel, bringing it on screen first. */
 export async function drawStroke({
   page,
   panel,
@@ -274,6 +313,7 @@ export async function drawStroke({
   page: Page
   panel: 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve'
 }) {
+  await focusSide({ page, panel })
   const box = await panelCanvas({ page, panel }).boundingBox()
 
   if (!box) {
@@ -323,14 +363,14 @@ export function expectNoCspViolations({ violations }: { violations: string[] }) 
 
 type PanelName = 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve'
 
-/** On a narrow or touch screen the studio shows one view at a time: picks the panels. */
+/** On a narrow or touch screen the studio shows one view at a time: picks the flat sides. */
 export async function showPanels({ page }: { page: Page }) {
-  const toggle = page.getByRole('radiogroup', { name: 'Draw or cloth' })
+  const toggle = page.getByRole('radiogroup', { name: 'View', exact: true })
   // Whichever the layout shows first: the toggle, or the panels themselves.
   await expect(toggle.or(panelCanvas({ page, panel: 'Front' })).first()).toBeVisible()
 
   if (await toggle.isVisible()) {
-    await toggle.getByRole('radio', { name: 'Draw' }).click()
+    await toggle.getByRole('radio', { name: 'Flat sides' }).click()
   }
 }
 
@@ -341,6 +381,7 @@ export async function showPanels({ page }: { page: Page }) {
  * a context with `hasTouch` (the `chromium-touch` and `ipad` projects).
  */
 export async function touchStroke({ page, panel }: { page: Page; panel: PanelName }) {
+  await focusSide({ page, panel })
   const box = await panelCanvas({ page, panel }).boundingBox()
 
   if (!box) {

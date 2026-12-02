@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, newTeePanelAspect, panelCanvas, signIn, graphicTile } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, signIn, graphicTile } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -446,6 +446,7 @@ test('a design saved on the older template keeps its look and its 6:7 panels', a
 
   await page.goto(`/create?cloud=${created}&step=design`)
   await expectSaved({ page })
+  await focusSide({ page, panel: 'Right sleeve' })
   const box = (await panelCanvas({ page, panel: 'Right sleeve' }).boundingBox())!
   expect(box.width / box.height).toBeCloseTo(6 / 7, 1)
 

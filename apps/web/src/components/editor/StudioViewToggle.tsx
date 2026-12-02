@@ -1,48 +1,54 @@
+import { Box, Layers2 } from 'lucide-react'
+
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
-import { chromeTextClass } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
 
+/**
+ * Below lg the studio shows one view at a time: the sides laid flat, or the
+ * 3D garment. A labelled segmented control under the header, so what each
+ * view is reads at a glance (it was "Draw / Cloth" in the header).
+ */
 export function StudioViewToggle() {
   const studioView = useEditorStore((state) => state.studioView)
   const setStudioView = useEditorStore((state) => state.setStudioView)
+  const choices = [
+    { view: 'draw', label: HOUSE_COPY.flatView, tip: HOUSE_COPY.flatViewTip, icon: Layers2 },
+    { view: 'cloth', label: HOUSE_COPY.garmentView, tip: HOUSE_COPY.garmentViewTip, icon: Box },
+  ] as const
 
   return (
     <RadioGroup
       as="nav"
       aria-label={HOUSE_COPY.studioView}
       data-hint-anchor="panels"
-      className="flex gap-3 lg:hidden"
+      className="flex rounded-full border border-flv-line bg-white p-0.5 lg:hidden"
     >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={studioView === 'draw'}
-        onClick={() => {
-          setStudioView({ studioView: 'draw' })
-        }}
-        className={cn('min-h-11', chromeTextClass(), {
-          'text-flv-accent': studioView === 'draw',
-          'text-flv-muted': studioView !== 'draw',
-        })}
-      >
-        {HOUSE_COPY.draw}
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={studioView === 'cloth'}
-        onClick={() => {
-          setStudioView({ studioView: 'cloth' })
-        }}
-        className={cn('min-h-11', chromeTextClass(), {
-          'text-flv-accent': studioView === 'cloth',
-          'text-flv-muted': studioView !== 'cloth',
-        })}
-      >
-        {HOUSE_COPY.cloth}
-      </button>
+      {choices.map((choice) => {
+        const Icon = choice.icon
+        const checked = studioView === choice.view
+
+        return (
+          <button
+            key={choice.view}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            data-tip={choice.tip}
+            onClick={() => {
+              setStudioView({ studioView: choice.view })
+            }}
+            className={cn('inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 font-body text-sm whitespace-nowrap', {
+              'bg-flv-soft font-medium text-flv-ink': checked,
+              'text-flv-muted hover:text-flv-accent': !checked,
+            })}
+          >
+            <Icon aria-hidden className={cn('size-4', { 'text-flv-accent': checked })} />
+            {choice.label}
+          </button>
+        )
+      })}
     </RadioGroup>
   )
 }

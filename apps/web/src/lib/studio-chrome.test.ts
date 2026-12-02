@@ -8,7 +8,13 @@ import {
   lookSheetBodyClass,
   lookSheetFrameClass,
   nextClothOpen,
+  restingSheetHeight,
+  sheetHeightRange,
+  studioHeaderClass,
+  studioLayersDockClass,
+  studioPhoneBarClass,
   studioPhonePublishClass,
+  studioSplitColumns,
   studioPhoneStageClass,
   studioPhoneToolsClass,
   studioSceneClass,
@@ -139,5 +145,34 @@ describe('studioSectionClass (#163)', () => {
       // Older Safari has no `clip`: it must still hide, never overflow.
       expect(classes).toContain('overflow-hidden')
     }
+  })
+})
+
+describe('the studio workspace (2 Dec)', () => {
+  test('the split share becomes the flat sides’ fr against the garment’s 1fr', () => {
+    expect(studioSplitColumns({ split: 0.5 })).toBe('1.000fr')
+    expect(studioSplitColumns({ split: 0.6 })).toBe('1.500fr')
+    expect(dualStudioGridClass()).toContain('var(--studio-split,1.5fr)')
+    expect(dualStudioGridClass({ flatSides: false })).toContain('lg:grid-cols-1')
+  })
+
+  test('a phone’s header is one row, and its tool bar stays on screen at the bottom', () => {
+    expect(studioHeaderClass()).not.toContain('flex-col')
+    expect(studioHeaderClass()).toContain('flex-wrap')
+    expect(studioPhoneBarClass()).toContain('sticky bottom-0')
+    expect(studioPhoneBarClass()).toContain('lg:hidden')
+    expect(studioPhoneBarClass()).toContain('env(safe-area-inset-bottom)')
+  })
+
+  test('the tool sheet rests near a third of the screen and drags no taller than leaves the garment in view', () => {
+    expect(restingSheetHeight({ viewportHeight: 667 })).toBe(213)
+    expect(restingSheetHeight({ viewportHeight: 1000 })).toBe(288)
+    expect(sheetHeightRange({ viewportHeight: 844 })).toEqual({ min: 120, max: 444 })
+    expect(sheetHeightRange({ viewportHeight: 400 })).toEqual({ min: 120, max: 160 })
+  })
+
+  test('Layers hold the foot of the tool column with their own scroll', () => {
+    expect(studioLayersDockClass()).toContain('shrink-0')
+    expect(studioLayersDockClass()).toContain('overflow-y-auto')
   })
 })

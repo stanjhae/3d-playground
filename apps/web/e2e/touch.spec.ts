@@ -53,7 +53,7 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
   const rail = page.getByRole('navigation', { name: 'Studio' })
 
   for (const entry of ['Garment', 'Colour', 'Draw', 'Publish'] as const) {
-    await (entry === 'Draw' ? rail.getByRole('radio', { name: entry, exact: true }) : rail.getByRole('button', { name: entry, exact: true })).tap()
+    await (entry === 'Draw' ? rail.getByRole('radio', { name: entry, exact: true }).tap() : openPanel({ page, name: entry, tap: true }))
     // Let the header and tools settle before measuring.
     await page.waitForTimeout(400)
 
@@ -70,7 +70,7 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
       return {
         stage: box(document.querySelector('[data-studio-part="stage"]')),
         others: [
-          ...['header', 'tools', 'publish'].map((part) => ({ part, box: box(document.querySelector(`[data-studio-part="${part}"]`)) })),
+          ...['header', 'tools', 'publish', 'bar'].map((part) => ({ part, box: box(document.querySelector(`[data-studio-part="${part}"]`)) })),
           ...[...document.querySelectorAll('[aria-label="Hint"]')].map((element) => ({ part: 'hint', box: box(element) })),
         ],
       }
@@ -91,6 +91,53 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
       expect(overlap, `${entry}: ${part} covers the stage`).toBeLessThanOrEqual(stage.right - stage.left)
     }
   }
+})
+
+test('a phone studio has a one-row header and a bottom tool bar that fits, with the rest under More', async ({ page }) => {
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-bar' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+
+  // Every entry of the bar is on screen: nothing scrolls out of sight.
+  const rail = page.getByRole('navigation', { name: 'Studio' })
+  const width = page.viewportSize()!.width
+  for (const entry of [
+    rail.getByRole('radio', { name: 'Draw', exact: true }),
+    rail.getByRole('radio', { name: 'Text', exact: true }),
+    rail.getByRole('radio', { name: 'Graphics', exact: true }),
+    rail.getByRole('radio', { name: 'Upload', exact: true }),
+    rail.getByRole('button', { name: 'More', exact: true }),
+  ]) {
+    const box = (await entry.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+  }
+
+  // Publish is in the header, which is one row.
+  await expect(page.getByRole('button', { name: 'Publish', exact: true }).first()).toBeInViewport()
+  const header = (await page.locator('[data-studio-part="header"]').boundingBox())!
+  expect(header.height).toBeLessThan(72)
+
+  // More holds Garment, Colour and Publish; Esc closes it again.
+  const more = rail.getByRole('button', { name: 'More', exact: true })
+  await more.tap()
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
+  await expect(rail.getByRole('button', { name: 'Colour', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+
+  // The tool sheet drags taller by its grip, and back with the keyboard.
+  const tools = page.locator('[data-studio-part="tools"]')
+  const before = (await tools.boundingBox())!.height
+  const grip = page.getByRole('separator', { name: 'Resize tools' })
+  await grip.focus()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await tools.boundingBox())!.height).toBeGreaterThan(before + 40)
 })
 
 test('two fingers on the 3D garment resize the selected graphic', async ({ page }) => {
