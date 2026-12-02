@@ -305,7 +305,17 @@ const isSleeve = (name: string) => /sleeve/i.test(name)
  * Fits a model's meshes to one avatar. Returns new positions per part, in
  * the order given; a part nothing touches comes back as an equal copy.
  */
-export function fitGarment({ measurements, parts }: { measurements: AvatarMeasurements; parts: readonly FitPart[] }) {
+export function fitGarment({
+  measurements,
+  parts: given,
+  lift = 0,
+}: {
+  measurements: AvatarMeasurements
+  parts: readonly FitPart[]
+  /** How far the parts' frame stands above the body's (`modelShoulderLift`); positions come back in the parts' frame. */
+  lift?: number
+}) {
+  const parts = lift ? given.map((part) => ({ name: part.name, positions: raise(part.positions, -lift) })) : given
   const shapes = avatarFitShapes({ measurements })
   const torsoShapes = shapes.filter((shape) => TORSO_PARTS.has(shape.name))
   const out = parts.map((part) => Float32Array.from(part.positions as ArrayLike<number>))
@@ -390,7 +400,25 @@ export function fitGarment({ measurements, parts }: { measurements: AvatarMeasur
     }
   })
 
+  if (lift) {
+    // Back up into the parts' frame; a height nothing moved is given back exactly.
+    out.forEach((positions, part) => {
+      const before = parts[part]!.positions
+      const original = given[part]!.positions
+      for (let at = 1; at < positions.length; at += 3) {
+        positions[at] = positions[at] === before[at] ? original[at]! : positions[at]! + lift
+      }
+    })
+  }
+
   return { positions: out, outer: outerByPart }
+}
+
+/** A copy of flat xyz positions moved `by` up. */
+function raise(positions: ArrayLike<number>, by: number) {
+  const moved = Float32Array.from(positions as ArrayLike<number>)
+  for (let at = 1; at < moved.length; at += 3) moved[at] = moved[at]! + by
+  return moved
 }
 
 /**

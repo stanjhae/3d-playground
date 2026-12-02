@@ -4,27 +4,43 @@ import type { Group } from 'three'
 import {
   createProceduralAvatar,
   disposeAvatarGroup,
+  modelShoulderLift,
   realGarmentSeat,
   type AvatarMeasurements,
 } from '../../lib/avatar-geometry'
 import { useEditorStore } from '../../lib/editor-store'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 
+/**
+ * The mannequin wearing `children`. In the studio it follows the editor
+ * (its measurements, the design's model); the share page passes the
+ * published design's instead, since the store isn't that design's there.
+ */
 export function AvatarBody({
   children,
   measurements: measurementsProp,
+  modelSrc: modelSrcProp,
+  garmentId: garmentIdProp,
 }: {
   children?: ReactNode
   measurements?: AvatarMeasurements
+  /** The real model worn (`document.modelSrc` when it has a `modelFrame`); null for the procedural tee. */
+  modelSrc?: string | null
+  garmentId?: string
 }) {
   const storeMeasurements = useEditorStore((state) => state.avatarMeasurements)
-  // A real model is modelled on this body, so it's seated as it is.
-  const realModel = useEditorStore((state) => Boolean(state.document.modelFrame))
-  const realSeat = useMemo(() => (realModel ? realGarmentSeat() : null), [realModel])
+  // A real model stands in the mannequin's scale; its seat drops it onto the shoulders.
+  const storeModelSrc = useEditorStore((state) => (state.document.modelFrame ? (state.document.modelSrc ?? '') : null))
+  const storeGarmentId = useEditorStore((state) => state.garmentId)
+  const modelSrc = modelSrcProp === undefined ? storeModelSrc : modelSrcProp
+  const realSeat = useMemo(() => (modelSrc === null ? null : realGarmentSeat({ modelSrc })), [modelSrc])
   const avatarMeasurements = measurementsProp ?? storeMeasurements
   // The tee eases out over each figure's bust and hips (garment-fit.ts).
-  const fitsTee = useEditorStore((state) => state.garmentId === 'tee')
-  const fit = realSeat && fitsTee ? avatarMeasurements : null
+  const fitsTee = (garmentIdProp ?? storeGarmentId) === 'tee'
+  const fit = useMemo(
+    () => (realSeat && fitsTee ? { measurements: avatarMeasurements, lift: modelShoulderLift({ modelSrc }) } : null),
+    [avatarMeasurements, fitsTee, modelSrc, realSeat],
+  )
   const [mount, setMount] = useState<{
     root: Group
     garment: ReturnType<typeof createProceduralAvatar>['garment']

@@ -262,20 +262,59 @@ export function scaleAvatarGroup({
 export const GARMENT_MOUNT = { lift: GARMENT_LIFT, forward: 0.004 } as const
 
 /**
- * Seats a real garment model on the avatar. Every template model is
- * modelled in the mannequin's own frame (floor at y = 0, collar on the
- * neck, hem at the hips: `BODY_LANDMARKS`), the frame the body here is
- * drawn in, so it is seated as it is: this only cancels the mount's lift
- * (which is there for the procedural tee, drawn in its own frame). The
- * mount's scale is the body's (chest across, height up), so the garment
- * grows and shrinks with each preset exactly as the body does.
+ * How far each real model's own frame stands above the body's, in metres
+ * (the body at base measurements; the mount scales it with each preset).
+ *
+ * Models drawn from a pattern (`scripts/bake-pattern-glb.mjs`) were draped
+ * on this very body. Models brought in from a download
+ * (`scripts/build-template.mjs`) were stood with their top at 1.65 m
+ * (`scripts/ingest-garment.py`), whatever that top is (a collar, a strap,
+ * a hood), so their shoulders came out 10–20 cm above the body's (about
+ * 15 cm on average, beta audit Dec 2026). With sleeves that hardly shows:
+ * the sleeves already sit on the arms and hold the garment up, as they
+ * would on a person. Without them (the slip's straps, the overall's bib,
+ * the gown's halter) the straps floated over the mannequin's shoulders.
+ *
+ * Each number is measured, not tuned: lower the model until its cloth
+ * first meets the body, on the shoulder's ridge (over the middle of each
+ * shoulder, |x| 12.5–15.5 cm) or on the top of an arm (down its first
+ * 12 cm), whichever comes first, and stop `SHOULDER_CLEARANCE` short of
+ * it. A model that already rests on the body (every one with sleeves)
+ * isn't listed. avatars.test.ts measures every model again and checks
+ * these, and that the neckline and the waist land where they should.
+ */
+export const MODEL_SHOULDER_LIFT: Readonly<Record<string, number>> = Object.freeze({
+  '/models/slip.glb': 0.194,
+  '/models/overall.glb': 0.179,
+  '/models/garment-print.glb': 0.184,
+  '/models/mixed.glb': 0.136,
+  '/models/dress.glb': 0.022,
+})
+
+/** The cloth's top stands this far off the body's shoulder (its thickness and a little ease). */
+export const SHOULDER_CLEARANCE = 0.008
+
+/** How far a model's frame stands above the body's (0 for a model draped on it, or unknown). */
+export function modelShoulderLift({ modelSrc }: { modelSrc?: string | null }) {
+  return (modelSrc ? MODEL_SHOULDER_LIFT[modelSrc] : undefined) ?? 0
+}
+
+/**
+ * Seats a real garment model on the avatar. Every template model is in the
+ * mannequin's own scale (floor at y = 0, metres), so the seat cancels the
+ * mount's lift (which is there for the procedural tee, drawn in its own
+ * frame) and drops the model by its measured `MODEL_SHOULDER_LIFT`, so it
+ * rests on the body's shoulders or arms. The mount's scale is the body's (chest
+ * across, height up), so the garment grows and shrinks with each preset
+ * exactly as the body does.
  *
  * It used to scale the model to the procedural tee's height, which made
- * the tee 39% too big (hem mid-thigh, collar above the neck).
+ * the tee 39% too big (hem mid-thigh, collar above the neck); then it
+ * seated every model as it was, which left the strapped ones floating.
  */
-export function realGarmentSeat(): {
+export function realGarmentSeat({ modelSrc }: { modelSrc?: string | null } = {}): {
   position: [number, number, number]
   scale: number
 } {
-  return { position: [0, -GARMENT_MOUNT.lift, -GARMENT_MOUNT.forward], scale: 1 }
+  return { position: [0, -GARMENT_MOUNT.lift - modelShoulderLift({ modelSrc }), -GARMENT_MOUNT.forward], scale: 1 }
 }
