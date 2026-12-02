@@ -129,6 +129,8 @@ export type CheckBase = BaseFabric & {
   kind: 'check'
   colors: [Color, Color]
   period: number
+  /** Turn of the squares, radians in (−π, π]; left out when square to the cloth. */
+  angle?: number
 }
 
 /** A two-colour motif (`base-motifs.ts`): dots, honeycomb, leopard and the rest. */
@@ -137,6 +139,8 @@ export type MotifBase = BaseFabric & {
   motif: MotifId
   colors: [Color, Color]
   period: number
+  /** Turn of the motif, radians in (−π, π]; left out when upright, as older designs were. */
+  angle?: number
 }
 
 export type GarmentBase = SolidBase | StripesBase | CheckBase | MotifBase
@@ -222,6 +226,12 @@ export type CanonicalImageLayer = LayerCommon &
      * to 2 for richer colour (tester, 22 Nov).
      */
     saturation?: number
+    /**
+     * A library graphic's colours swapped (2 Dec): each original fill or
+     * stroke colour (lowercase #rrggbb) to the one it is drawn in. Left out
+     * when the graphic keeps its own colours.
+     */
+    recolor?: Record<Color, Color>
   }
 
 export type CanonicalTextLayer = LayerCommon &
@@ -578,6 +588,59 @@ function checkColorPair({
   })
 }
 
+/**
+ * A check's or motif's optional turn (2 Dec). Upright leaves it out, so a
+ * design saved before it hashes as it always did.
+ */
+/**
+ * A graphic's colour swaps: lowercase #rrggbb to #rrggbb, at most
+ * `IMAGE_RECOLOR_MAX`. One form per look: no swap of a colour for itself,
+ * and none at all leaves the field out.
+ */
+function checkRecolor({ context, value, path }: { context: Context; value: unknown; path: string }) {
+  if (!isRecord(value)) {
+    report({ context, path, message: 'expected an object of colours' })
+    return
+  }
+
+  const entries = Object.entries(value)
+
+  if (entries.length === 0) {
+    report({ context, path, message: 'empty; leave it out' })
+    return
+  }
+
+  if (entries.length > IMAGE_RECOLOR_MAX) {
+    report({ context, path, message: `more than ${IMAGE_RECOLOR_MAX} colours` })
+    return
+  }
+
+  for (const [from, to] of entries) {
+    if (!COLOR_PATTERN.test(from)) {
+      report({ context, path: `${path}.${from}`, message: 'key: expected lowercase #rrggbb' })
+      continue
+    }
+
+    checkColor({ context, value: to, path: `${path}.${from}` })
+
+    if (to === from) {
+      report({ context, path: `${path}.${from}`, message: 'the same colour; leave it out' })
+    }
+  }
+}
+
+function checkBaseAngle({ context, value, path }: { context: Context; value: Record<string, unknown>; path: string }) {
+  if (!('angle' in value)) {
+    return
+  }
+
+  checkNumber({ context, value: value.angle, path: `${path}.angle`, min: -MAX_ANGLE, max: MAX_ANGLE, minExclusive: true })
+
+  if (value.angle === 0) {
+    report({ context, path: `${path}.angle`, message: 'equal to 0; leave it out' })
+  }
+}
+
 function checkBase({
   context,
   value,
@@ -604,9 +667,11 @@ function checkBase({
   }
 
   if (value.kind === 'motif') {
-    if (!checkRecord({ context, value, path, required: ['kind', 'motif', 'colors', 'period'], optional: ['fabric'] })) {
+    if (!checkRecord({ context, value, path, required: ['kind', 'motif', 'colors', 'period'], optional: ['fabric', 'angle'] })) {
       return
     }
+
+    checkBaseAngle({ context, value, path })
 
     checkEnum({ context, value: value.motif, path: `${path}.motif`, options: MOTIF_IDS })
     checkColorPair({ context, value: value.colors, path: `${path}.colors` })
@@ -626,8 +691,12 @@ function checkBase({
         ? ['kind', 'colors', 'period', 'angle']
         : ['kind', 'colors', 'period']
 
-    if (!checkRecord({ context, value, path, required, optional: ['fabric'] })) {
+    if (!checkRecord({ context, value, path, required, optional: value.kind === 'check' ? ['fabric', 'angle'] : ['fabric'] })) {
       return
+    }
+
+    if (value.kind === 'check') {
+      checkBaseAngle({ context, value, path })
     }
 
     checkColorPair({ context, value: value.colors, path: `${path}.colors` })
@@ -927,6 +996,9 @@ const LAYER_FIELDS: Record<CanonicalLayerKind, readonly string[]> = {
 /** The richest colour an image may be given (`saturation`); 0 is black and white. */
 export const IMAGE_SATURATION_MAX = 2
 
+/** Colours a graphic's recolour may swap: more than any library graphic has. */
+export const IMAGE_RECOLOR_MAX = 32
+
 /** Strongest curve of a word: all the way round (`text-curve.ts`). */
 export const TEXT_CURVE_MAX = 1
 
@@ -938,7 +1010,7 @@ export const TEXT_OUTLINE_WIDTH = { min: 0.02, max: 0.2 } as const
 
 const LAYER_OPTIONAL_FIELDS: Record<CanonicalLayerKind, readonly string[]> = {
   paint: ['name', 'locked'],
-  image: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'saturation', 'group'],
+  image: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'saturation', 'group', 'recolor'],
   text: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'curve', 'group', 'tracking', 'outline'],
   fill: ['name', 'locked', 'offsetX', 'offsetY'],
 }
@@ -995,6 +1067,10 @@ function checkLayer({
     if (value.saturation === 1) {
       report({ context, path: `${path}.saturation`, message: 'equal to 1; leave it out' })
     }
+  }
+
+  if (kind === 'image' && 'recolor' in value) {
+    checkRecolor({ context, value: value.recolor, path: `${path}.recolor` })
   }
 
   if (kind === 'text' && 'curve' in value) {

@@ -15,6 +15,7 @@ import {
   validateCanonicalDocument,
 } from './canonical-document.ts'
 import { isNeutralShape } from './garment-shape-params.ts'
+import { normalizeRecolor } from './svg-recolor.ts'
 
 /**
  * Editor commands on the canonical v2 document (FLP E01 #152).
@@ -59,6 +60,8 @@ export type CanonicalLayerPatch = {
   tracking?: number
   /** A word's outline; null removes it. */
   outline?: { color: Color; width: number } | null
+  /** A graphic's colour swaps, whole; null (or none left) removes them. */
+  recolor?: Record<Color, Color> | null
 }
 
 /**
@@ -373,7 +376,7 @@ function applyToDocument({
       found.layer.kind === 'paint' || found.layer.kind === 'fill'
         ? ['opacity', 'visible', 'name', 'locked']
         : found.layer.kind === 'image'
-          ? ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'flipX', 'flipY', 'locked', 'saturation', 'group']
+          ? ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'flipX', 'flipY', 'locked', 'saturation', 'group', 'recolor']
           : ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'content', 'face', 'color', 'flipX', 'flipY', 'locked', 'curve', 'group', 'tracking', 'outline']
 
     for (const [key, value] of Object.entries(command.patch)) {
@@ -388,7 +391,7 @@ function applyToDocument({
         }
       }
 
-      if (((key === 'flipX' || key === 'flipY' || key === 'locked') && value === false) || ((key === 'group' || key === 'outline') && value === null)) {
+      if (((key === 'flipX' || key === 'flipY' || key === 'locked') && value === false) || ((key === 'group' || key === 'outline' || key === 'recolor') && value === null)) {
         delete (found.layer as Record<string, unknown>)[key]
         continue
       }
@@ -405,6 +408,17 @@ function applyToDocument({
     // An image back at its own colour leaves `saturation` out.
     if (found.layer.kind === 'image' && found.layer.saturation === 1) {
       delete found.layer.saturation
+    }
+
+    // Swaps of a colour for itself go, and a graphic with none left keeps its own.
+    if (found.layer.kind === 'image' && found.layer.recolor) {
+      const recolor = normalizeRecolor({ recolor: found.layer.recolor })
+
+      if (recolor) {
+        found.layer.recolor = recolor as Record<Color, Color>
+      } else {
+        delete found.layer.recolor
+      }
     }
 
     // A word made straight again leaves `curve` out.

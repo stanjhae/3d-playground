@@ -18,6 +18,7 @@ import {
   type CanonicalPanelId,
   type CanonicalStroke,
   type Color,
+  type GarmentBase,
   type ValidationIssue,
   CANONICAL_LIMITS,
   IMAGE_SATURATION_MAX,
@@ -40,6 +41,7 @@ import {
   wrapAngle,
 } from './legacy-import.ts'
 import { LIBRARY_ASSET_SOURCES, libraryAssetId } from './library-assets.ts'
+import { normalizeRecolor } from './svg-recolor.ts'
 import {
   canonicalPanel,
   mirrorToRender,
@@ -156,28 +158,75 @@ export function basePatternCommand({
   fillColor: string
 }): CanonicalCommand | null {
   const ground = baseGround({ document: engine.stack.document })
-  const fill = toColor({ value: fillColor }) ?? ground
   const current = engine.stack.document.base
-  // Switching stripes ↔ check keeps the chosen period (#161).
+  // Switching pattern keeps the chosen size (#161), second colour and turn (2 Dec).
+  const fill = current.kind === 'solid' ? (toColor({ value: fillColor }) ?? ground) : current.colors[1]
   const period = current.kind === 'solid' ? 0.08 : current.period
+  const angle = current.kind === 'solid' ? 0 : (current.angle ?? 0)
+  const turned = angle ? { angle } : {}
 
   if (patternId === 'solid') {
     return { type: 'setBase', base: { kind: 'solid', color: ground } }
   }
 
   if (patternId === 'stripe') {
-    return { type: 'setBase', base: { kind: 'stripes', colors: [ground, fill], period, angle: 0 } }
+    return { type: 'setBase', base: { kind: 'stripes', colors: [ground, fill], period, angle } }
   }
 
   if (patternId === 'check') {
-    return { type: 'setBase', base: { kind: 'check', colors: [ground, fill], period } }
+    return { type: 'setBase', base: { kind: 'check', colors: [ground, fill], period, ...turned } }
   }
 
   if (isMotifId(patternId)) {
-    return { type: 'setBase', base: { kind: 'motif', motif: patternId, colors: [ground, fill], period } }
+    return { type: 'setBase', base: { kind: 'motif', motif: patternId, colors: [ground, fill], period, ...turned } }
   }
 
   return null
+}
+
+/**
+ * A patterned base's colours, size or turn (2 Dec), the rest kept: one
+ * `setBase`, so one undo step. Sizes are held to the canonical limits and
+ * turns wrapped; a solid base, or nothing to change, is null.
+ */
+export function baseStyleCommand({
+  base,
+  colors,
+  period,
+  angle,
+}: {
+  base: GarmentBase
+  colors?: [string, string]
+  period?: number
+  angle?: number
+}): CanonicalCommand | null {
+  if (base.kind === 'solid') {
+    return null
+  }
+
+  const ground = colors ? toColor({ value: colors[0] }) : base.colors[0]
+  const ink = colors ? toColor({ value: colors[1] }) : base.colors[1]
+
+  if (!ground || !ink) {
+    return null
+  }
+
+  const nextPeriod =
+    period === undefined
+      ? base.period
+      : Math.round(Math.min(CANONICAL_LIMITS.maxPatternPeriod, Math.max(CANONICAL_LIMITS.minPatternPeriod, period)) * 1000) / 1000
+  const nextAngle = angle === undefined ? (base.angle ?? 0) : wrapAngle({ value: angle })
+  const fabric = base.fabric ? { fabric: base.fabric } : {}
+  const shared = { colors: [ground, ink] as [Color, Color], period: nextPeriod, ...fabric }
+  const next: GarmentBase =
+    base.kind === 'stripes'
+      ? { kind: 'stripes', ...shared, angle: nextAngle }
+      : base.kind === 'check'
+        ? { kind: 'check', ...shared, ...(nextAngle ? { angle: nextAngle } : {}) }
+        : { kind: 'motif', motif: base.motif, ...shared, ...(nextAngle ? { angle: nextAngle } : {}) }
+
+  const same = ground === base.colors[0] && ink === base.colors[1] && nextPeriod === base.period && nextAngle === (base.angle ?? 0)
+  return same ? null : { type: 'setBase', base: next }
 }
 
 function paintLayerFor({
@@ -278,6 +327,10 @@ function translatePatch({
   if (patch.group !== undefined) next.group = patch.group
   if (patch.saturation !== undefined && kind === 'image') {
     next.saturation = Math.min(IMAGE_SATURATION_MAX, Math.max(0, patch.saturation))
+  }
+  // Colour swaps in one form: none left gives the graphic its own colours back.
+  if (patch.recolor !== undefined && kind === 'image') {
+    next.recolor = normalizeRecolor({ recolor: patch.recolor })
   }
 
   if (kind === 'text') {
@@ -426,6 +479,8 @@ export function translateCommand({
           ...(layer.saturation === undefined || layer.saturation === 1
             ? {}
             : { saturation: Math.min(IMAGE_SATURATION_MAX, Math.max(0, layer.saturation)) }),
+          // And its swapped colours.
+          ...(normalizeRecolor({ recolor: layer.recolor }) ? { recolor: normalizeRecolor({ recolor: layer.recolor })! } : {}),
           ...flipsFrom(layer),
         },
       },
