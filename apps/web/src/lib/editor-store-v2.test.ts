@@ -150,6 +150,14 @@ describe('editor store on canonical v2 (E01 #152)', () => {
     store().setGarmentId({ garmentId: 'tee' })
   })
 
+  test('the cloth takes any hex colour, not only the swatches (audit)', () => {
+    store().applyBaseColor({ color: '#3b7a9e' })
+
+    expect(store().overrides.find((entry) => entry.meshName === 'body')?.color).toBe('#3b7a9e')
+    store().undoLast()
+    expect(store().overrides.find((entry) => entry.meshName === 'body')?.color).not.toBe('#3b7a9e')
+  })
+
   test('the stripe base is one undoable step and projects onto every panel', () => {
     store().setBasePattern({ patternId: 'stripe' })
 

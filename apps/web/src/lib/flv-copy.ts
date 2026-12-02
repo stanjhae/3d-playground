@@ -47,7 +47,7 @@ export const FLV_COPY = {
   fitTitle: 'Cut the garment',
   fitLead: 'Neck, hem, and sleeve change the cloth — not the body.',
   colorTitle: 'Color & pattern',
-  colorLead: 'Cloth color, pattern fills, and finish on the live tee.',
+  colorLead: 'Cloth colour, pattern fills, and finish on the live tee.',
   colorMaterial: 'Material details',
   designTitle: 'Every side, one look',
   designLead: 'Front, back, left, and right beside live 3D.',

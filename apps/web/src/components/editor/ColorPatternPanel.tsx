@@ -18,6 +18,7 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { FabricGrid, GarmentMaterialHint } from './FabricChooser'
+import { ProColour } from './ProColour'
 import { SurfaceChooser } from './SurfaceChooser'
 
 const PATTERN_OPTIONS: { id: BasePatternId; label: string }[] = [
@@ -139,6 +140,12 @@ export function ColorPatternPanel() {
           />
         ))}
       </div>
+      {/* Any colour, as words and ink have (audit): the swatches are a start, not the limit. */}
+      <ProColour
+        label={HOUSE_COPY.baseColor}
+        value={activeColor ?? '#ffffff'}
+        onChange={({ color }) => applyBaseColor({ color })}
+      />
       {activeColor ? (
         <div className="flex items-center gap-3 rounded-xl border border-flv-line p-3">
           <span

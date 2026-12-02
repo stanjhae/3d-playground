@@ -44,7 +44,7 @@ export const HOUSE_COPY = {
   size: 'Size',
   rotation: 'Rotate',
   copyOpposite: 'Mirror to other side',
-  baseColor: 'Cloth color',
+  baseColor: 'Cloth colour',
   patternFill: 'Pattern',
   finish: 'Finish',
   fabric: 'Fabric',
