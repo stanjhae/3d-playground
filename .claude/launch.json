@@ -1,0 +1,101 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "flp-auth-required",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_FLP_REQUIRE_AUTH=true",
+        "pnpm",
+        "dev",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "flp-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "dev",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "flp-guest",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_FLP_REQUIRE_AUTH=false",
+        "pnpm",
+        "dev",
+        "--port",
+        "5175",
+        "--strictPort"
+      ],
+      "port": 5175
+    },
+    {
+      "name": "flp-demo-preview",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "preview",
+        "--port",
+        "4173",
+        "--strictPort"
+      ],
+      "port": 4173
+    },
+    {
+      "name": "flp-concept",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_FLP_CONCEPT=true",
+        "VITE_FLP_REQUIRE_AUTH=false",
+        "pnpm",
+        "dev",
+        "--port",
+        "5176",
+        "--strictPort"
+      ],
+      "port": 5176
+    },
+    {
+      "name": "cloth-spike",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5190",
+        "--directory",
+        "public/spike"
+      ],
+      "port": 5190
+    },
+    {
+      "name": "flp-pattern",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_PATTERN_BETA=true",
+        "VITE_FLP_REQUIRE_AUTH=false",
+        "pnpm",
+        "dev",
+        "--port",
+        "5177",
+        "--strictPort"
+      ],
+      "port": 5177
+    },
+    {
+      "name": "flv-admin",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "dev:admin"
+      ],
+      "port": 5180
+    }
+  ]
+}

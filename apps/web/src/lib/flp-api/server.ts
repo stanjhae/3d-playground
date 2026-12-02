@@ -1494,7 +1494,7 @@ async function handleColourwayPick({
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
   }
 
-  if (!slug || !SLUG.test(slug)) {
+  if (!slug || !isPublicationSlug(slug)) {
     return designUnavailable()
   }
 
