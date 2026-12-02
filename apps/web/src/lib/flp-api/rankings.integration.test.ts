@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { GOLDEN_DOCUMENT } from '../canonical-fixtures'
 import { TINY_JPEG } from '../image-fixtures'
 import type { ProfileResponse } from './contract'
-import { type Account, acceptTermsFor, createAccount, withImageAsset } from './integration-harness'
+import { type Account, acceptTermsFor, createAccount, setAccountAge, withImageAsset } from './integration-harness'
 import { type BoardEntry, PUBLIC_RENDER_KINDS, type PublicProfile } from './publication'
 import { flpServerEnv, handleFlpRequest } from './server'
 
@@ -30,6 +30,8 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
   let admin: SupabaseClient
   let owner: Account
   let voter: Account
+  // Accounts a test makes for itself, deleted with the rest.
+  const extra: Account[] = []
   let slug = ''
   // Unique per run, so reruns against the same database don't collide.
   const handle = `it-${crypto.randomUUID().slice(0, 8)}`
@@ -58,25 +60,29 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
     return (await ok<{ designs: BoardEntry[] }>({ path: `public${query}` })).designs
   }
 
+  async function publish({ account, title }: { account: Account; title: string }) {
+    const created = await ok<{ designId: string }>({
+      path: 'designs',
+      method: 'POST',
+      token: account.token,
+      body: { mutationKey: crypto.randomUUID(), title, content: DOCUMENT },
+    })
+    await ok({ path: `designs/${created.designId}/renders`, method: 'POST', token: account.token, body: { seq: 1, renders: RENDERS } })
+    return (await ok<{ slug: string }>({ path: `designs/${created.designId}/publication`, method: 'POST', token: account.token, body: { seq: 1 } })).slug
+  }
+
   beforeAll(async () => {
     admin = createClient(serverEnv.url, serverEnv.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
     owner = await createAccount({ admin, env: serverEnv, label: 'rank-owner' })
     voter = await createAccount({ admin, env: serverEnv, label: 'rank-voter' })
     await acceptTermsFor({ admin, account: voter })
 
-    const created = await ok<{ designId: string }>({
-      path: 'designs',
-      method: 'POST',
-      token: owner.token,
-      body: { mutationKey: crypto.randomUUID(), title: 'Ranked tee', content: DOCUMENT },
-    })
-    await ok({ path: `designs/${created.designId}/renders`, method: 'POST', token: owner.token, body: { seq: 1, renders: RENDERS } })
-    slug = (await ok<{ slug: string }>({ path: `designs/${created.designId}/publication`, method: 'POST', token: owner.token, body: { seq: 1 } })).slug
+    slug = await publish({ account: owner, title: 'Ranked tee' })
     await ok({ path: `public/${slug}/vote`, method: 'POST', token: voter.token })
   })
 
   afterAll(async () => {
-    for (const account of [owner, voter]) {
+    for (const account of [owner, voter, ...extra]) {
       if (account) await admin.auth.admin.deleteUser(account.id)
     }
   })
@@ -156,5 +162,58 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
     const { data } = await admin.from('publication_reports').select('reason, note, status').eq('slug', slug)
     expect(data).toEqual([{ reason: 'spam', note: 'Copied', status: 'open' }])
     expect((await api({ path: '0000000000000000/report'.replace(/^/, 'public/'), method: 'POST', token: voter.token, body: { reason: 'spam' } })).status).toBe(404)
+  })
+
+  // Last: until its picks are removed, the board is no longer in vote order.
+  test('a head-to-head pick counts once the account is a day old, and only in its window', async () => {
+    const rivalOwner = await createAccount({ admin, env: serverEnv, label: 'rank-rival' })
+    const picker = await createAccount({ admin, env: serverEnv, label: 'rank-picker', young: true })
+    extra.push(rivalOwner, picker)
+    const rival = await publish({ account: rivalOwner, title: 'Rival tee' })
+
+    async function ranks(query: string) {
+      const designs = await board(query)
+      const rankOf = (wanted: string) => designs.find((design) => design.slug === wanted)?.rank
+      return { voted: rankOf(slug)!, rival: rankOf(rival)! }
+    }
+
+    // No picks yet: the design with a vote ranks above the one without.
+    const before = await ranks('')
+    expect(before.voted).toBeLessThan(before.rival)
+
+    // A day-young account picks the rival in Compare two: the board is unchanged.
+    await ok({ path: 'public/compare', method: 'POST', token: picker.token, body: { left: slug, right: rival, chosen: rival } })
+    const { count } = await admin.from('publication_comparisons').select('*', { count: 'exact', head: true }).eq('voter_id', picker.id)
+    expect(count).toBe(1)
+
+    for (const query of ['', '?window=week']) {
+      const young = await ranks(query)
+      expect(young.voted, query).toBeLessThan(young.rival)
+    }
+
+    // A day on, the pick counts by itself, as the account's vote would.
+    setAccountAge({ id: picker.id, age: '2 days' })
+
+    for (const query of ['', '?window=week', '?window=month']) {
+      const aged = await ranks(query)
+      expect(aged.rival, query).toBeLessThan(aged.voted)
+    }
+
+    // A pick made ten days ago counts all time and this month, not this week.
+    const backdated = await admin
+      .from('publication_comparisons')
+      .update({ created_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString() })
+      .eq('voter_id', picker.id)
+    expect(backdated.error).toBeNull()
+
+    for (const query of ['', '?window=month']) {
+      const earlier = await ranks(query)
+      expect(earlier.rival, query).toBeLessThan(earlier.voted)
+    }
+
+    const week = await ranks('?window=week')
+    expect(week.voted).toBeLessThan(week.rival)
+
+    await admin.from('publication_comparisons').delete().eq('voter_id', picker.id)
   })
 })

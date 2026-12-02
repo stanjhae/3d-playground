@@ -79,6 +79,13 @@ export function voteCountLabel({ count }: { count: number }) {
  */
 export const VOTE_RULE = 'Only votes from accounts more than a day old count. A newer account’s vote is kept and counts within 24 hours.'
 
+/**
+ * How Ranking orders designs: head-to-head picks (Compare two, on Vote)
+ * first, then counted votes. Picks follow the vote rule and the period.
+ */
+export const RANK_RULE =
+  'Designs are ranked first by head-to-head picks from Compare two, then by votes. Picks, like votes, count only from accounts more than a day old, and This week or This month counts only the picks and votes made then.'
+
 /** How ties rank on Ranking, said on the page and on each Tied marker. */
 export const TIE_RULE =
   'Designs with the same head-to-head score and the same number of votes share a rank, shown as =3, and the next rank skips (1, 2, 2, 4). Within a tie, the newest design is listed first. With no head-to-head picks yet, the score is the same for every design, so the order is the vote count.'
