@@ -66,6 +66,9 @@ test('try-on: a size gives a plain fit estimate, and the fit map colours the gar
     await figure.click()
   }
   await expect(figure).toHaveAttribute('aria-pressed', 'true')
+  // The figure itself is saved with the design; wait for that save before comparing.
+  await expect.poll(async () => JSON.parse(await savedContent({ page })).avatar?.id, { timeout: 20_000 }).toBe('atelier-tall')
+  await expectSaved({ page })
   const before = await savedContent({ page })
 
   const sizes = page.getByRole('radiogroup', { name: 'Garment size' })
