@@ -17,6 +17,7 @@ import {
   chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
+import { BasePatternControls } from './BasePatternControls'
 import { FabricGrid, GarmentMaterialHint } from './FabricChooser'
 import { ProColour } from './ProColour'
 import { SurfaceChooser } from './SurfaceChooser'
@@ -31,36 +32,41 @@ const PATTERN_OPTIONS: { id: BasePatternId; label: string }[] = [
 /** More patterns for template-built garments (tester, 22 Nov). */
 const MOTIF_OPTIONS: { id: BasePatternId; label: string }[] = MOTIF_IDS.map((id) => ({ id, label: MOTIF_LABELS[id] }))
 
-/** A small picture of each base pattern, so the choice reads without words. */
-function patternPreview({ id }: { id: BasePatternId }) {
-  const ink = '#c9c4ba'
-
+/**
+ * A small picture of each base pattern in the garment's own colours
+ * (2 Dec: grey previews hid what a pattern would look like on the cloth).
+ */
+function patternPreview({ id, ground, ink }: { id: BasePatternId; ground: string; ink: string }) {
   if (id === 'stripe') {
-    return { backgroundImage: `repeating-linear-gradient(180deg, ${ink} 0 4px, transparent 4px 10px)` }
+    return { backgroundColor: ground, backgroundImage: `repeating-linear-gradient(180deg, ${ink} 0 4px, transparent 4px 10px)` }
   }
 
   if (id === 'check') {
     return {
+      backgroundColor: ground,
       backgroundImage: `repeating-linear-gradient(0deg, ${ink}99 0 5px, transparent 5px 10px), repeating-linear-gradient(90deg, ${ink}99 0 5px, transparent 5px 10px)`,
     }
   }
 
   if (id === 'gradient') {
-    return { backgroundImage: `linear-gradient(90deg, white, ${ink})` }
+    return { backgroundImage: `linear-gradient(90deg, ${ground}, ${ink})` }
   }
 
   if (isMotifId(id)) {
-    return { backgroundImage: `url(${motifTile({ motif: id, ink })})`, backgroundSize: '24px 24px' }
+    return { backgroundImage: `url(${motifTile({ motif: id, ground, ink })})`, backgroundSize: '24px 24px' }
   }
 
-  return { backgroundColor: '#f1efea' }
+  return { backgroundColor: ground }
 }
 
+/** Drawn tiles by motif and colours; a few colour changes' worth is plenty. */
 const motifTiles = new Map<string, string>()
+const MOTIF_TILE_LIMIT = 64
 
 /** A 48px tile of a motif, drawn by the same rule as the garment, as a data URL. */
-function motifTile({ motif, ink }: { motif: MotifId; ink: string }) {
-  const cached = motifTiles.get(motif)
+function motifTile({ motif, ground, ink }: { motif: MotifId; ground: string; ink: string }) {
+  const key = `${motif} ${ground} ${ink}`
+  const cached = motifTiles.get(key)
 
   if (cached || typeof document === 'undefined') {
     return cached ?? ''
@@ -76,7 +82,7 @@ function motifTile({ motif, ink }: { motif: MotifId; ink: string }) {
     return ''
   }
 
-  context.fillStyle = '#f1efea'
+  context.fillStyle = ground
   context.fillRect(0, 0, size, size)
   context.fillStyle = ink
   // One repeat across the tile: two bands, so 24px a band.
@@ -89,7 +95,12 @@ function motifTile({ motif, ink }: { motif: MotifId; ink: string }) {
   }
 
   const url = canvas.toDataURL()
-  motifTiles.set(motif, url)
+  motifTiles.set(key, url)
+
+  if (motifTiles.size > MOTIF_TILE_LIMIT) {
+    motifTiles.delete(motifTiles.keys().next().value!)
+  }
+
   return url
 }
 
@@ -111,6 +122,8 @@ export function ColorPatternPanel() {
   const fabricId = useEditorStore((state) => state.fabricId)
   const overrides = useEditorStore((state) => state.overrides)
   const baseFabricId = useEditorStore((state) => state.baseFabricId)
+  const garmentBase = useEditorStore((state) => state.garmentBase)
+  const paintColor = useEditorStore((state) => state.paintColor)
   const finish = BASE_FINISH_PRESETS.find((entry) => entry.id === baseFinishId)
   // A canonical garment's cloth is the document's (writer W).
   const clothFabricId = v2Tee ? baseFabricId : fabricId
@@ -120,6 +133,10 @@ export function ColorPatternPanel() {
   const activeColor =
     overrides.find((entry) => entry.meshName === 'body')?.color ??
     activeFabric?.color
+  // Previews in the cloth's colours: the pattern's own once it has one, else
+  // the colour picking a pattern would bring in.
+  const previewGround = garmentBase && garmentBase.kind !== 'solid' ? garmentBase.colors[0] : (activeColor ?? '#f1efea')
+  const previewInk = garmentBase && garmentBase.kind !== 'solid' ? garmentBase.colors[1] : paintColor
   const conceptFinishes = BASE_FINISH_PRESETS.filter((entry) =>
     finishLacksRealMap({ fabricId: entry.fabricId }),
   )
@@ -187,12 +204,13 @@ export function ColorPatternPanel() {
               <span className="absolute top-1 right-1 text-flv-accent">✓</span>
             ) : null}
             <span className="flex w-full flex-col gap-1.5">
-              <span aria-hidden className="h-8 w-full rounded-md border border-flv-line" style={patternPreview({ id: pattern.id })} />
+              <span aria-hidden className="h-8 w-full rounded-md border border-flv-line" style={patternPreview({ id: pattern.id, ground: previewGround, ink: previewInk })} />
               {pattern.label}
             </span>
           </button>
         ))}
       </div>
+      {v2Tee ? <BasePatternControls /> : null}
       {v2Tee ? (
         <>
           {/* Each part says what it changes (tester, 22 Nov: what does Surface do?). */}

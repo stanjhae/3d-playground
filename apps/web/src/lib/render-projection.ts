@@ -246,7 +246,8 @@ export function toRenderDocument({
   if (base.kind !== 'solid') {
     for (const panel of panels) {
       const render = routeOf(panel)
-      const angle = base.kind === 'stripes' ? base.angle : 0
+      // A check or motif is upright unless turned (2 Dec).
+      const angle = base.angle ?? 0
       layers.push({
         id: `base-fill-${render}`,
         kind: 'pattern',
@@ -340,6 +341,7 @@ export function toRenderDocument({
           visible: layer.visible,
           ...(layer.aspect !== 1 ? { aspect: layer.aspect } : {}),
           ...(layer.saturation === undefined ? {} : { saturation: layer.saturation }),
+          ...(layer.recolor ? { recolor: { ...layer.recolor } } : {}),
           ...flipsOf(layer),
           ...surface,
           ...label,

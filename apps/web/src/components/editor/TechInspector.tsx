@@ -34,6 +34,7 @@ import { ProColour } from './ProColour'
 import { useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { MultiInspector } from './MultiInspector'
 import { TextStyleControls } from './TextStyleControls'
+import { GraphicRecolour } from './GraphicRecolour'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { type PlaceableLayer, layerOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
@@ -602,13 +603,24 @@ export function TechInspector() {
       {/* An image on the tee keeps its own colours: swatches there did nothing.
           Its colour can be turned down to black and white, or up (tester, 22 Nov). */}
       {selected.kind === 'graphic' && isCanonicalGarment({ garmentId }) ? (
-        <ImageColour
-          key={selected.id}
-          name={layerVoice({ layer: selected })}
-          saturation={selected.saturation ?? 1}
-          disabled={locked}
-          onCommit={({ saturation }) => commitDraft({ patch: { saturation } })}
-        />
+        <>
+          {/* A library graphic's own colours, each swappable (2 Dec). */}
+          <GraphicRecolour
+            key={`${selected.id}-recolour`}
+            name={layerVoice({ layer: selected })}
+            src={selected.src}
+            recolor={selected.recolor}
+            disabled={locked}
+            onCommit={({ recolor }) => commitDraft({ patch: { recolor } })}
+          />
+          <ImageColour
+            key={selected.id}
+            name={layerVoice({ layer: selected })}
+            saturation={selected.saturation ?? 1}
+            disabled={locked}
+            onCommit={({ saturation }) => commitDraft({ patch: { saturation } })}
+          />
+        </>
       ) : (
       <div className="flex flex-col gap-2 border-t border-flv-line pt-3">
         <span className="font-body text-xs font-medium text-flv-ink">Colour</span>

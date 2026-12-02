@@ -75,6 +75,11 @@ function layerRow({ layer }: { layer: CanonicalLayer }): SpecRow {
   }
 }
 
+/** A check's or motif's turn, when it has one, for the factory. */
+function turnText({ angle }: { angle?: number }) {
+  return angle ? `, at ${Math.round((angle * 180) / Math.PI)}°` : ''
+}
+
 function baseRows({ document }: { document: CanonicalDocument }): SpecRow[] {
   const { base } = document
   const fabric = base.fabric ? (getFabricById({ id: base.fabric })?.name ?? base.fabric) : 'Not chosen'
@@ -88,10 +93,10 @@ function baseRows({ document }: { document: CanonicalDocument }): SpecRow[] {
       rows.push({ label: 'Stripes', value: `${base.colors.join(' / ')}, every ${Math.round(base.period * 100)}% of the side, at ${Math.round((base.angle * 180) / Math.PI)}°`, swatches: [...base.colors] })
       break
     case 'check':
-      rows.push({ label: 'Check', value: `${base.colors.join(' / ')}, every ${Math.round(base.period * 100)}% of the side`, swatches: [...base.colors] })
+      rows.push({ label: 'Check', value: `${base.colors.join(' / ')}, every ${Math.round(base.period * 100)}% of the side${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
       break
     case 'motif':
-      rows.push({ label: 'Motif', value: `${MOTIF_LABELS[base.motif] ?? base.motif} ${base.colors.join(' / ')}`, swatches: [...base.colors] })
+      rows.push({ label: 'Motif', value: `${MOTIF_LABELS[base.motif] ?? base.motif} ${base.colors.join(' / ')}, every ${Math.round(base.period * 100)}% of the side${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
       break
   }
 

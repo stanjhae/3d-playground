@@ -69,6 +69,7 @@ import { INK_COLORS, INK_WIDTHS, TYPE_SIZES } from './paint-colors'
 import {
   type TeeEngine,
   basePatternCommand,
+  baseStyleCommand,
   createTeeEngine,
   limitMessage,
   loadTeeEngine,
@@ -87,6 +88,7 @@ import {
   type CanonicalFabricId,
   type CanonicalFillLayer,
   type CanonicalPanelId,
+  type GarmentBase,
   type FillPattern,
   CANONICAL_LIMITS,
   panelIdsOf,
@@ -107,6 +109,7 @@ import type { LayerMove } from './multi-select'
 import { STARTER_DESIGNS } from './starter-designs'
 import { layerNameMessage } from './glyph-coverage'
 import { textInkFor } from './cloth-color'
+import { normalizeRecolor } from './svg-recolor'
 
 export type EditorMode = 'design' | 'atelier'
 
@@ -238,6 +241,12 @@ type EditorState = {
    * Null when none is chosen, and on the legacy stack.
    */
   baseFabricId: CanonicalFabricId | null
+  /**
+   * The canonical garment's base (kind, colours, size, turn), read from the
+   * document so the pattern controls follow undo and reloads. Null on the
+   * legacy stack.
+   */
+  garmentBase: GarmentBase | null
   /** Surface relief shown on chosen fabrics; a view setting, not saved. */
   surface: SurfaceChoice
   /**
@@ -338,6 +347,11 @@ type EditorState = {
   }) => void
   setStudioEnv: ({ studioEnv }: { studioEnv: StudioEnvMode }) => void
   setBasePattern: ({ patternId }: { patternId: BasePatternId }) => void
+  /**
+   * A patterned base's two colours, size (repeat as a share of the side) or
+   * turn in radians, on a canonical garment (2 Dec). One undo step each.
+   */
+  setBaseStyle: ({ colors, period, angle }: { colors?: [string, string]; period?: number; angle?: number }) => void
   setBaseFinish: ({ finishId }: { finishId: BaseFinishId }) => void
   setSurface: ({ surface }: { surface: SurfaceChoice }) => void
   setOutlineOnly: ({ outlineOnly }: { outlineOnly: boolean }) => void
@@ -695,6 +709,7 @@ function syncFromStack({
       basePatternId: teeBasePattern({ base: tee.stack.document.base }),
       // So does the fabric (writer W): a reload shows the saved cloth.
       baseFabricId: tee.stack.document.base.fabric ?? null,
+      garmentBase: tee.stack.document.base,
       ...extra,
     }
   }
@@ -709,6 +724,7 @@ function syncFromStack({
     redoCount: commandStack.future.length,
     limitNotice: null,
     baseFabricId: null,
+    garmentBase: null,
     ...extra,
   }
 }
@@ -911,6 +927,15 @@ function layerPatchChanges({
     return true
   }
 
+  // A graphic's colour swaps; absent means its own colours.
+  if (
+    patch.recolor !== undefined &&
+    layer.kind === 'graphic' &&
+    JSON.stringify(normalizeRecolor({ recolor: patch.recolor })) !== JSON.stringify(normalizeRecolor({ recolor: layer.recolor }))
+  ) {
+    return true
+  }
+
   // A word's arc; absent means straight (0).
   if (patch.curve !== undefined && layer.kind === 'text' && patch.curve !== (layer.curve ?? 0)) {
     return true
@@ -1021,6 +1046,7 @@ const INITIAL_EDITOR_STATE = {
   basePatternId: 'solid' as BasePatternId,
   baseFinishId: 'matte' as BaseFinishId,
   baseFabricId: null as CanonicalFabricId | null,
+  garmentBase: null as GarmentBase | null,
   surface: 'preset' as SurfaceChoice,
   outlineOnly: false,
 }
@@ -1769,6 +1795,28 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           },
         }),
       }
+    })
+  },
+  setBaseStyle: ({ colors, period, angle }) => {
+    if (!teeActive()) {
+      return
+    }
+
+    set(() => {
+      const command = baseStyleCommand({ base: tee.stack.document.base, colors, period, angle })
+
+      if (!command) {
+        return {}
+      }
+
+      const step = runTeeCommand({ engine: tee, command })
+
+      if (step.refusal) {
+        return syncFromStack({ extra: { limitNotice: step.refusal } })
+      }
+
+      tee = step.engine
+      return syncFromStack()
     })
   },
   setBaseFinish: ({ finishId }) => {
