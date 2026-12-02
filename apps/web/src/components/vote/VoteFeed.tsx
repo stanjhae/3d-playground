@@ -5,8 +5,8 @@ import { useSessionStore } from '../../lib/auth/session-store'
 import { cn } from '../../lib/cn'
 import type { FeedEntry } from '../../lib/flp-api/publication'
 import { VOTE_RULE, getVoteFeed } from '../../lib/flp-api/votes'
-import { getBoard } from '../../lib/flp-api/public-read'
-import { getGarment, listRailGarments } from '../../lib/garments'
+import { getGarment } from '../../lib/garments'
+import { feedGarments } from '../../lib/vote-feed-garments'
 import { ComparePair } from './ComparePair'
 import { HowVotesCount } from './HowVotesCount'
 import { VoteButton } from '../share/VoteButton'
@@ -19,19 +19,6 @@ type Feed =
   | { state: 'failed' }
   | { state: 'ready'; designs: FeedEntry[]; next: string | null; more: 'idle' | 'loading' | 'failed' }
 
-/** Rail order, so the filter chips read the same as the garment rail. */
-const RAIL_ORDER: readonly string[] = listRailGarments().map((garment) => garment.id)
-
-/** Garments with designs, in rail order (any garment off the rail goes last). */
-function orderGarments(ids: Iterable<string>) {
-  const rank = (id: string) => {
-    const index = RAIL_ORDER.indexOf(id)
-    return index === -1 ? RAIL_ORDER.length : index
-  }
-
-  return [...new Set(ids)].sort((a, b) => rank(a) - rank(b))
-}
-
 /**
  * Vote: the discover feed. Designs that need votes come first, then the
  * rest, newest first in each (`flp_vote_feed`), so a new design is seen
@@ -43,28 +30,13 @@ export function VoteFeed() {
   const accountEpoch = useSessionStore((state) => state.accountEpoch)
   const [garmentId, setGarmentId] = useState<string | null>(null)
   const [feed, setFeed] = useState<Feed>({ state: 'loading' })
-  // Only garments that have published designs, like Ranking: the board lists
-  // every published design, and the feed's own pages add any it missed.
+  // Only garments among the designs listed here (`feedGarments`).
   const [garments, setGarments] = useState<string[]>([])
   // Each read belongs to one account and filter; a late answer is dropped.
   const readId = useRef(0)
   const signedIn = status === 'signed-in'
   const { mode } = useSearch({ from: '/vote' })
   const comparing = mode === 'compare'
-
-  useEffect(() => {
-    let cancelled = false
-
-    void getBoard().then((result) => {
-      if (!cancelled && result.ok) {
-        setGarments((known) => orderGarments([...known, ...result.data.map((design) => design.garmentId)]))
-      }
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   useEffect(() => {
     if (status === 'loading') {
@@ -79,7 +51,7 @@ export function VoteFeed() {
         setFeed(result.ok ? { state: 'ready', designs: result.data.designs, next: result.data.next, more: 'idle' } : { state: 'failed' })
 
         if (result.ok) {
-          setGarments((known) => orderGarments([...known, ...result.data.designs.map((design) => design.garmentId)]))
+          setGarments((known) => feedGarments({ known, designs: result.data.designs, fresh: garmentId === null }))
         }
       }
     })
@@ -106,6 +78,7 @@ export function VoteFeed() {
 
     // A design whose group changed since the last page may come round again.
     const seen = new Set(before.designs.map((design) => design.slug))
+    setGarments((known) => feedGarments({ known, designs: result.data.designs, fresh: false }))
     setFeed({
       state: 'ready',
       designs: [...before.designs, ...result.data.designs.filter((design) => !seen.has(design.slug))],
