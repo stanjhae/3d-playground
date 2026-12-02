@@ -37,6 +37,7 @@ import {
 import { trimAngleStillsForLook } from '../../lib/look-payload'
 import { publishTitleLead, suggestedPublishTags } from '../../lib/publish-suggestions'
 import { RadioGroup } from '../ui/RadioGroup'
+import { BlankPublishWarning } from './BlankPublishWarning'
 
 let studioCanvas: HTMLCanvasElement | null = null
 
@@ -139,6 +140,10 @@ export function PublishBar({
   const [visibility, setVisibility] = useState<VisibilityOption>('public')
   const submittingRef = useRef(false)
   const busy = publishing || submitting
+  // Nothing on the garment: entering it takes a second, deliberate yes (audit).
+  const blank = !documentHasInk({ document: designDocument })
+  const [blankConfirmed, setBlankConfirmed] = useState(false)
+  const blankUnconfirmed = blank && !blankConfirmed
   const challenges = listChallenges()
   const [draftTitle, setDraftTitle] = useState(() =>
     resolveDraftTitle({
@@ -193,7 +198,7 @@ export function PublishBar({
       onSubmit={(event) => {
         event.preventDefault()
 
-        if (busy || submittingRef.current) {
+        if (busy || submittingRef.current || blankUnconfirmed) {
           return
         }
 
@@ -585,6 +590,13 @@ export function PublishBar({
       {inkError ? (
         <p className="w-full font-body text-sm text-flv-muted">{inkError}</p>
       ) : null}
+      {blank ? (
+        <BlankPublishWarning
+          confirmed={blankConfirmed}
+          disabled={busy}
+          onConfirmedChange={({ confirmed }) => setBlankConfirmed(confirmed)}
+        />
+      ) : null}
       <div className="flex w-full flex-col gap-2 sm:flex-row">
         <button
           type="button"
@@ -609,7 +621,7 @@ export function PublishBar({
         </button>
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || blankUnconfirmed}
           className="flv-cta inline-flex items-center justify-center gap-2 min-h-12 w-full shrink-0 px-4 py-2 font-body text-sm font-medium disabled:opacity-50 sm:flex-1 sm:px-5"
         >
           {busy ? HOUSE_COPY.entering : `${HOUSE_COPY.enter} →`}

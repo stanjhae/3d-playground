@@ -24,6 +24,8 @@ import type { OwnerPublication, PublicRenderKind } from '../../lib/flp-api/publi
 import { publishBlockedReason, useWebglStore } from '../scene/webgl-status'
 import { useCloudSaveStore } from './CloudSave'
 import { getStudioCanvas } from './PublishBar'
+import { BlankPublishWarning } from './BlankPublishWarning'
+import { documentHasInk } from '../../lib/design-document'
 import { track, trackAssumption } from '../../lib/assumption-events'
 import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 
@@ -85,6 +87,10 @@ export function CloudPublish() {
   const liveRef = useRef<HTMLDivElement | null>(null)
   const [focusLive, setFocusLive] = useState(false)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
+  // Nothing on the garment: publishing takes a second, deliberate yes (audit).
+  const blank = useEditorStore((state) => !documentHasInk({ document: state.document }))
+  const [blankConfirmed, setBlankConfirmed] = useState(false)
+  const blankUnconfirmed = blank && !blankConfirmed
   const [message, setMessage] = useState<string | null>(null)
   // Good news goes through the same status line, without the warning colour.
   const [notice, setNotice] = useState<string | null>(null)
@@ -154,7 +160,7 @@ export function CloudPublish() {
   const untitled = isUntitled({ title: cloud.title })
 
   async function publish() {
-    if (!designId || !headSeq || !saved || !statusKnown) {
+    if (!designId || !headSeq || !saved || !statusKnown || blankUnconfirmed) {
       return
     }
 
@@ -526,11 +532,18 @@ export function CloudPublish() {
               className="min-h-11 rounded-xl border border-flv-line bg-white px-3 text-base"
             />
           </label>
+          {blank ? (
+            <BlankPublishWarning
+              confirmed={blankConfirmed}
+              disabled={busy !== null}
+              onConfirmedChange={({ confirmed }) => setBlankConfirmed(confirmed)}
+            />
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={primaryClass}
-              disabled={!saved || Boolean(renderBlocked) || busy !== null}
+              disabled={!saved || Boolean(renderBlocked) || busy !== null || blankUnconfirmed}
               onClick={() => void publish()}
             >
               {busy === 'publishing' ? 'Publishing…' : live ? `Publish v${headSeq}` : 'Confirm publish'}
@@ -542,6 +555,7 @@ export function CloudPublish() {
               onClick={() => {
                 reviewToggled.current = true
                 setReviewing(false)
+                setBlankConfirmed(false)
               }}
             >
               Cancel

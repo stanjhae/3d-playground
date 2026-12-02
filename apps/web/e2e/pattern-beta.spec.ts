@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { confirmBlankPublish, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Pattern (beta), Workflow 1 (the suite's build turns `VITE_PATTERN_BETA`
@@ -125,6 +125,8 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  // Reshaped but unprinted: still blank artwork, so it takes the deliberate tick.
+  await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })).toBeVisible({ timeout: 120_000 })
 

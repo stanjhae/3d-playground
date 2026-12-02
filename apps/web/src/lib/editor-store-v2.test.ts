@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 
 import { createEmptyDesign } from './design-schema'
-import type { TextLayer } from './design-document'
+import { type TextLayer, documentHasInk } from './design-document'
 import { useEditorStore } from './editor-store'
 import { NEW_WORD_PANEL_SHARE, layerBox } from './layer-hit'
 
@@ -148,6 +148,18 @@ describe('editor store on canonical v2 (E01 #152)', () => {
     expect(word?.kind).toBe('text')
     expect(layerBox({ layer: word as TextLayer }).width).toBeLessThanOrEqual(NEW_WORD_PANEL_SHARE + 0.01)
     store().setGarmentId({ garmentId: 'tee' })
+  })
+
+  test('blank for the publish guard: a plain colour is still blank; a print or a word is not (audit)', () => {
+    const blank = () => !documentHasInk({ document: store().document })
+    expect(blank()).toBe(true)
+    store().applyBaseColor({ color: '#3b7a9e' })
+    expect(blank()).toBe(true)
+    store().setBasePattern({ patternId: 'stripe' })
+    expect(blank()).toBe(false)
+    store().undoLast()
+    store().addText({ content: 'HI' })
+    expect(blank()).toBe(false)
   })
 
   test('the cloth takes any hex colour, not only the swatches (audit)', () => {
