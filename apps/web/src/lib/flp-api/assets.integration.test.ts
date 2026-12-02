@@ -13,7 +13,7 @@ import {
   withJpegSegments,
 } from '../image-fixtures'
 import { IMAGE_LIMITS, IMAGE_REJECT_MESSAGES, sha256Hex } from '../image-validate'
-import { assetReadUrl, uploadAsset } from './assets'
+import { assetReadUrl, listAssets, uploadAsset } from './assets'
 import { listFilesUnder } from './delete-account-runner.mjs'
 import { type Account, createAccount, withImageAsset } from './integration-harness'
 import { PUBLIC_RENDER_KINDS } from './publication'
@@ -480,6 +480,47 @@ describe.skipIf(!env)('FLP asset uploads against local Supabase', () => {
     const served = new Uint8Array(await (await fetch(uploaded.data.readUrl)).arrayBuffer())
     expect(includesBytes({ haystack: served, needle: ascii('51.5074') })).toBe(false)
     expect(uploaded.data).toMatchObject({ mimeType: 'image/jpeg', width: 4, height: 6 })
+  })
+
+  test('the Uploads tray lists only the caller’s ready uploads, newest first, a page at a time', async () => {
+    // Uploads are rate limited per account, so this one has its own.
+    const owner = await createAccount({ admin, env: serverEnv, label: 'asset-tray' })
+    signIn({ account: owner })
+    const first = await upload({ bytes: await rgbaPng({ width: 3, height: 2 }), type: 'image/png' })
+    const second = await upload({ bytes: await rgbaPng({ width: 5, height: 4 }), type: 'image/png' })
+    // A reservation never uploaded stays staged and has nothing to show.
+    const staged = await api({ path: 'assets', method: 'POST', token: owner.token })
+
+    if (!first.ok || !second.ok) {
+      throw new Error('upload failed')
+    }
+
+    expect(staged.status).toBe(201)
+    const all = await listAssets({ fetchImpl })
+    expect(all.ok && all.data.items.map((item) => [item.assetId, item.width, item.height])).toEqual([
+      [second.data.assetId, 5, 4],
+      [first.data.assetId, 3, 2],
+    ])
+    expect(all.ok && all.data.nextBefore).toBeNull()
+    expect((await fetch(all.ok ? all.data.items[0]!.readUrl : '')).ok).toBe(true)
+
+    const page = await listAssets({ limit: 1, fetchImpl })
+    expect(page.ok && page.data.items.map((item) => item.assetId)).toEqual([second.data.assetId])
+    const next = await listAssets({ before: page.ok ? page.data.nextBefore : null, limit: 1, fetchImpl })
+    expect(next.ok && next.data.items.map((item) => item.assetId)).toEqual([first.data.assetId])
+
+    // Another account sees none of them.
+    const stranger = await api({ path: 'assets', token: b.token })
+    expect(stranger.status).toBe(200)
+    const listed = ((await stranger.json()) as { items: Array<{ assetId: string }> }).items.map((item) => item.assetId)
+    expect(listed).not.toContain(first.data.assetId)
+    expect(listed).not.toContain(second.data.assetId)
+    expect((await api({ path: 'assets?before=yesterday', token: owner.token })).status).toBe(422)
+
+    signIn({ account: a })
+    const files = await listFilesUnder({ admin, prefix: owner.id })
+    await admin.storage.from('design-assets').remove(files)
+    await admin.auth.admin.deleteUser(owner.id)
   })
 
   test('another owner cannot read, finalize or save with an asset', async () => {

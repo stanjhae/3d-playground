@@ -1,7 +1,7 @@
 import { accountGuard } from '../auth/session-store.ts'
 import { IMAGE_LIMITS, type ImageMimeType } from '../image-validate.ts'
 import { type FlpResult, call } from './client.ts'
-import type { AssetReservation, AssetResponse } from './contract.ts'
+import type { AssetList, AssetReservation, AssetResponse } from './contract.ts'
 
 /**
  * Browser side of the upload lifecycle (S01 #170): reserve a staged asset,
@@ -90,6 +90,49 @@ export async function uploadAsset({
   return finalized.data.status === 'ready'
     ? { ok: true, data: ready({ response: finalized.data }) }
     : { ok: false, code: 'internal', message: 'The image was not processed' }
+}
+
+export type EarlierUploads = {
+  items: Array<UploadedAsset & { byteSize: number; createdAt: string }>
+  nextBefore: string | null
+}
+
+/** This account's ready uploads, newest first (the Uploads tray). */
+export async function listAssets({
+  before,
+  limit,
+  fetchImpl,
+}: {
+  before?: string | null
+  limit?: number
+  fetchImpl?: typeof fetch
+} = {}): Promise<FlpResult<EarlierUploads>> {
+  const params = new URLSearchParams()
+
+  if (before) {
+    params.set('before', before)
+  }
+
+  if (limit) {
+    params.set('limit', String(limit))
+  }
+
+  const query = params.toString() ? `?${params}` : ''
+  const result = await call<AssetList>({ path: `assets${query}`, fetchImpl })
+
+  if (!result.ok) {
+    return result
+  }
+
+  const expiresAt = Date.now() + (result.data.readUrlExpiresIn - 30) * 1000
+
+  return {
+    ok: true,
+    data: {
+      items: result.data.items.map((item) => ({ ...item, readUrlExpiresAt: expiresAt })),
+      nextBefore: result.data.nextBefore,
+    },
+  }
 }
 
 /** Status of an owned asset, with a fresh signed read URL once ready. */

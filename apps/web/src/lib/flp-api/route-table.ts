@@ -61,6 +61,7 @@ export function flpRoutes({ document, renders }: { document: unknown; renders: u
     { method: 'GET', path: ({ designId }) => `designs/${designId}/publication`, scope: 'owner' },
     { method: 'POST', path: ({ designId }) => `designs/${designId}/publication`, body: () => ({ seq: 1 }), scope: 'owner' },
     { method: 'DELETE', path: ({ designId }) => `designs/${designId}/publication`, scope: 'owner' },
+    { method: 'GET', path: () => 'assets', scope: 'account' },
     { method: 'POST', path: () => 'assets', scope: 'account' },
     { method: 'GET', path: ({ assetId }) => `assets/${assetId}`, scope: 'owner' },
     { method: 'POST', path: ({ assetId }) => `assets/${assetId}/finalize`, scope: 'owner' },
