@@ -9,9 +9,16 @@ import {
   listAvatars,
   nextAvatarSelection,
 } from './avatars'
-import { createProceduralAvatar, type AvatarMeasurements } from './avatar-geometry'
+import {
+  createProceduralAvatar,
+  modelShoulderLift,
+  realGarmentSeat,
+  SHOULDER_CLEARANCE,
+  type AvatarMeasurements,
+} from './avatar-geometry'
 import { armAxis, BODY_LANDMARKS } from './cloth/colliders'
-import { deepestClip, fitGarment, type FitPart } from './garment-fit'
+import { avatarFitShapes, deepestClip, fitGarment, type FitPart } from './garment-fit'
+import { resolveTemplate, TEMPLATE_IDS } from './template-manifest'
 import { SLEEVE_PIVOT, createTeeMesh } from './tee-geometry'
 import { TEE_CREW_SHORT_V6 } from './templates/tee-v6'
 
@@ -99,24 +106,191 @@ describe('male and female mannequins differ (tester feedback)', () => {
   })
 })
 
-describe('realGarmentSeat', () => {
+/** A model's meshes, flat xyz in its own frame. */
+async function modelParts({ file }: { file: string }): Promise<FitPart[]> {
+  const { NodeIO } = await import('@gltf-transform/core')
+  const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions')
+  const { readFileSync } = (await import(
+    // @ts-expect-error Node built-in
+    'node:fs'
+  )) as { readFileSync: (path: string) => Uint8Array }
+  // @ts-expect-error no types for the Draco decoder
+  const draco3d = (await import('draco3dgltf')) as { default: { createDecoderModule: () => Promise<unknown> } }
+  const io = new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'draco3d.decoder': await draco3d.default.createDecoderModule() })
+  const document = await io.readBinary(readFileSync(`public${file}`))
+  const parts: FitPart[] = []
+  const point = new Vector3()
+
+  for (const node of document.getRoot().listNodes()) {
+    const matrix = new Matrix4().fromArray(node.getWorldMatrix() as number[])
+    for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
+      const source = primitive.getAttribute('POSITION')!.getArray()!
+      const positions = new Float32Array(source.length)
+      for (let at = 0; at < source.length; at += 3) {
+        point.set(source[at]!, source[at + 1]!, source[at + 2]!).applyMatrix4(matrix).toArray(positions, at)
+      }
+      parts.push({ name: node.getName(), positions })
+    }
+  }
+
+  return parts
+}
+
+describe('realGarmentSeat: every model rests on the body (beta audit: straps floated ~15 cm over the shoulders)', () => {
   type Vec3 = readonly [number, number, number]
 
   /** Where a point of a real model lands on the avatar: the mount, then the seat. */
-  async function worn({ point, measurements = DEFAULT_AVATAR_MEASUREMENTS }: { point: Vec3; measurements?: AvatarMeasurements }) {
-    const { realGarmentSeat } = await import('./avatar-geometry')
+  function worn({ point, modelSrc, measurements = DEFAULT_AVATAR_MEASUREMENTS }: { point: Vec3; modelSrc?: string; measurements?: AvatarMeasurements }) {
     const { garment } = createProceduralAvatar({ measurements })
-    const seat = realGarmentSeat()
+    const seat = realGarmentSeat({ modelSrc })
     return [0, 1, 2].map(
       (axis) => garment.position[axis]! + garment.scale[axis]! * (seat.position[axis]! + point[axis]! * seat.scale),
     ) as [number, number, number]
   }
 
-  test('the tee (@6) sits on the body’s landmarks: collar on the neck, hem at the hips, sleeves at the shoulders', async () => {
+  /** Every glb template version, with its model file. */
+  const MODELS = TEMPLATE_IDS.flatMap((id) =>
+    [1, 2, 3, 4, 5, 6, 7, 8].flatMap((version) => {
+      const resolved = resolveTemplate({ id, version })
+      return resolved.ok && resolved.manifest.geometry.kind === 'glb' ? [{ label: `${id}@${version}`, id, file: resolved.manifest.geometry.file }] : []
+    }),
+  )
+  /** Garments that hang from the shoulders (trousers hang from the waist). */
+  const UPPER = MODELS.filter((model) => model.id !== 'trousers')
+  /** Brought in from a download, stood with their top at 1.65 m (the rest were draped on this body). */
+  const DOWNLOADED = MODELS.filter((model) => !['vest', 'crop', 'dress', 'trousers'].includes(model.id))
+
+  const shoulders = avatarFitShapes({ measurements: DEFAULT_AVATAR_MEASUREMENTS }).find((shape) => shape.name === 'avatar-shoulders')!
+  const local = new Vector3()
+  const insideShoulders = (x: number, y: number, z: number) => {
+    local.set(x, y, z).applyMatrix4(shoulders.inverse)
+    return Math.hypot(local.x, local.y - Math.max(-shoulders.half, Math.min(shoulders.half, local.y)), local.z) < shoulders.radius
+  }
+  /** The top of the body's shoulder at `x`, on its ridge (z = 0). */
+  const bodyTop = (x: number) => {
+    for (let y = 1.6; y > 1.2; y -= 0.0005) if (insideShoulders(x, y, 0)) return y
+    return -Infinity
+  }
+  const flat = (parts: readonly FitPart[]) => parts.flatMap((part) => Array.from(part.positions))
+  /** The cloth's top over the shoulder's ridge between |x| `x0` and `x1`, on the lower side. */
+  const clothTop = (points: readonly number[], x0: number, x1: number) =>
+    Math.min(
+      ...[-1, 1].map((sign) => {
+        let top = -Infinity
+        for (let at = 0; at < points.length; at += 3) {
+          const x = sign * points[at]!
+          if (x >= x0 && x <= x1 && Math.abs(points[at + 2]!) < 0.04) top = Math.max(top, points[at + 1]!)
+        }
+        return top
+      }),
+    )
+  /** How far the cloth stands over the middle of the shoulder. */
+  const shoulderGap = (points: readonly number[]) => clothTop(points, 0.125, 0.155) - bodyTop(0.14)
+  /**
+   * How far the cloth over the top of an arm stands off it, down its first
+   * 12 cm (the least, either arm; Infinity with no cloth there: no sleeves).
+   */
+  const armGap = (points: readonly number[]) => {
+    let least = Infinity
+    for (const side of ['left', 'right'] as const) {
+      const arm = armAxis(side)
+      const origin = new Vector3(...arm.origin)
+      const dir = new Vector3(...arm.dir)
+      const up = new Vector3(0, 1, 0).addScaledVector(dir, -dir.y).normalize()
+      const point = new Vector3()
+      for (let t = 0.03; t <= 0.121; t += 0.015) {
+        let reach = -1
+        for (let at = 0; at < points.length; at += 3) {
+          if (Math.sign(points[at]!) !== Math.sign(origin.x)) continue
+          point.set(points[at]!, points[at + 1]!, points[at + 2]!).sub(origin)
+          const along = point.dot(dir)
+          if (Math.abs(along - t) > 0.006) continue
+          point.addScaledVector(dir, -along)
+          const length = point.length()
+          // Within 35° of straight up from the arm's axis: the cloth over its top.
+          if (length > 0 && point.dot(up) / length > Math.cos((35 * Math.PI) / 180)) reach = Math.max(reach, length)
+        }
+        if (reach >= 0) least = Math.min(least, reach - 0.042)
+      }
+    }
+    return least
+  }
+
+  test('as modelled, the downloaded models’ shoulders stand 10–20 cm over the body’s, ~15 cm on average', async () => {
+    const gaps: number[] = []
+    for (const model of DOWNLOADED) gaps.push(shoulderGap(flat(await modelParts(model))))
+    for (const gap of gaps) expect(gap).toBeGreaterThan(0.1)
+    const mean = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
+    expect(mean).toBeGreaterThan(0.13)
+    expect(mean).toBeLessThan(0.17)
+  }, 60_000)
+
+  test('each model’s lift is how far it drops before its cloth meets a shoulder or an arm, less the clearance', async () => {
+    for (const model of UPPER) {
+      const points = flat(await modelParts(model))
+      const measured = Math.max(0, Math.min(shoulderGap(points), armGap(points)) - SHOULDER_CLEARANCE)
+      expect(modelShoulderLift({ modelSrc: model.file }), model.label).toBeCloseTo(measured, 2)
+    }
+    expect(modelShoulderLift({ modelSrc: '/models/trousers.glb' })).toBe(0)
+    expect(modelShoulderLift({ modelSrc: '/models/unknown.glb' })).toBe(0)
+    expect(modelShoulderLift({ modelSrc: null })).toBe(0)
+  }, 60_000)
+
+  test('seated, every upper-body model rests on the shoulders or the arms, none sunk into a shoulder, its neckline below the neck’s top', async () => {
+    const neckTop = BODY_LANDMARKS.neckY + 0.18
+    for (const model of UPPER) {
+      const points = flat(await modelParts(model))
+      const [, base] = worn({ point: [0, 0, 0], modelSrc: model.file })
+      const [, unit] = worn({ point: [0, 1, 0], modelSrc: model.file })
+      const seated = points.map((value, at) => (at % 3 === 1 ? base + (unit - base) * value : value))
+
+      // It rests: on the arms (sleeves), or else on the shoulders, under a centimetre
+      // and a half off them (the strapped ones were 13–20 cm off).
+      const arms = armGap(seated)
+      const gap = shoulderGap(seated)
+      expect(Math.min(arms, gap), model.label).toBeLessThan(0.015)
+      if (arms === Infinity) {
+        expect(gap, model.label).toBeGreaterThan(0.004)
+      }
+
+      // Along the shoulder, from the neckline out, where the cloth crosses it, it doesn't sink into it.
+      for (let x = 0.095; x <= 0.165; x += 0.0175) {
+        const top = clothTop(seated, x - 0.0075, x + 0.0075)
+        if (top > bodyTop(x) - 0.05) expect(top - bodyTop(x), `${model.label} at x ${x.toFixed(3)}`).toBeGreaterThan(-0.015)
+      }
+
+      // Neckline: the top of the cloth at the centre front sits on the chest or round the neck, never over the neck's top.
+      let neckline = -Infinity
+      let hem = Infinity
+      for (let at = 0; at < seated.length; at += 3) {
+        if (Math.abs(seated[at]!) < 0.03 && seated[at + 2]! > 0.03) neckline = Math.max(neckline, seated[at + 1]!)
+        hem = Math.min(hem, seated[at + 1]!)
+      }
+      expect(neckline, model.label).toBeGreaterThan(1.24)
+      expect(neckline, model.label).toBeLessThan(neckTop)
+      // Waist: everything that hangs from the shoulders comes down past the bust.
+      expect(hem, model.label).toBeLessThan(1.1)
+    }
+  }, 60_000)
+
+  test('seated, the trousers’ waistband is at the body’s waist', async () => {
+    const points = flat(await modelParts({ file: '/models/trousers.glb' }))
+    let waistband = -Infinity
+    for (let at = 1; at < points.length; at += 3) waistband = Math.max(waistband, points[at]!)
+    waistband = worn({ point: [0, waistband, 0], modelSrc: '/models/trousers.glb' })[1]
+    // Between the hips' top and the bottom of the chest.
+    expect(waistband).toBeGreaterThan(BODY_LANDMARKS.hipY)
+    expect(waistband).toBeLessThan(1.05)
+  }, 60_000)
+
+  test('the tee (@6) sits on the body’s landmarks: collar on the neck, hem at the hips, sleeves at the shoulders', () => {
+    const modelSrc = TEE_CREW_SHORT_V6.geometry.file
     const bounds = TEE_CREW_SHORT_V6.geometry.bounds!
     const neckTop = BODY_LANDMARKS.neckY + 0.18
-    const [, collar] = await worn({ point: [0, bounds.max[1], 0] })
-    const [, hem] = await worn({ point: [0, bounds.min[1], 0] })
+    const [, collar] = worn({ point: [0, bounds.max[1], 0], modelSrc })
+    const [, hem] = worn({ point: [0, bounds.min[1], 0], modelSrc })
 
     // The collar rides the neck, below its top (not above it, as the old 1.39× seat put it).
     expect(collar).toBeGreaterThan(BODY_LANDMARKS.neckY)
@@ -128,7 +302,7 @@ describe('realGarmentSeat', () => {
       if (region.renderPanel !== 'left' && region.renderPanel !== 'right') {
         continue
       }
-      const [x, y] = await worn({ point: region.center! })
+      const [x, y] = worn({ point: region.center!, modelSrc })
       // Each sleeve hangs from the shoulder seam, at the shoulder's width.
       expect(Math.abs(Math.abs(x) - BODY_LANDMARKS.shoulderX), region.label).toBeLessThan(0.03)
       expect(y, region.label).toBeLessThan(BODY_LANDMARKS.shoulderY)
@@ -136,70 +310,61 @@ describe('realGarmentSeat', () => {
     }
   })
 
-  test('a bigger preset carries the garment with the body: the collar follows the height, the sleeves the chest', async () => {
-    const bounds = TEE_CREW_SHORT_V6.geometry.bounds!
-    const tall = { height: 198, chest: 112, waist: 90 }
-    const [, baseCollar] = await worn({ point: [0, bounds.max[1], 0] })
-    const [, tallCollar] = await worn({ point: [0, bounds.max[1], 0], measurements: tall })
-    const [baseEdge] = await worn({ point: [bounds.max[0], 1.3, 0] })
-    const [tallEdge] = await worn({ point: [bounds.max[0], 1.3, 0], measurements: tall })
+  test('a bigger preset carries the garment with the body: the collar follows the height, the sleeves the chest', () => {
+    for (const modelSrc of [TEE_CREW_SHORT_V6.geometry.file, '/models/slip.glb']) {
+      const tall = { height: 198, chest: 112, waist: 90 }
+      const [, baseTop] = worn({ point: [0, 1.6, 0], modelSrc })
+      const [, tallTop] = worn({ point: [0, 1.6, 0], modelSrc, measurements: tall })
+      const [baseEdge] = worn({ point: [0.28, 1.3, 0], modelSrc })
+      const [tallEdge] = worn({ point: [0.28, 1.3, 0], modelSrc, measurements: tall })
+      const { shoulderY: baseShoulder } = createProceduralAvatar({ measurements: DEFAULT_AVATAR_MEASUREMENTS })
+      const { shoulderY: tallShoulder } = createProceduralAvatar({ measurements: tall })
 
-    expect(tallCollar / baseCollar).toBeCloseTo(198 / 180, 6)
-    expect(tallEdge / baseEdge).toBeCloseTo(112 / 102, 6)
+      expect(tallTop / baseTop, modelSrc).toBeCloseTo(198 / 180, 6)
+      expect(tallEdge / baseEdge, modelSrc).toBeCloseTo(112 / 102, 6)
+      // So it rests on every preset's shoulders as it does on the base body's.
+      expect(tallTop - tallShoulder, modelSrc).toBeCloseTo((baseTop - baseShoulder) * (198 / 180), 6)
+    }
   })
 
-  test('every real model keeps its own frame on the body (each is modelled on the mannequin)', async () => {
-    const { templateForGarment } = await import('./template-manifest')
-    const { GARMENT_IDS } = await import('./design-schema')
-    const manifests = GARMENT_IDS.map((garmentId) => templateForGarment({ garmentId })).filter((manifest) => manifest !== undefined)
-    expect(manifests.length).toBeGreaterThan(10)
-    for (const manifest of manifests) {
-      const bounds = manifest.geometry.bounds
-      if (!bounds) {
-        continue
-      }
-      for (const corner of [bounds.min, bounds.max]) {
-        const at = await worn({ point: corner })
-        expect(at[0], manifest.id).toBeCloseTo(corner[0], 6)
-        expect(at[1], manifest.id).toBeCloseTo(corner[1], 6)
-        expect(at[2], manifest.id).toBeCloseTo(corner[2], 6)
-      }
+  test('a model with no lift keeps its own frame on the body', () => {
+    for (const modelSrc of [TEE_CREW_SHORT_V6.geometry.file, '/models/vest.glb', undefined]) {
+      const corner: Vec3 = [0.1, 1.2, 0.05]
+      const at = worn({ point: corner, modelSrc })
+      expect(at[0]).toBeCloseTo(corner[0], 6)
+      expect(at[1]).toBeCloseTo(corner[1], 6)
+      expect(at[2]).toBeCloseTo(corner[2], 6)
     }
   })
 })
 
 describe('try-on fit: the tee (@6) on every figure (founder: it didn’t sit naturally)', () => {
-  /** The tee's meshes, in the body's frame (where every real model is modelled). */
+  /** The tee's meshes, in the body's frame (it rests on the arms as modelled: no lift). */
   async function teeParts(): Promise<FitPart[]> {
-    const { NodeIO } = await import('@gltf-transform/core')
-    const { KHRDracoMeshCompression } = await import('@gltf-transform/extensions')
-    const { readFileSync } = (await import(
-      // @ts-expect-error Node built-in
-      'node:fs'
-    )) as { readFileSync: (path: string) => Uint8Array }
-    // @ts-expect-error no types for the Draco decoder
-    const draco3d = (await import('draco3dgltf')) as { default: { createDecoderModule: () => Promise<unknown> } }
-    const io = new NodeIO()
-      .registerExtensions([KHRDracoMeshCompression])
-      .registerDependencies({ 'draco3d.decoder': await draco3d.default.createDecoderModule() })
-    const document = await io.readBinary(readFileSync(`public${TEE_CREW_SHORT_V6.geometry.file}`))
-    const parts: FitPart[] = []
-    const point = new Vector3()
-
-    for (const node of document.getRoot().listNodes()) {
-      const matrix = new Matrix4().fromArray(node.getWorldMatrix() as number[])
-      for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
-        const source = primitive.getAttribute('POSITION')!.getArray()!
-        const positions = new Float32Array(source.length)
-        for (let at = 0; at < source.length; at += 3) {
-          point.set(source[at]!, source[at + 1]!, source[at + 2]!).applyMatrix4(matrix).toArray(positions, at)
-        }
-        parts.push({ name: node.getName(), positions })
-      }
-    }
-
-    return parts
+    return modelParts({ file: TEE_CREW_SHORT_V6.geometry.file })
   }
+
+  test('fitted in a frame that stands above the body’s (a lifted model), it is the same fit, given back in that frame', async () => {
+    const parts = await teeParts()
+    const lift = 0.1
+    const raised = parts.map((part) => {
+      const positions = Float32Array.from(part.positions)
+      for (let at = 1; at < positions.length; at += 3) positions[at] = positions[at]! + lift
+      return { name: part.name, positions }
+    })
+    const { measurements } = figures[0]!
+    const inBody = fitGarment({ measurements, parts }).positions
+    const inOwn = fitGarment({ measurements, parts: raised, lift }).positions
+    inOwn.forEach((positions, part) => {
+      for (let at = 0; at < positions.length; at += 3) {
+        expect(positions[at]).toBeCloseTo(inBody[part]![at]!, 4)
+        expect(positions[at + 1]! - lift).toBeCloseTo(inBody[part]![at + 1]!, 4)
+      }
+    })
+    // Where nothing moved, the model's own heights come back exactly.
+    const collar = raised.findIndex((part) => part.name === 'body-collar')
+    expect(inOwn[collar]).toEqual(raised[collar]!.positions)
+  })
 
   const figures = AVATAR_PRESETS.map((preset) => ({
     label: preset.label,

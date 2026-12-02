@@ -128,6 +128,12 @@ A design may offer 2 to 4 **colourways**: the same layout in other colours. They
 - **Publishing:** the public payload lists `{ id, name, cloth }` per colourway (`publicColourways`); the share page's 3D view draws the others with `applyColourway`. A favourite pick per signed-in account is stored in `publication_colourway_picks` (`/public/:slug/colourway`).
 - **Reader and writer land together.** A build before this one refuses a document with `colourways` (`$.colourways: unknown field`), so cloud load shows it as unreadable and nothing is dropped. From the first design saved with colourways, the rollback floor is this release.
 
+### The chosen figure (2 Dec)
+
+- **`avatar`** (optional, at the root): `{ id }`, the house figure the designer tried the design on (`AVATAR_PRESETS` in `src/lib/avatars.ts`, such as `atelier-tall`). The id is lower-case words joined by hyphens, at most 64 characters; any other field is refused. An id this build doesn't know still reads, so a later release can add figures; it is drawn without one.
+- **Writer.** Picking a figure on the publish step runs `setAvatar` (one undo step; `null` leaves it out), so it autosaves and publishes with the version. The share page's 3D view (`ShareViewer`) wears the design on it, as the studio's try-on does. Published pictures still show the garment alone.
+- **Hashing.** A design without a figure serializes and hashes exactly as before.
+
 ## Content hashing
 
 `hashCanonicalDocument` returns `sha256:<hex>` over the UTF-8 bytes of `serializeCanonicalDocument`. The serialization:

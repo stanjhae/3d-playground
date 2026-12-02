@@ -8,6 +8,7 @@ export const ClothingPoseContext = createContext<ClothingPose>('flat')
 
 /**
  * AvatarBody sets the figure a real model is fitted to (its bust and hips:
- * `fitGarment`); null wherever a garment is shown on its own.
+ * `fitGarment`) and how far the model's frame stands above the body's
+ * (`modelShoulderLift`); null wherever a garment is shown on its own.
  */
-export const GarmentFitContext = createContext<AvatarMeasurements | null>(null)
+export const GarmentFitContext = createContext<{ measurements: AvatarMeasurements; lift: number } | null>(null)

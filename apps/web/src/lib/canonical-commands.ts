@@ -14,6 +14,7 @@ import {
   panelIdsOf,
   shapeOf,
   validateCanonicalDocument,
+  type CanonicalAvatar,
 } from './canonical-document.ts'
 import { isNeutralShape } from './garment-shape-params.ts'
 import { normalizeRecolor } from './svg-recolor.ts'
@@ -135,6 +136,8 @@ export type CanonicalCommand =
   | { type: 'makeColourwayFirst'; colourwayId: string }
   /** The colourways in a new order, by id; every one named once. */
   | { type: 'reorderColourways'; order: string[] }
+  /** The figure it's tried on (`CanonicalDocument.avatar`); null for none. */
+  | { type: 'setAvatar'; avatar: CanonicalAvatar | null }
   /** Several commands as one undo step, e.g. clearing every paint layer. */
   | { type: 'batch'; commands: CanonicalCommand[] }
 
@@ -603,6 +606,16 @@ function applyToDocument({
     }
 
     return { ok: true, document: makeColourwayFirst({ document: next, colourwayId: command.colourwayId }) }
+  }
+
+  if (command.type === 'setAvatar') {
+    if (command.avatar) {
+      next.avatar = { id: command.avatar.id }
+    } else {
+      delete next.avatar
+    }
+
+    return { ok: true, document: next }
   }
 
   if (command.type === 'setPattern') {

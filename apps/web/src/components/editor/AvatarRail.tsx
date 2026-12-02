@@ -91,9 +91,6 @@ export function visibleAvatarsForFilter({
 export function AvatarRail() {
   const avatarId = useEditorStore((state) => state.avatarId)
   const setAvatarId = useEditorStore((state) => state.setAvatarId)
-  const setAvatarMeasurements = useEditorStore(
-    (state) => state.setAvatarMeasurements,
-  )
   const [filter, setFilter] = useState<AvatarFilter | 'all'>('all')
   const studioEnv = useEditorStore((state) => state.studioEnv)
   const setStudioEnv = useEditorStore((state) => state.setStudioEnv)
@@ -112,14 +109,12 @@ export function AvatarRail() {
 
   return (
     <aside className={railFrameClass()}>
-      {/* The figure is the studio's: published pictures and the share page
-          show the garment alone (beta audit, Dec 2026), so it says so. */}
-      <div className="flex items-center gap-2">
-        <p className={chromeKickerClass()}>{HOUSE_COPY.avatar}</p>
-        <span className="rounded-full border border-flv-line px-2 py-0.5 font-body text-xs text-flv-muted">Preview only</span>
-      </div>
+      {/* The figure is saved with the design (`CanonicalDocument.avatar`): the
+          share page's 3D view wears it. The pictures stay the garment alone. */}
+      <p className={chromeKickerClass()}>{HOUSE_COPY.avatar}</p>
       <p className={chromeMutedClass()}>
-        {FLV_COPY.visualFitNote} Your published pictures and share page show the garment on its own.
+        {FLV_COPY.visualFitNote} The figure you pick is saved with your design, and your share page shows it wearing the design in 3D.
+        Your published pictures show the garment on its own.
       </p>
       <RadioGroup
         className="flex flex-wrap gap-2"
@@ -168,19 +163,8 @@ export function AvatarRail() {
                   return
                 }
 
+                // Also sets the figure's measurements; saved with the design.
                 setAvatarId({ avatarId: nextId })
-
-                if (nextId) {
-                  setAvatarMeasurements({
-                    measurements: {
-                      height: avatar.heightCm,
-                      chest: avatar.chestCm,
-                      waist: avatar.waistCm,
-                      hip: avatar.hipCm,
-                      build: avatar.build,
-                    },
-                  })
-                }
               }}
               className={cn(
                 'flex min-h-14 items-center gap-2 rounded-xl border px-2 py-2 text-left',

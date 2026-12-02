@@ -593,14 +593,11 @@ function AtelierHome() {
   }, [remixId])
 
   // Try-on's rail only shows at lg. Smaller (a phone, an iPad turned to
-  // portrait) goes back to the tee alone rather than a figure with no way off.
-  const avatarId = useEditorStore((state) => state.avatarId)
-
+  // portrait) shows the garment alone rather than a figure with no way off;
+  // the figure stays saved with the design (the share page wears it).
   useEffect(() => {
-    if (!lgUp && avatarId) {
-      useEditorStore.getState().setAvatarId({ avatarId: null })
-    }
-  }, [avatarId, lgUp])
+    useEditorStore.getState().setAvatarHidden({ hidden: !lgUp })
+  }, [lgUp])
 
   // The lg studio grid starts below the header, however it wraps (#163).
   useLayoutEffect(() => {

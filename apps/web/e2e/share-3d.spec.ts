@@ -75,6 +75,8 @@ test('the design turns in 3D, and the view buttons glide it round', async ({ bro
 
   const canvas = page.getByTestId('share-3d-canvas')
   await expect(canvas).toBeVisible()
+  // Saved without a figure (as every design before figures were saved): the garment on its own.
+  await expect(canvas).toHaveAttribute('data-figure', 'none')
   const views = page.getByRole('group', { name: 'Turn to a view' })
   await expect(views.getByRole('button')).toHaveText(['Front', '3/4', 'Back', "Wearer's right", "Wearer's left"])
   await expect(views.getByRole('button', { name: 'Front' })).toHaveAttribute('aria-pressed', 'true')

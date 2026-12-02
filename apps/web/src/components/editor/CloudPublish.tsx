@@ -192,14 +192,11 @@ export function CloudPublish() {
     useEditorStore.getState().showColourway({ colourwayId: null })
     const editor = useEditorStore.getState()
 
-    // Published views show the garment alone, never the try-on mannequin. This
-    // comes first so the wait for the atlas below covers the garment remounting.
-    // The figure is a studio preview, so it comes back afterwards either way.
-    const triedOn = editor.avatarId
-
-    if (triedOn) {
-      editor.setAvatarId({ avatarId: null })
-    }
+    // Published pictures show the garment alone; the figure is saved with the
+    // design and the share page's 3D view wears it. This comes first so the wait
+    // for the atlas below covers the garment remounting; it comes back afterwards.
+    const wasHidden = editor.avatarHidden
+    editor.setAvatarHidden({ hidden: true })
 
     try {
       if (await countUnavailableImages({ document: editor.document })) {
@@ -362,9 +359,7 @@ export function CloudPublish() {
       setProgress(null)
       setBusy((current) => (current === 'publishing' ? null : current))
 
-      if (triedOn && useEditorStore.getState().avatarId === null) {
-        useEditorStore.getState().setAvatarId({ avatarId: triedOn })
-      }
+      useEditorStore.getState().setAvatarHidden({ hidden: wasHidden })
     }
   }
 

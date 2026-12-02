@@ -7,7 +7,7 @@ import type { CanonicalCommand } from './canonical-commands'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 
-import { DEFAULT_AVATAR_MEASUREMENTS } from './avatars'
+import { avatarMeasurementsFor, DEFAULT_AVATAR_MEASUREMENTS } from './avatars'
 import type { AvatarMeasurements } from './avatar-geometry'
 import { garmentPanels } from './garments'
 import {
@@ -235,6 +235,8 @@ type EditorState = {
   publishMethod: DesignMethod | null
   challengeId: string | null
   avatarId: string | null
+  /** True while publishing photographs the garment without its figure. */
+  avatarHidden: boolean
   avatarMeasurements: AvatarMeasurements
   cameraPreset: CameraPreset
   capturingAngles: boolean
@@ -357,6 +359,8 @@ type EditorState = {
   }) => void
   setChallengeId: ({ challengeId }: { challengeId: string | null }) => void
   setAvatarId: ({ avatarId }: { avatarId: string | null }) => void
+  /** Takes the figure off the stage for a moment (publishing photographs the garment alone); not an edit. */
+  setAvatarHidden: ({ hidden }: { hidden: boolean }) => void
   setAvatarMeasurements: ({
     measurements,
   }: {
@@ -731,6 +735,12 @@ function sleeveViewLeft({ cameraPreset, garmentId }: { cameraPreset: CameraPrese
     : {}
 }
 
+/** The store's figure from a canonical document's `avatar` (none, or one this build doesn't know: no figure). */
+function avatarFromDocument({ document }: { document: CanonicalDocument }) {
+  const measurements = avatarMeasurementsFor({ avatarId: document.avatar?.id })
+  return measurements ? { avatarId: document.avatar!.id, avatarMeasurements: measurements } : { avatarId: null }
+}
+
 function syncFromStack({
   extra,
 }: {
@@ -759,6 +769,8 @@ function syncFromStack({
       garmentBase: tee.stack.document.base,
       colourways,
       colourwayShown: shown,
+      // The figure is saved with the design, so undo and reopening keep it too.
+      ...avatarFromDocument({ document: tee.stack.document }),
       ...extra,
     }
   }
@@ -1086,6 +1098,7 @@ const INITIAL_EDITOR_STATE = {
   publishMethod: null as DesignMethod | null,
   challengeId: null as string | null,
   avatarId: null as string | null,
+  avatarHidden: false,
   avatarMeasurements: {
     height: DEFAULT_AVATAR_MEASUREMENTS.height,
     chest: DEFAULT_AVATAR_MEASUREMENTS.chest,
@@ -1871,7 +1884,20 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set({ challengeId })
   },
   setAvatarId: ({ avatarId }) => {
-    set({ avatarId })
+    const measurements = avatarMeasurementsFor({ avatarId })
+
+    // On a canonical garment the figure is part of the design: saved, published, one undo step.
+    if (teeActive()) {
+      const step = runTeeCommand({ engine: tee, command: { type: 'setAvatar', avatar: avatarId && measurements ? { id: avatarId } : null } })
+      tee = step.engine
+      set(syncFromStack())
+      return
+    }
+
+    set(measurements ? { avatarId, avatarMeasurements: measurements } : { avatarId })
+  },
+  setAvatarHidden: ({ hidden }) => {
+    set({ avatarHidden: hidden })
   },
   setAvatarMeasurements: ({ measurements }) => {
     set((state) => ({
