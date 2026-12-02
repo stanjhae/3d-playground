@@ -36,12 +36,15 @@ export async function composeShareCard({
   title,
   displayName,
   garmentId,
+  swatches = [],
 }: {
-  /** The front view's data URL, as captured for publishing. */
+  /** The lead picture's data URL, as captured for publishing: on the figure, else the front view. */
   still: string
   title: string
   displayName: string | null
   garmentId: string | null
+  /** Each colourway's cloth colour, first the design as drawn. */
+  swatches?: readonly string[]
 }): Promise<string | null> {
   if (typeof document === 'undefined' || !still) {
     return null
@@ -69,6 +72,7 @@ export async function composeShareCard({
     title,
     displayName,
     credit: credit ? `${credit.label} · ${credit.license}` : null,
+    swatches,
     measure: (text, font) => {
       context.font = font
       return context.measureText(text).width
@@ -111,6 +115,28 @@ export async function composeShareCard({
   context.lineWidth = 1
   roundRect(context, frame)
   context.stroke()
+
+  // The colourways, as a strip over the frame's foot.
+  if (layout.swatches) {
+    context.save()
+    context.shadowColor = 'rgb(11 13 18 / 0.18)'
+    context.shadowBlur = 16
+    context.shadowOffsetY = 4
+    context.fillStyle = C.white
+    roundRect(context, layout.swatches.box)
+    context.fill()
+    context.restore()
+
+    for (const dot of layout.swatches.dots) {
+      context.beginPath()
+      context.arc(dot.x, dot.y, dot.radius, 0, Math.PI * 2)
+      context.fillStyle = dot.color
+      context.fill()
+      context.strokeStyle = C.line
+      context.lineWidth = 2
+      context.stroke()
+    }
+  }
 
   if (mark) {
     context.drawImage(mark, layout.mark.x, layout.mark.y, layout.mark.width, layout.mark.height)
@@ -167,6 +193,7 @@ export async function publishShareCard({
   displayName,
   garmentId,
   still,
+  swatches,
 }: {
   designId: string
   seq: number
@@ -174,9 +201,10 @@ export async function publishShareCard({
   displayName: string | null
   garmentId: string | null
   still: string
+  swatches?: readonly string[]
 }) {
   try {
-    const card = await composeShareCard({ still, title, displayName, garmentId })
+    const card = await composeShareCard({ still, title, displayName, garmentId, swatches })
 
     if (!card) {
       return false

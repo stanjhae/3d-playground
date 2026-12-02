@@ -10,6 +10,7 @@ import { HOUSE_COPY } from '../../lib/house-copy'
 import { studioStageBackdrop } from '../../lib/landing-demo'
 import { lookRecipe } from '../../lib/look-recipe'
 import { rankDesigns } from '../../lib/rank-designs'
+import { isTryOn } from '../../lib/try-on'
 import { lookRenderDocument } from '../../lib/render-projection'
 import { AvatarBody } from './AvatarBody'
 import { EditRenderProbe } from './EditRenderProbe'
@@ -38,26 +39,6 @@ function HouseCaption({
       ) : null}
     </div>
   )
-}
-
-/**
- * Preview & Publish shows a chosen avatar wearing the garment: the tee, or
- * any garment with a real model (its frame says where it sits on the body).
- */
-function isTryOn({
-  createStep,
-  avatarId,
-  avatarHidden,
-  garmentId,
-  document,
-}: {
-  createStep: string
-  avatarId: string | null
-  avatarHidden: boolean
-  garmentId: string
-  document: { modelFrame?: unknown }
-}) {
-  return createStep === 'share' && Boolean(avatarId) && !avatarHidden && (garmentId === 'tee' || Boolean(document.modelFrame))
 }
 
 function DesignGarment() {

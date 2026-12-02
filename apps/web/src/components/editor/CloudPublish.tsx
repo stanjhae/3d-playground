@@ -22,7 +22,10 @@ import {
   uploadRenders,
 } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
-import type { OwnerPublication, PublicRenderKind } from '../../lib/flp-api/publication'
+import type { OwnerPublication, PublicRenderKind, UploadRenderKind } from '../../lib/flp-api/publication'
+import { colourwaySwatches } from '../../lib/colourways'
+import { type PicturePlan, publishedPicturePlan } from '../../lib/published-pictures'
+import { isTryOn } from '../../lib/try-on'
 import { publishBlockedReason, useWebglStore } from '../scene/webgl-status'
 import { useCloudSaveStore } from './CloudSave'
 import { ShareButtons } from '../share/ShareButtons'
@@ -40,10 +43,79 @@ import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } fro
  * can be published: the panel needs "Saved", captures that
  * version's five views (front, three-quarter, back and both sleeves, or
  * both sides without sleeves), uploads them, then moves the public pointer.
+ * A design with a figure or colourways adds pictures of those too
+ * (`published-pictures.ts`), so the share page shows it as it was designed.
  */
 
 /** One kind per `PUBLISHED_STILL_PRESETS` entry, in the same order. */
 const KIND_BY_ANGLE: PublicRenderKind[] = ['view_front', 'view_three_quarter', 'view_back', 'view_left', 'view_right']
+
+/** Settles the scene after the figure or colourway changes: the artwork is redrawn first. */
+function waitForShownArtwork() {
+  return waitForCurrentAtlas({
+    current: () => {
+      const { document, revision } = useEditorStore.getState()
+      return { document, revision }
+    },
+  })
+}
+
+/**
+ * The figure and colourway pictures in `plan`, after the five views. Each is
+ * optional: one that can't be captured is left out, and the share page
+ * falls back to the pictures it has. Leaves the figure shown when the plan
+ * has it, as the colourway pictures are of the lead picture.
+ */
+async function captureExtraPictures({
+  plan,
+  onView,
+}: {
+  plan: PicturePlan
+  onView: ({ index }: { index: number }) => void
+}) {
+  const editor = useEditorStore.getState()
+  const pictures: Array<{ kind: UploadRenderKind; data: string }> = []
+  const capture = async ({ presets, offset }: { presets: Array<'front' | 'back'>; offset: number }) => {
+    const { cameraPreset } = useEditorStore.getState()
+    return captureAngleStills({
+      canvas: getStudioCanvas(),
+      setCameraPreset: editor.setCameraPreset,
+      setCapturingAngles: editor.setCapturingAngles,
+      restorePreset: cameraPreset,
+      presets,
+      onView: ({ index }) => onView({ index: offset + index }),
+    })
+  }
+  let offset = 0
+
+  if (plan.look) {
+    editor.setAvatarHidden({ hidden: false })
+    await waitForShownArtwork()
+    const look = await capture({ presets: ['front', 'back'], offset })
+    offset += 2
+
+    if (look.length === 2) {
+      pictures.push({ kind: 'look_front', data: look[0]! }, { kind: 'look_back', data: look[1]! })
+    } else {
+      // Without the figure's front, the colourways are pictured as the garment's front is.
+      editor.setAvatarHidden({ hidden: true })
+    }
+  }
+
+  for (const colourway of plan.colourways) {
+    editor.showColourway({ colourwayId: colourway.id })
+    await waitForShownArtwork()
+    const [still] = await capture({ presets: ['front'], offset })
+    offset += 1
+
+    if (still) {
+      pictures.push({ kind: colourway.kind, data: still })
+    }
+  }
+
+  editor.showColourway({ colourwayId: null })
+  return pictures
+}
 
 /** The longest a publish waits for its link preview before saying it's done. */
 const SHARE_CARD_WAIT_MS = 8000
@@ -64,6 +136,9 @@ export function CloudPublish() {
   const navigate = useNavigate()
   const cloud = useEditorStore((state) => state.cloud)
   const garmentId = useEditorStore((state) => state.garmentId)
+  // What the review says the publication adds (published looks).
+  const wearsFigureNow = useEditorStore((state) => isTryOn({ ...state, avatarHidden: false }))
+  const colourwayCount = useEditorStore((state) => state.colourways?.length ?? 0)
   const saveStatus = useCloudSaveStore((state) => state.state?.status ?? null)
   const webglStatus = useWebglStore((state) => state.status)
   const designId = cloud?.designId ?? null
@@ -175,6 +250,12 @@ export function CloudPublish() {
 
   const live = liveNow
   const untitled = isUntitled({ title: cloud.title })
+  const extrasPhrase = [
+    wearsFigureNow ? 'your design on its figure' : null,
+    colourwayCount > 1 ? `each of its ${colourwayCount} colourways` : null,
+  ]
+    .filter(Boolean)
+    .join(' and ')
 
   async function publish() {
     if (!designId || !headSeq || !saved || !statusKnown || blankUnconfirmed) {
@@ -191,16 +272,22 @@ export function CloudPublish() {
     setMessage(null)
     setNotice(null)
     const wasLive = live
-    // The published views are of the first colourway, the design as drawn;
-    // the others are shown live in 3D on the share page.
+    // The five views are of the first colourway, the design as drawn; the
+    // others get a picture each after them, and are shown live in 3D too.
+    const wasShown = useEditorStore.getState().colourwayShown
     useEditorStore.getState().showColourway({ colourwayId: null })
     const editor = useEditorStore.getState()
 
-    // Published pictures show the garment alone; the figure is saved with the
-    // design and the share page's 3D view wears it. This comes first so the wait
-    // for the atlas below covers the garment remounting; it comes back afterwards.
+    // The five views show the garment alone; a design with a figure adds it
+    // wearing the garment after them. This comes first so the wait for the
+    // atlas below covers the garment remounting; it comes back afterwards.
     const wasHidden = editor.avatarHidden
     editor.setAvatarHidden({ hidden: true })
+    const plan = publishedPicturePlan({
+      wearsFigure: isTryOn({ ...useEditorStore.getState(), avatarHidden: false }),
+      colourwayIds: (getCanonicalDocument().colourways ?? []).map((entry) => entry.id),
+    })
+    const pictureCount = KIND_BY_ANGLE.length + (plan.look ? 2 : 0) + plan.colourways.length
 
     try {
       if (await countUnavailableImages({ document: editor.document })) {
@@ -258,7 +345,7 @@ export function CloudPublish() {
         setCapturingAngles: editor.setCapturingAngles,
         restorePreset: editor.cameraPreset,
         presets: PUBLISHED_STILL_PRESETS,
-        onView: ({ index, total }) => setProgress(`Rendering view ${index + 1} of ${total}…`),
+        onView: ({ index }) => setProgress(`Rendering view ${index + 1} of ${pictureCount}…`),
       })
 
       if (stills.length !== KIND_BY_ANGLE.length) {
@@ -266,6 +353,12 @@ export function CloudPublish() {
         setMessage('The garment views could not be captured. Open the 3D view and try again.')
         return
       }
+
+      // On the figure, and in each other colourway (published looks).
+      const extras = await captureExtraPictures({
+        plan,
+        onView: ({ index }) => setProgress(`Rendering view ${KIND_BY_ANGLE.length + index + 1} of ${pictureCount}…`),
+      })
 
       // The views must belong to the version being published.
       if (useEditorStore.getState().cloud?.headSeq !== headSeq) {
@@ -280,10 +373,10 @@ export function CloudPublish() {
       const uploaded = await uploadRenders({
         designId,
         seq: headSeq,
-        renders: stills.map((still, index) => ({
-          kind: KIND_BY_ANGLE[index]!,
-          data: still.slice(still.indexOf(',') + 1),
-        })),
+        renders: [
+          ...stills.map((still, index) => ({ kind: KIND_BY_ANGLE[index]! as UploadRenderKind, data: still })),
+          ...extras,
+        ].map(({ kind, data }) => ({ kind, data: data.slice(data.indexOf(',') + 1) })),
         stamp: drawn
           ? { templateId: drawn.template.id, templateVersion: drawn.template.version, compilerVersion: drawn.compilerVersion }
           : undefined,
@@ -344,7 +437,9 @@ export function CloudPublish() {
               title: result.data.title,
               displayName: result.data.displayName,
               garmentId: garmentOfTemplate(getCanonicalDocument().template),
-              still: stills[0]!,
+              // The lead picture: on the figure when there is one.
+              still: extras.find((picture) => picture.kind === 'look_front')?.data ?? stills[0]!,
+              swatches: colourwaySwatches({ document: getCanonicalDocument() }).map((swatch) => swatch.cloth),
             }),
           ),
         }).catch(() => false)
@@ -365,6 +460,7 @@ export function CloudPublish() {
       setBusy((current) => (current === 'publishing' ? null : current))
 
       useEditorStore.getState().setAvatarHidden({ hidden: wasHidden })
+      useEditorStore.getState().showColourway({ colourwayId: wasShown })
     }
   }
 
@@ -548,7 +644,9 @@ export function CloudPublish() {
               <>Publishing “{cloud.title}”. </>
             )}
             Anyone with the link can view its five views ({publishedViewsPhrase({ garmentId })}), and public images
-            can be copied. Later edits stay private until you publish again.
+            can be copied.{' '}
+            {extrasPhrase ? `It also shows ${extrasPhrase}. ` : ''}
+            Later edits stay private until you publish again.
           </p>
           {untitled && !live ? (
             <div className="flex flex-col gap-1 font-body text-sm">

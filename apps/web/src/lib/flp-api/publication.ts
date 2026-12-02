@@ -17,7 +17,14 @@ import { publicColourways } from '../colourways.ts'
 import { garmentOfTemplate, READABLE_TEMPLATE_IDS, templateForGarment } from '../template-manifest.ts'
 import { orderedPair, pickComparison } from './compare.ts'
 import { BOARD_WINDOWS, type BoardWindow, handleFromPath } from './contract.ts'
-import { BASE_PUBLIC_RENDER_KINDS, PUBLIC_RENDER_KINDS } from './render-kinds.mjs'
+import {
+  BASE_PUBLIC_RENDER_KINDS,
+  COLOURWAY_RENDER_KINDS,
+  EXTRA_RENDER_KINDS,
+  LOOK_RENDER_KINDS,
+  PUBLIC_RENDER_KINDS,
+  colourwayRenderKind,
+} from './render-kinds.mjs'
 import { isPublicationSlug } from '../publication-slug.ts'
 import {
   type ApiError,
@@ -36,6 +43,9 @@ import {
  *   stores them privately under `<owner>/<design>/v<seq>/<kind>.jpg`.
  * - Publish: only a version whose five views are ready; the pointer moves
  *   atomically in `flp_publish_version`, and the slug survives republish.
+ * - Published looks: a design with a figure or colourways adds pictures of
+ *   them (`EXTRA_RENDER_KINDS`), each optional and only for what the saved
+ *   version offers; older publications have none and are unchanged.
  * - Share card: after publishing, the studio stores a 1200×630 link-preview
  *   card for the live publication (`share-card.ts`), as the version's `og`
  *   render. Unlike the views it is replaced on every publish.
@@ -48,11 +58,18 @@ import {
  */
 
 // The view lists live in render-kinds.mjs, shared with the backup scripts.
-export { BASE_PUBLIC_RENDER_KINDS, PUBLIC_RENDER_KINDS }
+export { BASE_PUBLIC_RENDER_KINDS, COLOURWAY_RENDER_KINDS, EXTRA_RENDER_KINDS, LOOK_RENDER_KINDS, PUBLIC_RENDER_KINDS, colourwayRenderKind }
 
 export type PublicRenderKind = (typeof PUBLIC_RENDER_KINDS)[number]
 export type BasePublicRenderKind = (typeof BASE_PUBLIC_RENDER_KINDS)[number]
 export type SleeveRenderKind = Exclude<PublicRenderKind, BasePublicRenderKind>
+/** The on-figure and colourway pictures a version has only when its design does. */
+export type ExtraRenderKind = (typeof EXTRA_RENDER_KINDS)[number]
+/** Every picture an upload may carry: the five views, then any extras. */
+export type UploadRenderKind = PublicRenderKind | ExtraRenderKind
+
+/** The most pictures one upload carries: the five views and every extra. */
+export const MAX_RENDER_UPLOAD = PUBLIC_RENDER_KINDS.length + EXTRA_RENDER_KINDS.length
 
 /** Public views and pages are never cached, so unpublishing is instant (#183). */
 export const PUBLIC_CACHE_CONTROL = 'no-store'
@@ -71,8 +88,11 @@ export type PublicDesign = {
   publishedAt: string
   /** The garment the published version was made on (`garments.ts`). */
   garmentId: string
-  /** Our image URLs; the sleeves only when that version has them. */
-  renders: Record<BasePublicRenderKind, string> & Partial<Record<SleeveRenderKind, string>>
+  /**
+   * Our image URLs; the sleeves only when that version has them, and the
+   * on-figure and colourway pictures only when it was published with them.
+   */
+  renders: Record<BasePublicRenderKind, string> & Partial<Record<SleeveRenderKind | ExtraRenderKind, string>>
   /** The colourways the version offers, first the design as drawn; left out when it has none. */
   colourways?: PublicColourway[]
 }
@@ -97,8 +117,10 @@ function decodeBase64({ value }: { value: string }) {
   return bytes
 }
 
-function isRenderKind(value: unknown): value is PublicRenderKind {
-  return typeof value === 'string' && (PUBLIC_RENDER_KINDS as readonly string[]).includes(value)
+const UPLOAD_RENDER_KINDS: readonly string[] = [...PUBLIC_RENDER_KINDS, ...EXTRA_RENDER_KINDS]
+
+function isRenderKind(value: unknown): value is UploadRenderKind {
+  return typeof value === 'string' && UPLOAD_RENDER_KINDS.includes(value)
 }
 
 /** What drew a set of views (C2): the garment template and the atlas compiler. */
@@ -118,10 +140,12 @@ function isStampVersion(value: unknown): value is number {
 /**
  * Parse `{ seq, renders: [{ kind, data }], templateVersion?, compilerVersion? }`
  * strictly. The stamp is optional so a studio tab opened before C2 can still
- * publish; its views are stored unstamped.
+ * publish; its views are stored unstamped. The five views are required; the
+ * on-figure and colourway pictures are optional (a tab opened before them
+ * sends none), so an upload carries 5 to `MAX_RENDER_UPLOAD` pictures.
  */
 export function parseRenderUpload({ value }: { value: unknown }):
-  | { ok: true; seq: number; renders: Array<{ kind: PublicRenderKind; data: string }>; stamp: RenderBuildStamp }
+  | { ok: true; seq: number; renders: Array<{ kind: UploadRenderKind; data: string }>; stamp: RenderBuildStamp }
   | { ok: false; error: ApiError } {
   const invalid = (path: string, message: string) => ({
     ok: false as const,
@@ -154,11 +178,15 @@ export function parseRenderUpload({ value }: { value: unknown }):
     return invalid('$.seq', 'expected a version number')
   }
 
-  if (!Array.isArray(record.renders) || record.renders.length !== PUBLIC_RENDER_KINDS.length) {
-    return invalid('$.renders', `expected ${PUBLIC_RENDER_KINDS.length} renders`)
+  if (
+    !Array.isArray(record.renders) ||
+    record.renders.length < PUBLIC_RENDER_KINDS.length ||
+    record.renders.length > MAX_RENDER_UPLOAD
+  ) {
+    return invalid('$.renders', `expected ${PUBLIC_RENDER_KINDS.length} to ${MAX_RENDER_UPLOAD} renders`)
   }
 
-  const renders: Array<{ kind: PublicRenderKind; data: string }> = []
+  const renders: Array<{ kind: UploadRenderKind; data: string }> = []
 
   for (const [index, render] of record.renders.entries()) {
     const entry = render as Record<string, unknown> | null
@@ -172,6 +200,12 @@ export function parseRenderUpload({ value }: { value: unknown }):
     }
 
     renders.push({ kind: entry.kind, data: entry.data })
+  }
+
+  const missing = PUBLIC_RENDER_KINDS.find((kind) => !renders.some((render) => render.kind === kind))
+
+  if (missing) {
+    return invalid('$.renders', `expected ${missing}`)
   }
 
   return {
@@ -269,6 +303,34 @@ async function intactRenderKinds({ admin, designId, seq }: { admin: SupabaseClie
 const notFound = () => apiError({ code: 'not_found', message: 'Design not found' })
 
 /**
+ * The first extra picture the version doesn't offer, as an issue, or null:
+ * a look without a figure, or a colourway past the version's last one.
+ */
+export function unofferedRender({
+  renders,
+  hasFigure,
+  colourwayCount,
+}: {
+  renders: ReadonlyArray<{ kind: UploadRenderKind }>
+  hasFigure: boolean
+  colourwayCount: number
+}) {
+  for (const [index, render] of renders.entries()) {
+    if ((LOOK_RENDER_KINDS as readonly string[]).includes(render.kind) && !hasFigure) {
+      return { path: `$.renders[${index}].kind`, message: 'this version has no figure' }
+    }
+
+    const colourwayAt = (COLOURWAY_RENDER_KINDS as readonly string[]).indexOf(render.kind) + 1
+
+    if (colourwayAt > 0 && colourwayAt >= colourwayCount) {
+      return { path: `$.renders[${index}].kind`, message: 'this version has no such colourway' }
+    }
+  }
+
+  return null
+}
+
+/**
  * POST /designs/:id/renders — store validated views of one saved version.
  *
  * A version's views are write-once (C2): a view that is already ready is
@@ -304,7 +366,9 @@ export async function uploadRenders({
   const { data: version } = design
     ? await asUser
         .from('design_versions')
-        .select('seq, template_id:content->template->>id, template_version:content->template->>version')
+        .select(
+          'seq, template_id:content->template->>id, template_version:content->template->>version, avatar_id:content->avatar->>id, colourways:content->colourways',
+        )
         .eq('design_id', designId)
         .eq('seq', parsed.seq)
         .maybeSingle()
@@ -337,6 +401,21 @@ export async function uploadRenders({
           : { path: '$.templateVersion', message: `expected ${versionTemplateVersion}` },
       ],
     })
+    return respond({ status: error.status, body: error.body })
+  }
+
+  // On-figure pictures only for a version saved with a figure, and a
+  // colourway's only for a colourway the version has: never a picture the
+  // share page would show for something the design doesn't offer.
+  const extras = version as { avatar_id?: string | null; colourways?: unknown }
+  const unoffered = unofferedRender({
+    renders: parsed.renders,
+    hasFigure: typeof extras.avatar_id === 'string' && extras.avatar_id.length > 0,
+    colourwayCount: Array.isArray(extras.colourways) ? extras.colourways.length : 0,
+  })
+
+  if (unoffered) {
+    const error = apiError({ code: 'invalid', message: 'This version has no such picture', issues: [unoffered] })
     return respond({ status: error.status, body: error.body })
   }
 
@@ -882,7 +961,7 @@ export function publicImagePath({
   seq,
 }: {
   slug: string
-  kind?: PublicRenderKind
+  kind?: UploadRenderKind
   seq?: number
 }) {
   const query = new URLSearchParams()
@@ -923,7 +1002,7 @@ export async function readPublicDesign({
 /** The only fields a public reader ever gets (P04 #182); only views that exist. */
 export function publicDesignPayload({ published }: { published: PublishedDesign }): PublicDesign {
   const renders = Object.fromEntries(
-    PUBLIC_RENDER_KINDS.filter((kind) => published.renderPaths.has(kind)).map((kind) => [
+    (UPLOAD_RENDER_KINDS as readonly UploadRenderKind[]).filter((kind) => published.renderPaths.has(kind)).map((kind) => [
       kind,
       publicImagePath({ slug: published.slug, kind, seq: published.seq }),
     ]),
@@ -1014,8 +1093,9 @@ const imageReadFailed = (error: unknown) => {
 /**
  * GET /public/:slug/card[?seq=&c=] — the link-preview card (`share-card.ts`).
  * A crawler may fetch it long after the page, so where the card is missing,
- * stale (`seq` or `c` no longer the live one) or not intact, the live front
- * view stands in rather than a broken image. 404 once unpublished.
+ * stale (`seq` or `c` no longer the live one) or not intact, the live lead
+ * picture (on the figure, else the front view) stands in rather than a
+ * broken image. 404 once unpublished.
  */
 export async function readPublicCard({
   admin,
@@ -1048,6 +1128,7 @@ export async function readPublicCard({
 
   return (
     (current ? await streamRender({ admin, published, kind: SHARE_CARD_KIND }) : null) ??
+    (await streamRender({ admin, published, kind: 'look_front' })) ??
     (await streamRender({ admin, published, kind: 'view_front' })) ??
     goneImage()
   )

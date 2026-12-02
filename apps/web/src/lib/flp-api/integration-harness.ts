@@ -23,15 +23,18 @@ export function setAccountAge({ id, age }: { id: string; age: string }) {
   }
 
   // Node's own module, loaded at run time: the app's types have no Node.
-  const { execFileSync } = (
-    globalThis as unknown as {
-      process: { getBuiltinModule: (id: 'node:child_process') => { execFileSync: (file: string, args: string[]) => unknown } }
+  const { process } = globalThis as unknown as {
+    process: {
+      env: Record<string, string | undefined>
+      getBuiltinModule: (id: 'node:child_process') => { execFileSync: (file: string, args: string[]) => unknown }
     }
-  ).process.getBuiltinModule('node:child_process')
+  }
+  const { execFileSync } = process.getBuiltinModule('node:child_process')
 
   execFileSync('docker', [
     'exec',
-    'supabase_db_3d-playground',
+    // A throwaway stack (another `project_id`) names its own database container.
+    process.env.FLP_DB_CONTAINER ?? 'supabase_db_3d-playground',
     'psql',
     '-U',
     'postgres',

@@ -15,10 +15,12 @@ import {
   shareCardOf,
 } from './publication.ts'
 import { type FlpServerEnv, flpServerEnv } from './server.ts'
+import { leadPicture } from '../published-pictures.ts'
 
 /**
  * `/s/:slug` for every visitor (P04 #182, P06 #184). The app shell comes
- * back with the share card in its head, a preload for the front view and
+ * back with the share card in its head, a preload for the lead picture (on
+ * the figure when it was published with one, else the front view) and
  * the public payload as a JSON data block, so the first image starts
  * downloading with the app instead of after it. Crawlers read the same
  * head. Only a live publication's public fields are ever embedded; unknown,
@@ -65,6 +67,12 @@ const STATIC_VIEWS: StaticView[] = [
   { kind: 'view_back', label: 'Back', alt: 'back view' },
 ]
 
+/** On the figure, when published with one; mirrors `LOOK_VIEWS` in `s.$slug.tsx`. */
+const STATIC_LOOK_VIEWS: StaticView[] = [
+  { kind: 'look_front', label: 'On the figure', alt: 'worn on the figure, front' },
+  { kind: 'look_back', label: 'On the figure, back', alt: 'worn on the figure, back' },
+]
+
 /**
  * Named from the wearer's side: render `left` is the wearer's right (#179).
  * Captions and alt text say "side" on a garment without sleeves (`sideViewLabel`).
@@ -90,7 +98,8 @@ function shareCredit({ garmentId }: { garmentId: string }) {
 /**
  * The link-preview image: the 1200×630 share card when the live publication
  * has one for its current words; otherwise (published before share cards,
- * or the card upload failed) the front view, as before.
+ * or the card upload failed) the lead picture: on the figure when it was
+ * published with one, else the front view, as before.
  */
 export async function shareImage({ origin, published }: { origin: string; published: PublishedDesign }) {
   const card = await shareCardOf({ published })
@@ -103,9 +112,11 @@ export async function shareImage({ origin, published }: { origin: string; publis
     }
   }
 
+  const kind = published.renderPaths.has('look_front') ? 'look_front' : 'view_front'
+
   return {
-    imageUrl: `${origin}${publicImagePath({ slug: published.slug })}`,
-    imageType: published.renderPaths.get('view_front')?.endsWith('.png') ? 'image/png' : 'image/jpeg',
+    imageUrl: `${origin}${publicImagePath({ slug: published.slug, kind })}`,
+    imageType: published.renderPaths.get(kind)?.endsWith('.png') ? 'image/png' : 'image/jpeg',
     isCard: false,
   }
 }
@@ -132,10 +143,16 @@ function staticShareMarkup({ payload }: { payload: PublicDesign }) {
     return src ? [item(shown, src, true)] : []
   }).join('')
   const sleeveList = sleeves ? `<ul class="${SLEEVE_GRID_CLASS}">${sleeves}</ul>` : ''
-  // The 3D view's poster: the front still, where the 3D view will draw.
-  const stage = `<div class="${SHARE_STAGE_CLASS}"><img src="${escapeHtml({ value: payload.renders.view_front })}" alt="" class="absolute inset-0 h-full w-full object-contain" /></div>`
+  // Published with a figure: it leads, wearing the design.
+  const looks = STATIC_LOOK_VIEWS.flatMap((view) => {
+    const src = payload.renders[view.kind]
+    return src ? [item(view, src)] : []
+  }).join('')
+  const lookList = looks ? `<ul class="${SLEEVE_GRID_CLASS}">${looks}</ul>` : ''
+  // The 3D view's poster: the lead picture, where the 3D view will draw.
+  const stage = `<div class="${SHARE_STAGE_CLASS}"><img src="${escapeHtml({ value: leadPicture({ renders: payload.renders }) })}" alt="" class="absolute inset-0 h-full w-full object-contain" /></div>`
 
-  return `<div id="${STATIC_SHARE_ELEMENT_ID}" class="fixed inset-0 z-50 overflow-auto bg-flv-paper text-flv-ink"><main class="relative min-h-dvh bg-flv-paper text-flv-ink"><section class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16"><header class="flex flex-col gap-1"><p class="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p><h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">${title}</h1><p class="font-body text-sm text-flv-muted">${byline}</p></header>${stage}<ul class="grid gap-4 sm:grid-cols-3">${views}</ul>${sleeveList}</section></main></div>`
+  return `<div id="${STATIC_SHARE_ELEMENT_ID}" class="fixed inset-0 z-50 overflow-auto bg-flv-paper text-flv-ink"><main class="relative min-h-dvh bg-flv-paper text-flv-ink"><section class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16"><header class="flex flex-col gap-1"><p class="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p><h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">${title}</h1><p class="font-body text-sm text-flv-muted">${byline}</p></header>${stage}${lookList}<ul class="grid gap-4 sm:grid-cols-3">${views}</ul>${sleeveList}</section></main></div>`
 }
 
 /**
@@ -157,7 +174,7 @@ export function injectShareHead({
 
   const extra = payload
     ? `
-    <link rel="preload" as="image" href="${payload.renders.view_front}" fetchpriority="high" />
+    <link rel="preload" as="image" href="${escapeHtml({ value: leadPicture({ renders: payload.renders }) })}" fetchpriority="high" />
     <script type="application/json" id="${PUBLIC_PAYLOAD_ELEMENT_ID}">${embeddedJson({ value: payload })}</script>`
     : ''
 

@@ -45,6 +45,16 @@ const WITH_SLEEVES: PublicDesign = {
   },
 }
 
+const WITH_LOOKS: PublicDesign = {
+  ...WITH_SLEEVES,
+  renders: {
+    ...WITH_SLEEVES.renders,
+    look_front: '/api/flp/public/3f9a1c22b7e04d11/image?view=look_front&seq=4',
+    look_back: '/api/flp/public/3f9a1c22b7e04d11/image?view=look_back&seq=4',
+    colourway_2: '/api/flp/public/3f9a1c22b7e04d11/image?view=colourway_2&seq=4',
+  },
+}
+
 function headFor(payload: PublicDesign | null) {
   return shareCardHead({
     origin: 'https://house.test',
@@ -179,6 +189,43 @@ describe('share page head (#182, #184)', () => {
         slug: PAYLOAD.slug,
         doc: docFor({ ...WITH_SLEEVES, renders: { ...WITH_SLEEVES.renders, view_left: 7 } }),
       }),
+    ).toBeNull()
+  })
+})
+
+describe('share page with a published look', () => {
+  test('the figure leads: the poster and the preload are it, and its row sits above the garment views', () => {
+    const html = injectShareHead({ shell: SHELL, head: headFor(WITH_LOOKS), payload: WITH_LOOKS })
+    const root = html.slice(html.indexOf('<div id="flp-static-share"'), html.indexOf('<div id="root">'))
+
+    const look = WITH_LOOKS.renders.look_front!.replace('&', '&amp;')
+
+    expect(root).toContain(`<div class="${SHARE_STAGE_CLASS}"><img src="${look}" alt=""`)
+    expect(html.match(/rel="preload"/g)).toHaveLength(1)
+    expect(html).toContain(`<link rel="preload" as="image" href="${look}"`)
+    expect(root.indexOf('view=look_back')).toBeGreaterThan(0)
+    expect(root.indexOf('view=look_back')).toBeLessThan(root.indexOf('image?seq=4" alt'))
+    expect(root).toContain('On the figure</span>')
+    expect(root).toContain('On the figure, back</span>')
+    // Stage, two on the figure, three views, two sleeves; colourways follow the swatch in the app.
+    expect(root.match(/<img /g)).toHaveLength(8)
+    expect(root).not.toContain('colourway_2')
+  })
+
+  test('a publication without a look is drawn as before', () => {
+    const html = injectShareHead({ shell: SHELL, head: headFor(WITH_SLEEVES), payload: WITH_SLEEVES })
+
+    expect(html).not.toContain('On the figure')
+  })
+
+  test('a payload with looks round-trips; one with a malformed look does not', () => {
+    const docFor = (value: unknown) => ({
+      getElementById: () => ({ textContent: JSON.stringify(value), remove() {} }) as unknown as HTMLElement,
+    })
+
+    expect(takeEmbeddedPublicDesign({ slug: PAYLOAD.slug, doc: docFor(WITH_LOOKS) })).toEqual(WITH_LOOKS)
+    expect(
+      takeEmbeddedPublicDesign({ slug: PAYLOAD.slug, doc: docFor({ ...WITH_LOOKS, renders: { ...WITH_LOOKS.renders, colourway_2: 1 } }) }),
     ).toBeNull()
   })
 })

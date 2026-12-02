@@ -25,7 +25,7 @@ import type {
   VersionResponse,
   VersionSummary,
 } from './contract.ts'
-import type { OwnerPublication, PublicRenderKind } from './publication.ts'
+import type { OwnerPublication, UploadRenderKind } from './publication.ts'
 import { plainApiMessage } from './plain-messages.ts'
 
 /**
@@ -418,11 +418,11 @@ export function uploadRenders({
 }: {
   designId: string
   seq: number
-  renders: Array<{ kind: PublicRenderKind; data: string }>
+  renders: Array<{ kind: UploadRenderKind; data: string }>
   stamp?: { templateId: string; templateVersion: number; compilerVersion: number }
   fetchImpl?: typeof fetch
 }) {
-  return call<{ seq: number; kinds: PublicRenderKind[]; kept?: PublicRenderKind[] }>({
+  return call<{ seq: number; kinds: UploadRenderKind[]; kept?: UploadRenderKind[] }>({
     path: `designs/${designId}/renders`,
     method: 'POST',
     body: { seq, renders, ...(stamp ?? {}) },
