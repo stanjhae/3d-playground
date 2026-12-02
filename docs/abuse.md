@@ -30,6 +30,7 @@ Signed-out limits apply on Vercel deployments (`VERCEL_ENV` set) or where `FLP_R
 | `report` | 5 per min and 30 per day per account | `POST /api/flp/public/:slug/report` | **Allow**. One open report per account and design (or comment) caps what a missed limit can store. |
 | `comment` | 6 per min and 60 per day per account | `POST /api/flp/public/:slug/comments` (community) | **Refuse** (503). A comment is public text, like a publish. |
 | `follow` | 30 per min per account | follow or unfollow (community) | **Allow**. One row per pair, and it can be undone. |
+| `remix` | 10 per min per account | `POST /api/flp/public/:slug/remix` | **Allow**. A remix is a private draft; the 20-design and 100 MB per-account quotas cap it in the database, as for a create or an upload. |
 
 "Fails" means the database returned an error, gave no answer within 1.5 s twice in a row, or (signed out, on a deployment) the server has no Supabase settings. A call that gets no answer (a timeout or a dropped connection) is tried once more before the policy applies, so one slow moment doesn't refuse a publish; an error the database answers with isn't retried. A refused publish shows "This isn't available right now", and the studio doesn't retry it on its own. Each failure is logged as `flp request limit check failed` or `flp rate limit check failed`.
 

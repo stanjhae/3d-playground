@@ -6,6 +6,7 @@ import { buttonClass } from '../components/ui/Button'
 import { ReportDesign } from '../components/share/ReportDesign'
 import { ColourwayPicker } from '../components/share/ColourwayPicker'
 import { ShareButtons } from '../components/share/ShareButtons'
+import { RemixButton, RemixList, RemixOfCredit, useRemixInfo } from '../components/share/Remix'
 import { ShareStage } from '../components/share/ShareStage'
 import { COMMUNITY } from '../lib/community'
 import { VoteButton } from '../components/share/VoteButton'
@@ -113,6 +114,8 @@ function SharedDesign() {
   const heading = useRef<HTMLHeadingElement | null>(null)
   // The colourway the 3D view shows; null is the first, as the stills are.
   const [colourwayShown, setColourwayShown] = useState<string | null>(null)
+  // Remixing: whether it's allowed, the credit and its remixes, read beside the page.
+  const remixInfo = useRemixInfo({ slug })
 
   useEffect(() => {
     if (state.status === 'ready' && state.design.slug === slug) {
@@ -215,20 +218,24 @@ function SharedDesign() {
             {getGarment({ garmentId: design.garmentId }).label} · published{' '}
             {new Date(design.publishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
           </p>
+          <RemixOfCredit info={remixInfo} />
           <GownCredit garmentId={design.garmentId} />
           <div className="mt-2">
             <VoteButton slug={design.slug} explain />
           </div>
         </div>
-        <ShareButtons
-          url={`${window.location.origin}/s/${design.slug}`}
-          title={design.title}
-          image={shareCardUrl({ origin: window.location.origin, slug: design.slug })}
-          source="share_page"
-          className="sm:items-end"
-        >
-          <MakeYourOwn />
-        </ShareButtons>
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          <ShareButtons
+            url={`${window.location.origin}/s/${design.slug}`}
+            title={design.title}
+            image={shareCardUrl({ origin: window.location.origin, slug: design.slug })}
+            source="share_page"
+            className="sm:items-end"
+          >
+            <MakeYourOwn />
+          </ShareButtons>
+          <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
+        </div>
       </header>
 
       {/* The design in 3D, over its front still; the views below stay the fallback. */}
@@ -262,6 +269,8 @@ function SharedDesign() {
           ))}
         </ul>
       ) : null}
+
+      <RemixList info={remixInfo} />
 
       {Comments ? (
         <Suspense fallback={null}>

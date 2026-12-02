@@ -17,6 +17,7 @@ const published: OwnerPublication = {
   status: 'published',
   seq: 3,
   displayName: null,
+  allowRemix: true,
   rendersReadyForHead: true,
 }
 

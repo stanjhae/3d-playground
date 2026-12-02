@@ -31,6 +31,7 @@ import { getStudioCanvas } from './PublishBar'
 import { BlankPublishWarning } from './BlankPublishWarning'
 import { documentHasInk } from '../../lib/design-document'
 import { UploadPrintNote } from './UploadPrintNote'
+import { REMIX_COPY } from '../../lib/remix-copy'
 import { track, trackAssumption } from '../../lib/assumption-events'
 import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 
@@ -91,6 +92,8 @@ export function CloudPublish() {
     ;(reviewing ? reviewRef.current : openRef.current)?.focus()
   }, [reviewing])
   const [displayName, setDisplayName] = useState('')
+  // Remixing: a new publication starts on; a republish starts at its current choice.
+  const [allowRemixChoice, setAllowRemix] = useState<boolean | null>(null)
   // An untitled design is named in the review; blank keeps the starting name.
   const [designName, setDesignName] = useState('')
   const [busy, setBusy] = useState<'publishing' | 'unpublishing' | null>(null)
@@ -155,6 +158,7 @@ export function CloudPublish() {
   }, [publishedName, statusKnown])
 
   const liveNow = publication?.status === 'published'
+  const allowRemix = allowRemixChoice ?? publication?.allowRemix ?? true
 
   // Just published: focus moves to the published state (link, Copy link, View
   // page, Unpublish) once the server's answer has drawn it.
@@ -312,6 +316,7 @@ export function CloudPublish() {
         designId,
         seq: headSeq,
         ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+        allowRemix,
       })
 
       setBusy(null)
@@ -572,6 +577,21 @@ export function CloudPublish() {
               onChange={(event) => setDisplayName(event.target.value)}
               className="min-h-11 rounded-xl border border-flv-line bg-white px-3 text-base"
             />
+          </label>
+          {/* One line: the review sits in the sticky publish panel, and a taller one covers the tools. */}
+          <label className="inline-flex min-h-11 items-center gap-2 font-body text-sm">
+            <input
+              type="checkbox"
+              checked={allowRemix}
+              disabled={busy !== null}
+              aria-describedby="publish-allow-remix-hint"
+              onChange={(event) => setAllowRemix(event.target.checked)}
+              className="accent-[var(--color-flv-accent)]"
+            />
+            <span>{REMIX_COPY.allowLabel}</span>
+            <span id="publish-allow-remix-hint" className="sr-only">
+              {REMIX_COPY.allowHint}
+            </span>
           </label>
           {blank ? (
             <BlankPublishWarning
