@@ -5,6 +5,8 @@ import {
   Copy,
   FlipHorizontal2,
   FlipVertical2,
+  Link2,
+  Link2Off,
   Lock,
   LockOpen,
   Trash2,
@@ -546,12 +548,17 @@ export function TechInspector() {
                 setKeepProportions((current) => !current)
               }}
               className={cn(
-                'min-h-9 border border-flv-line px-2 text-flv-muted hover:text-flv-accent',
+                'inline-flex min-h-9 items-center gap-1.5 border border-flv-line px-2 text-flv-muted hover:text-flv-accent',
                 chromeTextClass(),
-                { 'border-flv-accent text-flv-accent': keepProportions },
+                { 'border-flv-accent bg-flv-soft text-flv-accent': keepProportions },
               )}
             >
+              {/* On or off shows in more than colour: a joined or broken link, and the word (audit). */}
+              {keepProportions ? <Link2 aria-hidden className="size-3.5" /> : <Link2Off aria-hidden className="size-3.5" />}
               Keep proportions
+              <span aria-hidden className="text-flv-muted">
+                {keepProportions ? 'On' : 'Off'}
+              </span>
             </button>
           </div>
         </div>
