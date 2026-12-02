@@ -12,6 +12,7 @@ import {
   ogStillRelativePath,
   shareCardHead,
   shareCardHtml,
+  shareDescription,
 } from './og-card'
 
 const TINY_JPEG =
@@ -206,7 +207,9 @@ describe('shareCardHtml', () => {
     const html = shareCardHtml({ origin: 'https://house.test', shared })
 
     expect(html).toContain('og:title" content="Tee &quot;01&quot; &lt;script&gt;alert(1)&lt;/script&gt; &amp; co"')
-    expect(html).toContain('By &lt;b&gt;Ada&lt;/b&gt; &amp; &quot;friends&quot; on Fashion Leader Vote.')
+    expect(html).toContain(
+      'og:description" content="Tee &quot;01&quot; &lt;script&gt;alert(1)&lt;/script&gt; &amp; co by &lt;b&gt;Ada&lt;/b&gt; &amp; &quot;friends&quot;. Vote for it on Fashion Leader Vote.',
+    )
     expect(html).toContain('og:image" content="https://house.test/api/flp/public/0123456789abcdef/image"')
     expect(html).toContain('twitter:image" content="https://house.test/api/flp/public/0123456789abcdef/image"')
     expect(html).toContain('og:image:type" content="image/jpeg"')
@@ -219,9 +222,9 @@ describe('shareCardHtml', () => {
     const html = shareCardHtml({ origin: 'https://house.test', shared: { ...shared, title: 'Tee', displayName: null } })
 
     expect(html).toContain(
-      'og:description" content="A design on Fashion Leader Vote. Creator-supplied preview, not a certified fit or manufacturing render."',
+      'og:description" content="Tee. Vote for it on Fashion Leader Vote. Creator-supplied preview, not a certified fit or manufacturing render."',
     )
-    expect(html).not.toContain('By ')
+    expect(html).not.toContain(' by ')
   })
 
   test('a share page asks crawlers not to index it, published or not, and names the site once', () => {
@@ -245,6 +248,9 @@ describe('shareCardHtml', () => {
 
     expect(html).toContain('og:title" content="Fashion Leader Vote"')
     expect(html).toContain('og:image" content="https://house.test/og-default.png"')
+    expect(html).toContain('og:image:width" content="1200"')
+    expect(html).toContain('og:image:height" content="630"')
+    expect(html).toContain('twitter:card" content="summary_large_image"')
     expect(html).toContain('og:url" content="https://house.test/"')
     expect(html).not.toContain('/api/flp/public/')
   })
@@ -265,6 +271,65 @@ describe('shareCardHtml', () => {
       expect(html).not.toContain('<script')
       expect(html).not.toContain('&lt;script')
     }
+  })
+})
+
+describe('share card image (1200×630)', () => {
+  const card = {
+    slug: '0123456789abcdef',
+    title: 'Hood up',
+    displayName: 'Ada',
+    imageUrl: 'https://house.test/api/flp/public/0123456789abcdef/card?seq=2&c=0123456789abcdef',
+    imageType: 'image/jpeg',
+    isCard: true,
+  }
+  const escapedUrl = card.imageUrl.replaceAll('&', '&amp;')
+
+  test('a design with a share card declares it as a large 1200×630 image, with alt text', () => {
+    const head = shareCardHead({ origin: 'https://house.test', shared: card })
+
+    expect(head).toContain(`og:image" content="${escapedUrl}"`)
+    expect(head).toContain(`twitter:image" content="${escapedUrl}"`)
+    expect(head).toContain('og:image:width" content="1200"')
+    expect(head).toContain('og:image:height" content="630"')
+    expect(head).toContain('twitter:card" content="summary_large_image"')
+    expect(head).toContain(`og:image:alt" content="Hood up by Ada: the garment's front view, with the call to vote on Fashion Leader Vote"`)
+    expect(head).toContain('twitter:image:alt" content="Hood up by Ada:')
+  })
+
+  test('an older publication previews its portrait front view as a summary card, without claiming a size', () => {
+    const head = shareCardHead({
+      origin: 'https://house.test',
+      shared: { ...card, imageUrl: 'https://house.test/api/flp/public/0123456789abcdef/image', isCard: false },
+    })
+
+    expect(head).toContain('og:image" content="https://house.test/api/flp/public/0123456789abcdef/image"')
+    expect(head).toContain('twitter:card" content="summary"')
+    expect(head).not.toContain('og:image:width')
+    expect(head).toContain('og:image:alt" content="Hood up by Ada, front view"')
+  })
+})
+
+describe('shareDescription', () => {
+  test('leads with the title, maker and the call to vote', () => {
+    expect(shareDescription({ title: 'Hood up', displayName: 'Ada' })).toMatch(/^Hood up by Ada\. Vote for it on Fashion Leader Vote\. /)
+  })
+
+  test('without a name the title alone leads, and its own full stop is not doubled', () => {
+    expect(shareDescription({ title: 'Wow!', displayName: null })).toMatch(/^Wow! Vote for it on Fashion Leader Vote\. /)
+  })
+
+  test('keeps the credit and disclaimer only whole, within the limit', () => {
+    const line = shareDescription({
+      title: 'T'.repeat(80),
+      displayName: 'A'.repeat(40),
+      credit: 'Tailored suit by Style3D CG (modified), CC BY 4.0',
+    })
+
+    expect(line.length).toBeLessThanOrEqual(260)
+    expect(line).toContain('Tailored suit by Style3D CG (modified), CC BY 4.0.')
+    // Never half a disclaimer: the page itself always shows it.
+    expect(line).not.toContain('Creator-supplied')
   })
 })
 

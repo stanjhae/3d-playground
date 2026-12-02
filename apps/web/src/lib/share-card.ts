@@ -1,0 +1,226 @@
+/**
+ * The link-preview card of a published design: 1200×630 (1.91:1), the size
+ * X's `summary_large_image`, Facebook, LinkedIn and WhatsApp expect. The
+ * studio draws it in the browser at publish time from the front view it has
+ * just captured (`share-card-canvas.ts`), and the server stores it beside the
+ * views as the `og` render of the published version.
+ *
+ * The card shows words the publication can change without a new version
+ * (the title and public name are set at publish, and clearing the public
+ * name takes it off live publications at once), so its file name carries a
+ * fingerprint of those words. The share page uses the card only while the
+ * fingerprint matches the live publication; otherwise it falls back to the
+ * front view, so a stale name is never shown.
+ *
+ * Pure, so the API server, the studio and the tests share it.
+ */
+
+export const SHARE_CARD = { width: 1200, height: 630 } as const
+
+/** Its `render_artifacts.kind`, reserved for it since the core schema. */
+export const SHARE_CARD_KIND = 'og'
+
+export const SHARE_CARD_CALL = 'Vote on Fashion Leader Vote'
+
+const FINGERPRINT = /^[0-9a-f]{16}$/
+const FILE = /\/og-([0-9a-f]{16})\.(jpg|png)$/
+
+/** 16 hex characters of SHA-256 over the words drawn on the card. */
+export async function shareCardFingerprint({ title, displayName }: { title: string; displayName: string | null }) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([title, displayName ?? null])))
+  return [...new Uint8Array(digest)]
+    .slice(0, 8)
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+}
+
+export function isShareCardFingerprint(value: string | null | undefined): value is string {
+  return typeof value === 'string' && FINGERPRINT.test(value)
+}
+
+/** `og-<fingerprint>.jpg`, the stored card's name inside its version folder. */
+export function shareCardFileName({ fingerprint, mimeType }: { fingerprint: string; mimeType: 'image/png' | 'image/jpeg' }) {
+  return `og-${fingerprint}.${mimeType === 'image/png' ? 'png' : 'jpg'}`
+}
+
+/** The fingerprint and type a stored card was made for, or null for any other path. */
+export function shareCardOfPath({ path }: { path: string | undefined }) {
+  const match = path?.match(FILE)
+  return match ? { fingerprint: match[1]!, mimeType: match[2] === 'png' ? ('image/png' as const) : ('image/jpeg' as const) } : null
+}
+
+// ---------------------------------------------------------------------------
+// Layout: the og-default card's look (scripts/bake-og.mjs), with the design's
+// front view in the frame and its title, maker and the call to vote beside it.
+// ---------------------------------------------------------------------------
+
+export const SHARE_CARD_COLORS = {
+  paper: '#fcfcfd',
+  ink: '#0b0d12',
+  muted: '#5b6270',
+  line: '#e8eaee',
+  accent: '#e0141f',
+  flare: '#f0650e',
+  white: '#ffffff',
+} as const
+
+const DISPLAY = '"Inter Tight", "Helvetica Neue", Arial, sans-serif'
+const BODY = 'Outfit, "Avenir Next", "Segoe UI", sans-serif'
+
+/** The fonts the card draws with, for `document.fonts.load` before drawing. */
+export const SHARE_CARD_FONTS = [`800 64px ${DISPLAY}`, `400 30px ${BODY}`] as const
+
+const PAD = 72
+/** The front still is 4:5 (`STILL_FRAME`), so it fills this frame exactly. */
+const FRAME = { width: 400, height: 500, radius: 32 }
+const MARK = { height: 40, ratio: 112 / 60 }
+const TITLE_TOP = 148
+const TITLE_SIZES = [76, 64, 54, 46]
+const TITLE_LINES = 3
+const BYLINE_SIZE = 30
+const CALL = { size: 26, height: 64, padX: 32 }
+const CREDIT_SIZES = [13, 12, 11]
+
+export type Measure = (text: string, font: string) => number
+
+type TextRun = { text: string; font: string; x: number; y: number }
+
+export type ShareCardLayout = {
+  frame: { x: number; y: number; width: number; height: number; radius: number }
+  mark: { x: number; y: number; width: number; height: number }
+  title: TextRun[]
+  byline: TextRun | null
+  call: TextRun & { box: { x: number; y: number; width: number; height: number; radius: number } }
+  /** Centred under the frame. */
+  credit: TextRun | null
+}
+
+const font = ({ weight, size, family }: { weight: number; size: number; family: string }) => `${weight} ${size}px ${family}`
+
+/** Greedy word wrap; a word wider than the line is broken between characters. */
+export function wrapText({ text, font: runFont, maxWidth, measure }: { text: string; font: string; maxWidth: number; measure: Measure }) {
+  const lines: string[] = []
+  let line = ''
+
+  for (const word of text.trim().split(/\s+/).filter(Boolean)) {
+    const joined = line ? `${line} ${word}` : word
+
+    if (measure(joined, runFont) <= maxWidth) {
+      line = joined
+      continue
+    }
+
+    if (line) {
+      lines.push(line)
+    }
+
+    let rest = word
+
+    while (measure(rest, runFont) > maxWidth && rest.length > 1) {
+      let cut = rest.length - 1
+
+      while (cut > 1 && measure(rest.slice(0, cut), runFont) > maxWidth) {
+        cut -= 1
+      }
+
+      lines.push(rest.slice(0, cut))
+      rest = rest.slice(cut)
+    }
+
+    line = rest
+  }
+
+  if (line) {
+    lines.push(line)
+  }
+
+  return lines
+}
+
+/** The text, cut with an ellipsis where it would pass `maxWidth`. */
+export function fitWithEllipsis({ text, font: runFont, maxWidth, measure }: { text: string; font: string; maxWidth: number; measure: Measure }) {
+  if (measure(text, runFont) <= maxWidth) {
+    return text
+  }
+
+  let cut = text.length
+
+  while (cut > 0 && measure(`${text.slice(0, cut).trimEnd()}…`, runFont) > maxWidth) {
+    cut -= 1
+  }
+
+  return `${text.slice(0, cut).trimEnd()}…`
+}
+
+export function layoutShareCard({
+  title,
+  displayName,
+  credit,
+  measure,
+}: {
+  title: string
+  displayName: string | null
+  /** The garment's CC BY credit, e.g. "Hoodie by Style3D CG · CC BY 4.0". */
+  credit: string | null
+  measure: Measure
+}): ShareCardLayout {
+  const frame = { x: SHARE_CARD.width - PAD - FRAME.width, y: 44, ...FRAME }
+  const copyWidth = frame.x - PAD - 56
+
+  // The largest size that fits in three lines; the smallest cuts with an ellipsis.
+  const titleText = title.trim() || 'Untitled design'
+  let size = TITLE_SIZES[0]!
+  let lines: string[] = []
+
+  for (const candidate of TITLE_SIZES) {
+    size = candidate
+    lines = wrapText({ text: titleText, font: font({ weight: 800, size, family: DISPLAY }), maxWidth: copyWidth, measure })
+
+    if (lines.length <= TITLE_LINES) {
+      break
+    }
+  }
+
+  const titleFont = font({ weight: 800, size, family: DISPLAY })
+
+  if (lines.length > TITLE_LINES) {
+    lines = [
+      ...lines.slice(0, TITLE_LINES - 1),
+      fitWithEllipsis({ text: lines.slice(TITLE_LINES - 1).join(' '), font: titleFont, maxWidth: copyWidth, measure }),
+    ]
+  }
+
+  const lineHeight = Math.round(size * 1.02)
+  const titleRuns = lines.map((text, index) => ({ text, font: titleFont, x: PAD, y: TITLE_TOP + index * lineHeight }))
+  const titleBottom = TITLE_TOP + lines.length * lineHeight
+
+  const bylineFont = font({ weight: 400, size: BYLINE_SIZE, family: BODY })
+  const name = displayName?.trim()
+  const byline = name
+    ? { text: fitWithEllipsis({ text: `by ${name}`, font: bylineFont, maxWidth: copyWidth, measure }), font: bylineFont, x: PAD, y: titleBottom + 22 }
+    : null
+
+  const callFont = font({ weight: 800, size: CALL.size, family: DISPLAY })
+  const boxY = SHARE_CARD.height - PAD - CALL.height
+  const box = { x: PAD, y: boxY, width: Math.ceil(measure(SHARE_CARD_CALL, callFont)) + CALL.padX * 2, height: CALL.height, radius: CALL.height / 2 }
+  const call = { text: SHARE_CARD_CALL, font: callFont, x: PAD + CALL.padX, y: boxY + (CALL.height - CALL.size) / 2, box }
+
+  // The credit is a licence term: shrink it to fit rather than cut it.
+  const creditText = credit?.toUpperCase() ?? null
+  const creditMax = FRAME.width + 2 * (PAD - 8)
+  const creditSize = creditText
+    ? (CREDIT_SIZES.find((each) => measure(creditText, font({ weight: 400, size: each, family: BODY })) <= creditMax) ?? CREDIT_SIZES.at(-1)!)
+    : 0
+  const creditRun = creditText
+    ? { text: creditText, font: font({ weight: 400, size: creditSize, family: BODY }), x: frame.x + frame.width / 2, y: frame.y + frame.height + 18 }
+    : null
+
+  return {
+    frame,
+    mark: { x: PAD, y: 60, width: Math.round(MARK.height * MARK.ratio), height: MARK.height },
+    title: titleRuns,
+    byline,
+    call,
+    credit: creditRun,
+  }
+}

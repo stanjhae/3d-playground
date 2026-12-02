@@ -4,6 +4,9 @@ import {
   isSafeThumbnail,
   stillImageType,
 } from './look-thumbnail.ts'
+import { LANDING_SEO } from './landing-copy.ts'
+import { OG_IMAGE_PATH, OG_IMAGE_SIZE } from './landing-seo.ts'
+import { SHARE_CARD } from './share-card.ts'
 
 const LOOK_ID_PATTERN = /^[A-Za-z0-9-]+$/
 
@@ -69,6 +72,12 @@ type CardInput = {
   description?: string
   imageUrl: string
   imageType?: string
+  /** Declared only when known, so a crawler can lay the card out before fetching it. */
+  imageWidth?: number
+  imageHeight?: number
+  imageAlt?: string
+  /** `summary` for an image that isn't 1.91:1, which the large card would crop. */
+  twitterCard?: 'summary' | 'summary_large_image'
   pageUrl: string
   /** Longest description kept; look cards keep 160. */
   descriptionMax?: number
@@ -76,7 +85,7 @@ type CardInput = {
 
 const SITE_NAME = 'Fashion Leader Vote'
 
-/** A shared design's card says who made it, credits its garment and keeps the whole disclaimer. */
+/** A shared design's line leads with the title, maker and call to vote; the credit and disclaimer follow while they fit. */
 const SHARE_DESCRIPTION_MAX = 260
 
 export function lookCardHtml(card: CardInput) {
@@ -99,6 +108,10 @@ export function lookCardHead({
   description,
   imageUrl,
   imageType = 'image/png',
+  imageWidth,
+  imageHeight,
+  imageAlt,
+  twitterCard = 'summary_large_image',
   pageUrl,
   descriptionMax = 160,
 }: CardInput) {
@@ -113,7 +126,16 @@ export function lookCardHead({
   const safeImage = escapeXml({ value: imageUrl })
   const safePage = escapeXml({ value: pageUrl })
 
-  return cardHeadTags({ safeTitle, safeDescription, safeImage, safePage, imageType })
+  return cardHeadTags({
+    safeTitle,
+    safeDescription,
+    safeImage,
+    safePage,
+    imageType,
+    imageSize: imageWidth && imageHeight ? { width: imageWidth, height: imageHeight } : null,
+    safeAlt: imageAlt ? escapeXml({ value: imageAlt.slice(0, 420) }) : null,
+    twitterCard,
+  })
 }
 
 /** Title, description and link-preview tags for one card; inputs are escaped. */
@@ -123,25 +145,45 @@ function cardHeadTags({
   safeImage,
   safePage,
   imageType,
+  imageSize,
+  safeAlt,
+  twitterCard,
 }: {
   safeTitle: string
   safeDescription: string
   safeImage: string
   safePage: string
   imageType: string
+  imageSize: { width: number; height: number } | null
+  safeAlt: string | null
+  twitterCard: 'summary' | 'summary_large_image'
 }) {
+  const size = imageSize
+    ? `
+    <meta property="og:image:width" content="${imageSize.width}" />
+    <meta property="og:image:height" content="${imageSize.height}" />`
+    : ''
+  const alt = safeAlt
+    ? `
+    <meta property="og:image:alt" content="${safeAlt}" />`
+    : ''
+  const twitterAlt = safeAlt
+    ? `
+    <meta name="twitter:image:alt" content="${safeAlt}" />`
+    : ''
+
   return `    <title>${safeTitle === SITE_NAME ? SITE_NAME : `${safeTitle} — ${SITE_NAME}`}</title>
     <meta name="description" content="${safeDescription}" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="${safeTitle}" />
     <meta property="og:description" content="${safeDescription}" />
     <meta property="og:image" content="${safeImage}" />
-    <meta property="og:image:type" content="${escapeXml({ value: imageType })}" />
+    <meta property="og:image:type" content="${escapeXml({ value: imageType })}" />${size}${alt}
     <meta property="og:url" content="${safePage}" />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:card" content="${twitterCard}" />
     <meta name="twitter:title" content="${safeTitle}" />
     <meta name="twitter:description" content="${safeDescription}" />
-    <meta name="twitter:image" content="${safeImage}" />`
+    <meta name="twitter:image" content="${safeImage}" />${twitterAlt}`
 }
 
 /** Public-by-link isn't a directory: crawlers are asked not to index it (PRD section 10). */
@@ -158,6 +200,11 @@ type SharedCard = {
   displayName: string | null
   imageUrl: string
   imageType: string
+  /**
+   * True when `imageUrl` is the design's 1200×630 share card
+   * (`share-card.ts`); false for the 4:5 front view older publications use.
+   */
+  isCard?: boolean
   /** The garment's CC BY credit, e.g. "Hoodie by Style3D CG, CC BY 4.0". */
   credit?: string
 } | null
@@ -171,27 +218,70 @@ export function shareCardHead({ origin, shared }: { origin: string; shared: Shar
   return `${lookCardHead(shareCard({ origin, shared }))}\n${NOINDEX_TAG}`
 }
 
+/**
+ * The preview line: who made it and the call to vote first, since previews
+ * show only the start. The credit and disclaimer follow while they fit
+ * whole; the page itself always shows both (P02 #180).
+ */
+export function shareDescription({
+  title,
+  displayName,
+  credit,
+  max = SHARE_DESCRIPTION_MAX,
+}: {
+  title: string
+  displayName: string | null
+  credit?: string
+  max?: number
+}) {
+  const name = displayName?.slice(0, 40)
+  const lead = `${title.slice(0, 80).trim() || SITE_NAME}${name ? ` by ${name}` : ''}.`.replace(/([.!?])\.$/, '$1')
+  let line = `${lead} Vote for it on ${SITE_NAME}.`
+
+  for (const part of [...(credit ? [`${credit}.`] : []), PUBLIC_PREVIEW_DISCLAIMER]) {
+    if (`${line} ${part}`.length <= max) {
+      line = `${line} ${part}`
+    }
+  }
+
+  return line
+}
+
 function shareCard({ origin, shared }: { origin: string; shared: SharedCard }): CardInput {
   if (!shared) {
     return {
-      title: 'Fashion Leader Vote',
+      title: SITE_NAME,
       author: '',
-      imageUrl: `${origin}/og-default.png`,
+      imageUrl: `${origin}${OG_IMAGE_PATH}`,
+      imageWidth: OG_IMAGE_SIZE.width,
+      imageHeight: OG_IMAGE_SIZE.height,
+      imageAlt: LANDING_SEO.imageAlt,
       pageUrl: `${origin}/`,
     }
   }
 
+  const name = shared.displayName?.slice(0, 40)
+  const byline = `${shared.title.slice(0, 80)}${name ? ` by ${name}` : ''}`
+
   return {
     title: shared.title,
     author: shared.displayName ?? '',
-    // P02 #180: say whose preview this is and what it is not.
-    description: `${
-      shared.displayName ? `By ${shared.displayName.slice(0, 40)} on Fashion Leader Vote.` : 'A design on Fashion Leader Vote.'
-    } ${shared.credit ? `${shared.credit}. ` : ''}${PUBLIC_PREVIEW_DISCLAIMER}`,
-    // Room for the credit and the whole disclaimer (P02 #180).
+    description: shareDescription({ title: shared.title, displayName: shared.displayName, credit: shared.credit }),
     descriptionMax: SHARE_DESCRIPTION_MAX,
     imageUrl: shared.imageUrl,
     imageType: shared.imageType,
+    ...(shared.isCard
+      ? {
+          imageWidth: SHARE_CARD.width,
+          imageHeight: SHARE_CARD.height,
+          imageAlt: `${byline}: the garment's front view, with the call to vote on ${SITE_NAME}`,
+          twitterCard: 'summary_large_image' as const,
+        }
+      : {
+          // A portrait still: the large card would crop the garment.
+          imageAlt: `${byline}, front view`,
+          twitterCard: 'summary' as const,
+        }),
     pageUrl: `${origin}/s/${encodeURIComponent(shared.slug)}`,
   }
 }

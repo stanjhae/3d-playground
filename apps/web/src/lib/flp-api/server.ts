@@ -55,9 +55,11 @@ import {
   readComparison,
   readVoteFeed,
   readPublicProfile,
+  readPublicCard,
   readPublicImage,
   unpublish,
   uploadRenders,
+  uploadShareCard,
 } from './publication.ts'
 import { readPublicAsset, readPublicScene } from './public-scene.ts'
 import {
@@ -1744,7 +1746,7 @@ function rateBucket({
     return 'ai'
   }
 
-  if (action === 'renders' || action === 'publication') {
+  if (action === 'renders' || action === 'publication' || action === 'share-card') {
     return 'publish'
   }
 
@@ -1844,7 +1846,8 @@ export async function handleFlpRequest({
   const [collection, designId, action, ...rest] = flpRoute({ request })
 
   // GET /public/:slug — anonymous read of a published design (P04 #182);
-  // GET /public/:slug/image — its published views, also for link previews (#184);
+  // GET /public/:slug/image — its published views (#184);
+  // GET /public/:slug/card — its link-preview card, else the front view;
   // /public/:slug/vote — its votes (V1).
   if (collection === 'public') {
     // Every signed-out read counts, found or not, so guessing links costs
@@ -1958,7 +1961,7 @@ export async function handleFlpRequest({
 
     if (
       request.method !== 'GET' ||
-      (action && action !== 'image' && action !== 'scene' && !assetRead) ||
+      (action && action !== 'image' && action !== 'card' && action !== 'scene' && !assetRead) ||
       (rest.length > 0 && !assetRead)
     ) {
       return fromError({ error: apiError({ code: 'not_found', message: 'This design is not available' }) })
@@ -1975,6 +1978,10 @@ export async function handleFlpRequest({
     // GET /public/:slug/scene — the published design for the share page's 3D view.
     if (action === 'scene') {
       return readPublicScene({ admin: publicAdmin, slug: designId, search: new URL(request.url).searchParams, respond })
+    }
+
+    if (action === 'card') {
+      return readPublicCard({ admin: publicAdmin, slug: designId, search: new URL(request.url).searchParams })
     }
 
     return action === 'image'
@@ -2067,8 +2074,8 @@ export async function handleFlpRequest({
     return handlePatternMeshes({ request, body: body?.value, admin, asUser, userId: user.userId, action: designId, respond })
   }
 
-  // Publication (P01–P05, #179–#183): renders and the public pointer.
-  if (designId && (action === 'renders' || action === 'publication')) {
+  // Publication (P01–P05, #179–#183): renders, the public pointer and its share card.
+  if (designId && (action === 'renders' || action === 'publication' || action === 'share-card')) {
     if (action === 'publication' && request.method === 'GET') {
       return readOwnerPublication({ asUser, designId, respond })
     }
@@ -2085,6 +2092,10 @@ export async function handleFlpRequest({
 
     if (!body.ok) {
       return fromError({ error: body.error })
+    }
+
+    if (action === 'share-card') {
+      return uploadShareCard({ value: body.value, admin, asUser, designId, respond })
     }
 
     return action === 'renders'
