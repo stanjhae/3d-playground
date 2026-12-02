@@ -1954,14 +1954,18 @@ export function PaintCanvas({
               })}
             />
           </div>
-          {/* Below the side, never on it: the other sides to switch to, and the zoom. */}
-          <div className="flex items-end justify-between gap-3">
+          {/* Below the side, never on it: the other sides to switch to, and the zoom.
+              Short of room the zoom drops to its own line rather than cut the
+              last side off (beta pass, 2 Dec). */}
+          <div className="flex flex-wrap items-end justify-between gap-3">
             {wide ? (
               <SideStrip panels={panels} paintPanel={paintPanel} atlas={atlas} document={documentState} onPick={focusSide} />
             ) : (
               <span />
             )}
-            <ZoomControl panel={paintPanel} label={labelOf(paintPanel)} />
+            <div className="ml-auto">
+              <ZoomControl panel={paintPanel} label={labelOf(paintPanel)} />
+            </div>
           </div>
         </>
       )}

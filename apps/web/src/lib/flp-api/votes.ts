@@ -77,7 +77,7 @@ export function voteCountLabel({ count }: { count: number }) {
  * The rule behind every count, said wherever one shows (share page, My
  * Studio, Ranking, Vote): the count is counted votes only.
  */
-export const VOTE_RULE = 'Only votes from accounts more than a day old count. A newer account’s vote is kept and counts within 24 hours.'
+export const VOTE_RULE = 'Votes from accounts less than a day old count after 24 hours.'
 
 /**
  * How Ranking orders designs: head-to-head picks (Compare two, on Vote)
@@ -90,8 +90,6 @@ export const RANK_RULE =
 export const TIE_RULE =
   'Designs with the same head-to-head score and the same number of votes share a rank, shown as =3, and the next rank skips (1, 2, 2, 4). Within a tie, the newest design is listed first. With no head-to-head picks yet, the score is the same for every design, so the order is the vote count.'
 
-/** The same rule in a few words, where there's little room (a My Studio card). */
-export const VOTE_RULE_SHORT = 'Only votes from accounts over a day old count.'
 
 /** Held votes, said next to the count: "+1 pending (counts within 24 h)". */
 export function pendingVoteLabel({ pending }: { pending: number }) {

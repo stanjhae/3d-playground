@@ -61,6 +61,13 @@ function contrastRatio({ a, b }: { a: number; b: number }) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
 
+/** WCAG contrast between two colours; 1 (none) if either is not a colour. */
+export function contrastBetween({ a, b }: { a: string; b: string }) {
+  const first = relativeLuminance({ color: a })
+  const second = relativeLuminance({ color: b })
+  return first === null || second === null ? 1 : contrastRatio({ a: first, b: second })
+}
+
 /**
  * The ink a new word takes on this ground: dark on light cloth, light on
  * dark (UX review, 26 Nov). New words used to take the brush colour, so a

@@ -113,11 +113,10 @@ export function AvatarRail() {
   return (
     <aside className={railFrameClass()}>
       {/* The figure is saved with the design (`CanonicalDocument.avatar`): the
-          share page's 3D view wears it. The pictures stay the garment alone. */}
+          published pictures and the share page's 3D view wear it. */}
       <p className={chromeKickerClass()}>{HOUSE_COPY.avatar}</p>
       <p className={chromeMutedClass()}>
-        {FLV_COPY.visualFitNote} The figure you pick is saved with your design, and your share page shows it wearing the design in 3D.
-        Your published pictures show the garment on its own.
+        {FLV_COPY.visualFitNote} Your pick is saved and shown when you publish.
       </p>
       <RadioGroup
         className="flex flex-wrap gap-2"

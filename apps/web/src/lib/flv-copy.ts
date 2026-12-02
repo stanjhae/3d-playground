@@ -131,5 +131,5 @@ export const FLV_COPY = {
   attachAvatar: 'Avatar Try-On',
   attachShoot: 'Model Shoot',
   attachVideo: 'Short Video',
-  visualFitNote: 'Visual fit simulation — not production sizing.',
+  visualFitNote: 'A visual fit, not production sizing.',
 } as const

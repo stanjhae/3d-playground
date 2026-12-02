@@ -449,7 +449,7 @@ export function CloudPublish() {
       setNotice(
         wasLive
           ? `Published your latest edits (v${headSeq}). Anyone with the link sees them now.`
-          : 'Copy the link to share it and collect votes.',
+          : 'Share the link to collect votes.',
       )
       // The review closes; focus goes to the published state once it shows.
       setFocusLive(true)

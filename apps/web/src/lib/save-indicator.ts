@@ -44,7 +44,7 @@ export function savedAtLabel({ at }: { at: Date }) {
 
 function savedDetail({ audience }: { audience: SaveAudience }) {
   if (audience === 'link') {
-    return 'Anyone with the link can see it'
+    return 'Public via its link'
   }
 
   if (audience === 'edits-private') {

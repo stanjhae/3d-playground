@@ -250,7 +250,7 @@ export function HistoryPanel() {
       {open ? (
         <>
           <p className={chromeMutedClass()}>
-            Keeps the 100 latest autosaves, plus every checkpoint, restore and published version. Older autosaves are removed.
+            Keeps the 100 latest autosaves and every named or published version.
           </p>
           {naming === null ? (
             <button
@@ -339,7 +339,7 @@ export function HistoryPanel() {
                     {designId ? <VersionThumb designId={designId} seq={row.seq} /> : null}
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className={cn('min-w-0 truncate', chromeTextClass())}>
-                        v{row.seq} · {row.title}
+                        {row.title ? `v${row.seq} · ${row.title}` : `v${row.seq}`}
                       </span>
                       <span className={chromeMutedClass()}>
                         {row.kind} ·{' '}

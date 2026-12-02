@@ -85,7 +85,8 @@ import {
   teeRenderDocument,
   undoTee,
 } from './editor-canonical'
-import { clothColourOf, cleanColourwayName, nextColourwayName } from './colourways'
+import { newColourwayCloth } from './colourway-cloth'
+import { cleanColourwayName, nextColourwayName } from './colourways'
 import { type ImportNote, toColor, wrapAngle } from './legacy-import'
 import {
   type CanonicalColourway,
@@ -1428,9 +1429,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
     const id = createObjectId({ prefix: 'cw' })
     const first: CanonicalColourway[] = colourways.length ? [] : [{ id: createObjectId({ prefix: 'cw' }), name: 'Original' }]
-    const used = new Set([clothColourOf({ base: tee.stack.document.base }), ...colourways.map((entry) => entry.cloth)])
-    // A cloth from the house colours not on any colourway yet, so the new one looks new.
-    const cloth = (INK_COLORS.find((ink) => !used.has(ink.value as Color))?.value ?? INK_COLORS[0]!.value) as Color
+    const cloth = newColourwayCloth({
+      document: tee.stack.document,
+      choices: INK_COLORS.map((ink) => ink.value as Color),
+    })
     const added = { id, name: nextColourwayName({ taken: colourways.map((entry) => entry.name) }), cloth }
     const step = runTeeCommand({ engine: tee, command: { type: 'setColourways', colourways: [...first, ...colourways, added] } })
 

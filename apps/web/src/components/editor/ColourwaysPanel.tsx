@@ -100,9 +100,15 @@ export function ColourwaysPanel() {
             </p>
           ) : (
             <>
+              <p className={cn(chromeMutedClass(), 'font-body text-xs')} aria-hidden>
+                Cloth
+              </p>
               <ProColour label="Cloth colour" value={selected.cloth} onChange={({ color }) => updateColourway({ colourwayId: selected.id, cloth: color })} />
               {selected.print || stored.print ? (
                 <>
+                  <p className={cn(chromeMutedClass(), 'font-body text-xs')} aria-hidden>
+                    Print
+                  </p>
                   <ProColour
                     label="Print colour"
                     value={selected.print ?? '#1a1c22'}

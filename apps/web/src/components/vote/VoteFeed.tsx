@@ -117,7 +117,7 @@ export function VoteFeed() {
         {signedIn ? (
           // Without this, your own design seems to vanish from here (tester pass 3).
           <p data-testid="own-designs-note" className="max-w-2xl font-body text-sm text-flv-muted">
-            Your own designs aren’t shown here, since you can’t vote for them. See them and their votes in{' '}
+            Your own designs are in{' '}
             <Link to="/studio" className="underline">
               My Studio
             </Link>
