@@ -30,6 +30,9 @@ export type SaveIndicator = {
   needsAction: boolean
 }
 
+/** Saves that stopped (offline, refused or failed): the work may be only here. */
+const SAVE_STOPPED: ReadonlySet<SaveState['status']> = new Set(['offline', 'failed', 'paused', 'conflict'])
+
 /** "Saved at 11:41 am", from the clock on `at` (the viewer's local time). */
 export function savedAtLabel({ at }: { at: Date }) {
   const hours = at.getHours()
@@ -63,7 +66,9 @@ export function saveIndicator({
   savedAt?: Date | null
   audience?: SaveAudience
 }): SaveIndicator {
-  const detail = state.status !== 'saved' && keptLocally ? 'Only on this device' : null
+  // Only once a save has stopped: every edit passes through "Saving…" with a
+  // local copy, and saying it is only here then reads as a false alarm.
+  const detail = keptLocally && SAVE_STOPPED.has(state.status) ? 'Only on this device' : null
   const base = { detail, description: state.message, canRetryNow: false, needsAction: false }
 
   switch (state.status) {

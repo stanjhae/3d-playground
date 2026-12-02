@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, panelCanvas, showAllSides, signIn } from './helpers'
 
 /**
  * Tester, 22 Nov: on a patterned garment the shape was hard to see while
@@ -96,6 +96,8 @@ test('the side being edited is outlined in red, and Hide print leaves the print 
   url.searchParams.set('step', 'design')
   await page.goto(url.toString())
 
+  // Every side at once, to compare the side being edited with the others.
+  await showAllSides({ page })
   const front = panelCanvas({ page, panel: 'Front' })
   await expect(front).toBeVisible()
   await expect(front).toHaveAttribute('aria-label', /active/)

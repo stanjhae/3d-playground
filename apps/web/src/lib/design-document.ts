@@ -113,6 +113,8 @@ export type GraphicLayer = {
   scaleY?: number
   /** Colour strength (canonical `saturation`): 0 black and white; absent as uploaded. */
   saturation?: number
+  /** A library SVG's colours swapped, original to new (canonical `recolor`); absent keeps its own. */
+  recolor?: Record<string, string>
   rotation: number
   opacity: number
   color?: string

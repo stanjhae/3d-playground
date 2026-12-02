@@ -33,4 +33,9 @@ describe('surfaceGesture', () => {
     // A placed mark is still grabbed on purpose.
     expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false, orbiting: true })).toBe('drag-layer')
   })
+
+  it('with something picked, a press on bare cloth lets it go instead of drawing', () => {
+    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, holding: true })).toBe('none')
+    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false, holding: true })).toBe('drag-layer')
+  })
 })

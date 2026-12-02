@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, newTeePanelAspect, panelCanvas, signIn, graphicTile } from './helpers'
+import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -224,8 +224,9 @@ test('the base colour changes the cloth, not the figure, and keeps the artwork',
   expect(after.meadow).toBeGreaterThan(30)
 })
 
-test('publishing with a figure tried on photographs the tee alone', async ({ page }) => {
+test('publishing with a figure tried on photographs the tee alone, and keeps the figure in the studio', async ({ page, context }) => {
   test.setTimeout(180_000)
+  const violations = await watchCsp({ context })
   await openDesign({ page, label: 'tryonpub' })
   await goToStep({ page, step: 'share' })
   await tryOn({ page })
@@ -244,13 +245,17 @@ test('publishing with a figure tried on photographs the tee alone', async ({ pag
 
   const { seq } = await savedHead({ page })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })
-  await expect(page.getByRole('button', { name: 'Tall · Male', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  // The figure is a studio preview: it says so, and comes back once the views are taken.
+  await expect(page.getByText('Preview only', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tall · Male', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
   const slug = (await link.getAttribute('href'))!.split('/s/')[1]!
   const front = await publishedFront({ page, slug })
   expect((await statsOf({ page, ...front })).skin).toBeLessThan(worn.skin / 10)
+  expectNoCspViolations({ violations })
 })
 
 test('a moved layer shows in the 2D panel and the 3D view, and looks the same after reloading', async ({ page }) => {
@@ -369,6 +374,8 @@ function magentaShape({ page, picture }: { page: Page; picture: string }) {
 test('a square image looks square on the 2D panel and on the tee, and each panel has its real shape', async ({ page }) => {
   test.setTimeout(180_000)
   await openDesign({ page, label: 'square' })
+  // Every side drawn at once, to compare their shapes.
+  await showAllSides({ page })
 
   const shape = async (panel: 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve') =>
     (await panelCanvas({ page, panel }).boundingBox())!
@@ -446,6 +453,7 @@ test('a design saved on the older template keeps its look and its 6:7 panels', a
 
   await page.goto(`/create?cloud=${created}&step=design`)
   await expectSaved({ page })
+  await focusSide({ page, panel: 'Right sleeve' })
   const box = (await panelCanvas({ page, panel: 'Right sleeve' }).boundingBox())!
   expect(box.width / box.height).toBeCloseTo(6 / 7, 1)
 

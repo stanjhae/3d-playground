@@ -21,6 +21,7 @@ import { PaintToolbar } from '../components/editor/PaintToolbar'
 import { StructureRail } from '../components/editor/StructureRail'
 import { TemplateUpgradeBanner } from '../components/editor/TemplateUpgradeBanner'
 import { Button } from '../components/ui/Button'
+import { Splitter } from '../components/ui/Splitter'
 import { StudioViewToggle } from '../components/editor/StudioViewToggle'
 import { TechInspector } from '../components/editor/TechInspector'
 import { HistoryPanel } from '../components/editor/HistoryPanel'
@@ -100,6 +101,10 @@ import { HOUSE_COPY, remixCaption } from '../lib/house-copy'
 import { consumeLandingHandoff } from '../lib/landing-handoff'
 import {
   emptyStepClass,
+  restingSheetHeight,
+  sheetHeightRange,
+  studioLayersDockClass,
+  studioPhoneBarClass,
   studioPhonePublishClass,
   studioPhoneStageClass,
   studioPhoneToolsClass,
@@ -211,6 +216,8 @@ function AtelierHome() {
   const designTool = useEditorStore((state) => state.designTool)
   const selectedLayerId = useEditorStore((state) => state.selectedLayerId)
   const panelOpen = useStudioMode((state) => state.panelOpen)
+  const sheetHeight = useStudioMode((state) => state.sheetHeight)
+  const setSheetHeight = useStudioMode((state) => state.setSheetHeight)
   const setPanelOpen = useStudioMode((state) => state.setPanelOpen)
   const setCreateStep = useEditorStore((state) => state.setCreateStep)
   const setGarmentId = useEditorStore((state) => state.setGarmentId)
@@ -665,8 +672,26 @@ function AtelierHome() {
     }
   }, [createStep])
 
+  // A new tool opens at the top of the panel too: after scrolling down to
+  // History, Upload's controls were left scrolled out of sight (audit). The
+  // stage is left alone, so the garment doesn't jump.
+  useLayoutEffect(() => {
+    for (const box of [toolColumnRef, toolsRef]) {
+      if (box.current) {
+        box.current.scrollTop = 0
+      }
+    }
+  }, [designTool])
+
   // Nothing to edit: drawing here would reach no design and be lost.
   const cloudFailed = cloudStatus === 'missing' || cloudStatus === 'error' || cloudStatus === 'unsupported'
+  const phoneViewToggle = mode === 'design' && canPaint && allowsDrawView({ step: createStep })
+  // The phone's tool sheet: its resting height, or wherever it was dragged.
+  const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
+  const sheetRange = sheetHeightRange({ viewportHeight })
+  const sheetValue = Math.min(sheetRange.max, Math.max(sheetRange.min, sheetHeight ?? restingSheetHeight({ viewportHeight })))
+  const sheetStyle: CSSProperties | undefined =
+    !lgUp && !drawInFlow && sheetHeight !== null ? { height: sheetValue, maxHeight: 'none' } : undefined
 
   return (
     <section
@@ -695,13 +720,6 @@ function AtelierHome() {
             {cloudStatus === 'loading' ? (
               <p className="font-body text-sm text-flv-muted">Opening your design…</p>
             ) : null}
-            {mode === 'design' &&
-            canPaint &&
-            allowsDrawView({ step: createStep }) ? (
-              <span className="ml-auto lg:hidden">
-                <StudioViewToggle />
-              </span>
-            ) : null}
           </div>
           {mode === 'design' && !cloudFailed ? (
             <div className={studioBarEndClass()}>
@@ -716,7 +734,8 @@ function AtelierHome() {
                   data-shortcut={STUDIO_SHORTCUT.palette}
                   data-hint-anchor="commands"
                   onClick={() => useCommandPalette.getState().setOpen({ open: true })}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-flv-muted hover:text-flv-accent"
+                  // A phone's one-row bar has no room: search is under More in the tool bar there.
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-flv-muted hover:text-flv-accent max-sm:hidden"
                 >
                   <Search aria-hidden className="size-4" />
                 </button>
@@ -735,7 +754,7 @@ function AtelierHome() {
               </div>
             </div>
           ) : null}
-          <div className="flex flex-col gap-1 empty:hidden lg:col-span-3">
+          <div className="flex basis-full flex-col gap-1 empty:hidden lg:col-span-3">
             {cloudStatus === 'loaded' ? <CloudSaveProblem /> : null}
             {cloudStatus === 'loaded' ? <RecoveryPrompt /> : null}
             {cloudStatus === 'loaded' && mode === 'design' ? <TemplateUpgradeBanner /> : null}
@@ -786,10 +805,21 @@ function AtelierHome() {
         ) : null}
         {drawInFlow && !cloudFailed ? (
           <div className={studioPhoneDrawClass()} data-hint-anchor="panels">
-            <PaintCanvas layout="quad" />
+            <div className="flex shrink-0 justify-center pb-2">
+              <StudioViewToggle />
+            </div>
+            <div className="min-h-0 flex-1">
+              <PaintCanvas layout="quad" />
+            </div>
           </div>
         ) : (
           <div ref={stageRef} className={studioPhoneStageClass({ singleScroll: showsShareRail({ step: createStep }) })} data-hint-keep-clear data-studio-part="stage">
+            {/* Flat sides or the 3D garment: over the top of the stage, not a header row of its own. */}
+            {!lgUp && phoneViewToggle ? (
+              <div className="pointer-events-auto absolute top-2 left-1/2 z-10 -translate-x-1/2">
+                <StudioViewToggle />
+              </div>
+            ) : null}
             {/* The camera views ride the bottom of the garment, as at lg, not a header row of their own. */}
             {/* On Design too, so a phone can pick a view or let the tee turn freely. */}
             {!lgUp && mode === 'design' && (showsPreviewRails({ step: createStep }) || showsDesignRails({ step: createStep })) ? (
@@ -813,16 +843,28 @@ function AtelierHome() {
               singleScroll: showsShareRail({ step: createStep }),
             })}
           >
+            {/* Below lg the tool sheet can be dragged taller (or shorter) by its top edge. */}
+            {!lgUp && !drawInFlow ? (
+              <Splitter
+                label="Resize tools"
+                orientation="horizontal"
+                value={sheetValue}
+                min={sheetRange.min}
+                max={sheetRange.max}
+                step={48}
+                valueText={`Tools ${Math.round((sheetValue / viewportHeight) * 100)}% of the screen`}
+                onChange={({ value }) => setSheetHeight({ height: value })}
+                fromDrag={({ start, dy }) => start - dy}
+                className="pointer-events-auto h-6 shrink-0 bg-flv-paper"
+              />
+            ) : null}
             <div
               ref={toolsRef}
               className={studioPhoneToolsClass({ drawInFlow, singleScroll: showsShareRail({ step: createStep }) })}
+              style={sheetStyle}
               data-hint-keep-clear
               data-studio-part="tools"
             >
-              {/* Below lg the rail is a row of tabs over the panels. */}
-              <div className="lg:hidden">
-                <StudioRail variant="bar" />
-              </div>
               {cloudStatus === 'loaded' ? <StudioHint /> : null}
               {showsSilhouetteRail({ step: createStep }) ? (
                 <SilhouetteSwitch />
@@ -842,8 +884,13 @@ function AtelierHome() {
                   {designTool === 'graphics' ? <GraphicLibrary /> : null}
                   {/* With Draw on, a mark tapped on the cloth still shows its controls. */}
                   {designTool === 'draw' && !selectedLayerId ? null : <TechInspector />}
-                  <LayerRail />
-                  <HistoryPanel />
+                  {/* At lg they hold the column's foot instead (`studioLayersDockClass`). */}
+                  {lgUp ? null : (
+                    <>
+                      <LayerRail />
+                      <HistoryPanel />
+                    </>
+                  )}
                 </>
               ) : null}
               {showsDesignRails({ step: createStep }) && !canPaint ? (
@@ -880,6 +927,12 @@ function AtelierHome() {
                 </div>
               ) : null}
             </div>
+            {lgUp && showsDesignRails({ step: createStep }) && canPaint ? (
+              <div className={studioLayersDockClass()} data-hint-keep-clear data-studio-part="layers">
+                <LayerRail />
+                <HistoryPanel />
+              </div>
+            ) : null}
             <div
               ref={publishRef}
               className={studioPhonePublishClass({ singleScroll: showsShareRail({ step: createStep }) })}
@@ -931,6 +984,10 @@ function AtelierHome() {
                   }}
                 />
               ) : null}
+            </div>
+            {/* Below lg the tools are a bar along the bottom: four tools and More. */}
+            <div className={studioPhoneBarClass()} data-studio-part="bar">
+              <StudioRail variant="bar" />
             </div>
           </div>
         ) : null}

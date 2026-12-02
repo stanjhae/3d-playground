@@ -315,7 +315,7 @@ describe.skipIf(!env)('publication races against local Supabase', () => {
     expect(image.status).toBe(200)
     expect(image.headers.get('Content-Type')).toMatch(/^image\//)
     expect(card).toContain('og:title" content="Tee &amp; &quot;co&quot; &lt;b&gt;bold&lt;/b&gt;"')
-    expect(card).toContain('By Ada on Fashion Leader Vote.')
+    expect(card).toContain('og:description" content="Tee &amp; &quot;co&quot; &lt;b&gt;bold&lt;/b&gt; by Ada. Vote for it on Fashion Leader Vote.')
     expect(card).toContain(`og:image" content="http://localhost/api/flp/public/${slug}/image"`)
     expect(card).toContain(`twitter:image" content="http://localhost/api/flp/public/${slug}/image"`)
 

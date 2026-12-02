@@ -1,5 +1,6 @@
 import type { MotifId } from './base-motifs'
-import { patternAvailable } from './pattern-beta'
+import { isLibraryAssetId } from './library-assets'
+import { patternAvailable, patternFit } from './pattern-beta'
 import type { CanonicalPattern } from './pattern/pattern-document'
 import { drapeFabricFor, withDrapeFabric } from './pattern/fabric-drape'
 import type { CanonicalCommand } from './canonical-commands'
@@ -39,8 +40,10 @@ import {
   type StrokePoint,
   type StrokeTool,
   type TextFace,
+  type TextLayer,
 } from './design-document'
 import {
+  fittedTextScale,
   placeablePoseMatches,
   type LayerEdit,
   placementScale,
@@ -67,6 +70,7 @@ import { INK_COLORS, INK_WIDTHS, TYPE_SIZES } from './paint-colors'
 import {
   type TeeEngine,
   basePatternCommand,
+  baseStyleCommand,
   createTeeEngine,
   limitMessage,
   loadTeeEngine,
@@ -85,6 +89,7 @@ import {
   type CanonicalFabricId,
   type CanonicalFillLayer,
   type CanonicalPanelId,
+  type GarmentBase,
   type FillPattern,
   CANONICAL_LIMITS,
   panelIdsOf,
@@ -105,6 +110,7 @@ import type { LayerMove } from './multi-select'
 import { STARTER_DESIGNS } from './starter-designs'
 import { layerNameMessage } from './glyph-coverage'
 import { textInkFor } from './cloth-color'
+import { normalizeRecolor } from './svg-recolor'
 
 export type EditorMode = 'design' | 'atelier'
 
@@ -236,6 +242,12 @@ type EditorState = {
    * Null when none is chosen, and on the legacy stack.
    */
   baseFabricId: CanonicalFabricId | null
+  /**
+   * The canonical garment's base (kind, colours, size, turn), read from the
+   * document so the pattern controls follow undo and reloads. Null on the
+   * legacy stack.
+   */
+  garmentBase: GarmentBase | null
   /** Surface relief shown on chosen fabrics; a view setting, not saved. */
   surface: SurfaceChoice
   /**
@@ -336,6 +348,11 @@ type EditorState = {
   }) => void
   setStudioEnv: ({ studioEnv }: { studioEnv: StudioEnvMode }) => void
   setBasePattern: ({ patternId }: { patternId: BasePatternId }) => void
+  /**
+   * A patterned base's two colours, size (repeat as a share of the side) or
+   * turn in radians, on a canonical garment (2 Dec). One undo step each.
+   */
+  setBaseStyle: ({ colors, period, angle }: { colors?: [string, string]; period?: number; angle?: number }) => void
   setBaseFinish: ({ finishId }: { finishId: BaseFinishId }) => void
   setSurface: ({ surface }: { surface: SurfaceChoice }) => void
   setOutlineOnly: ({ outlineOnly }: { outlineOnly: boolean }) => void
@@ -343,7 +360,9 @@ type EditorState = {
   duplicateLayer: ({ layerId }: { layerId: string }) => void
   /** Remembers the selected mark or word for `pasteLayer`, this session only. */
   copyLayer: ({ layerId }: { layerId: string }) => void
-  /** Adds the copied mark or word to the panel being worked on. */
+  /** Remembers several items at once; whole groups stay groups when pasted. */
+  copyLayers: ({ layerIds }: { layerIds: readonly string[] }) => void
+  /** Adds what was copied to the panel being worked on, selected. */
   pasteLayer: () => void
   /** Drops the stroke being drawn, whatever drew it (Esc). */
   discardStroke: () => void
@@ -537,6 +556,11 @@ type EditorState = {
     src: string
     panel?: PanelId
   }) => void
+  /**
+   * Point an uploaded image at another ready asset (its background removed),
+   * as one undo step: Undo brings the original back. False when refused.
+   */
+  replaceUploadedImage: ({ layerId, assetId, src }: { layerId: string; assetId: string; src: string }) => boolean
   /** Teach the renderer how to draw asset ids (uploads resolved after load). */
   registerAssetSources: ({ sources }: { sources: Record<string, string> }) => void
   rememberMorning: ({ title }: { title: string }) => void
@@ -660,6 +684,17 @@ function teeBasePattern({ base }: { base: CanonicalDocument['base'] }): BasePatt
   return base.kind === 'motif' ? base.motif : base.kind === 'stripes' ? 'stripe' : base.kind
 }
 
+/**
+ * A sleeve view held over from a garment with sleeves goes back to the
+ * opening view on one without, whose camera bar has no sleeve to show as chosen.
+ */
+function sleeveViewLeft({ cameraPreset, garmentId }: { cameraPreset: CameraPreset; garmentId: GarmentId }) {
+  const sleeveView = cameraPreset === 'left' || cameraPreset === 'right'
+  return sleeveView && !garmentPanels({ garmentId }).some((panel) => panel.id === cameraPreset)
+    ? { cameraPreset: 'threeQuarter' as CameraPreset }
+    : {}
+}
+
 function syncFromStack({
   extra,
 }: {
@@ -680,6 +715,7 @@ function syncFromStack({
       basePatternId: teeBasePattern({ base: tee.stack.document.base }),
       // So does the fabric (writer W): a reload shows the saved cloth.
       baseFabricId: tee.stack.document.base.fabric ?? null,
+      garmentBase: tee.stack.document.base,
       ...extra,
     }
   }
@@ -694,17 +730,21 @@ function syncFromStack({
     redoCount: commandStack.future.length,
     limitNotice: null,
     baseFabricId: null,
+    garmentBase: null,
     ...extra,
   }
 }
 
 type PlaceableLayer = Extract<DesignLayer, { kind: 'graphic' | 'text' | 'pattern' }>
 
-/** What ⌘C copied: a snapshot, so later edits to the original don't follow. */
-let clipboardLayer: PlaceableLayer | null = null
+/**
+ * What ⌘C copied: a snapshot, so later edits to the originals don't follow.
+ * An item keeps its `group` only when its whole group was copied with it.
+ */
+let clipboardLayers: PlaceableLayer[] = []
 
 export function hasCopiedLayer() {
-  return clipboardLayer !== null
+  return clipboardLayers.length > 0
 }
 
 /** A duplicate or paste lands this share of the panel away, down and right. */
@@ -893,6 +933,15 @@ function layerPatchChanges({
     return true
   }
 
+  // A graphic's colour swaps; absent means its own colours.
+  if (
+    patch.recolor !== undefined &&
+    layer.kind === 'graphic' &&
+    JSON.stringify(normalizeRecolor({ recolor: patch.recolor })) !== JSON.stringify(normalizeRecolor({ recolor: layer.recolor }))
+  ) {
+    return true
+  }
+
   // A word's arc; absent means straight (0).
   if (patch.curve !== undefined && layer.kind === 'text' && patch.curve !== (layer.curve ?? 0)) {
     return true
@@ -1003,6 +1052,7 @@ const INITIAL_EDITOR_STATE = {
   basePatternId: 'solid' as BasePatternId,
   baseFinishId: 'matte' as BaseFinishId,
   baseFabricId: null as CanonicalFabricId | null,
+  garmentBase: null as GarmentBase | null,
   surface: 'preset' as SurfaceChoice,
   outlineOnly: false,
 }
@@ -1032,9 +1082,22 @@ export function useShapeSpec() {
   return useEditorStore((state) => (state.revision >= 0 && state.garmentId !== null ? editableShapeSpec() : null))
 }
 
-/** Whether Pattern (beta) is on for this build and the open garment has a pattern template. */
+/**
+ * Whether Pattern (beta) is on for this build and the open garment has a
+ * pattern template whose pieces resemble it (or is already in Pattern mode).
+ */
 export function usePatternAvailable() {
-  return useEditorStore((state) => state.revision >= 0 && teeActive() && patternAvailable({ template: tee.stack.document.template }))
+  return useEditorStore(
+    (state) =>
+      state.revision >= 0 &&
+      teeActive() &&
+      patternAvailable({ template: tee.stack.document.template, inPattern: Boolean(tee.stack.document.pattern) }),
+  )
+}
+
+/** How the open garment's pattern pieces compare with its model, for the switch's warning. */
+export function usePatternFit() {
+  return useEditorStore((state) => (state.revision >= 0 && teeActive() ? patternFit({ template: tee.stack.document.template }) : null))
 }
 
 /**
@@ -1142,6 +1205,25 @@ export function getAssetSources(): Readonly<Record<string, string>> {
   return tee.assetSources
 }
 
+/**
+ * The uploaded asset a layer draws, or null for anything else (a library
+ * graphic, a word, a concept garment): only uploads have pixels to check
+ * for print and a background to remove.
+ */
+export function uploadedAssetOf({ layerId }: { layerId: string }): string | null {
+  if (!teeActive()) {
+    return null
+  }
+
+  const found = findLayer({ document: tee.stack.document, layerId })
+  return found?.layer.kind === 'image' && !isLibraryAssetId({ assetId: found.layer.assetId }) ? found.layer.assetId : null
+}
+
+/** The open canonical design's template, for its panels' real print sizes. */
+export function activeTemplate(): { id: string; version: number } | null {
+  return teeActive() ? tee.stack.document.template : null
+}
+
 export const useEditorStore = create<EditorState>()((set, get) => ({
   ...INITIAL_EDITOR_STATE,
   setMode: ({ mode }) => {
@@ -1183,6 +1265,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
             activeLayerEdit: null,
             selectedLayerId: null,
             studioView: 'cloth',
+            ...sleeveViewLeft({ cameraPreset: state.cameraPreset, garmentId: resolved }),
           },
         })
       }
@@ -1192,6 +1275,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       shelfCurrent({ garmentId: resolved })
 
       return {
+        ...sleeveViewLeft({ cameraPreset: state.cameraPreset, garmentId: resolved }),
         garmentId: resolved,
         selectedMeshName: 'body',
         fabricId: null,
@@ -1596,6 +1680,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       designTool,
       rotateView: false,
       ...(designTool !== 'text' && state.paintTool === 'type' ? { paintTool: 'brush' as StrokeTool } : {}),
+      // Picking Draw is picking up the brush: what was picked is let go, so
+      // the first stroke draws rather than only letting go of it.
+      ...(designTool === 'draw' && state.designTool !== 'draw' ? { selectedLayerId: null, multiSelection: [], activeLayerEdit: null } : {}),
     }))
   },
   setRotateView: ({ rotateView }) => {
@@ -1748,6 +1835,28 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       }
     })
   },
+  setBaseStyle: ({ colors, period, angle }) => {
+    if (!teeActive()) {
+      return
+    }
+
+    set(() => {
+      const command = baseStyleCommand({ base: tee.stack.document.base, colors, period, angle })
+
+      if (!command) {
+        return {}
+      }
+
+      const step = runTeeCommand({ engine: tee, command })
+
+      if (step.refusal) {
+        return syncFromStack({ extra: { limitNotice: step.refusal } })
+      }
+
+      tee = step.engine
+      return syncFromStack()
+    })
+  },
   setBaseFinish: ({ finishId }) => {
     set((state) => {
       const finish = finishPreset({ finishId })
@@ -1838,28 +1947,66 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     })
   },
   copyLayer: ({ layerId }) => {
-    const layer = placeableLayer({ document: get().document, layerId })
+    get().copyLayers({ layerIds: [layerId] })
+  },
+  copyLayers: ({ layerIds }) => {
+    const document = get().document
+    const layers = layerIds.flatMap((layerId) => {
+      const layer = placeableLayer({ document, layerId })
 
-    if (layer) {
-      clipboardLayer = layer
+      if (!layer) {
+        return []
+      }
+
+      const group = layer.kind === 'pattern' ? undefined : layer.group
+      const whole = group !== undefined && groupMemberIds({ document, layerId }).every((id) => layerIds.includes(id))
+
+      if (group === undefined || whole) {
+        return [layer]
+      }
+
+      const { group: _group, ...rest } = layer as PlaceableLayer & { group?: string }
+      return [rest as PlaceableLayer]
+    })
+
+    if (layers.length > 0) {
+      clipboardLayers = layers
     }
   },
   pasteLayer: () => {
     set((state) => {
-      if (!clipboardLayer) {
+      if (clipboardLayers.length === 0) {
         return state
       }
 
       // On its own panel a paste steps aside, as a duplicate does, and the
       // next paste steps from there. On another panel it keeps its place.
-      const layer =
-        clipboardLayer.panel === state.paintPanel
-          ? offsetCopy({ layer: clipboardLayer })
-          : { ...clipboardLayer, panel: state.paintPanel }
-      const next = addCopy({ layer })
+      // Copied as one, the items all step together, so their layout holds.
+      const stepAside = clipboardLayers.some((layer) => layer.panel === state.paintPanel)
+      const placed = clipboardLayers.map((layer) =>
+        stepAside ? offsetCopy({ layer: { ...layer, panel: state.paintPanel } }) : { ...layer, panel: state.paintPanel },
+      )
+      // Each copied group becomes a new group of its own.
+      const newGroups = new Map<string, string>()
+      const copies = placed.map((layer) => {
+        const from = layer.kind === 'pattern' ? undefined : layer.group
+        let group: string | undefined
+
+        if (from) {
+          group = newGroups.get(from) ?? createObjectId({ prefix: 'group' })
+          newGroups.set(from, group)
+        }
+
+        return copyCommand({ layer, group })
+      })
+      const ids = copies.map((copy) => copy.id)
+      const next = runCommand({
+        command: copies.length === 1 ? copies[0]!.command : { type: 'batch', commands: copies.map((copy) => copy.command) },
+        extra: { selectedLayerId: ids.at(-1)!, multiSelection: ids.length > 1 ? ids : [], activeLayerEdit: null },
+      })
 
       if (next.selectedLayerId !== state.selectedLayerId) {
-        clipboardLayer = layer
+        clipboardLayers = placed
       }
 
       return next
@@ -2022,24 +2169,30 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
     set((state) => {
       const layerId = createObjectId({ prefix: 'word' })
+      const target = panel ?? state.paintPanel
+      const layer: TextLayer = {
+        id: layerId,
+        kind: 'text',
+        panel: target,
+        content: trimmed.slice(0, 32),
+        face: face ?? state.textFace,
+        color: textInkFor({ textColor: state.textColor, document: state.document }),
+        x: x ?? 0.5,
+        y: y ?? 0.38,
+        scale: scale ?? state.textScale,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+      }
+      // Measured on the panel's true shape, so a long word fits a narrow front.
+      const surface = teeActive()
+        ? renderPanelSurface({ panel: target, template: tee.stack.document.template })
+        : undefined
 
       return runCommand({
         command: {
           type: 'addText',
-          layer: {
-            id: layerId,
-            kind: 'text',
-            panel: panel ?? state.paintPanel,
-            content: trimmed.slice(0, 32),
-            face: face ?? state.textFace,
-            color: textInkFor({ textColor: state.textColor, document: state.document }),
-            x: x ?? 0.5,
-            y: y ?? 0.38,
-            scale: scale ?? state.textScale,
-            rotation: 0,
-            opacity: 1,
-            visible: true,
-          },
+          layer: { ...layer, scale: fittedTextScale({ layer: { ...layer, surface } }) },
         },
         extra: { selectedLayerId: layerId, typeDraft: '' },
       })
@@ -2270,6 +2423,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           multiSelection: shown.length > 1 ? shown : [],
           paintPanel: firstPanel,
           activeLayerEdit: null,
+          // A layout is words and marks: the rail shows the text tools, not
+          // the brush, and a press on bare cloth never inks (beta pass, 2 Dec).
+          ...(state.designTool === 'draw' ? { designTool: 'text' as DesignTool, rotateView: false } : {}),
         },
       })
     })
@@ -2591,7 +2747,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     })
   },
   enablePattern: async () => {
-    if (!teeActive() || tee.stack.document.pattern) {
+    // A pattern that would swap the garment for a different one isn't offered.
+    if (!teeActive() || tee.stack.document.pattern || patternFit({ template: tee.stack.document.template }) === 'differs') {
       return false
     }
 
@@ -2779,6 +2936,29 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
     tee = step.engine
     set(syncFromStack({ extra: { selectedLayerId: layerId } }))
+  },
+  replaceUploadedImage: ({ layerId, assetId, src }) => {
+    if (!uploadedAssetOf({ layerId })) {
+      return false
+    }
+
+    const step = runTeeCommand({
+      engine: { ...tee, assetSources: { ...tee.assetSources, [assetId]: src } },
+      command: { type: 'updateLayer', layerId, patch: { assetId } },
+    })
+
+    if (step.refusal) {
+      set({ limitNotice: step.refusal })
+      return false
+    }
+
+    if (!step.changed) {
+      return false
+    }
+
+    tee = step.engine
+    set(syncFromStack({ extra: { selectedLayerId: layerId } }))
+    return true
   },
   registerAssetSources: ({ sources }) => {
     tee = { ...tee, assetSources: { ...tee.assetSources, ...sources } }

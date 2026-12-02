@@ -20,6 +20,7 @@ export function surfaceGesture({
   hitsLayer,
   rotatingView,
   orbiting = false,
+  holding = false,
 }: {
   designTool: DesignTool
   /** Text tool with "Tap to place" on and a word typed. */
@@ -28,6 +29,12 @@ export function surfaceGesture({
   rotatingView: boolean
   /** The 3D camera is on Orbit (never for the flat panels). */
   orbiting?: boolean
+  /**
+   * Something is picked. With Draw on, a press on bare cloth then only lets
+   * go of it, as clicking away does in any design tool; the next press
+   * draws (a beginner clicking off a word left a dot of ink, 2 Dec).
+   */
+  holding?: boolean
 }): SurfaceGesture {
   if (rotatingView) {
     return 'none'
@@ -42,5 +49,5 @@ export function surfaceGesture({
     return 'place-text'
   }
 
-  return designTool === 'draw' && !orbiting ? 'stroke' : 'none'
+  return designTool === 'draw' && !orbiting && !holding ? 'stroke' : 'none'
 }

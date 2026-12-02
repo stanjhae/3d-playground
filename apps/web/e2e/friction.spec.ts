@@ -128,12 +128,13 @@ test('rename and delete return focus to the card or the list', async ({ page }) 
   await expectSaved({ page })
   await page.getByRole('link', { name: 'My Studio' }).click()
 
-  const rename = page.getByRole('button', { name: 'Rename' })
+  // Each card's buttons carry its design's name.
+  const rename = page.getByRole('button', { name: /^Rename / })
   await rename.click()
   await page.getByRole('textbox', { name: 'Design name' }).press('Escape')
   await expect(rename).toBeFocused()
 
-  const remove = page.getByRole('button', { name: 'Delete', exact: true })
+  const remove = page.getByRole('button', { name: /^Delete (?!account)/ })
   await remove.click()
   await page.getByRole('button', { name: 'Keep it' }).click()
   await expect(remove).toBeFocused()

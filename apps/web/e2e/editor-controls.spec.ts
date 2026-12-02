@@ -4,7 +4,7 @@ import { type PlaceableLayer, canvasLayerFrame } from '../src/lib/layer-hit'
 import { INK_COLORS } from '../src/lib/paint-colors'
 import { SELECTION_COLOR } from '../src/lib/selection-chrome'
 import { currentTemplateFor } from '../src/lib/template-manifest'
-import { deleteAccounts, drawStroke, expectSaved, newEmail, newTeePanelAspect, panelCanvas, signIn, chooseTool, graphicTile, openLayerMenu } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, showPanels, signIn, chooseTool, graphicTile, openLayerMenu } from './helpers'
 
 /**
  * What the editor's controls do on screen, not only in the saved document
@@ -72,6 +72,7 @@ function saved<T>({ read, timeout = 20_000 }: { read: () => Promise<T>; timeout?
 
 /** Makes `panel` active by pressing an empty corner of it. */
 async function activate({ page, panel }: { page: Page; panel: Panel }) {
+  await focusSide({ page, panel })
   const box = (await panelCanvas({ page, panel }).boundingBox())!
   await page.mouse.click(box.x + 4, box.y + 4)
   await expect(panelCanvas({ page, panel })).toHaveAttribute('aria-label', /, active$/)
@@ -526,6 +527,8 @@ test('brush colour, size and opacity reach the stroke and show on the panel', as
     })
   }
   await chooseTool({ page, tool: 'Draw' })
+  // Every side at once, so each side's pixels can be read side by side.
+  await showAllSides({ page })
   const size = page.getByRole('slider', { name: 'Size' })
   const opacity = page.getByRole('slider', { name: 'Opacity' })
 
@@ -806,7 +809,7 @@ test('at phone width each panel keeps its shape and fits, and a sleeve can be dr
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 390, height: 844 })
   await openDesign({ page, label: 'phone', tech: false })
-  await page.getByText('Draw', { exact: true }).first().click()
+  await showPanels({ page })
 
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   const front = panelCanvas({ page, panel: 'Front' })

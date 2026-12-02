@@ -139,6 +139,10 @@ POST /api/flp/assets/:id/finalize
 
 GET /api/flp/assets/:id
 → 200 { "assetId", "status": "staged" } | { …, "status": "rejected", "reason" } | the ready body with a fresh readUrl
+
+GET /api/flp/assets?before=<createdAt>&limit=<1–60, default 24>
+→ 200 { "items": [{ "assetId", "mimeType", "width", "height", "byteSize", "createdAt", "readUrl" }], "readUrlExpiresIn": 600, "nextBefore": "<createdAt>" | null }
+→ 422 invalid (a cursor that isn't a timestamp, a limit out of range) | 401
 ```
 
 - **Reserve** inserts a `staged` row for the verified owner and signs a one-time upload to `<owner>/<assetId>/original` in the private `design-assets` bucket. Clients still cannot write to the bucket or the table.
@@ -182,6 +186,12 @@ FLP_INTEGRATION=1 pnpm test:integration
 
 **Uploading in the studio** (S01 #170, `src/lib/uploaded-images.ts`): in a cloud design, **Artwork** uploads the PNG or JPEG with `uploadAsset` and only then places an image layer with the ready `assetId` and the image's natural aspect. While it uploads the button reads **Uploading…**, and a failure is shown with nothing placed. The renderer draws only same-origin bytes, so the signed read URL is fetched once and handed to the engine as an object URL in `assetSources`. When a design is reopened, its uploaded ids are resolved the same way through `GET /assets/:id`. Documents store only the id. Copying or duplicating a placed upload keeps its id.
 
+**Uploads at print level** (Dec 2026):
+- **Uploads tray** (`UploadsTray.tsx`): `GET /assets` lists the caller's `ready` uploads, newest first, read and signed as the user so RLS decides what is listed. Picking one fetches its bytes and places it with the same `assetId`; nothing is uploaded again.
+- **Print sharpness** (`src/lib/print-resolution.ts`): the inspector shows the effective pixels per inch of a selected upload at its placed size, measured against the panel's real size where the template notes it ("… 54.0 × 63.1 cm.") and estimated otherwise. Under 150 it warns "May print blurry at this size" (under 75, "Will …") and gives the largest sharp size. Publish shows a gentle note; it never blocks.
+- **Remove background** (`src/lib/remove-background.ts`, lazy): a flood fill from the edges clears the plain colour that touches the border, with a tolerance slider and a softened edge. The result is uploaded as a new PNG asset and the layer's `assetId` is changed with one `updateLayer`, so it is one undo step and the original upload stays for Undo.
+- **SVG** (`src/lib/svg-upload.ts`, lazy): the server still stores only PNG and JPEG. An SVG is refused if it holds scripts, event handlers, `foreignObject`, entity declarations or any reference outside itself; otherwise it is drawn through an `<img>` (no script, no external loads) to a PNG with its long side at 3600 px, and that PNG goes through the normal upload and validation.
+
 ## Local recovery (S05 #174)
 
 `src/lib/cloud-recovery.ts`, bound by `startCloudRecovery` in `src/lib/cloud-autosave.ts`.
@@ -209,9 +219,11 @@ Code: `src/lib/flp-api/publication.ts`, the studio panel `src/components/editor/
 | `GET /api/flp/designs/:id/publication` | Owner | `{ publication: { slug, status, seq, displayName, rendersReadyForHead } \| null }` |
 | `POST /api/flp/designs/:id/publication` | Owner | `{ seq, displayName? }`. Refused (`422`, one issue per missing view) unless all five views of that exact version are ready. Then `flp_publish_version` moves the pointer in one step. Republishing keeps the slug. |
 | `DELETE /api/flp/designs/:id/publication` | Owner | `204`. The public page returns 404 immediately. |
+| `POST /api/flp/designs/:id/share-card` | Owner | `{ seq, title, displayName, data }`: the link-preview card the studio draws after publishing (`src/lib/share-card.ts`), base64 JPEG or PNG of exactly 1200×630. `409` unless `seq`, `title` and `displayName` are the live publication's (the publish answer returns `title` and `displayName` for this). Stored as the version's `og` render at `<owner>/<design>/v<seq>/og-<fingerprint>.jpg`, where the fingerprint hashes the title and name; unlike the views it is replaced on each publish. |
 | `GET /api/flp/public/:slug/vote` | Anyone | `{ count, voted }`; `voted` is false signed out (or with a stale token). `no-store`, read apart from the cached share page. `404` when unpublished, unknown or malformed. |
 | `POST` / `DELETE /api/flp/public/:slug/vote` | Any account | Casts or retracts the caller's one vote (V1); idempotent; returns `{ count, voted }`. `401` signed out, `404` when unpublished. Counts against the `vote` rate limit. The guest board's `POST /api/designs/:id/vote` is retired and answers `410`. |
 | `GET /api/flp/public/:slug` | Anyone | Only `{ slug, title, displayName, seq, publishedAt, renders }`, where each render URL is our own seq-pinned image route (`/api/flp/public/:slug/image…`), which checks the publication on every request. A version published before the sleeve views (#179) has only the front, three-quarter and back; it stays public, and `renders` lists only the views that exist. Never the stored document, history or owner (the 3D view's read is below). `404` when unpublished, unknown or malformed. |
+| `GET /api/flp/public/:slug/card?seq=&c=` | Anyone | The share page's `og:image`: the stored card while its fingerprint matches the live title and public name and its bytes match their hash; otherwise the live front view (publications made before share cards, a card for an older name, e.g. after the public name was cleared). `no-store`, `noindex`; `404` when unpublished or unknown. |
 | `GET /api/flp/public/:slug/scene?seq=` | Anyone | The share page's 3D view (27 Nov): `{ seq, document, assets }`. `document` is the published version's canonical document with hidden layers removed and layer names and locks dropped, so it holds only what the stills already show. `assets` maps each uploaded image a visible layer draws to our own route below; library art is the client's. Never the owner, history, other versions or storage paths. `no-store`; `404` when unpublished, unknown, or `seq` is no longer the published version. A pattern design's stored drape isn't public yet, so the share page keeps its stills for those. |
 | `GET /api/flp/public/:slug/asset/:assetId?seq=` | Anyone | One uploaded image (the normalized bytes, sha256-checked like the views) that a visible layer of the published version draws, and only that design owner's settled asset. `no-store`, `noindex`; `404` for anything else, including a hidden layer's upload, another version, and after unpublishing. |
 
@@ -219,6 +231,7 @@ Code: `src/lib/flp-api/publication.ts`, the studio panel `src/components/editor/
 - **Publish publicly…** is available only when the design shows **Saved privately**.
 - The review names the exact version and explains that anyone with the link can view it and copy its images.
 - **Confirm** captures the five views of that exact version (front, three-quarter, back, wearer's right, wearer's left), refusing if the design changed meanwhile, then uploads them and publishes.
+- After publishing, it draws the 1200×630 share card (front view, title, public name, "Vote on Fashion Leader Vote", the garment's credit) on a canvas and stores it, waiting up to 8 s; if that fails the link still works and previews with the front view.
 - The panel then shows "Published vX · draft vY", the link, **Copy link** and **Unpublish**.
 - Without a cloud design, and wherever sign-in is required, the legacy guest board publish is not offered.
 

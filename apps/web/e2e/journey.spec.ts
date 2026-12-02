@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, newEmail, panelCanvas, signIn, watchCsp } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, panelCanvas, signIn, watchCsp } from './helpers'
 
 /**
  * The alpha journey end to end (Q04 #189): sign in, create, edit, save,
@@ -33,6 +33,7 @@ test('create → edit → save → publish → view signed out → unpublish →
   // Draw on the front, type on the back.
   await drawStroke({ page, panel: 'Front' })
   await chooseTool({ page, tool: 'Text' })
+  await focusSide({ page, panel: 'Back' })
   await page.getByPlaceholder('Your text').fill('E2E')
   await page.getByRole('button', { name: 'Tap to place', exact: true }).click()
   const back = await panelCanvas({ page, panel: 'Back' }).boundingBox()
@@ -88,7 +89,25 @@ test('create → edit → save → publish → view signed out → unpublish →
   expect(pageHtml).not.toContain(designId)
   expect(pageHtml).not.toContain(email)
   expect(pageHtml).toContain(`rel="preload" as="image" href="${payload.renders.view_front}"`)
+  // The link preview is the 1200×630 share card the studio drew at publish:
+  // title and maker first in the description, the card as the large image.
+  const ogImage = pageHtml.match(/<meta property="og:image" content="([^"]+)"/)?.[1]?.replaceAll('&amp;', '&')
+  expect(ogImage).toMatch(new RegExp(`/api/flp/public/${slug}/card\\?seq=${payload.seq}&c=[0-9a-f]{16}$`))
+  expect(pageHtml).toContain(`<meta name="twitter:image" content="${ogImage!.replaceAll('&', '&amp;')}" />`)
+  expect(pageHtml).toContain('<meta property="og:image:width" content="1200" />')
+  expect(pageHtml).toContain('<meta property="og:image:height" content="630" />')
+  expect(pageHtml).toContain('<meta name="twitter:card" content="summary_large_image" />')
+  expect(pageHtml).toMatch(/<meta property="og:image:alt" content="E2E tee[^"]*Fashion Leader Vote" \/>/)
+  expect(pageHtml).toMatch(/<meta property="og:description" content="E2E tee( by [^"]+)?\. Vote for it on Fashion Leader Vote\./)
+  const cardImage = await anonymous.request.get(ogImage!)
+  expect(cardImage.status()).toBe(200)
+  expect(cardImage.headers()['content-type']).toBe('image/jpeg')
   await anonymous.goto(`/s/${slug}`)
+  const cardSize = await anonymous.evaluate(async (src) => {
+    const bitmap = await createImageBitmap(await (await fetch(src)).blob())
+    return { width: bitmap.width, height: bitmap.height }
+  }, new URL(ogImage!).pathname + new URL(ogImage!).search)
+  expect(cardSize).toEqual({ width: 1200, height: 630 })
   await expect(anonymous.getByRole('heading', { name: 'E2E tee' })).toBeVisible()
   // Five views: the main three, then the sleeves by the wearer's side (#179).
   expect(Object.keys(payload.renders)).toEqual(['view_front', 'view_three_quarter', 'view_back', 'view_left', 'view_right'])

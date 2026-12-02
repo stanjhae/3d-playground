@@ -1,5 +1,6 @@
 import type { DesignDocument, DesignLayer, PatternId, Stroke } from './design-document'
 import { isMotifId, motifInk } from './base-motifs'
+import { imageForKey, layerImageKey } from './svg-recolor'
 import { arcGeometry, arcGlyph } from './text-curve'
 import { imageBox } from './canonical-document'
 import { MAX_ART_MAP_CHARS, isSafeDataImage } from './look-thumbnail'
@@ -1483,7 +1484,8 @@ export function rasterizeLayers({
       drawGraphicMark({
         buffer: target(layer),
         layer,
-        image: images?.[layer.src],
+        // A recoloured graphic is its own image (2 Dec).
+        image: imageForKey({ images, key: layerImageKey({ src: layer.src, recolor: layer.recolor }) }),
       })
     }
 

@@ -98,20 +98,21 @@ export function saveIndicatorClass() {
  * the way out, name and save state on the left, the steps in the middle,
  * history and the step's buttons on the right. The right keeps its natural
  * width, so Continue is never pushed off screen; the name gives way instead.
- * On a phone, two short rows.
+ * On a phone, one row too (studio workspace, 2 Dec): the name gives way
+ * there as well, and notices wrap below it.
  */
 export function studioHeaderClass() {
-  return 'pointer-events-auto flex shrink-0 flex-col gap-1 border-b border-flv-line bg-flv-paper px-2 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1 lg:absolute lg:inset-x-0 lg:top-0 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] lg:items-center lg:gap-x-4 lg:gap-y-1 lg:px-3 lg:py-1.5'
+  return 'pointer-events-auto flex shrink-0 flex-wrap items-center gap-1 border-b border-flv-line bg-flv-paper px-2 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1 lg:absolute lg:inset-x-0 lg:top-0 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] lg:items-center lg:gap-x-4 lg:gap-y-1 lg:px-3 lg:py-1.5'
 }
 
 /** The bar's left: the way out, the design's name and its save state. */
 export function studioBarStartClass() {
-  return 'flex min-w-0 items-center gap-2'
+  return 'flex min-w-0 flex-1 items-center gap-2'
 }
 
-/** The steps and the step's buttons: a row of their own on a phone, the bar's middle and right at lg. */
+/** History and the step's buttons: the end of the one row on a phone, the bar's middle and right at lg. */
 export function studioBarEndClass() {
-  return 'flex min-w-0 items-center gap-1 lg:contents'
+  return 'flex shrink-0 items-center gap-1 lg:contents'
 }
 
 /**
@@ -125,11 +126,25 @@ export function studioSceneClass() {
   return 'relative h-full min-h-80 w-full pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] lg:pb-0 lg:pl-[var(--studio-left,26rem)]'
 }
 
+/**
+ * The flat sides' column at lg, as a share of what the two columns have
+ * (set on the grid from `sidesSplit` in `useStudioMode`).
+ */
+export const STUDIO_SPLIT_VAR = '--studio-split'
+
+/** The `STUDIO_SPLIT_VAR` value for a share of the width: flat sides to garment, in `fr`. */
+export function studioSplitColumns({ split }: { split: number }) {
+  return `${(split / (1 - split)).toFixed(3)}fr`
+}
+
 /** Below lg only the scene shows here, between the header and the tools, as in `studioSceneClass`. */
 export function dualStudioGridClass({ flatSides = true }: { flatSides?: boolean } = {}) {
   // With the flat sides folded away (wide screens), the garment takes the stage.
-  const columns = flatSides ? 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]' : 'lg:grid-cols-1'
-  return `grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(12rem,1fr)] pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] ${columns} lg:grid-rows-[minmax(20rem,1fr)] lg:gap-3 lg:pt-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] lg:pr-3 lg:pb-3 lg:pl-[var(--studio-left,26rem)]`
+  // Between the two columns, the splitter's own narrow column takes the gap.
+  const columns = flatSides
+    ? 'lg:grid-cols-[minmax(0,var(--studio-split,1.5fr))_0.75rem_minmax(0,1fr)] lg:gap-x-0 lg:gap-y-3'
+    : 'lg:grid-cols-1 lg:gap-3'
+  return `grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(12rem,1fr)] pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] ${columns} lg:grid-rows-[minmax(20rem,1fr)] lg:pt-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] lg:pr-3 lg:pb-3 lg:pl-[var(--studio-left,26rem)]`
 }
 
 /**
@@ -193,6 +208,39 @@ export function studioPhoneDrawClass() {
   return 'flex h-[min(70dvh,34rem)] min-h-72 shrink-0 flex-col px-3 pb-2'
 }
 
+/**
+ * Below lg, the bar of tools along the bottom (studio workspace, 2 Dec):
+ * five entries that fit any phone, nothing scrolled out of sight. It stays
+ * at the bottom however the column above it scrolls.
+ */
+export function studioPhoneBarClass() {
+  return 'pointer-events-auto sticky bottom-0 z-10 shrink-0 border-t border-flv-line bg-flv-paper px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden'
+}
+
+/** Below lg, the tool sheet's height when nothing has dragged it. */
+export function restingSheetHeight({ viewportHeight }: { viewportHeight: number }) {
+  return Math.round(Math.min(viewportHeight * 0.32, 288))
+}
+
+/**
+ * How tall the tool sheet can be dragged: what the header, the tool bar and
+ * the stage's own floor (`studioPhoneStageClass`) leave, so the garment
+ * always shows above it.
+ */
+export function sheetHeightRange({ viewportHeight }: { viewportHeight: number }) {
+  return { min: 120, max: Math.max(160, Math.round(viewportHeight - 400)) }
+}
+
+/**
+ * At lg on Design, Layers and History hold the bottom of the tool column
+ * (studio workspace, 2 Dec), as in Figma and Canva: always in view, with
+ * their own scroll, instead of under the tool's controls (below 148 tiles
+ * on Graphics). The tool's controls scroll in what is left above.
+ */
+export function studioLayersDockClass() {
+  return 'pointer-events-auto flex max-h-[45%] min-h-40 shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain'
+}
+
 export function studioPhoneToolsClass({
   drawInFlow = false,
   singleScroll = false,
@@ -216,7 +264,8 @@ export function studioPhoneToolsClass({
  * button out from under a click in progress.
  */
 export function studioPhonePublishClass({ singleScroll = false }: { singleScroll?: boolean } = {}) {
-  const base = 'pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-0 lg:pb-0 lg:empty:hidden'
+  // Below lg the tool bar under it keeps clear of the phone's home indicator.
+  const base = 'pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-2 empty:hidden lg:px-0 lg:pb-0'
 
   // In a single-scroll column it is pinned to the column's bottom while the
   // try-on cards scroll behind it: the button still never moves mid-click.

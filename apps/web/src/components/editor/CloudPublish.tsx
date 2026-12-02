@@ -9,8 +9,10 @@ import { atlasStamp, useAtlasBuild, waitForCurrentAtlas } from '../../lib/atlas-
 import { hashCanonicalDocument } from '../../lib/canonical-hash'
 import { PUBLISHED_STILL_PRESETS, captureAngleStills } from '../../lib/capture-still'
 import { cn } from '../../lib/cn'
+import { garmentOfTemplate } from '../../lib/template-manifest'
 import { useCopyStatus } from '../../lib/copy-text'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
+import { publishedViewsPhrase } from '../../lib/garments'
 import { countUnavailableImages } from '../../lib/layer-images'
 import {
   getProfile,
@@ -24,18 +26,28 @@ import type { OwnerPublication, PublicRenderKind } from '../../lib/flp-api/publi
 import { publishBlockedReason, useWebglStore } from '../scene/webgl-status'
 import { useCloudSaveStore } from './CloudSave'
 import { getStudioCanvas } from './PublishBar'
+import { BlankPublishWarning } from './BlankPublishWarning'
+import { documentHasInk } from '../../lib/design-document'
+import { UploadPrintNote } from './UploadPrintNote'
 import { track, trackAssumption } from '../../lib/assumption-events'
 import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 
 /**
  * Publish an owned cloud design (P03 #181). Only the exact saved version
  * can be published: the panel needs "Saved", captures that
- * version's five views (front, three-quarter, back and both sleeves),
- * uploads them, then moves the public pointer.
+ * version's five views (front, three-quarter, back and both sleeves, or
+ * both sides without sleeves), uploads them, then moves the public pointer.
  */
 
 /** One kind per `PUBLISHED_STILL_PRESETS` entry, in the same order. */
 const KIND_BY_ANGLE: PublicRenderKind[] = ['view_front', 'view_three_quarter', 'view_back', 'view_left', 'view_right']
+
+/** The longest a publish waits for its link preview before saying it's done. */
+const SHARE_CARD_WAIT_MS = 8000
+
+function withTimeout<T>({ ms, work }: { ms: number; work: Promise<T> }) {
+  return Promise.race([work, new Promise<false>((resolve) => setTimeout(() => resolve(false), ms))])
+}
 
 const primaryClass = buttonClass({ wide: true })
 const quietClass = buttonClass({ variant: 'quiet' })
@@ -48,6 +60,7 @@ export function shareUrl({ slug }: { slug: string }) {
 export function CloudPublish() {
   const navigate = useNavigate()
   const cloud = useEditorStore((state) => state.cloud)
+  const garmentId = useEditorStore((state) => state.garmentId)
   const saveStatus = useCloudSaveStore((state) => state.state?.status ?? null)
   const webglStatus = useWebglStore((state) => state.status)
   const designId = cloud?.designId ?? null
@@ -85,6 +98,10 @@ export function CloudPublish() {
   const liveRef = useRef<HTMLDivElement | null>(null)
   const [focusLive, setFocusLive] = useState(false)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
+  // Nothing on the garment: publishing takes a second, deliberate yes (audit).
+  const blank = useEditorStore((state) => !documentHasInk({ document: state.document }))
+  const [blankConfirmed, setBlankConfirmed] = useState(false)
+  const blankUnconfirmed = blank && !blankConfirmed
   const [message, setMessage] = useState<string | null>(null)
   // Good news goes through the same status line, without the warning colour.
   const [notice, setNotice] = useState<string | null>(null)
@@ -154,7 +171,7 @@ export function CloudPublish() {
   const untitled = isUntitled({ title: cloud.title })
 
   async function publish() {
-    if (!designId || !headSeq || !saved || !statusKnown) {
+    if (!designId || !headSeq || !saved || !statusKnown || blankUnconfirmed) {
       return
     }
 
@@ -171,10 +188,9 @@ export function CloudPublish() {
     const editor = useEditorStore.getState()
 
     // Published views show the garment alone, never the try-on mannequin. This
-    // comes first so the wait for the atlas below covers the garment remounting;
-    // a publish that stops short puts the figure back.
+    // comes first so the wait for the atlas below covers the garment remounting.
+    // The figure is a studio preview, so it comes back afterwards either way.
     const triedOn = editor.avatarId
-    let published = false
 
     if (triedOn) {
       editor.setAvatarId({ avatarId: null })
@@ -304,8 +320,30 @@ export function CloudPublish() {
         return
       }
 
-      published = true
       void trackAssumption({ name: 'publish_succeeded' })
+
+      // The link preview (1200×630) for the words just published. Awaited, so
+      // a link copied straight away already has it; without it the page
+      // previews with the front view, so a failure is not the person's problem.
+      if (result.data.seq !== null) {
+        setBusy('publishing')
+        setProgress('Preparing the link preview…')
+        await withTimeout({
+          ms: SHARE_CARD_WAIT_MS,
+          work: import('../../lib/share-card-canvas').then(({ publishShareCard }) =>
+            publishShareCard({
+              designId,
+              seq: result.data.seq!,
+              title: result.data.title,
+              displayName: result.data.displayName,
+              garmentId: garmentOfTemplate(getCanonicalDocument().template),
+              still: stills[0]!,
+            }),
+          ),
+        }).catch(() => false)
+        setBusy(null)
+      }
+
       setNotice(
         wasLive
           ? `Published your latest edits (v${headSeq}). Anyone with the link sees them now.`
@@ -319,7 +357,7 @@ export function CloudPublish() {
       setProgress(null)
       setBusy((current) => (current === 'publishing' ? null : current))
 
-      if (triedOn && !published) {
+      if (triedOn && useEditorStore.getState().avatarId === null) {
         useEditorStore.getState().setAvatarId({ avatarId: triedOn })
       }
     }
@@ -454,6 +492,7 @@ export function CloudPublish() {
           Private until you publish.
         </p>
       )}
+      <UploadPrintNote />
 
       {/*
         Above the actions: the panel is anchored to the bottom of the studio,
@@ -495,8 +534,8 @@ export function CloudPublish() {
             ) : untitled ? null : (
               <>Publishing “{cloud.title}”. </>
             )}
-            Anyone with the link can view its five views (front, three-quarter, back and both sleeves), and public
-            images can be copied. Later edits stay private until you publish again.
+            Anyone with the link can view its five views ({publishedViewsPhrase({ garmentId })}), and public images
+            can be copied. Later edits stay private until you publish again.
           </p>
           {untitled && !live ? (
             <div className="flex flex-col gap-1 font-body text-sm">
@@ -526,11 +565,18 @@ export function CloudPublish() {
               className="min-h-11 rounded-xl border border-flv-line bg-white px-3 text-base"
             />
           </label>
+          {blank ? (
+            <BlankPublishWarning
+              confirmed={blankConfirmed}
+              disabled={busy !== null}
+              onConfirmedChange={({ confirmed }) => setBlankConfirmed(confirmed)}
+            />
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={primaryClass}
-              disabled={!saved || Boolean(renderBlocked) || busy !== null}
+              disabled={!saved || Boolean(renderBlocked) || busy !== null || blankUnconfirmed}
               onClick={() => void publish()}
             >
               {busy === 'publishing' ? 'Publishing…' : live ? `Publish v${headSeq}` : 'Confirm publish'}
@@ -542,6 +588,7 @@ export function CloudPublish() {
               onClick={() => {
                 reviewToggled.current = true
                 setReviewing(false)
+                setBlankConfirmed(false)
               }}
             >
               Cancel

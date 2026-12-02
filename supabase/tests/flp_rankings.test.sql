@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(30);
+select plan(34);
 
 -- The hosted rule: a vote counts once the account is a day old.
 update public.vote_rules set min_account_age = interval '24 hours';
@@ -166,6 +166,65 @@ select is(
   0,
   'no handle shows while profiles are private'
 );
+
+-- ---------------------------------------------------------------------------
+-- Head-to-head picks (20261202090000): the vote rule and the window apply
+-- ---------------------------------------------------------------------------
+
+-- The tees have one counted vote each, all time and this week, so with no
+-- counted picks they share a place. The young account's vote has been
+-- checked above; drop it so ageing the account later changes only its pick.
+delete from public.publication_votes
+where voter_id = 'eeeeeeee-1111-4111-8111-000000000005';
+
+create temp view tee_ranks as
+  select
+    (select rank from public.flp_board_ranked('all') where slug = (select value from t where name = 'tee-a')) as all_a,
+    (select rank from public.flp_board_ranked('all') where slug = (select value from t where name = 'tee-b')) as all_b,
+    (select rank from public.flp_board_ranked('month') where slug = (select value from t where name = 'tee-a')) as month_a,
+    (select rank from public.flp_board_ranked('month') where slug = (select value from t where name = 'tee-b')) as month_b,
+    (select rank from public.flp_board_ranked('week') where slug = (select value from t where name = 'tee-a')) as week_a,
+    (select rank from public.flp_board_ranked('week') where slug = (select value from t where name = 'tee-b')) as week_b;
+
+create temp table pick_pair as
+  select least(a.value, b.value) as slug_low, greatest(a.value, b.value) as slug_high, a.value as tee_a, b.value as tee_b
+  from t a, t b
+  where a.name = 'tee-a' and b.name = 'tee-b';
+
+-- An old account picked tee-a 20 days ago.
+insert into public.publication_comparisons (voter_id, slug_low, slug_high, chosen_slug, created_at)
+select 'eeeeeeee-1111-4111-8111-000000000003', slug_low, slug_high, tee_a, now() - interval '20 days' from pick_pair;
+
+select ok(
+  (select all_a < all_b and month_a < month_b from tee_ranks),
+  'an old account''s pick counts, all time and this month'
+);
+
+select ok(
+  (select week_a = week_b from tee_ranks),
+  'this week leaves out picks made before the week'
+);
+
+-- An hour-old account picks tee-b, just now.
+insert into public.publication_comparisons (voter_id, slug_low, slug_high, chosen_slug)
+select 'eeeeeeee-1111-4111-8111-000000000005', slug_low, slug_high, tee_b from pick_pair;
+
+select ok(
+  (select all_a < all_b and week_a = week_b from tee_ranks),
+  'a pick from an account under a day old does not move the board'
+);
+
+-- A day on, the young account's pick counts by itself, as its vote would.
+update auth.users set created_at = now() - interval '2 days'
+where id = 'eeeeeeee-1111-4111-8111-000000000005';
+
+select ok(
+  (select week_b < week_a and all_a = all_b from tee_ranks),
+  'a young account''s pick starts counting once the account is a day old'
+);
+
+update auth.users set created_at = now() - interval '1 hour'
+where id = 'eeeeeeee-1111-4111-8111-000000000005';
 
 -- ---------------------------------------------------------------------------
 -- Profiles

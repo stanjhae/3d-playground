@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'vitest'
 
 import { GARMENT_IDS } from './design-schema'
+import { getGarment } from './garments'
 import {
   GARMENT_CATEGORIES,
+  garmentCategory,
+  groupByCategory,
+  inPickerOrder,
   listGarmentsByCategory,
   listPlannedGarments,
   LOCKED_GARMENT_NOTE,
@@ -29,6 +33,41 @@ describe('garment picker', () => {
         expect(listPlannedGarments({ category: entry.id }), entry.id).toEqual([])
       }
     }
+  })
+
+  test('dresses and suits have their own categories; Outerwear is only what goes over (2 Dec audit)', () => {
+    expect(listGarmentsByCategory({ category: 'tops' }).map((garment) => garment.id)).toEqual(['tee', 'crop', 'vest', 'hoodie'])
+    expect(listGarmentsByCategory({ category: 'dresses' }).map((garment) => garment.id)).toEqual(['dress', 'slip', 'overall', 'gown'])
+    expect(listGarmentsByCategory({ category: 'suits' }).map((garment) => garment.id)).toEqual(['tailored', 'suit', 'mixed'])
+    expect(listGarmentsByCategory({ category: 'outerwear' }).map((garment) => garment.id)).toEqual(['coat'])
+  })
+
+  test('every garment is placed on purpose: none falls back to Tops unlisted', () => {
+    const ordered = inPickerOrder({ garments: GARMENT_IDS.map((id) => ({ id })) }).map((garment) => garment.id)
+
+    // Sorting is by category first, so an unlisted garment would land last, out of its category's run.
+    expect(ordered.map((garmentId) => garmentCategory({ garmentId }))).toEqual(
+      [...ordered.map((garmentId) => garmentCategory({ garmentId }))].sort(
+        (a, b) => GARMENT_CATEGORIES.findIndex((entry) => entry.id === a) - GARMENT_CATEGORIES.findIndex((entry) => entry.id === b),
+      ),
+    )
+  })
+
+  test('a list of garments sorts and groups in picker order, empty categories left out', () => {
+    const garments = (['gown', 'coat', 'tee', 'suit', 'trousers', 'tailored'] as const).map((id) => ({ id }))
+    expect(inPickerOrder({ garments }).map((garment) => garment.id)).toEqual(['tee', 'gown', 'trousers', 'tailored', 'suit', 'coat'])
+    expect(groupByCategory({ garments }).map(({ category, garments: inCategory }) => [category.id, inCategory.map((garment) => garment.id)])).toEqual([
+      ['tops', ['tee']],
+      ['dresses', ['gown']],
+      ['bottoms', ['trousers']],
+      ['suits', ['tailored', 'suit']],
+      ['outerwear', ['coat']],
+    ])
+  })
+
+  test('the two suits are named by what tells them apart', () => {
+    expect(getGarment({ garmentId: 'suit' }).label).toBe('Shorts suit')
+    expect(getGarment({ garmentId: 'tailored' }).label).toBe('Trouser suit')
   })
 
   test('the locked note says why and how to switch', () => {

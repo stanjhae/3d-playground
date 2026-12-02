@@ -15,7 +15,7 @@ import type {
   ProfileResponse,
   ReportRequest,
   RestoreVersionRequest,
-  PublicationResponse,
+  PublishResponse,
   SaveVersionRequest,
   UpdateDesignRequest,
   VersionDetail,
@@ -412,10 +412,39 @@ export function publishDesign({
   displayName?: string
   fetchImpl?: typeof fetch
 }) {
-  return call<PublicationResponse>({
+  return call<PublishResponse>({
     path: `designs/${designId}/publication`,
     method: 'POST',
     body: displayName ? { seq, displayName } : { seq },
+    fetchImpl,
+  })
+}
+
+/**
+ * Store the link-preview card of the live publication (`share-card.ts`).
+ * `title`, `displayName` and `seq` are what the card shows; the server
+ * refuses a card that isn't for the live publication.
+ */
+export function uploadShareCard({
+  designId,
+  seq,
+  title,
+  displayName,
+  data,
+  fetchImpl,
+}: {
+  designId: string
+  seq: number
+  title: string
+  displayName: string | null
+  /** Base64 JPEG or PNG, 1200×630. */
+  data: string
+  fetchImpl?: typeof fetch
+}) {
+  return call<{ seq: number; fingerprint: string }>({
+    path: `designs/${designId}/share-card`,
+    method: 'POST',
+    body: { seq, title, displayName, data },
     fetchImpl,
   })
 }

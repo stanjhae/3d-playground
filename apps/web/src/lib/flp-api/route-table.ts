@@ -61,6 +61,14 @@ export function flpRoutes({ document, renders }: { document: unknown; renders: u
     { method: 'GET', path: ({ designId }) => `designs/${designId}/publication`, scope: 'owner' },
     { method: 'POST', path: ({ designId }) => `designs/${designId}/publication`, body: () => ({ seq: 1 }), scope: 'owner' },
     { method: 'DELETE', path: ({ designId }) => `designs/${designId}/publication`, scope: 'owner' },
+    {
+      method: 'POST',
+      path: ({ designId }) => `designs/${designId}/share-card`,
+      // Never stored: a stranger is refused before the image is read.
+      body: () => ({ seq: 1, title: 'Taken', displayName: null, data: 'AAAA' }),
+      scope: 'owner',
+    },
+    { method: 'GET', path: () => 'assets', scope: 'account' },
     { method: 'POST', path: () => 'assets', scope: 'account' },
     { method: 'GET', path: ({ assetId }) => `assets/${assetId}`, scope: 'owner' },
     { method: 'POST', path: ({ assetId }) => `assets/${assetId}/finalize`, scope: 'owner' },
@@ -79,6 +87,7 @@ export function flpRoutes({ document, renders }: { document: unknown; renders: u
     { method: 'DELETE', path: () => 'account', body: () => ({ confirmEmail: 'stranger@example.test' }), scope: 'account' },
     { method: 'GET', path: ({ slug }) => `public/${slug}`, scope: 'public' },
     { method: 'GET', path: ({ slug }) => `public/${slug}/image?kind=view_front`, scope: 'public' },
+    { method: 'GET', path: ({ slug }) => `public/${slug}/card`, scope: 'public' },
     { method: 'GET', path: ({ slug }) => `public/${slug}/scene`, scope: 'public' },
     { method: 'GET', path: ({ slug, assetId }) => `public/${slug}/asset/${assetId}`, scope: 'public' },
     { method: 'GET', path: ({ slug }) => `public/${slug}/vote`, scope: 'public' },

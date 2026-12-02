@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   HINT_KEEP_CLEAR_SELECTOR,
+  STUDIO_HINTS,
   allHintsHidden,
   hintsDoneBy,
   hintBoxesOverlap,
@@ -18,6 +19,34 @@ describe('studio hints', () => {
     expect(nextHint({ step: 'design', dismissed: ['panels'] })?.id).toBe('drawing')
     expect(nextHint({ step: 'share', dismissed: [] })?.id).toBe('publishing')
     expect(nextHint({ step: 'select', dismissed: [] })).toBeNull()
+  })
+
+  test('name sleeves only on a garment that has them (2 Dec audit: a gown)', () => {
+    expect(nextHint({ step: 'design', dismissed: [] })?.text).toContain('Sleeves are named as worn')
+    expect(nextHint({ step: 'design', dismissed: [], sleeves: true })?.text).toContain('Sleeves are named as worn')
+
+    const sleeveless = nextHint({ step: 'design', dismissed: [], sleeves: false })
+    expect(sleeveless).toMatchObject({ id: 'panels', title: 'Pick a side' })
+    expect(sleeveless?.text).not.toMatch(/sleeve/i)
+
+    for (const hint of STUDIO_HINTS) {
+      const others = STUDIO_HINTS.filter((other) => other.id !== hint.id).map((other) => other.id)
+      const shown = nextHint({ step: hint.steps[0], dismissed: others, sleeves: false })
+      expect(shown?.id).toBe(hint.id)
+      expect(shown?.text, hint.id).not.toMatch(/sleeve/i)
+    }
+  })
+
+  test('a tool hint shows only while its tool is open, and the next one fits meanwhile', () => {
+    expect(nextHint({ step: 'design', dismissed: ['panels'], tool: 'draw' })?.id).toBe('drawing')
+
+    for (const tool of ['text', 'graphics', 'upload']) {
+      expect(nextHint({ step: 'design', dismissed: ['panels'], tool })?.id).toBe('precise')
+    }
+
+    // Not dismissed, so it is back once Draw is opened.
+    expect(nextHint({ step: 'design', dismissed: ['panels', 'precise'], tool: 'text' })?.id).toBe('saving')
+    expect(nextHint({ step: 'design', dismissed: ['panels', 'precise'], tool: 'draw' })?.id).toBe('drawing')
   })
 
   test('stop when all are dismissed or hidden', () => {

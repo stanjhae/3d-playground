@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { useEditorStore } from '../../lib/editor-store'
+import { sleevePanels } from '../../lib/garments'
 import {
   HINT_ANCHOR_ATTRIBUTE,
   HINT_KEEP_CLEAR_SELECTOR,
@@ -99,7 +100,13 @@ export function StudioHint() {
   const [dismissed, setDismissed] = useState(() => readDismissedHints({ storage: hintStorage() }))
   // A hint whose lesson the design already shows is skipped, not just dismissed by hand.
   const learnt = useEditorStore((state) => hintsDoneBy({ layers: state.document.layers }).join(' '))
-  const hint = nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed })
+  const sleeves = useEditorStore((state) => sleevePanels({ garmentId: state.garmentId }).length > 0)
+  // A hint about one tool waits until that tool is open.
+  const tool = useEditorStore((state) => state.designTool)
+  const hint = nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed, sleeves, tool })
+  // On a phone the docked card is one line until opened (beta audit: it took half the tool sheet).
+  const [expanded, setExpanded] = useState(false)
+  const textId = useId()
   const card = useRef<HTMLElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const decision = useRef<Decision | null>(null)
@@ -261,6 +268,7 @@ export function StudioHint() {
 
   function update(next: string[]) {
     decision.current = null
+    setExpanded(false)
     setDismissed(next)
     writeDismissedHints({ storage: hintStorage(), dismissed: next })
   }
@@ -278,7 +286,7 @@ export function StudioHint() {
           side
             ? // The rail frame, at a card's width.
               'flv-panel fixed top-0 left-0 z-40 flex w-[min(18rem,calc(100vw-2rem))] flex-col gap-3 p-3 shadow-[0_12px_32px_rgb(0_0_0/0.16)]'
-            : railFrameClass()
+            : cn(railFrameClass(), 'max-sm:gap-1 max-sm:py-1.5')
         }
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
@@ -299,23 +307,44 @@ export function StudioHint() {
             )}
           />
         ) : null}
-        <p className={chromeKickerClass()}>{hint.title}</p>
-        <p className={chromeMutedClass()}>{hint.text}</p>
-        <div className="flex flex-wrap gap-3">
+        {/* Below sm: the title, More and Got it on one line; More shows the rest. */}
+        <div className="flex items-center gap-3">
+          <p className={cn(chromeKickerClass(), 'min-w-0 flex-1 max-sm:truncate')}>{hint.title}</p>
           <button
             type="button"
-            className={cn('min-h-9 text-flv-ink underline-offset-2 hover:underline', chromeTextClass())}
+            aria-expanded={expanded}
+            aria-controls={textId}
+            className={cn('min-h-9 shrink-0 text-flv-muted underline-offset-2 hover:underline sm:hidden', chromeTextClass())}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {expanded ? 'Less' : 'More'}
+          </button>
+          <button
+            type="button"
+            className={cn('min-h-9 shrink-0 text-flv-ink underline-offset-2 hover:underline sm:hidden', chromeTextClass())}
             onClick={gotIt}
           >
             Got it
           </button>
-          <button
-            type="button"
-            className={cn('min-h-9 text-flv-muted underline-offset-2 hover:underline', chromeTextClass())}
-            onClick={() => update(allHintsHidden())}
-          >
-            Hide all hints
-          </button>
+        </div>
+        <div id={textId} className={cn('flex flex-col gap-3', !expanded && 'max-sm:hidden')}>
+          <p className={chromeMutedClass()}>{hint.text}</p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              className={cn('min-h-9 text-flv-ink underline-offset-2 hover:underline max-sm:hidden', chromeTextClass())}
+              onClick={gotIt}
+            >
+              Got it
+            </button>
+            <button
+              type="button"
+              className={cn('min-h-9 text-flv-muted underline-offset-2 hover:underline', chromeTextClass())}
+              onClick={() => update(allHintsHidden())}
+            >
+              Hide all hints
+            </button>
+          </div>
         </div>
       </aside>
       <div

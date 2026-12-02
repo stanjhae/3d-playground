@@ -92,8 +92,10 @@ export function MultiSelectionToolbar({
   const grouping = groupActionFor({ layerIds: ids })
   const count = `${layers.length} items`
   const below = all.top > 0.86
-  const left = Math.min(0.85, Math.max(0.15, (all.left + all.right) / 2))
-  const at = below ? 1 - all.bottom : 1 - all.top
+  const left = Math.min(1, Math.max(0, (all.left + all.right) / 2))
+  // Panel space runs bottom-up; the anchor runs top-down, over the whole box.
+  const spanTop = Math.min(1, Math.max(0, 1 - all.top))
+  const spanBottom = Math.min(1, Math.max(spanTop, 1 - all.bottom))
   // One colour for all only when every one of them takes a colour.
   const colours = layers.map((layer) => selectionColour({ layer, garmentId }))
   const colour = colours.every((value) => value !== null) ? (colours.at(-1) ?? null) : null
@@ -115,8 +117,8 @@ export function MultiSelectionToolbar({
         ref={anchor}
         aria-hidden
         data-below={below}
-        className="pointer-events-none absolute size-0"
-        style={{ left: `${left * 100}%`, top: `${Math.min(0.92, Math.max(0, at)) * 100}%` }}
+        className="pointer-events-none absolute w-0"
+        style={{ left: `${left * 100}%`, top: `${spanTop * 100}%`, height: `${(spanBottom - spanTop) * 100}%` }}
       />
       {createPortal(
         <div

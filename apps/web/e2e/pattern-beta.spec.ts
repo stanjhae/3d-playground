@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { confirmBlankPublish, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp } from './helpers'
 
 /**
  * Pattern (beta), Workflow 1 (the suite's build turns `VITE_PATTERN_BETA`
@@ -125,6 +125,8 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  // Reshaped but unprinted: still blank artwork, so it takes the deliberate tick.
+  await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })).toBeVisible({ timeout: 120_000 })
 
@@ -281,4 +283,52 @@ test('start from a sketch creates the design on the garment Claude picked, with 
   expect(skirt).toBeDefined()
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await test.info().attach('started from a sketch', { body: await page.screenshot(), contentType: 'image/png' })
+})
+
+test('the gown has no Pattern switch, and the coat says it is simplified before rebuilding', async ({ page, context }) => {
+  test.setTimeout(180_000)
+  const violations = await watchCsp({ context })
+  const email = newEmail({ label: 'pattern-fit' })
+  emails.push(email)
+  await signIn({ page, email })
+
+  const open = async ({ label, button }: { label: RegExp; button: string }) => {
+    if (new URL(page.url()).pathname === '/create') {
+      await page.getByRole('link', { name: 'Back to My Studio' }).click()
+    }
+
+    await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
+    await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: label }).click({ timeout: 20_000 })
+    await page.getByRole('button', { name: button }).click({ timeout: 20_000 })
+    await expectSaved({ page })
+    const url = new URL(page.url())
+    url.searchParams.set('step', 'select')
+    await page.goto(url.toString())
+    await expectSaved({ page })
+  }
+
+  // The gown's pieces sew an A-line, not its own halter column: no switch, and its sliders stay.
+  await open({ label: /^Gown/, button: 'Create a gown' })
+  await expect(page.getByTestId('shape-rail')).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Pattern (beta)' })).toHaveCount(0)
+
+  // The coat's pieces are simpler than its model: it says so, and asks first.
+  await open({ label: /^Coat/, button: 'Create a coat' })
+  await expect(page.getByTestId('pattern-simplified')).toContainText('simplified')
+  const asked: string[] = []
+  page.once('dialog', async (dialog) => {
+    asked.push(dialog.message())
+    await dialog.dismiss()
+  })
+  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
+  await expect.poll(() => asked.length).toBe(1)
+  expect(asked[0]).toContain('simplified pieces')
+  await expect(page.getByRole('switch', { name: 'Pattern (beta)' })).not.toBeChecked()
+  await expect(page.getByTestId('pattern-editor')).toHaveCount(0)
+
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
+  await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('pattern-simplified')).toHaveCount(0)
+  expectNoCspViolations({ violations })
 })

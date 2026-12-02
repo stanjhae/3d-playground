@@ -140,10 +140,17 @@ test('files over a limit, malformed, animated or of another type are refused wit
       message: 'Upload failed: Animated images are not supported',
     },
     {
+      // SVGs are drawn to PNG in the browser now (uploads.spec.ts); another type still reaches the server's check.
+      name: 'drawing.gif',
+      mimeType: 'image/gif',
+      bytes: ascii('GIF89a\u0001\u0000\u0001\u0000\u0000\u0000\u0000;'),
+      message: 'Upload failed: Only PNG and JPEG images are supported',
+    },
+    {
       name: 'drawing.svg',
       mimeType: 'image/svg+xml',
       bytes: ascii('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
-      message: 'Upload failed: Only PNG and JPEG images are supported',
+      message: 'Upload failed: This SVG has no size. Give it a width and height or a viewBox, or save it as a PNG.',
     },
   ]
 

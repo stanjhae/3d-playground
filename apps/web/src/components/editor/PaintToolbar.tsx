@@ -21,10 +21,26 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { uploadForStudio } from '../../lib/uploaded-images'
+import { UploadsTray } from './UploadsTray'
 import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ProColour } from './ProColour'
 import { Swatch } from '../ui/Swatch'
+
+/**
+ * The file a cloud upload sends: PNG and JPEG as chosen, an SVG drawn to a
+ * PNG first (the server stores no SVG; see svg-upload.ts). The drawing
+ * code loads only when an SVG is picked.
+ */
+async function uploadablePng({ file }: { file: File }): Promise<{ ok: true; file: Blob } | { ok: false; code: 'invalid'; message: string }> {
+  if (file.type !== 'image/svg+xml' && !/\.svg$/i.test(file.name)) {
+    return { ok: true, file }
+  }
+
+  const { rasteriseSvg } = await import('../../lib/svg-upload')
+  const drawn = await rasteriseSvg({ file })
+  return drawn.ok ? drawn : { ok: false, code: 'invalid', message: drawn.message }
+}
 
 function toolButtonClass({ selected }: { selected: boolean }) {
   return cn('min-h-11 border px-3', chromeTextClass(), {
@@ -78,6 +94,8 @@ export function PaintToolbar({
   const [artworkError, setArtworkError] = useState<string | null>(null)
   const cloudDesign = useEditorStore((state) => state.cloud !== null)
   const [uploading, setUploading] = useState(false)
+  // Counts this session's uploads, so the tray lists the newest first.
+  const [uploadsSeen, setUploadsSeen] = useState(0)
   const selectedWord = selectedTextLayer({
     document: documentState,
     selectedLayerId,
@@ -291,7 +309,7 @@ export function PaintToolbar({
               type="file"
               accept={
                 cloudDesign
-                  ? 'image/png,image/jpeg'
+                  ? 'image/png,image/jpeg,image/svg+xml,.svg'
                   : 'image/png,image/jpeg,image/webp,image/gif'
               }
               className="hidden"
@@ -308,15 +326,18 @@ export function PaintToolbar({
                 if (cloudDesign) {
                   setArtworkError(null)
                   setUploading(true)
-                  void uploadForStudio({ file }).then((result) => {
-                    setUploading(false)
+                  void uploadablePng({ file })
+                    .then((prepared) => (prepared.ok ? uploadForStudio({ file: prepared.file }) : prepared))
+                    .then((result) => {
+                      setUploading(false)
 
-                    if (result.ok) {
-                      addUploadedImage(result.data)
-                    } else if (result.code !== 'account-changed') {
-                      setArtworkError(`Upload failed: ${result.message}`)
-                    }
-                  })
+                      if (result.ok) {
+                        addUploadedImage(result.data)
+                        setUploadsSeen((count) => count + 1)
+                      } else if (result.code !== 'account-changed') {
+                        setArtworkError(`Upload failed: ${result.message}`)
+                      }
+                    })
                   return
                 }
 
@@ -387,9 +408,12 @@ export function PaintToolbar({
           {/* What the upload takes, said before the picker opens rather than after a refusal. */}
           <p className="font-body text-xs text-flv-muted">
             {cloudDesign
-              ? 'PNG or JPEG, up to 10 MB. A PNG with a transparent background sits cleanest on the cloth.'
+              ? 'PNG, JPEG or SVG, up to 10 MB. A PNG with a transparent background sits cleanest on the cloth.'
               : 'PNG, JPEG, WebP or GIF, up to 1.2 MB.'}
           </p>
+          {cloudDesign ? (
+            <UploadsTray refreshKey={uploadsSeen} onError={setArtworkError} />
+          ) : null}
         </>
       ) : null}
       {showText ? (

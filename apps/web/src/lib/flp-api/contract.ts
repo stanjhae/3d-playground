@@ -282,6 +282,12 @@ export type PublicationResponse = {
   seq: number | null
 }
 
+/** `POST /designs/:id/publication`: also the words the live card must show. */
+export type PublishResponse = PublicationResponse & {
+  title: string
+  displayName: string | null
+}
+
 /** `GET /assets/:id` and finalize (S01 #170). */
 export type AssetResponse =
   | { assetId: string; status: 'staged' }
@@ -298,6 +304,28 @@ export type AssetResponse =
       readUrl: string
       readUrlExpiresIn: number
     }
+
+/** One earlier upload in `GET /assets`, ready to place again without re-uploading. */
+export type AssetListItem = {
+  assetId: string
+  mimeType: ImageMimeType
+  width: number
+  height: number
+  byteSize: number
+  createdAt: string
+  /** Short-lived signed read URL, as for `GET /assets/:id`. */
+  readUrl: string
+}
+
+/** `GET /assets?before=<createdAt>&limit=<n>`: the caller's ready uploads, newest first. */
+export type AssetList = {
+  items: AssetListItem[]
+  readUrlExpiresIn: number
+  /** Pass as `before` for the next page; null on the last page. */
+  nextBefore: string | null
+}
+
+export const ASSET_PAGE_LIMITS = { default: 24, max: 60 } as const
 
 /** `POST /assets`: a staged reservation and where to PUT the original. */
 export type AssetReservation = {
@@ -614,6 +642,36 @@ export function parseVersionListQuery({
 
   if (limit === null || limit > VERSION_PAGE_LIMITS.max) {
     issues.push({ path: '$.limit', message: `expected 1–${VERSION_PAGE_LIMITS.max}` })
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, error: apiError({ code: 'invalid', message: 'Request is invalid', issues }) }
+  }
+
+  return { ok: true, query: { before, limit: limit as number } }
+}
+
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/
+
+export type AssetListQuery = { before: string | null; limit: number }
+
+/** `before` is a `createdAt` from an earlier page; anything else is refused. */
+export function parseAssetListQuery({
+  params,
+}: {
+  params: URLSearchParams
+}): { ok: true; query: AssetListQuery } | { ok: false; error: ApiError } {
+  const issues: ValidationIssue[] = []
+  const before = params.get('before')
+  const rawLimit = params.get('limit')
+  const limit = rawLimit === null ? ASSET_PAGE_LIMITS.default : positiveInteger({ text: rawLimit })
+
+  if (before !== null && (!TIMESTAMP.test(before) || Number.isNaN(Date.parse(before)))) {
+    issues.push({ path: '$.before', message: 'expected a createdAt from an earlier page' })
+  }
+
+  if (limit === null || limit > ASSET_PAGE_LIMITS.max) {
+    issues.push({ path: '$.limit', message: `expected 1–${ASSET_PAGE_LIMITS.max}` })
   }
 
   if (issues.length > 0) {

@@ -112,8 +112,15 @@ export function AvatarRail() {
 
   return (
     <aside className={railFrameClass()}>
-      <p className={chromeKickerClass()}>{HOUSE_COPY.avatar}</p>
-      <p className={chromeMutedClass()}>{FLV_COPY.visualFitNote}</p>
+      {/* The figure is the studio's: published pictures and the share page
+          show the garment alone (beta audit, Dec 2026), so it says so. */}
+      <div className="flex items-center gap-2">
+        <p className={chromeKickerClass()}>{HOUSE_COPY.avatar}</p>
+        <span className="rounded-full border border-flv-line px-2 py-0.5 font-body text-xs text-flv-muted">Preview only</span>
+      </div>
+      <p className={chromeMutedClass()}>
+        {FLV_COPY.visualFitNote} Your published pictures and share page show the garment on its own.
+      </p>
       <RadioGroup
         className="flex flex-wrap gap-2"
         aria-label="Avatar filter"

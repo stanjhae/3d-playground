@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 
 import { createEmptyDesign } from './design-schema'
+import { type TextLayer, documentHasInk } from './design-document'
 import { useEditorStore } from './editor-store'
+import { NEW_WORD_PANEL_SHARE, layerBox } from './layer-hit'
 
 const store = () => useEditorStore.getState()
 
@@ -136,6 +138,36 @@ describe('editor store on canonical v2 (E01 #152)', () => {
     store().setGarmentId({ garmentId: 'tee' })
 
     expect(contentIds()).toEqual(teeContent)
+  })
+
+  test('a long new word fits the gown’s narrow front (audit: "MAISON" read "AISO")', () => {
+    store().setGarmentId({ garmentId: 'gown' })
+    store().addText({ content: 'MAISON', panel: 'front' })
+
+    const word = store().document.layers.find((layer) => layer.kind === 'text')
+    expect(word?.kind).toBe('text')
+    expect(layerBox({ layer: word as TextLayer }).width).toBeLessThanOrEqual(NEW_WORD_PANEL_SHARE + 0.01)
+    store().setGarmentId({ garmentId: 'tee' })
+  })
+
+  test('blank for the publish guard: a plain colour is still blank; a print or a word is not (audit)', () => {
+    const blank = () => !documentHasInk({ document: store().document })
+    expect(blank()).toBe(true)
+    store().applyBaseColor({ color: '#3b7a9e' })
+    expect(blank()).toBe(true)
+    store().setBasePattern({ patternId: 'stripe' })
+    expect(blank()).toBe(false)
+    store().undoLast()
+    store().addText({ content: 'HI' })
+    expect(blank()).toBe(false)
+  })
+
+  test('the cloth takes any hex colour, not only the swatches (audit)', () => {
+    store().applyBaseColor({ color: '#3b7a9e' })
+
+    expect(store().overrides.find((entry) => entry.meshName === 'body')?.color).toBe('#3b7a9e')
+    store().undoLast()
+    expect(store().overrides.find((entry) => entry.meshName === 'body')?.color).not.toBe('#3b7a9e')
   })
 
   test('the stripe base is one undoable step and projects onto every panel', () => {

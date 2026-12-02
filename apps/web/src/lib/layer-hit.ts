@@ -99,6 +99,30 @@ export function layerBox({
   }
 }
 
+/** The widest share of its panel a new word starts at, so it never begins cut off. */
+export const NEW_WORD_PANEL_SHARE = 0.8
+
+/**
+ * The scale a new word takes: its own, unless that would run wider than
+ * `share` of the panel (a long word on a narrow gown front read "AISO").
+ */
+export function fittedTextScale({ layer, share = NEW_WORD_PANEL_SHARE }: { layer: TextLayer; share?: number }) {
+  let scale = layer.scale
+
+  // Width is near-linear in scale; a second pass settles the minimum sizes.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const width = layerBox({ layer: { ...layer, scale, scaleY: undefined } }).width
+
+    if (width <= share) {
+      break
+    }
+
+    scale *= share / width
+  }
+
+  return clampLayerScale(Math.min(scale, layer.scale))
+}
+
 function atlasBox({
   layer,
 }: {
@@ -203,6 +227,15 @@ export function layerShareOnPanel({ layer }: { layer: PlaceableLayer }) {
 
 export function layerMostlyOffPanel({ layer }: { layer: PlaceableLayer }) {
   return layerShareOnPanel({ layer }) < MOSTLY_OFF_PANEL_SHARE
+}
+
+/**
+ * How far a layer runs past its panel's print edge: 'mostly' when most of it
+ * won't show, 'edge' when only some is cut off, else null (all on the cloth).
+ */
+export function layerOffPanel({ layer }: { layer: PlaceableLayer }): 'mostly' | 'edge' | null {
+  const share = layerShareOnPanel({ layer })
+  return share < MOSTLY_OFF_PANEL_SHARE ? 'mostly' : share < 1 ? 'edge' : null
 }
 
 export function canvasLayerFrame({

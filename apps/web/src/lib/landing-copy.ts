@@ -1,4 +1,4 @@
-import { listRailGarments } from './garments'
+import { listRailGarments } from './garments.ts'
 
 /** "Gown, Tee and Hoodie" from the names the studio actually offers. */
 function englishList({ items }: { items: readonly string[] }) {

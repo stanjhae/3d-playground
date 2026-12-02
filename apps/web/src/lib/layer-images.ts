@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react'
 import type { DesignDocument } from './design-document'
 import { isObjectUrlSrc, isSafeLayerSrc } from './look-thumbnail'
 import type { AtlasBuffer } from './paint-atlas'
+import { imageUrlForKey, layerImageKey, parseImageKey } from './svg-recolor'
 
+/**
+ * The keys of the images a document draws: each source, and a recoloured
+ * graphic's source with its swaps (`layerImageKey`), decoded on its own.
+ */
 export function listLayerSrcs({
   document,
 }: {
@@ -14,8 +19,12 @@ export function listLayerSrcs({
       return []
     }
 
-    if (layer.kind === 'art' || layer.kind === 'graphic') {
+    if (layer.kind === 'art') {
       return layer.src ? [layer.src] : []
+    }
+
+    if (layer.kind === 'graphic') {
+      return layer.src ? [layerImageKey({ src: layer.src, recolor: layer.recolor })] : []
     }
 
     // An image fill (reader R2) draws its asset too.
@@ -72,14 +81,19 @@ export function layerRasterSize({
   }
 }
 
+/** Decodes an image key (`listLayerSrcs`): a source, or a library SVG with its colours swapped. */
 export async function decodeLayerImage({
-  src,
+  src: key,
 }: {
   src: string
 }): Promise<AtlasBuffer | null> {
+  const { src } = parseImageKey({ key })
+
   if ((!isSafeLayerSrc({ src }) && !isObjectUrlSrc({ src })) || typeof document === 'undefined') {
     return null
   }
+
+  const url = key === src ? src : await imageUrlForKey({ key })
 
   return new Promise((resolve) => {
     const image = new Image()
@@ -110,7 +124,7 @@ export async function decodeLayerImage({
     image.onerror = () => {
       resolve(null)
     }
-    image.src = src
+    image.src = url
   })
 }
 

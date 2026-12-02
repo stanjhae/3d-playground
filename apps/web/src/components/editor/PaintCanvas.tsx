@@ -55,13 +55,15 @@ import { atlasSourceRect } from '../../lib/panel-uv'
 import { clothColorOf } from '../../lib/cloth-color'
 import { cn } from '../../lib/cn'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
-import { Minus, Plus } from 'lucide-react'
+import { LayoutGrid, Maximize2, Minus, Plus, Square } from 'lucide-react'
 import { LOCKED_NOTICE, announce, flashNotice } from '../../lib/studio-announcer'
 import { PanelShapeIcon } from './PanelShapeIcon'
 import { SelectionToolbar } from './SelectionToolbar'
 import { MultiSelectionToolbar } from './MultiSelectionToolbar'
 import { chromeKickerClass, chromeTextClass } from '../../lib/studio-chrome'
 import { useLgUp } from '../../lib/viewport'
+import { useStudioMode } from '../../lib/studio-mode'
+import { RadioGroup } from '../ui/RadioGroup'
 import { CANONICAL_LIMITS } from '../../lib/canonical-document'
 import {
   type FramePoint,
@@ -488,8 +490,13 @@ function SnapGuideOverlay({ guides, zoom }: { guides: SnapGuide[]; zoom: number 
   )
 }
 
-/** −, the zoom, + and Fit for one panel (`panel-zoom.ts`); keys: + − 0. */
-function ZoomControl({ panel, label, view }: { panel: PanelId; label: string; view: PanelView }) {
+/**
+ * −, the zoom, + and Fit for one panel (`panel-zoom.ts`); keys: + − 0.
+ * Beside the panel rather than over it: on the panel it hid the bottom of
+ * the artwork (studio workspace audit, 2 Dec).
+ */
+function ZoomControl({ panel, label }: { panel: PanelId; label: string }) {
+  const view = usePanelViews((state) => panelViewOf({ views: state.views, panel }))
   const setView = usePanelViews((state) => state.setView)
   const fit = usePanelViews((state) => state.fit)
   const button =
@@ -500,7 +507,7 @@ function ZoomControl({ panel, label, view }: { panel: PanelId; label: string; vi
       role="group"
       aria-label={`${label} zoom`}
       data-zoom-control
-      className="absolute right-1.5 bottom-1.5 z-20 flex items-center gap-0.5 rounded-full border border-flv-line bg-white/95 p-0.5 font-body text-xs text-flv-ink shadow-sm"
+      className="flex shrink-0 items-center gap-0.5 rounded-full border border-flv-line bg-white p-0.5 font-body text-xs text-flv-ink"
       // A press here is for the control, not a stroke on the panel.
       onPointerDown={(event) => event.stopPropagation()}
       // A click leaves focus where it was, so Space still pans after it.
@@ -628,6 +635,8 @@ function PaintSurface({
     session: string
     moved: boolean
     hitId: string
+    /** A tap goes inside the picked group to this word and opens it for typing. */
+    openWord?: boolean
   } | null>(null)
   const marqueeRef = useRef<{ originX: number; originY: number; base: string[] } | null>(null)
   const [marquee, setMarquee] = useState<{ left: number; right: number; bottom: number; top: number } | null>(null)
@@ -976,6 +985,11 @@ function PaintSurface({
       const picked = hitPlaceableLayer({ document: liveDocument, panel, x: point.x, y: point.y })
 
       if (picked && selection.includes(picked.id)) {
+        // With its group already picked, a second tap (or a double-click)
+        // goes inside the group to the one item, as in other design tools;
+        // a word opens for typing. Any other tap on a group keeps it picked.
+        const members = groupMemberIds({ document: liveDocument, layerId: picked.id })
+        const groupPicked = members.length > 1 && members.length === selection.length && members.every((id) => selection.includes(id))
         groupDragRef.current = {
           originX: point.x,
           originY: point.y,
@@ -984,8 +998,8 @@ function PaintSurface({
             .map((layer) => ({ layerId: layer.id, x: layer.x, y: layer.y })),
           session: `drag:${Date.now()}:${Math.random()}`,
           moved: false,
-          // Tapping a grouped one keeps its group picked.
-          hitId: groupMemberIds({ document: liveDocument, layerId: picked.id }).length > 1 ? '' : picked.id,
+          hitId: members.length > 1 && !groupPicked ? '' : picked.id,
+          openWord: groupPicked && picked.kind === 'text',
         }
         return
       }
@@ -1050,6 +1064,7 @@ function PaintSurface({
       wordArmed: Boolean(word),
       hitsLayer: Boolean(hit),
       rotatingView: false,
+      holding: selection.length > 0,
     })
 
     // A grouped item is picked, and moved, with its whole group.
@@ -1325,6 +1340,13 @@ function PaintSurface({
       // (a group's tap keeps the group).
       if (!group.moved && group.hitId) {
         selectLayer({ selectedLayerId: group.hitId })
+        const word = group.openWord ? useEditorStore.getState().document.layers.find((layer) => layer.id === group.hitId) : null
+
+        if (word?.kind === 'text' && !word.locked) {
+          editStartContentRef.current = word.content
+          setDraftWord(word.content)
+          setEditingWord(true)
+        }
       }
       return
     }
@@ -1630,8 +1652,6 @@ function PaintSurface({
           />
         ) : null}
       </div>
-      {/* The active panel's zoom; another panel's too while it is zoomed, to Fit it. */}
-      {active || view.zoom > 1 ? <ZoomControl panel={panel} label={label} view={view} /> : null}
     </div>
   )
 }
@@ -1811,8 +1831,22 @@ export function PaintCanvas({
     }
   }
 
+  const labelOf = (panel: PanelId) => panels.find((entry) => entry.id === panel)?.label ?? panel
+  // At lg the sides show one at a time (large, with thumbnails of the rest) or all at once.
+  const sideView = useStudioMode((state) => state.sideView)
+  const setSideView = useStudioMode((state) => state.setSideView)
+  const panelViews = usePanelViews((state) => state.views)
+  const wide = quad && lgUp
+  const allSides = wide && sideView === 'all'
+  const focusSide = (panel: PanelId) => {
+    showPanel({ panel })
+    // Show which piece of the garment that is.
+    flashPanel({ panel })
+  }
+
   return (
-    <aside className="flv-panel flex h-full min-h-80 flex-col gap-3 p-3">
+    // The selection toolbars stay inside this box (`useFollowAnchor`), off the tools beside it.
+    <aside className="flv-panel flex h-full min-h-80 flex-col gap-3 p-3" data-toolbar-bounds>
       {/* The sides' true shapes, even when no 3D view is mounted to read them from. */}
       {documentState.modelSrc && documentState.panelUv ? (
         <Suspense fallback={null}>
@@ -1820,8 +1854,9 @@ export function PaintCanvas({
         </Suspense>
       ) : null}
       <div className="flex items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-3">
-          <p className={chromeKickerClass()}>Every side</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+          {/* One side large: its name heads it, as each side's does in the grid. */}
+          <p className={chromeKickerClass()}>{wide && !allSides ? labelOf(paintPanel) : 'Every side'}</p>
           {/* A busy print can hide the garment's shape while drawing (tester, 22 Nov). */}
           <button
             type="button"
@@ -1835,54 +1870,62 @@ export function PaintCanvas({
             Hide print
           </button>
         </div>
-        <nav
-          aria-label={HOUSE_COPY.draw}
-          className={cn('flex flex-wrap justify-end gap-x-3', {
-            'lg:hidden': quad,
-          })}
-        >
-          {panels.map((panel) => (
-            <button
-              key={panel.id}
-              type="button"
-              // An item dragged onto a tab moves to that panel.
-              data-panel-target={panel.id}
-              aria-pressed={paintPanel === panel.id}
-              onClick={() => {
-                showPanel({ panel: panel.id })
-                // Show which piece of the garment that is.
-                flashPanel({ panel: panel.id })
-              }}
-              className={cn('inline-flex min-h-11 items-center gap-1.5', chromeTextClass(), {
-                'text-flv-accent': paintPanel === panel.id,
-                'text-flv-muted hover:text-flv-accent': paintPanel !== panel.id,
-              })}
-            >
-              <PanelShapeIcon panel={panel.id} />
-              {panel.label}
-            </button>
-          ))}
-        </nav>
+        {wide ? (
+          <RadioGroup aria-label="Sides shown" className="flex shrink-0 rounded-full border border-flv-line p-0.5">
+            {(['one', 'all'] as const).map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                role="radio"
+                aria-checked={sideView === choice}
+                data-tip={choice === 'one' ? 'Work on one side, large' : 'See every side at once'}
+                onClick={() => setSideView({ sideView: choice })}
+                className={cn('inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 font-body text-sm', {
+                  'bg-flv-soft font-medium text-flv-ink': sideView === choice,
+                  'text-flv-muted hover:text-flv-accent': sideView !== choice,
+                })}
+              >
+                {choice === 'one' ? <Square aria-hidden className="size-3.5" /> : <LayoutGrid aria-hidden className="size-3.5" />}
+                {choice === 'one' ? 'One side' : 'All sides'}
+              </button>
+            ))}
+          </RadioGroup>
+        ) : (
+          <SideTabs panels={panels} paintPanel={paintPanel} onPick={focusSide} />
+        )}
       </div>
-      {quad && lgUp ? (
+      {allSides ? (
         <div
           className="grid min-h-0 flex-1 grid-cols-2 gap-2"
           // Two per row: the tee's four panels, or a template's own (a hood, a skirt).
           style={{ gridTemplateRows: `repeat(${Math.ceil(mountedPanels.length / 2)}, minmax(0, 1fr))` }}
         >
           {mountedPanels.map((panelId) => {
-            const meta = panels.find((panel) => panel.id === panelId)
+            const zoomed = panelViewOf({ views: panelViews, panel: panelId }).zoom > 1
 
             return (
               <div key={panelId} className="flex min-h-0 flex-col gap-1">
-                <p
-                  className={cn(chromeTextClass(), {
-                    'text-flv-accent': paintPanel === panelId,
-                    'text-flv-muted': paintPanel !== panelId,
-                  })}
-                >
-                  {meta?.label ?? panelId}
-                </p>
+                <div className="flex min-h-9 items-center justify-between gap-2">
+                  {/* Its name opens it large, the one side to work on. */}
+                  <button
+                    type="button"
+                    aria-label={`Show ${labelOf(panelId)} large`}
+                    data-tip="Show this side large"
+                    onClick={() => {
+                      focusSide(panelId)
+                      setSideView({ sideView: 'one' })
+                    }}
+                    className={cn('group inline-flex min-h-9 items-center gap-1.5', chromeTextClass(), {
+                      'text-flv-accent': paintPanel === panelId,
+                      'text-flv-muted hover:text-flv-accent': paintPanel !== panelId,
+                    })}
+                  >
+                    {labelOf(panelId)}
+                    <Maximize2 aria-hidden className="size-3.5 opacity-60 group-hover:opacity-100" />
+                  </button>
+                  {/* The active panel's zoom; another panel's too while it is zoomed, to Fit it. */}
+                  {paintPanel === panelId || zoomed ? <ZoomControl panel={panelId} label={labelOf(panelId)} /> : null}
+                </div>
                 <div className={PANEL_FRAME_CLASS}>
                   <PaintSurface
                     {...surfaceProps({
@@ -1896,15 +1939,130 @@ export function PaintCanvas({
           })}
         </div>
       ) : (
-        <div className={PANEL_FRAME_CLASS}>
-          <PaintSurface
-            {...surfaceProps({
-              panel: paintPanel,
-              canvasRef: phoneCanvasRef,
-            })}
-          />
-        </div>
+        <>
+          <div className={PANEL_FRAME_CLASS}>
+            <PaintSurface
+              {...surfaceProps({
+                panel: paintPanel,
+                canvasRef: phoneCanvasRef,
+              })}
+            />
+          </div>
+          {/* Below the side, never on it: the other sides to switch to, and the zoom. */}
+          <div className="flex items-end justify-between gap-3">
+            {wide ? (
+              <SideStrip panels={panels} paintPanel={paintPanel} atlas={atlas} document={documentState} onPick={focusSide} />
+            ) : (
+              <span />
+            )}
+            <ZoomControl panel={paintPanel} label={labelOf(paintPanel)} />
+          </div>
+        </>
       )}
     </aside>
+  )
+}
+
+type SidePicker = {
+  panels: readonly { id: PanelId; label: string }[]
+  paintPanel: PanelId
+  onPick: (panel: PanelId) => void
+}
+
+/** The sides by name, to switch between them: one at a time below lg. */
+function SideTabs({ panels, paintPanel, onPick }: SidePicker) {
+  return (
+    <nav aria-label={HOUSE_COPY.draw} className="flex flex-wrap justify-end gap-x-3">
+      {panels.map((panel) => (
+        <button
+          key={panel.id}
+          type="button"
+          // An item dragged onto a tab moves to that panel.
+          data-panel-target={panel.id}
+          aria-pressed={paintPanel === panel.id}
+          onClick={() => onPick(panel.id)}
+          className={cn('inline-flex min-h-11 items-center gap-1.5', chromeTextClass(), {
+            'text-flv-accent': paintPanel === panel.id,
+            'text-flv-muted hover:text-flv-accent': paintPanel !== panel.id,
+          })}
+        >
+          <PanelShapeIcon panel={panel.id} />
+          {panel.label}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+/** A thumbnail's height on screen, in CSS pixels. */
+const THUMB_HEIGHT = 56
+
+/**
+ * Every side as a small picture under the one being worked on (studio
+ * workspace, 2 Dec), as page thumbnails are in Canva: press one to work on
+ * it. Named and pressed like the tabs, and an item dragged onto one moves
+ * to that side.
+ */
+function SideStrip({
+  panels,
+  paintPanel,
+  atlas,
+  document: designDocument,
+  onPick,
+}: SidePicker & { atlas: HTMLCanvasElement | null; document: DesignDocument }) {
+  return (
+    <nav aria-label={HOUSE_COPY.draw} className="-mb-1 flex min-w-0 gap-2 overflow-x-auto pb-1">
+      {panels.map((panel) => (
+        <button
+          key={panel.id}
+          type="button"
+          data-panel-target={panel.id}
+          aria-pressed={paintPanel === panel.id}
+          // "Back side", not just "Back": only the camera's view is called Back (tester pass 3).
+          aria-label={`${panel.label} side`}
+          onClick={() => onPick(panel.id)}
+          className={cn('flex shrink-0 flex-col items-center gap-1 rounded-lg border p-1 font-body text-xs', {
+            'border-flv-accent text-flv-accent': paintPanel === panel.id,
+            'border-flv-line text-flv-muted hover:border-flv-accent hover:text-flv-accent': paintPanel !== panel.id,
+          })}
+        >
+          <SideThumb panel={panel.id} atlas={atlas} document={designDocument} />
+          {panel.label}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+/** One side's print on its cloth, small; a picture only, so the button is named by its label. */
+function SideThumb({ panel, atlas, document: designDocument }: { panel: PanelId; atlas: HTMLCanvasElement | null; document: DesignDocument }) {
+  const ref = useRef<HTMLCanvasElement | null>(null)
+  const aspect = designDocument.panelAspects?.[panel] ?? DEFAULT_PANEL_ASPECT
+  const height = THUMB_HEIGHT * 2
+  const width = Math.round(height * aspect)
+  const ground = clothColorOf({ document: designDocument })
+
+  useEffect(() => {
+    const context = ref.current?.getContext('2d')
+
+    if (!context || !atlas) {
+      return
+    }
+
+    context.fillStyle = ground
+    context.fillRect(0, 0, width, height)
+    const source = atlasSourceRect({ panel, width: atlas.width, height: atlas.height, rects: designDocument.panelUv })
+    context.drawImage(atlas, source.sourceX, source.sourceY, source.sourceWidth, source.sourceHeight, 0, 0, width, height)
+  }, [atlas, designDocument.panelUv, ground, height, panel, width])
+
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden
+      width={width}
+      height={height}
+      className="block rounded-sm bg-ivory"
+      style={{ height: THUMB_HEIGHT, width: THUMB_HEIGHT * aspect }}
+    />
   )
 }

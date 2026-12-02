@@ -29,7 +29,69 @@ function writeFlatSides({ on, storage = deviceStorage() }: { on: boolean; storag
   }
 }
 
+/**
+ * How the flat sides show at lg (studio workspace, 2 Dec): one side large,
+ * with the others as thumbnails to switch to, or every side at once in a
+ * grid. One side is the default: in the grid the front was about 240 px
+ * wide at 1440, too small to work on.
+ */
+export type SideView = 'one' | 'all'
+export const SIDE_VIEW_KEY = 'flp-side-view'
+
+export function readSideView({ storage = deviceStorage() }: { storage?: Storage | null } = {}): SideView {
+  try {
+    return storage?.getItem(SIDE_VIEW_KEY) === 'all' ? 'all' : 'one'
+  } catch {
+    return 'one'
+  }
+}
+
+/**
+ * The flat sides' share of the stage's width at lg, beside the 3D garment.
+ * Dragged by the splitter between them; kept per device.
+ */
+export const SIDES_SPLIT_KEY = 'flp-sides-split'
+export const SIDES_SPLIT_MIN = 0.3
+export const SIDES_SPLIT_MAX = 0.75
+export const SIDES_SPLIT_DEFAULT = 0.6
+
+export function clampSidesSplit({ split }: { split: number }) {
+  if (!Number.isFinite(split)) {
+    return SIDES_SPLIT_DEFAULT
+  }
+
+  return Math.min(SIDES_SPLIT_MAX, Math.max(SIDES_SPLIT_MIN, split))
+}
+
+export function readSidesSplit({ storage = deviceStorage() }: { storage?: Storage | null } = {}) {
+  try {
+    const stored = storage?.getItem(SIDES_SPLIT_KEY)
+    return stored ? clampSidesSplit({ split: Number(stored) }) : SIDES_SPLIT_DEFAULT
+  } catch {
+    return SIDES_SPLIT_DEFAULT
+  }
+}
+
+function writeSetting({ key, value, storage = deviceStorage() }: { key: string; value: string; storage?: Storage | null }) {
+  try {
+    storage?.setItem(key, value)
+  } catch {
+    // A blocked store still switches for this visit.
+  }
+}
+
 type StudioModeState = {
+  sideView: SideView
+  setSideView: ({ sideView }: { sideView: SideView }) => void
+  sidesSplit: number
+  setSidesSplit: ({ split }: { split: number }) => void
+  /**
+   * Below lg, the tool sheet's height in pixels once it has been dragged;
+   * null keeps its resting height. Per visit: a phone turned or a new
+   * design starts from the resting height.
+   */
+  sheetHeight: number | null
+  setSheetHeight: ({ height }: { height: number | null }) => void
   flatSides: boolean
   setFlatSides: ({ flatSides }: { flatSides: boolean }) => void
   /** Whether the open rail entry's panel shows; folded away, the garment takes its room. Per visit. */
@@ -38,6 +100,21 @@ type StudioModeState = {
 }
 
 export const useStudioMode = create<StudioModeState>((set) => ({
+  sideView: readSideView(),
+  setSideView: ({ sideView }) => {
+    writeSetting({ key: SIDE_VIEW_KEY, value: sideView })
+    set({ sideView })
+  },
+  sidesSplit: readSidesSplit(),
+  setSidesSplit: ({ split }) => {
+    const next = clampSidesSplit({ split })
+    writeSetting({ key: SIDES_SPLIT_KEY, value: String(next) })
+    set({ sidesSplit: next })
+  },
+  sheetHeight: null,
+  setSheetHeight: ({ height }) => {
+    set({ sheetHeight: height })
+  },
   flatSides: readFlatSides(),
   setFlatSides: ({ flatSides }) => {
     writeFlatSides({ on: flatSides })

@@ -1,16 +1,18 @@
 import { createClient } from '@supabase/supabase-js'
 
-import { garmentCredit, getGarment, sideViewAlt } from '../garments.ts'
+import { garmentCredit, getGarment, sideViewAlt, sideViewLabel } from '../garments.ts'
 import { embeddedJson, escapeHtml, injectBeforeRoot, replaceSiteHead } from '../html-shell.ts'
 import { shareCardHead, shareCardHtml } from '../og-card.ts'
 import { type PublicLimiter, sharedLimiter } from '../rate-limit.ts'
-import type { PublicDesign } from './publication.ts'
+import type { PublicDesign, PublishedDesign } from './publication.ts'
 import {
   PUBLIC_CACHE_CONTROL,
   PUBLIC_ROBOTS,
   findPublishedDesign,
   publicDesignPayload,
   publicImagePath,
+  publicShareCardPath,
+  shareCardOf,
 } from './publication.ts'
 import { type FlpServerEnv, flpServerEnv } from './server.ts'
 
@@ -63,11 +65,14 @@ const STATIC_VIEWS: StaticView[] = [
   { kind: 'view_back', label: 'Back', alt: 'back view' },
 ]
 
-/** Named from the wearer's side: render `left` is the wearer's right (#179). */
-const STATIC_SLEEVE_VIEWS: StaticView[] = [
-  { kind: 'view_left', label: "Wearer's right", alt: "wearer's right sleeve" },
-  { kind: 'view_right', label: "Wearer's left", alt: "wearer's left sleeve" },
-]
+/**
+ * Named from the wearer's side: render `left` is the wearer's right (#179).
+ * Captions and alt text say "side" on a garment without sleeves (`sideViewLabel`).
+ */
+const STATIC_SLEEVE_VIEWS = [
+  { kind: 'view_left', panel: 'left', alt: "wearer's right sleeve" },
+  { kind: 'view_right', panel: 'right', alt: "wearer's left sleeve" },
+] as const
 
 /**
  * The shared page's views as plain HTML inside `#root`, so the preloaded
@@ -80,6 +85,29 @@ const STATIC_SLEEVE_VIEWS: StaticView[] = [
 function shareCredit({ garmentId }: { garmentId: string }) {
   const credit = garmentCredit({ garmentId })
   return credit ? { credit: `${credit.label}, ${credit.license}` } : {}
+}
+
+/**
+ * The link-preview image: the 1200×630 share card when the live publication
+ * has one for its current words; otherwise (published before share cards,
+ * or the card upload failed) the front view, as before.
+ */
+export async function shareImage({ origin, published }: { origin: string; published: PublishedDesign }) {
+  const card = await shareCardOf({ published })
+
+  if (card) {
+    return {
+      imageUrl: `${origin}${publicShareCardPath({ slug: published.slug, seq: published.seq, fingerprint: card.fingerprint })}`,
+      imageType: card.mimeType,
+      isCard: true,
+    }
+  }
+
+  return {
+    imageUrl: `${origin}${publicImagePath({ slug: published.slug })}`,
+    imageType: published.renderPaths.get('view_front')?.endsWith('.png') ? 'image/png' : 'image/jpeg',
+    isCard: false,
+  }
 }
 
 function staticShareMarkup({ payload }: { payload: PublicDesign }) {
@@ -96,7 +124,12 @@ function staticShareMarkup({ payload }: { payload: PublicDesign }) {
   // Older publications have no sleeve views; show only what exists.
   const sleeves = STATIC_SLEEVE_VIEWS.flatMap((view) => {
     const src = payload.renders[view.kind]
-    return src ? [item({ ...view, alt: sideViewAlt({ alt: view.alt, garmentId: payload.garmentId }) }, src, true)] : []
+    const shown: StaticView = {
+      kind: view.kind,
+      label: sideViewLabel({ panel: view.panel, garmentId: payload.garmentId }),
+      alt: sideViewAlt({ alt: view.alt, garmentId: payload.garmentId }),
+    }
+    return src ? [item(shown, src, true)] : []
   }).join('')
   const sleeveList = sleeves ? `<ul class="${SLEEVE_GRID_CLASS}">${sleeves}</ul>` : ''
   // The 3D view's poster: the front still, where the 3D view will draw.
@@ -192,8 +225,7 @@ export async function handleSharePage({
         slug: published.slug,
         title: published.title,
         displayName: published.displayName,
-        imageUrl: `${url.origin}${publicImagePath({ slug: published.slug })}`,
-        imageType: published.renderPaths.get('view_front')?.endsWith('.png') ? 'image/png' : 'image/jpeg',
+        ...(await shareImage({ origin: url.origin, published })),
         ...shareCredit({ garmentId: published.garmentId }),
       }
     : null

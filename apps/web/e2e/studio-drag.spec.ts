@@ -3,7 +3,7 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
 import { type PlaceableLayer, canvasLayerFrame, rotateHandleBelow } from '../src/lib/layer-hit'
 import { SELECTION_COLOR } from '../src/lib/selection-chrome'
 import { currentTemplateFor } from '../src/lib/template-manifest'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, graphicTile } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, graphicTile } from './helpers'
 
 /**
  * Drag-and-drop in the studio (S-B): a mark dragged on the 3D cloth, across
@@ -299,6 +299,7 @@ test('an undo in the middle of a drag ends the drag; letting go puts nothing bac
 test('a mark on a sleeve panel drags, and stays on the sleeve pinned to its edge when dragged past it', async ({ page }) => {
   test.setTimeout(150_000)
   await openDesign({ page, label: 'sleevedrag' })
+  await focusSide({ page, panel: 'Right sleeve' })
   const sleeve = panelCanvas({ page, panel: 'Right sleeve' })
   const box = (await sleeve.boundingBox())!
   // Picks the sleeve, then a tapped graphic lands on it.

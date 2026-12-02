@@ -42,8 +42,11 @@ export type LayerPatch = {
   tracking?: number
   /** A word's outline, colour and width in ems; null takes it off. */
   outline?: { color: string; width: number } | null
+  /** A library graphic's colour swaps, original to new, whole; null gives it its own colours back. */
+  recolor?: Record<string, string> | null
 }
 import type { MaterialOverride } from './design-schema'
+import { normalizeRecolor } from './svg-recolor'
 
 export type DesignCommand =
   | { type: 'addStroke'; stroke: Stroke }
@@ -262,6 +265,16 @@ function applyToDocument({
           } else if (command.patch[flag] === false) {
             delete layer[flag]
           }
+        }
+      }
+
+      if (layer.kind === 'graphic' && command.patch.recolor !== undefined) {
+        const recolor = normalizeRecolor({ recolor: command.patch.recolor })
+
+        if (recolor) {
+          layer.recolor = recolor
+        } else {
+          delete layer.recolor
         }
       }
 

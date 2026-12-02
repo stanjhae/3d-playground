@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectNoCspViolations, newEmail, signIn, watchCsp, chooseTool } from './helpers'
+import { deleteAccounts, expectNoCspViolations, focusSide, newEmail, signIn, watchCsp, chooseTool } from './helpers'
 
 /**
  * Browser security controls (Q02 #187): the headers every page gets, the
@@ -96,6 +96,7 @@ test('a design title and words show as text in the editor and My Studio', async 
   await title.press('Enter')
   await expect(title).toHaveValue(XSS_TITLE)
   await chooseTool({ page, tool: 'Text' })
+  await focusSide({ page, panel: 'Back' })
   await page.getByPlaceholder('Your text').fill(XSS_NAME)
   await page.getByRole('button', { name: 'Tap to place', exact: true }).click()
   const back = await page.locator('canvas[aria-label^="Design panel Back"]').boundingBox()

@@ -1,74 +1,10 @@
-import { useEffect, useState } from 'react'
-
 import { TEXT_OUTLINE_WIDTH, TEXT_TRACKING } from '../../lib/canonical-document'
 import { cn } from '../../lib/cn'
 import { INK_COLORS } from '../../lib/paint-colors'
 import { chromeTextClass } from '../../lib/studio-chrome'
 import { Swatch } from '../ui/Swatch'
+import { CommitSlider } from './CommitSlider'
 import { ProColour } from './ProColour'
-
-/**
- * A slider that shows its value as it moves and commits once, when let go
- * (pointer, key or leaving it), so a drag is one undo step.
- */
-function CommitSlider({
-  label,
-  name,
-  value,
-  min,
-  max,
-  step,
-  shown,
-  disabled,
-  onCommit,
-}: {
-  label: string
-  name: string
-  value: number
-  min: number
-  max: number
-  step: number
-  shown: (value: number) => string
-  disabled: boolean
-  onCommit: ({ value }: { value: number }) => void
-}) {
-  const [draft, setDraft] = useState(value)
-
-  useEffect(() => {
-    setDraft(value)
-  }, [value])
-
-  function commit({ next }: { next: number }) {
-    const rounded = Math.round(next * 1000) / 1000
-
-    if (rounded !== value) {
-      onCommit({ value: rounded })
-    }
-  }
-
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="flex items-center justify-between font-body text-xs font-medium text-flv-ink">
-        {label}
-        <span className="font-normal text-flv-muted">{shown(draft)}</span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        disabled={disabled}
-        aria-label={`${label} of ${name}`}
-        className="accent-[var(--color-flv-accent)]"
-        value={draft}
-        onChange={(event) => setDraft(Number(event.target.value))}
-        onPointerUp={(event) => commit({ next: Number(event.currentTarget.value) })}
-        onKeyUp={(event) => commit({ next: Number(event.currentTarget.value) })}
-        onBlur={(event) => commit({ next: Number(event.currentTarget.value) })}
-      />
-    </label>
-  )
-}
 
 /**
  * Letter spacing and an outline for a word (1 Dec): the type controls a
@@ -93,7 +29,7 @@ export function TextStyleControls({
     <div className="flex flex-col gap-3 border-t border-flv-line pt-3">
       <CommitSlider
         label="Letter spacing"
-        name={name}
+        ariaLabel={`Letter spacing of ${name}`}
         value={tracking}
         min={TEXT_TRACKING.min}
         max={TEXT_TRACKING.max}
@@ -126,7 +62,7 @@ export function TextStyleControls({
           <>
             <CommitSlider
               label="Outline width"
-              name={name}
+              ariaLabel={`Outline width of ${name}`}
               value={outline.width}
               min={TEXT_OUTLINE_WIDTH.min}
               max={TEXT_OUTLINE_WIDTH.max}
