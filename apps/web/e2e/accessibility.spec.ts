@@ -259,6 +259,11 @@ test('save, history, publishing and sharing work from the keyboard alone', async
   await page.keyboard.press('Enter')
   await tabTo({ page, target: page.getByRole('button', { name: 'Publish publicly…' }) })
   await page.keyboard.press('Enter')
+  // Restoring v1 left the tee blank, so publishing asks for a deliberate tick first.
+  const blank = page.getByRole('checkbox', { name: 'Publish it with nothing on it' })
+  await tabTo({ page, target: blank })
+  await page.keyboard.press('Space')
+  await expect(blank).toBeChecked()
   await tabTo({ page, target: page.getByRole('button', { name: 'Confirm publish' }) })
   await page.keyboard.press('Enter')
   const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
