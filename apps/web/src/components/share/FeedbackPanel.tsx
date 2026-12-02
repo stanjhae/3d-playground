@@ -76,7 +76,8 @@ export function FeedbackPanel({ slug, voted, own }: { slug: string; voted: boole
     return (
       <section className="mt-3 flex max-w-sm flex-col gap-2 border-t border-flv-line pt-3" aria-label="Feedback on this version">
         <p className="font-body text-xs text-flv-muted">
-          Version {summary.seq}: {summary.responses} {summary.responses === 1 ? 'response' : 'responses'}, {summary.wouldWear}{' '}
+          {/* Not the save number (`seq`), which counts autosaves. */}
+          This version: {summary.responses} {summary.responses === 1 ? 'response' : 'responses'}, {summary.wouldWear}{' '}
           would wear it.
         </p>
         <p className="font-body text-xs text-flv-ink">

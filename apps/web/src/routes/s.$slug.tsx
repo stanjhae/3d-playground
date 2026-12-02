@@ -201,7 +201,8 @@ function SharedDesign() {
           </h1>
           <p className="font-body text-sm text-flv-muted">
             {design.displayName ? `By ${design.displayName} · ` : ''}
-            {getGarment({ garmentId: design.garmentId }).label} · version {design.seq} · published{' '}
+            {/* No version number: `seq` counts every autosave ("version 6" on a new design), and publications keep no history to number them by. */}
+            {getGarment({ garmentId: design.garmentId }).label} · published{' '}
             {new Date(design.publishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
           </p>
           <GownCredit garmentId={design.garmentId} />
