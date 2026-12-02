@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { GOLDEN_DOCUMENT } from '../canonical-fixtures'
 import { createEmptyCanonicalDocument } from '../canonical-document'
-import { TINY_JPEG } from '../image-fixtures'
+import { TINY_JPEG, rgbaPng } from '../image-fixtures'
 import { listFilesUnder } from './delete-account-runner.mjs'
 import { type Account, createAccount, withImageAsset } from './integration-harness'
 import { BASE_PUBLIC_RENDER_KINDS, PUBLIC_RENDER_KINDS } from './publication'
@@ -189,6 +189,82 @@ describe.skipIf(!env)('publication against local Supabase', () => {
     expect((await api({ path: `designs/${designId}/publication`, method: 'DELETE', token: a.token })).status).toBe(204)
     expect((await api({ path: `public/${publication.slug}` })).status).toBe(404)
     expect((await api({ path: `public/${publication.slug}/image` })).status).toBe(404)
+  })
+
+  test('the share card: stored for the live words only, previewed at 1200×630, dropped when the name is cleared', async () => {
+    // Its own account: the publish rate limit and the public name are per account.
+    const owner = await createAccount({ admin, env: serverEnv, label: 'pub-card' })
+    owners.push(owner)
+    const created = await api({
+      path: 'designs',
+      method: 'POST',
+      token: owner.token,
+      body: { mutationKey: crypto.randomUUID(), title: 'Card tee', content: DOCUMENT },
+    })
+    const cardId = ((await created.json()) as { designId: string }).designId
+    expect((await api({ path: `designs/${cardId}/renders`, method: 'POST', token: owner.token, body: { seq: 1, renders: RENDERS } })).status).toBe(201)
+    const publishedResponse = await api({
+      path: `designs/${cardId}/publication`,
+      method: 'POST',
+      token: owner.token,
+      body: { seq: 1, displayName: 'Card maker' },
+    })
+    const live = (await publishedResponse.json()) as { slug: string; seq: number; title: string; displayName: string | null }
+    // The publish answer names the words the card must show.
+    expect(live).toMatchObject({ seq: 1, title: 'Card tee', displayName: 'Card maker' })
+
+    const sharePage = async () =>
+      (await handleSharePage({ env: serverEnv, loadShell: async () => null, request: new Request(`http://localhost/s/${live.slug}`) })).text()
+    // Before a card is stored (as for every publication made before share
+    // cards), the preview is the portrait front view, as a summary card.
+    const before = await sharePage()
+    expect(before).toContain(`og:image" content="http://localhost/api/flp/public/${live.slug}/image"`)
+    expect(before).toContain('twitter:card" content="summary"')
+    expect(before).toContain('og:description" content="Card tee by Card maker. Vote for it on Fashion Leader Vote.')
+    expect((await api({ path: `public/${live.slug}/card` })).status).toBe(200)
+
+    const card = base64({ bytes: await rgbaPng({ width: 1200, height: 630 }) })
+    const store = (body: Record<string, unknown>, token = owner.token) =>
+      api({ path: `designs/${cardId}/share-card`, method: 'POST', token, body: { seq: 1, title: 'Card tee', displayName: 'Card maker', data: card, ...body } })
+
+    expect((await store({ displayName: 'Someone else' })).status).toBe(409)
+    expect((await store({ data: base64({ bytes: TINY_JPEG }) })).status).toBe(422)
+    expect((await store({}, b.token)).status).toBe(404)
+    const stored = await store({})
+    expect(stored.status).toBe(201)
+    const { fingerprint } = (await stored.json()) as { fingerprint: string }
+
+    const withCard = await sharePage()
+    const cardUrl = `http://localhost/api/flp/public/${live.slug}/card?seq=1&amp;c=${fingerprint}`
+    expect(withCard).toContain(`og:image" content="${cardUrl}"`)
+    expect(withCard).toContain(`twitter:image" content="${cardUrl}"`)
+    expect(withCard).toContain('og:image:width" content="1200"')
+    expect(withCard).toContain('og:image:height" content="630"')
+    expect(withCard).toContain('twitter:card" content="summary_large_image"')
+    expect(withCard).toContain('og:image:alt" content="Card tee by Card maker:')
+
+    const served = await handleFlpRequest({
+      env: serverEnv,
+      request: new Request(`http://localhost/api/flp/public/${live.slug}/card?seq=1&c=${fingerprint}`),
+    })
+    expect(served.status).toBe(200)
+    expect(served.headers.get('Content-Type')).toBe('image/png')
+    expect(served.headers.get('Cache-Control')).toBe('no-store')
+    expect(new Uint8Array(await served.arrayBuffer()).byteLength).toBeGreaterThan(1000)
+
+    // Clearing the public name takes it off live publications at once, so
+    // the card that shows it stops being the preview.
+    expect((await api({ path: 'profile', method: 'POST', token: owner.token, body: { displayName: null } })).status).toBeLessThan(300)
+    const cleared = await sharePage()
+    expect(cleared).not.toContain('Card maker')
+    expect(cleared).toContain(`og:image" content="http://localhost/api/flp/public/${live.slug}/image"`)
+    const fallback = await api({ path: `public/${live.slug}/card?seq=1&c=${fingerprint}` })
+    expect(fallback.headers.get('Content-Type')).toBe('image/jpeg')
+
+    expect((await api({ path: `designs/${cardId}/publication`, method: 'DELETE', token: owner.token })).status).toBe(204)
+    const gone = await api({ path: `public/${live.slug}/card` })
+    expect(gone.status).toBe(404)
+    expect(gone.headers.get('Cache-Control')).toBe('no-store')
   })
 
   test('a view replaced in storage after upload is never served (#180)', async () => {

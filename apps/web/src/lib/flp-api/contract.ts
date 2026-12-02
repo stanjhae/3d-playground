@@ -282,6 +282,12 @@ export type PublicationResponse = {
   seq: number | null
 }
 
+/** `POST /designs/:id/publication`: also the words the live card must show. */
+export type PublishResponse = PublicationResponse & {
+  title: string
+  displayName: string | null
+}
+
 /** `GET /assets/:id` and finalize (S01 #170). */
 export type AssetResponse =
   | { assetId: string; status: 'staged' }

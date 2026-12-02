@@ -4,13 +4,15 @@ import { garmentCredit, getGarment, sideViewAlt, sideViewLabel } from '../garmen
 import { embeddedJson, escapeHtml, injectBeforeRoot, replaceSiteHead } from '../html-shell.ts'
 import { shareCardHead, shareCardHtml } from '../og-card.ts'
 import { type PublicLimiter, sharedLimiter } from '../rate-limit.ts'
-import type { PublicDesign } from './publication.ts'
+import type { PublicDesign, PublishedDesign } from './publication.ts'
 import {
   PUBLIC_CACHE_CONTROL,
   PUBLIC_ROBOTS,
   findPublishedDesign,
   publicDesignPayload,
   publicImagePath,
+  publicShareCardPath,
+  shareCardOf,
 } from './publication.ts'
 import { type FlpServerEnv, flpServerEnv } from './server.ts'
 
@@ -83,6 +85,29 @@ const STATIC_SLEEVE_VIEWS = [
 function shareCredit({ garmentId }: { garmentId: string }) {
   const credit = garmentCredit({ garmentId })
   return credit ? { credit: `${credit.label}, ${credit.license}` } : {}
+}
+
+/**
+ * The link-preview image: the 1200×630 share card when the live publication
+ * has one for its current words; otherwise (published before share cards,
+ * or the card upload failed) the front view, as before.
+ */
+export async function shareImage({ origin, published }: { origin: string; published: PublishedDesign }) {
+  const card = await shareCardOf({ published })
+
+  if (card) {
+    return {
+      imageUrl: `${origin}${publicShareCardPath({ slug: published.slug, seq: published.seq, fingerprint: card.fingerprint })}`,
+      imageType: card.mimeType,
+      isCard: true,
+    }
+  }
+
+  return {
+    imageUrl: `${origin}${publicImagePath({ slug: published.slug })}`,
+    imageType: published.renderPaths.get('view_front')?.endsWith('.png') ? 'image/png' : 'image/jpeg',
+    isCard: false,
+  }
 }
 
 function staticShareMarkup({ payload }: { payload: PublicDesign }) {
@@ -200,8 +225,7 @@ export async function handleSharePage({
         slug: published.slug,
         title: published.title,
         displayName: published.displayName,
-        imageUrl: `${url.origin}${publicImagePath({ slug: published.slug })}`,
-        imageType: published.renderPaths.get('view_front')?.endsWith('.png') ? 'image/png' : 'image/jpeg',
+        ...(await shareImage({ origin: url.origin, published })),
         ...shareCredit({ garmentId: published.garmentId }),
       }
     : null

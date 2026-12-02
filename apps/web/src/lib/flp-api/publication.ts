@@ -5,6 +5,14 @@ import { hasReadyMesh } from './pattern-meshes.ts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { validateImage } from '../image-validate.ts'
+import {
+  SHARE_CARD,
+  SHARE_CARD_KIND,
+  isShareCardFingerprint,
+  shareCardFileName,
+  shareCardFingerprint,
+  shareCardOfPath,
+} from '../share-card.ts'
 import { garmentOfTemplate, READABLE_TEMPLATE_IDS, templateForGarment } from '../template-manifest.ts'
 import { orderedPair, pickComparison } from './compare.ts'
 import { BOARD_WINDOWS, type BoardWindow, handleFromPath } from './contract.ts'
@@ -12,6 +20,7 @@ import { BASE_PUBLIC_RENDER_KINDS, PUBLIC_RENDER_KINDS } from './render-kinds.mj
 import {
   type ApiError,
   type PublicationResponse,
+  type PublishResponse,
   apiError,
   apiErrorFromDatabase,
   parsePublishVersionRequest,
@@ -25,6 +34,9 @@ import {
  *   stores them privately under `<owner>/<design>/v<seq>/<kind>.jpg`.
  * - Publish: only a version whose five views are ready; the pointer moves
  *   atomically in `flp_publish_version`, and the slug survives republish.
+ * - Share card: after publishing, the studio stores a 1200×630 link-preview
+ *   card for the live publication (`share-card.ts`), as the version's `og`
+ *   render. Unlike the views it is replaced on every publish.
  * - Public read: anonymous, returns only title, display name and our own
  *   seq-pinned image URLs, and only while published. Never the stored
  *   document, history or owner (signed storage URLs would leak the owner
@@ -391,6 +403,176 @@ export async function uploadRenders({
   })
 }
 
+/** Parse `{ seq, title, displayName, data }` strictly. */
+export function parseShareCardUpload({ value }: { value: unknown }):
+  | { ok: true; seq: number; title: string; displayName: string | null; data: string }
+  | { ok: false; error: ApiError } {
+  const invalid = (path: string, message: string) => ({
+    ok: false as const,
+    error: apiError({ code: 'invalid', message: 'Request is invalid', issues: [{ path, message }] }),
+  })
+
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return invalid('$', 'expected an object')
+  }
+
+  const record = value as Record<string, unknown>
+
+  for (const key of Object.keys(record)) {
+    if (!['seq', 'title', 'displayName', 'data'].includes(key)) {
+      return invalid(`$.${key}`, 'unknown field')
+    }
+  }
+
+  if (!Number.isInteger(record.seq) || (record.seq as number) < 1) {
+    return invalid('$.seq', 'expected a version number')
+  }
+
+  if (typeof record.title !== 'string' || record.title.length < 1 || record.title.length > 80) {
+    return invalid('$.title', 'expected the published title')
+  }
+
+  if (record.displayName !== null && (typeof record.displayName !== 'string' || record.displayName.length < 1 || record.displayName.length > 40)) {
+    return invalid('$.displayName', 'expected the published name or null')
+  }
+
+  if (typeof record.data !== 'string' || record.data.length === 0) {
+    return invalid('$.data', 'expected base64 image data')
+  }
+
+  return {
+    ok: true,
+    seq: record.seq as number,
+    title: record.title,
+    displayName: record.displayName as string | null,
+    data: record.data,
+  }
+}
+
+/**
+ * POST /designs/:id/share-card — store the link-preview card of the live
+ * publication (`share-card.ts`). Only for the version, title and public
+ * name that are live now, so the card never shows other words than the
+ * page; a later publish replaces it. 1200×630 only.
+ */
+export async function uploadShareCard({
+  value,
+  admin,
+  asUser,
+  designId,
+  respond,
+}: {
+  value: unknown
+  admin: SupabaseClient
+  asUser: SupabaseClient
+  designId: string
+  respond: Respond
+}) {
+  const parsed = parseShareCardUpload({ value })
+
+  if (!parsed.ok) {
+    return respond({ status: parsed.error.status, body: parsed.error.body })
+  }
+
+  const internal = () => respond({ status: 500, body: { error: { code: 'internal', message: 'Something went wrong' } } })
+  const design = await ownedDesign({ asUser, designId })
+
+  if (!design) {
+    const error = notFound()
+    return respond({ status: error.status, body: error.body })
+  }
+
+  const { data: publication, error: readError } = await asUser
+    .from('publications')
+    .select('status, version_seq, title, display_name')
+    .eq('design_id', designId)
+    .maybeSingle<{ status: string; version_seq: number | null; title: string | null; display_name: string | null }>()
+
+  if (readError) {
+    console.error('flp share card read failed', { code: readError.code })
+    return internal()
+  }
+
+  if (
+    !publication ||
+    publication.status !== 'published' ||
+    publication.version_seq !== parsed.seq ||
+    publication.title !== parsed.title ||
+    (publication.display_name ?? null) !== parsed.displayName
+  ) {
+    const error = apiError({ code: 'conflict', message: 'This card is not for the live publication' })
+    return respond({ status: error.status, body: error.body })
+  }
+
+  let bytes: Uint8Array
+
+  try {
+    bytes = decodeBase64({ value: parsed.data })
+  } catch {
+    const error = apiError({ code: 'invalid', message: 'Request is invalid', issues: [{ path: '$.data', message: 'expected base64 image data' }] })
+    return respond({ status: error.status, body: error.body })
+  }
+
+  const checked = await validateImage({ bytes })
+
+  if (!checked.ok || checked.image.width !== SHARE_CARD.width || checked.image.height !== SHARE_CARD.height) {
+    const error = apiError({
+      code: 'invalid',
+      message: checked.ok ? `The card must be ${SHARE_CARD.width}×${SHARE_CARD.height} pixels` : checked.message,
+      issues: [{ path: '$.data', message: checked.ok ? 'dimensions' : checked.reason }],
+    })
+    return respond({ status: error.status, body: error.body })
+  }
+
+  const fingerprint = await shareCardFingerprint({ title: parsed.title, displayName: parsed.displayName })
+  const storagePath = `${design.owner_id}/${designId}/v${parsed.seq}/${shareCardFileName({ fingerprint, mimeType: checked.image.mimeType })}`
+  const { data: previous } = await admin
+    .from('render_artifacts')
+    .select('storage_path')
+    .eq('design_id', designId)
+    .eq('version_seq', parsed.seq)
+    .eq('kind', SHARE_CARD_KIND)
+    .maybeSingle<{ storage_path: string | null }>()
+  const stored = await admin.storage.from(BUCKET).upload(storagePath, checked.image.bytes, {
+    contentType: checked.image.mimeType,
+    upsert: true,
+  })
+
+  if (stored.error) {
+    console.error('flp share card upload failed')
+    return internal()
+  }
+
+  const { error } = await admin.from('render_artifacts').upsert(
+    {
+      design_id: designId,
+      version_seq: parsed.seq,
+      owner_id: design.owner_id,
+      kind: SHARE_CARD_KIND,
+      status: 'ready',
+      storage_path: storagePath,
+      sha256: checked.image.sha256,
+      template_id: null,
+      template_version: null,
+      compiler_version: null,
+    },
+    { onConflict: 'design_id,version_seq,kind' },
+  )
+
+  if (error) {
+    console.error('flp share card row failed', { code: error.code })
+    return internal()
+  }
+
+  // The card it replaces, made for other words. Best effort: a file left
+  // behind is removed with the design.
+  if (previous?.storage_path && previous.storage_path !== storagePath) {
+    await admin.storage.from(BUCKET).remove([previous.storage_path]).catch(() => undefined)
+  }
+
+  return respond({ status: 201, body: { seq: parsed.seq, fingerprint } })
+}
+
 /** GET /designs/:id/publication — the owner's view of publication state. */
 export async function readOwnerPublication({
   asUser,
@@ -486,7 +668,7 @@ export async function publishVersion({
       p_seq: parsed.request.seq,
       p_display_name: parsed.request.displayName ?? null,
     })
-    .single<{ slug: string; status: 'published' | 'revoked'; version_seq: number | null }>()
+    .single<{ slug: string; status: 'published' | 'revoked'; version_seq: number | null; title: string; display_name: string | null }>()
 
   if (error) {
     const mapped = apiErrorFromDatabase({ code: error.code, message: error.message, details: error.details })
@@ -495,7 +677,14 @@ export async function publishVersion({
       : respond({ status: 500, body: { error: { code: 'internal', message: 'Something went wrong' } } })
   }
 
-  const body: PublicationResponse = { slug: data.slug, status: data.status, seq: data.version_seq }
+  const body: PublishResponse = {
+    slug: data.slug,
+    status: data.status,
+    seq: data.version_seq,
+    // What the share card must show (`uploadShareCard`).
+    title: data.title,
+    displayName: data.display_name ?? null,
+  }
   return respond({ status: 200, body })
 }
 
@@ -739,6 +928,118 @@ export function publicDesignPayload({ published }: { published: PublishedDesign 
 }
 
 /**
+ * The live publication's share card, when it has one made for its current
+ * title and public name (`share-card.ts`). Older publications, and any
+ * whose words changed since, have none and use the front view.
+ */
+export async function shareCardOf({ published }: { published: Publication }) {
+  const card = shareCardOfPath({ path: published.renderPaths.get(SHARE_CARD_KIND) })
+
+  if (!card) {
+    return null
+  }
+
+  const fingerprint = await shareCardFingerprint({ title: published.title, displayName: published.displayName })
+  return card.fingerprint === fingerprint ? card : null
+}
+
+/** Our stable URL for the share card; the fingerprint changes with its words, so caches refetch. */
+export function publicShareCardPath({ slug, seq, fingerprint }: { slug: string; seq: number; fingerprint: string }) {
+  return `/api/flp/public/${slug}/card?seq=${seq}&c=${fingerprint}`
+}
+
+/** Streams one stored render of a live publication, or null when it isn't intact. */
+async function streamRender({ admin, published, kind }: { admin: SupabaseClient; published: Publication; kind: string }) {
+  const path = published.renderPaths.get(kind)
+
+  if (!path) {
+    return null
+  }
+
+  const { data, error } = await admin.storage.from(BUCKET).download(path)
+
+  if (error || !data) {
+    return null
+  }
+
+  // Only the exact bytes validated at upload are ever served (P02 #180):
+  // a file replaced or corrupted in storage is refused, not shown.
+  const bytes = await data.arrayBuffer()
+  const expected = (await renderHashes({ client: admin, designId: published.designId, seq: published.seq })).get(kind)
+
+  if (!expected || (await sha256Hex({ bytes })) !== expected) {
+    console.error('flp public render hash mismatch', { slug: published.slug, view: kind })
+    return null
+  }
+
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      'Content-Type': data.type || 'image/jpeg',
+      'Cache-Control': PUBLIC_CACHE_CONTROL,
+      'X-Content-Type-Options': 'nosniff',
+      'X-Robots-Tag': PUBLIC_ROBOTS,
+    },
+  })
+}
+
+const goneImage = () =>
+  Response.json(
+    { error: { code: 'not_found', message: 'This design is not available' } },
+    { status: 404, headers: { 'Cache-Control': 'no-store' } },
+  )
+
+const imageReadFailed = (error: unknown) => {
+  console.error('flp public image read failed', { error })
+  return Response.json(
+    { error: { code: 'internal', message: 'Something went wrong' } },
+    { status: 500, headers: { 'Cache-Control': 'no-store' } },
+  )
+}
+
+/**
+ * GET /public/:slug/card[?seq=&c=] — the link-preview card (`share-card.ts`).
+ * A crawler may fetch it long after the page, so where the card is missing,
+ * stale (`seq` or `c` no longer the live one) or not intact, the live front
+ * view stands in rather than a broken image. 404 once unpublished.
+ */
+export async function readPublicCard({
+  admin,
+  slug,
+  search,
+}: {
+  admin: SupabaseClient
+  slug: string | undefined
+  search: URLSearchParams
+}) {
+  let published: Publication | null
+
+  try {
+    published = await findPublication({ admin, slug })
+  } catch (error) {
+    return imageReadFailed(error)
+  }
+
+  if (!published) {
+    return goneImage()
+  }
+
+  const card = await shareCardOf({ published })
+  const seq = search.get('seq')
+  const fingerprint = search.get('c')
+  const current =
+    card &&
+    (seq === null || seq === String(published.seq)) &&
+    (fingerprint === null || (isShareCardFingerprint(fingerprint) && fingerprint === card.fingerprint))
+
+  return (
+    (current ? await streamRender({ admin, published, kind: SHARE_CARD_KIND }) : null) ??
+    (await streamRender({ admin, published, kind: 'view_front' })) ??
+    goneImage()
+  )
+}
+
+/**
  * GET /public/:slug/image[?view=&seq=] — streams one view of the published
  * version (the front by default, for link previews). 404 once unpublished,
  * or when `seq` is no longer the published version.
@@ -752,16 +1053,11 @@ export async function readPublicImage({
   slug: string | undefined
   search: URLSearchParams
 }) {
-  const gone = () =>
-    Response.json(
-      { error: { code: 'not_found', message: 'This design is not available' } },
-      { status: 404, headers: { 'Cache-Control': 'no-store' } },
-    )
   const view = search.get('view') ?? 'view_front'
   const seq = search.get('seq')
 
   if (!isRenderKind(view) || (seq !== null && !/^[1-9][0-9]{0,9}$/.test(seq))) {
-    return gone()
+    return goneImage()
   }
 
   let published: Publication | null
@@ -769,45 +1065,15 @@ export async function readPublicImage({
   try {
     published = await findPublication({ admin, slug })
   } catch (error) {
-    console.error('flp public image read failed', { error })
-    return Response.json(
-      { error: { code: 'internal', message: 'Something went wrong' } },
-      { status: 500, headers: { 'Cache-Control': 'no-store' } },
-    )
+    return imageReadFailed(error)
   }
 
   // A sleeve view of a version published before #179 does not exist.
-  const path = published?.renderPaths.get(view)
-
-  if (!published || !path || (seq !== null && Number(seq) !== published.seq)) {
-    return gone()
+  if (!published || (seq !== null && Number(seq) !== published.seq)) {
+    return goneImage()
   }
 
-  const { data, error } = await admin.storage.from(BUCKET).download(path)
-
-  if (error || !data) {
-    return gone()
-  }
-
-  // Only the exact bytes validated at upload are ever served (P02 #180):
-  // a file replaced or corrupted in storage is refused, not shown.
-  const bytes = await data.arrayBuffer()
-  const expected = (await renderHashes({ client: admin, designId: published.designId, seq: published.seq })).get(view)
-
-  if (!expected || (await sha256Hex({ bytes })) !== expected) {
-    console.error('flp public render hash mismatch', { slug: published.slug, view })
-    return gone()
-  }
-
-  return new Response(bytes, {
-    status: 200,
-    headers: {
-      'Content-Type': data.type || 'image/jpeg',
-      'Cache-Control': PUBLIC_CACHE_CONTROL,
-      'X-Content-Type-Options': 'nosniff',
-      'X-Robots-Tag': PUBLIC_ROBOTS,
-    },
-  })
+  return (await streamRender({ admin, published, kind: view })) ?? goneImage()
 }
 
 /** One published design on the board (V2): only what its share page shows. */

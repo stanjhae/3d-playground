@@ -9,6 +9,7 @@ import { atlasStamp, useAtlasBuild, waitForCurrentAtlas } from '../../lib/atlas-
 import { hashCanonicalDocument } from '../../lib/canonical-hash'
 import { PUBLISHED_STILL_PRESETS, captureAngleStills } from '../../lib/capture-still'
 import { cn } from '../../lib/cn'
+import { garmentOfTemplate } from '../../lib/template-manifest'
 import { useCopyStatus } from '../../lib/copy-text'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
 import { publishedViewsPhrase } from '../../lib/garments'
@@ -39,6 +40,13 @@ import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } fro
 
 /** One kind per `PUBLISHED_STILL_PRESETS` entry, in the same order. */
 const KIND_BY_ANGLE: PublicRenderKind[] = ['view_front', 'view_three_quarter', 'view_back', 'view_left', 'view_right']
+
+/** The longest a publish waits for its link preview before saying it's done. */
+const SHARE_CARD_WAIT_MS = 8000
+
+function withTimeout<T>({ ms, work }: { ms: number; work: Promise<T> }) {
+  return Promise.race([work, new Promise<false>((resolve) => setTimeout(() => resolve(false), ms))])
+}
 
 const primaryClass = buttonClass({ wide: true })
 const quietClass = buttonClass({ variant: 'quiet' })
@@ -314,6 +322,29 @@ export function CloudPublish() {
 
       published = true
       void trackAssumption({ name: 'publish_succeeded' })
+
+      // The link preview (1200×630) for the words just published. Awaited, so
+      // a link copied straight away already has it; without it the page
+      // previews with the front view, so a failure is not the person's problem.
+      if (result.data.seq !== null) {
+        setBusy('publishing')
+        setProgress('Preparing the link preview…')
+        await withTimeout({
+          ms: SHARE_CARD_WAIT_MS,
+          work: import('../../lib/share-card-canvas').then(({ publishShareCard }) =>
+            publishShareCard({
+              designId,
+              seq: result.data.seq!,
+              title: result.data.title,
+              displayName: result.data.displayName,
+              garmentId: garmentOfTemplate(getCanonicalDocument().template),
+              still: stills[0]!,
+            }),
+          ),
+        }).catch(() => false)
+        setBusy(null)
+      }
+
       setNotice(
         wasLive
           ? `Published your latest edits (v${headSeq}). Anyone with the link sees them now.`
