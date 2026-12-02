@@ -665,6 +665,17 @@ function AtelierHome() {
     }
   }, [createStep])
 
+  // A new tool opens at the top of the panel too: after scrolling down to
+  // History, Upload's controls were left scrolled out of sight (audit). The
+  // stage is left alone, so the garment doesn't jump.
+  useLayoutEffect(() => {
+    for (const box of [toolColumnRef, toolsRef]) {
+      if (box.current) {
+        box.current.scrollTop = 0
+      }
+    }
+  }, [designTool])
+
   // Nothing to edit: drawing here would reach no design and be lost.
   const cloudFailed = cloudStatus === 'missing' || cloudStatus === 'error' || cloudStatus === 'unsupported'
 
