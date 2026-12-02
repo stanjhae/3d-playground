@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 
-import { garmentCredit, getGarment, sideViewAlt } from '../garments.ts'
+import { garmentCredit, getGarment, sideViewAlt, sideViewLabel } from '../garments.ts'
 import { embeddedJson, escapeHtml, injectBeforeRoot, replaceSiteHead } from '../html-shell.ts'
 import { shareCardHead, shareCardHtml } from '../og-card.ts'
 import { type PublicLimiter, sharedLimiter } from '../rate-limit.ts'
@@ -63,11 +63,14 @@ const STATIC_VIEWS: StaticView[] = [
   { kind: 'view_back', label: 'Back', alt: 'back view' },
 ]
 
-/** Named from the wearer's side: render `left` is the wearer's right (#179). */
-const STATIC_SLEEVE_VIEWS: StaticView[] = [
-  { kind: 'view_left', label: "Wearer's right", alt: "wearer's right sleeve" },
-  { kind: 'view_right', label: "Wearer's left", alt: "wearer's left sleeve" },
-]
+/**
+ * Named from the wearer's side: render `left` is the wearer's right (#179).
+ * Captions and alt text say "side" on a garment without sleeves (`sideViewLabel`).
+ */
+const STATIC_SLEEVE_VIEWS = [
+  { kind: 'view_left', panel: 'left', alt: "wearer's right sleeve" },
+  { kind: 'view_right', panel: 'right', alt: "wearer's left sleeve" },
+] as const
 
 /**
  * The shared page's views as plain HTML inside `#root`, so the preloaded
@@ -96,7 +99,12 @@ function staticShareMarkup({ payload }: { payload: PublicDesign }) {
   // Older publications have no sleeve views; show only what exists.
   const sleeves = STATIC_SLEEVE_VIEWS.flatMap((view) => {
     const src = payload.renders[view.kind]
-    return src ? [item({ ...view, alt: sideViewAlt({ alt: view.alt, garmentId: payload.garmentId }) }, src, true)] : []
+    const shown: StaticView = {
+      kind: view.kind,
+      label: sideViewLabel({ panel: view.panel, garmentId: payload.garmentId }),
+      alt: sideViewAlt({ alt: view.alt, garmentId: payload.garmentId }),
+    }
+    return src ? [item(shown, src, true)] : []
   }).join('')
   const sleeveList = sleeves ? `<ul class="${SLEEVE_GRID_CLASS}">${sleeves}</ul>` : ''
   // The 3D view's poster: the front still, where the 3D view will draw.

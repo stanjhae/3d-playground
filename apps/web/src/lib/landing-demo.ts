@@ -17,7 +17,9 @@ import { isSafeLayerSrc } from './look-thumbnail'
 
 export type GarmentCategoryId =
   | 'tops'
+  | 'dresses'
   | 'bottoms'
+  | 'suits'
   | 'outerwear'
   | 'accessories'
 
@@ -25,39 +27,64 @@ export const GARMENT_CATEGORIES: readonly {
   id: GarmentCategoryId
   labelKey:
     | 'selectCategoryTops'
+    | 'selectCategoryDresses'
     | 'selectCategoryBottoms'
+    | 'selectCategorySuits'
     | 'selectCategoryOuterwear'
     | 'selectCategoryAccessories'
 }[] = [
   { id: 'tops', labelKey: 'selectCategoryTops' },
+  { id: 'dresses', labelKey: 'selectCategoryDresses' },
   { id: 'bottoms', labelKey: 'selectCategoryBottoms' },
+  { id: 'suits', labelKey: 'selectCategorySuits' },
   { id: 'outerwear', labelKey: 'selectCategoryOuterwear' },
   { id: 'accessories', labelKey: 'selectCategoryAccessories' },
 ] as const
 
-const GARMENT_CATEGORY: Record<GarmentId, GarmentCategoryId> = {
-  tee: 'tops',
-  slip: 'tops',
-  gown: 'outerwear',
-  mixed: 'tops',
-  coat: 'outerwear',
-  suit: 'outerwear',
-  hoodie: 'tops',
-  overall: 'tops',
-  tailored: 'outerwear',
-  jacket: 'outerwear',
-  vest: 'tops',
-  crop: 'tops',
-  dress: 'outerwear',
-  trousers: 'bottoms',
+/**
+ * Each garment's category, in the order it is listed there (2 Dec audit: a
+ * gown, a dress and both suits sat under Outerwear, in no particular order).
+ * Outerwear is what goes over other clothes; a shirt and skirt is a set.
+ */
+const GARMENTS_BY_CATEGORY: Record<GarmentCategoryId, readonly GarmentId[]> = {
+  tops: ['tee', 'crop', 'vest', 'hoodie'],
+  dresses: ['dress', 'slip', 'overall', 'gown'],
+  bottoms: ['trousers'],
+  suits: ['tailored', 'suit', 'mixed'],
+  outerwear: ['coat', 'jacket'],
+  accessories: [],
 }
+
+const CATEGORY_OF = new Map(
+  Object.entries(GARMENTS_BY_CATEGORY).flatMap(([category, ids]) => ids.map((id) => [id, category as GarmentCategoryId] as const)),
+)
+
+/** Where a garment sits in the picker: its category's place, then its own. */
+const PICKER_RANK = new Map(
+  GARMENT_CATEGORIES.flatMap((entry) => GARMENTS_BY_CATEGORY[entry.id]).map((id, rank) => [id, rank] as const),
+)
 
 export function garmentCategory({
   garmentId,
 }: {
   garmentId: GarmentId
 }): GarmentCategoryId {
-  return GARMENT_CATEGORY[garmentId] ?? 'tops'
+  return CATEGORY_OF.get(garmentId) ?? 'tops'
+}
+
+/** Garments in picker order: by category, then as each category lists them. */
+export function inPickerOrder<T extends { id: GarmentId }>({ garments }: { garments: readonly T[] }): T[] {
+  const rank = (id: GarmentId) => PICKER_RANK.get(id) ?? PICKER_RANK.size
+  return [...garments].sort((a, b) => rank(a.id) - rank(b.id))
+}
+
+/** A list of garments under their category headings, in picker order; empty categories left out. */
+export function groupByCategory<T extends { id: GarmentId }>({ garments }: { garments: readonly T[] }) {
+  const ordered = inPickerOrder({ garments })
+  return GARMENT_CATEGORIES.flatMap((entry) => {
+    const inCategory = ordered.filter((garment) => garmentCategory({ garmentId: garment.id }) === entry.id)
+    return inCategory.length > 0 ? [{ category: entry, garments: inCategory }] : []
+  })
 }
 
 export function listGarmentsByCategory({
@@ -65,11 +92,13 @@ export function listGarmentsByCategory({
 }: {
   category: GarmentCategoryId
 }): GarmentEntry[] {
-  return listRailGarments().filter(
-    (garment) =>
-      garmentCategory({ garmentId: garment.id }) === category &&
-      showsGarmentInStudio({ garmentId: garment.id }),
-  )
+  return inPickerOrder({
+    garments: listRailGarments().filter(
+      (garment) =>
+        garmentCategory({ garmentId: garment.id }) === category &&
+        showsGarmentInStudio({ garmentId: garment.id }),
+    ),
+  })
 }
 
 /**

@@ -205,7 +205,8 @@ export const GARMENTS: readonly GarmentEntry[] = [
   },
   {
     id: 'suit',
-    label: 'Suit',
+    // Named by what tells the two suits apart (2 Dec audit): shorts here, trousers on `tailored`.
+    label: 'Shorts suit',
     src: '/models/suit.glb',
     parts: partsNamed({ ids: ['body', 'hardware'] }),
     rail: true,
@@ -244,7 +245,7 @@ export const GARMENTS: readonly GarmentEntry[] = [
   },
   {
     id: 'tailored',
-    label: 'Tailored suit',
+    label: 'Trouser suit',
     src: '/models/tailored.glb',
     parts: partsNamed({ ids: ['body', 'hardware'] }),
     rail: true,
@@ -394,6 +395,29 @@ export function garmentHasSleeves({ garmentId }: { garmentId?: string | null }) 
 /** A side view's alt text: "wearer's right sleeve", or "… side" without sleeves. */
 export function sideViewAlt({ alt, garmentId }: { alt: string; garmentId?: string | null }) {
   return garmentHasSleeves({ garmentId }) ? alt : alt.replace(/ sleeve$/, ' side')
+}
+
+/**
+ * A side view's caption on the share page. Render `left` is the wearer's
+ * right (`TEE_PANELS`); on a garment without sleeves the view shows a side,
+ * so it says so rather than reading as a sleeve (gown audit, 2 Dec).
+ */
+export function sideViewLabel({ panel, garmentId }: { panel: 'left' | 'right'; garmentId?: string | null }) {
+  const side = panel === 'left' ? 'right' : 'left'
+  return garmentHasSleeves({ garmentId }) ? `Wearer's ${side}` : `Wearer's ${side} side`
+}
+
+/** What a publication's five views show, in words: "… back and both sleeves", or "both sides" without sleeves. */
+export function publishedViewsPhrase({ garmentId }: { garmentId?: string | null }) {
+  return `front, three-quarter, back and both ${garmentHasSleeves({ garmentId }) ? 'sleeves' : 'sides'}`
+}
+
+/**
+ * The garment's sleeve panels, by render panel, with their tab names: what
+ * the camera bar's sleeve views follow. None on a gown, a slip or a dress.
+ */
+export function sleevePanels({ garmentId }: { garmentId?: string | null }) {
+  return garmentPanels({ garmentId }).filter((panel) => panel.id === 'left' || panel.id === 'right')
 }
 
 export function garmentCanPaint({

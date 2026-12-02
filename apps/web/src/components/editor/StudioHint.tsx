@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useEditorStore } from '../../lib/editor-store'
+import { sleevePanels } from '../../lib/garments'
 import {
   HINT_ANCHOR_ATTRIBUTE,
   HINT_KEEP_CLEAR_SELECTOR,
@@ -99,7 +100,8 @@ export function StudioHint() {
   const [dismissed, setDismissed] = useState(() => readDismissedHints({ storage: hintStorage() }))
   // A hint whose lesson the design already shows is skipped, not just dismissed by hand.
   const learnt = useEditorStore((state) => hintsDoneBy({ layers: state.document.layers }).join(' '))
-  const hint = nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed })
+  const sleeves = useEditorStore((state) => sleevePanels({ garmentId: state.garmentId }).length > 0)
+  const hint = nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed, sleeves })
   const card = useRef<HTMLElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const decision = useRef<Decision | null>(null)

@@ -31,8 +31,9 @@ const START_GARMENTS = [
   { garmentId: 'vest', label: 'Vest', about: 'sleeveless, deep V front' },
   { garmentId: 'hoodie', label: 'Hoodie', about: 'long sleeves with a hood' },
   { garmentId: 'coat', label: 'Coat', about: 'long sleeves, V front, below the hip' },
-  { garmentId: 'suit', label: 'Suit', about: 'a long-sleeved V-front jacket with trousers' },
-  { garmentId: 'tailored', label: 'Tailored coat', about: 'long sleeves, V front, a long tailored coat' },
+  // Named as the studio names them (`garments.ts`): the suits differ by their shorts or trousers.
+  { garmentId: 'suit', label: 'Shorts suit', about: 'a long-sleeved V-front jacket with shorts' },
+  { garmentId: 'tailored', label: 'Trouser suit', about: 'long sleeves, V front, a long tailored jacket with trousers' },
   { garmentId: 'mixed', label: 'Shirt and skirt', about: 'a shirt over a skirt' },
   { garmentId: 'dress', label: 'Dress', about: 'a fitted bodice sewn at the waist to a flared skirt' },
   { garmentId: 'slip', label: 'Slip dress', about: 'sleeveless, V neck, a long slim dress' },
