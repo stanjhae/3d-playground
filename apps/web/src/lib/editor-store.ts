@@ -525,13 +525,18 @@ type EditorState = {
     document: DesignDocument
     garmentId?: GarmentId
   }) => void
-  /** Open a canonical v2 document from the cloud; resets undo. */
+  /**
+   * Open a canonical v2 document from the cloud; resets undo, unless
+   * `undoable` (a restore from history), when it is one undo step instead.
+   */
   loadCanonical: ({
     document,
     cloud,
+    undoable,
   }: {
     document: CanonicalDocument
     cloud: CloudContext
+    undoable?: boolean
   }) => void
   /** Record a cloud acknowledgement (autosave, S04 #173). */
   setCloudHead: ({ headSeq }: { headSeq: number }) => void
@@ -2823,11 +2828,19 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       redoCount: 0,
     })
   },
-  loadCanonical: ({ document, cloud }) => {
-    canonicalShelves.clear()
+  loadCanonical: ({ document, cloud, undoable = false }) => {
     const resolved = resolveTemplate(document.template)
-    activeGarment = (resolved.ok ? resolved.manifest.garmentId : 'tee') as GarmentId
-    tee = { stack: replaceDocument({ stack: tee.stack, document }), assetSources: {} }
+    const garment = (resolved.ok ? resolved.manifest.garmentId : 'tee') as GarmentId
+    // A restore on the same garment is one more undo step: Undo brings back
+    // what was there before it, and autosave keeps that as a new version.
+    const pushed =
+      undoable && teeActive() && garment === activeGarment ? replaceDocumentUndoable({ stack: tee.stack, document }) : null
+
+    canonicalShelves.clear()
+    activeGarment = garment
+    tee = pushed?.ok
+      ? { ...tee, stack: pushed.stack }
+      : { stack: replaceDocument({ stack: tee.stack, document }), assetSources: {} }
     set({
       ...syncFromStack(),
       cloud,

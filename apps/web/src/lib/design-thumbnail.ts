@@ -1,5 +1,5 @@
-import type { CanonicalDocument } from './canonical-document'
-import { type DesignSummary, getOwnedDesign, getPublication } from './flp-api/client'
+import { type CanonicalDocument, readCanonicalDocument } from './canonical-document'
+import { type DesignSummary, getDesignVersion, getOwnedDesign, getPublication } from './flp-api/client'
 import { publicImagePath } from './flp-api/publication'
 import { FRONT_OUTLINES } from './front-outlines.gen'
 import { decodeDocumentImages } from './layer-images'
@@ -408,7 +408,26 @@ async function drawFromHead({ designId }: { designId: string }): Promise<DesignT
     return null
   }
 
-  const content = opened.data.head.content
+  return drawFromDocument({ content: opened.data.head.content })
+}
+
+/**
+ * A saved version's flat front, for its row in version history: drawn here
+ * from the version's own stored document, like a card's, and kept for the
+ * page session. Versions never change, so neither does the picture.
+ */
+export function versionThumbnail({ designId, seq }: { designId: string; seq: number }) {
+  return cached({
+    key: `${designId}:v${seq}`,
+    load: async () => {
+      const result = await getDesignVersion({ designId, seq })
+      const checked = result.ok ? readCanonicalDocument({ value: result.data.content }) : null
+      return checked?.ok ? drawFromDocument({ content: checked.document }) : null
+    },
+  })
+}
+
+async function drawFromDocument({ content }: { content: CanonicalDocument }): Promise<DesignThumbnail | null> {
   const uploaded = await resolveUploadedSources({ document: content })
 
   try {

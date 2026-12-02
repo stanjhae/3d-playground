@@ -21,11 +21,14 @@ export async function loadCloudDesign({
   isCurrent = () => true,
   get = getOwnedDesign,
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  undoable = false,
 }: {
   designId: string
   isCurrent?: () => boolean
   get?: typeof getOwnedDesign
   wait?: (ms: number) => Promise<unknown>
+  /** A restore: one undo step rather than a fresh start (see `loadCanonical`). */
+  undoable?: boolean
 }): Promise<CloudLoadResult> {
   let result = await get({ designId })
 
@@ -77,6 +80,7 @@ export async function loadCloudDesign({
       description: result.data.description,
       savedAt: result.data.head.createdAt,
     },
+    undoable,
   })
   return { ok: true }
 }
