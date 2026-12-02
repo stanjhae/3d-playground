@@ -65,6 +65,7 @@ import {
   uploadShareCard,
 } from './publication.ts'
 import { readPublicAsset, readPublicScene } from './public-scene.ts'
+import { readRemixInfo, remixCredit, remixPublication } from './remix.ts'
 import {
   type OutagePolicy,
   type PublicLimiter,
@@ -120,6 +121,7 @@ export const RATE_LIMITS = {
   report: 5,
   comment: 6,
   follow: 30,
+  remix: 10,
   ai: AI_LIMITS.perMinute,
 } as const
 
@@ -155,6 +157,9 @@ export const RATE_OUTAGE_POLICY: Record<RateBucket, OutagePolicy> = {
   comment: 'refuse',
   // A follow is one row per pair and can be undone.
   follow: 'allow',
+  // A remix is a private draft: the 20-design and 100 MB quotas cap it in
+  // the database whatever the limiter says, as for a create or an upload.
+  remix: 'allow',
   // Each sketch costs real money: no limiter, no sketch.
   ai: 'refuse',
 }
@@ -1584,6 +1589,52 @@ async function handleFollowingBoard({ request, env }: { request: Request; env: F
 }
 
 /** A 403 unless the account accepted the terms in force (P1). */
+/**
+ * GET /public/:slug/remix — whether it may be remixed, its credit and its
+ * published remixes; anyone may read it. POST copies the published version
+ * into a new private design of the caller's (`remix.ts`).
+ */
+async function handleRemix({ request, env, slug }: { request: Request; env: FlpServerEnv; slug: string | undefined }) {
+  if (request.method !== 'GET' && request.method !== 'POST') {
+    return json({ status: 405, body: { error: { code: 'method_not_allowed', message: 'Method not allowed' } } })
+  }
+
+  const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  if (request.method === 'GET') {
+    return !slug || !SLUG.test(slug) ? designUnavailable() : readRemixInfo({ admin, slug, respond })
+  }
+
+  const user = await verifiedUser({ request, admin })
+
+  if (!user) {
+    return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
+  }
+
+  if (!slug || !SLUG.test(slug)) {
+    return designUnavailable()
+  }
+
+  const limited = await rateLimited({ admin, userId: user.userId, bucket: 'remix', env })
+
+  if (limited) {
+    return limited
+  }
+
+  const body = await readJson({ request })
+
+  if (!body.ok) {
+    return fromError({ error: body.error })
+  }
+
+  try {
+    return await remixPublication({ admin, userId: user.userId, slug, value: body.value, respond })
+  } catch (error) {
+    console.error('flp remix failed', { error })
+    return internalError()
+  }
+}
+
 async function termsRefusal({ admin, userId, message }: { admin: SupabaseClient; userId: string; message: string }) {
   const { data, error } = await admin
     .from('profiles')
@@ -1954,6 +2005,10 @@ export async function handleFlpRequest({
       return handleReport({ request, env, slug: designId })
     }
 
+    if (action === 'remix' && rest.length === 0) {
+      return handleRemix({ request, env, slug: designId })
+    }
+
     // Comments and follows exist only where the server turns them on.
     if (env.community) {
       if (action === 'comments' && rest.length <= 1) {
@@ -2246,7 +2301,7 @@ export async function handleFlpRequest({
   if (request.method === 'GET' && designId && !action) {
     const { data: design, error: designError } = await asUser
       .from('designs')
-      .select('id, title, description, visibility, head_seq, updated_at')
+      .select('id, title, description, visibility, head_seq, updated_at, remixed_from_slug')
       .eq('id', designId)
       .maybeSingle()
 
@@ -2282,6 +2337,10 @@ export async function handleFlpRequest({
         visibility: design.visibility,
         headSeq: design.head_seq,
         updatedAt: design.updated_at,
+        // A remix's credit: the original while it is public, else just that it was one.
+        ...(design.remixed_from_slug
+          ? { remix: { from: await remixCredit({ admin, slug: design.remixed_from_slug as string }) } }
+          : {}),
         head: head
           ? {
               seq: head.seq,

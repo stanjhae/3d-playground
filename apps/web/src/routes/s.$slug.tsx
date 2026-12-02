@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { GownCredit } from '../components/editor/GownCredit'
 import { buttonClass } from '../components/ui/Button'
 import { ReportDesign } from '../components/share/ReportDesign'
+import { RemixButton, RemixList, RemixOfCredit, useRemixInfo } from '../components/share/Remix'
 import { ShareStage } from '../components/share/ShareStage'
 import { COMMUNITY } from '../lib/community'
 import { VoteButton } from '../components/share/VoteButton'
@@ -111,6 +112,8 @@ function SharedDesign() {
   const [attempt, setAttempt] = useState(0)
   const { status: copyStatus, copy } = useCopyStatus()
   const heading = useRef<HTMLHeadingElement | null>(null)
+  // Remixing: whether it's allowed, the credit and its remixes, read beside the page.
+  const remixInfo = useRemixInfo({ slug })
 
   useEffect(() => {
     if (state.status === 'ready' && state.design.slug === slug) {
@@ -213,6 +216,7 @@ function SharedDesign() {
             {getGarment({ garmentId: design.garmentId }).label} · published{' '}
             {new Date(design.publishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
           </p>
+          <RemixOfCredit info={remixInfo} />
           <GownCredit garmentId={design.garmentId} />
           <div className="mt-2">
             <VoteButton slug={design.slug} explain />
@@ -236,6 +240,7 @@ function SharedDesign() {
           <p role="status" className={copyStatus === 'failed' ? 'font-body text-xs text-flv-accent' : 'sr-only'}>
             {copyStatus === 'failed' ? HOUSE_COPY.copyFailed : copyStatus === 'copied' ? HOUSE_COPY.linkCopied : ''}
           </p>
+          <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
         </div>
       </header>
 
@@ -256,6 +261,8 @@ function SharedDesign() {
           ))}
         </ul>
       ) : null}
+
+      <RemixList info={remixInfo} />
 
       {Comments ? (
         <Suspense fallback={null}>

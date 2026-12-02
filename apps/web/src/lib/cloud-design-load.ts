@@ -76,6 +76,7 @@ export async function loadCloudDesign({
       title: result.data.title,
       description: result.data.description,
       savedAt: result.data.head.createdAt,
+      ...(result.data.remix ? { remix: result.data.remix } : {}),
     },
   })
   return { ok: true }

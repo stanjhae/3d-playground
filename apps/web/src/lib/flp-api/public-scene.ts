@@ -105,7 +105,7 @@ async function currentPublication({ admin, slug, seq }: { admin: SupabaseClient;
   return published && (seq === null || Number(seq) === published.seq) ? published : null
 }
 
-async function publishedContent({ admin, published }: { admin: SupabaseClient; published: Publication }) {
+export async function publishedContent({ admin, published }: { admin: SupabaseClient; published: Publication }) {
   const { data, error } = await admin
     .from('design_versions')
     .select('content')

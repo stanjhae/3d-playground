@@ -1,3 +1,4 @@
+import type { RemixLink } from './flp-api/contract'
 import type { MotifId } from './base-motifs'
 import { isLibraryAssetId } from './library-assets'
 import { patternAvailable, patternFit } from './pattern-beta'
@@ -121,6 +122,8 @@ export type CloudContext = {
   description?: string
   /** When the server stored the head that is open. ISO time. */
   savedAt?: string
+  /** Set on a remix: the original while it is still public, else null. */
+  remix?: { from: RemixLink | null }
 }
 export type StudioView = 'draw' | 'cloth'
 export type EditorPaintTool = StrokeTool | 'type'

@@ -13,6 +13,7 @@ import type {
   CreateDesignRequest,
   DesignDetails,
   ProfileResponse,
+  RemixLink,
   ReportRequest,
   RestoreVersionRequest,
   PublishResponse,
@@ -43,6 +44,8 @@ export type DesignSummary = {
 
 export type DesignWithHead = DesignSummary & {
   description: string
+  /** Set on a remix: the original while it is still public, else null. */
+  remix?: { from: RemixLink | null }
   head: {
     seq: number
     kind: VersionResponse['kind']
@@ -405,17 +408,47 @@ export function publishDesign({
   designId,
   seq,
   displayName,
+  allowRemix,
   fetchImpl,
 }: {
   designId: string
   seq: number
   displayName?: string
+  /** Left out keeps the publication's current choice. */
+  allowRemix?: boolean
   fetchImpl?: typeof fetch
 }) {
   return call<PublishResponse>({
     path: `designs/${designId}/publication`,
     method: 'POST',
-    body: displayName ? { seq, displayName } : { seq },
+    body: {
+      seq,
+      ...(displayName ? { displayName } : {}),
+      ...(allowRemix === undefined ? {} : { allowRemix }),
+    },
+    fetchImpl,
+  })
+}
+
+/**
+ * Copies published version `seq` of `slug` into a new private design of the
+ * caller's. `mutationKey` makes a retry return the same remix.
+ */
+export function remixPublishedDesign({
+  slug,
+  seq,
+  mutationKey,
+  fetchImpl,
+}: {
+  slug: string
+  seq: number
+  mutationKey: string
+  fetchImpl?: typeof fetch
+}) {
+  return call<VersionResponse>({
+    path: `public/${encodeURIComponent(slug)}/remix`,
+    method: 'POST',
+    body: { seq, mutationKey },
     fetchImpl,
   })
 }

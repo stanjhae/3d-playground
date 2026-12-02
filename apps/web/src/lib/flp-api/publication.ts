@@ -74,6 +74,8 @@ export type PublicDesign = {
 
 export type OwnerPublication = PublicationResponse & {
   displayName: string | null
+  /** Whether signed-in visitors may remix it (chosen when publishing). */
+  allowRemix: boolean
   rendersReadyForHead: boolean
 }
 
@@ -592,7 +594,7 @@ export async function readOwnerPublication({
 
   const { data } = await asUser
     .from('publications')
-    .select('slug, status, version_seq, display_name')
+    .select('slug, status, version_seq, display_name, allow_remix')
     .eq('design_id', designId)
     .maybeSingle()
   const ready = design.head_seq
@@ -605,6 +607,7 @@ export async function readOwnerPublication({
         status: data.status as OwnerPublication['status'],
         seq: (data.version_seq as number | null) ?? null,
         displayName: (data.display_name as string | null) ?? null,
+        allowRemix: data.allow_remix === true,
         rendersReadyForHead: PUBLIC_RENDER_KINDS.every((kind) => ready.has(kind)),
       }
     : null
@@ -667,6 +670,7 @@ export async function publishVersion({
       p_design_id: designId,
       p_seq: parsed.request.seq,
       p_display_name: parsed.request.displayName ?? null,
+      p_allow_remix: parsed.request.allowRemix ?? null,
     })
     .single<{ slug: string; status: 'published' | 'revoked'; version_seq: number | null; title: string; display_name: string | null }>()
 

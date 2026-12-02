@@ -43,6 +43,7 @@ import {
   useRecoveryStore,
 } from '../components/editor/CloudSave'
 import { CloudDescription, CloudTitle } from '../components/editor/CloudTitle'
+import { RemixCredit } from '../components/editor/RemixCredit'
 import { sessionExpiredOnStudio } from '../lib/auth/session-expiry'
 import { accountGuard, useSessionStore, waitForSession } from '../lib/auth/session-store'
 import {
@@ -755,6 +756,7 @@ function AtelierHome() {
             </div>
           ) : null}
           <div className="flex basis-full flex-col gap-1 empty:hidden lg:col-span-3">
+            {cloudStatus === 'loaded' ? <RemixCredit /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveProblem /> : null}
             {cloudStatus === 'loaded' ? <RecoveryPrompt /> : null}
             {cloudStatus === 'loaded' && mode === 'design' ? <TemplateUpgradeBanner /> : null}
