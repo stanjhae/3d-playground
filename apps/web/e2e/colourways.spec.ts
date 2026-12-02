@@ -84,6 +84,8 @@ test('visitors switch colourways, and a voter picks a favourite', async ({ brows
   await voterSection.getByRole('radio', { name: /Midnight/ }).click()
   const pick = voterSection.getByRole('button', { name: 'Pick Midnight as my favourite' })
   await pick.click()
+  // A new account accepts the terms first, as it does to vote.
+  await voterSection.getByRole('button', { name: 'Accept and pick' }).click()
   await expect(voterSection.getByRole('button', { name: 'Midnight is your favourite' })).toHaveAttribute('aria-pressed', 'true')
   await expect(voterSection.getByRole('radio', { name: /Midnight/ })).toContainText('1 pick · yours')
   await expect(voterSection.getByTestId('colourway-total')).toHaveText('1 pick for a favourite')
