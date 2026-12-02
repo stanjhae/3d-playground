@@ -146,6 +146,15 @@ test('sign in to vote, vote once, take it back, and keep votes across a republis
   await expect(visitor).toHaveURL(new RegExp(`/u/${handle}$`))
   await expect(visitor.getByRole('heading', { level: 1 })).toContainText(handle)
   await expect(visitor.locator(`a[href="/s/${slug}"]`)).toBeVisible()
+  // The profile is a lookbook of the designer's published designs, and can be shared.
+  await expect(visitor.getByRole('heading', { level: 2, name: 'Lookbook' })).toBeVisible()
+  await expect(visitor.getByTestId('lookbook').getByRole('listitem')).toHaveCount(1)
+  await visitor.locator(`a[href="/s/${slug}"]`).hover()
+  await expect(visitor.getByTestId('lookbook').locator('img[src*="view=view_back"]')).toHaveCount(1)
+  await expect(visitor.getByRole('link', { name: 'Share on X (opens in a new tab)' })).toHaveAttribute(
+    'href',
+    new RegExp(`^https://x\\.com/intent/tweet\\?.*url=${encodeURIComponent(`${new URL(visitor.url()).origin}/u/${handle}`).replace(/[.]/g, '\\.')}`),
+  )
 
   // The voter reports the design; reporting again changes nothing.
   await visitor.goto(`/s/${slug}`)

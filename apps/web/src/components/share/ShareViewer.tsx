@@ -10,7 +10,7 @@ import { studioStageBackdrop } from '../../lib/landing-demo'
 import { LIBRARY_ASSET_SOURCES } from '../../lib/library-assets'
 import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import { toRenderDocument } from '../../lib/render-projection'
-import { getPublicScene, type ShareViewPreset } from '../../lib/share-3d'
+import { getPublicScene, runwayStep, type ShareViewPreset } from '../../lib/share-3d'
 import { liveSeat, modelSeat, presetTarget, type StageFraming } from '../../lib/studio-camera'
 import { Garment } from '../scene/Garment'
 import { StudioStage } from '../scene/StudioStage'
@@ -182,6 +182,43 @@ function ViewSeat({
   return null
 }
 
+/**
+ * Runway: turns the camera slowly round the garment, as on a turntable, for
+ * as long as `on`. It stops any glide, and leaves the camera where it is
+ * when it stops. Frames are only drawn while it turns (`frameloop="demand"`).
+ */
+function Turntable({ on, gliding }: { on: boolean; gliding: { current: boolean } }) {
+  const camera = useThree((state) => state.camera)
+  const controls = useThree((state) => state.controls) as Controls | null
+  const invalidate = useThree((state) => state.invalidate)
+
+  useEffect(() => {
+    if (on) {
+      gliding.current = false
+      invalidate()
+    }
+  }, [gliding, invalidate, on])
+
+  useFrame((_, delta) => {
+    if (!on || !controls) {
+      return
+    }
+
+    const step = runwayStep({ delta })
+    const { x: tx, z: tz } = controls.target
+    const dx = camera.position.x - tx
+    const dz = camera.position.z - tz
+    const cos = Math.cos(step)
+    const sin = Math.sin(step)
+    camera.position.x = tx + dx * cos + dz * sin
+    camera.position.z = tz - dx * sin + dz * cos
+    controls.update()
+    invalidate()
+  })
+
+  return null
+}
+
 /** Reports a lost context, and lets a phone scroll the page past the canvas. */
 function CanvasWatch({ onLost }: { onLost: () => void }) {
   const gl = useThree((state) => state.gl)
@@ -243,6 +280,7 @@ export default function ShareViewer({
   seq,
   preset,
   turn,
+  runway = false,
   onReady,
   onFail,
   onUnsupported,
@@ -253,6 +291,8 @@ export default function ShareViewer({
   preset: ShareViewPreset
   /** Bumped on every view button press, so the same view can glide back. */
   turn: number
+  /** Runway: the garment turns slowly by itself (`Turntable`). */
+  runway?: boolean
   onReady: (details: { sleeves: boolean }) => void
   onFail: () => void
   /** This design has no 3D view (a pattern design): keep the stills, say nothing. */
@@ -358,6 +398,7 @@ export default function ShareViewer({
           }}
         />
         <ViewSeat preset={preset} turn={turn} modelFrame={document.modelFrame} framing={framing} gliding={gliding} />
+        <Turntable on={runway} gliding={gliding} />
       </Canvas>
     </ViewerBoundary>
   )

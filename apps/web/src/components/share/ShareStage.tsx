@@ -1,9 +1,12 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Pause, Play, SkipForward } from 'lucide-react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 
+import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import {
-  SHARE_VIEWS,
   afterStillsPaint,
   detectShare3dMode,
+  nextShareView,
+  shareViews,
   type Share3dMode,
   type ShareViewPreset,
 } from '../../lib/share-3d'
@@ -15,6 +18,10 @@ import { buttonClass, chipClass } from '../ui/Button'
  * chunk). Without WebGL, or if anything in the 3D view fails, the poster
  * stays and the stills below are the page. Reduced motion, Save-Data and
  * small devices get a button instead of loading 3D by themselves.
+ *
+ * Runway turns the garment slowly round by itself, like a turntable, until
+ * it is pressed again, a view is picked or the garment is dragged. Under
+ * reduced motion it is "Next view" instead: each press cuts to the next view.
  */
 
 const ShareViewer = lazy(() => import('./ShareViewer'))
@@ -28,11 +35,39 @@ type StageState = 'poster' | 'ask' | 'loading' | 'ready' | 'failed'
 export function ShareStage({ slug, seq, poster }: { slug: string; seq: number; poster: string }) {
   const [mode, setMode] = useState<Share3dMode | null>(null)
   const [stage, setStage] = useState<StageState>('poster')
+  /** The view button that is current; null once the garment was turned by hand or by Runway. */
   const [preset, setPreset] = useState<ShareViewPreset | null>('front')
+  /** The view the camera was last sent to. */
+  const [seat, setSeat] = useState<ShareViewPreset>('front')
   const [turn, setTurn] = useState(0)
   const [sleeves, setSleeves] = useState(true)
+  const [runway, setRunway] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(false)
+  // Runway only turns while the stage is on screen, so it costs nothing scrolled away.
+  const [onScreen, setOnScreen] = useState(true)
+  const frame = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
+    const node = frame.current
+
+    if (!runway || !node || typeof IntersectionObserver === 'undefined') {
+      return
+    }
+
+    const observer = new IntersectionObserver(([entry]) => setOnScreen(entry?.isIntersecting ?? true))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [runway])
+
+  const goTo = (view: ShareViewPreset) => {
+    setRunway(false)
+    setSeat(view)
+    setPreset(view)
+    setTurn((count) => count + 1)
+  }
+
+  useEffect(() => {
+    setReducedMotion(prefersReducedMotion())
     const detected = detectShare3dMode()
     setMode(detected)
 
@@ -54,12 +89,14 @@ export function ShareStage({ slug, seq, poster }: { slug: string; seq: number; p
   return (
     <div className="flex flex-col gap-3">
       <div
+        ref={frame}
         className={SHARE_STAGE_CLASS}
         role="group"
         aria-label={stage === 'ready' ? '3D view: drag to turn the garment' : 'Design view'}
         aria-busy={stage === 'loading'}
         data-testid="share-stage"
         data-stage={stage}
+        data-runway={runway ? 'on' : 'off'}
       >
         {/* Decorative: the same picture is in the views below, with its words. */}
         <img src={poster} alt="" className="absolute inset-0 h-full w-full object-contain" />
@@ -71,15 +108,19 @@ export function ShareStage({ slug, seq, poster }: { slug: string; seq: number; p
               <ShareViewer
                 slug={slug}
                 seq={seq}
-                preset={preset ?? 'front'}
+                preset={seat}
                 turn={turn}
+                runway={runway && onScreen}
                 onReady={({ sleeves: hasSleeves }) => {
                   setSleeves(hasSleeves)
                   setStage('ready')
                 }}
                 onFail={() => setStage('failed')}
                 onUnsupported={() => setStage('poster')}
-                onHandTurn={() => setPreset(null)}
+                onHandTurn={() => {
+                  setPreset(null)
+                  setRunway(false)
+                }}
               />
             </Suspense>
           </div>
@@ -103,23 +144,50 @@ export function ShareStage({ slug, seq, poster }: { slug: string; seq: number; p
       {stage === 'ready' ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="group" aria-label="Turn to a view" className="flex flex-wrap gap-2">
-            {SHARE_VIEWS.filter((view) => sleeves || !('sleeve' in view)).map((view) => (
+            {shareViews({ sleeves }).map((view) => (
               <button
                 key={view.preset}
                 type="button"
                 aria-pressed={preset === view.preset}
                 // House chips (#436): a pick from a small set, chosen in ink.
                 className={chipClass({ selected: preset === view.preset })}
-                onClick={() => {
-                  setPreset(view.preset)
-                  setTurn((count) => count + 1)
-                }}
+                onClick={() => goTo(view.preset)}
               >
                 {view.label}
               </button>
             ))}
           </div>
-          <p className="font-body text-xs text-flv-muted">Drag to turn</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {reducedMotion ? (
+              <button
+                type="button"
+                className={buttonClass({ variant: 'secondary' })}
+                onClick={() => goTo(nextShareView({ current: preset, sleeves }))}
+              >
+                <SkipForward aria-hidden className="size-4" />
+                Next view
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-pressed={runway}
+                className={buttonClass({ variant: 'secondary' })}
+                onClick={() => {
+                  if (!runway) {
+                    setPreset(null)
+                  }
+
+                  setRunway(!runway)
+                }}
+              >
+                {runway ? <Pause aria-hidden className="size-4" /> : <Play aria-hidden className="size-4" />}
+                Runway
+              </button>
+            )}
+            <p className="font-body text-xs text-flv-muted">
+              {runway ? 'Turning slowly. Drag or pick a view to stop.' : 'Drag to turn'}
+            </p>
+          </div>
         </div>
       ) : null}
       {mode === null ? null : <span hidden data-testid="share-3d-mode" data-mode={mode} />}

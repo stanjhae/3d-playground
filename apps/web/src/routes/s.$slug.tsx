@@ -4,14 +4,14 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { GownCredit } from '../components/editor/GownCredit'
 import { buttonClass } from '../components/ui/Button'
 import { ReportDesign } from '../components/share/ReportDesign'
+import { ShareButtons } from '../components/share/ShareButtons'
 import { ShareStage } from '../components/share/ShareStage'
 import { COMMUNITY } from '../lib/community'
 import { VoteButton } from '../components/share/VoteButton'
 import { getGarment, sideViewAlt, sideViewLabel } from '../lib/garments'
-import { track } from '../lib/assumption-events'
-import { useCopyStatus } from '../lib/copy-text'
 import { HOUSE_COPY } from '../lib/house-copy'
 import { pageTitle } from '../lib/page-title'
+import { shareCardUrl } from '../lib/share-links'
 import { PUBLIC_PREVIEW_DISCLAIMER } from '../lib/og-card'
 import { getPublicDesign } from '../lib/flp-api/public-read'
 import type { PublicDesign } from '../lib/flp-api/publication'
@@ -109,7 +109,6 @@ function SharedDesign() {
     return embedded ? { status: 'ready', design: embedded } : { status: 'loading' }
   })
   const [attempt, setAttempt] = useState(0)
-  const { status: copyStatus, copy } = useCopyStatus()
   const heading = useRef<HTMLHeadingElement | null>(null)
 
   useEffect(() => {
@@ -218,25 +217,15 @@ function SharedDesign() {
             <VoteButton slug={design.slug} explain />
           </div>
         </div>
-        <div className="flex flex-col items-start gap-1 sm:items-end">
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className={linkClass}
-              onClick={() => {
-                void track({ name: 'share_link_copied', properties: { source: 'share_page' } })
-                void copy(window.location.href)
-              }}
-            >
-              {copyStatus === 'copied' ? HOUSE_COPY.linkCopied : HOUSE_COPY.copyLink}
-            </button>
-            <MakeYourOwn />
-          </div>
-          {/* The button's label says "copied"; only a refusal needs words on screen. */}
-          <p role="status" className={copyStatus === 'failed' ? 'font-body text-xs text-flv-accent' : 'sr-only'}>
-            {copyStatus === 'failed' ? HOUSE_COPY.copyFailed : copyStatus === 'copied' ? HOUSE_COPY.linkCopied : ''}
-          </p>
-        </div>
+        <ShareButtons
+          url={`${window.location.origin}/s/${design.slug}`}
+          title={design.title}
+          image={shareCardUrl({ origin: window.location.origin, slug: design.slug })}
+          source="share_page"
+          className="sm:items-end"
+        >
+          <MakeYourOwn />
+        </ShareButtons>
       </header>
 
       {/* The design in 3D, over its front still; the views below stay the fallback. */}

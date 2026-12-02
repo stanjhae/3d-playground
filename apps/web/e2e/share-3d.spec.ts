@@ -92,6 +92,24 @@ test('the design turns in 3D, and the view buttons glide it round', async ({ bro
   await expect(views.getByRole('button', { pressed: true })).toHaveCount(0)
   await expect(stage).toHaveAttribute('data-stage', 'ready')
 
+  // Runway turns it slowly by itself; picking a view stops it there.
+  const runway = page.getByRole('button', { name: 'Runway' })
+  await expect(runway).toHaveAttribute('aria-pressed', 'false')
+  await runway.click()
+  await expect(runway).toHaveAttribute('aria-pressed', 'true')
+  await expect(stage).toHaveAttribute('data-runway', 'on')
+  await expect(page.getByText('Turning slowly. Drag or pick a view to stop.')).toBeVisible()
+  await views.getByRole('button', { name: 'Front' }).click()
+  await expect(stage).toHaveAttribute('data-runway', 'off')
+  await expect(runway).toHaveAttribute('aria-pressed', 'false')
+  await expect(views.getByRole('button', { name: 'Front' })).toHaveAttribute('aria-pressed', 'true')
+  // Pressed again, it stops where it is.
+  await runway.click()
+  await expect(stage).toHaveAttribute('data-runway', 'on')
+  await runway.click()
+  await expect(stage).toHaveAttribute('data-runway', 'off')
+  await expect(page.getByText('Drag to turn')).toBeVisible()
+
   expectNoCspViolations({ violations })
   await context.close()
 })
@@ -127,6 +145,15 @@ test('under reduced motion nothing loads until asked', async ({ browser }) => {
 
   await page.getByRole('button', { name: 'Turn in 3D' }).click()
   await expect(stage).toHaveAttribute('data-stage', 'ready', { timeout: 60_000 })
+
+  // No turntable: Next view steps through the views, one press at a time.
+  await expect(page.getByRole('button', { name: 'Runway' })).toHaveCount(0)
+  const views = page.getByRole('group', { name: 'Turn to a view' })
+  await page.getByRole('button', { name: 'Next view' }).click()
+  await expect(views.getByRole('button', { name: '3/4' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Next view' }).click()
+  await expect(views.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(stage).toHaveAttribute('data-runway', 'off')
   await context.close()
 })
 
@@ -156,5 +183,68 @@ test('when the 3D view cannot load, the stills stay and say so', async ({ browse
   await expect(page.getByTestId('share-stage')).toHaveAttribute('data-stage', 'failed', { timeout: 30_000 })
   await expect(page.getByText('The 3D view isn’t available here. The published views are below.')).toBeVisible()
   await expectStillsAndActions({ page })
+  await context.close()
+})
+
+test('sharing: the device share sheet, Copy link and plain links to each network', async ({ browser }) => {
+  const { context, page, violations } = await visit({
+    browser,
+    options: { permissions: ['clipboard-read', 'clipboard-write'] },
+    // A browser with a share sheet; record what it was given.
+    init: () => {
+      const shared: ShareData[] = []
+      Object.assign(window, { __shared: shared })
+      Object.defineProperty(navigator, 'share', { value: async (data: ShareData) => void shared.push(data) })
+      Object.defineProperty(navigator, 'canShare', { value: () => true })
+    },
+  })
+  await page.goto(`/s/${slug}`)
+  await expectStillsAndActions({ page })
+  const origin = new URL(page.url()).origin
+  const pageUrl = `${origin}/s/${slug}`
+  const share = page.getByRole('group', { name: 'Share', exact: true })
+
+  await share.getByRole('button', { name: 'Share…' }).click()
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __shared: ShareData[] }).__shared))
+    .toEqual([{ title: '3D share tee', url: pageUrl }])
+
+  await share.getByRole('button', { name: 'Copy link' }).click()
+  await expect(share.getByRole('button', { name: 'Link copied' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(pageUrl)
+
+  const links = share.getByRole('list', { name: 'Share on' }).getByRole('link')
+  await expect(links).toHaveText(['X', 'WhatsApp', 'Pinterest', 'Facebook'])
+
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    await expect(link).toHaveAccessibleName(/^Share on .+ \(opens in a new tab\)$/)
+  }
+
+  const params = async (name: string) => {
+    const href = await share.getByRole('link', { name: `Share on ${name} (opens in a new tab)` }).getAttribute('href')
+    return Object.fromEntries(new URL(href!).searchParams)
+  }
+
+  expect(await params('X')).toEqual({ text: '3D share tee', url: pageUrl })
+  expect(await params('WhatsApp')).toEqual({ text: `3D share tee ${pageUrl}` })
+  expect(await params('Pinterest')).toEqual({ url: pageUrl, media: `${origin}/api/flp/public/${slug}/card`, description: '3D share tee' })
+  expect(await params('Facebook')).toEqual({ u: pageUrl })
+
+  // The picture Pinterest pins is a real image.
+  const card = await page.request.get(`/api/flp/public/${slug}/card`)
+  expect(card.status()).toBe(200)
+  expect(card.headers()['content-type']).toMatch(/^image\//)
+
+  // Keyboard: Tab reaches every share control in order.
+  await share.getByRole('button', { name: 'Share…' }).focus()
+
+  for (const name of ['(Link copied|Copy link)', 'Make your own', 'Share on X', 'Share on WhatsApp', 'Share on Pinterest', 'Share on Facebook']) {
+    await page.keyboard.press('Tab')
+    await expect(page.locator(':focus')).toHaveAccessibleName(new RegExp(`^${name}`))
+  }
+
+  expectNoCspViolations({ violations })
   await context.close()
 })

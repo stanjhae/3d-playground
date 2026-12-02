@@ -1,13 +1,15 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
-import { buttonClass } from '../components/ui/Button'
+import { ShareButtons } from '../components/share/ShareButtons'
+import { buttonClass, chipClass } from '../components/ui/Button'
 import { FollowButton } from '../components/vote/FollowButton'
 import { COMMUNITY } from '../lib/community'
 import { getPublicProfile } from '../lib/flp-api/public-read'
 import type { PublicProfile } from '../lib/flp-api/publication'
 import { voteCountLabel } from '../lib/flp-api/votes'
 import { getGarment } from '../lib/garments'
+import { LOOKBOOK_ORDERS, type LookbookOrder, type ProfileDesign, orderLookbook } from '../lib/lookbook'
 import { pageTitle } from '../lib/page-title'
 
 /**
@@ -18,6 +20,101 @@ import { pageTitle } from '../lib/page-title'
 export const Route = createFileRoute('/u/$handle')({
   component: ProfilePage,
 })
+
+/** The same published version's back view, from its front view's URL. */
+function backViewOf({ image }: { image: string }) {
+  const url = new URL(image, window.location.origin)
+  url.searchParams.set('view', 'view_back')
+  return `${url.pathname}${url.search}`
+}
+
+/**
+ * One look: the front view, and the back on hover or focus. The back loads
+ * only when first asked for, and is decorative (the title names the look).
+ */
+function Look({ design, eager }: { design: ProfileDesign; eager: boolean }) {
+  const [peek, setPeek] = useState(false)
+  const [backWanted, setBackWanted] = useState(false)
+  const show = (on: boolean) => {
+    setPeek(on)
+
+    if (on) {
+      setBackWanted(true)
+    }
+  }
+
+  return (
+    <li className="flex flex-col gap-2">
+      <Link
+        to="/s/$slug"
+        params={{ slug: design.slug }}
+        className="group flex flex-col gap-2"
+        onPointerEnter={() => show(true)}
+        onPointerLeave={() => show(false)}
+        onFocus={() => show(true)}
+        onBlur={() => show(false)}
+      >
+        <div className="relative aspect-[3/4] w-full overflow-hidden border border-flv-line bg-flv-paper">
+          <img
+            src={design.image}
+            alt={`${design.title}, front view`}
+            loading={eager ? 'eager' : 'lazy'}
+            className="absolute inset-0 h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+          />
+          {backWanted ? (
+            <img
+              src={backViewOf({ image: design.image })}
+              alt=""
+              className={`absolute inset-0 h-full w-full bg-flv-paper object-contain transition-opacity duration-300 motion-reduce:transition-none ${peek ? 'opacity-100' : 'opacity-0'}`}
+            />
+          ) : null}
+        </div>
+        <h3 className="font-display text-xl leading-tight text-flv-ink [overflow-wrap:anywhere] group-hover:underline">
+          {design.title}
+        </h3>
+      </Link>
+      <p className="font-body text-xs text-flv-muted">
+        {getGarment({ garmentId: design.garmentId }).label} · {voteCountLabel({ count: design.votes })}
+      </p>
+    </li>
+  )
+}
+
+/** The designer's published designs as a lookbook: big pictures, two across on a phone. */
+function Lookbook({ designs }: { designs: readonly ProfileDesign[] }) {
+  const [order, setOrder] = useState<LookbookOrder>('newest')
+  const shown = orderLookbook({ designs, order })
+
+  return (
+    <section aria-labelledby="lookbook-heading" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="lookbook-heading" className="font-display text-2xl">
+          Lookbook
+        </h2>
+        {designs.length > 1 ? (
+          <div role="group" aria-label="Order the lookbook" className="flex flex-wrap gap-2">
+            {LOOKBOOK_ORDERS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={order === option.id}
+                className={chipClass({ selected: order === option.id })}
+                onClick={() => setOrder(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <ul data-testid="lookbook" className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 md:grid-cols-3 lg:grid-cols-4">
+        {shown.map((design, index) => (
+          <Look key={design.slug} design={design} eager={index < 4} />
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 type PageState = { status: 'loading' } | { status: 'missing' | 'failed' } | { status: 'ready'; profile: PublicProfile }
 
@@ -93,28 +190,19 @@ function ProfilePage() {
           {voteCountLabel({ count: total })}
         </p>
         {COMMUNITY ? <FollowButton handle={profile.handle} /> : null}
+        <ShareButtons
+          url={`${window.location.origin}/u/${profile.handle}`}
+          title={`${name} on Fashion Leader Vote`}
+          source="profile"
+          compact
+          className="mt-2"
+        />
       </header>
 
       {profile.designs.length === 0 ? (
         <p className="font-body text-sm text-flv-muted">Nothing published yet.</p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {profile.designs.map((design, index) => (
-            <li key={design.slug} className="flv-panel flex flex-col gap-3 p-4">
-              <Link to="/s/$slug" params={{ slug: design.slug }} className="flex flex-col gap-3">
-                <img
-                  src={design.image}
-                  alt={`${design.title}, front view`}
-                  loading={index < 3 ? 'eager' : 'lazy'}
-                  className="aspect-[4/5] w-full rounded-xl border border-flv-line bg-flv-soft object-contain"
-                />
-                <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
-                <p className="font-body text-sm text-flv-muted">{getGarment({ garmentId: design.garmentId }).label}</p>
-              </Link>
-              <p className="font-body text-sm text-flv-muted">{voteCountLabel({ count: design.votes })}</p>
-            </li>
-          ))}
-        </ul>
+        <Lookbook designs={profile.designs} />
       )}
     </section>
   )

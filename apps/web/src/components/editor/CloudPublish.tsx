@@ -25,6 +25,8 @@ import { failureSentence } from '../../lib/flp-api/plain-messages'
 import type { OwnerPublication, PublicRenderKind } from '../../lib/flp-api/publication'
 import { publishBlockedReason, useWebglStore } from '../scene/webgl-status'
 import { useCloudSaveStore } from './CloudSave'
+import { ShareButtons } from '../share/ShareButtons'
+import { shareCardUrl } from '../../lib/share-links'
 import { getStudioCanvas } from './PublishBar'
 import { BlankPublishWarning } from './BlankPublishWarning'
 import { documentHasInk } from '../../lib/design-document'
@@ -470,6 +472,14 @@ export function CloudPublish() {
               {busy === 'unpublishing' ? 'Unpublishing…' : 'Unpublish'}
             </button>
           </div>
+          <ShareButtons
+            url={shareUrl({ slug: publication.slug })}
+            title={cloud.title}
+            image={shareCardUrl({ origin: window.location.origin, slug: publication.slug })}
+            source="studio"
+            copy={false}
+            compact
+          />
           <ConfirmDialog
             open={confirmUnpublish}
             title="Unpublish this design?"
