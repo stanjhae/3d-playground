@@ -45,6 +45,9 @@ describe('save indicator', () => {
     expect(saveIndicator({ state: { status: 'saved', message: null }, keptLocally: true }).detail).toBe(
       'Only you can see it',
     )
+    for (const status of ['failed', 'paused', 'conflict'] as const) {
+      expect(saveIndicator({ state: { status, message: null }, keptLocally: true }).detail).toBe('Only on this device')
+    }
     expect(
       saveIndicator({ state: { status: 'saved', message: null }, keptLocally: false, audience: 'link' }).detail,
     ).toBe('Anyone with the link can see it')
@@ -55,6 +58,12 @@ describe('save indicator', () => {
         audience: 'edits-private',
       }).detail,
     ).toBe('Latest edits stay private')
+  })
+
+  test('an ordinary save in flight raises no alarm, local copy or not (audit)', () => {
+    for (const status of ['unsaved', 'saving', 'waiting-for-images'] as const) {
+      expect(saveIndicator({ state: { status, message: null }, keptLocally: true }).detail).toBeNull()
+    }
   })
 
   test('Try again is offered only where saving now can help', () => {

@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, newTeePanelAspect, panelCanvas, signIn, graphicTile } from './helpers'
+import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectSaved, newEmail, newTeePanelAspect, panelCanvas, signIn, graphicTile } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -244,6 +244,7 @@ test('publishing with a figure tried on photographs the tee alone', async ({ pag
 
   const { seq } = await savedHead({ page })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })
   await expect(page.getByRole('button', { name: 'Tall · Male', exact: true })).toHaveAttribute('aria-pressed', 'false')

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn } from './helpers'
+import { confirmBlankPublish, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn } from './helpers'
 
 /**
  * Automated accessibility scan of the alpha's pages (Q06 #191). Fails on
@@ -159,6 +159,7 @@ test('sign-in, My Studio, studio, shared page and privacy have no serious violat
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
@@ -211,6 +212,7 @@ test('the code step, history, publish review and published state have no serious
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await expect(page.getByRole('group', { name: 'Publish review' })).toBeVisible()
   await expectAccessible({ page, name: 'publish review' })
+  await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })).toBeVisible({ timeout: 120_000 })
   await expectAccessible({ page, name: 'published' })

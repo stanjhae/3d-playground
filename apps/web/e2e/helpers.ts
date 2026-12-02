@@ -291,6 +291,11 @@ export async function expectSaved({ page }: { page: Page }) {
   await expect(page.getByRole('status').filter({ hasText: 'Saved at' })).toBeVisible({ timeout: 20_000 })
 }
 
+/** A blank garment publishes only after this deliberate tick in the publish review. */
+export async function confirmBlankPublish({ page }: { page: Page }) {
+  await page.getByRole('checkbox', { name: 'Publish it with nothing on it' }).check()
+}
+
 /**
  * Records every Content-Security-Policy violation on pages in `context`
  * (into `violations` when given, to share one list across contexts)

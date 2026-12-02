@@ -242,7 +242,14 @@ export function DesignCard({
         ) : null}
         {mode === 'view' ? (
           <span className="flex gap-2">
-            <button ref={renameButton} type="button" className={smallButton} onClick={() => setMode('rename')}>
+            {/* Each names its design, as Duplicate does: a list of cards is otherwise a list of "Rename"s (audit). */}
+            <button
+              ref={renameButton}
+              type="button"
+              className={smallButton}
+              aria-label={`Rename ${design.title}`}
+              onClick={() => setMode('rename')}
+            >
               Rename
             </button>
             <button
@@ -254,7 +261,13 @@ export function DesignCard({
             >
               {duplicating ? 'Copying…' : 'Duplicate'}
             </button>
-            <button ref={deleteButton} type="button" className={smallButton} onClick={() => setMode('confirm-delete')}>
+            <button
+              ref={deleteButton}
+              type="button"
+              className={smallButton}
+              aria-label={`Delete ${design.title}`}
+              onClick={() => setMode('confirm-delete')}
+            >
               Delete
             </button>
           </span>

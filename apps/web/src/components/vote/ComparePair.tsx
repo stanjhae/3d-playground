@@ -123,7 +123,8 @@ export function ComparePair() {
               onClick={() => void choose({ slug: design.slug })}
               className={buttonClass()}
             >
-              This one
+              {/* Named after its design, so the two buttons differ for a screen reader or voice control (audit). */}
+              Pick this one<span className="sr-only">: {design.title}</span>
             </button>
           </article>
         ))}

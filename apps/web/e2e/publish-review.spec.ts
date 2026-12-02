@@ -126,4 +126,22 @@ test('moving to Publish keeps the 3D canvas and never reports the preview as gon
   expect(statuses.filter((line) => line.includes('Publishing needs the 3D preview'))).toEqual([])
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await expect(page.getByRole('button', { name: 'Confirm publish' })).toBeEnabled()
+  // It has a stroke on it, so no blank warning.
+  await expect(page.getByText('This has nothing on it yet')).toHaveCount(0)
+})
+
+test('a blank garment warns and publishes only after a deliberate tick (audit)', async ({ page }) => {
+  const email = newEmail({ label: 'publish-blank' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expectSaved({ page })
+  await openPanel({ page, name: 'Publish' })
+  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+
+  await expect(page.getByText('This has nothing on it yet')).toBeVisible()
+  const confirm = page.getByRole('button', { name: 'Confirm publish' })
+  await expect(confirm).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Publish it with nothing on it' }).check()
+  await expect(confirm).toBeEnabled()
 })

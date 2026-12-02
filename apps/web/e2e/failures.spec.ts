@@ -126,6 +126,41 @@ function statusShows({ page, text }: { page: Page; text: string | RegExp }) {
   return expect(page.getByRole('status').filter({ hasText: text })).toBeVisible({ timeout: 20_000 })
 }
 
+/**
+ * Waits for this browser's local copy of the design (flv-recovery, cloud-recovery.ts).
+ * A save still in flight no longer says "Only on this device", so the store is read.
+ */
+function localCopyKept({ page, designId }: { page: Page; designId: string }) {
+  return expect
+    .poll(
+      () =>
+        page.evaluate(
+          (id) =>
+            new Promise<boolean>((resolve) => {
+              const open = indexedDB.open('flv-recovery', 1)
+              open.onerror = () => resolve(false)
+              open.onsuccess = () => {
+                const db = open.result
+                if (!db.objectStoreNames.contains('records')) {
+                  db.close()
+                  resolve(false)
+                  return
+                }
+                const keys = db.transaction('records', 'readonly').objectStore('records').getAllKeys()
+                keys.onsuccess = () => {
+                  db.close()
+                  resolve(keys.result.some((key) => String(key).includes(id)))
+                }
+                keys.onerror = () => resolve(false)
+              }
+            }),
+          designId,
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(true)
+}
+
 async function accessToken({ page }: { page: Page }) {
   // The app's Supabase session (AUTH_STORAGE_KEY in supabase-client.ts).
   return page.evaluate(() => {
@@ -390,7 +425,9 @@ test('a reload during a slow save offers the local copy instead of losing it', a
 
   await drawStroke({ page, panel: 'Front' })
   await statusShows({ page, text: 'Saving…' })
-  await statusShows({ page, text: KEPT_HERE })
+  // An ordinary save in flight raises no "only here" alarm (audit), though the copy is kept.
+  await expect(page.getByRole('status').filter({ hasText: KEPT_HERE })).toHaveCount(0)
+  await localCopyKept({ page, designId })
   await page.goto(url)
   release()
 
