@@ -77,7 +77,7 @@ export function voteCountLabel({ count }: { count: number }) {
  * The rule behind every count, said wherever one shows (share page, My
  * Studio, Ranking, Vote): the count is counted votes only.
  */
-export const VOTE_RULE = 'Votes from accounts less than a day old count after 24 hours.'
+export const VOTE_RULE = 'Votes from a new account count once the account is a day old.'
 
 /**
  * How Ranking orders designs: head-to-head picks (Compare two, on Vote)

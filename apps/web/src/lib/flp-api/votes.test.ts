@@ -103,7 +103,7 @@ describe('the vote button', () => {
   test('says held votes next to the count, and nothing when there are none', () => {
     expect(pendingVoteLabel({ pending: 0 })).toBeNull()
     expect(pendingVoteLabel({ pending: 2 })).toBe('+2 pending (counts within 24 h)')
-    expect(VOTE_RULE).toMatch(/less than a day old count after 24 hours/)
+    expect(VOTE_RULE).toMatch(/count once the account is a day old/)
   })
 
   test('says when a new account\'s vote starts counting', () => {

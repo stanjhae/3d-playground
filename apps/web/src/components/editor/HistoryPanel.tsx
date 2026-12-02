@@ -250,7 +250,7 @@ export function HistoryPanel() {
       {open ? (
         <>
           <p className={chromeMutedClass()}>
-            Keeps the 100 latest autosaves and every named or published version.
+            Keeps the 100 latest autosaves. Named, restored and published versions stay.
           </p>
           {naming === null ? (
             <button
