@@ -157,6 +157,17 @@ describe('share page head (#182, #184)', () => {
     expect(html).toContain(`<link rel="preload" as="image" href="${WITH_SLEEVES.renders.view_front}"`)
   })
 
+  test('on a garment without sleeves the side views are named as sides (2 Dec audit: a gown)', () => {
+    const gown = { ...WITH_SLEEVES, garmentId: 'gown' }
+    const html = injectShareHead({ shell: SHELL, head: headFor(gown), payload: gown })
+    const sleeveRow = html.slice(html.indexOf(SLEEVE_GRID_CLASS), html.indexOf('<div id="root">'))
+
+    expect(sleeveRow).toContain('Wearer&#39;s right side</span>')
+    expect(sleeveRow).toContain('Wearer&#39;s left side</span>')
+    expect(sleeveRow).toContain('wearer&#39;s right side"')
+    expect(sleeveRow).not.toMatch(/sleeve/i)
+  })
+
   test('a payload with sleeves round-trips; one with a malformed sleeve does not', () => {
     const docFor = (value: unknown) => ({
       getElementById: () => ({ textContent: JSON.stringify(value), remove() {} }) as unknown as HTMLElement,

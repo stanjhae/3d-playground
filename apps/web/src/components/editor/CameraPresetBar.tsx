@@ -4,26 +4,32 @@ import {
   type CameraPreset,
 } from '../../lib/editor-store'
 import { showsPaintPane } from '../../lib/create-steps'
+import { sleevePanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { chromeTextClass } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
 
-/** Sleeve presets name the render side: `left` is the wearer's right (see `garments.ts`). */
-export const CAMERA_BAR_PRESETS: { id: CameraPreset; label: string }[] = [
-  { id: 'front', label: HOUSE_COPY.angleFront },
-  { id: 'threeQuarter', label: HOUSE_COPY.angleThreeQuarter },
-  { id: 'back', label: HOUSE_COPY.angleBack },
-  { id: 'left', label: HOUSE_COPY.wearerRight },
-  { id: 'right', label: HOUSE_COPY.wearerLeft },
-  { id: 'orbit', label: HOUSE_COPY.angleOrbit },
-]
+/**
+ * The camera bar's views for a garment. Sleeve views come only with sleeve
+ * panels, named like the garment's own tabs (render `left` is the wearer's
+ * right, see `garments.ts`): a gown has no sleeves to turn to (2 Dec audit).
+ */
+export function cameraBarPresets({ garmentId }: { garmentId?: string | null }): { id: CameraPreset; label: string }[] {
+  return [
+    { id: 'front', label: HOUSE_COPY.angleFront },
+    { id: 'threeQuarter', label: HOUSE_COPY.angleThreeQuarter },
+    { id: 'back', label: HOUSE_COPY.angleBack },
+    ...sleevePanels({ garmentId }).map((panel) => ({ id: panel.id as CameraPreset, label: panel.label })),
+    { id: 'orbit', label: HOUSE_COPY.angleOrbit },
+  ]
+}
 
 export const ORBIT_DRAW_NOTE = 'Orbit turns the garment. Pick a view, such as Front, to draw on it.'
 
 /** Phone labels: one row fits a 320 px screen. The full name stays the accessible one. */
-const COMPACT_LABELS: Partial<Record<CameraPreset, string>> = {
-  left: 'R sleeve',
-  right: 'L sleeve',
+const COMPACT_LABELS: Record<string, string> = {
+  [HOUSE_COPY.wearerRight]: 'R sleeve',
+  [HOUSE_COPY.wearerLeft]: 'L sleeve',
 }
 
 export function CameraPresetBar({
@@ -33,6 +39,7 @@ export function CameraPresetBar({
   compact?: boolean
 } = {}) {
   const cameraPreset = useEditorStore((state) => state.cameraPreset)
+  const garmentId = useEditorStore((state) => state.garmentId)
   const setCameraPreset = useEditorStore((state) => state.setCameraPreset)
   // With Draw on, Orbit turns the garment instead of drawing on it: say so,
   // and how to draw on it again (third outside test pass).
@@ -63,7 +70,7 @@ export function CameraPresetBar({
           'max-w-full flex-nowrap gap-x-2.5 overflow-x-auto px-2.5 whitespace-nowrap': compact,
         })}
       >
-        {CAMERA_BAR_PRESETS.map((preset) => (
+        {cameraBarPresets({ garmentId }).map((preset) => (
           <button
             key={preset.id}
             type="button"
@@ -78,7 +85,7 @@ export function CameraPresetBar({
               'text-flv-muted hover:text-flv-accent': cameraPreset !== preset.id,
             })}
           >
-            {compact ? (COMPACT_LABELS[preset.id] ?? preset.label) : preset.label}
+            {compact ? (COMPACT_LABELS[preset.label] ?? preset.label) : preset.label}
           </button>
         ))}
       </RadioGroup>

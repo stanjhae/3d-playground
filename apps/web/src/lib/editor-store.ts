@@ -662,6 +662,17 @@ function teeBasePattern({ base }: { base: CanonicalDocument['base'] }): BasePatt
   return base.kind === 'motif' ? base.motif : base.kind === 'stripes' ? 'stripe' : base.kind
 }
 
+/**
+ * A sleeve view held over from a garment with sleeves goes back to the
+ * opening view on one without, whose camera bar has no sleeve to show as chosen.
+ */
+function sleeveViewLeft({ cameraPreset, garmentId }: { cameraPreset: CameraPreset; garmentId: GarmentId }) {
+  const sleeveView = cameraPreset === 'left' || cameraPreset === 'right'
+  return sleeveView && !garmentPanels({ garmentId }).some((panel) => panel.id === cameraPreset)
+    ? { cameraPreset: 'threeQuarter' as CameraPreset }
+    : {}
+}
+
 function syncFromStack({
   extra,
 }: {
@@ -1188,6 +1199,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
             activeLayerEdit: null,
             selectedLayerId: null,
             studioView: 'cloth',
+            ...sleeveViewLeft({ cameraPreset: state.cameraPreset, garmentId: resolved }),
           },
         })
       }
@@ -1197,6 +1209,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       shelfCurrent({ garmentId: resolved })
 
       return {
+        ...sleeveViewLeft({ cameraPreset: state.cameraPreset, garmentId: resolved }),
         garmentId: resolved,
         selectedMeshName: 'body',
         fabricId: null,

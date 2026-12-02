@@ -48,9 +48,6 @@ const FIT_LABEL: Partial<Record<GarmentId, string>> = {
   trousers: FLV_COPY.selectFitClassic,
 }
 
-/** Every fit we mean to offer; each garment has one built so far. */
-const FITS = [FLV_COPY.selectFitClassic, FLV_COPY.selectFitRelaxed, 'Slim Fit'] as const
-
 function NewDesignLink() {
   return (
     <Link to="/studio" search={{ new: true }} className="text-flv-accent underline underline-offset-2">
@@ -221,36 +218,16 @@ export function SilhouetteSwitch({
           </p>
           <p className={chromeMutedClass()}>
             {!canPaint
-              ? 'Seated Style3D form for color, preview, and publish. Print studio is on the tee.'
+              ? 'Seated Style3D form for colour, preview and publish. Print studio is on the tee.'
               : selected.id === 'tee'
                 ? 'A crew-neck, short-sleeve tee with four print areas: front, back and both sleeves.'
                 : `${garmentPanels({ garmentId: selected.id }).length} print areas: ${printAreas({ garmentId: selected.id })}.`}
           </p>
-          <div className="flex flex-col gap-2">
-            <p className={chromeTextClass()}>Fit</p>
-            <RadioGroup className="flex flex-wrap gap-2" aria-label="Fit">
-              {FITS.map((fit) => {
-                const built = fit === (FIT_LABEL[selected.id] ?? FLV_COPY.selectFitClassic)
-
-                return (
-                  <button
-                    key={fit}
-                    type="button"
-                    role="radio"
-                    aria-checked={built}
-                    disabled={!built}
-                    className={cn('inline-flex min-h-10 items-center gap-2 rounded-full border px-3', chromeTextClass(), {
-                      'border-flv-accent text-flv-accent': built,
-                      'border-flv-line text-flv-muted': !built,
-                    })}
-                  >
-                    {fit}
-                    {built ? null : <ComingSoonBadge />}
-                  </button>
-                )
-              })}
-            </RadioGroup>
-          </div>
+          {/*
+            No Fit choice: each garment has one fit built, named above. The
+            others showed as Coming soon (2 Dec audit); options that can't be
+            chosen are left out rather than shown disabled.
+          */}
           {/* Colour is the next step (Color & Pattern), with the one palette; it isn't offered twice. */}
           {CONCEPT_FEATURES ? (
           <div className="flex flex-col gap-2">

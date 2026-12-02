@@ -7,7 +7,7 @@ import { ReportDesign } from '../components/share/ReportDesign'
 import { ShareStage } from '../components/share/ShareStage'
 import { COMMUNITY } from '../lib/community'
 import { VoteButton } from '../components/share/VoteButton'
-import { getGarment, sideViewAlt } from '../lib/garments'
+import { getGarment, sideViewAlt, sideViewLabel } from '../lib/garments'
 import { track } from '../lib/assumption-events'
 import { useCopyStatus } from '../lib/copy-text'
 import { HOUSE_COPY } from '../lib/house-copy'
@@ -40,11 +40,14 @@ const VIEWS: View[] = [
   { kind: 'view_back', label: 'Back', alt: 'back view' },
 ]
 
-/** Named from the wearer's side: render `left` is the wearer's right (#179). */
-const SLEEVE_VIEWS: View[] = [
-  { kind: 'view_left', label: "Wearer's right", alt: "wearer's right sleeve" },
-  { kind: 'view_right', label: "Wearer's left", alt: "wearer's left sleeve" },
-]
+/**
+ * Named from the wearer's side: render `left` is the wearer's right (#179).
+ * Captions and alt text say "side" on a garment without sleeves (`sideViewLabel`).
+ */
+const SLEEVE_VIEWS = [
+  { kind: 'view_left', panel: 'left', alt: "wearer's right sleeve" },
+  { kind: 'view_right', panel: 'right', alt: "wearer's left sleeve" },
+] as const
 
 /** Must match `SLEEVE_GRID_CLASS` in `flp-api/share-page.ts`. */
 const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-4 sm:mx-auto sm:w-2/3'
@@ -188,7 +191,12 @@ function SharedDesign() {
   const { design } = state
   const sleeves = SLEEVE_VIEWS.flatMap((view) => {
     const src = design.renders[view.kind]
-    return src ? [{ view: { ...view, alt: sideViewAlt({ alt: view.alt, garmentId: design.garmentId }) }, src }] : []
+    const shown: View = {
+      kind: view.kind,
+      label: sideViewLabel({ panel: view.panel, garmentId: design.garmentId }),
+      alt: sideViewAlt({ alt: view.alt, garmentId: design.garmentId }),
+    }
+    return src ? [{ view: shown, src }] : []
   })
 
   return (

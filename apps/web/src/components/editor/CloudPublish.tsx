@@ -11,6 +11,7 @@ import { PUBLISHED_STILL_PRESETS, captureAngleStills } from '../../lib/capture-s
 import { cn } from '../../lib/cn'
 import { useCopyStatus } from '../../lib/copy-text'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
+import { publishedViewsPhrase } from '../../lib/garments'
 import { countUnavailableImages } from '../../lib/layer-images'
 import {
   getProfile,
@@ -30,8 +31,8 @@ import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } fro
 /**
  * Publish an owned cloud design (P03 #181). Only the exact saved version
  * can be published: the panel needs "Saved", captures that
- * version's five views (front, three-quarter, back and both sleeves),
- * uploads them, then moves the public pointer.
+ * version's five views (front, three-quarter, back and both sleeves, or
+ * both sides without sleeves), uploads them, then moves the public pointer.
  */
 
 /** One kind per `PUBLISHED_STILL_PRESETS` entry, in the same order. */
@@ -48,6 +49,7 @@ export function shareUrl({ slug }: { slug: string }) {
 export function CloudPublish() {
   const navigate = useNavigate()
   const cloud = useEditorStore((state) => state.cloud)
+  const garmentId = useEditorStore((state) => state.garmentId)
   const saveStatus = useCloudSaveStore((state) => state.state?.status ?? null)
   const webglStatus = useWebglStore((state) => state.status)
   const designId = cloud?.designId ?? null
@@ -495,8 +497,8 @@ export function CloudPublish() {
             ) : untitled ? null : (
               <>Publishing “{cloud.title}”. </>
             )}
-            Anyone with the link can view its five views (front, three-quarter, back and both sleeves), and public
-            images can be copied. Later edits stay private until you publish again.
+            Anyone with the link can view its five views ({publishedViewsPhrase({ garmentId })}), and public images
+            can be copied. Later edits stay private until you publish again.
           </p>
           {untitled && !live ? (
             <div className="flex flex-col gap-1 font-body text-sm">

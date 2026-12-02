@@ -39,7 +39,8 @@ import { EXAMPLE_DESIGN_TITLE, createExampleDocument } from '../lib/example-desi
 import { getGarment, listRailGarments, printAreas } from '../lib/garments'
 import { resolveTemplate, templateForGarment } from '../lib/template-manifest'
 import { trackAssumption } from '../lib/assumption-events'
-import { PLANNED_GARMENTS } from '../lib/landing-demo'
+import { PLANNED_GARMENTS, groupByCategory, inPickerOrder } from '../lib/landing-demo'
+import { FLV_COPY } from '../lib/flv-copy'
 import { ComingSoonBadge } from '../components/ui/ComingSoonBadge'
 import { FormGlyph, PlannedGlyph } from '../components/ui/GarmentGlyph'
 
@@ -86,9 +87,9 @@ function withArticle({ noun }: { noun: string }) {
   return `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`
 }
 
-/** Garments a new design can start from: every one with a template. */
+/** Garments a new design can start from: every one with a template, in the picker's order. */
 function designableGarments() {
-  return listRailGarments().filter((garment) => templateForGarment({ garmentId: garment.id }))
+  return inPickerOrder({ garments: listRailGarments().filter((garment) => templateForGarment({ garmentId: garment.id })) })
 }
 
 function sortStorage() {
@@ -569,10 +570,15 @@ function MyStudio() {
                 onChange={(event) => setNewGarment(event.target.value)}
                 className="min-h-9 rounded-full border border-flv-line bg-flv-paper px-3 text-flv-ink"
               >
-                {designableGarments().map((garment) => (
-                  <option key={garment.id} value={garment.id}>
-                    {garment.label}
-                  </option>
+                {/* Under their categories, as the Create picker shows them (2 Dec audit). */}
+                {groupByCategory({ garments: designableGarments() }).map(({ category, garments }) => (
+                  <optgroup key={category.id} label={FLV_COPY[category.labelKey]}>
+                    {garments.map((garment) => (
+                      <option key={garment.id} value={garment.id}>
+                        {garment.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
