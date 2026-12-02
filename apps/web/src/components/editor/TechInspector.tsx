@@ -35,6 +35,7 @@ import { useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { MultiInspector } from './MultiInspector'
 import { TextStyleControls } from './TextStyleControls'
 import { GraphicRecolour } from './GraphicRecolour'
+import { UploadedImageTools } from './UploadedImageTools'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { type PlaceableLayer, layerOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
@@ -599,6 +600,9 @@ export function TechInspector() {
           disabled={locked}
           onCommit={({ patch }) => commitDraft({ patch })}
         />
+      ) : null}
+      {selected.kind === 'graphic' ? (
+        <UploadedImageTools layer={{ ...selected, ...pose }} name={layerVoice({ layer: selected })} locked={locked} />
       ) : null}
       {/* An image on the tee keeps its own colours: swatches there did nothing.
           Its colour can be turned down to black and white, or up (tester, 22 Nov). */}

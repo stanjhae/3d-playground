@@ -28,6 +28,7 @@ import { useCloudSaveStore } from './CloudSave'
 import { getStudioCanvas } from './PublishBar'
 import { BlankPublishWarning } from './BlankPublishWarning'
 import { documentHasInk } from '../../lib/design-document'
+import { UploadPrintNote } from './UploadPrintNote'
 import { track, trackAssumption } from '../../lib/assumption-events'
 import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 
@@ -493,6 +494,7 @@ export function CloudPublish() {
           Private until you publish.
         </p>
       )}
+      <UploadPrintNote />
 
       {/*
         Above the actions: the panel is anchored to the bottom of the studio,

@@ -52,6 +52,8 @@ export type CanonicalLayerPatch = {
   locked?: boolean
   /** An image's colour strength; 1 (as uploaded) removes it. */
   saturation?: number
+  /** An image's asset: another ready upload of the same shape (background removed). */
+  assetId?: string
   /** A word's arc, −1…1; 0 (straight) removes it. */
   curve?: number
   /** The group it moves and is picked with; null takes it out of its group. */
@@ -376,7 +378,7 @@ function applyToDocument({
       found.layer.kind === 'paint' || found.layer.kind === 'fill'
         ? ['opacity', 'visible', 'name', 'locked']
         : found.layer.kind === 'image'
-          ? ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'flipX', 'flipY', 'locked', 'saturation', 'group', 'recolor']
+          ? ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'flipX', 'flipY', 'locked', 'saturation', 'group', 'recolor', 'assetId']
           : ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'content', 'face', 'color', 'flipX', 'flipY', 'locked', 'curve', 'group', 'tracking', 'outline']
 
     for (const [key, value] of Object.entries(command.patch)) {

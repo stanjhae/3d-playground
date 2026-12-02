@@ -11,6 +11,8 @@ import {
 } from '../image-validate.ts'
 import {
   type ApiError,
+  type AssetList,
+  type AssetListItem,
   type AssetReservation,
   type AssetResponse,
   type DesignDetails,
@@ -37,6 +39,7 @@ import {
   parseRestoreVersionRequest,
   parseSaveVersionRequest,
   parseUpdateDesignRequest,
+  parseAssetListQuery,
   parseVersionListQuery,
   parseVersionSeq,
   prepareContent,
@@ -546,6 +549,78 @@ async function finalizeAsset({
   return settledResponse({ asUser, row: settled.row })
 }
 
+/**
+ * `GET /assets`: the caller's ready uploads, newest first, so the studio can
+ * place one again without uploading it twice. Read and signed as the user,
+ * so RLS and the bucket's owner-prefix policy decide what is listed;
+ * staged and rejected uploads have nothing to show and are left out.
+ */
+async function listAssets({ request, asUser, userId }: { request: Request; asUser: SupabaseClient; userId: string }) {
+  const parsed = parseAssetListQuery({ params: new URL(request.url).searchParams })
+
+  if (!parsed.ok) {
+    return fromError({ error: parsed.error })
+  }
+
+  const { before, limit } = parsed.query
+  let query = asUser
+    .from('assets')
+    .select(`${ASSET_COLUMNS}, created_at`)
+    // RLS already limits this to the caller; the filter also uses the owner index.
+    .eq('owner_id', userId)
+    .eq('status', 'ready')
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
+    .limit(limit + 1)
+
+  if (before) {
+    query = query.lt('created_at', before)
+  }
+
+  const { data, error } = await query.returns<Array<AssetRow & { created_at: string }>>()
+
+  if (error) {
+    console.error('flp asset list failed', { code: error.code })
+    return internalError()
+  }
+
+  const page = data.slice(0, limit)
+  const paths = page.map((row) => row.storage_path ?? '')
+  const signed = paths.length > 0
+    ? await asUser.storage.from(ASSET_BUCKET).createSignedUrls(paths, READ_URL_SECONDS)
+    : { data: [], error: null }
+
+  if (signed.error) {
+    console.error('flp asset list sign failed', { message: signed.error.message })
+    return internalError()
+  }
+
+  const urls = new Map((signed.data ?? []).flatMap((entry) => (entry.signedUrl && entry.path ? [[entry.path, entry.signedUrl]] : [])))
+  // An upload whose bytes are gone can't be placed again, so it isn't offered.
+  const items: AssetListItem[] = page.flatMap((row) => {
+    const readUrl = urls.get(row.storage_path ?? '')
+
+    return readUrl
+      ? [{
+          assetId: row.id,
+          mimeType: row.mime_type ?? 'image/png',
+          width: row.width ?? 0,
+          height: row.height ?? 0,
+          byteSize: row.byte_size ?? 0,
+          createdAt: row.created_at,
+          readUrl,
+        }]
+      : []
+  })
+  const body: AssetList = {
+    items,
+    readUrlExpiresIn: READ_URL_SECONDS,
+    nextBefore: data.length > limit ? (page.at(-1)?.created_at ?? null) : null,
+  }
+
+  return json({ status: 200, body })
+}
+
 async function handleAssetRequest({
   request,
   admin,
@@ -586,6 +661,11 @@ async function handleAssetRequest({
       upload: { url: data.signedUrl, method: 'PUT', maxBytes: IMAGE_LIMITS.maxBytes },
     }
     return json({ status: 201, body })
+  }
+
+  // GET /assets — the caller's earlier uploads (the Uploads tray).
+  if (request.method === 'GET' && !assetId) {
+    return listAssets({ request, asUser, userId })
   }
 
   const isStatus = request.method === 'GET' && !action

@@ -15,6 +15,7 @@ import {
   parseUpdateDesignRequest,
   parseRestoreVersionRequest,
   parseSaveVersionRequest,
+  parseAssetListQuery,
   parseVersionListQuery,
   parseVersionSeq,
   prepareContent,
@@ -284,5 +285,24 @@ describe('design details requests (A06 #150)', () => {
     expect(parseReportRequest({ value: { reason: 'rude' } }).ok).toBe(false)
     expect(parseReportRequest({ value: { reason: 'other', note: 'x'.repeat(501) } }).ok).toBe(false)
     expect(parseReportRequest({ value: { note: 'no reason' } }).ok).toBe(false)
+  })
+})
+
+describe('earlier uploads (Uploads tray)', () => {
+  const query = (text: string) => parseAssetListQuery({ params: new URLSearchParams(text) })
+
+  test('a list defaults to the newest 24 and takes a createdAt cursor', () => {
+    expect(query('')).toEqual({ ok: true, query: { before: null, limit: 24 } })
+    expect(query('before=2026-12-02T10:11:12.123456%2B00:00&limit=60')).toEqual({
+      ok: true,
+      query: { before: '2026-12-02T10:11:12.123456+00:00', limit: 60 },
+    })
+    expect(query('before=2026-12-02T10:11:12Z')).toMatchObject({ ok: true })
+  })
+
+  test('anything but a timestamp cursor and a limit within bounds is refused', () => {
+    for (const text of ['before=yesterday', 'before=', "before=2026-12-02T10:11:12Z' or 1=1", 'before=2026-13-45T99:99:99Z', 'limit=0', 'limit=61', 'limit=x']) {
+      expect(query(text), text).toMatchObject({ ok: false, error: { status: 422 } })
+    }
   })
 })

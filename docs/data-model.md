@@ -139,6 +139,10 @@ POST /api/flp/assets/:id/finalize
 
 GET /api/flp/assets/:id
 → 200 { "assetId", "status": "staged" } | { …, "status": "rejected", "reason" } | the ready body with a fresh readUrl
+
+GET /api/flp/assets?before=<createdAt>&limit=<1–60, default 24>
+→ 200 { "items": [{ "assetId", "mimeType", "width", "height", "byteSize", "createdAt", "readUrl" }], "readUrlExpiresIn": 600, "nextBefore": "<createdAt>" | null }
+→ 422 invalid (a cursor that isn't a timestamp, a limit out of range) | 401
 ```
 
 - **Reserve** inserts a `staged` row for the verified owner and signs a one-time upload to `<owner>/<assetId>/original` in the private `design-assets` bucket. Clients still cannot write to the bucket or the table.
@@ -181,6 +185,12 @@ FLP_INTEGRATION=1 pnpm test:integration
 - A design with images that aren't uploaded yet (`asset_legacy_…` placeholders) shows **Waiting for images**. Library graphics (`asset_lib_<slug>`, `src/lib/library-assets.ts`) need no upload, and finalized uploads save as they are.
 
 **Uploading in the studio** (S01 #170, `src/lib/uploaded-images.ts`): in a cloud design, **Artwork** uploads the PNG or JPEG with `uploadAsset` and only then places an image layer with the ready `assetId` and the image's natural aspect. While it uploads the button reads **Uploading…**, and a failure is shown with nothing placed. The renderer draws only same-origin bytes, so the signed read URL is fetched once and handed to the engine as an object URL in `assetSources`. When a design is reopened, its uploaded ids are resolved the same way through `GET /assets/:id`. Documents store only the id. Copying or duplicating a placed upload keeps its id.
+
+**Uploads at print level** (Dec 2026):
+- **Uploads tray** (`UploadsTray.tsx`): `GET /assets` lists the caller's `ready` uploads, newest first, read and signed as the user so RLS decides what is listed. Picking one fetches its bytes and places it with the same `assetId`; nothing is uploaded again.
+- **Print sharpness** (`src/lib/print-resolution.ts`): the inspector shows the effective pixels per inch of a selected upload at its placed size, measured against the panel's real size where the template notes it ("… 54.0 × 63.1 cm.") and estimated otherwise. Under 150 it warns "May print blurry at this size" (under 75, "Will …") and gives the largest sharp size. Publish shows a gentle note; it never blocks.
+- **Remove background** (`src/lib/remove-background.ts`, lazy): a flood fill from the edges clears the plain colour that touches the border, with a tolerance slider and a softened edge. The result is uploaded as a new PNG asset and the layer's `assetId` is changed with one `updateLayer`, so it is one undo step and the original upload stays for Undo.
+- **SVG** (`src/lib/svg-upload.ts`, lazy): the server still stores only PNG and JPEG. An SVG is refused if it holds scripts, event handlers, `foreignObject`, entity declarations or any reference outside itself; otherwise it is drawn through an `<img>` (no script, no external loads) to a PNG with its long side at 3600 px, and that PNG goes through the normal upload and validation.
 
 ## Local recovery (S05 #174)
 

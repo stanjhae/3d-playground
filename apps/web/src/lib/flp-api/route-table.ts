@@ -68,6 +68,7 @@ export function flpRoutes({ document, renders }: { document: unknown; renders: u
       body: () => ({ seq: 1, title: 'Taken', displayName: null, data: 'AAAA' }),
       scope: 'owner',
     },
+    { method: 'GET', path: () => 'assets', scope: 'account' },
     { method: 'POST', path: () => 'assets', scope: 'account' },
     { method: 'GET', path: ({ assetId }) => `assets/${assetId}`, scope: 'owner' },
     { method: 'POST', path: ({ assetId }) => `assets/${assetId}/finalize`, scope: 'owner' },
