@@ -1,3 +1,5 @@
+import type { AvatarMeasurements } from './avatar-geometry'
+
 export type AvatarFilter = 'male' | 'female' | 'athletic'
 
 /** Which mannequin is built: shoulders, bust and hips follow it. */
@@ -92,6 +94,32 @@ export const DEFAULT_AVATAR_MEASUREMENTS = {
   chest: 102,
   waist: 80,
 } as const
+
+/** A preset's figure, the same object each time (the mannequin is rebuilt when it changes). */
+const measurementsCache = new Map<string, AvatarMeasurements>()
+
+export function avatarMeasurementsFor({ avatarId }: { avatarId?: string | null }): AvatarMeasurements | undefined {
+  const avatar = getAvatarById({ avatarId })
+
+  if (!avatar) {
+    return undefined
+  }
+
+  let measurements = measurementsCache.get(avatar.id)
+
+  if (!measurements) {
+    measurements = Object.freeze({
+      height: avatar.heightCm,
+      chest: avatar.chestCm,
+      waist: avatar.waistCm,
+      hip: avatar.hipCm,
+      build: avatar.build,
+    })
+    measurementsCache.set(avatar.id, measurements)
+  }
+
+  return measurements
+}
 
 export function listAvatars({
   filter,

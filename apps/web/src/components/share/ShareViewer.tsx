@@ -12,6 +12,9 @@ import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import { toRenderDocument } from '../../lib/render-projection'
 import { getPublicScene, type ShareViewPreset } from '../../lib/share-3d'
 import { liveSeat, modelSeat, presetTarget, type StageFraming } from '../../lib/studio-camera'
+import type { AvatarMeasurements } from '../../lib/avatar-geometry'
+import { avatarMeasurementsFor } from '../../lib/avatars'
+import { AvatarBody } from '../scene/AvatarBody'
 import { Garment } from '../scene/Garment'
 import { StudioStage } from '../scene/StudioStage'
 
@@ -26,7 +29,8 @@ import { StudioStage } from '../scene/StudioStage'
 
 type Vec3 = readonly [number, number, number]
 
-type Prepared = { document: DesignDocument; sources: string[] }
+/** The render document, its image blobs, and the figure the designer tried it on (none for older designs). */
+type Prepared = { document: DesignDocument; sources: string[]; avatar: AvatarMeasurements | null }
 
 /** No 3D for this design: the page keeps its stills, without a failure note. */
 const UNSUPPORTED = 'unsupported' as const
@@ -79,7 +83,7 @@ async function prepare({ slug, seq }: { slug: string; seq: number }): Promise<Pr
       return null
     }
 
-    return { document: projected.document, sources }
+    return { document: projected.document, sources, avatar: avatarMeasurementsFor({ avatarId: read.document.avatar?.id }) ?? null }
   } catch (error) {
     sources.forEach((url) => URL.revokeObjectURL(url))
     throw error
@@ -311,8 +315,13 @@ export default function ShareViewer({
   }
 
   const { document } = prepared
-  // As in the studio and the look page (#435): a real model stands at its true height.
-  const framing: StageFraming = resolveGarmentId({ garmentId: document.garmentId }) === 'tee' && !document.modelSrc ? 'garment' : 'figure'
+  // On the figure it was saved with, as the studio's try-on shows it: the tee, or a garment with a real model.
+  const worn = prepared.avatar && (document.garmentId === 'tee' || document.modelFrame) ? prepared.avatar : null
+  // As in the studio and the look page (#435): a real model stands at its true height; a figure is framed whole.
+  const framing: StageFraming = !worn && resolveGarmentId({ garmentId: document.garmentId }) === 'tee' && !document.modelSrc ? 'garment' : 'figure'
+  // Worn, the camera frames the figure, not the model's own fitted seats.
+  const modelFrame = worn ? undefined : document.modelFrame
+  const garment = <Garment garmentId={document.garmentId} document={document} overrides={document.overrides} picking={false} />
   const sleeves = document.modelFrame ? Boolean(document.modelFrame.sleeves.left || document.modelFrame.sleeves.right) : true
 
   return (
@@ -327,13 +336,25 @@ export default function ShareViewer({
         style={{ background: studioStageBackdrop() }}
         onCreated={({ gl }) => {
           gl.domElement.setAttribute('data-testid', 'share-3d-canvas')
+          // Whether the design is shown on the figure it was saved with.
+          gl.domElement.setAttribute('data-figure', worn ? 'worn' : 'none')
         }}
       >
         <CanvasWatch onLost={() => handlers.current.onFail()} />
         {/* The stage holds no camera of its own: the view buttons seat it here. */}
-        <StudioStage framing={framing} modelFrame={document.modelFrame} cameraHeld>
+        <StudioStage framing={framing} modelFrame={modelFrame} cameraHeld>
           <Suspense fallback={null}>
-            <Garment garmentId={document.garmentId} document={document} overrides={document.overrides} picking={false} />
+            {worn ? (
+              <AvatarBody
+                measurements={worn}
+                modelSrc={document.modelFrame ? (document.modelSrc ?? '') : null}
+                garmentId={document.garmentId}
+              >
+                {garment}
+              </AvatarBody>
+            ) : (
+              garment
+            )}
             <Drawn onDrawn={() => handlers.current.onReady({ sleeves })} />
           </Suspense>
         </StudioStage>
@@ -357,7 +378,7 @@ export default function ShareViewer({
             pressing.current = false
           }}
         />
-        <ViewSeat preset={preset} turn={turn} modelFrame={document.modelFrame} framing={framing} gliding={gliding} />
+        <ViewSeat preset={preset} turn={turn} modelFrame={modelFrame} framing={framing} gliding={gliding} />
       </Canvas>
     </ViewerBoundary>
   )

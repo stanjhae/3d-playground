@@ -117,6 +117,12 @@ This release reads six more values of `base.fabric` and five more pattern-piece 
 - **`tee-crew-short@7`**: the tee re-baked so both sleeves print all round and lay out as mirror images (`docs/template-manifest.md`). It has its manifest (`src/lib/templates/tee-v7.ts`) and is the tee's current version: new tee designs pin it, and designs on `@6` and earlier keep theirs until their author takes the upgrade. Its panels are the tee's (`front`, `back`, `left`, `right`), so nothing in the document's shape changes.
 - **Reader and writer land together.** It was never listed in `UPCOMING_TEMPLATE_VERSIONS`, so a build before it reads a design on `@7` against the tee's panels, validates it, and reports the version as one it cannot open (`unsupported-version`), never dropping anything. `optional-fields.test.ts` loads, round-trips and hashes a design on it.
 
+### The chosen figure (2 Dec)
+
+- **`avatar`** (optional, at the root): `{ id }`, the house figure the designer tried the design on (`AVATAR_PRESETS` in `src/lib/avatars.ts`, such as `atelier-tall`). The id is lower-case words joined by hyphens, at most 64 characters; any other field is refused. An id this build doesn't know still reads, so a later release can add figures; it is drawn without one.
+- **Writer.** Picking a figure on the publish step runs `setAvatar` (one undo step; `null` leaves it out), so it autosaves and publishes with the version. The share page's 3D view (`ShareViewer`) wears the design on it, as the studio's try-on does. Published pictures still show the garment alone.
+- **Hashing.** A design without a figure serializes and hashes exactly as before.
+
 ## Content hashing
 
 `hashCanonicalDocument` returns `sha256:<hex>` over the UTF-8 bytes of `serializeCanonicalDocument`. The serialization:

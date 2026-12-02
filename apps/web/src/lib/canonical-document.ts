@@ -312,7 +312,20 @@ export type CanonicalDocument = {
    * alongside `shape`: entering pattern mode folds the shape into the pieces.
    */
   pattern?: CanonicalPattern
+  /**
+   * The house figure the designer tried it on (`avatars.ts`), so the share
+   * page shows it worn as the studio did. Left out when none was chosen, so
+   * a design without one hashes as it always did. An id this build doesn't
+   * know still reads (a later release may add figures); it's drawn without one.
+   */
+  avatar?: CanonicalAvatar
 }
+
+export type CanonicalAvatar = { id: string }
+
+/** A figure id: lower-case words joined by hyphens, like the presets' (`atelier-tall`). */
+export const AVATAR_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const AVATAR_ID_MAX = 64
 
 /** The panels this document's template prints on, in template order. */
 export function panelIdsOf({ document }: { document: Pick<CanonicalDocument, 'panels'> }) {
@@ -567,6 +580,14 @@ function checkTemplate({
     max: Number.MAX_SAFE_INTEGER,
     integer: true,
   })
+}
+
+function checkAvatar({ context, value, path }: { context: Context; value: unknown; path: string }) {
+  const avatar = checkRecord({ context, value, path, required: ['id'] })
+
+  if (avatar && 'id' in avatar && (typeof avatar.id !== 'string' || avatar.id.length > AVATAR_ID_MAX || !AVATAR_ID_PATTERN.test(avatar.id))) {
+    report({ context, path: `${path}.id`, message: 'expected a figure id' })
+  }
 }
 
 function checkColorPair({
@@ -1320,7 +1341,7 @@ export function validateCanonicalDocument({
     value,
     path: '$',
     required: ['schemaVersion', 'template', 'base', 'panels'],
-    optional: ['shape', 'pattern'],
+    optional: ['shape', 'pattern', 'avatar'],
   })
 
   if (root) {
@@ -1354,6 +1375,10 @@ export function validateCanonicalDocument({
 
     if ('shape' in root) {
       checkShape({ context, value: root.shape, path: '$.shape', template: root.template })
+    }
+
+    if ('avatar' in root) {
+      checkAvatar({ context, value: root.avatar, path: '$.avatar' })
     }
 
     if ('pattern' in root) {
