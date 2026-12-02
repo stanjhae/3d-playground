@@ -13,6 +13,7 @@ import {
   shareCardFingerprint,
   shareCardOfPath,
 } from '../share-card.ts'
+import { publicColourways } from '../colourways.ts'
 import { garmentOfTemplate, READABLE_TEMPLATE_IDS, templateForGarment } from '../template-manifest.ts'
 import { orderedPair, pickComparison } from './compare.ts'
 import { BOARD_WINDOWS, type BoardWindow, handleFromPath } from './contract.ts'
@@ -57,6 +58,8 @@ export const PUBLIC_CACHE_CONTROL = 'no-store'
 /** Public-by-link isn't a directory (PRD section 10). */
 export const PUBLIC_ROBOTS = 'noindex'
 
+export type PublicColourway = { id: string; name: string; cloth: `#${string}` }
+
 const BUCKET = 'design-assets'
 const SLUG = /^[a-f0-9]{16}$/
 
@@ -70,6 +73,8 @@ export type PublicDesign = {
   garmentId: string
   /** Our image URLs; the sleeves only when that version has them. */
   renders: Record<BasePublicRenderKind, string> & Partial<Record<SleeveRenderKind, string>>
+  /** The colourways the version offers, first the design as drawn; left out when it has none. */
+  colourways?: PublicColourway[]
 }
 
 export type OwnerPublication = PublicationResponse & {
@@ -767,7 +772,7 @@ export type Publication = {
 }
 
 /** A live publication with its garment, for the pages that show it. */
-export type PublishedDesign = Publication & { garmentId: string }
+export type PublishedDesign = Publication & { garmentId: string; colourways?: PublicColourway[] | null }
 
 /**
  * The live publication behind `slug`, or null when it is unknown, revoked
@@ -844,7 +849,7 @@ export async function findPublishedDesign({
 
   const { data: version, error } = await admin
     .from('design_versions')
-    .select('template_id:content->template->>id, template_version:content->template->>version')
+    .select('template_id:content->template->>id, template_version:content->template->>version, base:content->base, colourways:content->colourways')
     .eq('design_id', publication.designId)
     .eq('seq', publication.seq)
     .maybeSingle()
@@ -853,9 +858,13 @@ export async function findPublishedDesign({
     throw new Error('version read failed', { cause: error })
   }
 
-  const pinned = version as { template_id?: string | null; template_version?: string | null } | null
+  const pinned = version as { template_id?: string | null; template_version?: string | null; base?: unknown; colourways?: unknown } | null
 
-  return { ...publication, garmentId: garmentOfTemplate({ id: pinned?.template_id, version: pinned?.template_version }) }
+  return {
+    ...publication,
+    garmentId: garmentOfTemplate({ id: pinned?.template_id, version: pinned?.template_version }),
+    colourways: publicColourways({ base: pinned?.base, colourways: pinned?.colourways }),
+  }
 }
 
 /**
@@ -924,6 +933,7 @@ export function publicDesignPayload({ published }: { published: PublishedDesign 
     publishedAt: published.publishedAt,
     garmentId: published.garmentId,
     renders,
+    ...(published.colourways ? { colourways: published.colourways } : {}),
   }
 }
 

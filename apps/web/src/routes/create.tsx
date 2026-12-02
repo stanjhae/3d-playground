@@ -4,6 +4,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef,
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
+import { ColourwaySwitch } from '../components/editor/ColourwaysPanel'
 import { StudioRail } from '../components/editor/StudioRail'
 import { TooltipLayer } from '../components/ui/TooltipLayer'
 import { CommandPalette, useCommandPalette } from '../components/editor/CommandPalette'
@@ -739,6 +740,8 @@ function AtelierHome() {
                 >
                   <Search aria-hidden className="size-4" />
                 </button>
+                {/* Colourways, when the design has any: the views switch between them. Phones have them on the camera bar. */}
+                {lgUp ? <ColourwaySwitch /> : null}
                 <UndoRedo />
                 {showsShareRail({ step: createStep }) ? null : (
                   <Button

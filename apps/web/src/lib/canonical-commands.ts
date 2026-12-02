@@ -1,5 +1,6 @@
 import type { CanonicalPattern } from './pattern/pattern-document.ts'
 import {
+  type CanonicalColourway,
   type CanonicalDocument,
   type CanonicalFabricId,
   type CanonicalLayer,
@@ -16,6 +17,7 @@ import {
 } from './canonical-document.ts'
 import { isNeutralShape } from './garment-shape-params.ts'
 import { normalizeRecolor } from './svg-recolor.ts'
+import { makeColourwayFirst } from './colourways.ts'
 
 /**
  * Editor commands on the canonical v2 document (FLP E01 #152).
@@ -121,6 +123,18 @@ export type CanonicalCommand =
   | { type: 'setShape'; shape: Partial<CanonicalShape> }
   /** Pattern mode: a pattern replaces the shape; null leaves Pattern mode. */
   | { type: 'setPattern'; pattern: CanonicalPattern | null }
+  /**
+   * The colourways, whole (2 Dec): added, renamed, recoloured, reordered
+   * after the first, or removed. Null, or fewer than two, leaves them out.
+   */
+  | { type: 'setColourways'; colourways: CanonicalColourway[] | null }
+  /**
+   * Makes a colourway the first: the design is redrawn in its colours and
+   * the old first keeps its own (`makeColourwayFirst` in colourways.ts).
+   */
+  | { type: 'makeColourwayFirst'; colourwayId: string }
+  /** The colourways in a new order, by id; every one named once. */
+  | { type: 'reorderColourways'; order: string[] }
   /** Several commands as one undo step, e.g. clearing every paint layer. */
   | { type: 'batch'; commands: CanonicalCommand[] }
 
@@ -554,6 +568,41 @@ function applyToDocument({
     }
 
     return { ok: true, document: next }
+  }
+
+  if (command.type === 'setColourways') {
+    if (command.colourways && command.colourways.length >= 2) {
+      next.colourways = structuredClone(command.colourways)
+    } else {
+      delete next.colourways
+    }
+
+    return { ok: true, document: next }
+  }
+
+  if (command.type === 'reorderColourways') {
+    const current = next.colourways ?? []
+    const byId = new Map(current.map((entry) => [entry.id, entry]))
+    const ordered = command.order.flatMap((id) => {
+      const entry = byId.get(id)
+      byId.delete(id)
+      return entry ? [entry] : []
+    })
+
+    if (ordered.length !== current.length || command.order.length !== current.length) {
+      return { ok: false, issues: [{ path: '$.colourways', message: 'expected every colourway once' }] }
+    }
+
+    next.colourways = ordered
+    return { ok: true, document: next }
+  }
+
+  if (command.type === 'makeColourwayFirst') {
+    if (!next.colourways?.some((entry) => entry.id === command.colourwayId)) {
+      return { ok: false, issues: [{ path: '$.colourways', message: `no colourway ${command.colourwayId}` }] }
+    }
+
+    return { ok: true, document: makeColourwayFirst({ document: next, colourwayId: command.colourwayId }) }
   }
 
   if (command.type === 'setPattern') {

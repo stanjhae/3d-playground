@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { GownCredit } from '../components/editor/GownCredit'
 import { buttonClass } from '../components/ui/Button'
 import { ReportDesign } from '../components/share/ReportDesign'
+import { ColourwayPicker } from '../components/share/ColourwayPicker'
 import { ShareStage } from '../components/share/ShareStage'
 import { COMMUNITY } from '../lib/community'
 import { VoteButton } from '../components/share/VoteButton'
@@ -111,6 +112,8 @@ function SharedDesign() {
   const [attempt, setAttempt] = useState(0)
   const { status: copyStatus, copy } = useCopyStatus()
   const heading = useRef<HTMLHeadingElement | null>(null)
+  // The colourway the 3D view shows; null is the first, as the stills are.
+  const [colourwayShown, setColourwayShown] = useState<string | null>(null)
 
   useEffect(() => {
     if (state.status === 'ready' && state.design.slug === slug) {
@@ -240,7 +243,21 @@ function SharedDesign() {
       </header>
 
       {/* The design in 3D, over its front still; the views below stay the fallback. */}
-      <ShareStage slug={design.slug} seq={design.seq} poster={design.renders.view_front} />
+      <ShareStage
+        slug={design.slug}
+        seq={design.seq}
+        poster={design.renders.view_front}
+        colourwayId={colourwayShown && colourwayShown !== design.colourways?.[0]?.id ? colourwayShown : null}
+      />
+
+      {design.colourways ? (
+        <ColourwayPicker
+          slug={design.slug}
+          colourways={design.colourways}
+          shown={colourwayShown ?? design.colourways[0]!.id}
+          onShow={setColourwayShown}
+        />
+      ) : null}
 
       <ul className="grid gap-4 sm:grid-cols-3">
         {VIEWS.map((view) => (

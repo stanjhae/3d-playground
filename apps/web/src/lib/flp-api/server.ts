@@ -48,6 +48,8 @@ import {
   uploadedAssetReferences,
 } from './contract.ts'
 import { type FeedbackView, parseFeedbackAnswer, storedFeedbackAnswer, summarizeFeedback } from './feedback.ts'
+import { colourwayPickView, parseColourwayPick } from './colourway-picks.ts'
+import { publicColourways } from '../colourways.ts'
 import { recordVoteSignal } from './vote-signals.ts'
 import {
   publishVersion,
@@ -1416,6 +1418,144 @@ async function handleFeedback({
   return json({ status: 200, body: view })
 }
 
+/**
+ * GET /public/:slug/colourway — picks per colourway the published version
+ * offers, and the caller's own (2 Dec). POST `{ colourwayId }` sets the
+ * caller's favourite and DELETE takes it back; both need a session, and
+ * the owner can't pick on their own design. Separate from the vote.
+ */
+async function handleColourwayPick({
+  request,
+  env,
+  slug,
+}: {
+  request: Request
+  env: FlpServerEnv
+  slug: string | undefined
+}) {
+  if (request.method !== 'GET' && request.method !== 'POST' && request.method !== 'DELETE') {
+    return json({ status: 405, body: { error: { code: 'method_not_allowed', message: 'Method not allowed' } } })
+  }
+
+  const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  const user = await verifiedUser({ request, admin })
+
+  if (request.method !== 'GET' && !user) {
+    return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
+  }
+
+  if (!slug || !SLUG.test(slug)) {
+    return designUnavailable()
+  }
+
+  const publication = await admin
+    .from('publications')
+    .select('owner_id, design_id, version_seq, status')
+    .eq('slug', slug)
+    .maybeSingle<{ owner_id: string; design_id: string | null; version_seq: number | null; status: string }>()
+
+  if (publication.error) {
+    return writeFailed({ fn: 'publication_colourway_picks', error: publication.error })
+  }
+
+  if (!publication.data || publication.data.status !== 'published' || !publication.data.design_id || publication.data.version_seq == null) {
+    return designUnavailable()
+  }
+
+  const version = await admin
+    .from('design_versions')
+    .select('base:content->base, colourways:content->colourways')
+    .eq('design_id', publication.data.design_id)
+    .eq('seq', publication.data.version_seq)
+    .maybeSingle<{ base: unknown; colourways: unknown }>()
+
+  if (version.error) {
+    return writeFailed({ fn: 'publication_colourway_picks', error: version.error })
+  }
+
+  const offered = (publicColourways({ base: version.data?.base, colourways: version.data?.colourways }) ?? []).map((entry) => entry.id)
+  const own = user?.userId === publication.data.owner_id
+
+  if (request.method !== 'GET' && user) {
+    if (own) {
+      return fromError({ error: apiError({ code: 'own_design', message: 'You can’t pick a colourway of your own design' }) })
+    }
+
+    const limited = await rateLimited({ admin, userId: user.userId, bucket: 'vote', env })
+
+    if (limited) {
+      return limited
+    }
+
+    if (request.method === 'DELETE') {
+      const removed = await admin.from('publication_colourway_picks').delete().eq('slug', slug).eq('voter_id', user.userId)
+
+      if (removed.error) {
+        return writeFailed({ fn: 'publication_colourway_picks', error: removed.error })
+      }
+    } else {
+      const terms = await termsRefusal({ admin, userId: user.userId, message: 'Accept the current terms to pick a colourway' })
+
+      if (terms) {
+        return terms
+      }
+
+      const body = await readJson({ request })
+
+      if (!body.ok) {
+        return fromError({ error: body.error })
+      }
+
+      const parsed = parseColourwayPick({ value: body.value, offered })
+
+      if (!parsed.ok) {
+        return fromError({ error: parsed.error })
+      }
+
+      const saved = await admin.from('publication_colourway_picks').upsert(
+        { slug, voter_id: user.userId, colourway_id: parsed.colourwayId, updated_at: new Date().toISOString() },
+        { onConflict: 'slug,voter_id' },
+      )
+
+      if (saved.error) {
+        return writeFailed({ fn: 'publication_colourway_picks', error: saved.error })
+      }
+    }
+  }
+
+  const counted = offered.length
+    ? await admin.rpc('flp_colourway_pick_counts', { p_slug: slug })
+    : { data: [] as Array<{ colourway_id: string; picks: number }>, error: null }
+
+  if (counted.error) {
+    return writeFailed({ fn: 'flp_colourway_pick_counts', error: counted.error })
+  }
+
+  const mine =
+    user && offered.length
+      ? await admin
+          .from('publication_colourway_picks')
+          .select('colourway_id')
+          .eq('slug', slug)
+          .eq('voter_id', user.userId)
+          .maybeSingle<{ colourway_id: string }>()
+      : { data: null, error: null }
+
+  if (mine.error) {
+    return writeFailed({ fn: 'publication_colourway_picks', error: mine.error })
+  }
+
+  return json({
+    status: 200,
+    body: colourwayPickView({
+      offered,
+      rows: (counted.data ?? []) as Array<{ colourway_id: string; picks: number }>,
+      pick: mine.data?.colourway_id ?? null,
+      own,
+    }),
+  })
+}
+
 type CommentRow = {
   id: string
   body: string
@@ -1948,6 +2088,10 @@ export async function handleFlpRequest({
 
     if (action === 'feedback' && rest.length === 0) {
       return handleFeedback({ request, env, slug: designId })
+    }
+
+    if (action === 'colourway' && rest.length === 0) {
+      return handleColourwayPick({ request, env, slug: designId })
     }
 
     if (action === 'report' && rest.length === 0) {

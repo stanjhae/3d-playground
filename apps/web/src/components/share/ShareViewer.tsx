@@ -3,7 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PerspectiveCamera } from 'three'
 
-import { readCanonicalDocument } from '../../lib/canonical-document'
+import { type CanonicalDocument, readCanonicalDocument } from '../../lib/canonical-document'
+import { applyColourway } from '../../lib/colourways'
 import type { DesignDocument, ModelFrame } from '../../lib/design-document'
 import { resolveGarmentId } from '../../lib/design-schema'
 import { studioStageBackdrop } from '../../lib/landing-demo'
@@ -26,7 +27,13 @@ import { StudioStage } from '../scene/StudioStage'
 
 type Vec3 = readonly [number, number, number]
 
-type Prepared = { document: DesignDocument; sources: string[] }
+type Prepared = {
+  document: DesignDocument
+  /** The stored design and what draws its images, for its other colourways. */
+  canonical: CanonicalDocument
+  assetSources: Record<string, string>
+  sources: string[]
+}
 
 /** No 3D for this design: the page keeps its stills, without a failure note. */
 const UNSUPPORTED = 'unsupported' as const
@@ -72,14 +79,15 @@ async function prepare({ slug, seq }: { slug: string; seq: number }): Promise<Pr
   const sources = Object.values(uploaded)
 
   try {
-    const projected = toRenderDocument({ document: read.document, assetSources: { ...LIBRARY_ASSET_SOURCES, ...uploaded } })
+    const assetSources = { ...LIBRARY_ASSET_SOURCES, ...uploaded }
+    const projected = toRenderDocument({ document: read.document, assetSources })
 
     if (projected.missingAssets.length > 0) {
       sources.forEach((url) => URL.revokeObjectURL(url))
       return null
     }
 
-    return { document: projected.document, sources }
+    return { document: projected.document, canonical: read.document, assetSources, sources }
   } catch (error) {
     sources.forEach((url) => URL.revokeObjectURL(url))
     throw error
@@ -247,9 +255,12 @@ export default function ShareViewer({
   onFail,
   onUnsupported,
   onHandTurn,
+  colourwayId = null,
 }: {
   slug: string
   seq: number
+  /** A colourway after the first to draw the design in (2 Dec); null for the design as published. */
+  colourwayId?: string | null
   preset: ShareViewPreset
   /** Bumped on every view button press, so the same view can glide back. */
   turn: number
@@ -306,11 +317,21 @@ export default function ShareViewer({
     }
   }, [seq, slug])
 
-  if (!prepared) {
+  // Another colourway is the same design with its colours swapped: the
+  // images are already loaded, so only the projection is redone.
+  const document = useMemo(() => {
+    if (!prepared || !colourwayId) {
+      return prepared?.document ?? null
+    }
+
+    const shown = applyColourway({ document: prepared.canonical, colourwayId })
+    return shown === prepared.canonical ? prepared.document : toRenderDocument({ document: shown, assetSources: prepared.assetSources }).document
+  }, [colourwayId, prepared])
+
+  if (!prepared || !document) {
     return null
   }
 
-  const { document } = prepared
   // As in the studio and the look page (#435): a real model stands at its true height.
   const framing: StageFraming = resolveGarmentId({ garmentId: document.garmentId }) === 'tee' && !document.modelSrc ? 'garment' : 'figure'
   const sleeves = document.modelFrame ? Boolean(document.modelFrame.sleeves.left || document.modelFrame.sleeves.right) : true

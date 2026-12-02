@@ -185,6 +185,9 @@ export function CloudPublish() {
     setMessage(null)
     setNotice(null)
     const wasLive = live
+    // The published views are of the first colourway, the design as drawn;
+    // the others are shown live in 3D on the share page.
+    useEditorStore.getState().showColourway({ colourwayId: null })
     const editor = useEditorStore.getState()
 
     // Published views show the garment alone, never the try-on mannequin. This
