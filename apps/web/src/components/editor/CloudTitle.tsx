@@ -6,12 +6,38 @@ import { updateDesign } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
 
 /**
+ * Renames the open cloud design: shown at once, put back if the server
+ * refuses. Null when done (or nothing changed); otherwise what went wrong.
+ * The name field and the command palette both use it.
+ */
+export async function renameOpenDesign({ title }: { title: string }) {
+  const cloud = useEditorStore.getState().cloud
+  const next = title.trim()
+
+  if (!cloud || !next || next === cloud.title) {
+    return null
+  }
+
+  const { designId, title: current } = cloud
+  useEditorStore.getState().setCloudTitle({ title: next })
+  const result = await updateDesign({ designId, request: { title: next } })
+
+  if (!result.ok && result.code !== 'account-changed') {
+    if (useEditorStore.getState().cloud?.designId === designId) {
+      useEditorStore.getState().setCloudTitle({ title: current })
+    }
+    return failureSentence({ lead: 'Not renamed', reason: result.message })
+  }
+
+  return null
+}
+
+/**
  * The open cloud design's name, renamable in place (A06 #150). A rename is
  * design metadata: it adds no version and does not touch the canvas.
  */
 export function CloudTitle({ compact = false }: { compact?: boolean } = {}) {
   const cloud = useEditorStore((state) => state.cloud)
-  const setCloudTitle = useEditorStore((state) => state.setCloudTitle)
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -19,26 +45,16 @@ export function CloudTitle({ compact = false }: { compact?: boolean } = {}) {
     return null
   }
 
-  const designId = cloud.designId
   const current = cloud.title
 
   async function commit(value: string) {
-    const next = value.trim()
     setDraft(null)
 
-    if (!next || next === current) {
+    if (!value.trim() || value.trim() === current) {
       return
     }
 
-    setCloudTitle({ title: next })
-    const result = await updateDesign({ designId, request: { title: next } })
-
-    if (!result.ok && result.code !== 'account-changed') {
-      setCloudTitle({ title: current })
-      setError(failureSentence({ lead: 'Not renamed', reason: result.message }))
-    } else {
-      setError(null)
-    }
+    setError(await renameOpenDesign({ title: value }))
   }
 
   return (

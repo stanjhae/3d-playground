@@ -18,6 +18,8 @@ export type StudioCommand = {
   keywords?: readonly string[]
   /** The key that does the same, as a tooltip shows it. */
   shortcut?: string
+  /** Keeps the palette open in another mode instead of running: 'rename' asks for the design's new name. */
+  opens?: 'rename'
   run: () => void
 }
 
