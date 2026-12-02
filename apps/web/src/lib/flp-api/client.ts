@@ -12,6 +12,7 @@ import type {
   ApiErrorCode,
   CreateDesignRequest,
   DesignDetails,
+  NameVersionRequest,
   ProfileResponse,
   ReportRequest,
   RestoreVersionRequest,
@@ -21,6 +22,7 @@ import type {
   VersionDetail,
   VersionPage,
   VersionResponse,
+  VersionSummary,
 } from './contract.ts'
 import type { OwnerPublication, PublicRenderKind } from './publication.ts'
 import { plainApiMessage } from './plain-messages.ts'
@@ -37,6 +39,10 @@ export type DesignSummary = {
   visibility: 'private' | 'published'
   headSeq: number | null
   updatedAt: string
+  /** When it was first made; older servers leave it out. */
+  createdAt?: string
+  /** The head version's template, for My Studio's garment filter; null with nothing saved. */
+  template?: { id: string; version: number } | null
   /** The public slug while published; lets My Studio find its board standing. */
   publicationSlug?: string | null
 }
@@ -267,6 +273,26 @@ export function restoreDesignVersion({
     path: `designs/${designId}/restore`,
     method: 'POST',
     body: request,
+    fetchImpl,
+  })
+}
+
+/** Name a saved version ("Before the big print"), or take its name off with null. */
+export function nameDesignVersion({
+  designId,
+  seq,
+  label,
+  fetchImpl,
+}: {
+  designId: string
+  seq: number
+  label: string | null
+  fetchImpl?: typeof fetch
+}) {
+  return call<VersionSummary>({
+    path: `designs/${designId}/versions/${seq}`,
+    method: 'PATCH',
+    body: { label } satisfies NameVersionRequest,
     fetchImpl,
   })
 }

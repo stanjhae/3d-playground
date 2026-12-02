@@ -7,11 +7,35 @@ import { garmentOfTemplate } from './template-manifest'
 export const STUDIO_SORTS = [
   { id: 'recent', label: 'Recently edited' },
   { id: 'name', label: 'Name' },
+  { id: 'created', label: 'Newest first' },
 ] as const
 
 export type StudioSort = (typeof STUDIO_SORTS)[number]['id']
 
+/** Drafts are private designs; published ones are on the board. */
+export const STUDIO_STATUSES = [
+  { id: 'all', label: 'All' },
+  { id: 'draft', label: 'Drafts' },
+  { id: 'published', label: 'Published' },
+] as const
+
+export type StudioStatus = (typeof STUDIO_STATUSES)[number]['id']
+
+export type StudioLayout = 'grid' | 'list'
+
+/** What My Studio shows and how; remembered in this browser. */
+export type StudioView = {
+  sort: StudioSort
+  /** A garment id, or 'all'. */
+  garment: string
+  status: StudioStatus
+  layout: StudioLayout
+}
+
+export const DEFAULT_STUDIO_VIEW: StudioView = { sort: 'recent', garment: 'all', status: 'all', layout: 'grid' }
+
 const SORT_KEY = 'flp-studio-sort'
+const VIEW_KEY = 'flp-studio-view'
 const TITLE_MAX = 80
 const nameOrder = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
@@ -19,25 +43,112 @@ function fold({ text }: { text: string }) {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase()
 }
 
-/** Designs whose name has every word of the search, in the chosen order. */
+/** The garment a listed design is drawn on, or null when the list did not say. */
+export function summaryGarment({ design }: { design: DesignSummary }): string | null {
+  return design.template ? garmentOfTemplate(design.template) : null
+}
+
+/** The garments in the list, by name, for the garment filter. */
+export function garmentsInList({ designs }: { designs: readonly DesignSummary[] }) {
+  const ids = new Set<string>()
+
+  for (const design of designs) {
+    const garment = summaryGarment({ design })
+
+    if (garment) {
+      ids.add(garment)
+    }
+  }
+
+  return [...ids]
+    .map((id) => ({ id, label: getGarment({ garmentId: id }).label }))
+    .sort((a, b) => nameOrder.compare(a.label, b.label))
+}
+
+/**
+ * Designs whose name has every word of the search, of the chosen garment
+ * and status, in the chosen order.
+ */
 export function visibleDesigns({
   designs,
   query,
   sort,
+  garment = 'all',
+  status = 'all',
 }: {
   designs: readonly DesignSummary[]
   query: string
   sort: StudioSort
+  garment?: string
+  status?: StudioStatus
 }) {
   const words = fold({ text: query }).split(/\s+/).filter(Boolean)
   const matching = designs.filter((design) => {
+    if (garment !== 'all' && summaryGarment({ design }) !== garment) {
+      return false
+    }
+
+    if (status !== 'all' && (status === 'published') !== (design.visibility === 'published')) {
+      return false
+    }
+
     const title = fold({ text: design.title })
     return words.every((word) => title.includes(word))
   })
 
-  return sort === 'name'
-    ? [...matching].sort((a, b) => nameOrder.compare(a.title, b.title) || b.updatedAt.localeCompare(a.updatedAt))
-    : [...matching].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const recent = (a: DesignSummary, b: DesignSummary) => b.updatedAt.localeCompare(a.updatedAt)
+
+  if (sort === 'name') {
+    return [...matching].sort((a, b) => nameOrder.compare(a.title, b.title) || recent(a, b))
+  }
+
+  if (sort === 'created') {
+    return [...matching].sort(
+      (a, b) => (b.createdAt ?? b.updatedAt).localeCompare(a.createdAt ?? a.updatedAt) || recent(a, b),
+    )
+  }
+
+  return [...matching].sort(recent)
+}
+
+/**
+ * What an empty My Studio list says, for whichever search and filters left
+ * it empty: what was looked for, and the button that shows more.
+ */
+export function emptyListMessage({
+  query,
+  garmentLabel,
+  status,
+}: {
+  query: string
+  /** The garment filter's name ("Hoodie"), or null for every garment. */
+  garmentLabel: string | null
+  status: StudioStatus
+}) {
+  const search = query.trim()
+
+  if (garmentLabel === null && status === 'all') {
+    return { text: `No designs match “${search}”.`, clear: 'Clear the search' }
+  }
+
+  const garment = garmentLabel ? `${garmentLabel.toLowerCase()} ` : ''
+  const what =
+    status === 'draft' ? `${garment}drafts` : status === 'published' ? `published ${garment}designs` : `${garment}designs`
+  const clear = search ? 'Clear the search and filters' : 'Show all designs'
+
+  if (search) {
+    return { text: `No ${what} match “${search}”.`, clear }
+  }
+
+  if (status === 'published') {
+    return { text: `No ${what} yet. Publish a design from its card when you want votes.`, clear }
+  }
+
+  if (status === 'draft') {
+    return { text: `No ${what}. Everything here is published.`, clear }
+  }
+
+  return { text: `No ${what} yet.`, clear }
 }
 
 /** "Untitled hoodie": the title a new design of `garmentId` starts with. */
@@ -85,4 +196,42 @@ export function writeStudioSort({ storage, sort }: { storage: Pick<Storage, 'set
   } catch {
     // The order just resets next time.
   }
+}
+
+type StoredView = Partial<Record<keyof StudioView, unknown>>
+
+/**
+ * The remembered view. Anything missing, unknown or unreadable falls back
+ * to the default; a sort saved before the filters existed still counts.
+ */
+export function readStudioView({ storage }: { storage: Pick<Storage, 'getItem'> | null }): StudioView {
+  let stored: StoredView = {}
+
+  try {
+    const raw = storage?.getItem(VIEW_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    stored = parsed && typeof parsed === 'object' ? (parsed as StoredView) : {}
+  } catch {
+    stored = {}
+  }
+
+  const sort = STUDIO_SORTS.some((each) => each.id === stored.sort)
+    ? (stored.sort as StudioSort)
+    : readStudioSort({ storage })
+  const status = STUDIO_STATUSES.some((each) => each.id === stored.status) ? (stored.status as StudioStatus) : 'all'
+  const garment =
+    typeof stored.garment === 'string' && GARMENTS.some((each) => each.id === stored.garment) ? stored.garment : 'all'
+  const layout: StudioLayout = stored.layout === 'list' ? 'list' : 'grid'
+
+  return { sort, garment, status, layout }
+}
+
+export function writeStudioView({ storage, view }: { storage: Pick<Storage, 'setItem'> | null; view: StudioView }) {
+  try {
+    storage?.setItem(VIEW_KEY, JSON.stringify(view))
+  } catch {
+    // The view just resets next time.
+  }
+
+  writeStudioSort({ storage, sort: view.sort })
 }

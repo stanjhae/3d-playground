@@ -32,8 +32,11 @@ export function DesignCard({
   duplicating = false,
   standing = null,
   onUnpublished,
+  layout = 'grid',
 }: {
   design: DesignSummary
+  /** A card in the grid, or a row in the list: picture beside the rest. */
+  layout?: 'grid' | 'list'
   /** Its place on the public board while published: why vote otherwise? */
   standing?: Standing | null
   /** Taken off the board from the card; the list shows it private again. */
@@ -128,11 +131,21 @@ export function DesignCard({
   }
 
   return (
-    <div className="flv-panel flex min-h-20 min-w-0 flex-col gap-3 p-4">
+    <div
+      data-layout={layout}
+      className={`flv-panel flex min-h-20 min-w-0 gap-3 p-4 ${layout === 'list' ? 'flex-row items-start' : 'flex-col'}`}
+    >
       {/* The picture opens the design too; the Edit button is its named twin. */}
-      <Link to="/create" search={{ cloud: design.id, step: 'design' }} tabIndex={-1} aria-hidden>
+      <Link
+        to="/create"
+        search={{ cloud: design.id, step: 'design' }}
+        tabIndex={-1}
+        aria-hidden
+        className={layout === 'list' ? 'w-24 shrink-0 sm:w-32' : undefined}
+      >
         <CardThumbnail design={design} />
       </Link>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
       {mode === 'rename' ? (
         <form
           className="flex flex-wrap items-center gap-2"
@@ -279,6 +292,7 @@ export function DesignCard({
           {error}
         </p>
       ) : null}
+      </div>
 
       <ConfirmDialog
         open={confirmUnpublish}

@@ -80,6 +80,11 @@ export type RestoreVersionRequest = {
   fromSeq: number
 }
 
+/** PATCH /designs/:id/versions/:seq — a version's name; null takes it off. */
+export type NameVersionRequest = {
+  label: string | null
+}
+
 export type PublishVersionRequest = {
   seq: number
   displayName?: string
@@ -679,6 +684,18 @@ export function parseAssetListQuery({
   }
 
   return { ok: true, query: { before, limit: limit as number } }
+}
+
+/**
+ * `PATCH /designs/:id/versions/:seq` (2 Dec): name any saved version, or
+ * take its name off with null. Only the name changes; the version doesn't.
+ */
+export function parseNameVersionRequest({ value }: { value: unknown }) {
+  return parseFields<NameVersionRequest>({
+    value,
+    required: ['label'],
+    check: (record) => (record.label === null ? [] : checkpointLabelIssues({ value: record.label })),
+  })
 }
 
 export function parseRestoreVersionRequest({ value }: { value: unknown }) {
