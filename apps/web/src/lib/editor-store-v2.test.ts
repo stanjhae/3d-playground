@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 
 import { createEmptyDesign } from './design-schema'
+import type { TextLayer } from './design-document'
 import { useEditorStore } from './editor-store'
+import { NEW_WORD_PANEL_SHARE, layerBox } from './layer-hit'
 
 const store = () => useEditorStore.getState()
 
@@ -136,6 +138,16 @@ describe('editor store on canonical v2 (E01 #152)', () => {
     store().setGarmentId({ garmentId: 'tee' })
 
     expect(contentIds()).toEqual(teeContent)
+  })
+
+  test('a long new word fits the gown’s narrow front (audit: "MAISON" read "AISO")', () => {
+    store().setGarmentId({ garmentId: 'gown' })
+    store().addText({ content: 'MAISON', panel: 'front' })
+
+    const word = store().document.layers.find((layer) => layer.kind === 'text')
+    expect(word?.kind).toBe('text')
+    expect(layerBox({ layer: word as TextLayer }).width).toBeLessThanOrEqual(NEW_WORD_PANEL_SHARE + 0.01)
+    store().setGarmentId({ garmentId: 'tee' })
   })
 
   test('the stripe base is one undoable step and projects onto every panel', () => {

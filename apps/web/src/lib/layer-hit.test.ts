@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'vitest'
 
-import { type GraphicLayer, createEmptyDocument, createObjectId } from './design-document'
+import { type GraphicLayer, type TextLayer, createEmptyDocument, createObjectId } from './design-document'
 import {
+  NEW_WORD_PANEL_SHARE,
   applyLayerEdit,
   canvasLayerFrame,
+  fittedTextScale,
   hitLayerHandle,
   hitPlaceableLayer,
   layerBox,
   layerHandleLocal,
   layerMostlyOffPanel,
+  layerOffPanel,
   layerShareOnPanel,
   layerVoice,
   placedType,
@@ -259,6 +262,12 @@ describe('how much of a layer is on its panel', () => {
     expect(layerMostlyOffPanel({ layer: graphic() })).toBe(false)
   })
 
+  test('names a layer that crosses the print edge, short of mostly off', () => {
+    expect(layerOffPanel({ layer: graphic({ x: 0, y: 1 }) })).toBe('mostly')
+    expect(layerOffPanel({ layer: graphic({ x: 0, y: 0.5 }) })).toBe('edge')
+    expect(layerOffPanel({ layer: graphic() })).toBeNull()
+  })
+
   test('a turn counts on the cloth, so a layer turned in a corner is still counted', () => {
     const turned = layerShareOnPanel({ layer: graphic({ x: 0, y: 0, rotation: Math.PI / 4 }) })
     expect(turned).toBeGreaterThan(0.15)
@@ -399,5 +408,37 @@ describe('image layer names (tester pass 3)', () => {
   test('a saved design that stored the old default shows the derived name; a chosen name stays', () => {
     expect(layerVoice({ layer: image({ label: 'Mark' }) })).toBe('Rising Flame')
     expect(layerVoice({ layer: image({ label: 'Back logo' }) })).toBe('Back logo')
+  })
+})
+
+describe('a new word starts inside its panel (audit: "MAISON" read "AISO")', () => {
+  const word = ({ content, surface }: { content: string; surface?: TextLayer['surface'] }): TextLayer => ({
+    id: 'word-new',
+    kind: 'text',
+    panel: 'front',
+    content,
+    face: 'display',
+    color: '#1a1c22',
+    x: 0.5,
+    y: 0.4,
+    scale: 0.12,
+    rotation: 0,
+    opacity: 1,
+    visible: true,
+    ...(surface ? { surface } : {}),
+  })
+  const narrow = { stretchY: 1, panelAspect: 0.4, uv: { u0: 0.1, v0: 0, u1: 0.35, v1: 1 } }
+
+  test('a short word keeps its chosen size', () => {
+    expect(fittedTextScale({ layer: word({ content: 'FLV' }) })).toBe(0.12)
+  })
+
+  test('a long word on a narrow panel shrinks to 80% of its width', () => {
+    const layer = word({ content: 'MAISON', surface: narrow })
+    expect(layerBox({ layer }).width).toBeGreaterThan(1)
+
+    const scale = fittedTextScale({ layer })
+    expect(scale).toBeLessThan(0.12)
+    expect(layerBox({ layer: { ...layer, scale } }).width).toBeCloseTo(NEW_WORD_PANEL_SHARE, 2)
   })
 })

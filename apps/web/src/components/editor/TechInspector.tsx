@@ -34,7 +34,7 @@ import { MultiInspector } from './MultiInspector'
 import { TextStyleControls } from './TextStyleControls'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { HOUSE_COPY } from '../../lib/house-copy'
-import { type PlaceableLayer, layerMostlyOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
+import { type PlaceableLayer, layerOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
 import { LOCKED_REASON, layerLockMessage } from '../../lib/layer-list'
 import { announce } from '../../lib/studio-announcer'
 import { revealInScroller } from '../../lib/reveal-in-scroller'
@@ -336,6 +336,9 @@ export function TechInspector() {
   const pose = draft
   // A locked item shows its settings but takes no change but unlocking (W3).
   const locked = selected.kind !== 'pattern' && selected.locked === true
+  const offPanelReach = layerOffPanel({ layer: { ...selected, ...pose } as PlaceableLayer })
+  // A print repeats past its panel by design; only words and images are cut.
+  const offPanel = offPanelReach === 'edge' && selected.kind === 'pattern' ? null : offPanelReach
   // Only the tee's chest is measured.
   const chest = garmentId === 'tee' && !realModel && selected.kind !== 'pattern' ? chestLineY({ panel: selected.panel }) : null
 
@@ -477,9 +480,13 @@ export function TechInspector() {
       ) : null}
       {/* `disabled` reaches every control inside; `contents` keeps the layout. */}
       <fieldset disabled={locked} aria-describedby={locked ? lockReasonId : undefined} className="contents">
-      {layerMostlyOffPanel({ layer: { ...selected, ...pose } as PlaceableLayer }) ? (
+      {offPanel === 'mostly' ? (
         <p role="status" className="font-body text-xs text-flv-accent">
           Most of this is outside its panel, so most of it won’t show. Move it towards the middle.
+        </p>
+      ) : offPanel === 'edge' ? (
+        <p role="status" className="font-body text-xs text-flv-accent">
+          Part of this runs past the panel’s print edge and will be cut off. Make it smaller or move it in.
         </p>
       ) : null}
       <p className="font-body text-xs font-medium text-flv-ink">Size and angle</p>

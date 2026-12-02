@@ -39,8 +39,10 @@ import {
   type StrokePoint,
   type StrokeTool,
   type TextFace,
+  type TextLayer,
 } from './design-document'
 import {
+  fittedTextScale,
   placeablePoseMatches,
   type LayerEdit,
   placementScale,
@@ -2022,24 +2024,30 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
     set((state) => {
       const layerId = createObjectId({ prefix: 'word' })
+      const target = panel ?? state.paintPanel
+      const layer: TextLayer = {
+        id: layerId,
+        kind: 'text',
+        panel: target,
+        content: trimmed.slice(0, 32),
+        face: face ?? state.textFace,
+        color: textInkFor({ textColor: state.textColor, document: state.document }),
+        x: x ?? 0.5,
+        y: y ?? 0.38,
+        scale: scale ?? state.textScale,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+      }
+      // Measured on the panel's true shape, so a long word fits a narrow front.
+      const surface = teeActive()
+        ? renderPanelSurface({ panel: target, template: tee.stack.document.template })
+        : undefined
 
       return runCommand({
         command: {
           type: 'addText',
-          layer: {
-            id: layerId,
-            kind: 'text',
-            panel: panel ?? state.paintPanel,
-            content: trimmed.slice(0, 32),
-            face: face ?? state.textFace,
-            color: textInkFor({ textColor: state.textColor, document: state.document }),
-            x: x ?? 0.5,
-            y: y ?? 0.38,
-            scale: scale ?? state.textScale,
-            rotation: 0,
-            opacity: 1,
-            visible: true,
-          },
+          layer: { ...layer, scale: fittedTextScale({ layer: { ...layer, surface } }) },
         },
         extra: { selectedLayerId: layerId, typeDraft: '' },
       })
