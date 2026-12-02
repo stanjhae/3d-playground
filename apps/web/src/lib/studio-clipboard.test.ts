@@ -112,6 +112,83 @@ describe('duplicate, copy and paste (A3)', () => {
   })
 })
 
+describe('copying several items (2 Dec)', () => {
+  beforeEach(() => {
+    store().reset()
+    store().setPaintPanel({ paintPanel: 'front' })
+  })
+
+  function threeItems() {
+    store().addText({ content: 'A' })
+    at({ x: 0.3, y: 0.6 })
+    const a = store().selectedLayerId!
+    store().addText({ content: 'B' })
+    at({ x: 0.5, y: 0.6 })
+    const b = store().selectedLayerId!
+    store().addGraphic({ src: GRAPHIC })
+    at({ x: 0.7, y: 0.4 })
+    const c = store().selectedLayerId!
+    return { a, b, c }
+  }
+
+  const byId = (id: string) => {
+    const layer = store().document.layers.find((entry) => entry.id === id)
+    if (!layer || (layer.kind !== 'text' && layer.kind !== 'graphic')) throw new Error(`no ${id}`)
+    return layer
+  }
+
+  test('paste brings back every copied item, laid out as before, selected, as one undo step', () => {
+    const { a, b, c } = threeItems()
+    store().copyLayers({ layerIds: [a, b, c] })
+    const steps = store().undoCount
+
+    store().pasteLayer()
+
+    expect(placed()).toHaveLength(6)
+    expect(store().undoCount).toBe(steps + 1)
+    const pasted = store().multiSelection
+    expect(pasted).toHaveLength(3)
+    expect(pasted).not.toContain(a)
+    const [pa, pb, pc] = pasted.map(byId)
+    expect(pb!.x - pa!.x).toBeCloseTo(0.2, 6)
+    expect(pc!.y).toBeCloseTo(0.4 - COPY_OFFSET, 6)
+    expect(validateCanonicalDocument({ value: getCanonicalDocument() }).ok).toBe(true)
+
+    store().undoLast()
+    expect(placed()).toHaveLength(3)
+  })
+
+  test('a copied group pastes as a new group of its own; part of a group pastes loose', () => {
+    const { a, b, c } = threeItems()
+    store().groupLayers({ layerIds: [a, b] })
+
+    store().copyLayers({ layerIds: [a, b] })
+    store().pasteLayer()
+    const [pa, pb] = store().multiSelection.map(byId)
+    expect(pa!.group).toBeDefined()
+    expect(pa!.group).toBe(pb!.group)
+    expect(pa!.group).not.toBe(byId(a).group)
+
+    store().copyLayers({ layerIds: [a, c] })
+    store().pasteLayer()
+    expect(store().multiSelection.map(byId).every((layer) => layer.group === undefined)).toBe(true)
+  })
+
+  test('on another side the items keep their places', () => {
+    const { a, b } = threeItems()
+    store().copyLayers({ layerIds: [a, b] })
+    store().setPaintPanel({ paintPanel: 'back' })
+
+    store().pasteLayer()
+
+    const pasted = store().multiSelection.map(byId)
+    expect(pasted.map((layer) => layer.panel)).toEqual(['back', 'back'])
+    expect(pasted[0]!.x).toBeCloseTo(0.3, 6)
+    expect(pasted[1]!.x).toBeCloseTo(0.5, 6)
+    expect(pasted[1]!.y).toBeCloseTo(0.6, 6)
+  })
+})
+
 describe('Esc drops a stroke (A3)', () => {
   beforeEach(() => {
     store().reset()

@@ -65,7 +65,7 @@ export const STUDIO_ACTION_EVENTS: Record<string, Spec> = {
   removeLayer: { name: 'layer_removed' },
   duplicateLayer: { name: 'layer_duplicated' },
   copyLayerToOpposite: { name: 'layer_mirrored' },
-  copyLayer: { name: 'layer_copied' },
+  copyLayers: { name: 'layer_copied' },
   pasteLayer: { name: 'layer_pasted' },
   moveLayer: { name: 'layer_reordered' },
   moveLayerTo: { name: 'layer_reordered' },

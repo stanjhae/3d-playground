@@ -115,7 +115,7 @@ test('Shift-click, a drag-box and a group drag pick and move several items, and 
   }
 })
 
-test('a group is saved, comes back after a reload, and a click picks it whole until it is ungrouped', async ({ page }) => {
+test('a group is saved, comes back after a reload, copies whole, and a click picks it whole until it is ungrouped', async ({ page }) => {
   const email = newEmail({ label: 'grouping' })
   emails.push(email)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -146,6 +146,18 @@ test('a group is saved, comes back after a reload, and a click picks it whole un
   const logo = await onFront({ page, x: 50, y: 70 })
   await page.mouse.click(logo.x, logo.y)
   const pair = page.getByRole('toolbar', { name: '2 items actions' })
+  await expect(pair).toBeVisible()
+
+  // ⌘C, ⌘V copies the whole group, and the copy is a group of its own;
+  // one undo takes the copy away again.
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(rail.getByRole('button', { name: /^LOGO ?, grouped$/ })).toHaveCount(2)
+  await expect(pair).toBeVisible()
+  await page.getByRole('button', { name: /^Undo/ }).click()
+  await expect(rail.getByRole('button', { name: /^LOGO ?, grouped$/ })).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.mouse.click(logo.x, logo.y)
   await expect(pair).toBeVisible()
 
   // Ungroup: a click picks one again.

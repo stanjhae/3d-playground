@@ -269,6 +269,12 @@ function runOnSelection({ action, selection }: { action: StudioKeyAction; select
     return true
   }
 
+  if (action.type === 'copy') {
+    state.copyLayers({ layerIds: selection })
+    announce({ message: `${count} copied. Paste puts them on the side you're working on.` })
+    return true
+  }
+
   if (action.type === 'nudge') {
     const movable = layers.filter((entry) => !isLockedLayer({ layer: entry }))
     state.placeLayers({
