@@ -69,6 +69,7 @@ import {
 } from './publication.ts'
 import { readPublicAsset, readPublicScene } from './public-scene.ts'
 import { readRemixInfo, remixCredit, remixPublication } from './remix.ts'
+import { EMPTY_MOOD_BOARD, type MoodBoardContent, type MoodBoardResponse, parseMoodBoard } from '../mood-board.ts'
 import {
   type OutagePolicy,
   type PublicLimiter,
@@ -993,6 +994,100 @@ async function deleteDesign({
   }
 
   return respond({ status: 204 })
+}
+
+type MoodBoardRow = { revision: number; content: MoodBoardContent; updated_at: string }
+
+/**
+ * The design's private mood board (4 Dec), stored apart from its versions so
+ * publishing and remixing never see it.
+ * - `GET /designs/:id/mood-board`: read as the owner (RLS); a design with no
+ *   board yet answers an empty one at revision 0.
+ * - `POST /designs/:id/mood-board` `{ baseRevision, content }`: saves the
+ *   whole board if `baseRevision` is still the latest, else `409` with the
+ *   current revision as `headSeq`.
+ */
+async function handleMoodBoard({
+  request,
+  admin,
+  asUser,
+  userId,
+  designId,
+}: {
+  request: Request
+  admin: SupabaseClient
+  asUser: SupabaseClient
+  userId: string
+  designId: string
+}) {
+  if (request.method === 'GET') {
+    const [{ data: design, error: designError }, { data: board, error: boardError }] = await Promise.all([
+      asUser.from('designs').select('id').eq('id', designId).maybeSingle<{ id: string }>(),
+      asUser
+        .from('design_mood_boards')
+        .select('revision, content, updated_at')
+        .eq('design_id', designId)
+        .maybeSingle<MoodBoardRow>(),
+    ])
+
+    if (designError || boardError) {
+      console.error('flp mood board read failed', { code: designError?.code ?? boardError?.code })
+      return internalError()
+    }
+
+    if (!design) {
+      return designNotFound()
+    }
+
+    const body: MoodBoardResponse = board
+      ? { revision: board.revision, content: board.content, updatedAt: board.updated_at }
+      : { revision: 0, content: EMPTY_MOOD_BOARD, updatedAt: null }
+    return json({ status: 200, body })
+  }
+
+  if (request.method !== 'POST') {
+    return json({ status: 405, body: { error: { code: 'method_not_allowed', message: 'Method not allowed' } } })
+  }
+
+  const body = await readJson({ request })
+
+  if (!body.ok) {
+    return fromError({ error: body.error })
+  }
+
+  const value = body.value as { baseRevision?: unknown; content?: unknown } | null
+
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Object.keys(value).some((key) => key !== 'baseRevision' && key !== 'content') ||
+    !Number.isInteger(value.baseRevision) ||
+    (value.baseRevision as number) < 0
+  ) {
+    return fromError({ error: apiError({ code: 'invalid', message: 'Send { baseRevision, content }' }) })
+  }
+
+  const parsed = parseMoodBoard({ value: value.content })
+
+  if (!parsed.ok) {
+    return fromError({ error: apiError({ code: 'invalid', message: 'The mood board is not valid', issues: parsed.issues }) })
+  }
+
+  const { data, error } = await admin
+    .rpc('flp_save_mood_board', {
+      p_owner_id: userId,
+      p_design_id: designId,
+      p_base_revision: value.baseRevision,
+      p_content: parsed.board,
+    })
+    .single<MoodBoardRow>()
+
+  if (error) {
+    return writeFailed({ fn: 'flp_save_mood_board', error })
+  }
+
+  const saved: MoodBoardResponse = { revision: data.revision, content: data.content, updatedAt: data.updated_at }
+  return json({ status: 200, body: saved })
 }
 
 // GET/POST /profile — the name shown on published designs (A06 #150).
@@ -2407,6 +2502,11 @@ export async function handleFlpRequest({
     }
 
     return handlePatternMeshes({ request, body: body?.value, admin, asUser, userId: user.userId, action: designId, respond })
+  }
+
+  // The design's private mood board: never part of a version, a publication or a remix.
+  if (designId && action === 'mood-board') {
+    return handleMoodBoard({ request, admin, asUser, userId: user.userId, designId })
   }
 
   // Publication (P01–P05, #179–#183): renders, the public pointer and its share card.

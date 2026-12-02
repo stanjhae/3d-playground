@@ -68,6 +68,14 @@ export function flpRoutes({ document, renders }: { document: unknown; renders: u
       body: () => ({ seq: 1, title: 'Taken', displayName: null, data: 'AAAA' }),
       scope: 'owner',
     },
+    // The private mood board: the owner's alone, never public.
+    { method: 'GET', path: ({ designId }) => `designs/${designId}/mood-board`, scope: 'owner' },
+    {
+      method: 'POST',
+      path: ({ designId }) => `designs/${designId}/mood-board`,
+      body: () => ({ baseRevision: 0, content: { items: [{ id: 'n1', kind: 'note', text: 'Taken', x: 0, y: 0, w: 200 }] } }),
+      scope: 'owner',
+    },
     { method: 'GET', path: () => 'assets', scope: 'account' },
     { method: 'POST', path: () => 'assets', scope: 'account' },
     { method: 'GET', path: ({ assetId }) => `assets/${assetId}`, scope: 'owner' },
