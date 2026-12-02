@@ -99,7 +99,8 @@ test('"Publish publicly…" opens the review when the 3D preview starts mid-clic
 
 test('moving to Publish keeps the 3D canvas and never reports the preview as gone', async ({ page }) => {
   await createSavedDesign({ page, label: 'publish-same-canvas' })
-  const scene = page.locator('canvas:not([aria-label^="Design panel"])')
+  // The 3D view: not a flat side, nor a side's thumbnail (hidden from assistive tech).
+  const scene = page.locator('canvas:not([aria-label^="Design panel"]):not([aria-hidden="true"])')
   await expect(scene).toBeVisible()
   await scene.evaluate((canvas) => {
     ;(window as unknown as { __flpScene?: Element }).__flpScene = canvas

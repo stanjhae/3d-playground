@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, signIn, graphicTile, watchCsp } from './helpers'
+import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -374,6 +374,8 @@ function magentaShape({ page, picture }: { page: Page; picture: string }) {
 test('a square image looks square on the 2D panel and on the tee, and each panel has its real shape', async ({ page }) => {
   test.setTimeout(180_000)
   await openDesign({ page, label: 'square' })
+  // Every side drawn at once, to compare their shapes.
+  await showAllSides({ page })
 
   const shape = async (panel: 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve') =>
     (await panelCanvas({ page, panel }).boundingBox())!

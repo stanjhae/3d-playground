@@ -278,7 +278,8 @@ export function panelCanvas({ page, panel }: { page: Page; panel: 'Front' | 'Bac
 
 /** A side's button in the thumbnails under the side being worked on (lg) or the tabs above it (phone). */
 export function sideButton({ page, panel }: { page: Page; panel: 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve' }) {
-  return page.getByRole('navigation', { name: 'Draw', exact: true }).getByRole('button', { name: panel, exact: true })
+  // A thumbnail is named "Back side" (only the camera's view is just "Back"); a phone tab, "Back".
+  return page.getByRole('navigation', { name: 'Draw', exact: true }).getByRole('button', { name: new RegExp(`^${panel} side$|^${panel}$`) })
 }
 
 /**

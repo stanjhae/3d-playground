@@ -2018,6 +2018,8 @@ function SideStrip({
           type="button"
           data-panel-target={panel.id}
           aria-pressed={paintPanel === panel.id}
+          // "Back side", not just "Back": only the camera's view is called Back (tester pass 3).
+          aria-label={`${panel.label} side`}
           onClick={() => onPick(panel.id)}
           className={cn('flex shrink-0 flex-col items-center gap-1 rounded-lg border p-1 font-body text-xs', {
             'border-flv-accent text-flv-accent': paintPanel === panel.id,
