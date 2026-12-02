@@ -1,5 +1,5 @@
 import { Link, createFileRoute, redirect, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
@@ -113,6 +113,10 @@ import {
 } from '../lib/studio-chrome'
 import { trackAssumptionOnce } from '../lib/assumption-events'
 import { useStudioMode } from '../lib/studio-mode'
+import { useMoodBoard } from '../lib/mood-board-shared'
+
+// The mood board loads only when it is opened: the studio's first load doesn't pay for it.
+const MoodBoard = lazy(() => import('../components/editor/MoodBoard'))
 
 export const Route = createFileRoute('/create')({
   validateSearch: (
@@ -228,6 +232,14 @@ function AtelierHome() {
   const studioView = useEditorStore((state) => state.studioView)
   const canPaint = garmentCanPaint({ garmentId })
   const lgUp = useLgUp()
+  const moodBoardOpen = useMoodBoard((state) => state.open)
+  const cloudDesignId = useEditorStore((state) => state.cloud?.designId ?? null)
+
+  // The board belongs to one design: it closes when another opens or the studio is left.
+  useEffect(() => {
+    useMoodBoard.getState().setOpen({ open: false })
+  }, [cloudDesignId])
+  useEffect(() => () => useMoodBoard.getState().setOpen({ open: false }), [])
   const drawInFlow =
     !lgUp &&
     mode === 'design' &&
@@ -799,6 +811,11 @@ function AtelierHome() {
           <div className={studioRailClass()}>
             <StudioRail variant="side" />
           </div>
+        ) : null}
+        {moodBoardOpen && cloudDesignId && cloudStatus === 'loaded' && mode === 'design' ? (
+          <Suspense fallback={null}>
+            <MoodBoard key={cloudDesignId} designId={cloudDesignId} />
+          </Suspense>
         ) : null}
         {lgUp && mode === 'design' && showsPreviewRails({ step: createStep }) ? (
           <div className={studioCameraBarClass()}>

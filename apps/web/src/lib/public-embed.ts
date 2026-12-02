@@ -22,7 +22,10 @@ function isPublicDesign(value: unknown): value is PublicDesign {
     !!renders &&
     // Sleeve views are optional: older publications have three (#179).
     ['view_front', 'view_three_quarter', 'view_back'].every((kind) => typeof renders[kind] === 'string') &&
-    ['view_left', 'view_right'].every((kind) => renders[kind] === undefined || typeof renders[kind] === 'string')
+    // So are the sleeves, and the on-figure and colourway pictures (published looks).
+    ['view_left', 'view_right', 'look_front', 'look_back', 'colourway_2', 'colourway_3', 'colourway_4'].every(
+      (kind) => renders[kind] === undefined || typeof renders[kind] === 'string',
+    )
   )
 }
 

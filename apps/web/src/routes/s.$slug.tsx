@@ -18,6 +18,7 @@ import { PUBLIC_PREVIEW_DISCLAIMER } from '../lib/og-card'
 import { getPublicDesign } from '../lib/flp-api/public-read'
 import type { PublicDesign } from '../lib/flp-api/publication'
 import { STATIC_SHARE_ELEMENT_ID, takeEmbeddedPublicDesign } from '../lib/public-embed'
+import { colourwayHasPicture, leadPicture } from '../lib/published-pictures'
 
 /**
  * Public, read-only page for a published design (P04 #182). No sign-in to
@@ -50,6 +51,12 @@ const SLEEVE_VIEWS = [
   { kind: 'view_left', panel: 'left', alt: "wearer's right sleeve" },
   { kind: 'view_right', panel: 'right', alt: "wearer's left sleeve" },
 ] as const
+
+/** On the figure, front and back, when it was published with one (published looks). */
+const LOOK_VIEWS: View[] = [
+  { kind: 'look_front', label: 'On the figure', alt: 'worn on the figure, front' },
+  { kind: 'look_back', label: 'On the figure, back', alt: 'worn on the figure, back' },
+]
 
 /** Must match `SLEEVE_GRID_CLASS` in `flp-api/share-page.ts`. */
 const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-4 sm:mx-auto sm:w-2/3'
@@ -194,6 +201,23 @@ function SharedDesign() {
   }
 
   const { design } = state
+  // The colourway the pictures show, when it has a picture of its own: the
+  // lead tile (on the figure, else the front) follows the swatch picked.
+  const shownColourway = design.colourways?.find((entry) => entry.id === colourwayShown) ?? null
+  const shownIsLater = Boolean(shownColourway) && shownColourway!.id !== design.colourways?.[0]?.id
+  const pictured = colourwayHasPicture({ renders: design.renders, colourways: design.colourways, shown: colourwayShown })
+  const lead = leadPicture({ renders: design.renders, colourways: design.colourways, shown: colourwayShown })
+  const leadKind = design.renders.look_front ? 'look_front' : 'view_front'
+  const tile = (view: View): View & { src: string } => {
+    const follows = view.kind === leadKind && shownIsLater && pictured
+    return {
+      ...view,
+      label: follows ? `${view.label} · ${shownColourway!.name}` : view.label,
+      alt: follows ? `${view.alt}, ${shownColourway!.name}` : view.alt,
+      src: follows ? lead : design.renders[view.kind]!,
+    }
+  }
+  const looks = LOOK_VIEWS.filter((view) => design.renders[view.kind]).map(tile)
   const sleeves = SLEEVE_VIEWS.flatMap((view) => {
     const src = design.renders[view.kind]
     const shown: View = {
@@ -242,8 +266,9 @@ function SharedDesign() {
       <ShareStage
         slug={design.slug}
         seq={design.seq}
-        poster={design.renders.view_front}
+        poster={lead}
         colourwayId={colourwayShown && colourwayShown !== design.colourways?.[0]?.id ? colourwayShown : null}
+        colourwayPictured={pictured}
       />
 
       {design.colourways ? (
@@ -255,9 +280,18 @@ function SharedDesign() {
         />
       ) : null}
 
+      {/* Published with a figure: it leads, wearing the design (published looks). */}
+      {looks.length > 0 ? (
+        <ul className={SLEEVE_GRID_CLASS} data-testid="share-looks">
+          {looks.map((view) => (
+            <ViewTile key={view.kind} view={view} src={view.src} title={design.title} />
+          ))}
+        </ul>
+      ) : null}
+
       <ul className="grid gap-4 sm:grid-cols-3">
-        {VIEWS.map((view) => (
-          <ViewTile key={view.kind} view={view} src={design.renders[view.kind]!} title={design.title} />
+        {VIEWS.map(tile).map((view) => (
+          <ViewTile key={view.kind} view={view} src={view.src} title={design.title} />
         ))}
       </ul>
 

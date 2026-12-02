@@ -15,3 +15,27 @@ export const PUBLIC_RENDER_KINDS = ['view_front', 'view_three_quarter', 'view_ba
  * sleeve views (#179) have only these, and stay public.
  */
 export const BASE_PUBLIC_RENDER_KINDS = ['view_front', 'view_three_quarter', 'view_back']
+
+/**
+ * Pictures a publication adds when the design has them (published looks).
+ * Optional, so a publication without them, and every one made before
+ * them, is unchanged.
+ *
+ * - `look_front`, `look_back`: the garment worn by the design's figure
+ *   (`avatar` in the saved document). `look_front` leads the share page and
+ *   the share card when it exists.
+ * - `colourway_2` … `colourway_4`: the lead picture (on the figure when the
+ *   version has a look, else the garment's front) in the colourway at that
+ *   position, counted from 1 as "Colourway 2" is. The first colourway is
+ *   the design as drawn, so its picture is the lead itself.
+ */
+export const LOOK_RENDER_KINDS = ['look_front', 'look_back']
+export const COLOURWAY_RENDER_KINDS = ['colourway_2', 'colourway_3', 'colourway_4']
+export const EXTRA_RENDER_KINDS = [...LOOK_RENDER_KINDS, ...COLOURWAY_RENDER_KINDS]
+
+/** The picture kind of the colourway at `index` (0 is the first, which has none), or null. */
+export function colourwayRenderKind(index) {
+  return Number.isInteger(index) && index >= 1 && index <= COLOURWAY_RENDER_KINDS.length
+    ? COLOURWAY_RENDER_KINDS[index - 1]
+    : null
+}

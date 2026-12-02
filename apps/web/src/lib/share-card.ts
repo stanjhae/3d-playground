@@ -1,9 +1,11 @@
 /**
  * The link-preview card of a published design: 1200×630 (1.91:1), the size
  * X's `summary_large_image`, Facebook, LinkedIn and WhatsApp expect. The
- * studio draws it in the browser at publish time from the front view it has
- * just captured (`share-card-canvas.ts`), and the server stores it beside the
- * views as the `og` render of the published version.
+ * studio draws it in the browser at publish time from the lead picture it
+ * has just captured (on the figure when the design has one, else the front
+ * view), with its colourways as a strip of dots (`share-card-canvas.ts`),
+ * and the server stores it beside the views as the `og` render of the
+ * published version.
  *
  * The card shows words the publication can change without a new version
  * (the title and public name are set at publish, and clearing the public
@@ -80,6 +82,8 @@ const TITLE_LINES = 3
 const BYLINE_SIZE = 30
 const CALL = { size: 26, height: 64, padX: 32 }
 const CREDIT_SIZES = [13, 12, 11]
+/** The colourway strip: a white pill of cloth-colour dots over the frame's foot. */
+const SWATCH = { radius: 14, gap: 12, padX: 16, padY: 10, inset: 20 }
 
 export type Measure = (text: string, font: string) => number
 
@@ -93,6 +97,11 @@ export type ShareCardLayout = {
   call: TextRun & { box: { x: number; y: number; width: number; height: number; radius: number } }
   /** Centred under the frame. */
   credit: TextRun | null
+  /** The design's colourways as dots on a pill over the frame's foot; null for a design without them. */
+  swatches: {
+    box: { x: number; y: number; width: number; height: number; radius: number }
+    dots: Array<{ x: number; y: number; radius: number; color: string }>
+  } | null
 }
 
 const font = ({ weight, size, family }: { weight: number; size: number; family: string }) => `${weight} ${size}px ${family}`
@@ -156,12 +165,15 @@ export function layoutShareCard({
   title,
   displayName,
   credit,
+  swatches = [],
   measure,
 }: {
   title: string
   displayName: string | null
   /** The garment's CC BY credit, e.g. "Hoodie by Style3D CG · CC BY 4.0". */
   credit: string | null
+  /** Each colourway's cloth colour, first the design as drawn; fewer than two draws none. */
+  swatches?: readonly string[]
   measure: Measure
 }): ShareCardLayout {
   const frame = { x: SHARE_CARD.width - PAD - FRAME.width, y: 44, ...FRAME }
@@ -215,8 +227,31 @@ export function layoutShareCard({
     ? { text: creditText, font: font({ weight: 400, size: creditSize, family: BODY }), x: frame.x + frame.width / 2, y: frame.y + frame.height + 18 }
     : null
 
+  const dots = swatches.length >= 2 ? swatches : []
+  const pillWidth = dots.length * SWATCH.radius * 2 + (dots.length - 1) * SWATCH.gap + SWATCH.padX * 2
+  const pillHeight = SWATCH.radius * 2 + SWATCH.padY * 2
+  const pill = {
+    x: frame.x + (frame.width - pillWidth) / 2,
+    y: frame.y + frame.height - SWATCH.inset - pillHeight,
+    width: pillWidth,
+    height: pillHeight,
+    radius: pillHeight / 2,
+  }
+  const swatchRun = dots.length
+    ? {
+        box: pill,
+        dots: dots.map((color, index) => ({
+          x: pill.x + SWATCH.padX + SWATCH.radius + index * (SWATCH.radius * 2 + SWATCH.gap),
+          y: pill.y + pillHeight / 2,
+          radius: SWATCH.radius,
+          color,
+        })),
+      }
+    : null
+
   return {
     frame,
+    swatches: swatchRun,
     mark: { x: PAD, y: 60, width: Math.round(MARK.height * MARK.ratio), height: MARK.height },
     title: titleRuns,
     byline,

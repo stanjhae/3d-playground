@@ -92,6 +92,27 @@ describe('layoutShareCard', () => {
     expect(medium.title.every((run) => !run.text.endsWith('…'))).toBe(true)
   })
 
+  test('colourways show as a strip of cloth dots over the foot of the picture (published looks)', () => {
+    const layout = layoutShareCard({ title: 'Four ways', displayName: 'Ada', credit: null, swatches: ['#111111', '#ff0000', '#00ff00', '#0000ff'], measure })
+    const strip = layout.swatches!
+
+    expect(strip.dots.map((dot) => dot.color)).toEqual(['#111111', '#ff0000', '#00ff00', '#0000ff'])
+    // Inside the frame, centred, clear of its edges.
+    expect(strip.box.x).toBeGreaterThan(layout.frame.x)
+    expect(strip.box.x + strip.box.width).toBeLessThan(layout.frame.x + layout.frame.width)
+    expect(strip.box.x - layout.frame.x).toBeCloseTo(layout.frame.x + layout.frame.width - (strip.box.x + strip.box.width))
+    expect(strip.box.y + strip.box.height).toBeLessThan(layout.frame.y + layout.frame.height)
+    for (const dot of strip.dots) {
+      expect(dot.x - dot.radius).toBeGreaterThan(strip.box.x)
+      expect(dot.x + dot.radius).toBeLessThan(strip.box.x + strip.box.width)
+    }
+  })
+
+  test('one colour, or none, draws no strip', () => {
+    expect(layoutShareCard({ title: 'Solo', displayName: null, credit: null, swatches: ['#111111'], measure }).swatches).toBeNull()
+    expect(layoutShareCard({ title: 'Solo', displayName: null, credit: null, measure }).swatches).toBeNull()
+  })
+
   test('without a public name there is no byline, and a project-made garment has no credit', () => {
     const layout = layoutShareCard({ title: 'Vest', displayName: null, credit: null, measure })
 

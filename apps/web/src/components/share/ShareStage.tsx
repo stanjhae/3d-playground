@@ -37,12 +37,16 @@ export function ShareStage({
   seq,
   poster,
   colourwayId = null,
+  colourwayPictured = false,
 }: {
   slug: string
   seq: number
+  /** The lead picture: the colourway shown when it has one, else on the figure, else the front. */
   poster: string
-  /** A colourway after the first, shown in 3D (2 Dec): the stills are of the first. */
+  /** A colourway after the first, shown in 3D (2 Dec). */
   colourwayId?: string | null
+  /** Whether that colourway was published with a picture of its own (published looks); older ones weren't. */
+  colourwayPictured?: boolean
 }) {
   const [mode, setMode] = useState<Share3dMode | null>(null)
   const [stage, setStage] = useState<StageState>('poster')
@@ -95,16 +99,17 @@ export function ShareStage({
     return afterStillsPaint({ run: () => setStage((current) => (current === 'poster' ? 'loading' : current)) })
   }, [])
 
-  // Another colourway exists only in 3D: picking one starts the 3D view where it waits for a press.
+  // A colourway without a picture exists only in 3D: picking one starts the 3D view where it waits for a press.
   useEffect(() => {
-    if (colourwayId) {
+    if (colourwayId && !colourwayPictured) {
       setStage((current) => (current === 'ask' ? 'loading' : current))
     }
-  }, [colourwayId])
+  }, [colourwayId, colourwayPictured])
 
   const viewerMounted = stage === 'loading' || stage === 'ready'
-  // Where there is no 3D, the stills show only the first colourway: say so.
-  const noColourway = Boolean(colourwayId) && (mode === 'off' || stage === 'failed' || stage === 'poster')
+  // Where there is no 3D and the colourway has no picture, the stills show only the first: say so.
+  const noColourway =
+    Boolean(colourwayId) && !colourwayPictured && (mode === 'off' || stage === 'failed' || stage === 'poster')
 
   return (
     <div className="flex flex-col gap-3">

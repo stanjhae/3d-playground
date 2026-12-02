@@ -3,13 +3,17 @@ import { describe, expect, test, vi } from 'vitest'
 
 import {
   BASE_PUBLIC_RENDER_KINDS,
+  EXTRA_RENDER_KINDS,
+  MAX_RENDER_UPLOAD,
   PUBLIC_CACHE_CONTROL,
   PUBLIC_RENDER_KINDS,
   type PublishedDesign,
+  colourwayRenderKind,
   parseRenderUpload,
   publicDesignPayload,
   publicImagePath,
   readPublicDesign,
+  unofferedRender,
   uploadRenders,
 } from './publication'
 import { TINY_JPEG } from '../image-fixtures'
@@ -74,8 +78,67 @@ describe('parseRenderUpload', () => {
     expect(result.ok ? null : result.error.body.error.issues?.[0]?.path).toBe(path)
   })
 
+  test('takes the on-figure and colourway pictures after the five views (published looks)', () => {
+    const extras = [
+      { kind: 'look_front', data: 'AAAA' },
+      { kind: 'look_back', data: 'AAAA' },
+      { kind: 'colourway_2', data: 'AAAA' },
+    ]
+    expect(parseRenderUpload({ value: { seq: 3, renders: [...renders, ...extras] } })).toMatchObject({
+      ok: true,
+      renders: [...renders, ...extras],
+    })
+  })
+
+  test('one upload carries at most the five views and every extra, ten pictures', () => {
+    expect(MAX_RENDER_UPLOAD).toBe(10)
+    const all = [...PUBLIC_RENDER_KINDS, ...EXTRA_RENDER_KINDS].map((kind) => ({ kind, data: 'AAAA' }))
+    expect(parseRenderUpload({ value: { seq: 1, renders: all } }).ok).toBe(true)
+  })
+
+  test.each([
+    // The extras never stand in for a view.
+    [{ seq: 1, renders: [...renders.slice(1), { kind: 'look_front', data: 'AAAA' }] }, '$.renders'],
+    [{ seq: 1, renders: [...renders, { kind: 'colourway_5', data: 'AAAA' }] }, '$.renders[5]'],
+    [{ seq: 1, renders: [...renders, { kind: 'look_front', data: 'AAAA' }, { kind: 'look_front', data: 'AAAA' }] }, '$.renders[6].kind'],
+    [{ seq: 1, renders: [...renders, ...Array.from({ length: 6 }, () => ({ kind: 'look_back', data: 'AAAA' }))] }, '$.renders'],
+  ])('refuses extras %j at %s', (value, path) => {
+    const result = parseRenderUpload({ value })
+
+    expect(result.ok).toBe(false)
+    expect(result.ok ? null : result.error.body.error.issues?.[0]?.path).toBe(path)
+  })
+
   test('public images and pages are never cached (#183)', () => {
     expect(PUBLIC_CACHE_CONTROL).toBe('no-store')
+  })
+})
+
+describe('unofferedRender (published looks)', () => {
+  const kinds = (...list: string[]) => list.map((kind) => ({ kind: kind as (typeof EXTRA_RENDER_KINDS)[number] }))
+
+  test('the five views alone are always offered', () => {
+    expect(unofferedRender({ renders: renders, hasFigure: false, colourwayCount: 0 })).toBeNull()
+  })
+
+  test('a look needs the version to have a figure', () => {
+    expect(unofferedRender({ renders: kinds('look_front', 'look_back'), hasFigure: true, colourwayCount: 0 })).toBeNull()
+    expect(unofferedRender({ renders: kinds('look_back'), hasFigure: false, colourwayCount: 0 })).toEqual({
+      path: '$.renders[0].kind',
+      message: 'this version has no figure',
+    })
+  })
+
+  test('a colourway picture needs that colourway', () => {
+    expect(unofferedRender({ renders: kinds('colourway_2', 'colourway_3'), hasFigure: false, colourwayCount: 3 })).toBeNull()
+    expect(unofferedRender({ renders: kinds('colourway_2', 'colourway_3'), hasFigure: false, colourwayCount: 2 })).toMatchObject({
+      path: '$.renders[1].kind',
+    })
+    expect(unofferedRender({ renders: kinds('colourway_2'), hasFigure: true, colourwayCount: 0 })).not.toBeNull()
+  })
+
+  test('colourway kinds count from the second, as "Colourway 2" does', () => {
+    expect([0, 1, 2, 3, 4].map((index) => colourwayRenderKind(index))).toEqual([null, 'colourway_2', 'colourway_3', 'colourway_4', null])
   })
 })
 
@@ -115,6 +178,13 @@ describe('publicDesignPayload', () => {
 
     expect(Object.keys(payload.renders)).toEqual([...PUBLIC_RENDER_KINDS])
     expect(payload.renders.view_left).toBe('/api/flp/public/0123456789abcdef/image?view=view_left&seq=2')
+  })
+
+  test('lists the on-figure and colourway pictures a version has, after the views', () => {
+    const payload = publicDesignPayload({ published: published([...PUBLIC_RENDER_KINDS, 'look_front', 'look_back', 'colourway_2', 'og']) })
+
+    expect(Object.keys(payload.renders)).toEqual([...PUBLIC_RENDER_KINDS, 'look_front', 'look_back', 'colourway_2'])
+    expect(payload.renders.look_front).toBe('/api/flp/public/0123456789abcdef/image?view=look_front&seq=2')
   })
 
   test('never lists other artifact kinds', () => {
@@ -184,7 +254,16 @@ describe('uploadRenders (C2)', () => {
    * An in-memory stand-in for the two clients: one owned design whose
    * `ready` views are stored intact, except the kinds listed in `broken`.
    */
-  async function fakeStore({ ready, broken = [] }: { ready: Array<{ kind: string; seq: number }>; broken?: string[] }) {
+  async function fakeStore({
+    ready,
+    broken = [],
+    version = {},
+  }: {
+    ready: Array<{ kind: string; seq: number }>
+    broken?: string[]
+    /** What the saved version offers: its figure and colourways. */
+    version?: { avatar_id?: string; colourways?: unknown[] }
+  }) {
     const sha256 = await TINY_JPEG_SHA256
     const rows = ready.map((row) => ({
       design_id: DESIGN,
@@ -212,7 +291,7 @@ describe('uploadRenders (C2)', () => {
           return builder
         },
         maybeSingle: async () => ({
-          data: table === 'designs' ? { id: DESIGN, owner_id: OWNER, head_seq: 2, title: 'Tee' } : { seq: 2 },
+          data: table === 'designs' ? { id: DESIGN, owner_id: OWNER, head_seq: 2, title: 'Tee' } : { seq: 2, ...version },
           error: null,
         }),
         then: (resolve: (value: unknown) => void) =>
@@ -331,5 +410,38 @@ describe('uploadRenders (C2)', () => {
     expect(store.rows.slice(0, 5)).toEqual(before)
     // A tab opened before C2 sends no stamp; its views are stored unstamped.
     expect(store.rows.slice(5).map((row) => row.template_version)).toEqual(PUBLIC_RENDER_KINDS.map(() => null))
+  })
+
+  test('a version with a figure and colourways stores their pictures beside the views (published looks)', async () => {
+    const store = await fakeStore({ ready: [], version: { avatar_id: 'ava', colourways: [{}, {}, {}] } })
+    const extras = (['look_front', 'look_back', 'colourway_2', 'colourway_3'] as const).map((kind) => ({
+      kind,
+      data: base64({ bytes: TINY_JPEG }),
+    }))
+    const response = await uploadRenders({
+      value: { seq: 2, renders: [...jpegs, ...extras] },
+      admin: store.client,
+      asUser: store.client,
+      designId: DESIGN,
+      respond,
+    })
+
+    expect(response.status).toBe(201)
+    expect(store.uploads.slice(5)).toEqual(extras.map(({ kind }) => `${OWNER}/${DESIGN}/v2/${kind}.jpg`))
+  })
+
+  test('a picture of something the version doesn\'t offer is refused, and nothing is stored', async () => {
+    const store = await fakeStore({ ready: [], version: { colourways: [{}, {}] } })
+    const response = await uploadRenders({
+      value: { seq: 2, renders: [...jpegs, { kind: 'look_front', data: base64({ bytes: TINY_JPEG }) }] },
+      admin: store.client,
+      asUser: store.client,
+      designId: DESIGN,
+      respond,
+    })
+
+    expect(response.status).toBe(422)
+    expect(JSON.stringify(await response.json())).toContain('this version has no figure')
+    expect(store.uploads).toEqual([])
   })
 })

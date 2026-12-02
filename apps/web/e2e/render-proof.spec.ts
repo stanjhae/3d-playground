@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp } from './helpers'
+import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, openPanel, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -231,10 +231,14 @@ test('the base colour changes the cloth, not the figure, and keeps the artwork',
   expect(after.meadow).toBeGreaterThan(30)
 })
 
-test('publishing with a figure tried on photographs the tee alone, saves the figure, and the share page wears it', async ({ page, context }) => {
+test('publishing with a figure tried on photographs the tee alone and on the figure, saves the figure, and the share page wears it', async ({ page, context }) => {
   test.setTimeout(180_000)
   const violations = await watchCsp({ context })
   await openDesign({ page, label: 'tryonpub' })
+  // A second colourway (a new cloth colour), pictured on the figure too.
+  await openPanel({ page, name: 'Colour' })
+  await page.getByTestId('colourways').getByRole('button', { name: 'Add colourway' }).click()
+  await expectSaved({ page })
   await goToStep({ page, step: 'share' })
   await tryOn({ page })
   // The figure can take more than one 2 s settle to appear on CI's software
@@ -266,7 +270,21 @@ test('publishing with a figure tried on photographs the tee alone, saves the fig
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   const slug = (await link.getAttribute('href'))!.split('/s/')[1]!
   const front = await publishedFront({ page, slug })
-  expect((await statsOf({ page, ...front })).skin).toBeLessThan(worn.skin / 10)
+  const frontSkin = (await statsOf({ page, ...front })).skin
+  expect(frontSkin).toBeLessThan(worn.skin / 10)
+
+  // Published looks: the figure wearing it is photographed too, front and back, and leads the page.
+  const payload = (await (await page.request.get(`/api/flp/public/${slug}`)).json()) as { renders: Record<string, string> }
+  expect(Object.keys(payload.renders)).toEqual(expect.arrayContaining(['look_front', 'look_back']))
+  const lookResponse = await page.request.get(payload.renders.look_front!)
+  expect(lookResponse.status()).toBe(200)
+  const look = { picture: (await lookResponse.body()).toString('base64'), type: lookResponse.headers()['content-type']! }
+  expect((await statsOf({ page, ...look })).skin).toBeGreaterThan(Math.max(100, frontSkin * 5))
+  const colourway = await page.request.get(payload.renders.colourway_2!)
+  expect(colourway.status()).toBe(200)
+  const other = (await colourway.body()).toString('base64')
+  // The same figure in another cloth: a good part of the picture changes.
+  expect(await difference({ page, one: look.picture, two: other, type: look.type })).toBeGreaterThan(0.03)
 
   // The share page's 3D view wears it on the figure it was saved with.
   await context.addInitScript(() => {
@@ -278,6 +296,7 @@ test('publishing with a figure tried on photographs the tee alone, saves the fig
   await viewer.goto(`/s/${slug}`)
   await expect(viewer.getByTestId('share-stage')).toHaveAttribute('data-stage', 'ready', { timeout: 60_000 })
   await expect(viewer.getByTestId('share-3d-canvas')).toHaveAttribute('data-figure', 'worn')
+  await expect(viewer.getByTestId('share-looks').getByText('On the figure', { exact: true })).toBeVisible()
   await viewer.close()
   expectNoCspViolations({ violations })
 })

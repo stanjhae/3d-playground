@@ -440,8 +440,16 @@ export async function visualMasks({ page }: { page: Page }) {
  * Publishes the open design's saved head through the API, with a tiny
  * placeholder image for every view, so a share page exists without the
  * minutes a real render takes on a runner. Returns the share slug.
+ * `extras` adds on-figure or colourway pictures (published looks), each a
+ * placeholder of its own `data` when given, else the tiny one.
  */
-export async function publishWithPlaceholders({ page }: { page: Page }) {
+export async function publishWithPlaceholders({
+  page,
+  extras = [],
+}: {
+  page: Page
+  extras?: Array<{ kind: string; data?: string }>
+}) {
   const { TINY_JPEG } = await import('../src/lib/image-fixtures')
   const { PUBLIC_RENDER_KINDS } = await import('../src/lib/flp-api/render-kinds.mjs')
   await expectSaved({ page })
@@ -451,7 +459,10 @@ export async function publishWithPlaceholders({ page }: { page: Page }) {
   const request = page.request
   const { head } = (await (await request.get(`/api/flp/designs/${designId}`, { headers })).json()) as { head: { seq: number } }
   const data = Buffer.from(TINY_JPEG).toString('base64')
-  const renders = (PUBLIC_RENDER_KINDS as string[]).map((kind) => ({ kind, data }))
+  const renders = [
+    ...(PUBLIC_RENDER_KINDS as string[]).map((kind) => ({ kind, data })),
+    ...extras.map((extra) => ({ kind: extra.kind, data: extra.data ?? data })),
+  ]
   const rendered = await request.post(`/api/flp/designs/${designId}/renders`, { headers, data: { seq: head.seq, renders } })
   expect(rendered.status(), 'renders upload').toBe(201)
   const published = await request.post(`/api/flp/designs/${designId}/publication`, { headers, data: { seq: head.seq } })

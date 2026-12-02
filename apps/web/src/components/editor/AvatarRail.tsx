@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import {
@@ -18,6 +18,9 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
+
+// Size & fit loads with the first figure tried on: the studio's first load doesn't carry it.
+const FitPanel = lazy(() => import('./FitPanel'))
 
 const FILTERS: { id: AvatarFilter | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -183,6 +186,11 @@ export function AvatarRail() {
           )
         })}
       </div>
+      {avatarId ? (
+        <Suspense fallback={null}>
+          <FitPanel />
+        </Suspense>
+      ) : null}
       <div className="flex flex-col gap-2">
         {/* It lights the stage and is the backdrop of the published pictures,
             so it is a real setting, not a concept preview (UX review 26 Nov). */}

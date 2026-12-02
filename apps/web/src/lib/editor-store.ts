@@ -596,6 +596,9 @@ type EditorState = {
     aspect: number
     src: string
     panel?: PanelId
+    /** Where it was dropped (the mood board); otherwise mid-panel. */
+    x?: number
+    y?: number
   }) => void
   /**
    * Point an uploaded image at another ready asset (its background removed),
@@ -3089,7 +3092,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       selectedLayerId: null,
     })
   },
-  addUploadedImage: ({ assetId, aspect, src, panel }) => {
+  addUploadedImage: ({ assetId, aspect, src, panel, x, y }) => {
     if (!teeActive()) {
       return
     }
@@ -3105,8 +3108,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           kind: 'image',
           visible: true,
           opacity: 1,
-          x: 0.5,
-          y: 0.48,
+          x: x ?? 0.5,
+          y: y ?? 0.48,
           scale: placementScale({
             panel: panel ?? get().paintPanel,
             scale: 0.28,

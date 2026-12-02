@@ -63,6 +63,8 @@ export function storedRenderSrc({
     return null
   }
 
+  // The garment's front, even when it was published on a figure: thumbnails
+  // keep the print large and every card framed alike (`published-pictures.ts`).
   return publicImagePath({ slug: publication.slug, seq: publication.seq })
 }
 

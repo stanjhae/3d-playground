@@ -3,11 +3,12 @@ import { useEffect, useId, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { eyeDropper, normalizeHex, pickScreenColour, useRecentColours } from '../../lib/colour-input'
+import { useMoodBoardColours } from '../../lib/mood-board-shared'
 import { chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 
 /**
- * Pro colour entry (A5): a full picker, hex, the eyedropper and recent
- * colours. `onChange` gets `#rrggbb`; every colour chosen here becomes a recent.
+ * Pro colour entry (A5): a full picker, hex, the eyedropper, the design's
+ * mood board colours and recent colours. `onChange` gets `#rrggbb`; every colour chosen here becomes a recent.
  */
 export function ProColour({
   label,
@@ -24,6 +25,7 @@ export function ProColour({
   const [error, setError] = useState<string | null>(null)
   const recents = useRecentColours((state) => state.recents)
   const rememberColour = useRecentColours((state) => state.use)
+  const boardColours = useMoodBoardColours()
   const errorId = useId()
   const canDrop = eyeDropper() !== null
 
@@ -120,6 +122,28 @@ export function ProColour({
           </button>
         ) : null}
       </div>
+      {boardColours.length ? (
+        <div className="flex flex-col gap-1">
+          <span className={chromeMutedClass()}>From your mood board</span>
+          <ul className="flex flex-wrap gap-1.5" aria-label={`${label}: from your mood board`}>
+            {boardColours.map((color) => (
+              <li key={color}>
+                <button
+                  type="button"
+                  aria-label={`Mood board colour ${color}`}
+                  aria-pressed={color === current}
+                  onClick={() => choose({ color })}
+                  className={cn('size-8 border', chromeTextClass(), {
+                    'border-flv-accent': color === current,
+                    'border-flv-line': color !== current,
+                  })}
+                  style={{ backgroundColor: color }}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {recents.length ? (
         <div className="flex flex-col gap-1">
           <span className={chromeMutedClass()}>Recent</span>

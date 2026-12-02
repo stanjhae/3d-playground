@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { BASE_PUBLIC_RENDER_KINDS, PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
+import { BASE_PUBLIC_RENDER_KINDS, EXTRA_RENDER_KINDS, PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
 
 /**
  * Backup and restore rehearsal (Q09 #194, P1). Shared by `backup.mjs`,
@@ -536,7 +536,8 @@ export async function runRestoreCheck({ admin, container, dbUrl, backupDir, uplo
           group by p.slug) t;`,
       })
       for (const publication of publications.filter((p) => p.status === 'published')) {
-        for (const kind of PUBLIC_RENDER_KINDS) {
+        // The on-figure and colourway pictures are checked where a version has them.
+        for (const kind of [...PUBLIC_RENDER_KINDS, ...EXTRA_RENDER_KINDS]) {
           const render = publication.renders[kind]
           const ids = { designId: publication.design_id, slug: publication.slug }
           if (render?.status !== 'ready') {

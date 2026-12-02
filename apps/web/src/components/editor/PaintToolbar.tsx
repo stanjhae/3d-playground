@@ -21,26 +21,12 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { uploadForStudio } from '../../lib/uploaded-images'
+import { uploadablePng } from '../../lib/uploadable-png'
 import { UploadsTray } from './UploadsTray'
 import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ProColour } from './ProColour'
 import { Swatch } from '../ui/Swatch'
-
-/**
- * The file a cloud upload sends: PNG and JPEG as chosen, an SVG drawn to a
- * PNG first (the server stores no SVG; see svg-upload.ts). The drawing
- * code loads only when an SVG is picked.
- */
-async function uploadablePng({ file }: { file: File }): Promise<{ ok: true; file: Blob } | { ok: false; code: 'invalid'; message: string }> {
-  if (file.type !== 'image/svg+xml' && !/\.svg$/i.test(file.name)) {
-    return { ok: true, file }
-  }
-
-  const { rasteriseSvg } = await import('../../lib/svg-upload')
-  const drawn = await rasteriseSvg({ file })
-  return drawn.ok ? drawn : { ok: false, code: 'invalid', message: drawn.message }
-}
 
 function toolButtonClass({ selected }: { selected: boolean }) {
   return cn('min-h-11 border px-3', chromeTextClass(), {

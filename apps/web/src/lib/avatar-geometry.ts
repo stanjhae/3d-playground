@@ -5,6 +5,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   SphereGeometry,
+  Vector3,
   type BufferGeometry,
 } from 'three'
 
@@ -60,33 +61,69 @@ function part({
   return mesh
 }
 
+/**
+ * How an arm hangs from its shoulder. The house pose hangs it down through
+ * the procedural tee's sleeve; a real model's sleeves hang at their own
+ * angle, so the arm follows each model's (`MODEL_ARM_POSE`).
+ */
+export type ArmPose = {
+  /** Out from straight down, in the body's front plane (radians). */
+  drop: number
+  /** Forward (+) or back (−) out of that plane (radians). */
+  swing: number
+  /** The shoulder joint, out (+) or in (−) from the tee's sleeve pivot (metres). */
+  out: number
+  /** The shoulder joint, forward (+) or back (−) of the body's middle (metres). */
+  forward: number
+  /** The arm's thickness against the house arm's (a slim sleeve takes a slimmer arm). */
+  girth: number
+}
+
+export const DEFAULT_ARM_POSE: ArmPose = Object.freeze({ drop: ARM_DROP, swing: 0, out: 0, forward: 0, girth: 1 })
+
+/** The house arm's radius, in the body's frame at base measurements. */
+export const ARM_RADIUS = 0.042
+/** The arm runs from this far down from its pivot (so its cap stays inside the sleeve) ... */
+export const ARM_START = 0.05
+/** ... for this long. */
+export const ARM_LENGTH = 0.5
+
+/**
+ * One arm's frame, in the body's own frame at base measurements: the
+ * shoulder pivot, the way down the arm, and two directions square to it
+ * (`out`, away from the body; `forward`, towards the wearer's front).
+ */
+export function armFrame({ side, pose = DEFAULT_ARM_POSE }: { side: 'left' | 'right'; pose?: ArmPose }) {
+  const sign = side === 'left' ? -1 : 1
+  const origin = new Vector3(sign * (SLEEVE_PIVOT.x + pose.out), SHOULDER_Y, pose.forward)
+  const dir = new Vector3(sign * Math.sin(pose.drop) * Math.cos(pose.swing), -Math.cos(pose.drop) * Math.cos(pose.swing), Math.sin(pose.swing))
+  const out = new Vector3(sign, 0, 0).addScaledVector(dir, -dir.x * sign).normalize()
+  const forward = new Vector3().crossVectors(out, dir)
+  if (forward.z < 0) forward.negate()
+  return { origin, dir, out, forward }
+}
+
+const ARM_UP = new Vector3(0, 1, 0)
+
 function buildArm({
   side,
   material,
+  pose,
 }: {
   side: 'left' | 'right'
   material: MeshStandardMaterial
+  pose: ArmPose
 }) {
-  const sign = side === 'left' ? -1 : 1
-  const length = 0.5
-  // Start just down the arm from the pivot so the cap stays inside the sleeve.
-  const start = 0.05
-  const dirX = sign * Math.sin(ARM_DROP)
-  const dirY = -Math.cos(ARM_DROP)
-  const shoulderX = sign * SLEEVE_PIVOT.x + dirX * start
-  const shoulderY = SHOULDER_Y + dirY * start
+  const { origin, dir } = armFrame({ side, pose })
 
   const arm = part({
     name: `avatar-arm-${side}`,
-    geometry: new CapsuleGeometry(0.042, length, 4, 10),
+    geometry: new CapsuleGeometry(ARM_RADIUS * pose.girth, ARM_LENGTH, 4, 10),
     material,
   })
-  arm.rotation.z = sign * ARM_DROP
-  arm.position.set(
-    shoulderX + dirX * (length / 2),
-    shoulderY + dirY * (length / 2),
-    0,
-  )
+  // The capsule runs along its y: turn it to point up the arm.
+  arm.quaternion.setFromUnitVectors(ARM_UP, dir.clone().negate())
+  arm.position.copy(origin).addScaledVector(dir, ARM_START + ARM_LENGTH / 2)
 
   const hand = part({
     name: `avatar-hand-${side}`,
@@ -94,11 +131,7 @@ function buildArm({
     material,
   })
   hand.scale.set(0.8, 1.2, 0.6)
-  hand.position.set(
-    shoulderX + dirX * (length + 0.08),
-    shoulderY + dirY * (length + 0.08),
-    0,
-  )
+  hand.position.copy(origin).addScaledVector(dir, ARM_START + ARM_LENGTH + 0.08)
 
   return [arm, hand]
 }
@@ -110,8 +143,11 @@ function buildArm({
  */
 export function createProceduralAvatar({
   measurements,
+  armPose = DEFAULT_ARM_POSE,
 }: {
   measurements: AvatarMeasurements
+  /** How the arms hang (`modelArmPose`): the house pose unless a real model's sleeves say otherwise. */
+  armPose?: ArmPose
 }) {
   const heightScale = measurements.height / BASE_HEIGHT_CM
   const chestScale = measurements.chest / BASE_CHEST_CM
@@ -197,8 +233,8 @@ export function createProceduralAvatar({
     ...bust,
     neck,
     head,
-    ...buildArm({ side: 'left', material }),
-    ...buildArm({ side: 'right', material }),
+    ...buildArm({ side: 'left', material, pose: armPose }),
+    ...buildArm({ side: 'right', material, pose: armPose }),
   )
   root.scale.set(chestScale, heightScale, chestScale)
 
@@ -317,4 +353,32 @@ export function realGarmentSeat({ modelSrc }: { modelSrc?: string | null } = {})
   scale: number
 } {
   return { position: [0, -GARMENT_MOUNT.lift - modelShoulderLift({ modelSrc }), -GARMENT_MOUNT.forward], scale: 1 }
+}
+
+/**
+ * How the mannequin's arms hang in each real model's sleeves.
+ *
+ * The house arm hangs out 19° from straight down, through the procedural
+ * tee's sleeve. The downloaded models' long sleeves hang nearly straight
+ * down, a little forward, so the house arm poked out of the coat's, the
+ * suits' and the shirt's sleeves (founder, Dec 2026). Each pose here is
+ * measured, not tuned (`sleeve-measure.ts`): the arm is turned and its
+ * shoulder joint moved until it sits as deep inside the sleeve as it can,
+ * from below the armpit to above the cuff, and slimmed only where a sleeve
+ * is cut narrower than the house arm. A model that isn't listed (the tee,
+ * which the try-on fit eases round the arm; the pattern-drawn models,
+ * draped on this very arm; the sleeveless ones) keeps the house pose.
+ * avatars.test.ts measures every model again and checks no arm shows
+ * through a sleeve.
+ */
+export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
+  '/models/coat.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9 }),
+  '/models/tailored.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95 }),
+  '/models/mixed.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8 }),
+  '/models/hoodie.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1 }),
+})
+
+/** How the arms hang for a model (the house pose for the procedural tee, or a model not listed). */
+export function modelArmPose({ modelSrc }: { modelSrc?: string | null }): ArmPose {
+  return (modelSrc ? MODEL_ARM_POSE[modelSrc] : undefined) ?? DEFAULT_ARM_POSE
 }
