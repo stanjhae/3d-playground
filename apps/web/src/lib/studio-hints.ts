@@ -11,6 +11,8 @@ export const STUDIO_HINTS = [
   {
     id: 'drawing',
     steps: ['design'],
+    // About the Draw tool, so only while it is open (beta audit: it showed over Text).
+    tools: ['draw'],
     title: 'Draw',
     text: 'Draw on a panel or on the garment itself. Every change shows on it straight away.',
   },
@@ -39,7 +41,7 @@ export const STUDIO_HINTS = [
     title: 'Private until you publish',
     text: 'Publishing shares one saved version by link. Later edits stay private until you publish again.',
   },
-] as const satisfies ReadonlyArray<{ id: string; steps: readonly CreateStepId[]; title: string; text: string }>
+] as const satisfies ReadonlyArray<{ id: string; steps: readonly CreateStepId[]; tools?: readonly string[]; title: string; text: string }>
 
 export type StudioHintId = (typeof STUDIO_HINTS)[number]['id']
 
@@ -94,16 +96,26 @@ export function hintsDoneBy({ layers }: { layers: ReadonlyArray<{ kind: string; 
   return done
 }
 
-/** The next hint for this step, one at a time. */
-export function nextHint({ step, dismissed }: { step: CreateStepId; dismissed: readonly string[] }) {
+/**
+ * The next hint for this step, one at a time. A hint about one tool waits
+ * while another tool is open: the next one that fits shows instead, and it
+ * comes back when its tool is opened, since it wasn't dismissed. With no
+ * `tool` given, tools aren't considered.
+ */
+export function nextHint({ step, dismissed, tool }: { step: CreateStepId; dismissed: readonly string[]; tool?: string | null }) {
   if (dismissed.includes(ALL_HIDDEN)) {
     return null
   }
 
   return (
-    STUDIO_HINTS.find(
-      (hint) => (hint.steps as readonly CreateStepId[]).includes(step) && !dismissed.includes(hint.id),
-    ) ?? null
+    STUDIO_HINTS.find((hint) => {
+      const tools = 'tools' in hint ? (hint.tools as readonly string[]) : null
+      return (
+        (hint.steps as readonly CreateStepId[]).includes(step) &&
+        !dismissed.includes(hint.id) &&
+        (!tools || tool === undefined || (tool !== null && tools.includes(tool)))
+      )
+    }) ?? null
   )
 }
 

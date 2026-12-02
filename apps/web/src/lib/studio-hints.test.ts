@@ -20,6 +20,18 @@ describe('studio hints', () => {
     expect(nextHint({ step: 'select', dismissed: [] })).toBeNull()
   })
 
+  test('a tool hint shows only while its tool is open, and the next one fits meanwhile', () => {
+    expect(nextHint({ step: 'design', dismissed: ['panels'], tool: 'draw' })?.id).toBe('drawing')
+
+    for (const tool of ['text', 'graphics', 'upload']) {
+      expect(nextHint({ step: 'design', dismissed: ['panels'], tool })?.id).toBe('precise')
+    }
+
+    // Not dismissed, so it is back once Draw is opened.
+    expect(nextHint({ step: 'design', dismissed: ['panels', 'precise'], tool: 'text' })?.id).toBe('saving')
+    expect(nextHint({ step: 'design', dismissed: ['panels', 'precise'], tool: 'draw' })?.id).toBe('drawing')
+  })
+
   test('stop when all are dismissed or hidden', () => {
     expect(nextHint({ step: 'design', dismissed: ['panels', 'drawing', 'precise', 'saving', 'commands'] })).toBeNull()
     expect(nextHint({ step: 'design', dismissed: allHintsHidden() })).toBeNull()
