@@ -8,7 +8,7 @@ import { BOARD_WINDOWS, type BoardWindow } from '../../lib/flp-api/contract'
 import { getBoard } from '../../lib/flp-api/public-read'
 import type { BoardEntry } from '../../lib/flp-api/publication'
 import { tieLabel } from '../../lib/flp-api/compare'
-import { TIE_RULE, VOTE_RULE } from '../../lib/flp-api/votes'
+import { RANK_RULE, TIE_RULE, VOTE_RULE } from '../../lib/flp-api/votes'
 import { BOARD_WINDOW_LABEL } from '../../lib/board-view'
 import { getGarment } from '../../lib/garments'
 import { GownCredit } from '../editor/GownCredit'
@@ -19,9 +19,10 @@ import { HowVotesCount } from './HowVotesCount'
 type Load = { state: 'loading' } | { state: 'ready'; designs: BoardEntry[] } | { state: 'failed' }
 
 /**
- * Ranking (V2): every published design, ranked by counted votes this week,
- * this month or of all time, and within one garment when filtered. Each card
- * opens the design's share page. Finding designs to vote on is Vote (/vote).
+ * Ranking (V2): every published design, ranked by head-to-head picks and
+ * then counted votes this week, this month or of all time (RANK_RULE), and
+ * within one garment when filtered. Each card opens the design's share
+ * page. Finding designs to vote on is Vote (/vote).
  */
 export function PublicationBoard() {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
@@ -67,13 +68,14 @@ export function PublicationBoard() {
         <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Fashion Leader Vote</p>
         <h1 className="font-display text-4xl">Ranking</h1>
         <p className="font-body text-sm text-flv-muted">
-          The top designs, ranked by votes. New designs that need votes are on{' '}
+          The top designs, ranked by head-to-head picks first, then by votes. New designs that need votes are on{' '}
           <Link to="/vote" search={{}} className="underline">
             Vote
           </Link>
           .
         </p>
         <HowVotesCount>
+          <li data-testid="rank-rule">{RANK_RULE}</li>
           <li>{VOTE_RULE}</li>
           <li data-testid="tie-rule">{TIE_RULE}</li>
         </HowVotesCount>
@@ -82,7 +84,7 @@ export function PublicationBoard() {
       <div role="tablist" aria-label="Board order" className="flex gap-2">
         {(
           [
-            { id: 'top', label: 'Rankings', hint: 'Most voted first' },
+            { id: 'top', label: 'Rankings', hint: 'Head-to-head picks first, then votes' },
             ...(COMMUNITY && signedIn ? [{ id: 'following', label: 'Following', hint: 'Designers you follow, newest first' } as const] : []),
           ] as const
         ).map((tab) => (

@@ -70,7 +70,7 @@ test('the landing and all its sections make no claim the alpha cannot back, and 
 
   await page.goto('/ranking')
   await expect(page.getByRole('heading', { name: 'Ranking', exact: true })).toBeVisible()
-  await expect(page.getByText('The top designs, ranked by votes.', { exact: false })).toBeVisible()
+  await expect(page.getByText('The top designs, ranked by head-to-head picks first, then by votes.', { exact: false })).toBeVisible()
   await expectNoClaims({ page, name: 'ranking' })
 })
 

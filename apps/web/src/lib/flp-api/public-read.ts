@@ -30,8 +30,8 @@ export async function getPublicDesign({
 }
 
 /**
- * The board (V2), ranked by counted votes in `window`, within `garmentId`
- * when given; no session needed.
+ * The board (V2), ranked by head-to-head picks then counted votes in
+ * `window`, within `garmentId` when given; no session needed.
  */
 export async function getBoard({
   window = 'all',
