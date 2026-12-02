@@ -144,20 +144,127 @@ export function stillFrontBox({
   aspect,
   width,
   height,
+  extent = PANEL_EXTENT,
 }: {
   tee: boolean
   aspect: number
   width: number
   height: number
+  /** How far the drawing reaches past the panel, in panel shares (a hood, sleeves). */
+  extent?: StillExtent
 }) {
   if (tee) {
     const bodyWidth = width * 0.6
     return { x: width * 0.2, y: height * 0.04, width: bodyWidth, height: bodyWidth / aspect }
   }
 
-  const fit = Math.min((width * 0.84) / aspect, height * 0.9)
+  const across = extent.right - extent.left
+  const up = extent.top - extent.bottom
+  const fit = Math.min((width * 0.84) / (aspect * across), (height * 0.9) / up)
   const boxWidth = fit * aspect
-  return { x: (width - boxWidth) / 2, y: (height - fit) / 2, width: boxWidth, height: fit }
+  return {
+    x: (width - boxWidth * across) / 2 - extent.left * boxWidth,
+    y: (height - fit * up) / 2 + (extent.top - 1) * fit,
+    width: boxWidth,
+    height: fit,
+  }
+}
+
+type StillExtent = { left: number; right: number; bottom: number; top: number }
+const PANEL_EXTENT: StillExtent = { left: 0, right: 1, bottom: 0, top: 1 }
+
+/**
+ * What a garment's still adds around its front panel so the card reads as
+ * that garment (2 Dec): the hoodie's front panel alone has drop shoulders
+ * and no hood, so its card looked like a tee. `behind` is drawn under the
+ * panel in the cloth colour, `seams` faintly over it; all in panel shares,
+ * y up, fitted to the traced outline of the same template.
+ */
+type StillExtras = { extent: StillExtent; behind: readonly (readonly [number, number])[][]; seams: readonly (readonly [number, number])[][] }
+
+const mirrored = (points: readonly (readonly [number, number])[]) => points.map(([x, y]) => [1 - x, y] as const)
+const HOODIE_SLEEVE = [
+  [0.05, 0.88],
+  [-0.12, 0.18],
+  [-0.13, 0.06],
+  [0.02, 0.05],
+  [0.03, 0.17],
+  [0.15, 0.58],
+] as const
+const HOODIE_CUFF = [
+  [-0.125, 0.15],
+  [0.027, 0.14],
+] as const
+
+export const STILL_EXTRAS: Readonly<Record<string, StillExtras>> = {
+  'hoodie@1': {
+    extent: { left: -0.13, right: 1.13, bottom: 0, top: 1.17 },
+    behind: [
+      // The hood, down at the back of the neck.
+      [
+        [0.24, 0.88],
+        [0.22, 0.98],
+        [0.235, 1.05],
+        [0.27, 1.1],
+        [0.33, 1.14],
+        [0.41, 1.16],
+        [0.5, 1.165],
+        [0.59, 1.16],
+        [0.67, 1.14],
+        [0.73, 1.1],
+        [0.765, 1.05],
+        [0.78, 0.98],
+        [0.76, 0.88],
+      ],
+      [...HOODIE_SLEEVE],
+      mirrored(HOODIE_SLEEVE),
+    ],
+    seams: [
+      [...HOODIE_CUFF],
+      mirrored(HOODIE_CUFF),
+      // Drawstrings, and the front pouch pocket.
+      [
+        [0.44, 0.92],
+        [0.43, 0.74],
+      ],
+      [
+        [0.56, 0.92],
+        [0.57, 0.74],
+      ],
+      [
+        [0.24, 0.1],
+        [0.32, 0.34],
+        [0.68, 0.34],
+        [0.76, 0.1],
+      ],
+    ],
+  },
+}
+
+/** What a design's still adds around its front panel; null for most garments. */
+export function stillExtrasOf({ template }: { template: { id: string; version: number } }) {
+  return STILL_EXTRAS[`${template.id}@${template.version}`] ?? null
+}
+
+/** Panel-share points (y up) as a path in `box`, closed or open. */
+function pointsPath({ points, box, closed }: { points: readonly (readonly [number, number])[]; box: { x: number; y: number; width: number; height: number }; closed: boolean }) {
+  const path = new Path2D()
+  points.forEach(([px, py], index) => {
+    const x = box.x + px * box.width
+    const y = box.y + (1 - py) * box.height
+
+    if (index === 0) {
+      path.moveTo(x, y)
+    } else {
+      path.lineTo(x, y)
+    }
+  })
+
+  if (closed) {
+    path.closePath()
+  }
+
+  return path
 }
 
 /** A panel outline with softened corners. */
@@ -211,6 +318,7 @@ function drawStill({
   tee,
   shape,
   frontOutline = null,
+  extras = null,
 }: {
   atlas: AtlasBuffer
   color: string
@@ -219,6 +327,8 @@ function drawStill({
   shape?: GarmentShape
   /** The front panel's own outline (`frontOutlineOf`); a rounded rectangle without one. */
   frontOutline?: readonly (readonly number[])[] | null
+  /** A hood, sleeves and seams around the panel (`stillExtrasOf`). */
+  extras?: StillExtras | null
 }) {
   const source = document.createElement('canvas')
   source.width = atlas.width
@@ -234,7 +344,8 @@ function drawStill({
     return null
   }
 
-  const box = stillFrontBox({ tee, aspect, width: STILL_WIDTH, height: STILL_HEIGHT })
+  const drawnExtras = tee ? null : extras
+  const box = stillFrontBox({ tee, aspect, width: STILL_WIDTH, height: STILL_HEIGHT, extent: drawnExtras?.extent })
   const outline = tee
     ? teeOutline({ width: STILL_WIDTH, height: STILL_HEIGHT, shape })
     : frontOutline
@@ -244,6 +355,17 @@ function drawStill({
   const fit = tee ? teeStillScale({ shape }) : 1
   context.translate((STILL_WIDTH * (1 - fit)) / 2, 0)
   context.scale(fit, fit)
+  context.lineWidth = 1.5
+  context.strokeStyle = 'rgba(17, 17, 17, 0.28)'
+
+  // A hood and sleeves under the panel, in the cloth colour.
+  for (const points of drawnExtras?.behind ?? []) {
+    const part = pointsPath({ points, box, closed: true })
+    context.fillStyle = color
+    context.fill(part)
+    context.stroke(part)
+  }
+
   context.save()
   context.clip(outline)
   context.fillStyle = color
@@ -262,9 +384,19 @@ function drawStill({
     box.height,
   )
   context.restore()
-  context.lineWidth = 1.5
-  context.strokeStyle = 'rgba(17, 17, 17, 0.28)'
   context.stroke(outline)
+
+  if (drawnExtras) {
+    context.save()
+    context.lineWidth = 1
+    context.strokeStyle = 'rgba(17, 17, 17, 0.2)'
+
+    for (const points of drawnExtras.seams) {
+      context.stroke(pointsPath({ points, box, closed: false }))
+    }
+
+    context.restore()
+  }
 
   return canvas.toDataURL('image/png')
 }
@@ -290,6 +422,7 @@ async function drawFromHead({ designId }: { designId: string }): Promise<DesignT
       tee: projected.garmentId === 'tee',
       shape: projected.shape,
       frontOutline: frontOutlineOf({ template: content.template }),
+      extras: stillExtrasOf({ template: content.template }),
     })
     return src ? { kind: 'still', src } : null
   } finally {
