@@ -224,7 +224,7 @@ test('the base colour changes the cloth, not the figure, and keeps the artwork',
   expect(after.meadow).toBeGreaterThan(30)
 })
 
-test('publishing with a figure tried on photographs the tee alone', async ({ page }) => {
+test('publishing with a figure tried on photographs the tee alone, and keeps the figure in the studio', async ({ page }) => {
   test.setTimeout(180_000)
   await openDesign({ page, label: 'tryonpub' })
   await goToStep({ page, step: 'share' })
@@ -246,7 +246,9 @@ test('publishing with a figure tried on photographs the tee alone', async ({ pag
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })
-  await expect(page.getByRole('button', { name: 'Tall · Male', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  // The figure is a studio preview: it says so, and comes back once the views are taken.
+  await expect(page.getByText('Preview only', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tall · Male', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const link = page.getByRole('link', { name: /\/s\/[a-f0-9]{16}$/ })
   const slug = (await link.getAttribute('href'))!.split('/s/')[1]!
   const front = await publishedFront({ page, slug })
