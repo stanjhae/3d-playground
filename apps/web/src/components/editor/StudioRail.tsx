@@ -9,6 +9,7 @@ import {
   Send,
   Shapes,
   Shirt,
+  SwatchBook,
   Type,
   type LucideIcon,
 } from 'lucide-react'
@@ -18,6 +19,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import type { CreateStepId } from '../../lib/create-steps'
 import { type DesignTool, useEditorStore } from '../../lib/editor-store'
+import { useMoodBoard } from '../../lib/mood-board-shared'
 import { useStudioMode } from '../../lib/studio-mode'
 import { RadioGroup } from '../ui/RadioGroup'
 import { useCommandPalette } from './CommandPalette'
@@ -147,6 +149,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
         })}
       </RadioGroup>
       {side ? plain(PUBLISH) : <MoreEntries entries={[GARMENT, CLOTH, PUBLISH]} active={active} onOpen={open} />}
+      {side ? <MoodBoardToggle className={entryClass({ current: false, side })} /> : null}
       {side ? (
         <button
           type="button"
@@ -259,6 +262,7 @@ function MoreEntries({
             </button>
           )
         })}
+        <MoodBoardToggle className={rowClass(false)} row onDone={() => setExpanded(false)} />
         {/* The header's search has no room on a phone; wider, it is in the header. */}
         <button
           type="button"
@@ -273,5 +277,36 @@ function MoreEntries({
         </button>
       </div>
     </div>
+  )
+}
+
+/**
+ * Opens and closes the design's mood board (4 Dec). A cloud design only:
+ * the board is kept with the design in the account.
+ */
+function MoodBoardToggle({ className, row = false, onDone }: { className: string; row?: boolean; onDone?: () => void }) {
+  const cloud = useEditorStore((state) => Boolean(state.cloud))
+  const open = useMoodBoard((state) => state.open)
+  const setOpen = useMoodBoard((state) => state.setOpen)
+
+  if (!cloud) {
+    return null
+  }
+
+  return (
+    <button
+      type="button"
+      aria-pressed={open}
+      data-tip={open ? 'Close mood board' : 'Mood board'}
+      data-rail-entry="mood-board"
+      onClick={() => {
+        onDone?.()
+        setOpen({ open: !open })
+      }}
+      className={cn(className, { 'bg-flv-soft text-flv-ink': open })}
+    >
+      <SwatchBook aria-hidden className={cn('size-5', { 'text-flv-accent': open, 'text-flv-muted': row && !open })} />
+      Mood board
+    </button>
   )
 }

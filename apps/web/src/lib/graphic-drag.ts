@@ -25,6 +25,44 @@ export function droppedGraphic({ dataTransfer }: { dataTransfer: DataTransfer | 
 }
 
 /**
+ * An uploaded image dragged from the mood board: its asset id, natural
+ * aspect and the object URL it is drawn from. A drop places it as an
+ * image layer (`addUploadedImage`), exactly as the Upload tool would.
+ */
+export const UPLOAD_DRAG_TYPE = 'application/x-flv-upload'
+
+export type DraggedUpload = { assetId: string; aspect: number; src: string }
+
+export function startUploadDrag({ dataTransfer, upload }: { dataTransfer: DataTransfer; upload: DraggedUpload }) {
+  dataTransfer.setData(UPLOAD_DRAG_TYPE, JSON.stringify(upload))
+  dataTransfer.effectAllowed = 'copy'
+}
+
+export function carriesUpload({ dataTransfer }: { dataTransfer: DataTransfer | null }) {
+  return Boolean(dataTransfer?.types.includes(UPLOAD_DRAG_TYPE))
+}
+
+/** The dropped upload, or null for anything else: only our own ids and object URLs. */
+export function droppedUpload({ dataTransfer }: { dataTransfer: DataTransfer | null }): DraggedUpload | null {
+  try {
+    const value = JSON.parse(dataTransfer?.getData(UPLOAD_DRAG_TYPE) || 'null') as Partial<DraggedUpload> | null
+
+    return value &&
+      typeof value.assetId === 'string' &&
+      /^asset_[A-Za-z0-9_-]{8,64}$/.test(value.assetId) &&
+      typeof value.aspect === 'number' &&
+      Number.isFinite(value.aspect) &&
+      value.aspect > 0 &&
+      typeof value.src === 'string' &&
+      value.src.startsWith(`blob:${globalThis.location?.origin ?? ''}`)
+      ? { assetId: value.assetId, aspect: value.aspect, src: value.src }
+      : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * A graphic let go by a finger (HTML5 drag never starts from touch): sent
  * to the element under the finger, which sets `handled` if it took it.
  * A 2D panel and the 3D cloth listen for it.

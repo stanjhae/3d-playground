@@ -2,7 +2,15 @@ import { useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
 
 import { useEditorStore } from '../../lib/editor-store'
-import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, droppedGraphic } from '../../lib/graphic-drag'
+import {
+  type DraggedUpload,
+  GRAPHIC_DROP_EVENT,
+  type GraphicDropDetail,
+  carriesGraphic,
+  carriesUpload,
+  droppedGraphic,
+  droppedUpload,
+} from '../../lib/graphic-drag'
 import { announce } from '../../lib/studio-announcer'
 import { createPanelPointAt, type PanelPointAt } from './panel-point-at'
 
@@ -29,13 +37,29 @@ export function ClothDropTarget() {
       panelUv: () => useEditorStore.getState().document.panelUv,
     })
 
-    function place({ src, clientX, clientY }: { src: string; clientX: number; clientY: number }) {
+    function place({
+      src,
+      upload,
+      clientX,
+      clientY,
+    }: {
+      src?: string
+      upload?: DraggedUpload
+      clientX: number
+      clientY: number
+    }) {
       const point = panelPointAt(clientX, clientY)
 
       if (point) {
         const state = useEditorStore.getState()
         state.setPaintPanel({ paintPanel: point.panel })
-        state.addGraphic({ src, panel: point.panel, x: point.x, y: point.y })
+
+        if (upload) {
+          state.addUploadedImage({ ...upload, panel: point.panel, x: point.x, y: point.y })
+        } else if (src) {
+          state.addGraphic({ src, panel: point.panel, x: point.x, y: point.y })
+        }
+
         return
       }
 
@@ -43,7 +67,7 @@ export function ClothDropTarget() {
     }
 
     function onDragOver(event: DragEvent) {
-      if (carriesGraphic({ dataTransfer: event.dataTransfer })) {
+      if (carriesGraphic({ dataTransfer: event.dataTransfer }) || carriesUpload({ dataTransfer: event.dataTransfer })) {
         event.preventDefault()
 
         if (event.dataTransfer) {
@@ -53,14 +77,16 @@ export function ClothDropTarget() {
     }
 
     function onDrop(event: DragEvent) {
-      const src = droppedGraphic({ dataTransfer: event.dataTransfer })
+      // An upload from the mood board, or a graphic from the library.
+      const upload = droppedUpload({ dataTransfer: event.dataTransfer })
+      const src = upload ? null : droppedGraphic({ dataTransfer: event.dataTransfer })
 
-      if (!src) {
+      if (!upload && !src) {
         return
       }
 
       event.preventDefault()
-      place({ src, clientX: event.clientX, clientY: event.clientY })
+      place({ src: src ?? undefined, upload: upload ?? undefined, clientX: event.clientX, clientY: event.clientY })
     }
 
     function onTouchDrop(event: Event) {

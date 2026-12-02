@@ -17,7 +17,7 @@ import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
 import { surfaceGesture } from '../../lib/surface-gesture'
 import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
 import { PanelShapeLoader } from './PanelShapeLoader'
-import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, droppedGraphic } from '../../lib/graphic-drag'
+import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, carriesUpload, droppedGraphic, droppedUpload } from '../../lib/graphic-drag'
 import { type PanelGuides, panelGuides } from '../../lib/panel-guides'
 import { SNAP_PIXELS, type SnapGuide, snapMove, snapRotation, snapTargets } from '../../lib/panel-snap'
 import { acceptsPointer } from '../../lib/palm-rejection'
@@ -1560,24 +1560,30 @@ function PaintSurface({
             handlePointerDown({ event })
           }}
           onDragOver={(event) => {
-            if (carriesGraphic({ dataTransfer: event.dataTransfer })) {
+            if (carriesGraphic({ dataTransfer: event.dataTransfer }) || carriesUpload({ dataTransfer: event.dataTransfer })) {
               event.preventDefault()
               event.dataTransfer.dropEffect = 'copy'
             }
           }}
           onDrop={(event) => {
-            const src = droppedGraphic({ dataTransfer: event.dataTransfer })
+            const upload = droppedUpload({ dataTransfer: event.dataTransfer })
+            const src = upload ? null : droppedGraphic({ dataTransfer: event.dataTransfer })
             const node = canvasRef.current
 
-            if (!src || !node) {
+            if ((!upload && !src) || !node) {
               return
             }
 
-            // A graphic dragged from the library lands where it was let go.
+            // A graphic dragged from the library, or an image from the mood board, lands where it was let go.
             event.preventDefault()
             const point = panelFromEvent({ event: event.nativeEvent, node })
             onActivate()
-            useEditorStore.getState().addGraphic({ src, panel, x: point.x, y: point.y })
+
+            if (upload) {
+              useEditorStore.getState().addUploadedImage({ ...upload, panel, x: point.x, y: point.y })
+            } else if (src) {
+              useEditorStore.getState().addGraphic({ src, panel, x: point.x, y: point.y })
+            }
           }}
           onPointerMove={(event) => {
             handlePointerMove({ event })
