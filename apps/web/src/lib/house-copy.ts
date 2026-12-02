@@ -19,7 +19,12 @@ export const HOUSE_COPY = {
   gownLicense: 'CC BY 4.0',
   draw: 'Draw',
   cloth: 'Cloth',
-  studioView: 'Draw or cloth',
+  // The phone's one view at a time (studio workspace, 2 Dec): "Draw / Cloth" said nothing about either.
+  studioView: 'View',
+  flatView: 'Flat sides',
+  flatViewTip: 'Draw on each side laid flat',
+  garmentView: '3D garment',
+  garmentViewTip: 'See the garment in 3D and draw on it',
   front: 'Front',
   back: 'Back',
   left: 'Left',

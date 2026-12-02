@@ -441,6 +441,13 @@ function studioCommands(): StudioCommand[] {
         keywords: ['panels', '2d', 'garment', '3d'],
         run: () => mode.setFlatSides({ flatSides: !mode.flatSides }),
       },
+      {
+        id: 'side-view',
+        label: mode.sideView === 'one' ? 'Show all sides' : 'Show one side large',
+        group: 'View',
+        keywords: ['panels', 'focus', 'grid', 'every side', 'thumbnails'],
+        run: () => mode.setSideView({ sideView: mode.sideView === 'one' ? 'all' : 'one' }),
+      },
     )
   }
 

@@ -33,6 +33,14 @@ test('a word is restyled, retyped and locked from the toolbar beside it', async 
   const box = (await bar.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(1366)
+  // Kept within the flat sides (studio workspace audit, 2 Dec): never over the tools beside them.
+  const sides = (await page.locator('[data-toolbar-bounds]').boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(sides.x)
+  expect(box.x + box.width).toBeLessThanOrEqual(sides.x + sides.width)
+  // Nor over the side it is on's own zoom, now below the side rather than on it.
+  const zoom = (await page.getByRole('group', { name: 'Front zoom' }).boundingBox())!
+  const frame = (await page.locator('[data-panel-frame="front"]').boundingBox())!
+  expect(zoom.y).toBeGreaterThanOrEqual(frame.y + frame.height - 1)
 
   // Font: a menu of faces, each in itself; Esc closes it and keeps the word.
   await bar.getByRole('button', { name: /^Font of ATELIER: / }).click()

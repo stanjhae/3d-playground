@@ -12,6 +12,7 @@ import { INK_COLORS } from '../../lib/paint-colors'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
+import { placeToolbar } from '../../lib/toolbar-place'
 import { Swatch } from '../ui/Swatch'
 import { ProColour } from './ProColour'
 
@@ -122,8 +123,11 @@ export function ToolbarPopover({
 /**
  * Keeps a toolbar fixed to the window beside an anchor on a panel, so a
  * small panel's edges never cut it off: each frame it follows the anchor
- * (which moves as the panel pans, zooms or scrolls), above it or, with
- * `data-below`, under it, and hides once it is scrolled out of view.
+ * (which moves as the panel pans, zooms or scrolls), and hides once it is
+ * scrolled out of view. The anchor spans the item from top to bottom; the
+ * toolbar goes above it or, with `data-below`, under it, kept on the
+ * item's panel and inside the flat sides (`placeToolbar`), so it never
+ * covers the item, the tools beside the sides or a side's name.
  */
 export function useFollowAnchor({
   anchor,
@@ -150,6 +154,8 @@ export function useFollowAnchor({
       }
     }
 
+    const frameNode = mark.closest<HTMLElement>('[data-panel-frame]')
+    const boundsNode = mark.closest<HTMLElement>('[data-toolbar-bounds]')
     let frame = 0
     let last = ''
 
@@ -161,17 +167,23 @@ export function useFollowAnchor({
       }
 
       const point = mark.getBoundingClientRect()
-      const offScreen = point.top < 0 || point.top > window.innerHeight
+      const viewport = { width: document.documentElement.clientWidth, height: window.innerHeight }
+      const offScreen = point.bottom < 0 || point.top > viewport.height
       const hidden = offScreen || clippers.some((parent) => {
         const box = parent.getBoundingClientRect()
-        return point.top < box.top || point.top > box.bottom || point.left < box.left || point.left > box.right
+        return point.bottom < box.top || point.top > box.bottom || point.left < box.left || point.left > box.right
       })
-      const width = element.offsetWidth
-      const height = element.offsetHeight
-      const flip = mark.dataset.below === 'true'
-      const left = Math.min(Math.max(8, point.left - width / 2), document.documentElement.clientWidth - width - 8)
-      const top = Math.max(8, flip ? point.top + 8 : point.top - height - 8)
-      const next = `${Math.round(left)},${Math.round(top)},${hidden}`
+      const whole = { left: 0, top: 0, right: viewport.width, bottom: viewport.height }
+      const bounds = boundsNode?.getBoundingClientRect() ?? whole
+      const { left, top } = placeToolbar({
+        mark: { top: point.top, bottom: point.bottom, x: point.left },
+        size: { width: element.offsetWidth, height: element.offsetHeight },
+        frame: frameNode?.getBoundingClientRect() ?? bounds,
+        bounds,
+        viewport,
+        preferBelow: mark.dataset.below === 'true',
+      })
+      const next = `${left},${top},${hidden}`
 
       if (next !== last) {
         last = next
@@ -239,10 +251,11 @@ export function SelectionToolbar({
   const frame = canvasLayerFrame({ layer, width: canvasWidth, height: canvasHeight })
   const top = (frame.y - frame.height / 2 - frame.rotateGap) / canvasHeight
   const below = top < 0.14
-  const left = Math.min(0.85, Math.max(0.15, frame.x / canvasWidth))
+  const left = Math.min(1, Math.max(0, frame.x / canvasWidth))
   // Clear of the rotate handle when it has moved below the box.
-  const bottom = frame.y + frame.height / 2 + (rotateHandleBelow({ layer }) ? frame.rotateGap + 6 : 0)
-  const at = below ? bottom / canvasHeight : top
+  const bottom = (frame.y + frame.height / 2 + (rotateHandleBelow({ layer }) ? frame.rotateGap + 6 : 0)) / canvasHeight
+  const spanTop = Math.min(1, Math.max(0, top))
+  const spanBottom = Math.min(1, Math.max(spanTop, bottom))
   const name = layerVoice({ layer })
   const colour = selectionColour({ layer, garmentId })
 
@@ -281,13 +294,13 @@ export function SelectionToolbar({
 
   return (
     <>
-      {/* Where the toolbar points: above the mark, or under it near the panel's top. */}
+      {/* The mark, top to bottom: the toolbar goes above it, or under it near the panel's top. */}
       <div
         ref={anchor}
         aria-hidden
         data-below={below}
-        className="pointer-events-none absolute size-0"
-        style={{ left: `${left * 100}%`, top: `${Math.min(0.92, Math.max(0, at)) * 100}%` }}
+        className="pointer-events-none absolute w-0"
+        style={{ left: `${left * 100}%`, top: `${spanTop * 100}%`, height: `${(spanBottom - spanTop) * 100}%` }}
       />
       {createPortal(
     <div
