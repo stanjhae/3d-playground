@@ -6,6 +6,7 @@ import { decodeDocumentImages } from './layer-images'
 import { LIBRARY_ASSET_SOURCES } from './library-assets'
 import { type AtlasBuffer, rasterizeLayers } from './paint-atlas'
 import { atlasSourceRect } from './panel-uv'
+import { fitDocumentToPrintFaces } from './print-face'
 import { toRenderDocument } from './render-projection'
 import { resolveUploadedSources } from './uploaded-images'
 import { type GarmentShape, NEUTRAL_SHAPE } from './garment-shape-params'
@@ -433,7 +434,11 @@ async function drawFromDocument({ content }: { content: CanonicalDocument }): Pr
   const uploaded = await resolveUploadedSources({ document: content })
 
   try {
-    const projected = toRenderDocument({ document: content, assetSources: { ...LIBRARY_ASSET_SOURCES, ...uploaded } }).document
+    // Drawn as the studio opens it: a wide front print kept to the front (`print-face.ts`).
+    const projected = toRenderDocument({
+      document: fitDocumentToPrintFaces({ document: content }),
+      assetSources: { ...LIBRARY_ASSET_SOURCES, ...uploaded },
+    }).document
     const images = await decodeDocumentImages({ document: projected })
     const atlas = rasterizeLayers({ document: projected, width: ATLAS_SIZE, height: ATLAS_SIZE, images })
     const src = drawStill({

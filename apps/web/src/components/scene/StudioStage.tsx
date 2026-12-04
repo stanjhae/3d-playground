@@ -1,14 +1,17 @@
 import { ContactShadows, OrbitControls } from '@react-three/drei'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  Box3,
   NeutralToneMapping,
   CanvasTexture,
+  Mesh,
   PCFShadowMap,
   PMREMGenerator,
   SRGBColorSpace,
+  Vector3,
+  type Object3D,
   type PerspectiveCamera,
-  type Vector3,
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
@@ -23,11 +26,14 @@ import {
   type StudioEnvMode,
 } from '../../lib/landing-demo'
 import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
+import { AVATAR_GARMENT } from './AvatarBody'
 import {
   CAMERA_PRESET_POSITIONS,
   captureFov,
   COMPACT_STAGE_WIDTH,
   compactLiveSeat,
+  figureStillBounds,
+  figureStillSeat,
   HAND_TURN_PX,
   liveSeat,
   modelSeat,
@@ -271,6 +277,45 @@ export function StudioFloor({
   )
 }
 
+/**
+ * Where a still of the figure wearing the garment is taken, measured from
+ * the scene (`AvatarBody`): the garment's every vertex as worn, and the
+ * figure's head and floor. Null without a figure wearing something.
+ */
+function figureStillFrom({ scene, preset }: { scene: Object3D; preset: CameraPresetName }) {
+  const figure = scene.getObjectByName('avatar-root')
+  const garment = scene.getObjectByName(AVATAR_GARMENT)
+
+  if (!figure?.visible || !garment?.visible) {
+    return null
+  }
+
+  scene.updateMatrixWorld()
+  const body = new Box3().setFromObject(figure)
+  const worn = new Box3()
+  const point = new Vector3()
+
+  garment.traverseVisible((node) => {
+    const position = node instanceof Mesh ? node.geometry.getAttribute('position') : undefined
+
+    for (let index = 0; position && index < position.count; index += 1) {
+      worn.expandByPoint(point.fromBufferAttribute(position, index).applyMatrix4(node.matrixWorld))
+    }
+  })
+
+  if (body.isEmpty() || worn.isEmpty()) {
+    return null
+  }
+
+  return figureStillSeat({
+    preset,
+    bounds: figureStillBounds({
+      garment: { min: worn.min.toArray(), max: worn.max.toArray() },
+      figure: { top: body.max.y, floor: body.min.y },
+    }),
+  })
+}
+
 export function StudioCamera({
   intro = false,
   framing = 'garment',
@@ -285,6 +330,7 @@ export function StudioCamera({
   held?: boolean
 }) {
   const camera = useThree((state) => state.camera) as PerspectiveCamera
+  const scene = useThree((state) => state.scene)
   const aspect = useThree((state) => state.size.width / state.size.height)
   const stageWidth = useThree((state) => state.size.width)
   const invalidate = useThree((state) => state.invalidate)
@@ -316,6 +362,14 @@ export function StudioCamera({
   // sides; a narrow 3D column beside the flat sides on a desktop isn't a
   // phone either.
   const phoneStage = stageWidth < COMPACT_STAGE_WIDTH && typeof window !== 'undefined' && window.innerWidth < 1024
+  // A still of the figure frames it head to about the knees, round what it
+  // wears, measured as it stands (`figureStillSeat`); the preset seat is the
+  // fallback until there is a figure wearing something.
+  const figureStill = capturingAngles && framing === 'figure' && !fitted
+  const stillOfFigure = useCallback(
+    () => (figureStill ? figureStillFrom({ scene, preset: seatPreset }) : null),
+    [figureStill, scene, seatPreset],
+  )
   const presetSeat = useMemo(
     () =>
       capturingAngles || fitted || !phoneStage
@@ -411,13 +465,16 @@ export function StudioCamera({
       return
     }
 
-    const seat = capturingAngles
-      ? presetSeat
-      : intro && !reducedMotion && elapsed.current < INTRO_DURATION
-        ? INTRO_FROM
-        : presetSeat
+    const still = stillOfFigure()
+    const seat = still
+      ? still.seat
+      : capturingAngles
+        ? presetSeat
+        : intro && !reducedMotion && elapsed.current < INTRO_DURATION
+          ? INTRO_FROM
+          : presetSeat
     camera.position.set(seat[0], seat[1], seat[2])
-    camera.lookAt(...presetAim)
+    camera.lookAt(...(still?.target ?? presetAim))
   }, [
     aspect,
     camera,
@@ -429,6 +486,7 @@ export function StudioCamera({
     presetAim,
     presetSeat,
     reducedMotion,
+    stillOfFigure,
   ])
 
   useFrame((_, frameDelta) => {
@@ -455,8 +513,11 @@ export function StudioCamera({
     }
 
     if (capturingAngles) {
-      camera.position.set(presetSeat[0], presetSeat[1], presetSeat[2])
-      camera.lookAt(...presetAim)
+      // Measured each frame: the figure or its garment may finish loading mid-capture.
+      const still = stillOfFigure()
+      const seat = still?.seat ?? presetSeat
+      camera.position.set(seat[0], seat[1], seat[2])
+      camera.lookAt(...(still?.target ?? presetAim))
       return
     }
 

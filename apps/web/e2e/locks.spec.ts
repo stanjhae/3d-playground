@@ -52,6 +52,8 @@ test('a locked word is not picked on the panel until it is unlocked', async ({ p
   const positionX = page.getByRole('textbox', { name: 'Position X, percent of panel' })
   await expect(select).toHaveAttribute('aria-current', 'true')
   const spot = await wordSpot({ page })
+  // Where it was placed (the middle of the front's print face), to check it stays there.
+  const startX = await positionX.inputValue()
   // Reorder, duplicate and rename are in the row's More menu.
   await openLayerMenu({ rail, name: WORD })
   for (const action of [`Move ${WORD} to the front`, `Move ${WORD} to the back`, `Duplicate ${WORD}`, `Rename ${WORD}`]) {
@@ -87,7 +89,7 @@ test('a locked word is not picked on the panel until it is unlocked', async ({ p
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Delete')
   await expect(select).toBeVisible()
-  await expect(positionX).toHaveValue('50')
+  await expect(positionX).toHaveValue(startX)
 
   // A real drag that starts on the word moves nothing and, even with the
   // brush, draws nothing: it selects the word and says why it stays put.
@@ -101,7 +103,7 @@ test('a locked word is not picked on the panel until it is unlocked', async ({ p
   await page.mouse.up()
   await expect(select).toHaveAttribute('aria-current', 'true')
   await expect(page.locator('[data-studio-notice]')).toHaveText('Locked: unlock in Layers to move')
-  await expect(positionX).toHaveValue('50')
+  await expect(positionX).toHaveValue(startX)
   expect(await savedStrokes({ page })).toEqual([])
   await page.keyboard.press('Escape')
   await expect(select).not.toHaveAttribute('aria-current', 'true')
@@ -110,7 +112,7 @@ test('a locked word is not picked on the panel until it is unlocked', async ({ p
   await chooseTool({ page, tool: 'Text' })
   await select.click()
   await expect(select).toHaveAttribute('aria-current', 'true')
-  await expect(positionX).toHaveValue('50')
+  await expect(positionX).toHaveValue(startX)
   await lock.click()
   await expect(lock).toHaveAttribute('aria-pressed', 'false')
   await expect(positionX).toBeEnabled()

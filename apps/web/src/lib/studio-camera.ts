@@ -36,6 +36,11 @@ export type CameraPresetName = keyof typeof CAMERA_PRESET_POSITIONS
  */
 export type StageFraming = 'garment' | 'figure'
 
+/**
+ * Head-to-toe seats for anything taller than the tee. A still of the figure
+ * wearing something is fitted to it instead (`figureStillSeat`); these are
+ * the live views, and the fallback until the figure is in the scene.
+ */
 const FIGURE_SEATS: Partial<Record<CameraPresetName, readonly [number, number, number]>> = {
   front: [0, 1.48, 4.1],
   threeQuarter: [2.35, 1.52, 3.45],
@@ -180,6 +185,154 @@ export function captureFov({ aspect }: { aspect: number }) {
 
   const half = (STUDIO_CAMERA.fov * Math.PI) / 360
   return (Math.atan((Math.tan(half) * STILL_ASPECT) / aspect) * 360) / Math.PI
+}
+
+type Box = { min: Vec3; max: Vec3 }
+
+/**
+ * How far down a figure's still reaches at least, as a share of the
+ * figure's standing height up from its floor: about its knees.
+ */
+export const FIGURE_STILL_KNEE = 0.28
+
+/**
+ * What a still of the figure wearing the garment has to show: the garment,
+ * and the figure from the top of its head down to about its knees, or lower
+ * when the garment reaches lower (trousers, a long coat). Head to toe made
+ * the garment small (beta, Dec 2026); a fixed knee line would cut those off.
+ */
+export function figureStillBounds({
+  garment,
+  figure,
+}: {
+  /** The garment as worn, in world space. */
+  garment: Box
+  /** The figure's head top and floor, in world y. */
+  figure: { top: number; floor: number }
+}): Box {
+  const knee = figure.floor + (figure.top - figure.floor) * FIGURE_STILL_KNEE
+  return {
+    min: [garment.min[0], Math.min(garment.min[1], knee), garment.min[2]],
+    max: [garment.max[0], Math.max(garment.max[1], figure.top), garment.max[2]],
+  }
+}
+
+function minus(a: Vec3, b: Vec3): [number, number, number] {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+function dot(a: Vec3, b: Vec3) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+function unit(a: Vec3): [number, number, number] {
+  const length = Math.hypot(a[0], a[1], a[2]) || 1
+  return [a[0] / length, a[1] / length, a[2] / length]
+}
+
+function cross(a: Vec3, b: Vec3): [number, number, number] {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/** The 4:5 still's view of `points` from `seat` aimed at `target`: their reach in NDC, −1…1. */
+function stillReach({ points, seat, target }: { points: readonly Vec3[]; seat: Vec3; target: Vec3 }) {
+  const forward = unit(minus(target, seat))
+  const right = unit(cross(forward, [0, 1, 0]))
+  const up = cross(right, forward)
+  const tan = Math.tan((STUDIO_CAMERA.fov * Math.PI) / 360)
+  const reach = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity, behind: false }
+
+  for (const point of points) {
+    const offset = minus(point, seat)
+    const depth = dot(offset, forward)
+    // At or behind the lens nothing fits.
+    reach.behind ||= depth < STUDIO_CAMERA.near
+    const x = dot(offset, right) / (depth * tan * STILL_ASPECT)
+    const y = dot(offset, up) / (depth * tan)
+    reach.left = Math.min(reach.left, x)
+    reach.right = Math.max(reach.right, x)
+    reach.bottom = Math.min(reach.bottom, y)
+    reach.top = Math.max(reach.top, y)
+  }
+
+  return { ...reach, up, side: right }
+}
+
+/**
+ * Seat and aim for a still of the figure wearing the garment (`look_front`,
+ * `look_back`): from the preset's direction, as close as fits `bounds`
+ * (`figureStillBounds`) with the still's margin on every side, centred on
+ * them. Every corner of the bounds is inside, so every vertex of the garment
+ * is too. Null for the sleeve views, which frame their sleeve as before.
+ */
+export function figureStillSeat({
+  preset,
+  bounds,
+  margin = STILL_FRAME.minMargin,
+}: {
+  preset: CameraPresetName
+  bounds: Box
+  margin?: number
+}): { seat: [number, number, number]; target: [number, number, number] } | null {
+  if (SLEEVE_TARGETS[preset]) {
+    return null
+  }
+
+  const { min, max } = bounds
+  const corners: Vec3[] = [0, 1, 2, 3, 4, 5, 6, 7].map((corner) => [
+    corner & 1 ? max[0] : min[0],
+    corner & 2 ? max[1] : min[1],
+    corner & 4 ? max[2] : min[2],
+  ])
+  const direction = unit(minus(CAMERA_PRESET_POSITIONS[preset], STUDIO_CAMERA.target))
+  // A still's edge less its margin, in NDC (the margin is a share of the whole side).
+  const limit = 1 - 2 * margin
+  let target: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]
+  const seatAt = (distance: number): [number, number, number] => [
+    target[0] + direction[0] * distance,
+    target[1] + direction[1] * distance,
+    target[2] + direction[2] * distance,
+  ]
+  const fits = (distance: number) => {
+    const reach = stillReach({ points: corners, seat: seatAt(distance), target })
+    return !reach.behind && reach.left >= -limit && reach.right <= limit && reach.bottom >= -limit && reach.top <= limit
+  }
+  let distance = 0
+
+  // Seen in perspective, a box doesn't project about its centre: aim at the
+  // middle of what is seen, then settle the distance again, a few times over.
+  for (let pass = 0; pass < 4; pass += 1) {
+    let near = 0.2
+    let far = 60
+
+    for (let step = 0; step < 48; step += 1) {
+      const middle = (near + far) / 2
+
+      if (fits(middle)) {
+        far = middle
+      } else {
+        near = middle
+      }
+    }
+
+    distance = far
+
+    if (pass === 3) {
+      break
+    }
+
+    const reach = stillReach({ points: corners, seat: seatAt(distance), target })
+    const tan = Math.tan((STUDIO_CAMERA.fov * Math.PI) / 360)
+    const across = ((reach.left + reach.right) / 2) * distance * tan * STILL_ASPECT
+    const along = ((reach.bottom + reach.top) / 2) * distance * tan
+    target = [
+      target[0] + reach.side[0] * across + reach.up[0] * along,
+      target[1] + reach.side[1] * across + reach.up[1] * along,
+      target[2] + reach.side[2] * across + reach.up[2] * along,
+    ]
+  }
+
+  return { seat: seatAt(distance), target }
 }
 
 /**
