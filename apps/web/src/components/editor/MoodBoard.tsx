@@ -44,7 +44,7 @@ import { extractPalette } from '../../lib/mood-board-palette'
 import { useMoodBoard } from '../../lib/mood-board-shared'
 import { announce } from '../../lib/studio-announcer'
 import { isTypingTarget } from '../../lib/studio-keys'
-import { chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { chromeMutedClass, chromeTextClass, moodBoardDockClass } from '../../lib/studio-chrome'
 import { uploadablePng } from '../../lib/uploadable-png'
 import { reuseUpload, uploadForStudio } from '../../lib/uploaded-images'
 import { useLgUp } from '../../lib/viewport'
@@ -537,13 +537,11 @@ export default function MoodBoard({ designId }: { designId: string }) {
       onKeyDown={onKeyDown}
       className={cn(
         'pointer-events-auto flex flex-col overflow-hidden bg-white text-flv-ink',
-        lgUp
-          ? 'absolute top-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] right-3 bottom-3 z-30 w-[min(30rem,42vw)] rounded-2xl border border-flv-line shadow-[0_12px_32px_rgb(0_0_0/0.16)]'
-          : 'fixed inset-0 z-50 h-dvh',
+        moodBoardDockClass({ lgUp }),
       )}
     >
       <header className="flex shrink-0 items-center gap-1 border-b border-flv-line px-3 py-1.5">
-        <h2 id={titleId} className="font-display text-lg">
+        <h2 id={titleId} className="font-display text-lg whitespace-nowrap">
           Mood board
         </h2>
         <span role="status" className={cn(chromeMutedClass(), 'ml-2')} data-testid="mood-board-status">

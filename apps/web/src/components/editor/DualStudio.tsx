@@ -4,6 +4,7 @@ import { cn } from '../../lib/cn'
 import { showsDualStudio, showsPaintPane } from '../../lib/create-steps'
 import { garmentCanPaint } from '../../lib/garments'
 import { useEditorStore } from '../../lib/editor-store'
+import { useMoodBoard } from '../../lib/mood-board-shared'
 import { isOtherPointer } from '../../lib/pointer-owner'
 import { studioKeyAction } from '../../lib/studio-keys'
 import { STUDIO_SPLIT_VAR, dualStudioGridClass, studioSceneClass, studioSplitColumns } from '../../lib/studio-chrome'
@@ -23,7 +24,12 @@ export function DualStudio({
   const createStep = useEditorStore((state) => state.createStep)
   const studioView = useEditorStore((state) => state.studioView)
   const lgUp = useLgUp()
-  const flatSides = useStudioMode((state) => state.flatSides)
+  const flatSidesChosen = useStudioMode((state) => state.flatSides)
+  // The mood board takes the stage's right at lg: while it is open the flat
+  // sides fold away (without changing the setting), so the garment it drops
+  // onto keeps its room. Beside both, it was squeezed out of sight.
+  const moodBoardOpen = useMoodBoard((state) => state.open)
+  const flatSides = flatSidesChosen && !(lgUp && moodBoardOpen)
   const setFlatSides = useStudioMode((state) => state.setFlatSides)
   const sidesSplit = useStudioMode((state) => state.sidesSplit)
   const setSidesSplit = useStudioMode((state) => state.setSidesSplit)
@@ -137,7 +143,7 @@ export function DualStudio({
       >
         {children}
         {/* The flat sides fold away, so the garment can take the whole stage. */}
-        {dual && lgUp ? (
+        {dual && lgUp && !moodBoardOpen ? (
           <button
             type="button"
             aria-pressed={!flatSides}
