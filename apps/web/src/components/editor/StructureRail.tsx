@@ -29,7 +29,7 @@ export function StructureRail() {
   const patternable = usePatternAvailable()
   const inPattern = useEditorStore((state) => Boolean(state.document.pattern))
 
-  // Pattern (beta): the switch, then the pattern editor in place of the sliders.
+  // Pattern: the switch, then the pattern editor in place of the sliders.
   if (patternable) {
     return (
       <div className="flex flex-col gap-3">

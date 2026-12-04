@@ -63,7 +63,7 @@ type Drag = {
 const PIECE_COLOURS = ['#c2410c', '#1d4ed8', '#15803d', '#a16207', '#7e22ce', '#0f766e', '#be123c', '#4d7c0f']
 
 /**
- * Pattern (beta): the garment's pieces on a sheet. Drag a point (or a
+ * Pattern: the garment's pieces on a sheet. Drag a point (or a
  * curve handle) to reshape a piece, or use the quick edits; arrow keys
  * nudge the selected point 1 mm (10 with Shift). Edges are drawn by what
  * sews them: solid in the seam's colour, dashed where open. Select an

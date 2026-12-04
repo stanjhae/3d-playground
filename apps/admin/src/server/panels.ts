@@ -398,7 +398,7 @@ export async function healthPanel({ siteUrl, fetchImpl }: { siteUrl: string | nu
 }
 
 /** The flags the admin shows, read-only. Anything the site didn't report is null (unknown). */
-export const FLAG_NAMES = ['VITE_PATTERN_BETA', 'VITE_AI_ASSIST', 'FLP_AI_ASSIST'] as const
+export const FLAG_NAMES = ['VITE_AI_ASSIST', 'FLP_AI_ASSIST'] as const
 
 export type FlagsPanel = {
   source: string | null

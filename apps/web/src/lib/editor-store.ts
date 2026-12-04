@@ -1,7 +1,7 @@
 import type { RemixLink } from './flp-api/contract'
 import type { MotifId } from './base-motifs'
 import { isLibraryAssetId } from './library-assets'
-import { patternAvailable, patternFit } from './pattern-beta'
+import { patternAvailable, patternFit } from './pattern-fit'
 import type { CanonicalPattern } from './pattern/pattern-document'
 import { drapeFabricFor, withDrapeFabric } from './pattern/fabric-drape'
 import type { CanonicalCommand } from './canonical-commands'
@@ -1207,7 +1207,7 @@ export function useShapeSpec() {
 }
 
 /**
- * Whether Pattern (beta) is on for this build and the open garment has a
+ * Whether the open garment has a
  * pattern template whose pieces resemble it (or is already in Pattern mode).
  */
 export function usePatternAvailable() {

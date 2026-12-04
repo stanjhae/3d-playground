@@ -32,7 +32,7 @@ describe('e2e flag profiles', () => {
   test('every on/off flag the app reads is set by every profile, or pinned off', () => {
     const read = switchesReadByTheApp()
     // The scan really ran: a glob that matched nothing would pass vacuously.
-    expect([...read]).toEqual(expect.arrayContaining(['VITE_PATTERN_BETA', 'VITE_AI_ASSIST', 'VITE_COMMUNITY']))
+    expect([...read]).toEqual(expect.arrayContaining(['VITE_SHAPE_ALL_GARMENTS', 'VITE_AI_ASSIST', 'VITE_COMMUNITY']))
 
     for (const name of read) {
       const pinned = new RegExp(`${name}: 'false'`).test(config)

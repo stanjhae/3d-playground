@@ -1,6 +1,6 @@
 import { usePatternDrape } from '../../lib/pattern-drape-status'
 
-/** Says when a Pattern (beta) garment is being draped, or couldn't be. */
+/** Says when a Pattern garment is being draped, or couldn't be. */
 export function PatternDrapeChip() {
   const state = usePatternDrape((status) => status.state)
   const progress = usePatternDrape((status) => status.progress)

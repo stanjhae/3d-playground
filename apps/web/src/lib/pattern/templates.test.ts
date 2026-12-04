@@ -7,7 +7,7 @@ import { simulateCloth } from '../cloth/solver'
 import { TEMPLATE_IDS, currentTemplateFor, resolveTemplate } from '../template-manifest'
 import { clothFromPattern } from './build-cloth'
 import { hashPattern } from './pattern-hash'
-import { PATTERN_TEMPLATE_VERSIONS } from '../pattern-beta'
+import { PATTERN_TEMPLATE_VERSIONS } from '../pattern-fit'
 import { PATTERN_TEMPLATE_KEYS, patternPresetFor, patternPresetsFor, patternTemplateFor, templateHasPattern } from './templates'
 import { validateGeometry } from './validate-geometry'
 

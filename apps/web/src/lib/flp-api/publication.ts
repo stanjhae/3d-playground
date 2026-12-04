@@ -755,7 +755,7 @@ export async function publishVersion({
     return respond({ status: error.status, body: error.body })
   }
 
-  // A Pattern (beta) design publishes only with its draped mesh stored, so
+  // A Pattern design publishes only with its draped mesh stored, so
   // the public page shows exactly the garment the stills show.
   const meshGate = await patternMeshGate({ asUser, userId, designId, seq: parsed.request.seq })
 

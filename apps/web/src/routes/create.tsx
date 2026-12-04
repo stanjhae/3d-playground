@@ -219,7 +219,7 @@ function AtelierHome() {
   const mode = useEditorStore((state) => state.mode)
   const garmentId = useEditorStore((state) => state.garmentId)
   const shapeEditable = useCanEditShape()
-  // Garments without shape sliders (all but the tee) are edited in Pattern (beta).
+  // Garments without shape sliders (all but the tee) are edited in Pattern.
   const patternable = usePatternAvailable()
   const createStep = useEditorStore((state) => state.createStep)
   const designTool = useEditorStore((state) => state.designTool)
