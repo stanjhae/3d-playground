@@ -1,3 +1,4 @@
+import { EXTRA_RENDER_KINDS } from './flp-api/render-kinds.mjs'
 import type { PublicDesign } from './flp-api/publication'
 
 /** Must match `PUBLIC_PAYLOAD_ELEMENT_ID` in `flp-api/share-page.ts`. */
@@ -23,7 +24,11 @@ function isPublicDesign(value: unknown): value is PublicDesign {
     // Sleeve views are optional: older publications have three (#179).
     ['view_front', 'view_three_quarter', 'view_back'].every((kind) => typeof renders[kind] === 'string') &&
     // So are the sleeves, and the on-figure and colourway pictures (published looks).
-    ['view_left', 'view_right', 'look_front', 'look_back', 'colourway_2', 'colourway_3', 'colourway_4'].every(
+    [
+      'view_left',
+      'view_right',
+      ...EXTRA_RENDER_KINDS,
+    ].every(
       (kind) => renders[kind] === undefined || typeof renders[kind] === 'string',
     )
   )
