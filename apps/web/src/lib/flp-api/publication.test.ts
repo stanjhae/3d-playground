@@ -90,8 +90,8 @@ describe('parseRenderUpload', () => {
     })
   })
 
-  test('one upload carries at most the five views and every extra, ten pictures', () => {
-    expect(MAX_RENDER_UPLOAD).toBe(10)
+  test('one upload carries at most the five views and every extra, thirteen pictures', () => {
+    expect(MAX_RENDER_UPLOAD).toBe(13)
     const all = [...PUBLIC_RENDER_KINDS, ...EXTRA_RENDER_KINDS].map((kind) => ({ kind, data: 'AAAA' }))
     expect(parseRenderUpload({ value: { seq: 1, renders: all } }).ok).toBe(true)
   })
@@ -101,7 +101,7 @@ describe('parseRenderUpload', () => {
     [{ seq: 1, renders: [...renders.slice(1), { kind: 'look_front', data: 'AAAA' }] }, '$.renders'],
     [{ seq: 1, renders: [...renders, { kind: 'colourway_5', data: 'AAAA' }] }, '$.renders[5]'],
     [{ seq: 1, renders: [...renders, { kind: 'look_front', data: 'AAAA' }, { kind: 'look_front', data: 'AAAA' }] }, '$.renders[6].kind'],
-    [{ seq: 1, renders: [...renders, ...Array.from({ length: 6 }, () => ({ kind: 'look_back', data: 'AAAA' }))] }, '$.renders'],
+    [{ seq: 1, renders: [...renders, ...Array.from({ length: 9 }, () => ({ kind: 'look_back', data: 'AAAA' }))] }, '$.renders'],
   ])('refuses extras %j at %s', (value, path) => {
     const result = parseRenderUpload({ value })
 
@@ -135,6 +135,11 @@ describe('unofferedRender (published looks)', () => {
       path: '$.renders[1].kind',
     })
     expect(unofferedRender({ renders: kinds('colourway_2'), hasFigure: true, colourwayCount: 0 })).not.toBeNull()
+    // A colourway's back is offered exactly when its front is.
+    expect(unofferedRender({ renders: kinds('colourway_2', 'colourway_2_back'), hasFigure: false, colourwayCount: 2 })).toBeNull()
+    expect(unofferedRender({ renders: kinds('colourway_3_back'), hasFigure: false, colourwayCount: 2 })).toMatchObject({
+      message: 'this version has no such colourway',
+    })
   })
 
   test('colourway kinds count from the second, as "Colourway 2" does', () => {

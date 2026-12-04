@@ -80,6 +80,7 @@ test('a design tried on its figure, in two colourways, publishes with their pict
       { kind: 'look_front', data: await placeholder({ page, color: '#c08060' }) },
       { kind: 'look_back' },
       { kind: 'colourway_2', data: await placeholder({ page, color: '#1f2a44' }) },
+      { kind: 'colourway_2_back', data: await placeholder({ page, color: '#44221f' }) },
     ],
   })
 
@@ -111,6 +112,7 @@ test('the share page leads with the figure, and its pictures follow the colourwa
     'look_front',
     'look_back',
     'colourway_2',
+    'colourway_2_back',
   ])
 
   // The first paint (server-drawn) preloads the figure, and link previews fall back to it.
@@ -125,17 +127,69 @@ test('the share page leads with the figure, and its pictures follow the colourwa
   await expect(looks.getByText('On the figure', { exact: true })).toBeVisible()
   await expect(looks.getByText('On the figure, back', { exact: true })).toBeVisible()
   const leadTile = looks.locator('img').first()
+  const backTile = looks.locator('img').nth(1)
   await expect(leadTile).toHaveAttribute('src', payload.renders.look_front!)
+  await expect(backTile).toHaveAttribute('src', payload.renders.look_back!)
 
   const swatches = page.getByTestId('share-colourways').getByRole('radiogroup', { name: 'Colourway shown' })
   await swatches.getByRole('radio', { name: /Midnight/ }).click()
   await expect(poster).toHaveAttribute('src', payload.renders.colourway_2!)
   await expect(leadTile).toHaveAttribute('src', payload.renders.colourway_2!)
   await expect(looks.getByText('On the figure · Midnight', { exact: true })).toBeVisible()
+  // The back tile follows too, not only the lead.
+  await expect(backTile).toHaveAttribute('src', payload.renders.colourway_2_back!)
+  await expect(looks.getByText('On the figure, back · Midnight', { exact: true })).toBeVisible()
   // The garment views stay as drawn; there is a picture, so no "pictures show the first" note.
   await expect(page.getByRole('img', { name: /, front view$/ })).toHaveAttribute('src', payload.renders.view_front!)
   await expect(page.getByText(/The pictures show the first/)).toHaveCount(0)
 
   await swatches.getByRole('radio', { name: /Original/ }).click()
   await expect(leadTile).toHaveAttribute('src', payload.renders.look_front!)
+  await expect(backTile).toHaveAttribute('src', payload.renders.look_back!)
+})
+
+test('on a phone the picture comes before the share buttons in reading and tab order', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
+  await page.goto(`/s/${slug}`)
+  const picture = page.getByTestId('share-picture')
+  const share = page.getByTestId('share-buttons')
+  await expect(share).toBeVisible()
+
+  // Source order is what screen readers read: title and vote, the picture, then sharing.
+  const order = await page.evaluate(() => {
+    const at = (selector: string) => document.querySelector(selector)!
+    const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const heading = at('h1')
+    const stage = at('[data-testid="share-stage"]')
+    const buttons = at('[data-testid="share-buttons"]')
+    return { headingFirst: follows(heading, stage), pictureFirst: follows(stage, buttons) }
+  })
+  expect(order).toEqual({ headingFirst: true, pictureFirst: true })
+
+  // And it is what is shown: the picture sits above the buttons.
+  expect((await picture.boundingBox())!.y).toBeLessThan((await share.boundingBox())!.y)
+
+  // Tab from the vote: the picture's controls (the swatches at least) come before Share.
+  await page.getByRole('link', { name: 'Sign in to vote' }).focus()
+  const stops: string[] = []
+
+  for (let index = 0; index < 20; index += 1) {
+    await page.keyboard.press('Tab')
+    const where = await page.evaluate(() =>
+      document.activeElement?.closest('[data-testid="share-picture"]')
+        ? 'picture'
+        : document.activeElement?.closest('[data-testid="share-buttons"]')
+          ? 'share'
+          : 'other',
+    )
+    stops.push(where)
+
+    if (where === 'share') {
+      break
+    }
+  }
+
+  expect(stops).toContain('picture')
+  expect(stops.indexOf('picture')).toBeLessThan(stops.indexOf('share'))
+  await page.close()
 })

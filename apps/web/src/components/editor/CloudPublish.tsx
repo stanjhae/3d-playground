@@ -64,7 +64,7 @@ function waitForShownArtwork() {
  * The figure and colourway pictures in `plan`, after the five views. Each is
  * optional: one that can't be captured is left out, and the share page
  * falls back to the pictures it has. Leaves the figure shown when the plan
- * has it, as the colourway pictures are of the lead picture.
+ * has it, as the colourway pictures are of the lead picture and its back.
  */
 async function captureExtraPictures({
   plan,
@@ -105,11 +105,13 @@ async function captureExtraPictures({
   for (const colourway of plan.colourways) {
     editor.showColourway({ colourwayId: colourway.id })
     await waitForShownArtwork()
-    const [still] = await capture({ presets: ['front'], offset })
-    offset += 1
+    // Front and back, so the share page's back tile follows the swatch as its lead does.
+    // A failed still is left out of the list, so only a whole pair says which is which.
+    const pair = await capture({ presets: ['front', 'back'], offset })
+    offset += 2
 
-    if (still) {
-      pictures.push({ kind: colourway.kind, data: still })
+    if (pair.length === 2) {
+      pictures.push({ kind: colourway.kind, data: pair[0]! }, { kind: colourway.backKind, data: pair[1]! })
     }
   }
 
@@ -287,7 +289,7 @@ export function CloudPublish() {
       wearsFigure: isTryOn({ ...useEditorStore.getState(), avatarHidden: false }),
       colourwayIds: (getCanonicalDocument().colourways ?? []).map((entry) => entry.id),
     })
-    const pictureCount = KIND_BY_ANGLE.length + (plan.look ? 2 : 0) + plan.colourways.length
+    const pictureCount = KIND_BY_ANGLE.length + (plan.look ? 2 : 0) + plan.colourways.length * 2
 
     try {
       if (await countUnavailableImages({ document: editor.document })) {

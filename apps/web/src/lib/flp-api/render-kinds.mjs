@@ -31,11 +31,24 @@ export const BASE_PUBLIC_RENDER_KINDS = ['view_front', 'view_three_quarter', 'vi
  */
 export const LOOK_RENDER_KINDS = ['look_front', 'look_back']
 export const COLOURWAY_RENDER_KINDS = ['colourway_2', 'colourway_3', 'colourway_4']
-export const EXTRA_RENDER_KINDS = [...LOOK_RENDER_KINDS, ...COLOURWAY_RENDER_KINDS]
+/**
+ * `colourway_2_back` … `colourway_4_back`: the back of that colourway's lead
+ * picture (on the figure, else the garment's back), so the share page's back
+ * tile follows the swatch picked as its lead tile does.
+ */
+export const COLOURWAY_BACK_RENDER_KINDS = ['colourway_2_back', 'colourway_3_back', 'colourway_4_back']
+export const EXTRA_RENDER_KINDS = [...LOOK_RENDER_KINDS, ...COLOURWAY_RENDER_KINDS, ...COLOURWAY_BACK_RENDER_KINDS]
 
 /** The picture kind of the colourway at `index` (0 is the first, which has none), or null. */
 export function colourwayRenderKind(index) {
   return Number.isInteger(index) && index >= 1 && index <= COLOURWAY_RENDER_KINDS.length
     ? COLOURWAY_RENDER_KINDS[index - 1]
+    : null
+}
+
+/** The back picture kind of the colourway at `index` (0 is the first, which has none), or null. */
+export function colourwayBackRenderKind(index) {
+  return Number.isInteger(index) && index >= 1 && index <= COLOURWAY_BACK_RENDER_KINDS.length
+    ? COLOURWAY_BACK_RENDER_KINDS[index - 1]
     : null
 }
