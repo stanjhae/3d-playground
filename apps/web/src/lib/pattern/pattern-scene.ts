@@ -6,7 +6,7 @@ import type { PanelId, PatternRender } from '../design-document.ts'
 import { resolveTemplate } from '../template-manifest.ts'
 import { expandPieces } from './mirror.ts'
 import type { CanonicalPattern } from './pattern-document.ts'
-import { patternTemplateFor } from './templates.ts'
+import { type PatternTemplate, patternTemplateFor } from './templates.ts'
 
 type UvRect = { u0: number; v0: number; u1: number; v1: number }
 
@@ -45,14 +45,18 @@ export function patternPrintUv({
   mesh,
   render,
   panelUv,
+  template: given,
 }: {
   mesh: Pick<DrapedMesh, 'flat' | 'pieceOf' | 'pieceIds'>
   render: PatternRender
   panelUv: Partial<Record<PanelId, UvRect>>
+  /** The pattern's template; looked up from its basis when not given. */
+  template?: PatternTemplate | null
 }): Float32Array {
   const { pattern } = render
-  const template = patternTemplateFor({ templateId: pattern.basis.templateId, templateVersion: pattern.basis.templateVersion })
+  const template = given !== undefined ? given : patternTemplateFor({ templateId: pattern.basis.templateId, templateVersion: pattern.basis.templateVersion })
   const frames = template?.frames ?? {}
+  const printFrames = template?.printFrames ?? {}
   const pieces = new Map(expandPieces({ pattern }).map((piece) => [piece.id, piece]))
   const out = new Float32Array(mesh.pieceOf.length * 2)
 
@@ -67,10 +71,12 @@ export function patternPrintUv({
       continue
     }
 
-    // Cloth grown past its frame (a lengthened sleeve) takes the frame's
-    // edge: a print never spills into another panel's part of the atlas.
-    const u = Math.min(1, Math.max(0, (piece.panelOrigin[0] + mesh.flat[i * 2]!) / frame.width))
-    const v = Math.min(1, Math.max(0, (piece.panelOrigin[1] + mesh.flat[i * 2 + 1]!) / frame.height))
+    // The print's own part of the frame, at the model's scale; the whole frame by default.
+    const print = printFrames[piece.panel] ?? { x: 0, y: 0, width: frame.width, height: frame.height }
+    // Cloth past the print (a lengthened sleeve, a side wrapping round)
+    // takes its edge: a print never spills into another panel's part of the atlas.
+    const u = Math.min(1, Math.max(0, (piece.panelOrigin[0] + mesh.flat[i * 2]! - print.x) / print.width))
+    const v = Math.min(1, Math.max(0, (piece.panelOrigin[1] + mesh.flat[i * 2 + 1]! - print.y) / print.height))
     out[i * 2] = rect.u0 + u * (rect.u1 - rect.u0)
     out[i * 2 + 1] = rect.v0 + v * (rect.v1 - rect.v0)
   }
