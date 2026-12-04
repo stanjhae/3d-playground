@@ -61,6 +61,17 @@ export const STUDIO_TOOL_COLUMN = '20rem'
 export const STUDIO_LEFT_VAR = '--studio-left'
 export const STUDIO_LEFT_OPEN = '26rem'
 export const STUDIO_LEFT_FOLDED = '5.5rem'
+/**
+ * Where the stage stops at lg (mood board fix, 4 Dec): short of the open mood
+ * board (`moodBoardDockClass`), so the garment centres in the room left and
+ * stays clear to drop on. The create route sets it on the section.
+ */
+export const STUDIO_RIGHT_VAR = '--studio-right'
+/** The mood board's width at lg: narrow enough on a laptop to leave the garment its room. */
+export const MOOD_BOARD_WIDTH = 'min(26rem,30vw)'
+/** `STUDIO_RIGHT_VAR` with the board open: the board, its margin and a gap before it. */
+export const STUDIO_RIGHT_BOARD = `calc(${MOOD_BOARD_WIDTH} + 1.5rem)`
+export const STUDIO_RIGHT_NONE = '0px'
 export const STUDIO_CHROME_BOTTOM_VAR = '--studio-chrome-bottom'
 export const STUDIO_TOP_VAR = '--studio-top'
 /** Below lg, the height of the tools and publishing under the stage (measured by the create route). */
@@ -123,7 +134,7 @@ export function studioBarEndClass() {
  * publishing: `captureFov` fits the capture to the canvas's aspect.
  */
 export function studioSceneClass() {
-  return 'relative h-full min-h-80 w-full pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] lg:pb-0 lg:pl-[var(--studio-left,26rem)]'
+  return 'relative h-full min-h-80 w-full pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] lg:pr-[var(--studio-right,0px)] lg:pb-0 lg:pl-[var(--studio-left,26rem)]'
 }
 
 /**
@@ -144,7 +155,7 @@ export function dualStudioGridClass({ flatSides = true }: { flatSides?: boolean 
   const columns = flatSides
     ? 'lg:grid-cols-[minmax(0,var(--studio-split,1.5fr))_0.75rem_minmax(0,1fr)] lg:gap-x-0 lg:gap-y-3'
     : 'lg:grid-cols-1 lg:gap-3'
-  return `grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(12rem,1fr)] pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] ${columns} lg:grid-rows-[minmax(20rem,1fr)] lg:pt-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] lg:pr-3 lg:pb-3 lg:pl-[var(--studio-left,26rem)]`
+  return `grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(12rem,1fr)] pt-[var(--studio-chrome-bottom,0px)] pb-[var(--studio-tools-height,0px)] ${columns} lg:grid-rows-[minmax(20rem,1fr)] lg:pt-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] lg:pr-[max(0.75rem,var(--studio-right,0px))] lg:pb-3 lg:pl-[var(--studio-left,26rem)]`
 }
 
 /**
@@ -171,9 +182,21 @@ export function studioToolColumnClass({
   )
 }
 
-/** The camera views float over the bottom of the stage at lg, clear of the tool column. */
+/** The camera views float over the bottom of the stage at lg, clear of the tool column and the mood board. */
 export function studioCameraBarClass() {
-  return 'pointer-events-auto absolute bottom-4 left-[calc(50%_+_var(--studio-left,26rem)_/_2)] -translate-x-1/2'
+  return 'pointer-events-auto absolute bottom-4 left-[calc(50%_+_(var(--studio-left,26rem)_-_var(--studio-right,0px))_/_2)] -translate-x-1/2'
+}
+
+/**
+ * The mood board at lg: docked at the right, under the bar, as the tool
+ * column is at the left. The stage stops short of it (`STUDIO_RIGHT_VAR`).
+ * Below lg it is a full-height sheet: "Place on garment" reaches the cloth.
+ */
+export function moodBoardDockClass({ lgUp }: { lgUp: boolean }) {
+  return lgUp
+    ? // Written out in full for Tailwind's scanner: the width is `MOOD_BOARD_WIDTH`.
+      'absolute top-[calc(var(--studio-chrome-bottom,6rem)_+_0.25rem)] right-3 bottom-3 z-30 w-[min(26rem,30vw)] rounded-2xl border border-flv-line shadow-[0_12px_32px_rgb(0_0_0/0.16)]'
+    : 'fixed inset-0 z-50 h-dvh'
 }
 
 /** The tool rail at lg: a slim column at the left, under the bar. */

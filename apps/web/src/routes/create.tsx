@@ -91,6 +91,9 @@ import {
   STUDIO_LEFT_FOLDED,
   STUDIO_LEFT_OPEN,
   STUDIO_LEFT_VAR,
+  STUDIO_RIGHT_BOARD,
+  STUDIO_RIGHT_NONE,
+  STUDIO_RIGHT_VAR,
   studioCameraBarClass,
   studioRailClass,
   studioPhoneDrawClass,
@@ -696,6 +699,7 @@ function AtelierHome() {
 
   // Nothing to edit: drawing here would reach no design and be lost.
   const cloudFailed = cloudStatus === 'missing' || cloudStatus === 'error' || cloudStatus === 'unsupported'
+  const moodBoardShown = moodBoardOpen && cloudDesignId !== null && cloudStatus === 'loaded' && mode === 'design'
   const phoneViewToggle = mode === 'design' && canPaint && allowsDrawView({ step: createStep })
   // The phone's tool sheet: its resting height, or wherever it was dragged.
   const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
@@ -709,7 +713,13 @@ function AtelierHome() {
       ref={sectionRef}
       className={studioSectionClass({ drawInFlow })}
       // Where the stage starts at lg: past the rail, and past the panel while it is open.
-      style={{ [STUDIO_LEFT_VAR]: panelOpen && !cloudFailed ? STUDIO_LEFT_OPEN : STUDIO_LEFT_FOLDED } as CSSProperties}
+      // Where it stops: short of the mood board while it is open, so the garment stays clear to drop on.
+      style={
+        {
+          [STUDIO_LEFT_VAR]: panelOpen && !cloudFailed ? STUDIO_LEFT_OPEN : STUDIO_LEFT_FOLDED,
+          [STUDIO_RIGHT_VAR]: lgUp && moodBoardShown ? STUDIO_RIGHT_BOARD : STUDIO_RIGHT_NONE,
+        } as CSSProperties
+      }
     >
       <div ref={overlayRef} className={studioOverlayClass({ drawInFlow })}>
         {adoptError ? (
@@ -812,7 +822,7 @@ function AtelierHome() {
             <StudioRail variant="side" />
           </div>
         ) : null}
-        {moodBoardOpen && cloudDesignId && cloudStatus === 'loaded' && mode === 'design' ? (
+        {moodBoardShown && cloudDesignId ? (
           <Suspense fallback={null}>
             <MoodBoard key={cloudDesignId} designId={cloudDesignId} />
           </Suspense>
