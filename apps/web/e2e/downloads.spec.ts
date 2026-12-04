@@ -8,7 +8,7 @@ import { deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './help
  * The design downloads (M5) beside Download image: the 3D model (GLB)
  * and the spec sheet (PDF) for any design, and for a Pattern-mode design
  * its pieces as SVG and DXF. Each starts a download of the right type,
- * made in the browser. The suite's build turns `VITE_PATTERN_BETA` on.
+ * made in the browser.
  */
 
 const emails: string[] = []
@@ -57,8 +57,8 @@ test('the 3D model, spec sheet and pattern pieces each download as their own fil
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
-  await expect(page.getByRole('switch', { name: 'Pattern (beta)' })).toBeChecked({ timeout: 30_000 })
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).toBeChecked({ timeout: 30_000 })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
   await expectSaved({ page })
   await openPanel({ page, name: 'Publish' })

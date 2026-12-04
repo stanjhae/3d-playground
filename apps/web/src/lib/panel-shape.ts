@@ -247,8 +247,36 @@ export function panelOutline({
   return ring
 }
 
-/** Every panel's printable triangles in a loaded model, from its print UVs. */
+const sceneShapes = new WeakMap<Object3D, Map<string, Partial<Record<PanelId, number[]>>>>()
+
+/**
+ * Every panel's printable triangles in a loaded model, from its print UVs.
+ * Kept per model and rectangles: a design edit hands the studio a new
+ * `panelUv` object with the same rectangles, and tracing the shapes again
+ * cost a phone a few hundred milliseconds mid-stroke (4 Dec).
+ */
 export function shapesFromScene({
+  scene,
+  panelUv,
+}: {
+  scene: Object3D
+  panelUv: NonNullable<DesignDocument['panelUv']>
+}): Partial<Record<PanelId, number[]>> {
+  const key = JSON.stringify(panelUv)
+  const known = sceneShapes.get(scene) ?? new Map<string, Partial<Record<PanelId, number[]>>>()
+  sceneShapes.set(scene, known)
+  const hit = known.get(key)
+
+  if (hit) {
+    return hit
+  }
+
+  const shapes = traceShapes({ scene, panelUv })
+  known.set(key, shapes)
+  return shapes
+}
+
+function traceShapes({
   scene,
   panelUv,
 }: {

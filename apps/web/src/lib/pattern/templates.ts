@@ -15,6 +15,38 @@ import type { CanonicalPattern, PatternFabric, PatternPiece, PatternSeam } from 
 export type PatternTemplate = {
   pattern: CanonicalPattern
   frames: Record<string, PatternFrame>
+  /**
+   * Where each panel's print lies in its frame (millimetres, origin
+   * bottom-left), when it isn't the whole frame. A frame is the editor's
+   * room for the pieces; a garment model prints at its own physical scale.
+   * For a downloaded model the two differ, so a pattern drape printed
+   * through the frame showed a design about 1.4 times too big and cut off
+   * at the side seams (beta, 4 Dec). Only the drape's print UVs read this;
+   * frames, origins and their hashes are untouched.
+   */
+  printFrames?: Record<string, PrintFrame>
+}
+
+export type PrintFrame = { x: number; y: number; width: number; height: number }
+
+/**
+ * The tee @7 model's print, measured on its own pattern draped on the
+ * mannequin (`pattern-print-fit.test.ts` holds it there). Front and back are
+ * fitted point for point: the model's front centre sits at u 0.557 and the
+ * back's at 0.51, 470 and 440 mm across, 694 and 696 mm up. The sleeves are
+ * the model's own measure, 374 mm round the arm with its outside at the
+ * middle, and 279 mm from cuff to cap: nearest points on a sleeve snap to
+ * whichever side is closer, so a point fit there is biased.
+ */
+const TEE_7_PRINT_FRAMES: Record<string, PrintFrame> = {
+  front: { x: 97.2, y: 58.5, width: 470, height: 693.5 },
+  back: { x: 132.4, y: 86.5, width: 440.3, height: 695.9 },
+  right: { x: 86, y: 44, width: 374, height: 279 },
+  left: { x: 86, y: 44, width: 374, height: 279 },
+}
+
+const PRINT_FRAMES: Record<string, Record<string, PrintFrame>> = {
+  'tee-crew-short@7': TEE_7_PRINT_FRAMES,
 }
 
 type Built = { pieces: PatternPiece[]; seams: PatternSeam[] }
@@ -302,9 +334,11 @@ export function patternTemplateFor({ templateId, templateVersion }: { templateId
   }
 
   const frames = layoutFrames({ pieces, aspects })
+  const printFrames = PRINT_FRAMES[key]
   const template: PatternTemplate = {
     pattern: { v: 1, basis: { templateId, templateVersion, patternVersion: recipe.patternVersion }, pieces, seams },
     frames,
+    ...(printFrames ? { printFrames } : {}),
   }
   cache.set(key, template)
   return structuredClone(template)
@@ -355,5 +389,5 @@ export function patternPresetFor({ templateId, templateVersion, preset }: { temp
     piece.panelOrigin = [base.panelOrigin[0], base.panelOrigin[1] + top(base) - top(piece)]
   }
 
-  return { pattern: { ...template.pattern, pieces, seams }, frames: template.frames }
+  return { pattern: { ...template.pattern, pieces, seams }, frames: template.frames, ...(template.printFrames ? { printFrames: template.printFrames } : {}) }
 }

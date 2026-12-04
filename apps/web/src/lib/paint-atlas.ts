@@ -92,30 +92,88 @@ function writePixel({
     return
   }
 
-  const destA = buffer.pixels[index + 3] ?? 0
+  blendPixel(buffer.pixels, index, r, g, b, a)
+}
+
+/** Source-over of one pixel at `index`: the arithmetic `writePixel` has always used. */
+function blendPixel(pixels: Uint8ClampedArray, index: number, r: number, g: number, b: number, a: number) {
+  const destA = pixels[index + 3] ?? 0
   const srcA = a / 255
   const outA = srcA + (destA / 255) * (1 - srcA)
 
   if (outA <= 0) {
-    buffer.pixels[index] = 0
-    buffer.pixels[index + 1] = 0
-    buffer.pixels[index + 2] = 0
-    buffer.pixels[index + 3] = 0
+    pixels[index] = 0
+    pixels[index + 1] = 0
+    pixels[index + 2] = 0
+    pixels[index + 3] = 0
     return
   }
 
-  const destR = buffer.pixels[index] ?? 0
-  const destG = buffer.pixels[index + 1] ?? 0
-  const destB = buffer.pixels[index + 2] ?? 0
+  const destR = pixels[index] ?? 0
+  const destG = pixels[index + 1] ?? 0
+  const destB = pixels[index + 2] ?? 0
 
-  buffer.pixels[index] = Math.round((r * srcA + destR * (destA / 255) * (1 - srcA)) / outA)
-  buffer.pixels[index + 1] = Math.round(
-    (g * srcA + destG * (destA / 255) * (1 - srcA)) / outA,
+  pixels[index] = Math.round((r * srcA + destR * (destA / 255) * (1 - srcA)) / outA)
+  pixels[index + 1] = Math.round((g * srcA + destG * (destA / 255) * (1 - srcA)) / outA)
+  pixels[index + 2] = Math.round((b * srcA + destB * (destA / 255) * (1 - srcA)) / outA)
+  pixels[index + 3] = Math.round(outA * 255)
+}
+
+/**
+ * `sampleSource` without its argument object, for the per-pixel loops of
+ * `blitBuffer` and `compositeRegion`: the same bounds, clip, opacity, tint
+ * and blend, so the pixels are identical (atlas goldens).
+ */
+function samplePixel(
+  dest: AtlasBuffer,
+  source: AtlasBuffer,
+  column: number,
+  row: number,
+  srcX: number,
+  srcY: number,
+  opacity: number,
+  tint: { r: number; g: number; b: number } | undefined,
+) {
+  if (column < 0 || row < 0 || column >= dest.width || row >= dest.height) {
+    return
+  }
+
+  if (srcX < 0 || srcY < 0 || srcX >= source.width || srcY >= source.height) {
+    return
+  }
+
+  const srcIndex = (srcY * source.width + srcX) * 4
+  const src = source.pixels
+  const a = Math.round((src[srcIndex + 3] ?? 0) * opacity)
+
+  if (a === 0) {
+    return
+  }
+
+  const index = (row * dest.width + column) * 4
+
+  if (index < 0 || index + 3 >= dest.pixels.length) {
+    return
+  }
+
+  const clip = dest.clip
+
+  if (clip && (column < clip.x0 || column >= clip.x1 || row < clip.y0 || row >= clip.y1)) {
+    return
+  }
+
+  const sourceR = src[srcIndex] ?? 0
+  const sourceG = src[srcIndex + 1] ?? 0
+  const sourceB = src[srcIndex + 2] ?? 0
+
+  blendPixel(
+    dest.pixels,
+    index,
+    tint ? Math.round((sourceR * tint.r) / 255) : sourceR,
+    tint ? Math.round((sourceG * tint.g) / 255) : sourceG,
+    tint ? Math.round((sourceB * tint.b) / 255) : sourceB,
+    a,
   )
-  buffer.pixels[index + 2] = Math.round(
-    (b * srcA + destB * (destA / 255) * (1 - srcA)) / outA,
-  )
-  buffer.pixels[index + 3] = Math.round(outA * 255)
 }
 
 function stampDot({
@@ -463,24 +521,26 @@ function blitBuffer({
   const clampedOpacity = Math.min(1, Math.max(0, opacity))
 
   if (rotation === 0) {
-    for (let y = 0; y < shownHeight; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        sampleSource({
-          dest,
-          source,
-          column: Math.round(destX) + x,
-          row: Math.round(destY) + y,
-          srcX: sourceColumn(Math.min(
-            source.width - 1,
-            Math.floor((x / width) * source.width),
-          )),
-          srcY: sourceRow(Math.min(
-            source.height - 1,
-            Math.floor((y / shownHeight) * source.height),
-          )),
-          opacity: clampedOpacity,
-          tint,
-        })
+    const left = Math.round(destX)
+    const top = Math.round(destY)
+    const columns = new Int32Array(width)
+
+    for (let x = 0; x < width; x += 1) {
+      columns[x] = sourceColumn(Math.min(source.width - 1, Math.floor((x / width) * source.width)))
+    }
+
+    // Only rows and columns on the buffer (and in its clip) can be written.
+    const clip = dest.clip
+    const y0 = Math.max(0, clip ? clip.y0 - top : 0, -top)
+    const y1 = Math.min(shownHeight, dest.height - top, clip ? clip.y1 - top : Infinity)
+    const x0 = Math.max(0, clip ? clip.x0 - left : 0, -left)
+    const x1 = Math.min(width, dest.width - left, clip ? clip.x1 - left : Infinity)
+
+    for (let y = y0; y < y1; y += 1) {
+      const srcY = sourceRow(Math.min(source.height - 1, Math.floor((y / shownHeight) * source.height)))
+
+      for (let x = x0; x < x1; x += 1) {
+        samplePixel(dest, source, left + x, top + y, columns[x]!, srcY, clampedOpacity, tint)
       }
     }
     return
@@ -492,8 +552,14 @@ function blitBuffer({
   const cos = Math.cos(-rotation)
   const sin = Math.sin(-rotation)
 
-  for (let row = Math.floor(centerY - pad); row <= Math.ceil(centerY + pad); row += 1) {
-    for (let column = Math.floor(centerX - pad); column <= Math.ceil(centerX + pad); column += 1) {
+  const clip = dest.clip
+  const rowFrom = Math.max(Math.floor(centerY - pad), 0, clip ? clip.y0 : 0)
+  const rowTo = Math.min(Math.ceil(centerY + pad), dest.height - 1, clip ? clip.y1 - 1 : Infinity)
+  const columnFrom = Math.max(Math.floor(centerX - pad), 0, clip ? clip.x0 : 0)
+  const columnTo = Math.min(Math.ceil(centerX + pad), dest.width - 1, clip ? clip.x1 - 1 : Infinity)
+
+  for (let row = rowFrom; row <= rowTo; row += 1) {
+    for (let column = columnFrom; column <= columnTo; column += 1) {
       const localX = column - centerX
       const localY = (row - centerY) / stretchY
       const sourceX = localX * cos - localY * sin + width / 2
@@ -503,22 +569,16 @@ function blitBuffer({
         continue
       }
 
-      sampleSource({
+      samplePixel(
         dest,
         source,
         column,
         row,
-        srcX: sourceColumn(Math.min(
-          source.width - 1,
-          Math.floor((sourceX / width) * source.width),
-        )),
-        srcY: sourceRow(Math.min(
-          source.height - 1,
-          Math.floor((sourceY / height) * source.height),
-        )),
-        opacity: clampedOpacity,
+        sourceColumn(Math.min(source.width - 1, Math.floor((sourceX / width) * source.width))),
+        sourceRow(Math.min(source.height - 1, Math.floor((sourceY / height) * source.height))),
+        clampedOpacity,
         tint,
-      })
+      )
     }
   }
 }
@@ -1310,7 +1370,16 @@ export function bleedRadius({ width }: { width: number }) {
  * between two panels takes the nearer panel's edge, so neighbours split
  * the gap and never bleed into each other.
  */
-export function bleedPanels({ buffer, panels }: { buffer: AtlasBuffer; panels?: ReadonlyArray<Stroke['panel']> }) {
+export function bleedPanels({
+  buffer,
+  panels,
+  within,
+}: {
+  buffer: AtlasBuffer
+  panels?: ReadonlyArray<Stroke['panel']>
+  /** Only band pixels in here (end-exclusive): the rest are known to be current already. */
+  within?: { x0: number; y0: number; x1: number; y1: number }
+}) {
   const rects = buffer.panelUv ?? DEFAULT_PANEL_UV
   const ids = (Object.keys(rects) as Array<Stroke['panel']>).filter((panel) => rects[panel])
   const boxes = ids.map((panel) => panelPixelBox({ buffer, panel }))
@@ -1324,14 +1393,18 @@ export function bleedPanels({ buffer, panels }: { buffer: AtlasBuffer; panels?: 
       return
     }
 
-    const row0 = Math.max(0, box.y0 - radius)
-    const row1 = Math.min(height, box.y1 + radius)
-    const column0 = Math.max(0, box.x0 - radius)
-    const column1 = Math.min(width, box.x1 + radius)
+    const bandRow0 = Math.max(0, box.y0 - radius)
+    const bandRow1 = Math.min(height, box.y1 + radius)
+    const bandColumn0 = Math.max(0, box.x0 - radius)
+    const bandColumn1 = Math.min(width, box.x1 + radius)
     // Neighbours close enough to contest the band; an even split goes to the earlier panel.
     const near = boxes
       .map((other, which) => ({ other, earlier: which < index }))
-      .filter(({ other }, which) => which !== index && other.x0 - radius < column1 && other.x1 + radius > column0 && other.y0 - radius < row1 && other.y1 + radius > row0)
+      .filter(({ other }, which) => which !== index && other.x0 - radius < bandColumn1 && other.x1 + radius > bandColumn0 && other.y0 - radius < bandRow1 && other.y1 + radius > bandRow0)
+    const row0 = within ? Math.max(bandRow0, within.y0) : bandRow0
+    const row1 = within ? Math.min(bandRow1, within.y1) : bandRow1
+    const column0 = within ? Math.max(bandColumn0, within.x0) : bandColumn0
+    const column1 = within ? Math.min(bandColumn1, within.x1) : bandColumn1
 
     for (let row = row0; row < row1; row += 1) {
       const inside = row >= box.y0 && row < box.y1
@@ -1340,7 +1413,7 @@ export function bleedPanels({ buffer, panels }: { buffer: AtlasBuffer; panels?: 
       for (let column = column0; column < column1; column += 1) {
         // Inside the rectangle: skip straight to its right-hand band.
         if (inside && column >= box.x0 && column < box.x1) {
-          column = box.x1 - 1
+          column = Math.max(column, box.x1 - 1)
           continue
         }
 
@@ -1567,7 +1640,7 @@ function compositeRegion({
 }) {
   for (let row = region.y0; row < region.y1; row += 1) {
     for (let column = region.x0; column < region.x1; column += 1) {
-      sampleSource({ dest, source, column, row, srcX: column, srcY: row, opacity })
+      samplePixel(dest, source, column, row, column, row, opacity, undefined)
     }
   }
 }
@@ -1654,6 +1727,75 @@ type LiveCache = {
   plan: LivePlan
   base: AtlasBuffer
   own: AtlasBuffer | null
+  /** The frame handed out last, reused: only `restore` is put back from `base` (and `own`) each frame. */
+  out: AtlasBuffer | null
+  ownOut: AtlasBuffer | null
+  /** The pixels the last frame drew over `base`; null before the first frame. */
+  drawn: Region | null
+}
+
+/**
+ * A live atlas frame. `dirty`, when present, bounds every pixel that differs
+ * from the frame this function returned last time (end-exclusive); absent,
+ * any pixel may have changed. The buffer is reused between frames, so read
+ * it before the next call.
+ */
+export type LiveAtlasBuffer = AtlasBuffer & { dirty?: Region }
+
+function regionUnion(a: Region | null, b: Region | null): Region | null {
+  if (!a) return b
+  if (!b) return a
+  return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }
+}
+
+/** Copies `region` of `source` over the same pixels of `dest` (same size buffers). */
+function restoreRegion({ dest, source, region }: { dest: AtlasBuffer; source: AtlasBuffer; region: Region }) {
+  const rowBytes = dest.width * 4
+
+  for (let row = region.y0; row < region.y1; row += 1) {
+    const start = row * rowBytes + region.x0 * 4
+    const end = row * rowBytes + region.x1 * 4
+    dest.pixels.set(source.pixels.subarray(start, end), start)
+  }
+}
+
+/**
+ * Every pixel `drawStroke` can write for `stroke` into a buffer clipped to
+ * `clip`, end-exclusive: each point's pixel, grown by the widest dab
+ * (full pressure) and a pixel to spare. Dabs between two points lie
+ * between their pixels, so the points alone bound them.
+ */
+function strokePixelBox({ buffer, stroke, clip }: { buffer: AtlasBuffer; stroke: Stroke; clip: Region }): Region | null {
+  if (stroke.points.length === 0) {
+    return null
+  }
+
+  const reach = Math.max(1, Math.ceil(stroke.width * 1.25 * buffer.width)) + 1
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+
+  for (const point of stroke.points) {
+    const { u, v } = panelPointToUv({ rects: buffer.panelUv, panel: stroke.panel, x: point.x, y: point.y })
+    const { column, row } = atlasPixelForUv({ u, v, width: buffer.width, height: buffer.height })
+    x0 = Math.min(x0, column - reach)
+    y0 = Math.min(y0, row - reach)
+    x1 = Math.max(x1, column + reach + 1)
+    y1 = Math.max(y1, row + reach + 1)
+  }
+
+  const box = { x0: Math.max(x0, clip.x0), y0: Math.max(y0, clip.y0), x1: Math.min(x1, clip.x1), y1: Math.min(y1, clip.y1) }
+  return box.x1 > box.x0 && box.y1 > box.y0 ? box : null
+}
+
+function growRegion({ buffer, region, by }: { buffer: AtlasBuffer; region: Region; by: number }): Region {
+  return {
+    x0: Math.max(0, region.x0 - by),
+    y0: Math.max(0, region.y0 - by),
+    x1: Math.min(buffer.width, region.x1 + by),
+    y1: Math.min(buffer.height, region.y1 + by),
+  }
 }
 
 function sameKey({ a, b }: { a: readonly unknown[]; b: readonly unknown[] }) {
@@ -1674,7 +1816,7 @@ function sameKey({ a, b }: { a: readonly unknown[]; b: readonly unknown[] }) {
 export function createLiveAtlas({ enabled = true }: { enabled?: boolean } = {}) {
   let cache: LiveCache | null = null
 
-  return function renderLive(input: RasterInput & { fontVersion?: unknown }): AtlasBuffer {
+  return function renderLive(input: RasterInput & { fontVersion?: unknown }): LiveAtlasBuffer {
     const { fontVersion, ...raster } = input
     const { document, extraStroke, extraStrokeLayerId, images, pendingText = 'fallback' } = raster
     const width = raster.width ?? ATLAS_SIZE
@@ -1723,20 +1865,47 @@ export function createLiveAtlas({ enabled = true }: { enabled?: boolean } = {}) 
         base = rasterizeLayers({ ...shared, document })
       }
 
-      cache = { key, plan, base, own }
+      cache = { key, plan, base, own, out: null, ownOut: null, drawn: null }
     }
 
-    const { plan, base, own } = cache
-    const out = copyBuffer({ buffer: base })
+    const live = cache
+    const { plan, base, own } = live
+    // The first frame copies the cache whole; later ones put back only what
+    // the last frame drew over it. A stroke only grows, so what it covers
+    // now holds what it covered then.
+    const fresh = !live.out
+    const out = live.out ?? copyBuffer({ buffer: base })
+    live.out = out
+    const panelClip = panelPixelBox({ buffer: out, panel: extraStroke.panel })
+    let drawn: Region | null = null
 
     if (plan.kind === 'over') {
+      drawn = strokePixelBox({ buffer: out, stroke: extraStroke, clip: panelClip })
+      const restore = regionUnion(live.drawn, drawn)
+
+      if (!fresh && restore) {
+        restoreRegion({ dest: out, source: base, region: restore })
+      }
+
       drawStroke({ buffer: clipToPanel({ buffer: out, panel: extraStroke.panel }), stroke: extraStroke })
     }
 
     if (plan.kind === 'isolated' && own) {
-      const layerOwn = copyBuffer({ buffer: own })
+      const layerOwn = live.ownOut ?? copyBuffer({ buffer: own })
+      const ownDrawn = strokePixelBox({ buffer: layerOwn, stroke: extraStroke, clip: panelClip })
+
+      if (live.ownOut && ownDrawn) {
+        restoreRegion({ dest: layerOwn, source: own, region: ownDrawn })
+      }
+
+      live.ownOut = layerOwn
       drawStroke({ buffer: clipToPanel({ buffer: layerOwn, panel: extraStroke.panel }), stroke: extraStroke })
       const region = paintRegion({ document, buffer: out, strokes: [...plan.layer.strokes, extraStroke] })
+      drawn = region
+
+      if (!fresh && live.drawn) {
+        restoreRegion({ dest: out, source: base, region: regionUnion(live.drawn, region)! })
+      }
 
       if (region) {
         compositeRegion({ dest: out, source: layerOwn, region, opacity: plan.opacity })
@@ -1753,10 +1922,20 @@ export function createLiveAtlas({ enabled = true }: { enabled?: boolean } = {}) 
       plan.layer.strokes.some((stroke) => stroke.panel === extraStroke.panel && strokeReachesRim({ buffer: out, stroke }))
 
     if (layerAtRim || strokeReachesRim({ buffer: out, stroke: extraStroke })) {
-      bleedPanels({ buffer: out, panels: [extraStroke.panel] })
+      // A band pixel copies its nearest edge pixel, so only band pixels within
+      // the bleed radius of what was drawn (this frame or the last, which may
+      // have been put back) can change. The first frame bleeds the whole band.
+      const reach = drawn ? growRegion({ buffer: out, region: regionUnion(live.drawn, drawn)!, by: bleedRadius({ width: out.width }) }) : null
+      bleedPanels({ buffer: out, panels: [extraStroke.panel], ...(reach && !fresh ? { within: reach } : {}) })
+
+      if (drawn) {
+        drawn = growRegion({ buffer: out, region: drawn, by: bleedRadius({ width: out.width }) })
+      }
     }
 
-    return out
+    const dirty = fresh ? undefined : (regionUnion(live.drawn, drawn) ?? { x0: 0, y0: 0, x1: 0, y1: 0 })
+    live.drawn = regionUnion(live.drawn, drawn)
+    return dirty ? { ...out, dirty } : out
   }
 }
 

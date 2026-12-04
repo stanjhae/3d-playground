@@ -7,7 +7,7 @@ const SIMPLIFIED_CONFIRM =
   'Turn Pattern on? This garment is rebuilt from simplified pieces, so its shape changes (the cut, the hem, the neckline). You can undo this.'
 
 /**
- * Pattern (beta) on the Garment step: draw the garment's real pieces in 2D
+ * Pattern on the Garment step: draw the garment's real pieces in 2D
  * and the 3D garment is sewn and draped from them. Off by default; turning
  * it off asks first, since pattern edits are dropped. On a garment whose
  * pieces are simpler than its model, turning it on asks first too, since
@@ -24,7 +24,7 @@ export function PatternSwitch() {
     <section className="flex flex-col gap-1 border-b border-flv-line pb-3" data-testid="pattern-switch">
       <label className={`flex min-h-11 items-center justify-between gap-3 ${chromeTextClass()}`}>
         <span className="flex flex-col">
-          <span className={chromeKickerClass()}>Pattern (beta)</span>
+          <span className={chromeKickerClass()}>Pattern</span>
           <span className={chromeMutedClass()}>Reshape the garment’s real pieces; the 3D garment is sewn from them.</span>
           {simplified && !on ? (
             <span className={chromeMutedClass()} data-testid="pattern-simplified">
@@ -35,7 +35,7 @@ export function PatternSwitch() {
         <input
           type="checkbox"
           role="switch"
-          aria-label="Pattern (beta)"
+          aria-label="Pattern"
           checked={on}
           disabled={busy}
           onChange={async (event) => {

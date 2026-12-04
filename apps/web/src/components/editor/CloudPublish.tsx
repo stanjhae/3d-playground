@@ -324,7 +324,7 @@ export function CloudPublish() {
         return
       }
 
-      // A Pattern (beta) garment publishes only once its drape is made and
+      // A Pattern garment publishes only once its drape is made and
       // stored: the public views must match it (the server checks).
       if (editor.document.pattern) {
         const { drapeAndStore } = await import('../../lib/pattern/store-current-drape')

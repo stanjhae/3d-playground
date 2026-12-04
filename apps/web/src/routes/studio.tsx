@@ -51,7 +51,6 @@ import { FormGlyph, PlannedGlyph } from '../components/ui/GarmentGlyph'
 
 import { AI_ASSIST } from '../lib/ai-assist'
 import type { CanonicalPattern } from '../lib/pattern/pattern-document'
-import { PATTERN_BETA } from '../lib/pattern-beta'
 
 const StartFromSketch = lazy(() => import('../components/pattern/StartFromSketch'))
 
@@ -549,7 +548,7 @@ function MyStudio() {
           >
             Start from an example
           </button>
-          {AI_ASSIST && PATTERN_BETA ? (
+          {AI_ASSIST ? (
             <Suspense fallback={null}>
               <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
             </Suspense>
@@ -632,7 +631,7 @@ function MyStudio() {
           >
             Start from an example
           </button>
-          {AI_ASSIST && PATTERN_BETA ? (
+          {AI_ASSIST ? (
             <Suspense fallback={null}>
               <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
             </Suspense>

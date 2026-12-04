@@ -3,6 +3,16 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 4 Dec 2026: Pattern is a regular feature, no longer a beta
+
+**Decided by:** owner ("Pattern is no longer a beta only").
+
+- The `VITE_PATTERN_BETA` build flag is gone: every build shows the Pattern switch on the Garment step for each garment with a pattern template (`src/lib/pattern-fit.ts`), as beta has since 18 Nov. The switch and the privacy page say "Pattern", not "Pattern (beta)".
+- Turning Pattern on stays a choice per design, off by default.
+- `/api/health` and the admin's flag panel no longer list the flag, and the e2e profiles no longer set it. The variable left in Vercel does nothing now and can be deleted.
+- Analytics events keep their names (`pattern_beta_enabled`, `pattern_beta_disabled`), so counts stay comparable over time.
+- Rollback: a build from before this change needs `VITE_PATTERN_BETA=true` to show Pattern; leave the Vercel variable in place until this has been live for a release cycle.
+
 ## 19 Nov 2026: shape sliders on every garment, on for beta
 
 **Decided by:** owner, who waived the 24 h wait after the reader shipped. `VITE_SHAPE_ALL_GARMENTS=true` in Vercel Production (beta.fashionleadervote.com), redeployed the same day. #416 (merged 18 Nov, `60f8cbe`) carries both the reader and the writer, so every build since reads a shape on the hoodie, vest, crop top, dress and trousers. From the first such design saved, beta's rollback floor is `60f8cbe` (`docs/release.md`). Proof: beta's bundle compiles the writer's default as on (`allGarments:t=!0`; a flag-off build has `!1`). The CI "beta" profile now includes the flag (`playwright.config.ts`, `BETA_FLAGS_ON`).

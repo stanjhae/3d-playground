@@ -10,7 +10,7 @@ import { hashPattern } from './pattern-hash'
 /**
  * Pattern v1 on the canonical document: this release reads it, and no
  * release writes it yet (docs/release.md). A design saved by a later
- * Pattern (beta) studio must still open here if that release rolls back.
+ * Pattern studio must still open here if that release rolls back.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tests write invalid patterns on purpose

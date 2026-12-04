@@ -1,10 +1,8 @@
 /**
- * Pattern (beta): the Workflow 1 editor, off unless the build sets
- * `VITE_PATTERN_BETA=true` (the owner turns it on; docs/deploy.md). With it
- * off, the editor's chunk isn't built and nothing writes a pattern, though
- * every build reads one (docs/release.md).
+ * Pattern: the Workflow 1 editor, on every garment with a pattern template.
+ * It was a beta behind `VITE_PATTERN_BETA` from 18 Nov; on 4 Dec the owner
+ * made it a regular feature and the flag went (docs/decisions.md).
  */
-export const PATTERN_BETA = import.meta.env.VITE_PATTERN_BETA === 'true'
 
 /**
  * How a template's pattern pieces compare with the garment's own baked
@@ -22,7 +20,7 @@ export type PatternFit = 'matches' | 'simplified' | 'differs'
  * Garment template versions with a pattern template, as `id@version`, and
  * how their pieces compare with the model. Kept here, light, for the switch;
  * `templates.test.ts` checks the keys match the templates themselves, and
- * `pattern-beta.test.ts` measures the fits against the models' bounds.
+ * `pattern-fit.test.ts` measures the fits against the models' bounds.
  */
 export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
   'tee-crew-short@4': 'matches',
@@ -59,5 +57,5 @@ export function patternFit({ template }: { template: { id: string; version: numb
  */
 export function patternAvailable({ template, inPattern = false }: { template: { id: string; version: number }; inPattern?: boolean }) {
   const fit = patternFit({ template })
-  return PATTERN_BETA && fit !== null && (fit !== 'differs' || inPattern)
+  return fit !== null && (fit !== 'differs' || inPattern)
 }

@@ -3,8 +3,7 @@ import { type Page, expect, test } from '@playwright/test'
 import { confirmBlankPublish, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp } from './helpers'
 
 /**
- * Pattern (beta), Workflow 1 (the suite's build turns `VITE_PATTERN_BETA`
- * on): turn it on, reshape a piece, open a slit, cut a hole, see it drape and save, publish it
+ * Pattern, Workflow 1: turn it on, reshape a piece, open a slit, cut a hole, see it drape and save, publish it
  * (which stores the draped mesh), and reload without draping again.
  */
 
@@ -41,10 +40,10 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
 
   // On: the editor replaces the shape sliders, and the tee drapes.
   // The switch follows the document, which turns once the template's pattern loads.
-  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
   const editor = page.getByTestId('pattern-editor')
   await expect(editor).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByRole('switch', { name: 'Pattern (beta)' })).toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).toBeChecked()
   await expect(page.getByTestId('shape-rail')).toHaveCount(0)
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
 
@@ -155,7 +154,7 @@ test('an AI suggestion is previewed, then applied as one undoable edit', async (
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
   await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
   await expectSaved({ page })
   await expect.poll(async () => (await savedPattern({ page })).pattern !== null).toBe(true)
@@ -195,7 +194,7 @@ test('picking a fabric re-drapes the pattern in it and saves it on the pieces', 
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
   await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await expectSaved({ page })
@@ -232,7 +231,7 @@ test('trousers start as shorts from a length preset, which drapes and saves', as
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
   const editor = page.getByTestId('pattern-editor')
   await expect(editor).toBeVisible({ timeout: 30_000 })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
@@ -310,7 +309,7 @@ test('the gown has no Pattern switch, and the coat says it is simplified before 
   // The gown's pieces sew an A-line, not its own halter column: no switch, and its sliders stay.
   await open({ label: /^Gown/, button: 'Create a gown' })
   await expect(page.getByTestId('shape-rail')).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'Pattern (beta)' })).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).toHaveCount(0)
 
   // The coat's pieces are simpler than its model: it says so, and asks first.
   await open({ label: /^Coat/, button: 'Create a coat' })
@@ -320,14 +319,14 @@ test('the gown has no Pattern switch, and the coat says it is simplified before 
     asked.push(dialog.message())
     await dialog.dismiss()
   })
-  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
   await expect.poll(() => asked.length).toBe(1)
   expect(asked[0]).toContain('simplified pieces')
-  await expect(page.getByRole('switch', { name: 'Pattern (beta)' })).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).not.toBeChecked()
   await expect(page.getByTestId('pattern-editor')).toHaveCount(0)
 
   page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('switch', { name: 'Pattern (beta)' }).click()
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
   await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('pattern-simplified')).toHaveCount(0)
   expectNoCspViolations({ violations })
