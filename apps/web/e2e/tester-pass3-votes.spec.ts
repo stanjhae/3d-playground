@@ -67,7 +67,7 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
   const voterContext = await browser.newContext()
   const visitor = await voterContext.newPage()
   await signIn({ page: visitor, email: voter, returnTo: `/s/${slug}` })
-  await expect(visitor.getByText(/Votes from accounts less than a day old count after 24 hours/)).toBeVisible()
+  await expect(visitor.getByText(/Votes from a new account count once the account is a day old/)).toBeVisible()
   const count = visitor.getByTestId('vote-count')
   await expect(count).toHaveText('0 votes')
   // A first vote asks for the terms, then lands.
