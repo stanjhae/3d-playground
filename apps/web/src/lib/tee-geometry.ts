@@ -9,8 +9,9 @@ import {
 } from 'three'
 
 import type { HemId, NeckId, SleeveId } from './design-document'
+import { TORSO_V0 } from './tee-torso'
 
-export const TORSO_V0 = 0.28
+export { TORSO_V0 }
 
 /** Where each sleeve meets the body (x for the wearer's right; left mirrors). */
 export const SLEEVE_PIVOT = { x: 0.215, y: 1.16 } as const

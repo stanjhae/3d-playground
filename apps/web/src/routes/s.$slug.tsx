@@ -18,7 +18,7 @@ import { PUBLIC_PREVIEW_DISCLAIMER } from '../lib/og-card'
 import { getPublicDesign } from '../lib/flp-api/public-read'
 import type { PublicDesign } from '../lib/flp-api/publication'
 import { STATIC_SHARE_ELEMENT_ID, takeEmbeddedPublicDesign } from '../lib/public-embed'
-import { colourwayHasPicture, leadPicture } from '../lib/published-pictures'
+import { colourwayHasPicture, leadPicture, tilePicture } from '../lib/published-pictures'
 
 /**
  * Public, read-only page for a published design (P04 #182). No sign-in to
@@ -201,20 +201,24 @@ function SharedDesign() {
   }
 
   const { design } = state
-  // The colourway the pictures show, when it has a picture of its own: the
-  // lead tile (on the figure, else the front) follows the swatch picked.
+  // The colourway the pictures show, when it has pictures of its own: the
+  // lead tile (on the figure, else the front) and its back follow the swatch picked.
   const shownColourway = design.colourways?.find((entry) => entry.id === colourwayShown) ?? null
-  const shownIsLater = Boolean(shownColourway) && shownColourway!.id !== design.colourways?.[0]?.id
   const pictured = colourwayHasPicture({ renders: design.renders, colourways: design.colourways, shown: colourwayShown })
   const lead = leadPicture({ renders: design.renders, colourways: design.colourways, shown: colourwayShown })
-  const leadKind = design.renders.look_front ? 'look_front' : 'view_front'
   const tile = (view: View): View & { src: string } => {
-    const follows = view.kind === leadKind && shownIsLater && pictured
+    const { src, follows } = tilePicture({
+      renders: design.renders,
+      colourways: design.colourways,
+      shown: colourwayShown,
+      kind: view.kind,
+    })
+    const name = follows ? shownColourway?.name : undefined
     return {
       ...view,
-      label: follows ? `${view.label} · ${shownColourway!.name}` : view.label,
-      alt: follows ? `${view.alt}, ${shownColourway!.name}` : view.alt,
-      src: follows ? lead : design.renders[view.kind]!,
+      label: name ? `${view.label} · ${name}` : view.label,
+      alt: name ? `${view.alt}, ${name}` : view.alt,
+      src: src!,
     }
   }
   const looks = LOOK_VIEWS.filter((view) => design.renders[view.kind]).map(tile)
@@ -230,11 +234,13 @@ function SharedDesign() {
 
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16">
-      {/* On a phone the picture comes straight after the title and vote, and
-          the share and remix buttons follow it (beta pass, 2 Dec): the header
-          dissolves into the column and the picture is ordered ahead. */}
-      <header className="flex flex-wrap items-end justify-between gap-4 max-sm:contents">
-        <div className="flex flex-col gap-1 max-sm:-order-2">
+      {/* Title and vote, the picture, then the share and remix buttons: the
+          order a phone shows them in (beta pass, 2 Dec), and so the order
+          they are read and tabbed in on every screen. Wider, a grid puts the
+          buttons back beside the title, above the picture, without moving
+          them in the source. */}
+      <div className="flex flex-col gap-6 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:gap-x-4">
+        <header className="flex flex-col gap-1 sm:col-start-1 sm:row-start-1">
           <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p>
           <h1 ref={heading} tabIndex={-1} data-focus-target className="font-display text-4xl leading-tight [overflow-wrap:anywhere]">
             {design.title}
@@ -250,8 +256,29 @@ function SharedDesign() {
           <div className="mt-2">
             <VoteButton slug={design.slug} explain />
           </div>
+        </header>
+
+        <div className="flex flex-col gap-6 sm:col-span-2 sm:row-start-2" data-testid="share-picture">
+          {/* The design in 3D, over its front still; the views below stay the fallback. */}
+          <ShareStage
+            slug={design.slug}
+            seq={design.seq}
+            poster={lead}
+            colourwayId={colourwayShown && colourwayShown !== design.colourways?.[0]?.id ? colourwayShown : null}
+            colourwayPictured={pictured}
+          />
+
+          {design.colourways ? (
+            <ColourwayPicker
+              slug={design.slug}
+              colourways={design.colourways}
+              shown={colourwayShown ?? design.colourways[0]!.id}
+              onShow={setColourwayShown}
+            />
+          ) : null}
         </div>
-        <div className="flex flex-col items-start gap-2 sm:items-end">
+
+        <div className="flex flex-col items-start gap-2 sm:col-start-2 sm:row-start-1 sm:items-end">
           <ShareButtons
             url={`${window.location.origin}/s/${design.slug}`}
             title={design.title}
@@ -263,26 +290,6 @@ function SharedDesign() {
           </ShareButtons>
           <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
         </div>
-      </header>
-
-      <div className="flex flex-col gap-6 max-sm:-order-1">
-      {/* The design in 3D, over its front still; the views below stay the fallback. */}
-      <ShareStage
-        slug={design.slug}
-        seq={design.seq}
-        poster={lead}
-        colourwayId={colourwayShown && colourwayShown !== design.colourways?.[0]?.id ? colourwayShown : null}
-        colourwayPictured={pictured}
-      />
-
-      {design.colourways ? (
-        <ColourwayPicker
-          slug={design.slug}
-          colourways={design.colourways}
-          shown={colourwayShown ?? design.colourways[0]!.id}
-          onShow={setColourwayShown}
-        />
-      ) : null}
       </div>
 
       {/* Published with a figure: it leads, wearing the design (published looks). */}

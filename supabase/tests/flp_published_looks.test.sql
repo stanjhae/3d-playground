@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(7);
+select plan(9);
 
 insert into auth.users (id, email) values
   ('eeeeeeee-9999-4999-8999-999999999999', 'looks-owner@example.test');
@@ -28,6 +28,15 @@ select lives_ok($$ select pg_temp.store_render('look_front') $$, 'the front on t
 select lives_ok($$ select pg_temp.store_render('look_back') $$, 'the back on the figure is stored');
 select lives_ok($$ select pg_temp.store_render('colourway_2') $$, 'a colourway picture is stored');
 select lives_ok($$ select pg_temp.store_render('colourway_4') $$, 'the fourth colourway, the most a design has, is stored');
+
+select lives_ok($$ select pg_temp.store_render('colourway_2_back') $$, 'a colourway back picture is stored');
+
+select throws_ok(
+  $$ select pg_temp.store_render('colourway_5_back') $$,
+  '23514',
+  null,
+  'a colourway back past the limit is refused'
+);
 
 select throws_ok(
   $$ select pg_temp.store_render('colourway_5') $$,

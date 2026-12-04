@@ -1,4 +1,4 @@
-import { type SupabaseClient, createClient } from '@supabase/supabase-js'
+import { AuthClient, type GoTrueClient } from '@supabase/auth-js'
 
 /**
  * Browser Supabase client. Only the public URL and publishable key are
@@ -21,25 +21,49 @@ export const AUTH_STORAGE_KEY = 'flp-auth'
 export const AUTH_REQUIRED =
   Boolean(url && publishableKey) && import.meta.env.VITE_FLP_REQUIRE_AUTH !== 'false'
 
-let client: SupabaseClient | null = null
+/**
+ * The browser only signs in and holds a session: data goes through /api
+ * with the access token. So it carries Supabase's auth client alone, not
+ * the whole supabase-js client with Postgres, Realtime and Storage, which
+ * the landing would download for nothing (about 32 KiB gzip, P4).
+ */
+export type BrowserSupabase = { auth: GoTrueClient }
+
+/** As supabase-js 2.118 sends it, so the auth server's logs read the same. */
+const CLIENT_INFO = 'supabase-js/2.118.0; runtime=web'
+
+let client: BrowserSupabase | null = null
+
+function withTrailingSlash(value: string) {
+  return value.endsWith('/') ? value : `${value}/`
+}
 
 export function authConfigured() {
   return Boolean(url && publishableKey)
 }
 
-export function getSupabaseClient(): SupabaseClient | null {
+export function getSupabaseClient(): BrowserSupabase | null {
   if (!authConfigured()) {
     return null
   }
 
-  client ??= createClient(url as string, publishableKey as string, {
-    auth: {
+  // What createClient(url, key, { auth }) builds for `client.auth`.
+  client ??= {
+    auth: new AuthClient({
+      url: new URL('auth/v1', withTrailingSlash((url as string).trim())).href,
+      headers: {
+        Authorization: `Bearer ${publishableKey as string}`,
+        apikey: publishableKey as string,
+        'X-Client-Info': CLIENT_INFO,
+      },
       storageKey: AUTH_STORAGE_KEY,
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,
-    },
-  })
+      flowType: 'implicit',
+      hasCustomAuthorizationHeader: false,
+    }),
+  }
 
   return client
 }

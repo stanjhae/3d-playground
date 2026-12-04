@@ -298,8 +298,11 @@ export async function startAnalytics({
 }
 
 async function loadPosthog({ key, host }: { key: string; host: string }): Promise<Client> {
-  const [{ default: posthog }] = await Promise.all([import('posthog-js'), import('posthog-js/dist/recorder')])
-  posthog.init(key, posthogOptions({ host }) as Parameters<typeof posthog.init>[1])
+  const { default: posthog, extensionClasses } = await import('./posthog-bundle.ts')
+  posthog.init(key, {
+    ...(posthogOptions({ host }) as Parameters<typeof posthog.init>[1]),
+    __extensionClasses: extensionClasses,
+  })
   return posthog
 }
 

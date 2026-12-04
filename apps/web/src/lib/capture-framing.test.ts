@@ -1,8 +1,13 @@
-import { Mesh, PerspectiveCamera, Raycaster, Vector3 } from 'three'
+import { Box3, Group, Mesh, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 
+import { createProceduralAvatar, realGarmentSeat } from './avatar-geometry'
+import { avatarMeasurementsFor } from './avatars'
 import {
   CAMERA_PRESET_POSITIONS,
+  FIGURE_STILL_KNEE,
+  figureStillBounds,
+  figureStillSeat,
   liveSeat,
   captureFov,
   presetTarget,
@@ -11,6 +16,10 @@ import {
   STUDIO_CAMERA,
 } from './studio-camera'
 import { createClothingMesh } from './tee-geometry'
+import type { TemplateManifest } from './template-manifest'
+import { COAT_V1 } from './templates/coat'
+import { TEE_CREW_SHORT_V7 } from './templates/tee-v7'
+import { TROUSERS_V1 } from './templates/trousers'
 
 /**
  * R04 #167: the garment is wholly inside the published still, with the
@@ -257,5 +266,162 @@ describe('published still framing (#167)', () => {
     expect(captureFov({ aspect: 1.6 })).toBe(STUDIO_CAMERA.fov)
     expect(captureFov({ aspect: 0.8 })).toBe(STUDIO_CAMERA.fov)
     expect(captureFov({ aspect: 0.46 })).toBeGreaterThan(STUDIO_CAMERA.fov)
+  })
+})
+
+/**
+ * A still of the figure wearing the garment (`look_front`, `look_back`;
+ * beta, Dec 2026): head to about the knees, round the garment, so the
+ * garment is large; and still every garment vertex inside with the margin,
+ * however far down the garment reaches.
+ */
+describe('figure stills frame the head to about the knees', () => {
+  const FIGURE_STILLS = ['front', 'back', 'threeQuarter'] as const
+
+  /** The procedural figure at `avatarId`'s measurements, and where it stands. */
+  function figureOf({ avatarId }: { avatarId: string }) {
+    const measurements = avatarMeasurementsFor({ avatarId })!
+    const built = createProceduralAvatar({ measurements })
+    built.root.updateMatrixWorld(true)
+    const body = new Box3().setFromObject(built.root)
+    const mount = new Group()
+    mount.position.set(...built.garment.position)
+    mount.scale.set(...built.garment.scale)
+    return { mount, figure: { top: body.max.y, floor: body.min.y } }
+  }
+
+  /** The house tee worn on the figure: every vertex, in world space (as `AvatarBody` mounts it). */
+  function wornTee({ mount }: { mount: Group }) {
+    mount.add(createClothingMesh({ pose: 'worn' }))
+    mount.updateMatrixWorld(true)
+    const points: Vector3[] = []
+
+    mount.traverse((node) => {
+      if (node instanceof Mesh) {
+        const position = node.geometry.attributes.position!
+
+        for (let index = 0; index < position.count; index += 1) {
+          points.push(new Vector3().fromBufferAttribute(position, index).applyMatrix4(node.matrixWorld))
+        }
+      }
+    })
+
+    return points
+  }
+
+  /** A real model worn on the figure: the corners of its bounds, seated as `AvatarBody` seats it. */
+  function wornModel({ mount, manifest }: { mount: Group; manifest: TemplateManifest }) {
+    const seat = new Group()
+    const { position, scale } = realGarmentSeat({ modelSrc: manifest.geometry.file })
+    seat.position.set(...position)
+    seat.scale.setScalar(scale)
+    mount.add(seat)
+    mount.updateMatrixWorld(true)
+    const { min, max } = manifest.geometry.bounds!
+    return [0, 1, 2, 3, 4, 5, 6, 7].map((corner) =>
+      new Vector3(corner & 1 ? max[0] : min[0], corner & 2 ? max[1] : min[1], corner & 4 ? max[2] : min[2]).applyMatrix4(seat.matrixWorld),
+    )
+  }
+
+  function boundsOf({ points }: { points: Vector3[] }) {
+    const box = new Box3().setFromPoints(points)
+    return { min: box.min.toArray(), max: box.max.toArray() }
+  }
+
+  function seatedCamera({ seat, target, canvasAspect }: { seat: readonly number[]; target: readonly number[]; canvasAspect: number }) {
+    const camera = new PerspectiveCamera(captureFov({ aspect: canvasAspect }), canvasAspect, STUDIO_CAMERA.near, STUDIO_CAMERA.far)
+    camera.position.set(seat[0]!, seat[1]!, seat[2]!)
+    camera.lookAt(target[0]!, target[1]!, target[2]!)
+    camera.updateMatrixWorld(true)
+    return camera
+  }
+
+  function extentIn({ points, camera, canvasAspect }: { points: Vector3[]; camera: PerspectiveCamera; canvasAspect: number }) {
+    const still = points.map((point) => toStill({ point, camera, canvasAspect }))
+    return {
+      left: Math.min(...still.map(({ x }) => x)),
+      right: Math.max(...still.map(({ x }) => x)),
+      top: Math.min(...still.map(({ y }) => y)),
+      bottom: Math.max(...still.map(({ y }) => y)),
+    }
+  }
+
+  const GARMENTS = [
+    { label: 'the house tee', points: ({ mount }: { mount: Group }) => wornTee({ mount }) },
+    { label: 'the real tee', points: ({ mount }: { mount: Group }) => wornModel({ mount, manifest: TEE_CREW_SHORT_V7 }) },
+    { label: 'the trousers', points: ({ mount }: { mount: Group }) => wornModel({ mount, manifest: TROUSERS_V1 }) },
+    { label: 'the coat', points: ({ mount }: { mount: Group }) => wornModel({ mount, manifest: COAT_V1 }) },
+  ]
+
+  for (const avatarId of ['atelier-tall', 'atelier-compact']) {
+    for (const garment of GARMENTS) {
+      test(`${garment.label} on ${avatarId} is wholly inside every figure still, with the margin, at every canvas shape`, () => {
+        const { mount, figure } = figureOf({ avatarId })
+        const points = garment.points({ mount })
+        const bounds = figureStillBounds({ garment: boundsOf({ points }), figure })
+
+        for (const preset of FIGURE_STILLS) {
+          const { seat, target } = figureStillSeat({ preset, bounds })!
+
+          for (const canvasAspect of CANVAS_ASPECTS) {
+            const camera = seatedCamera({ seat, target, canvasAspect })
+            const margin = STILL_FRAME.minMargin
+            const worn = extentIn({ points, camera, canvasAspect })
+            const head = toStill({ point: new Vector3(0, figure.top, 0), camera, canvasAspect })
+
+            expect(worn.left, `${preset} left @ ${canvasAspect}`).toBeGreaterThanOrEqual(margin - 1e-9)
+            expect(worn.right, `${preset} right @ ${canvasAspect}`).toBeLessThanOrEqual(1 - margin + 1e-9)
+            expect(worn.top, `${preset} top @ ${canvasAspect}`).toBeGreaterThanOrEqual(margin - 1e-9)
+            expect(worn.bottom, `${preset} bottom @ ${canvasAspect}`).toBeLessThanOrEqual(1 - margin + 1e-9)
+            // The whole head is in the picture.
+            expect(head.y, `${preset} head @ ${canvasAspect}`).toBeGreaterThan(0.05)
+          }
+        }
+      })
+    }
+  }
+
+  test('the tee is far larger than in the head-to-toe seat it replaced, and the still ends about the knees', () => {
+    const { mount, figure } = figureOf({ avatarId: 'atelier-tall' })
+    const points = wornTee({ mount })
+    const bounds = figureStillBounds({ garment: boundsOf({ points }), figure })
+    const knee = figure.floor + (figure.top - figure.floor) * FIGURE_STILL_KNEE
+    const canvasAspect = 1.6
+
+    for (const preset of FIGURE_STILLS) {
+      const { seat, target } = figureStillSeat({ preset, bounds })!
+      const camera = seatedCamera({ seat, target, canvasAspect })
+      const now = extentIn({ points, camera, canvasAspect })
+      const before = extentIn({
+        points,
+        camera: seatedCamera({ seat: stillSeat({ preset, framing: 'figure' }), target: STUDIO_CAMERA.target, canvasAspect }),
+        canvasAspect,
+      })
+
+      expect(now.bottom - now.top, preset).toBeGreaterThan(1.4 * (before.bottom - before.top))
+      // Centred on the garment across…
+      expect(Math.abs((now.left + now.right) / 2 - 0.5), preset).toBeLessThan(0.02)
+      // …and down to about the knees, not the feet.
+      const kneeAt = toStill({ point: new Vector3(0, knee, 0), camera, canvasAspect }).y
+      expect(kneeAt, preset).toBeGreaterThan(0.8)
+      expect(kneeAt, preset).toBeLessThanOrEqual(1)
+      expect(toStill({ point: new Vector3(0, figure.floor, 0), camera, canvasAspect }).y, preset).toBeGreaterThan(1)
+    }
+  })
+
+  test('trousers reach below the knees, so their still reaches lower', () => {
+    const { mount, figure } = figureOf({ avatarId: 'atelier-tall' })
+    const trousers = figureStillBounds({ garment: boundsOf({ points: wornModel({ mount, manifest: TROUSERS_V1 }) }), figure })
+    const knee = figure.floor + (figure.top - figure.floor) * FIGURE_STILL_KNEE
+
+    expect(trousers.min[1]).toBeLessThan(knee)
+    expect(trousers.max[1]).toBe(figure.top)
+  })
+
+  test('the sleeve views keep their own seats', () => {
+    const { mount, figure } = figureOf({ avatarId: 'atelier-tall' })
+    const bounds = figureStillBounds({ garment: boundsOf({ points: wornTee({ mount }) }), figure })
+    expect(figureStillSeat({ preset: 'left', bounds })).toBeNull()
+    expect(figureStillSeat({ preset: 'right', bounds })).toBeNull()
   })
 })

@@ -19,10 +19,12 @@ import { orderedPair, pickComparison } from './compare.ts'
 import { BOARD_WINDOWS, type BoardWindow, handleFromPath } from './contract.ts'
 import {
   BASE_PUBLIC_RENDER_KINDS,
+  COLOURWAY_BACK_RENDER_KINDS,
   COLOURWAY_RENDER_KINDS,
   EXTRA_RENDER_KINDS,
   LOOK_RENDER_KINDS,
   PUBLIC_RENDER_KINDS,
+  colourwayBackRenderKind,
   colourwayRenderKind,
 } from './render-kinds.mjs'
 import { isPublicationSlug } from '../publication-slug.ts'
@@ -58,7 +60,16 @@ import {
  */
 
 // The view lists live in render-kinds.mjs, shared with the backup scripts.
-export { BASE_PUBLIC_RENDER_KINDS, COLOURWAY_RENDER_KINDS, EXTRA_RENDER_KINDS, LOOK_RENDER_KINDS, PUBLIC_RENDER_KINDS, colourwayRenderKind }
+export {
+  BASE_PUBLIC_RENDER_KINDS,
+  COLOURWAY_BACK_RENDER_KINDS,
+  COLOURWAY_RENDER_KINDS,
+  EXTRA_RENDER_KINDS,
+  LOOK_RENDER_KINDS,
+  PUBLIC_RENDER_KINDS,
+  colourwayBackRenderKind,
+  colourwayRenderKind,
+}
 
 export type PublicRenderKind = (typeof PUBLIC_RENDER_KINDS)[number]
 export type BasePublicRenderKind = (typeof BASE_PUBLIC_RENDER_KINDS)[number]
@@ -320,7 +331,11 @@ export function unofferedRender({
       return { path: `$.renders[${index}].kind`, message: 'this version has no figure' }
     }
 
-    const colourwayAt = (COLOURWAY_RENDER_KINDS as readonly string[]).indexOf(render.kind) + 1
+    const colourwayAt =
+      Math.max(
+        (COLOURWAY_RENDER_KINDS as readonly string[]).indexOf(render.kind),
+        (COLOURWAY_BACK_RENDER_KINDS as readonly string[]).indexOf(render.kind),
+      ) + 1
 
     if (colourwayAt > 0 && colourwayAt >= colourwayCount) {
       return { path: `$.renders[${index}].kind`, message: 'this version has no such colourway' }

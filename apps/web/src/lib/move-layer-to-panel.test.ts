@@ -150,7 +150,9 @@ describe('moveLayerToPanel, in the store', () => {
   test('a drag carried onto another panel commits the move and the place as one undo step', () => {
     store().addGraphic({ src: '/graphics/cross-simple.svg', panel: 'front' })
     const id = store().selectedLayerId!
-    const start = { layerId: id, x: 0.5, y: 0.48, scale: 0.28, rotation: 0 }
+    // Where it was placed for you (on the front's print face, `print-face.ts`).
+    const { x, y, scale } = placed(id) as { x: number; y: number; scale: number }
+    const start = { layerId: id, x, y, scale, rotation: 0 }
     const undos = store().undoCount
 
     store().startLayerEdit({ edit: start })
@@ -169,7 +171,7 @@ describe('moveLayerToPanel, in the store', () => {
     expect(store().undoCount).toBe(undos + 1)
 
     store().undoLast()
-    expect(placed(id)).toMatchObject({ panel: 'front', x: 0.5, y: 0.48 })
+    expect(placed(id)).toMatchObject({ panel: 'front', x, y })
   })
 })
 
@@ -181,7 +183,9 @@ describe('a drag after undo or redo', () => {
   test('moves made after an undo mid-drag are ignored, so release puts nothing back', () => {
     store().addGraphic({ src: '/graphics/cross-simple.svg', panel: 'front' })
     const id = store().selectedLayerId!
-    const start = { layerId: id, x: 0.5, y: 0.48, scale: 0.28, rotation: 0 }
+    // Where it was placed for you (on the front's print face, `print-face.ts`).
+    const { x, y, scale } = placed(id) as { x: number; y: number; scale: number }
+    const start = { layerId: id, x, y, scale, rotation: 0 }
 
     store().startLayerEdit({ edit: start })
     store().moveLayerEdit({ edit: { ...start, x: 0.7 } })
@@ -199,7 +203,9 @@ describe('a drag after undo or redo', () => {
   test('a locked item takes no live move', () => {
     store().addGraphic({ src: '/graphics/cross-simple.svg', panel: 'front' })
     const id = store().selectedLayerId!
-    const start = { layerId: id, x: 0.5, y: 0.48, scale: 0.28, rotation: 0 }
+    // Where it was placed for you (on the front's print face, `print-face.ts`).
+    const { x, y, scale } = placed(id) as { x: number; y: number; scale: number }
+    const start = { layerId: id, x, y, scale, rotation: 0 }
     store().startLayerEdit({ edit: start })
     store().updateLayer({ layerId: id, patch: { locked: true } })
 

@@ -247,11 +247,13 @@ test('a word takes the chosen colour, in the design and on the panel', async ({ 
   await openDesign({ page, label: 'wordcolour' })
   await addWord({ page, word: 'WWWW' })
   await saved({ read: async () => (await layers({ page, kind: 'text' })).length }).toBe(1)
-  expect((await panelPixels({ page, panel: 'Front', match: color('Oxblood') })).matching).toBe(0)
+  // The red selection outline blends with the dark word's edge into a few
+  // oxblood-ish pixels, so count from what's there before the colour changes.
+  const before = (await panelPixels({ page, panel: 'Front', match: color('Oxblood') })).matching
 
   await page.getByRole('button', { name: 'Oxblood' }).last().click()
   await saved({ read: async () => (await layers({ page, kind: 'text' }))[0]?.color }).toBe(color('Oxblood'))
-  await expect.poll(async () => (await panelPixels({ page, panel: 'Front', match: color('Oxblood') })).matching).toBeGreaterThan(20)
+  await expect.poll(async () => (await panelPixels({ page, panel: 'Front', match: color('Oxblood') })).matching).toBeGreaterThan(before + 20)
 })
 
 test('the move, resize and rotate handles show on the selected layer and do their job', async ({ page }) => {

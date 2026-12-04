@@ -1,6 +1,6 @@
 import { CapsuleGeometry, CylinderGeometry, Matrix4, Mesh, Vector3 } from 'three'
 
-import { type AvatarMeasurements, createProceduralAvatar, disposeAvatarGroup } from './avatar-geometry'
+import { type AvatarMeasurements, createProceduralAvatar, disposeAvatarGroup, type LegPose } from './avatar-geometry'
 
 /**
  * Try-on fit (founder: the tee didn't sit naturally on the mannequin).
@@ -61,9 +61,9 @@ const OUTER_SLACK = 0.008
 const TORSO_PARTS = new Set(['avatar-torso', 'avatar-hips', 'avatar-bust-left', 'avatar-bust-right', 'avatar-shoulders'])
 const FIT_PARTS = new Set([...TORSO_PARTS, 'avatar-arm-left', 'avatar-arm-right', 'avatar-neck'])
 
-/** The body parts a garment must clear, in the avatar's own frame. */
-export function avatarFitShapes({ measurements }: { measurements: AvatarMeasurements }): FitShape[] {
-  const { root } = createProceduralAvatar({ measurements })
+/** The body parts a garment must clear, in the avatar's own frame (the hips shaped by `legPose`'s seat, if given). */
+export function avatarFitShapes({ measurements, legPose }: { measurements: AvatarMeasurements; legPose?: LegPose }): FitShape[] {
+  const { root } = createProceduralAvatar({ measurements, legPose })
   const shapes: FitShape[] = []
 
   for (const child of root.children) {

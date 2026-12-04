@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { colourwayHasPicture, leadPicture, publishedPicturePlan } from './published-pictures'
+import { colourwayHasPicture, leadPicture, publishedPicturePlan, tilePicture } from './published-pictures'
 
 const FRONT = '/front'
 const LOOK = '/look'
@@ -16,11 +16,45 @@ describe('publishedPicturePlan', () => {
     expect(publishedPicturePlan({ wearsFigure: true, colourwayIds: ['first', 'red', 'blue', 'green'] })).toEqual({
       look: true,
       colourways: [
-        { id: 'red', kind: 'colourway_2' },
-        { id: 'blue', kind: 'colourway_3' },
-        { id: 'green', kind: 'colourway_4' },
+        { id: 'red', kind: 'colourway_2', backKind: 'colourway_2_back' },
+        { id: 'blue', kind: 'colourway_3', backKind: 'colourway_3_back' },
+        { id: 'green', kind: 'colourway_4', backKind: 'colourway_4_back' },
       ],
     })
+  })
+})
+
+describe('tilePicture', () => {
+  const tile = ({ renders, kind, shown }: { renders: Parameters<typeof tilePicture>[0]['renders']; kind: Parameters<typeof tilePicture>[0]['kind']; shown: string | null }) =>
+    tilePicture({ renders, colourways: COLOURWAYS, shown, kind })
+
+  test('the back tile follows the colourway picked, as the lead tile does', () => {
+    const renders = { ...BASE, colourway_2: '/red', colourway_2_back: '/red-back' }
+
+    expect(tile({ renders, kind: 'view_front', shown: 'red' })).toEqual({ src: '/red', follows: true })
+    expect(tile({ renders, kind: 'view_back', shown: 'red' })).toEqual({ src: '/red-back', follows: true })
+    // The three-quarter view has no colourway picture: it stays as drawn.
+    expect(tile({ renders, kind: 'view_three_quarter', shown: 'red' })).toEqual({ src: '/tq', follows: false })
+    // The first colourway is the design as drawn.
+    expect(tile({ renders, kind: 'view_back', shown: 'first' })).toEqual({ src: '/back', follows: false })
+    expect(tile({ renders, kind: 'view_back', shown: null })).toEqual({ src: '/back', follows: false })
+  })
+
+  test('on a figure, the figure tiles follow and the garment views stay as drawn', () => {
+    const renders = { ...BASE, look_front: LOOK, look_back: '/look-back', colourway_2: '/red', colourway_2_back: '/red-back' }
+
+    expect(tile({ renders, kind: 'look_front', shown: 'red' })).toEqual({ src: '/red', follows: true })
+    expect(tile({ renders, kind: 'look_back', shown: 'red' })).toEqual({ src: '/red-back', follows: true })
+    expect(tile({ renders, kind: 'view_front', shown: 'red' })).toEqual({ src: FRONT, follows: false })
+    expect(tile({ renders, kind: 'view_back', shown: 'red' })).toEqual({ src: '/back', follows: false })
+  })
+
+  test('a colourway published without its back (before colourway backs) keeps the first back', () => {
+    const renders = { ...BASE, colourway_2: '/red' }
+
+    expect(tile({ renders, kind: 'view_front', shown: 'red' })).toEqual({ src: '/red', follows: true })
+    expect(tile({ renders, kind: 'view_back', shown: 'red' })).toEqual({ src: '/back', follows: false })
+    expect(tile({ renders, kind: 'view_back', shown: 'blue' })).toEqual({ src: '/back', follows: false })
   })
 })
 

@@ -1,5 +1,7 @@
-import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import type { Session } from '@supabase/supabase-js'
 import { create } from 'zustand'
+
+import type { BrowserSupabase } from './supabase-client'
 
 /**
  * One place for the signed-in account (A03 #147): initial load, refresh,
@@ -102,7 +104,7 @@ export function accountGuard() {
 let started: Promise<void> | null = null
 
 /** Loads the stored session once and follows refresh/expiry/sign-out. */
-export function startSession({ client }: { client: SupabaseClient | null }) {
+export function startSession({ client }: { client: BrowserSupabase | null }) {
   if (!client) {
     markAuthUnavailable()
     return Promise.resolve()
@@ -128,14 +130,14 @@ export function startSession({ client }: { client: SupabaseClient | null }) {
 export async function waitForSession({
   client,
 }: {
-  client: SupabaseClient | null
+  client: BrowserSupabase | null
 }) {
   await startSession({ client })
   return useSessionStore.getState()
 }
 
 /** `expired`: the server ended the session; the person didn't choose this. */
-export async function signOut({ client, expired = false }: { client: SupabaseClient | null; expired?: boolean }) {
+export async function signOut({ client, expired = false }: { client: BrowserSupabase | null; expired?: boolean }) {
   signingOutByChoice = !expired
 
   try {

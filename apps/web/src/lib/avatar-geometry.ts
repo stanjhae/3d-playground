@@ -77,6 +77,12 @@ export type ArmPose = {
   forward: number
   /** The arm's thickness against the house arm's (a slim sleeve takes a slimmer arm). */
   girth: number
+  /**
+   * The garment hangs over the arm, its sleeves empty (a jacket worn over
+   * the shoulders): the arm and hand aren't drawn, as a shop mannequin
+   * shows such a jacket, rather than poking through it.
+   */
+  covered?: boolean
 }
 
 export const DEFAULT_ARM_POSE: ArmPose = Object.freeze({ drop: ARM_DROP, swing: 0, out: 0, forward: 0, girth: 1 })
@@ -103,7 +109,7 @@ export function armFrame({ side, pose = DEFAULT_ARM_POSE }: { side: 'left' | 'ri
   return { origin, dir, out, forward }
 }
 
-const ARM_UP = new Vector3(0, 1, 0)
+const CAPSULE_UP = new Vector3(0, 1, 0)
 
 function buildArm({
   side,
@@ -122,8 +128,10 @@ function buildArm({
     material,
   })
   // The capsule runs along its y: turn it to point up the arm.
-  arm.quaternion.setFromUnitVectors(ARM_UP, dir.clone().negate())
+  arm.quaternion.setFromUnitVectors(CAPSULE_UP, dir.clone().negate())
   arm.position.copy(origin).addScaledVector(dir, ARM_START + ARM_LENGTH / 2)
+  // A covered arm is still there for whatever measures the body (the fit map), just not drawn.
+  arm.visible = !pose.covered
 
   const hand = part({
     name: `avatar-hand-${side}`,
@@ -132,8 +140,71 @@ function buildArm({
   })
   hand.scale.set(0.8, 1.2, 0.6)
   hand.position.copy(origin).addScaledVector(dir, ARM_START + ARM_LENGTH + 0.08)
+  hand.visible = !pose.covered
 
   return [arm, hand]
+}
+
+/** The hips: a capsule this round, standing this tall in its middle, ... */
+const HIPS_RADIUS = 0.15
+const HIPS_HALF = 0.06
+/** ... its middle at this height. */
+const HIPS_Y = 0.92
+/** The house figure's crotch: the hips' round bottom, between the legs. */
+export const HOUSE_CROTCH = HIPS_Y - HIPS_HALF - HIPS_RADIUS
+
+/**
+ * How the legs stand from the hips, and the seat between them. The house
+ * legs stand straight down, a hip's width apart, under a low round seat; a
+ * real model's trouser legs may fall a little apart and its seat be cut
+ * higher, so the legs follow each model's (`MODEL_LEG_POSE`).
+ */
+export type LegPose = {
+  /** Out from straight down, in the body's front plane, turning at the house hip joint (radians). */
+  spread: number
+  /** The leg's thickness against the house leg's (a slim trouser leg takes a slimmer leg). */
+  girth: number
+  /** The hips' lowest point, between the legs (metres): the hips are squashed up to it, their top kept. */
+  crotch: number
+}
+
+export const DEFAULT_LEG_POSE: LegPose = Object.freeze({ spread: 0, girth: 1, crotch: HOUSE_CROTCH })
+
+/** The house leg's radius, in the body's frame at base measurements. */
+export const LEG_RADIUS = 0.056
+/** The hip joint: this far out from the body's middle ... */
+export const LEG_X = 0.078
+/** ... at this height, inside the hips, where the leg's straight part starts ... */
+export const LEG_TOP = 0.84
+/** ... for this long (to the ankle; the capsule's round end is the foot). */
+export const LEG_LENGTH = 0.74
+
+/**
+ * One leg's frame, in the body's own frame at base measurements: the hip
+ * joint, the way down the leg, and two directions square to it (`out`,
+ * away from the body; `forward`, towards the wearer's front), as
+ * `armFrame` gives an arm's.
+ */
+export function legFrame({ side, pose = DEFAULT_LEG_POSE }: { side: 'left' | 'right'; pose?: LegPose }) {
+  const sign = side === 'left' ? -1 : 1
+  const origin = new Vector3(sign * LEG_X, LEG_TOP, 0)
+  const dir = new Vector3(sign * Math.sin(pose.spread), -Math.cos(pose.spread), 0)
+  const out = new Vector3(Math.cos(pose.spread) * sign, Math.sin(pose.spread), 0)
+  const forward = new Vector3(0, 0, 1)
+  return { origin, dir, out, forward }
+}
+
+function buildLeg({ side, material, pose }: { side: 'left' | 'right'; material: MeshStandardMaterial; pose: LegPose }) {
+  const { origin, dir } = legFrame({ side, pose })
+  const leg = part({
+    name: `avatar-leg-${side}`,
+    geometry: new CapsuleGeometry(LEG_RADIUS * pose.girth, LEG_LENGTH, 4, 10),
+    material,
+  })
+  // The capsule runs along its y: turn it to point up the leg.
+  leg.quaternion.setFromUnitVectors(CAPSULE_UP, dir.clone().negate())
+  leg.position.copy(origin).addScaledVector(dir, LEG_LENGTH / 2)
+  return leg
 }
 
 /**
@@ -144,10 +215,13 @@ function buildArm({
 export function createProceduralAvatar({
   measurements,
   armPose = DEFAULT_ARM_POSE,
+  legPose = DEFAULT_LEG_POSE,
 }: {
   measurements: AvatarMeasurements
   /** How the arms hang (`modelArmPose`): the house pose unless a real model's sleeves say otherwise. */
   armPose?: ArmPose
+  /** How the legs stand (`modelLegPose`): the house pose unless a real model's trouser legs say otherwise. */
+  legPose?: LegPose
 }) {
   const heightScale = measurements.height / BASE_HEIGHT_CM
   const chestScale = measurements.chest / BASE_CHEST_CM
@@ -156,27 +230,24 @@ export function createProceduralAvatar({
   const root = new Group()
   root.name = 'avatar-root'
 
-  const legLeft = part({
-    name: 'avatar-leg-left',
-    geometry: new CapsuleGeometry(0.056, 0.74, 4, 10),
-    material,
-  })
-  legLeft.position.set(-0.078, 0.47, 0)
-  const legRight = legLeft.clone()
-  legRight.name = 'avatar-leg-right'
-  legRight.position.x = 0.078
+  const legLeft = buildLeg({ side: 'left', material, pose: legPose })
+  const legRight = buildLeg({ side: 'right', material, pose: legPose })
 
   const hips = part({
     name: 'avatar-hips',
-    geometry: new CapsuleGeometry(0.15, 0.12, 6, 16),
+    geometry: new CapsuleGeometry(HIPS_RADIUS, HIPS_HALF * 2, 6, 16),
     material,
   })
-  hips.position.set(0, 0.92, 0)
+  // A seat cut higher than the house one draws the hips up from below: squashed
+  // to reach down only to the pose's crotch, the top where it was (inside the torso).
+  const hipsTop = HIPS_Y + HIPS_HALF + HIPS_RADIUS
+  const hipsHeight = (hipsTop - legPose.crotch) / (hipsTop - HOUSE_CROTCH)
+  hips.position.set(0, hipsTop - (HIPS_HALF + HIPS_RADIUS) * hipsHeight, 0)
   // Hips follow the waist; the shared root scale already carries the chest.
   const build = measurements.build ?? 'neutral'
   const hipScale = measurements.hip ? measurements.hip / (BASE_WAIST_CM * 1.22) : waistScale
   const hipRatio = hipScale / chestScale
-  hips.scale.set(hipRatio, 1, TORSO_DEPTH * hipRatio)
+  hips.scale.set(hipRatio, hipsHeight, TORSO_DEPTH * hipRatio)
 
   const torso = part({
     name: 'avatar-torso',
@@ -370,15 +441,53 @@ export function realGarmentSeat({ modelSrc }: { modelSrc?: string | null } = {})
  * draped on this very arm; the sleeveless ones) keeps the house pose.
  * avatars.test.ts measures every model again and checks no arm shows
  * through a sleeve.
+ *
+ * The shorts suit's jacket is worn over the shoulders, its sleeves hanging
+ * empty (one tucked into a pocket), and it was draped tight to the body:
+ * no pose puts an arm in a sleeve, and none keeps one under the jacket
+ * (the best measured still showed through it along a sixth of the arm,
+ * the right arm out of its back the whole way down). So the arms are
+ * `covered`: they hang straight down under the jacket, and neither they
+ * nor the hands are drawn, as a shop mannequin wears a jacket over its
+ * shoulders.
  */
 export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
   '/models/coat.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9 }),
   '/models/tailored.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95 }),
   '/models/mixed.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8 }),
   '/models/hoodie.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1 }),
+  '/models/suit.glb': Object.freeze({ drop: 0, swing: 0, out: -0.03, forward: 0, girth: 1, covered: true }),
 })
 
 /** How the arms hang for a model (the house pose for the procedural tee, or a model not listed). */
 export function modelArmPose({ modelSrc }: { modelSrc?: string | null }): ArmPose {
   return (modelSrc ? MODEL_ARM_POSE[modelSrc] : undefined) ?? DEFAULT_ARM_POSE
+}
+
+/**
+ * How the mannequin's legs stand in each real model's trousers.
+ *
+ * The house legs stand straight down, 7.8 cm either side of the middle,
+ * under hips whose round bottom hangs to 71 cm between them. The trouser
+ * suit's trouser legs fall a little apart (their hems' middles are 10 cm
+ * out) and are cut close, so the inner side of each leg, from the knee
+ * down to the hem and round to the back of the calf, showed through the
+ * cloth (founder, Dec 2026); and its back seam is cut up between the legs
+ * to 82 cm, close to the body, so the bottom of the hips showed through
+ * the seat. Each pose here is measured, as the arms' are
+ * (`sleeve-measure.ts`): the leg is turned out from the house hip joint
+ * until it sits inside the trouser leg from the crotch to above the hem,
+ * slimmed only as far as the cut needs, and the hips' bottom drawn up
+ * only until the seat sits inside the cloth. A model that isn't listed
+ * (the other trousers, the shorts, the skirts) keeps the house pose.
+ * avatars.test.ts measures them again and checks no leg or seat shows
+ * through the trousers.
+ */
+export const MODEL_LEG_POSE: Readonly<Record<string, LegPose>> = Object.freeze({
+  '/models/tailored.glb': Object.freeze({ spread: 0.035, girth: 0.95, crotch: 0.825 }),
+})
+
+/** How the legs stand for a model (the house pose for a model not listed). */
+export function modelLegPose({ modelSrc }: { modelSrc?: string | null }): LegPose {
+  return (modelSrc ? MODEL_LEG_POSE[modelSrc] : undefined) ?? DEFAULT_LEG_POSE
 }

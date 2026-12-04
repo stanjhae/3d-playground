@@ -7,8 +7,10 @@ import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel
  * colours and notes for one design, arranges them, undoes, and places a
  * board image on the garment in one action (a button, or a drag onto the
  * cloth). The board's colours show in every colour picker. The board is
- * stored apart from the design: the design's document never holds it. On a
- * phone it is a full-height sheet.
+ * stored apart from the design: the design's document never holds it. At lg
+ * it docks at the right and the stage stops short of it, so the garment stays
+ * in view to drop on, down to laptop sizes. On a phone it is a full-height
+ * sheet.
  *
  * Uploading needs local Supabase storage; see docs/e2e.md.
  */
@@ -99,6 +101,30 @@ async function frontOfCloth({ page }: { page: Page }) {
   return found!
 }
 
+/**
+ * The open board leaves the garment clear (laptop fix, 4 Dec): the stage
+ * stops short of the board, so the middle of the 3D canvas is uncovered
+ * cloth, wide enough to aim a drop at.
+ */
+async function expectGarmentClear({ page, label }: { page: Page; label: string }) {
+  const read = () =>
+    page.locator(STAGE).evaluate((node) => {
+      type Probe = (clientX: number, clientY: number) => { panel: string } | null
+      const probe = (node as HTMLCanvasElement & { flvPanelPointAt?: Probe }).flvPanelPointAt
+      const rect = node.getBoundingClientRect()
+      const boardRect = document.querySelector('[data-testid="mood-board"]')!.getBoundingClientRect()
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      return {
+        clearOfBoard: rect.right <= boardRect.left + 1,
+        wideEnough: rect.width >= 300,
+        centreUncovered: document.elementFromPoint(x, y) === node,
+        centrePanel: probe?.(x, y)?.panel ?? null,
+      }
+    })
+  await expect.poll(read, { message: label }).toEqual({ clearOfBoard: true, wideEnough: true, centreUncovered: true, centrePanel: 'front' })
+}
+
 async function dragTo({ page, handle, to }: { page: Page; handle: Locator; to: { x: number; y: number } }) {
   const from = (await handle.boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
@@ -119,6 +145,7 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await expect(board({ page }).getByRole('heading', { name: 'Mood board' })).toBeVisible()
   await expect(board({ page })).toContainText('Only you see the board')
+  await expectGarmentClear({ page, label: '1280×800' })
 
   // A note, written in.
   await board({ page }).getByRole('button', { name: 'Add note' }).click()
@@ -164,6 +191,8 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
 
   // Resized from its corner.
   const corner = board({ page }).getByTestId('mood-board-resize')
+  // The board's column scrolls: at a laptop's width the corner can sit below its fold.
+  await corner.scrollIntoViewIfNeeded()
   const cornerBox = (await corner.boundingBox())!
   await page.mouse.move(cornerBox.x + cornerBox.width / 2, cornerBox.y + cornerBox.height / 2)
   await page.mouse.down()
@@ -196,6 +225,22 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
   await board({ page }).getByRole('button', { name: 'Close mood board' }).click()
   await expect(board({ page })).toHaveCount(0)
   expectNoCspViolations({ violations })
+})
+
+test('at laptop sizes the open board leaves the garment in view', async ({ page }) => {
+  test.setTimeout(120_000)
+  await openDesign({ page, label: 'mood-board-laptop' })
+  await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Mood board' }).click()
+  await expect(board({ page }).getByRole('heading', { name: 'Mood board' })).toBeVisible()
+
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expectGarmentClear({ page, label: `${viewport.width}×${viewport.height}` })
+  }
 })
 
 test.describe('on a phone', () => {

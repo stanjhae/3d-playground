@@ -19,6 +19,10 @@ import {
   studioPhoneToolsClass,
   studioSceneClass,
   studioSectionClass,
+  MOOD_BOARD_WIDTH,
+  STUDIO_RIGHT_BOARD,
+  moodBoardDockClass,
+  studioCameraBarClass,
 } from './studio-chrome'
 
 describe('nextClothOpen', () => {
@@ -98,6 +102,22 @@ describe('look sheet chrome', () => {
 
   test('keeps a stable id for the cloth list', () => {
     expect(CLOTH_LIST_ID).toBe('cloth-list')
+  })
+})
+
+describe('the mood board at lg', () => {
+  test('docks at the right, and the stage stops short of it so the garment stays clear', () => {
+    // The class is written out for Tailwind; it must match the width the stage leaves.
+    expect(moodBoardDockClass({ lgUp: true })).toContain(`w-[${MOOD_BOARD_WIDTH}]`)
+    expect(moodBoardDockClass({ lgUp: true })).toContain('right-3')
+    expect(STUDIO_RIGHT_BOARD).toBe(`calc(${MOOD_BOARD_WIDTH} + 1.5rem)`)
+    expect(studioSceneClass()).toContain('lg:pr-[var(--studio-right,0px)]')
+    expect(dualStudioGridClass()).toContain('lg:pr-[max(0.75rem,var(--studio-right,0px))]')
+    expect(studioCameraBarClass()).toContain('var(--studio-right,0px)')
+  })
+
+  test('is a full-height sheet below lg', () => {
+    expect(moodBoardDockClass({ lgUp: false })).toBe('fixed inset-0 z-50 h-dvh')
   })
 })
 

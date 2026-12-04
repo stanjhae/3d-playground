@@ -50,6 +50,8 @@ describe('grouped undo and redo on the tee (E09 #160)', () => {
 
     store().addGraphic({ src: '/graphics/cross-simple.svg' })
     const mark = store().selectedLayerId!
+    // Where it was placed for you (on the front's print face, `print-face.ts`).
+    const { x: placedX } = store().document.layers.find((layer) => layer.id === mark) as { x: number }
     drag({ layerId: mark, to: 0.7 })
     expect(store().undoCount).toBe(3)
 
@@ -62,7 +64,7 @@ describe('grouped undo and redo on the tee (E09 #160)', () => {
     expect(store().document.layers.find((layer) => layer.id === word)).toMatchObject({ content: 'A' })
     store().undoLast()
     store().undoLast()
-    expect(store().document.layers.find((layer) => layer.id === mark)).toMatchObject({ x: 0.5 })
+    expect(store().document.layers.find((layer) => layer.id === mark)).toMatchObject({ x: placedX })
     store().undoLast()
     store().undoLast()
     expect(store().document.layers.flatMap((layer) => (layer.kind === 'paint' ? layer.strokes : []))).toEqual([])
@@ -140,7 +142,9 @@ describe('grouped undo and redo on the tee (E09 #160)', () => {
 
     store().updateLayer({ layerId: word, patch: { content: 'x'.repeat(CANONICAL_LIMITS.textLength + 1) } })
     expect(store().limitNotice).not.toBeNull()
-    store().startLayerEdit({ edit: { layerId: mark, x: 0.5, y: 0.48, scale: 0.28, rotation: 0 } })
+    // A drag that ends where it started: the mark's own place.
+    const { x, y, scale } = store().document.layers.find((layer) => layer.id === mark) as { x: number; y: number; scale: number }
+    store().startLayerEdit({ edit: { layerId: mark, x, y, scale, rotation: 0 } })
     store().endLayerEdit()
 
     expect(store()).toMatchObject({ undoCount: 2, redoCount: 1 })
@@ -149,7 +153,9 @@ describe('grouped undo and redo on the tee (E09 #160)', () => {
   test('a drag cancelled by undo mid-gesture leaves no extra step', () => {
     store().addGraphic({ src: '/graphics/cross-simple.svg' })
     const mark = store().selectedLayerId!
-    store().startLayerEdit({ edit: { layerId: mark, x: 0.5, y: 0.48, scale: 0.28, rotation: 0 } })
+    // A drag that ends where it started: the mark's own place.
+    const { x, y, scale } = store().document.layers.find((layer) => layer.id === mark) as { x: number; y: number; scale: number }
+    store().startLayerEdit({ edit: { layerId: mark, x, y, scale, rotation: 0 } })
     store().moveLayerEdit({ edit: { layerId: mark, x: 0.9, y: 0.48, scale: 0.28, rotation: 0 } })
 
     store().undoLast()
