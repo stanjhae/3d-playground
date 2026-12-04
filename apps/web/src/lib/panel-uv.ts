@@ -1,5 +1,5 @@
 import type { PanelId } from './design-document'
-import { TORSO_V0 } from './tee-geometry'
+import { TORSO_V0 } from './tee-torso'
 
 export type UvRect = {
   u0: number

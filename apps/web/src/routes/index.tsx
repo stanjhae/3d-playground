@@ -9,7 +9,7 @@ import { scrollToSection } from '../lib/prefers-reduced-motion'
 import { releaseStaticShell, STATIC_LANDING_ID } from '../lib/static-shell'
 
 /** Dev only: the poster's photo bench (scripts/bake-landing-poster.mjs). */
-const PosterBench = lazy(() => import('../components/landing/PosterBench'))
+const PosterBench = import.meta.env.DEV ? lazy(() => import('../components/landing/PosterBench')) : () => null
 
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>) => {
