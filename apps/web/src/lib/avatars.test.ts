@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { Matrix4, type Mesh, Vector3 } from 'three'
+import { Matrix4, type Mesh, Quaternion, Vector3 } from 'three'
 
 import {
   AVATAR_PRESETS,
@@ -16,16 +16,25 @@ import {
   armFrame,
   createProceduralAvatar,
   DEFAULT_ARM_POSE,
+  DEFAULT_LEG_POSE,
+  HOUSE_CROTCH,
+  LEG_LENGTH,
+  LEG_RADIUS,
+  LEG_TOP,
+  legFrame,
   MODEL_ARM_POSE,
+  MODEL_LEG_POSE,
   modelArmPose,
+  modelLegPose,
   modelShoulderLift,
   realGarmentSeat,
   SHOULDER_CLEARANCE,
   type ArmPose,
   type AvatarMeasurements,
+  type LegPose,
 } from './avatar-geometry'
-import { armInSleeve, garmentCloth, insideBody, type MeasuredMesh, sleeveCloth, sleeveReach } from './sleeve-measure'
-import { armAxis, BODY_LANDMARKS } from './cloth/colliders'
+import { armInSleeve, garmentCloth, insideBody, legInTrousers, type MeasuredMesh, seatInTrousers, sleeveCloth, sleeveReach, trouserCloth, trouserCrotch, trouserReach, wholeCloth } from './sleeve-measure'
+import { armAxis, BODY_LANDMARKS, bodyColliders } from './cloth/colliders'
 import { avatarFitShapes, deepestClip, fitGarment, type FitPart } from './garment-fit'
 import { resolveTemplate, TEMPLATE_IDS } from './template-manifest'
 import { SLEEVE_PIVOT, createTeeMesh } from './tee-geometry'
@@ -389,6 +398,8 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
    * the cloth and isn't inside the body itself.
    */
   async function showing({ file, pose }: { file: string; pose: ArmPose }) {
+    // A covered arm isn't drawn: none of it can show.
+    if (pose.covered) return []
     const { sleeves, whole } = await cloth(file)
     return (['left', 'right'] as const).flatMap((side) => {
       const reach = sleeveReach({ cloth: sleeves[side], pose })
@@ -411,15 +422,17 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
   /**
    * The share of the sampled arm that still shows, posed, per model: what
    * the measured poses achieve, not a goal. The tailored suit's arms are
-   * all inside. What shows of the others is near the top of the arm, where
-   * the house shoulder is broader than the cut (the shirt's is narrow), and
-   * the odd point where two panels of a sleeve don't quite meet.
+   * all inside; the shorts suit's are covered, not drawn. What shows of
+   * the others is near the top of the arm, where the house shoulder is
+   * broader than the cut (the shirt's is narrow), and the odd point where
+   * two panels of a sleeve don't quite meet.
    */
   const SHOWING_AT_MOST: Readonly<Record<string, number>> = {
     '/models/tailored.glb': 0,
     '/models/coat.glb': 0.01,
     '/models/hoodie.glb': 0.03,
     '/models/mixed.glb': 0.08,
+    '/models/suit.glb': 0,
   }
 
   test('posed, the arms sit inside the sleeves: what still shows is within each model’s measured share', async () => {
@@ -436,10 +449,32 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
   }, 120_000)
 
   // The shorts suit's jacket is worn over the shoulders, its sleeves hanging
-  // empty: an arm can't go into them, and no pose measured so far keeps the
-  // arms clear of the jacket. It keeps the house arms until one does.
-  test.fails('the shorts suit: no arm shows through its jacket (not fixed yet)', async () => {
-    expect(await showing({ file: '/models/suit.glb', pose: modelArmPose({ modelSrc: '/models/suit.glb' }) })).toEqual([])
+  // empty: an arm can't go into them, and no pose keeps the arms under it.
+  test('the shorts suit: no arm shows through its jacket (the arms are under it, not drawn, as on a shop mannequin)', async () => {
+    const file = '/models/suit.glb'
+    const pose = modelArmPose({ modelSrc: file })
+    expect(pose.covered).toBe(true)
+    expect(await showing({ file, pose })).toEqual([])
+    // Drawn, they'd show through the jacket (no pose keeps them in): that's why they're covered.
+    const { sleeves, whole } = await cloth(file)
+    const drawn = (['left', 'right'] as const).flatMap((side) =>
+      armInSleeve({ cloth: whole[side], pose, radius: ARM_RADIUS, from: 0.08, to: sleeveReach({ cloth: sleeves[side], pose }) - 0.03, hidden }),
+    )
+    expect(drawn.filter((at) => at.clearance < -TOLERANCE).length / drawn.length).toBeGreaterThan(0.1)
+
+    const { root } = createProceduralAvatar({ measurements: DEFAULT_AVATAR_MEASUREMENTS, armPose: pose })
+    for (const side of ['left', 'right'] as const) {
+      // Not drawn, arms nor hands; still there, for the fit map.
+      expect(root.getObjectByName(`avatar-arm-${side}`)?.visible).toBe(false)
+      expect(root.getObjectByName(`avatar-hand-${side}`)?.visible).toBe(false)
+    }
+    // Every other model's arms are drawn.
+    for (const other of [DEFAULT_ARM_POSE, ...Object.values(MODEL_ARM_POSE).filter((each) => each !== pose)]) {
+      expect(other.covered).toBeFalsy()
+      const { root: drawnRoot } = createProceduralAvatar({ measurements: DEFAULT_AVATAR_MEASUREMENTS, armPose: other })
+      expect(drawnRoot.getObjectByName('avatar-arm-left')?.visible).toBe(true)
+      expect(drawnRoot.getObjectByName('avatar-hand-right')?.visible).toBe(true)
+    }
   }, 120_000)
 
   test('a pose slims the arm only as far as its sleeves need', async () => {
@@ -507,6 +542,145 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
       const along = new Vector3(...drape.origin).addScaledVector(new Vector3(...drape.dir), ARM_START + ARM_LENGTH / 2)
       expect(arm.position.distanceTo(along)).toBeLessThan(1e-6)
     }
+  })
+})
+
+describe('legs and seat inside the trousers (founder: a leg showed through the back of the trouser suit’s trousers)', () => {
+  /** A point of a leg or the seat may stand this far out of the cloth (the cloth's own thickness), as an arm's may. */
+  const TOLERANCE = 0.0025
+  /** The real models with trouser legs. */
+  const TROUSERED = ['/models/tailored.glb', '/models/trousers.glb']
+
+  const measured = new Map<string, { sides: ReturnType<typeof trouserCloth>; whole: ReturnType<typeof wholeCloth>; crotch: number }>()
+  async function cloth(file: string) {
+    if (!measured.has(file)) {
+      const meshes = await modelMeshes({ file })
+      const lift = modelShoulderLift({ modelSrc: file })
+      measured.set(file, { sides: trouserCloth({ meshes, lift }), whole: wholeCloth({ meshes, lift }), crotch: trouserCrotch({ meshes, lift }) })
+    }
+    return measured.get(file)!
+  }
+
+  /**
+   * The leg's surface from the crotch (above it the seat closes the cloth
+   * across the middle) to just above the hem, each point checked against
+   * the cloth on its own side of the body: a point shows when it stands
+   * outside its trouser leg and isn't inside the body itself (the hips,
+   * where the leg meets them, as the pose shapes them).
+   */
+  async function showing({ file, pose }: { file: string; pose: LegPose }) {
+    const { sides, crotch } = await cloth(file)
+    const hidden = insideBody({ legPose: pose })
+    return (['left', 'right'] as const).flatMap((side) => {
+      const { origin, dir } = legFrame({ side, pose })
+      const reach = trouserReach({ cloth: sides[side], pose })
+      const from = (crotch - origin.y) / dir.y
+      const samples = legInTrousers({ cloth: sides[side], pose, radius: LEG_RADIUS * pose.girth, from, to: reach - 0.03, hidden })
+      return samples.filter((sample) => sample.clearance < -TOLERANCE).map((sample) => ({ side, ...sample, of: samples.length }))
+    })
+  }
+  const where = (shown: Awaited<ReturnType<typeof showing>>) =>
+    shown.slice(0, 5).map((at) => `${at.side} ${(at.t * 100).toFixed(0)} cm down, ${Math.round((at.angle * 180) / Math.PI)}°`).join('; ')
+
+  /** The seat's points that stand out of the cloth (`seatInTrousers`). */
+  async function seatShowing({ file, pose }: { file: string; pose: LegPose }) {
+    const samples = seatInTrousers({ cloth: (await cloth(file)).whole, pose })
+    return samples.filter((sample) => sample.clearance < -TOLERANCE).map((sample) => ({ ...sample, of: samples.length }))
+  }
+  const seatWhere = (shown: Awaited<ReturnType<typeof seatShowing>>) =>
+    shown.slice(0, 5).map((at) => `${(at.y * 100).toFixed(0)} cm up, ${Math.round((at.angle * 180) / Math.PI)}°`).join('; ')
+
+  test('the house legs show through the trouser suit’s trousers: inside the calf, round to the back', async () => {
+    const shown = await showing({ file: '/models/tailored.glb', pose: DEFAULT_LEG_POSE })
+    expect(shown.length / shown[0]!.of / 2).toBeGreaterThan(0.1)
+    // Below the knee (35 cm down from the hip joint), on the inner side (90° forward, 180° in, 270° back).
+    const elsewhere = shown.filter((at) => !(at.t > 0.33 && at.angle >= Math.PI / 2 && at.angle <= (3 * Math.PI) / 2))
+    expect(elsewhere, where(elsewhere)).toEqual([])
+  }, 60_000)
+
+  test('the house seat shows through the trouser suit’s: its back seam is cut up between the legs, close to the body', async () => {
+    const shown = await seatShowing({ file: '/models/tailored.glb', pose: DEFAULT_LEG_POSE })
+    expect(shown.length).toBeGreaterThan(5)
+    // Below the house hips' widest (86 cm), where their round bottom hangs.
+    expect(shown.every((at) => at.y < 0.86), seatWhere(shown)).toBe(true)
+  }, 60_000)
+
+  test('posed, no leg shows through any trousers, from the crotch to the hem, and no seat through theirs', async () => {
+    expect(Object.keys(MODEL_LEG_POSE).every((file) => TROUSERED.includes(file))).toBe(true)
+    for (const file of TROUSERED) {
+      const pose = modelLegPose({ modelSrc: file })
+      const shown = await showing({ file, pose })
+      expect(shown, `${file}: ${where(shown)}`).toEqual([])
+      const seat = await seatShowing({ file, pose })
+      expect(seat, `${file}: ${seatWhere(seat)}`).toEqual([])
+    }
+  }, 60_000)
+
+  test('a pose turns the legs out only a little, and slims them and raises the seat only as far as its trousers need', async () => {
+    for (const [file, pose] of Object.entries(MODEL_LEG_POSE)) {
+      // Under 4° out: the feet a few centimetres further apart, not astride.
+      expect(pose.spread, file).toBeGreaterThanOrEqual(0)
+      expect(pose.spread, file).toBeLessThan(0.07)
+      expect(pose.girth, file).toBeGreaterThanOrEqual(0.85)
+      expect(pose.girth, file).toBeLessThanOrEqual(1)
+      if (pose.girth < 1) {
+        // A step thicker, some of the leg shows.
+        expect((await showing({ file, pose: { ...pose, girth: pose.girth + 0.05 } })).length, file).toBeGreaterThan(0)
+      }
+      // The crotch no lower than the house one, and below where the legs start (a person's is about this high).
+      expect(pose.crotch, file).toBeGreaterThanOrEqual(HOUSE_CROTCH)
+      expect(pose.crotch, file).toBeLessThan(LEG_TOP)
+      if (pose.crotch > HOUSE_CROTCH) {
+        // Half a centimetre lower, some of the seat shows.
+        expect((await seatShowing({ file, pose: { ...pose, crotch: pose.crotch - 0.005 } })).length, file).toBeGreaterThan(0)
+      }
+    }
+  }, 60_000)
+
+  test('the trousers, the tees and anything unknown keep the house legs', () => {
+    for (const modelSrc of ['/models/trousers.glb', '/models/suit.glb', TEE_CREW_SHORT_V6.geometry.file, '/models/unknown.glb', null, undefined]) {
+      expect(modelLegPose({ modelSrc })).toBe(DEFAULT_LEG_POSE)
+    }
+  })
+
+  test('the mannequin’s legs follow the pose: down the leg’s axis, at its girth, the hips down to its crotch', () => {
+    for (const pose of [DEFAULT_LEG_POSE, ...Object.values(MODEL_LEG_POSE)]) {
+      const { root } = createProceduralAvatar({ measurements: DEFAULT_AVATAR_MEASUREMENTS, legPose: pose })
+      for (const side of ['left', 'right'] as const) {
+        const leg = root.getObjectByName(`avatar-leg-${side}`) as Mesh
+        leg.updateMatrix()
+        const { origin, dir } = legFrame({ side, pose })
+        const ends = [LEG_LENGTH / 2, -LEG_LENGTH / 2].map((y) => new Vector3(0, y, 0).applyMatrix4(leg.matrix).sub(origin))
+        expect(ends[0]!.length()).toBeLessThan(1e-6)
+        expect(ends[1]!.dot(dir)).toBeCloseTo(LEG_LENGTH, 6)
+        expect(ends[1]!.clone().addScaledVector(dir, -LEG_LENGTH).length()).toBeLessThan(1e-6)
+        expect((leg.geometry as unknown as { parameters: { radius: number } }).parameters.radius).toBeCloseTo(LEG_RADIUS * pose.girth, 9)
+      }
+      const hips = root.getObjectByName('avatar-hips') as Mesh
+      hips.updateMatrix()
+      hips.geometry.computeBoundingBox()
+      const box = hips.geometry.boundingBox!.clone().applyMatrix4(hips.matrix)
+      expect(box.min.y).toBeCloseTo(pose.crotch, 6)
+      // Its top stays where the house hips' is, inside the torso.
+      expect(box.max.y).toBeCloseTo(0.92 + 0.06 + 0.15, 6)
+    }
+  })
+
+  test('the house leg is where it always was (the drape body’s leg), and the house hips too', () => {
+    const { root } = createProceduralAvatar({ measurements: DEFAULT_AVATAR_MEASUREMENTS })
+    for (const side of ['left', 'right'] as const) {
+      const leg = root.getObjectByName(`avatar-leg-${side}`) as Mesh
+      // The drape body's legs are the mirror of these (its "left" is +x).
+      const drape = bodyColliders().find((capsule) => capsule.name === `leg-${side === 'left' ? 'right' : 'left'}`)!
+      const middle = new Vector3(...drape.a).add(new Vector3(...drape.b)).multiplyScalar(0.5)
+      expect(leg.position.distanceTo(middle)).toBeLessThan(1e-6)
+      expect(leg.quaternion.angleTo(new Quaternion())).toBeLessThan(1e-6)
+      expect((leg.geometry as unknown as { parameters: { radius: number; height: number } }).parameters).toMatchObject({ radius: drape.r, height: LEG_LENGTH })
+    }
+    const hips = root.getObjectByName('avatar-hips')!
+    expect(hips.position.distanceTo(new Vector3(0, 0.92, 0))).toBeLessThan(1e-9)
+    expect(hips.scale.y).toBeCloseTo(1, 9)
+    expect(HOUSE_CROTCH).toBeCloseTo(0.71, 9)
   })
 })
 

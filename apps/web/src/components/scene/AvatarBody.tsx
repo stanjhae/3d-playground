@@ -5,6 +5,7 @@ import {
   createProceduralAvatar,
   disposeAvatarGroup,
   modelArmPose,
+  modelLegPose,
   modelShoulderLift,
   realGarmentSeat,
   type AvatarMeasurements,
@@ -43,6 +44,8 @@ export function AvatarBody({
   const garmentId = garmentIdProp ?? storeGarmentId
   // The arms hang at the angle of the model's sleeves, so they stay inside them.
   const armPose = useMemo(() => modelArmPose({ modelSrc }), [modelSrc])
+  // And the legs stand as the model's trouser legs fall, so they stay inside them.
+  const legPose = useMemo(() => modelLegPose({ modelSrc }), [modelSrc])
   // The fit map is the studio's (the share page passes its own figure and shows none).
   const fitSize = useFitViewStore((state) => (measurementsProp ? null : state.fitMap ? state.size : null))
   const garmentRef = useRef<Group>(null)
@@ -60,7 +63,7 @@ export function AvatarBody({
   mountRef.current = mount
 
   useEffect(() => {
-    const built = createProceduralAvatar({ measurements: avatarMeasurements, armPose })
+    const built = createProceduralAvatar({ measurements: avatarMeasurements, armPose, legPose })
     setMount((previous) => {
       if (previous) {
         disposeAvatarGroup({ group: previous.root })
@@ -71,7 +74,7 @@ export function AvatarBody({
         garment: built.garment,
       }
     })
-  }, [armPose, avatarMeasurements])
+  }, [armPose, avatarMeasurements, legPose])
 
   useEffect(() => {
     return () => {
