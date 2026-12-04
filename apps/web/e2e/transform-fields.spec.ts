@@ -29,7 +29,8 @@ test('typed, stepped and dragged placement are one undo step each', async ({ pag
   const x = page.getByRole('textbox', { name: 'Position X, percent of panel' })
   const y = page.getByRole('textbox', { name: 'Position Y, percent of panel' })
   const xSlider = page.getByRole('slider', { name: 'Position X', exact: true })
-  await expect(x).toHaveValue('50')
+  // A typed word starts on the body's centre line, the middle of the front's print face (`print-face.ts`).
+  await expect(x).toHaveValue('60')
   await expect(page.getByRole('textbox', { name: 'Size, percent' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Rotate, degrees' })).toHaveValue('0')
 

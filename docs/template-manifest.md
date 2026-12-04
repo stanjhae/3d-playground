@@ -56,6 +56,12 @@ Legacy v1 imports (`legacy-import.ts`) still pin `@1`, because v1 placement is r
 
 A real-model design (`modelFrame` on its render document) is framed by the model itself. The builder records each model's bounds and each panel's centre in its manifest. `modelSeat` (`studio-camera.ts`) seats the front, back and three-quarter views in the tee's directions, at a distance that fits the model with room around it. It aims each sleeve view at the sleeve on that side, and a sleeveless garment gets a side view instead. Live views and published stills use the same seats. Everything below describes the procedural tee (`@1`–`@3`).
 
+### On the figure
+
+A still of the figure wearing the design (`look_front`, `look_back`) is framed from the scene as it stands, not from a fixed seat (beta, Dec 2026: head to toe made the garment small). `StudioCamera` measures every vertex of what the figure wears and the figure's head and floor; `figureStillBounds` takes the garment plus the figure from the top of its head down to about its knees (`FIGURE_STILL_KNEE`, 28% of its height up from the floor), or lower when the garment reaches lower (trousers, a long coat); `figureStillSeat` seats the camera in the preset's direction as close as fits those bounds with the still's 12% margin on every side, centred on them. Every corner of the bounds is inside, so every garment vertex is too. The sleeve views and the live figure views keep their seats. `capture-framing.test.ts` checks the house tee, the real tee, the trousers and the coat on two figures at every canvas shape.
+
+A wide print on a panel that wraps round the body (the tee from `@6`) is kept to the part of the panel a picture shows, its face (`print-face.ts`): new words and starters are placed on it, and saved designs are fitted to it when they open in the studio and on the share page and studio cards.
+
 ### The procedural tee
 
 Studio views and published stills share one camera setup, `src/lib/studio-camera.ts`. The scene (`StudioStage.tsx`) and the capture path (`capture-still.ts`) both read it. The camera is separate from canonical content: switching views never changes the document or its revision.

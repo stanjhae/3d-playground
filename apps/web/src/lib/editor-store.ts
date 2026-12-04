@@ -33,6 +33,7 @@ import {
   oppositePanel,
   type DesignDocument,
   type DesignLayer,
+  type GraphicLayer,
   type NeckId,
   type PanelId,
   type PatternId,
@@ -109,6 +110,7 @@ import {
 } from './canonical-commands'
 import { upgradeToCurrentTemplate } from './template-upgrade'
 import { canonicalPanel, renderPanel, renderPanelSurface, rendersMirrored } from './render-projection'
+import { acrossFace, faceMiddle, fitDocumentToPrintFaces, fitPanelToPrintFace, fitToPrintFace, printFace } from './print-face'
 import { NUDGE_MERGE_MS } from './studio-keys'
 import { clampShape, type GarmentShape, type ShapeSpec } from './garment-shape-params'
 import { writableShapeSpec } from './shape-beta'
@@ -651,6 +653,61 @@ const canonicalShelves = new Map<GarmentId, TeeEngine>()
 
 function teeActive() {
   return isCanonicalGarment({ garmentId: activeGarment })
+}
+
+/**
+ * A mark placed for you (no point given) on a wrapped side: it starts in the
+ * middle of what a picture shows of it, on the body's centre line, and is
+ * kept to it (`print-face.ts`), as a word placed for you is.
+ */
+function placedForYou<T extends GraphicLayer | TextLayer>({ layer }: { layer: T }): T {
+  const template = tee.stack.document.template
+  const face = teeActive() ? printFace({ template, panel: layer.panel }) : undefined
+
+  if (!face) {
+    return layer
+  }
+
+  const [placed] = fitToPrintFace({
+    layers: [{ ...layer, x: faceMiddle({ face }), surface: renderPanelSurface({ panel: layer.panel, template }) }],
+    face,
+  })
+  return { ...layer, x: placed!.x, y: placed!.y, scale: placed!.scale }
+}
+
+/**
+ * A starter layout's words and marks on each wrapped side (`print-face.ts`):
+ * its shares across the front are taken across what a picture shows of it,
+ * so its centre is the body's, and each group is kept to that as one piece.
+ * The Statement starter's word ran round the tee's sides and under the arms.
+ */
+function onPrintFace({ commands, template }: { commands: DesignCommand[]; template: { id: string; version: number } }) {
+  const placed = commands.flatMap((command) => (command.type === 'addText' || command.type === 'addGraphic' ? [command.layer] : []))
+  const fitted = new Map<string, DesignLayer>()
+
+  for (const panel of new Set(placed.map((layer) => layer.panel))) {
+    const surface = renderPanelSurface({ panel, template })
+    const face = printFace({ template, panel })
+    const layers = placed.filter((layer) => layer.panel === panel).map((layer) => ({ ...layer, x: acrossFace({ x: layer.x, face }), surface }))
+
+    for (const layer of fitPanelToPrintFace({ layers, face })) {
+      fitted.set(layer.id, layer)
+    }
+  }
+
+  return commands.map((command): DesignCommand => {
+    if (command.type !== 'addText' && command.type !== 'addGraphic') {
+      return command
+    }
+
+    const layer = fitted.get(command.layer.id) as TextLayer | GraphicLayer | undefined
+
+    if (!layer || (layer.x === command.layer.x && layer.y === command.layer.y && layer.scale === command.layer.scale)) {
+      return command
+    }
+
+    return { ...command, layer: { ...command.layer, x: layer.x, y: layer.y, scale: layer.scale } } as DesignCommand
+  })
 }
 
 /** The engine a canonical garment resumes with: its shelf, else a fresh one. */
@@ -2329,28 +2386,26 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
     set((state) => {
       const layerId = createObjectId({ prefix: 'mark' })
+      const layer: GraphicLayer = {
+        id: layerId,
+        kind: 'graphic',
+        panel: panel ?? state.paintPanel,
+        src,
+        x: x ?? 0.5,
+        y: y ?? 0.48,
+        scale: placementScale({
+          panel: panel ?? state.paintPanel,
+          scale: 0.28,
+          aspect: 1,
+          surface: panelSurface({ template: tee.stack.document.template, panel: panel ?? state.paintPanel }),
+        }),
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+      }
 
       return runCommand({
-        command: {
-          type: 'addGraphic',
-          layer: {
-            id: layerId,
-            kind: 'graphic',
-            panel: panel ?? state.paintPanel,
-            src,
-            x: x ?? 0.5,
-            y: y ?? 0.48,
-            scale: placementScale({
-              panel: panel ?? state.paintPanel,
-              scale: 0.28,
-              aspect: 1,
-              surface: panelSurface({ template: tee.stack.document.template, panel: panel ?? state.paintPanel }),
-            }),
-            rotation: 0,
-            opacity: 1,
-            visible: true,
-          },
-        },
+        command: { type: 'addGraphic', layer: x === undefined ? placedForYou({ layer }) : layer },
         extra: { selectedLayerId: layerId },
       })
     })
@@ -2383,11 +2438,14 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       const surface = teeActive()
         ? renderPanelSurface({ panel: target, template: tee.stack.document.template })
         : undefined
+      const sized = { ...layer, scale: fittedTextScale({ layer: { ...layer, surface } }) }
+      // Placed at a point, it stays where it was put.
+      const placed = x === undefined ? placedForYou({ layer: sized }) : sized
 
       return runCommand({
         command: {
           type: 'addText',
-          layer: { ...layer, scale: fittedTextScale({ layer: { ...layer, surface } }) },
+          layer: placed,
         },
         extra: { selectedLayerId: layerId, typeDraft: '' },
       })
@@ -2607,12 +2665,15 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           },
         }
       })
+      const commands = teeActive()
+        ? onPrintFace({ commands: added.map((entry) => entry.command), template: tee.stack.document.template })
+        : added.map((entry) => entry.command)
       // What lands on the first side it uses is selected there.
       const firstPanel = added[0]!.panel
       const shown = added.filter((entry) => entry.panel === firstPanel).map((entry) => entry.id)
 
       return runCommand({
-        command: { type: 'batch', commands: added.map((entry) => entry.command) },
+        command: { type: 'batch', commands },
         extra: {
           selectedLayerId: shown.at(-1) ?? null,
           multiSelection: shown.length > 1 ? shown : [],
@@ -3018,7 +3079,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       redoCount: 0,
     })
   },
-  loadCanonical: ({ document, cloud, undoable = false }) => {
+  loadCanonical: ({ document: saved, cloud, undoable = false }) => {
+    // A wide print saved before print faces opens on the front of the shirt;
+    // the first edit saves it so (`print-face.ts`).
+    const document = fitDocumentToPrintFaces({ document: saved })
     const resolved = resolveTemplate(document.template)
     const garment = (resolved.ok ? resolved.manifest.garmentId : 'tee') as GarmentId
     // A restore on the same garment is one more undo step: Undo brings back
@@ -3100,30 +3164,33 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     }
 
     const layerId = createObjectId({ prefix: 'mark' })
+    const target = panel ?? get().paintPanel
+    const template = tee.stack.document.template
+    const kept = Math.min(CANONICAL_LIMITS.maxImageAspect, Math.max(1 / CANONICAL_LIMITS.maxImageAspect, aspect))
+    const sized = placementScale({ panel: target, scale: 0.28, aspect, surface: panelSurface({ template, panel: target }) })
+    // Placed for you, it goes where a word would (`placedForYou`), measured as drawn.
+    const placed =
+      x === undefined
+        ? placedForYou({ layer: { id: layerId, kind: 'graphic', panel: target, src, x: 0.5, y: y ?? 0.48, scale: sized, aspect: kept, rotation: 0, opacity: 1, visible: true } })
+        : null
+    const mirrored = rendersMirrored({ template, panel: canonicalPanel({ renderPanel: target, template }) })
     const step = runTeeCommand({
       engine: { ...tee, assetSources: { ...tee.assetSources, [assetId]: src } },
       command: {
         type: 'addLayer',
-        panel: canonicalPanel({ renderPanel: panel ?? get().paintPanel, template: tee.stack.document.template }),
+        panel: canonicalPanel({ renderPanel: target, template }),
         layer: {
           id: layerId,
           kind: 'image',
           visible: true,
           opacity: 1,
-          x: x ?? 0.5,
-          y: y ?? 0.48,
-          scale: placementScale({
-            panel: panel ?? get().paintPanel,
-            scale: 0.28,
-            aspect,
-            surface: panelSurface({ template: tee.stack.document.template, panel: panel ?? get().paintPanel }),
-          }),
+          // Placed for you, its render x is turned to the canonical side (the back is drawn mirrored).
+          x: placed ? (mirrored ? 1 - placed.x : placed.x) : (x ?? 0.5),
+          y: placed?.y ?? y ?? 0.48,
+          scale: placed?.scale ?? sized,
           rotation: 0,
           assetId,
-          aspect: Math.min(
-            CANONICAL_LIMITS.maxImageAspect,
-            Math.max(1 / CANONICAL_LIMITS.maxImageAspect, aspect),
-          ),
+          aspect: kept,
         },
       },
     })

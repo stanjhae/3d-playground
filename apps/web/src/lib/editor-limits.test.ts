@@ -283,6 +283,8 @@ describe('canonical limits in the editor (E09 #162)', () => {
 
     expect(() => store().loadCanonical({ document: over, cloud: cloud() })).not.toThrow()
     expect(frontLayerCount()).toBe(MAX_LAYERS + 5)
+    // Where it opened: kept to the front's print face (`print-face.ts`).
+    const opened = (store().document.layers.find((layer) => layer.id === 't0') as { x: number }).x
     expect(store().limitNotice).toBe(
       `The front has ${MAX_LAYERS + 5} layers; the limit is ${MAX_LAYERS}. Delete 5 to keep editing and saving.`,
     )
@@ -291,7 +293,7 @@ describe('canonical limits in the editor (E09 #162)', () => {
     store().addText({ content: 'MORE' })
     store().updateLayer({ layerId: 't0', patch: { x: 0.2 } })
     expect(frontLayerCount()).toBe(MAX_LAYERS + 5)
-    expect(store().document.layers.find((layer) => layer.id === 't0')).toMatchObject({ x: 0.5 })
+    expect(store().document.layers.find((layer) => layer.id === 't0')).toMatchObject({ x: opened })
 
     for (let index = 0; index < 4; index += 1) {
       store().removeLayer({ layerId: `t${index}` })

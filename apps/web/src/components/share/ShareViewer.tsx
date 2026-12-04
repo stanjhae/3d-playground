@@ -13,6 +13,7 @@ import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import { toRenderDocument } from '../../lib/render-projection'
 import { getPublicScene, runwayStep, type ShareViewPreset } from '../../lib/share-3d'
 import { liveSeat, modelSeat, presetTarget, type StageFraming } from '../../lib/studio-camera'
+import { fitDocumentToPrintFaces } from '../../lib/print-face'
 import type { AvatarMeasurements } from '../../lib/avatar-geometry'
 import { avatarMeasurementsFor } from '../../lib/avatars'
 import { AvatarBody } from '../scene/AvatarBody'
@@ -85,14 +86,16 @@ async function prepare({ slug, seq }: { slug: string; seq: number }): Promise<Pr
 
   try {
     const assetSources = { ...LIBRARY_ASSET_SOURCES, ...uploaded }
-    const projected = toRenderDocument({ document: read.document, assetSources })
+    // A wide front print made before print faces stays on the front here too.
+    const canonical = fitDocumentToPrintFaces({ document: read.document })
+    const projected = toRenderDocument({ document: canonical, assetSources })
 
     if (projected.missingAssets.length > 0) {
       sources.forEach((url) => URL.revokeObjectURL(url))
       return null
     }
 
-    return { document: projected.document, canonical: read.document, assetSources, sources, avatar: avatarMeasurementsFor({ avatarId: read.document.avatar?.id }) ?? null }
+    return { document: projected.document, canonical, assetSources, sources, avatar: avatarMeasurementsFor({ avatarId: read.document.avatar?.id }) ?? null }
   } catch (error) {
     sources.forEach((url) => URL.revokeObjectURL(url))
     throw error

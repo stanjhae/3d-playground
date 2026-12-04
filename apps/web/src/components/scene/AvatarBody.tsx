@@ -13,6 +13,9 @@ import { useEditorStore } from '../../lib/editor-store'
 import { useFitViewStore } from '../../lib/fit-view-store'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 
+/** The group holding what the figure wears; the figure itself is `avatar-root`. */
+export const AVATAR_GARMENT = 'avatar-garment'
+
 // The fit map loads when it is first turned on: it costs the studio's first load nothing.
 const FitMapOverlay = lazy(() => import('./FitMapOverlay'))
 
@@ -90,7 +93,8 @@ export function AvatarBody({
   return (
     <group>
       <primitive object={mount.root} />
-      <group ref={garmentRef} position={mount.garment.position} scale={mount.garment.scale}>
+      {/* Named so a still of the figure can frame what it wears (`StudioCamera`). */}
+      <group ref={garmentRef} name={AVATAR_GARMENT} position={mount.garment.position} scale={mount.garment.scale}>
         <ClothingPoseContext.Provider value="worn">
           {realSeat ? (
             <group position={realSeat.position} scale={realSeat.scale}>
