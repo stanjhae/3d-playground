@@ -1,6 +1,6 @@
-import { Vector3 } from 'three'
+import { Matrix3, Vector3 } from 'three'
 
-import { armFrame, type ArmPose, DEFAULT_ARM_POSE } from './avatar-geometry'
+import { armFrame, type ArmPose, DEFAULT_ARM_POSE, DEFAULT_LEG_POSE, LEG_LENGTH, LEG_RADIUS, legFrame, type LegPose } from './avatar-geometry'
 import { avatarFitShapes } from './garment-fit'
 
 /**
@@ -126,13 +126,48 @@ export function sleeveCloth({ meshes, lift = 0 }: { meshes: readonly MeasuredMes
  * and the arm's inner side is inside that.
  */
 export function garmentCloth({ meshes, lift = 0 }: { meshes: readonly MeasuredMesh[]; lift?: number }): Record<'left' | 'right', SleeveCloth> {
+  return clothBySide({ meshes, lift, across: 0.25 })
+}
+
+/**
+ * A model's cloth for one leg: the cloth on that leg's side of the body's
+ * middle. Below the crotch each trouser leg is a tube of its own, and a
+ * ray out of the inner side of one leg would meet the other trouser leg
+ * across the gap and count a point that pokes out there as inside.
+ */
+export function trouserCloth({ meshes, lift = 0 }: { meshes: readonly MeasuredMesh[]; lift?: number }): Record<'left' | 'right', SleeveCloth> {
+  return clothBySide({ meshes, lift, across: 0 })
+}
+
+/** All a model's cloth, as one (for the seat, which neither side's cloth closes round). */
+export function wholeCloth({ meshes, lift = 0 }: { meshes: readonly MeasuredMesh[]; lift?: number }): SleeveCloth {
+  return clothBySide({ meshes, lift, across: Infinity }).left
+}
+
+/**
+ * How high a model's crotch is: its lowest cloth at the body's middle.
+ * Above it the seat joins the trouser legs across the middle, so one
+ * side's `trouserCloth` doesn't close round the leg there.
+ */
+export function trouserCrotch({ meshes, lift = 0 }: { meshes: readonly MeasuredMesh[]; lift?: number }) {
+  let crotch = Infinity
+  for (const { positions } of meshes) {
+    for (let at = 0; at < positions.length; at += 3) {
+      if (Math.abs(positions[at]!) < 0.005) crotch = Math.min(crotch, positions[at + 1]! - lift)
+    }
+  }
+  return crotch
+}
+
+/** Each side's cloth: the triangles on that side of the middle, or reaching `across` it (metres). */
+function clothBySide({ meshes, lift, across }: { meshes: readonly MeasuredMesh[]; lift: number; across: number }): Record<'left' | 'right', SleeveCloth> {
   const out = { left: [] as number[], right: [] as number[] }
 
   for (const { positions, indices: given } of meshes) {
     const indices = given ?? Array.from({ length: positions.length / 3 }, (_, index) => index)
     for (let at = 0; at < indices.length; at += 3) {
       const x = (positions[indices[at]! * 3]! + positions[indices[at + 1]! * 3]! + positions[indices[at + 2]! * 3]!) / 3
-      for (const list of [x < 0.25 ? out.left : null, x > -0.25 ? out.right : null]) {
+      for (const list of [x < across ? out.left : null, x > -across ? out.right : null]) {
         if (!list) continue
         for (let corner = 0; corner < 3; corner += 1) {
           const index = indices[at + corner]!
@@ -208,7 +243,16 @@ function firstHit(cloth: SleeveCloth, origin: Vector3, direction: Vector3) {
 
 /** How far down the arm (from the shoulder pivot) the sleeve reaches. */
 export function sleeveReach({ cloth, pose = DEFAULT_ARM_POSE }: { cloth: SleeveCloth; pose?: ArmPose }) {
-  const { origin, dir } = armFrame({ side: cloth.side, pose })
+  return reachAlong({ cloth, frame: armFrame({ side: cloth.side, pose }) })
+}
+
+/** How far down the leg (from the hip joint) the trouser leg reaches: its hem. */
+export function trouserReach({ cloth, pose = DEFAULT_LEG_POSE }: { cloth: SleeveCloth; pose?: LegPose }) {
+  return reachAlong({ cloth, frame: legFrame({ side: cloth.side, pose }) })
+}
+
+/** The cloth's furthest point down a limb's axis. */
+function reachAlong({ cloth, frame: { origin, dir } }: { cloth: SleeveCloth; frame: Pick<LimbFrame, 'origin' | 'dir'> }) {
   const point = new Vector3()
   let reach = 0
   for (let at = 0; at < cloth.triangles.length; at += 3) {
@@ -248,14 +292,72 @@ export function armInSleeve({
   /** True for a point something else hides (the body itself, where the arm meets the shoulder): it counts as covered. */
   hidden?: (point: Vector3) => boolean
 }): ArmSample[] {
-  const { origin, dir, out, forward } = armFrame({ side: cloth.side, pose })
   const end = Math.min(to ?? sleeveReach({ cloth, pose }) - 0.02, 0.55)
+  return limbInCloth({ cloth, frame: armFrame({ side: cloth.side, pose }), radius, from, to: end, step, angles, hidden })
+}
+
+/**
+ * Samples the leg's surface down the trouser leg (from `from` metres
+ * below the hip joint to `to`, above the hem), as `armInSleeve` does an
+ * arm's down its sleeve.
+ */
+export function legInTrousers({
+  cloth,
+  pose = DEFAULT_LEG_POSE,
+  radius,
+  from,
+  to,
+  step,
+  angles,
+  hidden,
+}: {
+  /** One side's `trouserCloth`. */
+  cloth: SleeveCloth
+  pose?: LegPose
+  /** The leg's radius in the body's frame (`LEG_RADIUS * pose.girth`). */
+  radius: number
+  from: number
+  to: number
+  step?: number
+  angles?: number
+  hidden?: (point: Vector3) => boolean
+}): ArmSample[] {
+  return limbInCloth({ cloth, frame: legFrame({ side: cloth.side, pose }), radius, from, to, step, angles, hidden })
+}
+
+/** A limb's frame: where it starts, the way down it, and two directions square to it. */
+export type LimbFrame = { origin: Vector3; dir: Vector3; out: Vector3; forward: Vector3 }
+
+/**
+ * Samples a limb's surface (an arm in a sleeve, a leg in a trouser leg)
+ * from `from` to `to` metres down its axis and says how far inside the
+ * cloth each point is, as `armInSleeve` describes.
+ */
+export function limbInCloth({
+  cloth,
+  frame: { origin, dir, out, forward },
+  radius,
+  from,
+  to,
+  step = 0.015,
+  angles = 16,
+  hidden,
+}: {
+  cloth: SleeveCloth
+  frame: LimbFrame
+  radius: number
+  from: number
+  to: number
+  step?: number
+  angles?: number
+  hidden?: (point: Vector3) => boolean
+}): ArmSample[] {
   const samples: ArmSample[] = []
   const radial = new Vector3()
   const point = new Vector3()
   const back = new Vector3()
 
-  for (let t = from; t <= end + 1e-9; t += step) {
+  for (let t = from; t <= to + 1e-9; t += step) {
     for (let k = 0; k < angles; k += 1) {
       const angle = (2 * Math.PI * k) / angles
       radial.copy(out).multiplyScalar(Math.cos(angle)).addScaledVector(forward, Math.sin(angle))
@@ -287,15 +389,76 @@ const BODY_PARTS = new Set(['avatar-torso', 'avatar-hips', 'avatar-shoulders', '
 /**
  * Whether a point (base frame) is inside the mannequin's own body, not its
  * arms: where the arm meets the shoulder and the armpit, the body hides it.
- * The house figure at base measurements, as the models are measured.
+ * The house figure at base measurements, as the models are measured, its
+ * hips shaped by `legPose`'s seat; with `legs`, its legs hide too.
  */
-export function insideBody(): (point: Vector3) => boolean {
-  const shapes = avatarFitShapes({ measurements: { height: 180, chest: 102, waist: 80 } }).filter((shape) => BODY_PARTS.has(shape.name))
+export function insideBody({ legPose = DEFAULT_LEG_POSE, legs = false }: { legPose?: LegPose; legs?: boolean } = {}): (point: Vector3) => boolean {
+  const shapes = avatarFitShapes({ measurements: BASE_FIGURE, legPose }).filter((shape) => BODY_PARTS.has(shape.name))
   const local = new Vector3()
+  const legAxes = legs ? (['left', 'right'] as const).map((side) => legFrame({ side, pose: legPose })) : []
+  const radius = LEG_RADIUS * legPose.girth
   return (point) =>
     shapes.some((shape) => {
       local.copy(point).applyMatrix4(shape.inverse)
       const y = Math.max(-shape.half, Math.min(shape.half, local.y))
       return Math.hypot(local.x, local.y - y, local.z) < shape.radius
+    }) ||
+    legAxes.some(({ origin, dir }) => {
+      local.copy(point).sub(origin)
+      const along = Math.max(0, Math.min(LEG_LENGTH, local.dot(dir)))
+      return local.addScaledVector(dir, -along).length() < radius
     })
 }
+
+/**
+ * Samples the seat: the hips' round bottom, below where the legs leave
+ * them, between and behind and in front of the legs. The studio looks at
+ * the figure from the side, front and back, so each point's clearance is
+ * how far the cloth is out from it level with the floor, the way its
+ * surface faces (forward and back both, under the seat, which faces down
+ * between the legs): −Infinity when there's none, as the point shows from
+ * there. Points inside the legs or the rest of the body count as covered.
+ * The house figure at base measurements, its hips shaped by `pose`'s seat.
+ */
+export function seatInTrousers({
+  cloth,
+  pose = DEFAULT_LEG_POSE,
+  rings = 8,
+  angles = 24,
+}: {
+  /** All the model's cloth (`wholeCloth`). */
+  cloth: SleeveCloth
+  pose?: LegPose
+  rings?: number
+  angles?: number
+}): { y: number; angle: number; clearance: number }[] {
+  const hips = avatarFitShapes({ measurements: BASE_FIGURE, legPose: pose }).find((shape) => shape.name === 'avatar-hips')!
+  const hidden = insideBody({ legPose: pose, legs: true })
+  const normals = new Matrix3().getNormalMatrix(hips.matrix)
+  const samples: { y: number; angle: number; clearance: number }[] = []
+  const point = new Vector3()
+  const nudged = new Vector3()
+  const normal = new Vector3()
+  // From round the bottom pole (which faces the floor) up to the cap's rim (its widest): the round of the seat.
+  for (let ring = 1; ring <= rings; ring += 1) {
+    const polar = (ring / rings) * (Math.PI / 2)
+    for (let k = 0; k < angles; k += 1) {
+      const angle = (2 * Math.PI * k) / angles
+      normal.set(Math.sin(polar) * Math.cos(angle), -Math.cos(polar), Math.sin(polar) * Math.sin(angle))
+      point.copy(normal).multiplyScalar(hips.radius).setY(point.y - hips.half).applyMatrix4(hips.matrix)
+      normal.applyMatrix3(normals).normalize()
+      // Nudged out a hair, so a point on the hips' own surface isn't hidden by them.
+      if (hidden(nudged.copy(point).addScaledVector(normal, 0.002))) {
+        samples.push({ y: point.y, angle, clearance: 0 })
+        continue
+      }
+      const level = new Vector3(normal.x, 0, normal.z)
+      const ways = level.length() > 0.35 ? [level.normalize()] : [new Vector3(0, 0, 1), new Vector3(0, 0, -1)]
+      const clearance = Math.max(...ways.map((way) => firstHit(cloth, point, way)))
+      samples.push({ y: point.y, angle, clearance: clearance === Infinity ? -Infinity : clearance })
+    }
+  }
+  return samples
+}
+
+const BASE_FIGURE = { height: 180, chest: 102, waist: 80 }
