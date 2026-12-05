@@ -138,6 +138,7 @@ function expectMatchesEveryFrame({
   size?: number
 }) {
   const live = createLiveAtlas()
+  let previous: Uint8ClampedArray | null = null
 
   for (let count = 1; count <= stroke.points.length; count += 1) {
     const input = {
@@ -148,12 +149,44 @@ function expectMatchesEveryFrame({
       width: size,
       height: size,
     }
+    const frame = live({ ...input, fontVersion: 1 })
 
-    expect({ count, at: firstDifference({ a: live({ ...input, fontVersion: 1 }), b: rasterizeLayers(input) }) }).toEqual({
+    expect({ count, at: firstDifference({ a: frame, b: rasterizeLayers(input) }) }).toEqual({
       count,
       at: -1,
     })
+
+    // Whatever changed since the last frame lies inside `dirty`, which is
+    // all a view repaints (phones, 4 Dec).
+    if (previous && frame.dirty) {
+      expect({ count, at: changeOutside({ before: previous, after: frame, region: frame.dirty }) }).toEqual({ count, at: -1 })
+    }
+
+    previous = new Uint8ClampedArray(frame.pixels)
   }
+}
+
+function changeOutside({
+  before,
+  after,
+  region,
+}: {
+  before: Uint8ClampedArray
+  after: AtlasBuffer
+  region: { x0: number; y0: number; x1: number; y1: number }
+}) {
+  for (let index = 0; index < before.length; index += 1) {
+    const pixel = index >> 2
+    const column = pixel % after.width
+    const row = Math.floor(pixel / after.width)
+    const inside = column >= region.x0 && column < region.x1 && row >= region.y0 && row < region.y1
+
+    if (!inside && before[index] !== after.pixels[index]) {
+      return index
+    }
+  }
+
+  return -1
 }
 
 const inkOnOtherPanels = {

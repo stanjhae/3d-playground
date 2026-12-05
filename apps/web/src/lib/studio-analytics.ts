@@ -81,7 +81,7 @@ export const STUDIO_ACTION_EVENTS: Record<string, Spec> = {
   setStudioView: { name: 'view_changed', properties: pick('studioView', 'view'), dedupe: true },
   setCameraPreset: { name: 'camera_preset', properties: pick('cameraPreset', 'preset'), throttleMs: 1000, dedupe: true },
   setMode: { name: 'mode_changed', properties: pick('mode', 'view'), dedupe: true },
-  // Pattern (beta)
+  // Pattern
   enablePattern: { name: 'pattern_beta_enabled' },
   disablePattern: { name: 'pattern_beta_disabled' },
 }
@@ -272,7 +272,7 @@ export function installStudioAnalytics({
   }
 }
 
-/** Pattern (beta) edits, by kind: the editor's own label never leaves. */
+/** Pattern edits, by kind: the editor's own label never leaves. */
 export function patternEditAction({ what }: { what: string }) {
   const rules: Array<[RegExp, string]> = [
     [/^Added point/, 'point_added'],

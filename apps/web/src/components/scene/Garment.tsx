@@ -386,6 +386,8 @@ export function SeatedForm({
   const textFaces = useTextFacesVersion()
   // Its own cache: the tee leaves pending words out.
   const [liveAtlas] = useState(() => createLiveAtlas({ enabled: LIVE_STROKE_CACHE }))
+  // What the print canvas last showed: the live frame's pixels and the tint and outline drawn over them.
+  const lastPaint = useRef<{ pixels: Uint8ClampedArray; overlays: unknown[] } | null>(null)
 
   // The model's shape map (`garment-shape-maps.ts`), by its garment and version.
   const shapeMap = shapeMapFor({ garmentId: inkDocument.garmentId, garmentVersion: inkDocument.garmentVersion })
@@ -549,39 +551,20 @@ export function SeatedForm({
       ...(inkDocument.atlasSize ? { width: inkDocument.atlasSize, height: inkDocument.atlasSize } : {}),
     })
     const canvas = texture.image as HTMLCanvasElement
-    canvas.width = buffer.width
-    canvas.height = buffer.height
-    canvas.getContext('2d')?.putImageData(
-      new ImageData(
-        new Uint8ClampedArray(buffer.pixels),
-        buffer.width,
-        buffer.height,
-      ),
-      0,
-      0,
-    )
+    const context = canvas.getContext('2d')
+
     // A side picked from its tab is lit for a moment: the tint lands only on
     // that piece, since nothing else prints into its part of the atlas.
     const flashing = picking && panelFlash && inkDocument.panelUv?.[panelFlash] ? panelFlash : null
-
-    if (flashing) {
-      const source = atlasSourceRect({ panel: flashing, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv })
-      const context = canvas.getContext('2d')
-
-      if (context) {
-        context.fillStyle = 'rgba(224, 20, 31, 0.22)'
-        context.fillRect(source.sourceX, source.sourceY, source.sourceWidth, source.sourceHeight)
-      }
-    }
-
+    const flashRect = flashing ? atlasSourceRect({ panel: flashing, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv }) : null
     const outlineTriangles = outlinedPanel && inkDocument.panelUv?.[outlinedPanel] ? panelShapes?.[outlinedPanel] : undefined
-    let outlined = false
+    let ring: { image: CanvasImageSource; x: number; y: number; width: number; height: number } | null = null
 
     if (outlinedPanel && outlineTriangles && inkDocument.modelSrc) {
       const source = atlasSourceRect({ panel: outlinedPanel, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv })
       const width = Math.max(1, Math.round(source.sourceWidth))
       const height = Math.max(1, Math.round(source.sourceHeight))
-      const ring = panelOutline({
+      const image = panelOutline({
         src: inkDocument.modelSrc,
         panel: outlinedPanel,
         triangles: outlineTriangles,
@@ -591,13 +574,59 @@ export function SeatedForm({
         lineWidth: Math.max(2, Math.round(buffer.width / 256)),
       })
 
-      if (ring) {
-        canvas.getContext('2d')?.drawImage(ring, source.sourceX, source.sourceY, width, height)
-        outlined = true
+      if (image) {
+        ring = { image, x: source.sourceX, y: source.sourceY, width, height }
       }
     }
 
-    texture.needsUpdate = true
+    // A live stroke reports the pixels it changed since the last frame. When
+    // the canvas holds that frame, with the same tint and outline on top,
+    // only that rectangle is repainted: on a phone a whole 2048 px atlas per
+    // pen move was most of the cost (4 Dec).
+    const overlays = [flashing, flashRect?.sourceX, flashRect?.sourceY, ring?.image, ring?.x, ring?.y, ring?.width, ring?.height]
+    const last = lastPaint.current
+    const sized = canvas.width === buffer.width && canvas.height === buffer.height
+    const region =
+      buffer.dirty && sized && last && last.pixels === buffer.pixels && last.overlays.every((value, index) => Object.is(value, overlays[index]))
+        ? buffer.dirty
+        : null
+    lastPaint.current = { pixels: buffer.pixels, overlays }
+
+    if (!sized) {
+      canvas.width = buffer.width
+      canvas.height = buffer.height
+    }
+
+    if (context && !(region && (region.x1 <= region.x0 || region.y1 <= region.y0))) {
+      const image = new ImageData(buffer.pixels as Uint8ClampedArray<ArrayBuffer>, buffer.width, buffer.height)
+
+      if (region) {
+        context.putImageData(image, 0, 0, region.x0, region.y0, region.x1 - region.x0, region.y1 - region.y0)
+        context.save()
+        context.beginPath()
+        context.rect(region.x0, region.y0, region.x1 - region.x0, region.y1 - region.y0)
+        context.clip()
+      } else {
+        context.putImageData(image, 0, 0)
+      }
+
+      if (flashRect) {
+        context.fillStyle = 'rgba(224, 20, 31, 0.22)'
+        context.fillRect(flashRect.sourceX, flashRect.sourceY, flashRect.sourceWidth, flashRect.sourceHeight)
+      }
+
+      if (ring) {
+        context.drawImage(ring.image, ring.x, ring.y, ring.width, ring.height)
+      }
+
+      if (region) {
+        context.restore()
+      }
+
+      texture.needsUpdate = true
+    }
+
+    const outlined = Boolean(ring)
 
     const hasInk =
       documentHasInk({ document: inkDocument }) || Boolean(picking && activeStroke) || Boolean(flashing) || outlined

@@ -20,7 +20,7 @@ const SUPABASE_TIMEOUT_MS = 3000
  * into the public bundle, and whether the AI route exists can be seen by
  * calling it. The values themselves (keys, limits) are never sent.
  */
-export const HEALTH_FLAGS = ['VITE_PATTERN_BETA', 'VITE_AI_ASSIST', 'FLP_AI_ASSIST'] as const
+export const HEALTH_FLAGS = ['VITE_AI_ASSIST', 'FLP_AI_ASSIST'] as const
 
 export type HealthFlags = Record<(typeof HEALTH_FLAGS)[number], boolean>
 

@@ -217,7 +217,7 @@ jobs:
 
   # The other browser jobs build with every flag on, so the suite can drive
   # each feature. This one builds with the flags beta actually runs with
-  # (Pattern (beta) and community on, the AI suggestion off;
+  # (shape sliders and community on, the AI suggestion off;
   # docs/decisions.md), so the shipped combination is tested too.
   beta-flags:
     needs: changes

@@ -4,7 +4,6 @@ import { AI_ASSIST } from '../lib/ai-assist'
 import { CONTACT_EMAIL } from '../lib/alpha-contact'
 import { PRODUCT_ANALYTICS } from '../lib/analytics'
 import { COMMUNITY } from '../lib/community'
-import { PATTERN_BETA } from '../lib/pattern-beta'
 
 /** What the alpha stores and how to remove it (Q10 #195). */
 
@@ -41,9 +40,7 @@ function Privacy() {
           <li>Your email address, to send sign-in codes. There are no passwords.</li>
           <li>Your designs and their saved history, private to your account.</li>
           <li>Images you upload into a design, checked and stored privately.</li>
-          {PATTERN_BETA ? (
-            <li>For designs that use Pattern (beta), the draped 3D garment, stored privately with your uploads.</li>
-          ) : null}
+          <li>For designs that use Pattern, the draped 3D garment, stored privately with your uploads.</li>
           <li>Unsaved changes, kept only in this browser until they reach your account.</li>
           <li>
             If you join the waitlist: the email address you enter, kept only to tell you when there’s news. It isn’t

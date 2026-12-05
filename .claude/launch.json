@@ -79,7 +79,6 @@
       "name": "flp-pattern",
       "runtimeExecutable": "env",
       "runtimeArgs": [
-        "VITE_PATTERN_BETA=true",
         "VITE_FLP_REQUIRE_AUTH=false",
         "pnpm",
         "dev",

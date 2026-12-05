@@ -29,7 +29,7 @@ Every route is admin-only and `Cache-Control: no-store` (`apps/admin/src/server/
 | Reports | `GET /api/reports` | The open queue, oldest first (`packages/moderation`, shared with `apps/web/scripts/moderation.mjs`). |
 | | `POST /api/reports` `{ id, action }` | `dismiss`: nothing wrong. `action` (Resolve): handled another way. `hide`: hides the reported comment, or takes the design down and holds its link, then closes the report as actioned. The records name the operator as `admin: <email>`. |
 | Health | `GET /api/health` | The site's own `/api/health` (read from the server at `FLV_SITE_URL`) and the latest committed hosted-check record. |
-| Flags | `GET /api/flags` | `VITE_PATTERN_BETA`, `VITE_AI_ASSIST` and `FLP_AI_ASSIST` as the site's `/api/health` reports them (on or off only), read-only. Unknown until the site runs a build that reports them. |
+| Flags | `GET /api/flags` | `VITE_AI_ASSIST` and `FLP_AI_ASSIST` as the site's `/api/health` reports them (on or off only), read-only. Unknown until the site runs a build that reports them. |
 
 New panels add a route there, behind the same `requireAdmin` gate, and add it to `EVERY_ROUTE` in `handlers.test.ts`, which checks that a non-admin gets 403 on every route with nothing read or changed.
 

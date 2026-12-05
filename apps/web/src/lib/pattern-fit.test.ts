@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { PATTERN_TEMPLATE_FIT, PATTERN_TEMPLATE_VERSIONS, patternFit } from './pattern-beta'
+import { PATTERN_TEMPLATE_FIT, PATTERN_TEMPLATE_VERSIONS, patternFit } from './pattern-fit'
 import { patternTemplateFor } from './pattern/templates'
 import { resolveTemplate } from './template-manifest'
 
@@ -36,7 +36,7 @@ function hemToGirth({ key }: { key: string }) {
   return (2 * hem) / ((Math.PI * (width + depth)) / 2)
 }
 
-describe('Pattern (beta) fit per template', () => {
+describe('Pattern fit per template', () => {
   test('the tee and the garments baked from their own recipe match', () => {
     for (const key of ['tee-crew-short@7', 'vest@1', 'crop@1', 'dress@1', 'trousers@1']) {
       expect(PATTERN_TEMPLATE_FIT[key]).toBe('matches')

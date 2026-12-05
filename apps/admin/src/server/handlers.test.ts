@@ -93,7 +93,7 @@ function call(
   return handleAdminRequest({
     client: stub(data, calls),
     config,
-    fetchImpl: fetchImpl ?? siteHealth({ ok: true, flags: { VITE_PATTERN_BETA: true, VITE_AI_ASSIST: false, FLP_AI_ASSIST: false } }),
+    fetchImpl: fetchImpl ?? siteHealth({ ok: true, flags: { VITE_AI_ASSIST: true, FLP_AI_ASSIST: false } }),
     request: new Request(`http://localhost${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }),
   })
 }
@@ -219,8 +219,7 @@ describe('the admin panels', () => {
   test('flags: as the site reports them, unknown when it doesn’t', async () => {
     const on = await (await call('/api/flags', 'boss')).json()
     expect(on.flags).toEqual([
-      { name: 'VITE_PATTERN_BETA', on: true },
-      { name: 'VITE_AI_ASSIST', on: false },
+      { name: 'VITE_AI_ASSIST', on: true },
       { name: 'FLP_AI_ASSIST', on: false },
     ])
 

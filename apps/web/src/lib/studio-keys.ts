@@ -369,7 +369,7 @@ export type PatternKeyAction =
   | { type: 'deselect' }
 
 /**
- * Pattern editor keys (Pattern beta). Points and edges are tab stops on
+ * Pattern editor keys. Points and edges are tab stops on
  * the sheet; these act on the focused one. Millimetres, y up.
  */
 export function patternKeyAction({
