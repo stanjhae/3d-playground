@@ -1,4 +1,4 @@
-import { Share2 } from 'lucide-react'
+import { Check, Link as LinkIcon, Share2 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { track } from '../../lib/assumption-events'
@@ -7,6 +7,7 @@ import { useCopyStatus } from '../../lib/copy-text'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { canShareNatively, shareNatively, shareTargets } from '../../lib/share-links'
 import { buttonClass } from '../ui/Button'
+import { BrandGlyph } from './BrandGlyph'
 
 /**
  * Sharing a public page: the phone's own share sheet where the browser has
@@ -35,7 +36,7 @@ export function ShareButtons({
   copy?: boolean
   compact?: boolean
   className?: string
-  /** More actions for the first row (the share page's Make your own). */
+  /** More actions for the first row (the share page's Make your own); the first of them leads. */
   children?: ReactNode
 }) {
   const { status: copyStatus, copy } = useCopyStatus()
@@ -47,11 +48,13 @@ export function ShareButtons({
     setNative(canShareNatively())
   }, [])
 
-  const actionClass = compact
-    ? 'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-body text-sm text-flv-ink underline-offset-2 hover:underline'
-    : buttonClass({ variant: 'secondary' })
+  // Share… leads; Copy link sits beside it. Compact (the studio, a profile) is a size smaller, still buttons.
+  // A caller's own action in the first row (the share page's Make your own) leads instead, so one red button shows.
+  const primaryClass = cn(buttonClass({ variant: children ? 'secondary' : 'primary' }), { 'px-4': compact })
+  const secondaryClass = cn(buttonClass({ variant: 'secondary' }), { 'px-4': compact })
   const networkClass =
-    'inline-flex min-h-11 items-center rounded-full border border-flv-line bg-white px-3 font-body text-xs text-flv-ink hover:border-flv-ink'
+    'inline-flex min-h-11 items-center gap-2 rounded-full border border-flv-ink/40 bg-white px-4 font-body text-sm text-flv-ink transition-colors hover:border-flv-ink hover:bg-flv-ink hover:text-white focus-visible:border-flv-ink focus-visible:bg-flv-ink focus-visible:text-white'
+  const copied = copyStatus === 'copied'
 
   const status = nativeFailed
     ? 'Your device couldn’t open its share options. Copy the link instead.'
@@ -65,10 +68,11 @@ export function ShareButtons({
     <div role="group" aria-label="Share" data-testid="share-buttons" className={cn('flex flex-col gap-2', className)}>
       {native || withCopy || children ? (
         <div className="flex flex-wrap items-center gap-2">
+          {children}
           {native ? (
             <button
               type="button"
-              className={actionClass}
+              className={primaryClass}
               onClick={async () => {
                 setNativeFailed(false)
                 const result = await shareNatively({ url, title })
@@ -87,20 +91,21 @@ export function ShareButtons({
           {withCopy ? (
             <button
               type="button"
-              className={actionClass}
+              // The lead action when the device has no share sheet of its own.
+              className={native ? secondaryClass : primaryClass}
               onClick={() => {
                 void track({ name: 'share_link_copied', properties: { source } })
                 void copy(url)
               }}
             >
-              {copyStatus === 'copied' ? HOUSE_COPY.linkCopied : HOUSE_COPY.copyLink}
+              {copied ? <Check aria-hidden className="size-4" /> : <LinkIcon aria-hidden className="size-4" />}
+              {copied ? HOUSE_COPY.linkCopied : HOUSE_COPY.copyLink}
             </button>
           ) : null}
-          {children}
         </div>
       ) : null}
-      <ul aria-label="Share on" className="flex flex-wrap items-center gap-1.5">
-        <li aria-hidden className="pr-1 font-body text-xs text-flv-muted">
+      <ul aria-label="Share on" className="flex flex-wrap items-center gap-2">
+        <li aria-hidden className="pr-1 font-body text-sm text-flv-muted">
           Share on
         </li>
         {shareTargets({ url, title, image }).map((target) => (
@@ -113,6 +118,7 @@ export function ShareButtons({
               className={networkClass}
               onClick={() => void track({ name: 'shared', properties: { source, via: target.id } })}
             >
+              <BrandGlyph id={target.id} className="size-4 shrink-0" />
               {target.label}
             </a>
           </li>

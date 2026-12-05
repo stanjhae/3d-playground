@@ -1,19 +1,13 @@
 import {
   AlignCenterVertical,
-  ArrowLeftRight,
   ArrowUpToLine,
-  Copy,
   FlipHorizontal2,
   FlipVertical2,
   Link2,
   Link2Off,
-  Lock,
-  LockOpen,
-  Trash2,
 } from 'lucide-react'
 
 import { LAYER_SCALE_RANGE } from '../../lib/layer-scale'
-import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import {
   Suspense,
   lazy,
@@ -39,8 +33,7 @@ import { UploadedImageTools } from './UploadedImageTools'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { type PlaceableLayer, layerOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
-import { LOCKED_REASON, layerLockMessage } from '../../lib/layer-list'
-import { announce } from '../../lib/studio-announcer'
+import { LOCKED_REASON } from '../../lib/layer-list'
 import { revealInScroller } from '../../lib/reveal-in-scroller'
 import { INK_COLORS } from '../../lib/paint-colors'
 import { chestLineY } from '../../lib/panel-snap'
@@ -258,11 +251,6 @@ export function TechInspector() {
   // The chest line is measured on the procedural tee (@1–@3).
   const realModel = useEditorStore((state) => Boolean(state.document.modelSrc))
   const updateLayer = useEditorStore((state) => state.updateLayer)
-  const copyLayerToOpposite = useEditorStore(
-    (state) => state.copyLayerToOpposite,
-  )
-  const removeLayer = useEditorStore((state) => state.removeLayer)
-  const duplicateLayer = useEditorStore((state) => state.duplicateLayer)
   const frameRef = useRef<HTMLElement | null>(null)
   const layer = layers.find((entry) => entry.id === selectedLayerId)
   const selection = useSelectionIds()
@@ -414,69 +402,7 @@ export function TechInspector() {
           onCommit={({ content }) => commitDraft({ patch: { content } })}
         />
       ) : null}
-      {/*
-        The item's actions in one row of icons, each named for screen readers
-        and in its tooltip with its key (1 Dec). Remove comes first: a placed
-        mark is never stuck on the cloth.
-      */}
-      <div role="toolbar" aria-label="Item actions" className="grid grid-cols-4 gap-1.5">
-        <button
-          type="button"
-          disabled={locked}
-          aria-label={HOUSE_COPY.removeItem}
-          data-tip={HOUSE_COPY.removeItem}
-          data-shortcut={STUDIO_SHORTCUT.remove}
-          onClick={() => {
-            removeLayer({ layerId: selected.id })
-            announce({ message: `${layerVoice({ layer: selected })} removed. Undo brings it back.` })
-          }}
-          className={iconActionClass({ on: false })}
-        >
-          <Trash2 aria-hidden className="size-4" />
-        </button>
-        {selected.kind !== 'pattern' ? (
-          <button
-            type="button"
-            aria-label={HOUSE_COPY.duplicateItem}
-            data-tip={HOUSE_COPY.duplicateItem}
-            data-shortcut={STUDIO_SHORTCUT.duplicate}
-            onClick={() => {
-              duplicateLayer({ layerId: selected.id })
-            }}
-            className={iconActionClass({ on: false })}
-          >
-            <Copy aria-hidden className="size-4" />
-          </button>
-        ) : null}
-        {/* The other side in one press: the back of a front print, the other sleeve. */}
-        <button
-          type="button"
-          aria-label={HOUSE_COPY.copyOpposite}
-          data-tip={HOUSE_COPY.copyOpposite}
-          onClick={() => {
-            copyLayerToOpposite({ layerId: selected.id })
-          }}
-          className={iconActionClass({ on: false })}
-        >
-          <ArrowLeftRight aria-hidden className="size-4" />
-        </button>
-        {selected.kind !== 'pattern' ? (
-          <button
-            type="button"
-            aria-label="Lock"
-            aria-pressed={locked}
-            data-tip={locked ? 'Unlock' : 'Lock'}
-            data-shortcut={STUDIO_SHORTCUT.lock}
-            onClick={() => {
-              commitDraft({ patch: { locked: !locked } })
-              announce({ message: layerLockMessage({ name: layerVoice({ layer: selected }), locked: !locked }) })
-            }}
-            className={iconActionClass({ on: locked })}
-          >
-            {locked ? <Lock aria-hidden className="size-4" /> : <LockOpen aria-hidden className="size-4" />}
-          </button>
-        ) : null}
-      </div>
+      {/* Remove, Duplicate, Mirror and Lock sit in one fixed corner of the stage (`SelectionActions`). */}
       {locked ? (
         <p id={lockReasonId} className="font-body text-xs text-flv-muted">
           Locked. {LOCKED_REASON}.

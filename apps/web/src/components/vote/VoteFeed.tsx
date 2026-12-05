@@ -1,5 +1,9 @@
 import { Link, useSearch } from '@tanstack/react-router'
+import { ArrowLeft, Columns2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+
+import { track } from '../../lib/assumption-events'
+import { comparePromoDismissed, rememberComparePromoDismissed } from '../../lib/compare-promo'
 
 import { useSessionStore } from '../../lib/auth/session-store'
 import { cn } from '../../lib/cn'
@@ -13,6 +17,39 @@ import { VoteButton } from '../share/VoteButton'
 import { VoteTally } from '../share/VoteTally'
 import { GownCredit } from '../editor/GownCredit'
 import { buttonClass, chipClass } from '../ui/Button'
+
+/** Top of the list feed: "Can't choose?" with a way into Compare two. Dismissed once, gone for good. */
+function ComparePromo({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <aside aria-label="Compare two" data-testid="compare-promo" className="flv-panel flex items-start gap-3 p-4 pr-2 sm:items-center">
+      <Columns2 aria-hidden className="mt-1 size-6 shrink-0 text-flv-accent sm:mt-0" />
+      {/* Text over the button on a phone, side by side from sm up. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="font-display text-xl text-flv-ink">Can’t choose?</p>
+          <p className="font-body text-sm text-flv-muted">Put two designs head to head and pick the one you’d wear.</p>
+        </div>
+        <Link
+          to="/vote"
+          search={{ mode: 'compare' }}
+          className={cn(buttonClass({ variant: 'secondary' }), 'w-fit shrink-0')}
+          onClick={() => void track({ name: 'compare_opened', properties: { source: 'promo' } })}
+        >
+          Compare two
+        </Link>
+      </div>
+      <button
+        type="button"
+        aria-label="Dismiss"
+        data-tip="Dismiss"
+        onClick={onDismiss}
+        className="-mt-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-flv-muted hover:bg-flv-soft hover:text-flv-ink sm:mt-0"
+      >
+        <X aria-hidden className="size-4" />
+      </button>
+    </aside>
+  )
+}
 
 type Feed =
   | { state: 'loading' }
@@ -37,6 +74,12 @@ export function VoteFeed() {
   const signedIn = status === 'signed-in'
   const { mode } = useSearch({ from: '/vote' })
   const comparing = mode === 'compare'
+  // Read after mount: the prerendered page has no storage.
+  const [promoDismissed, setPromoDismissed] = useState(true)
+
+  useEffect(() => {
+    setPromoDismissed(comparePromoDismissed())
+  }, [])
 
   useEffect(() => {
     if (status === 'loading') {
@@ -93,12 +136,25 @@ export function VoteFeed() {
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16">
       <header className="flex flex-col gap-2">
         <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Fashion Leader Vote</p>
-        <h1 className="font-display text-4xl">Vote</h1>
-        <p className="max-w-2xl font-body text-sm text-flv-muted">
-          Vote for the designs you like. Designs that need votes come first.{' '}
-          <Link to="/vote" search={comparing ? {} : { mode: 'compare' }} className="underline">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="font-display text-4xl">Vote</h1>
+          <Link
+            to="/vote"
+            search={comparing ? {} : { mode: 'compare' }}
+            data-testid="compare-toggle"
+            className={chipClass({ selected: false })}
+            onClick={() => {
+              if (!comparing) {
+                void track({ name: 'compare_opened', properties: { source: 'vote_header' } })
+              }
+            }}
+          >
+            {comparing ? <ArrowLeft aria-hidden className="mr-2 size-4" /> : <Columns2 aria-hidden className="mr-2 size-4 text-flv-accent" />}
             {comparing ? 'Back to the list' : 'Compare two'}
           </Link>
+        </div>
+        <p className="max-w-2xl font-body text-sm text-flv-muted">
+          Vote for the designs you like. Designs that need votes come first.
         </p>
         <HowVotesCount>
           <li>
@@ -136,6 +192,16 @@ export function VoteFeed() {
       </header>
 
       {comparing ? <ComparePair /> : null}
+
+      {comparing || promoDismissed ? null : (
+        <ComparePromo
+          onDismiss={() => {
+            rememberComparePromoDismissed()
+            setPromoDismissed(true)
+            void track({ name: 'compare_promo_dismissed' })
+          }}
+        />
+      )}
 
       {comparing || garments.length === 0 ? null : (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by garment">
