@@ -1,3 +1,5 @@
+import type { PerspectiveCamera, Quaternion, Vector3 } from 'three'
+
 import { waitForDrape } from './pattern-drape-status'
 import type {
   AngleCameraPreset,
@@ -261,9 +263,12 @@ export async function captureAngleStills({
 export async function frameStill({
   dataUrl,
   type = 'image/jpeg',
+  size = STILL_FRAME,
 }: {
   dataUrl: string
-  type?: 'image/jpeg' | 'image/png'
+  type?: 'image/jpeg' | 'image/png' | 'image/webp'
+  /** The still's pixel size; the canvas is cropped to cover it. */
+  size?: { width: number; height: number }
 }): Promise<string> {
   if (!dataUrl || typeof document === 'undefined') {
     return dataUrl
@@ -274,7 +279,7 @@ export async function frameStill({
 
     image.onload = () => {
       const frame = document.createElement('canvas')
-      const { width, height } = STILL_FRAME
+      const { width, height } = size
       frame.width = width
       frame.height = height
 
@@ -309,7 +314,10 @@ export async function frameStill({
       resolve(
         type === 'image/png'
           ? frame.toDataURL('image/png')
-          : frame.toDataURL('image/jpeg', 0.72),
+          : type === 'image/webp'
+            ? // A browser that can't encode WebP (older Safari) answers PNG.
+              frame.toDataURL('image/webp', 0.82)
+            : frame.toDataURL('image/jpeg', 0.72),
       )
     }
 
@@ -319,4 +327,136 @@ export async function frameStill({
 
     image.src = dataUrl
   })
+}
+
+/** The My Studio card still (collaborator point 13): small, and the same size as the flat one. */
+export const DRAFT_STILL = { width: 240, height: 260 } as const
+
+/** One frame, or a short timer when frames are paused (a hidden tab). */
+function settle() {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(done, 60)
+    requestAnimationFrame(done)
+  })
+}
+
+type HeldView = {
+  position: Vector3
+  quaternion: Quaternion
+  fov: number
+  zoom: number
+  target: Vector3 | null
+}
+
+/**
+ * A front still of the garment for the owner's My Studio card, taken
+ * without the person seeing the camera move. The studio renders on demand,
+ * so while the still is taken its renderer draws no frame to the screen
+ * and the canvas keeps showing its last one. The usual still state applies
+ * (`capturingAngles`: still framing, the side outline and hover outlines
+ * off), one front frame is drawn and read, and the camera as it was is
+ * drawn over it at once; once the studio is back to its own state, that
+ * view is drawn again with its outline. Empty when there is
+ * no live studio canvas, a publish is already taking stills, or the
+ * garment is still draping.
+ */
+export async function captureFrontThumbnail({
+  canvas,
+  getView,
+  setCameraPreset,
+  setCapturingAngles,
+}: {
+  canvas: HTMLCanvasElement | null
+  getView: () => { cameraPreset: CameraPreset; capturingAngles: boolean }
+  setCameraPreset: ({ cameraPreset }: { cameraPreset: CameraPreset }) => void
+  setCapturingAngles: ({ capturingAngles }: { capturingAngles: boolean }) => void
+}): Promise<string> {
+  if (!canvas || !isLiveStudioCanvas({ canvas }) || getView().capturingAngles) {
+    return ''
+  }
+
+  if ((await waitForDrape({ timeoutMs: 5_000 })) === 'timeout') {
+    return ''
+  }
+
+  // Loaded here, not on import: this module is also in bundles without a 3D stage.
+  const { _roots } = await import('@react-three/fiber')
+  const root = _roots.get(canvas)
+  // Publishing may have started while the drape settled.
+  if (!root || getView().capturingAngles) {
+    return ''
+  }
+
+  const three = () => root.store.getState()
+  const { gl } = three()
+  const camera = three().camera as PerspectiveCamera
+  const controls = three().controls as { target?: Vector3 } | null
+  const held: HeldView = {
+    position: camera.position.clone(),
+    quaternion: camera.quaternion.clone(),
+    fov: camera.fov,
+    zoom: camera.zoom,
+    target: controls?.target?.clone() ?? null,
+  }
+  const restorePreset = getView().cameraPreset
+  const draw = gl.render
+  let shot = ''
+
+  // Nothing reaches the screen until the view is back. Only the studio's
+  // own frame is held: other renders (into textures, a bake of the cloth)
+  // go on, or a garment could be left showing what they replace.
+  gl.render = (scene, view) => {
+    if (gl.getRenderTarget() === null && view === three().camera) {
+      return
+    }
+
+    draw.call(gl, scene, view)
+  }
+
+  // The person's own view, drawn again. In the same task as the front
+  // frame is read, so the browser never shows that frame.
+  const drawHeldView = () => {
+    camera.position.copy(held.position)
+    camera.quaternion.copy(held.quaternion)
+    camera.fov = held.fov
+    camera.zoom = held.zoom
+    camera.updateProjectionMatrix()
+
+    if (held.target && controls?.target) {
+      controls.target.copy(held.target)
+    }
+
+    try {
+      draw.call(gl, three().scene, three().camera)
+    } catch {
+      // The next demand frame draws it.
+    }
+  }
+
+  try {
+    setCapturingAngles({ capturingAngles: true })
+    setCameraPreset({ cameraPreset: 'front' })
+    await settle()
+    await settle()
+    draw.call(gl, three().scene, three().camera)
+    shot = canvasHasScene({ canvas }) ? canvas.toDataURL('image/png') : ''
+  } catch {
+    // Nothing was read: no still this time.
+  } finally {
+    drawHeldView()
+    setCameraPreset({ cameraPreset: restorePreset })
+    setCapturingAngles({ capturingAngles: false })
+    await settle()
+    await settle()
+    gl.render = draw
+    // Now with the side outline back, as the studio had it.
+    drawHeldView()
+    three().invalidate()
+  }
+
+  return shot ? frameStill({ dataUrl: shot, type: 'image/webp', size: DRAFT_STILL }) : ''
 }

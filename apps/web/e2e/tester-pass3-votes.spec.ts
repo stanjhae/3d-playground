@@ -154,6 +154,7 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
   await page.getByRole('button', { name: 'Yes, unpublish' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Unpublished / })).toBeAttached()
   const privateCard = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Publish…' }) })
-  await expect(privateCard.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', 'still')
+  // Its 3D still from the studio, or the flat one (collaborator point 13).
+  await expect(privateCard.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', /^(draft|still)$/)
   expect(await page.evaluate(() => (window as unknown as { thumbnailsSeen: string[] }).thumbnailsSeen)).not.toContain('placeholder')
 })

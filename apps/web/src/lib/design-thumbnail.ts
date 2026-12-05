@@ -1,6 +1,8 @@
 import { type CanonicalDocument, readCanonicalDocument } from './canonical-document'
 import { type DesignSummary, getDesignVersion, getOwnedDesign, getPublication } from './flp-api/client'
 import { publicImagePath } from './flp-api/publication'
+import type { DraftThumbnailResponse } from './flp-api/thumbnail'
+import { getDraftThumbnail, onDraftThumbnailStored, thumbnailUploadSettled } from './flp-api/thumbnail-client'
 import { FRONT_OUTLINES } from './front-outlines.gen'
 import { decodeDocumentImages } from './layer-images'
 import { LIBRARY_ASSET_SOURCES } from './library-assets'
@@ -12,13 +14,18 @@ import { resolveUploadedSources } from './uploaded-images'
 import { type GarmentShape, NEUTRAL_SHAPE } from './garment-shape-params'
 
 /**
- * The picture on a My Studio card (P3). A design whose published version is
- * its latest shows the stored front view; any other design gets a flat front
- * drawn here from its latest saved version by the atlas renderer. Nothing new
- * is stored: stills live in memory for this page session.
+ * The picture on a My Studio card (P3; 3D for drafts, collaborator point
+ * 13). In order:
+ * 1. `render`: the published front view, when the published version is the latest;
+ * 2. `draft`: the owner's private 3D front still, taken in the studio as
+ *    autosave goes quiet (`startDraftThumbnails`);
+ * 3. `still`: a flat front drawn here from the latest saved version by the
+ *    atlas renderer, for designs not opened since stills began. They
+ *    upgrade the next time they are opened.
+ * Pictures are kept in memory for the page session.
  */
 
-export type DesignThumbnail = { kind: 'render' | 'still'; src: string }
+export type DesignThumbnail = { kind: 'render' | 'draft' | 'still'; src: string }
 
 const ATLAS_SIZE = 512
 const STILL_WIDTH = 240
@@ -67,6 +74,39 @@ export function storedRenderSrc({
   // The garment's front, even when it was published on a figure: thumbnails
   // keep the print large and every card framed alike (`published-pictures.ts`).
   return publicImagePath({ slug: publication.slug, seq: publication.seq })
+}
+
+/**
+ * Which picture a card shows (collaborator point 13): the published front
+ * view if it is of the latest version, else the stored 3D draft still (of
+ * the latest version or, until the next one is taken, an earlier one), else
+ * the flat still drawn from the latest version.
+ */
+export function pickThumbnail({
+  headSeq,
+  publication,
+  draft,
+}: {
+  headSeq: number | null
+  publication: { slug: string; status: 'published' | 'revoked'; seq: number | null } | null
+  draft: Pick<DraftThumbnailResponse, 'seq' | 'url'> | null
+}): { kind: 'render' | 'draft'; src: string } | { kind: 'still' } | null {
+  if (headSeq === null) {
+    return null
+  }
+
+  const render = storedRenderSrc({ publication, headSeq })
+
+  if (render) {
+    return { kind: 'render', src: render }
+  }
+
+  // A still of a version this design doesn't have yet can't be right.
+  if (draft?.url && draft.seq !== null && draft.seq <= headSeq) {
+    return { kind: 'draft', src: draft.url }
+  }
+
+  return { kind: 'still' }
 }
 
 export function baseColorOf({ document }: { document: CanonicalDocument }) {
@@ -458,26 +498,62 @@ async function drawFromDocument({ content }: { content: CanonicalDocument }): Pr
   }
 }
 
-async function loadThumbnail({ design }: { design: DesignSummary }): Promise<DesignThumbnail | null> {
+async function loadThumbnail({ design, key }: { design: DesignSummary; key: string }): Promise<DesignThumbnail | null> {
   if (design.headSeq === null) {
     return null
   }
 
-  if (design.visibility === 'published') {
-    const publication = await getPublication({ designId: design.id })
-    const src = publication.ok ? storedRenderSrc({ publication: publication.data.publication, headSeq: design.headSeq }) : null
+  // A still taken as the studio closed may still be on its way.
+  await thumbnailUploadSettled({ designId: design.id })
+  const [publication, draft] = await Promise.all([
+    design.visibility === 'published' ? getPublication({ designId: design.id }) : null,
+    getDraftThumbnail({ designId: design.id }),
+  ])
+  const picked = pickThumbnail({
+    headSeq: design.headSeq,
+    publication: publication?.ok ? publication.data.publication : null,
+    draft: draft.ok ? draft.data : null,
+  })
 
-    if (src) {
-      return { kind: 'render', src }
-    }
+  if (!picked) {
+    return null
   }
 
-  return drawFromHead({ designId: design.id })
+  if (picked.kind === 'still') {
+    return drawFromHead({ designId: design.id })
+  }
+
+  // A signed URL expires: load it afresh once it is close to.
+  if (picked.kind === 'draft' && draft.ok && draft.data.expiresIn > 0) {
+    forgetLater({ key, ms: Math.max(0, draft.data.expiresIn - 120) * 1000 })
+  }
+
+  return picked
 }
 
 /** One load per saved version; a failure can be tried again later. */
 export function designThumbnail({ design }: { design: DesignSummary }) {
-  return cached({ key: thumbnailKey({ design }), load: () => loadThumbnail({ design }) })
+  const key = thumbnailKey({ design })
+  return cached({ key, load: () => loadThumbnail({ design, key }) })
+}
+
+function forgetLater({ key, ms }: { key: string; ms: number }) {
+  setTimeout(() => {
+    cache.delete(key)
+  }, ms)
+}
+
+/** Every picture kept for a design, so its next card load reads the newest. */
+export function forgetDesignThumbnails({ designId }: { designId: string }) {
+  for (const key of [...cache.keys()]) {
+    if (key.split(':')[0] === designId) {
+      cache.delete(key)
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  onDraftThumbnailStored(forgetDesignThumbnails)
 }
 
 /**
