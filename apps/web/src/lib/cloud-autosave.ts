@@ -1,3 +1,4 @@
+import { atlasBuildState, useAtlasBuild } from './atlas-status.ts'
 import { accountGuard } from './auth/session-store.ts'
 import {
   RECOVERY_WRITER_ID,
@@ -8,6 +9,7 @@ import {
   writePendingRecovery,
   writeRecovery,
 } from './cloud-recovery.ts'
+import { resolveGarmentId } from './design-schema.ts'
 import { getCanonicalDocument, useEditorStore } from './editor-store.ts'
 import { saveDesignVersion } from './flp-api/client.ts'
 import {
@@ -17,6 +19,7 @@ import {
   createSaveController,
 } from './save-controller.ts'
 import { track, trackAssumptionOnce, trackTiming } from './assumption-events.ts'
+import { isTryOn } from './try-on.ts'
 
 /**
  * Binds the editor store to a save controller for one open cloud design
@@ -127,7 +130,7 @@ export const THUMBNAIL_IDLE_MS = 500
  * (collaborator point 13). Once autosave goes quiet with every edit saved
  * and the stored still shows an older version (or none: older designs
  * upgrade the first time they are opened), a front still is taken
- * (`captureFrontThumbnail`, which the person never sees) and stored as that
+ * (`captureFrontThumbnail`, drawn with its own camera, so the studio never changes) and stored as that
  * version's. Also taken when the page is hidden and as the studio closes,
  * if one is still due. One still per saved version; a failed one is tried
  * again after the next save.
@@ -273,6 +276,20 @@ function browserThumbnailHooks({ designId }: { designId: string }): DraftThumbna
     pointers = 0
   }
 
+  // Not while the person is mid-gesture, a publish is taking its own
+  // stills, or the 3D view isn't the whole design yet.
+  const busy = () => {
+    const editor = useEditorStore.getState()
+    const build = useAtlasBuild.getState().build
+    return (
+      pointers > 0 ||
+      editor.capturingAngles ||
+      editor.activeStroke !== null ||
+      editor.activeLayerEdit !== null ||
+      (build !== null && atlasBuildState({ build, document: editor.document, revision: editor.revision }) === 'loading')
+    )
+  }
+
   return {
     readStored: async () => {
       const { getDraftThumbnail } = await import('./flp-api/thumbnail-client.ts')
@@ -280,16 +297,21 @@ function browserThumbnailHooks({ designId }: { designId: string }): DraftThumbna
       return result.ok ? result.data.seq : undefined
     },
     capture: async () => {
-      const [{ captureFrontThumbnail }, { getStudioCanvas }] = await Promise.all([
-        import('./capture-still.ts'),
+      const [{ captureFrontThumbnail, thumbnailFrontView }, { getStudioCanvas }] = await Promise.all([
+        import('./draft-thumbnail-capture.ts'),
         import('../components/editor/PublishBar.tsx'),
       ])
-      const editor = () => useEditorStore.getState()
       return captureFrontThumbnail({
         canvas: getStudioCanvas(),
-        getView: () => ({ cameraPreset: editor().cameraPreset, capturingAngles: editor().capturingAngles }),
-        setCameraPreset: editor().setCameraPreset,
-        setCapturingAngles: editor().setCapturingAngles,
+        ready: () => !busy(),
+        frontView: ({ scene }) => {
+          const editor = useEditorStore.getState()
+          const tryOn = isTryOn(editor)
+          // As the studio frames it (`AtelierScene`).
+          const framing =
+            !tryOn && resolveGarmentId({ garmentId: editor.garmentId }) === 'tee' && !editor.document.modelSrc ? 'garment' : 'figure'
+          return thumbnailFrontView({ scene, modelFrame: tryOn ? undefined : editor.document.modelFrame, framing })
+        },
       })
     },
     upload: async ({ seq, data }) => {
@@ -297,7 +319,7 @@ function browserThumbnailHooks({ designId }: { designId: string }): DraftThumbna
       const result = await uploadDraftThumbnail({ designId, seq, data })
       return result.ok
     },
-    busy: () => pointers > 0,
+    busy,
     listen: ({ onHidden }) => {
       const onVisibility = () => {
         if (document.visibilityState === 'hidden') {
