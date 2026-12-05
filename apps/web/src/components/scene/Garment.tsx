@@ -752,8 +752,15 @@ export function SeatedForm({
         texture.needsUpdate = true
       }
 
+      // While designing, the cloth keeps its ink map even with nothing on it,
+      // as it did when the outline was always drawn: unbinding it on a blank
+      // garment brought back a stale uniform (F, 5 Dec; apply-ink.ts).
       const hasInk =
-        documentHasInk({ document: inkDocument }) || Boolean(picking && activeStroke) || Boolean(flashing) || Boolean(ring)
+        documentHasInk({ document: inkDocument }) ||
+        Boolean(picking && activeStroke) ||
+        Boolean(flashing) ||
+        Boolean(ring) ||
+        (designing && !capturingAngles)
       const inkMap = hasInk ? texture : null
 
       // A drag's frames keep the same texture: binding it again only makes
@@ -799,7 +806,7 @@ export function SeatedForm({
     paint({ inFrame: false })
     // `loadedMaps`: a fabric's maps land after the pick and the cloth's
     // materials are rebuilt with them, so the print is bound again.
-  }, [activeLayerEdit, activeStroke, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, meshes, outlineOpacity, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
+  }, [activeLayerEdit, activeStroke, capturingAngles, designing, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, meshes, outlineOpacity, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
 
   // A drag's paint, before the frame is drawn.
   useFrame(() => {
