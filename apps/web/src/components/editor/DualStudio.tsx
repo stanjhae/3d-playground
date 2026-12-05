@@ -13,6 +13,7 @@ import { useLgUp } from '../../lib/viewport'
 import { Splitter } from '../ui/Splitter'
 import { CameraPresetBar } from './CameraPresetBar'
 import { PaintCanvas } from './PaintCanvas'
+import { SelectionActions } from './SelectionActions'
 import { runStudioAction, studioActionContext } from './studio-actions'
 
 export function DualStudio({
@@ -155,6 +156,12 @@ export function DualStudio({
             {flatSides ? 'Hide flat sides' : 'Show flat sides'}
           </button>
         ) : null}
+        {/*
+          Remove, Duplicate and the rest for what is picked: one fixed corner
+          above the garment in every tool (collaborator, 5 Dec).
+        */}
+        {/* On a phone the Flat sides / 3D switch holds the top, so it sits just below. */}
+        {dual ? <SelectionActions className="absolute top-16 right-3 z-10 lg:top-3" /> : null}
         {/* Turn the tee to check a side while designing, as on the publish step. */}
         {dual && lgUp ? (
           <div className="pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex justify-center">
