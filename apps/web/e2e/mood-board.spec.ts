@@ -15,6 +15,14 @@ import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel
  * Uploading needs local Supabase storage; see docs/e2e.md.
  */
 
+// A pro tool, off in the consumer studio (collaborator, 5 Dec): these run
+// only against a build with `VITE_FLP_MOOD_BOARD=true`, which the `all`
+// flag profile (the default, playwright.config.ts) sets.
+test.skip(
+  process.env.VITE_FLP_MOOD_BOARD !== 'true' && (process.env.E2E_FLAGS ?? 'all') !== 'all',
+  'The mood board is off: set VITE_FLP_MOOD_BOARD=true or E2E_FLAGS=all',
+)
+
 const emails: string[] = []
 
 test.afterAll(async () => {
@@ -204,7 +212,7 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
   expect(JSON.stringify(await headContent({ page }))).toBe(before)
 
   // Every colour picker offers the board's colours.
-  await openPanel({ page, name: 'Colour' })
+  await openPanel({ page, name: 'Materials' })
   const fromBoard = page.getByRole('list', { name: /from your mood board/ }).first()
   await expect(fromBoard.getByRole('button', { name: 'Mood board colour #2b6e4f' })).toBeVisible()
 

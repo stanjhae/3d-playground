@@ -18,7 +18,7 @@ Set `E2E_PORT` if another checkout already uses 5199.
 | `E2E_SERVER=preview` | `pnpm build`, then `pnpm preview` | What CI runs: the production bundle under the production CSP. A dev server also starts on `E2E_PORT + 1` for the tests tagged `@dev-server` |
 | `E2E_BASE_URL=…` | none | A deployed environment (see [deploy.md](deploy.md)) |
 
-**Feature flags.** By default the app under test is built with every flag on (shape sliders beyond the tee, the AI suggestion, community), so the suite can drive each feature. `E2E_FLAGS` picks another set:
+**Feature flags.** By default the app under test is built with every flag on (shape sliders beyond the tee, the AI suggestion, community, the mood board), so the suite can drive each feature. `E2E_FLAGS` picks another set:
 
 | `E2E_FLAGS` | Flags | Use |
 | --- | --- | --- |

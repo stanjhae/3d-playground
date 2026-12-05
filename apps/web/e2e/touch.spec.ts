@@ -52,7 +52,7 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
 
   const rail = page.getByRole('navigation', { name: 'Studio' })
 
-  for (const entry of ['Garment', 'Colour', 'Draw', 'Publish'] as const) {
+  for (const entry of ['Garment', 'Materials', 'Draw', 'Publish'] as const) {
     await (entry === 'Draw' ? rail.getByRole('radio', { name: entry, exact: true }).tap() : openPanel({ page, name: entry, tap: true }))
     // Let the header and tools settle before measuring.
     await page.waitForTimeout(400)
@@ -126,7 +126,7 @@ test('a phone studio has a one-row header and a bottom tool bar that fits, with 
   const more = rail.getByRole('button', { name: 'More', exact: true })
   await more.tap()
   await expect(more).toHaveAttribute('aria-expanded', 'true')
-  await expect(rail.getByRole('button', { name: 'Colour', exact: true })).toBeVisible()
+  await expect(rail.getByRole('button', { name: 'Materials', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(more).toHaveAttribute('aria-expanded', 'false')
 

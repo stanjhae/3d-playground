@@ -203,7 +203,7 @@ export async function openLayerMenu({ rail, name }: { rail: Locator; name: strin
  * phone these three are under More in the bottom tool bar (studio
  * workspace, 2 Dec), so More opens first when the entry is not shown.
  */
-export async function openPanel({ page, name, tap = false }: { page: Page; name: 'Garment' | 'Colour' | 'Publish'; tap?: boolean }) {
+export async function openPanel({ page, name, tap = false }: { page: Page; name: 'Garment' | 'Materials' | 'Publish'; tap?: boolean }) {
   const rail = page.getByRole('navigation', { name: 'Studio' })
   const entry = rail.getByRole('button', { name, exact: true })
   const more = rail.getByRole('button', { name: 'More', exact: true })
@@ -214,6 +214,16 @@ export async function openPanel({ page, name, tap = false }: { page: Page; name:
   }
 
   await (tap ? entry.tap() : entry.click())
+}
+
+/**
+ * Opens a tab of the Materials panel (collaborator, 5 Dec): Colour holds the
+ * cloth colour, pattern fill and colourways; Fabric and Surface their own.
+ */
+export async function materialsTab({ page, name }: { page: Page; name: 'Colour' | 'Fabric' | 'Surface' }) {
+  const tab = page.getByRole('tablist', { name: 'Materials' }).getByRole('tab', { name, exact: true })
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
 }
 
 /** Picks a design tool from the rail. Picking the current one changes nothing. */

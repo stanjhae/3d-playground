@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, visualMasks } from './helpers'
+import { deleteAccounts, expectSaved, materialsTab, newEmail, publishWithPlaceholders, signIn, visualMasks } from './helpers'
 
 /**
  * Visual baselines (Q2) for the studio chrome and the public share page.
@@ -74,6 +74,7 @@ test('the fabric picker matches its baseline', async ({ page }) => {
   url.searchParams.set('step', 'color')
   await page.goto(url.toString())
   await expectSaved({ page })
+  await materialsTab({ page, name: 'Fabric' })
 
   const chooser = page.getByTestId('fabric-chooser')
   await expect(chooser.locator('[data-fabric-id]')).toHaveCount(16)
