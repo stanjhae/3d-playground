@@ -72,6 +72,8 @@ const appEnv = {
   VITE_FLP_CONTACT_EMAIL: 'alpha@example.test',
   // Concept-only features stay off in every profile (docs/claims-audit.md).
   VITE_FLP_CONCEPT: 'false',
+  // The buying questions after a vote stay off, as in the consumer version (growth-loop.spec.ts checks it).
+  VITE_FLP_BUY_INTENT: 'false',
   ...FLAG_PROFILES[flagProfile],
 }
 

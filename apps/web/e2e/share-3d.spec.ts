@@ -239,10 +239,10 @@ test('sharing: the device share sheet, Copy link and plain links to each network
   expect(card.status()).toBe(200)
   expect(card.headers()['content-type']).toMatch(/^image\//)
 
-  // Keyboard: Tab reaches every share control in order.
-  await share.getByRole('button', { name: 'Share…' }).focus()
+  // Keyboard: Tab reaches every share control in order; Make your own leads the row.
+  await share.getByRole('link', { name: 'Make your own' }).focus()
 
-  for (const name of ['(Link copied|Copy link)', 'Make your own', 'Share on X', 'Share on WhatsApp', 'Share on Pinterest', 'Share on Facebook']) {
+  for (const name of ['Share…', '(Link copied|Copy link)', 'Share on X', 'Share on WhatsApp', 'Share on Pinterest', 'Share on Facebook']) {
     await page.keyboard.press('Tab')
     await expect(page.locator(':focus')).toHaveAccessibleName(new RegExp(`^${name}`))
   }
