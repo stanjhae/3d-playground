@@ -21,6 +21,7 @@ import { announce, flashNotice } from '../../lib/studio-announcer'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { INK_COLORS } from '../../lib/paint-colors'
 import { STUDIO_SHORTCUT, historyShortcuts } from '../../lib/studio-keys'
+import { layersDockCollapsed, useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
 import { useStudioMode } from '../../lib/studio-mode'
 import { useCloudSaveStore } from './CloudSave'
 import { renameOpenDesign } from './CloudTitle'
@@ -335,9 +336,9 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
     },
     {
       id: 'colour',
-      label: 'Colour and fabric',
+      label: 'Materials & colours',
       group: 'Tools',
-      keywords: ['color', 'cloth', 'pattern', 'fill'],
+      keywords: ['colour', 'color', 'cloth', 'pattern', 'fill', 'fabric', 'surface', 'material'],
       run: () => open({ step: 'color' }),
     },
     {
@@ -458,6 +459,19 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
         run: () => mode.setSideView({ sideView: mode.sideView === 'one' ? 'all' : 'one' }),
       },
     )
+
+    // The dock under the tools on Design (collaborator, 5 Dec, point 6).
+    if (context.inDesign) {
+      const chrome = useStudioChromePrefs.getState()
+      const folded = layersDockCollapsed({ dock: chrome.layersDock })
+      commands.push({
+        id: 'layers-dock',
+        label: folded ? 'Show layers and history' : 'Fold layers and history away',
+        group: 'View',
+        keywords: ['layers', 'history', 'dock', 'collapse', 'expand', 'room'],
+        run: () => chrome.toggleLayersDock(),
+      })
+    }
   }
 
   commands.push({

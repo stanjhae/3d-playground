@@ -58,6 +58,7 @@ export function HistoryPanel() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const restoreKey = useRef<string | null>(null)
+  const panel = useRef<HTMLElement | null>(null)
   const designId = cloud?.designId ?? null
 
   async function loadPage({ append }: { append: boolean }) {
@@ -235,13 +236,23 @@ export function HistoryPanel() {
   }
 
   return (
-    <aside className={railFrameClass()} aria-label="Version history">
+    <aside ref={panel} className={railFrameClass()} aria-label="Version history">
       <div className="flex items-center justify-between gap-2">
         <p className={chromeKickerClass()}>History</p>
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            const opening = !open
+            setOpen(opening)
+
+            // The Layers & history dock is short (at most 30% of the column,
+            // 5 Dec): bring the opened history up into it, or the versions
+            // open out of sight below Layers.
+            if (opening) {
+              requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' }))
+            }
+          }}
           className={cn(action, chromeTextClass())}
         >
           {open ? 'Hide' : 'Show'}

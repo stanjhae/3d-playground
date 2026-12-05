@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, materialsTab } from './helpers'
 
 /**
  * Writers W: the garment's fabric, seen in 3D and kept on reload, and a
@@ -48,6 +48,7 @@ test('Surface changes a plain tee too, and Cotton, Wool, Denim and Silk each loo
   await goToStep({ page, step: 'color' })
   const material = page.getByTestId('garment-material')
   const surface = page.getByRole('group', { name: 'Surface' })
+  await materialsTab({ page, name: 'Surface' })
 
   // The plain tee shows its own cloth; Surface swaps the relief, or takes it away.
   await expect(material).toHaveAttribute('data-detail', /^(own|knit|none)$/, { timeout: 30_000 })
@@ -60,6 +61,7 @@ test('Surface changes a plain tee too, and Cotton, Wool, Denim and Silk each loo
   await expect(material).toHaveAttribute('data-detail', own)
 
   // Each of the four reads differently: its relief, how rough it is, and its sheen.
+  await materialsTab({ page, name: 'Fabric' })
   const chooser = page.getByTestId('fabric-chooser')
   const looks: string[] = []
 
@@ -81,6 +83,7 @@ test('picking Satin saves base.fabric, changes the 3D cloth, keeps the colour an
   test.setTimeout(150_000)
   await newTee({ page, label: 'fabric' })
   await goToStep({ page, step: 'color' })
+  await materialsTab({ page, name: 'Fabric' })
 
   const chooser = page.getByTestId('fabric-chooser')
   const material = page.getByTestId('garment-material')
@@ -88,8 +91,10 @@ test('picking Satin saves base.fabric, changes the 3D cloth, keeps the colour an
   // The plain tee: no fabric texture, matte.
   await expect(material).toHaveAttribute('data-sheen', '0', { timeout: 30_000 })
 
+  await materialsTab({ page, name: 'Colour' })
   await page.getByRole('button', { name: 'Oxblood' }).click()
   await expectSaved({ page })
+  await materialsTab({ page, name: 'Fabric' })
   await chooser.getByRole('button', { name: 'Satin' }).click()
   await expect(chooser.getByRole('button', { name: 'Satin' })).toHaveAttribute('aria-pressed', 'true')
 
@@ -126,6 +131,7 @@ test('the M6 cloths: velvet has sheen and its own grain, vinyl is coated, and th
   test.setTimeout(150_000)
   await newTee({ page, label: 'fabric-m6' })
   await goToStep({ page, step: 'color' })
+  await materialsTab({ page, name: 'Fabric' })
   const chooser = page.getByTestId('fabric-chooser')
   const material = page.getByTestId('garment-material')
 
@@ -267,6 +273,7 @@ test('evidence: the 3D cloth in each fabric, and fills', async ({ page }) => {
   await expectSaved({ page })
   await page.waitForTimeout(1500)
   await stage.screenshot({ path: '../../docs/evidence/fabric-none.png' })
+  await materialsTab({ page, name: 'Fabric' })
 
   for (const [name, mapId] of [
     ['Satin', 'satin-sheen'],

@@ -48,7 +48,7 @@ test('a design tried on its figure, in two colourways, publishes with their pict
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expectSaved({ page })
 
-  await openPanel({ page, name: 'Colour' })
+  await openPanel({ page, name: 'Materials' })
   const colourways = page.getByTestId('colourways')
   await colourways.getByRole('button', { name: 'Add colourway' }).click()
   const name = colourways.getByRole('textbox', { name: 'Colourway name' })

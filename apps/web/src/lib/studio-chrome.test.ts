@@ -12,6 +12,8 @@ import {
   sheetHeightRange,
   studioHeaderClass,
   studioLayersDockClass,
+  studioLayersDockBodyClass,
+  studioLayersDockHeaderClass,
   studioPhoneBarClass,
   studioPhonePublishClass,
   studioSplitColumns,
@@ -193,6 +195,15 @@ describe('the studio workspace (2 Dec)', () => {
 
   test('Layers hold the foot of the tool column with their own scroll', () => {
     expect(studioLayersDockClass()).toContain('shrink-0')
-    expect(studioLayersDockClass()).toContain('overflow-y-auto')
+    expect(studioLayersDockBodyClass()).toContain('overflow-y-auto')
+  })
+
+  test('the open Layers dock takes at most 30% of the column; folded it is a 40px bar', () => {
+    expect(studioLayersDockClass()).toContain('max-h-[30%]')
+    expect(studioLayersDockClass()).toContain('min-h-28')
+    expect(studioLayersDockClass()).not.toContain('max-h-[45%]')
+    expect(studioLayersDockClass({ collapsed: true })).toContain('h-10')
+    expect(studioLayersDockClass({ collapsed: true })).not.toContain('min-h-28')
+    expect(studioLayersDockHeaderClass()).toContain('h-10')
   })
 })
