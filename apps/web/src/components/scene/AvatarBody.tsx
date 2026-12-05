@@ -1,6 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Group } from 'three'
+import { useGLTF } from '@react-three/drei'
+import { useFrame, useThree } from '@react-three/fiber'
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { type Group, Mesh, type Object3D } from 'three'
 
+import { proceduralFigureShown, styledBuild, useAvatarDisplay } from '../../lib/avatar-display'
 import {
   createProceduralAvatar,
   disposeAvatarGroup,
@@ -8,10 +11,14 @@ import {
   modelLegPose,
   modelShoulderLift,
   realGarmentSeat,
+  type ArmPose,
   type AvatarMeasurements,
+  type LegPose,
 } from '../../lib/avatar-geometry'
+import { avatarModelPath } from '../../lib/avatars'
 import { useEditorStore } from '../../lib/editor-store'
 import { useFitViewStore } from '../../lib/fit-view-store'
+import { clothTriangles, coverSkin, createStyledFigure, type StyledFigure, uncoverSkin } from '../../lib/styled-figure'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 
 /** The group holding what the figure wears; the figure itself is `avatar-root`. */
@@ -20,10 +27,128 @@ export const AVATAR_GARMENT = 'avatar-garment'
 // The fit map loads when it is first turned on: it costs the studio's first load nothing.
 const FitMapOverlay = lazy(() => import('./FitMapOverlay'))
 
+useGLTF.setDecoderPath('/draco/')
+
+/** A styled figure that fails to load leaves the procedural one standing. */
+class StyledFigureBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch() {
+    this.props.onError()
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
+/** The cloth hasn't moved for this long (ms): measure which skin it covers. */
+const COVER_SETTLE_MS = 220
+/** Cloth that keeps moving (a drape settling) is measured at least this often (ms). */
+const COVER_REFRESH_MS = 600
+
+/** What the garment's meshes are now: a change means the cover is measured again. */
+function garmentSignature(garment: Object3D) {
+  let signature = ''
+
+  garment.traverseVisible((node) => {
+    if (node instanceof Mesh) {
+      const position = node.geometry.getAttribute('position')
+      const e = node.matrixWorld.elements
+      signature += `${node.geometry.uuid}:${position?.version ?? 0}:${e[12].toFixed(3)},${e[13].toFixed(3)},${e[14].toFixed(3)},${e[0].toFixed(3)},${e[5].toFixed(3)};`
+    }
+  })
+
+  return signature
+}
+
+function StyledFigureMount({
+  build,
+  armPose,
+  legPose,
+  garment,
+  visible,
+  onReady,
+}: {
+  build: 'male' | 'female'
+  armPose: ArmPose
+  legPose: LegPose
+  garment: RefObject<Group | null>
+  visible: boolean
+  onReady: (ready: boolean) => void
+}) {
+  const { scene } = useGLTF(avatarModelPath({ build }))
+  const invalidate = useThree((state) => state.invalidate)
+  const figure = useMemo<StyledFigure>(() => createStyledFigure({ scene, build, armPose, legPose }), [armPose, build, legPose, scene])
+  const cover = useRef({ signature: '', changedAt: 0, measured: '', measuredAt: 0 })
+
+  useEffect(() => {
+    onReady(true)
+    cover.current = { signature: '', changedAt: 0, measured: '', measuredAt: 0 }
+    return () => {
+      onReady(false)
+      // The clone's own index (createStyledFigure); the materials are the loaded model's, shared.
+      figure.body?.mesh.geometry.dispose()
+    }
+  }, [figure, onReady])
+
+  // Leaves out the skin the garment wraps, once the cloth settles: it can't then show through.
+  useFrame(() => {
+    const worn = garment.current
+
+    if (!worn || !visible) {
+      return
+    }
+
+    const now = performance.now()
+    const signature = garmentSignature(worn)
+    const state = cover.current
+
+    const moving = signature !== state.signature
+
+    if (moving) {
+      state.signature = signature
+      state.changedAt = now
+      // On demand, nothing draws once the cloth stops: ask for the frame that measures it.
+      window.setTimeout(() => invalidate(), COVER_SETTLE_MS + 20)
+    }
+
+    const settled = !moving && state.measured !== signature && now - state.changedAt >= COVER_SETTLE_MS
+    const overdue = moving && now - state.measuredAt >= COVER_REFRESH_MS
+
+    if (!settled && !overdue) {
+      return
+    }
+
+    state.measured = signature
+    state.measuredAt = now
+    const cloth = clothTriangles(worn)
+
+    const hidden = cloth.length === 0 ? (uncoverSkin({ figure }), 0) : coverSkin({ figure, cloth, hideLimbs: armPose.covered })
+
+    if (import.meta.env.DEV) {
+      // For the stills script and e2e: how much skin the garment covers.
+      ;(window as { __flvAvatarCover?: unknown }).__flvAvatarCover = { build, hidden, cloth: cloth.length / 9 }
+    }
+
+    invalidate()
+  })
+
+  return <primitive object={figure.root} visible={visible} />
+}
+
 /**
  * The mannequin wearing `children`. In the studio it follows the editor
  * (its measurements, the design's model); the share page passes the
  * published design's instead, since the store isn't that design's there.
+ *
+ * The figure drawn is the styled male or female one (`styled-figure.ts`),
+ * posed and scaled as the procedural figure is, which stands in for it while
+ * it loads (or if it can't). In ghost mode neither is drawn.
  */
 export function AvatarBody({
   children,
@@ -41,6 +166,8 @@ export function AvatarBody({
   // A real model stands in the mannequin's scale; its seat drops it onto the shoulders.
   const storeModelSrc = useEditorStore((state) => (state.document.modelFrame ? (state.document.modelSrc ?? '') : null))
   const storeGarmentId = useEditorStore((state) => state.garmentId)
+  // Ghost is the studio's viewing choice; the share page always shows the figure.
+  const ghost = useAvatarDisplay((state) => state.display === 'ghost') && !measurementsProp
   const modelSrc = modelSrcProp === undefined ? storeModelSrc : modelSrcProp
   const realSeat = useMemo(() => (modelSrc === null ? null : realGarmentSeat({ modelSrc })), [modelSrc])
   const avatarMeasurements = measurementsProp ?? storeMeasurements
@@ -52,6 +179,9 @@ export function AvatarBody({
   // The fit map is the studio's (the share page passes its own figure and shows none).
   const fitSize = useFitViewStore((state) => (measurementsProp ? null : state.fitMap ? state.size : null))
   const garmentRef = useRef<Group>(null)
+  const [styledReady, setStyledReady] = useState(false)
+  const [styledFailed, setStyledFailed] = useState(false)
+  const build = styledBuild(avatarMeasurements.build)
   // The tee eases out over each figure's bust and hips (garment-fit.ts).
   const fitsTee = garmentId === 'tee'
   const fit = useMemo(
@@ -89,6 +219,18 @@ export function AvatarBody({
     }
   }, [])
 
+  // The procedural figure's meshes stand in, or step aside; its root stays (stills frame by it).
+  const proceduralShown = proceduralFigureShown({ styledReady: styledReady && !styledFailed, ghost })
+  useEffect(() => {
+    mount?.root.traverse((node) => {
+      if (node instanceof Mesh) {
+        // A covered arm (`ArmPose.covered`) is built undrawn: it stays so.
+        node.userData.drawn ??= node.visible
+        node.visible = proceduralShown && node.userData.drawn === true
+      }
+    })
+  }, [mount, proceduralShown])
+
   if (!mount) {
     return null
   }
@@ -96,6 +238,23 @@ export function AvatarBody({
   return (
     <group>
       <primitive object={mount.root} />
+      {styledFailed ? null : (
+        <StyledFigureBoundary onError={() => setStyledFailed(true)}>
+          <Suspense fallback={null}>
+            {/* The procedural root's scale: the styled figure grows with each preset as the garment does. */}
+            <group scale={mount.root.scale}>
+              <StyledFigureMount
+                build={build}
+                armPose={armPose}
+                legPose={legPose}
+                garment={garmentRef}
+                visible={!ghost}
+                onReady={setStyledReady}
+              />
+            </group>
+          </Suspense>
+        </StyledFigureBoundary>
+      )}
       {/* Named so a still of the figure can frame what it wears (`StudioCamera`). */}
       <group ref={garmentRef} name={AVATAR_GARMENT} position={mount.garment.position} scale={mount.garment.scale}>
         <ClothingPoseContext.Provider value="worn">
