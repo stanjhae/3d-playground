@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   DEFAULT_POSTHOG_HOST,
+  GROWTH_EVENTS,
   analyticsActive,
   analyticsConfig,
   capture,
@@ -149,6 +150,16 @@ describe('no PII', () => {
         },
       }),
     ).toEqual({ tool: 'text', garment: 'tee', count: 3, sketch: true })
+  })
+
+  test('the growth-loop events keep their properties, and a share keeps which network', () => {
+    expect(cleanProperties({ properties: { source: 'promo' } })).toEqual({ source: 'promo' })
+    expect(cleanProperties({ properties: { kind: 'dxf' } })).toEqual({ kind: 'dxf' })
+    expect(cleanProperties({ properties: { source: 'share_page', via: 'whatsapp' } })).toEqual({
+      source: 'share_page',
+      via: 'whatsapp',
+    })
+    expect(new Set(GROWTH_EVENTS).size).toBe(GROWTH_EVENTS.length)
   })
 
   test('routes, never ids', () => {

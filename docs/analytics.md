@@ -41,7 +41,8 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | AI suggestion | `ai_assist_opened`, `ai_assist_requested` (`sketch`, `words`: booleans), `ai_assist_result` (`result`: suggested, no_changes, unsewable, failed, unreadable), `ai_assist_applied`, `ai_assist_discarded`, `ai_assist_closed` |
 | Save | `design_saved` (once per design per load), `save_failed`, `save_retried`, `timing_save_ack` |
 | Publish and share | `published`, `publish_succeeded`, `publish_failed`, `share_link_copied` (`source`: studio, share_page, look), `image_downloaded` (`kind`) |
-| Vote | `vote_cast`, `vote_retracted`, `compare_chosen`, `viewed_demo` |
+| Vote | `vote_cast`, `vote_retracted`, `compare_chosen`, `viewed_demo`, `compare_opened` (`source`: vote_header, promo), `compare_promo_dismissed` |
+| Growth loop | `shared` (`source`, `via`: device, x, whatsapp, pinterest, facebook), `make_your_own_clicked` (`source`: share_page), `download_info_opened` (`kind`: png, glb, pdf, svg, dxf). Names in `GROWTH_EVENTS` (`analytics.ts`) |
 
 ### Friction signals
 
@@ -59,6 +60,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 Build these in PostHog (the admin links to them). Each visitor is one page load, so funnels are best read **within a session** (conversion window: 1 hour).
 
 1. **Core loop:** `design_created` → `design_saved` → `publish_succeeded` → `share_link_copied`.
+1. **Growth loop (MVP validation):** `shared` or `share_link_copied` → `$pageview` where `route = /s/:slug` → `make_your_own_clicked` → `design_created`. Each visitor is a new anonymous page load, so read the steps as counts side by side rather than one person's funnel.
 2. **Voting:** `$pageview` where `route = /s/:slug` → `vote_cast`.
 3. **Studio steps:** `step_viewed` step = select → color → design → share. The drop-off between steps is where people get lost.
 4. **Tool success:** `tool_opened` broken down by `tool`, against `tool_abandoned` by `tool`. A high abandon ratio is a confusing tool.

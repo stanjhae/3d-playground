@@ -8,7 +8,10 @@ import {
   fittedTextScale,
   hitLayerHandle,
   hitPlaceableLayer,
+  ROTATE_CURSOR,
   layerBox,
+  dragReadout,
+  layerCursor,
   layerHandleLocal,
   layerMostlyOffPanel,
   layerOffPanel,
@@ -440,5 +443,90 @@ describe('a new word starts inside its panel (audit: "MAISON" read "AISO")', () 
     const scale = fittedTextScale({ layer })
     expect(scale).toBeLessThan(0.12)
     expect(layerBox({ layer: { ...layer, scale } }).width).toBeCloseTo(NEW_WORD_PANEL_SHARE, 2)
+  })
+})
+
+describe('layer cursor', () => {
+  function graphic({ rotation = 0 }: { rotation?: number } = {}): GraphicLayer {
+    return {
+      id: createObjectId({ prefix: 'graphic' }),
+      kind: 'graphic',
+      panel: 'front',
+      src: '/graphics/star.svg',
+      x: 0.5,
+      y: 0.5,
+      scale: 0.3,
+      rotation,
+      opacity: 1,
+      visible: true,
+    }
+  }
+
+  test('off the mark it leaves the canvas cursor alone', () => {
+    expect(layerCursor({ layer: graphic(), handle: null })).toBeNull()
+  })
+
+  test('inside the mark it moves, on the round handle it turns', () => {
+    expect(layerCursor({ layer: graphic(), handle: 'move' })).toBe('move')
+    expect(layerCursor({ layer: graphic(), handle: 'rotate' })).toBe(ROTATE_CURSOR)
+    expect(ROTATE_CURSOR).toMatch(/^url\("data:image\/svg\+xml,.+"\) 12 12, alias$/)
+  })
+
+  test('sides and the corner point the way they stretch', () => {
+    const layer = graphic()
+    expect(layerCursor({ layer, handle: 'left' })).toBe('ew-resize')
+    expect(layerCursor({ layer, handle: 'right' })).toBe('ew-resize')
+    expect(layerCursor({ layer, handle: 'top' })).toBe('ns-resize')
+    expect(layerCursor({ layer, handle: 'bottom' })).toBe('ns-resize')
+    // The scale handle is the bottom-right corner (`layerHandleLocal`).
+    expect(layerHandleLocal({ layer }).scale.y).toBeLessThan(0)
+    expect(layerCursor({ layer, handle: 'scale' })).toBe('nwse-resize')
+  })
+
+  test('the arrows turn with the mark', () => {
+    const quarter = graphic({ rotation: Math.PI / 2 })
+    expect(layerCursor({ layer: quarter, handle: 'right' })).toBe('ns-resize')
+    expect(layerCursor({ layer: quarter, handle: 'top' })).toBe('ew-resize')
+
+    const eighth = graphic({ rotation: Math.PI / 4 })
+    expect(layerCursor({ layer: eighth, handle: 'right' })).toBe('nesw-resize')
+    expect(layerCursor({ layer: eighth, handle: 'top' })).toBe('nwse-resize')
+
+    const half = graphic({ rotation: Math.PI })
+    expect(layerCursor({ layer: half, handle: 'left' })).toBe('ew-resize')
+  })
+
+  test('a locked mark says it stays put', () => {
+    expect(layerCursor({ layer: graphic(), handle: 'scale', locked: true })).toBe('not-allowed')
+    expect(layerCursor({ layer: graphic(), handle: 'move', locked: true })).toBe('not-allowed')
+  })
+})
+
+describe('drag readout', () => {
+  const base = {
+    id: 'g',
+    kind: 'graphic' as const,
+    panel: 'front' as const,
+    src: '/graphics/star.svg',
+    x: 0.5,
+    y: 0.5,
+    scale: 0.186,
+    rotation: 0,
+    opacity: 1,
+    visible: true,
+  }
+
+  test('a move reads nothing', () => {
+    expect(dragReadout({ layer: base, handle: 'move' })).toBeNull()
+  })
+
+  test('a resize reads width and height as the inspector does', () => {
+    expect(dragReadout({ layer: base, handle: 'scale' })).toBe('W 18.6% · H 18.6%')
+    expect(dragReadout({ layer: { ...base, scaleY: 0.208 }, handle: 'top' })).toBe('W 18.6% · H 20.8%')
+  })
+
+  test('a turn reads whole degrees', () => {
+    expect(dragReadout({ layer: { ...base, rotation: Math.PI / 4 }, handle: 'rotate' })).toBe('45°')
+    expect(dragReadout({ layer: { ...base, rotation: -0.0001 }, handle: 'rotate' })).toBe('0°')
   })
 })
