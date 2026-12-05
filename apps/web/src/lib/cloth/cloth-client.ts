@@ -1,6 +1,7 @@
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { hashPattern } from '../pattern/pattern-hash.ts'
 import type { ColliderBuild } from './colliders.ts'
+import type { TrimSpec } from '../pattern/trims.ts'
 import type { DrapeMessage, DrapeRequest, DrapedMesh } from './drape-job.ts'
 import { SOLVER_VERSION } from './solver.ts'
 
@@ -47,8 +48,8 @@ export function createDrapeClient({
     inflight = null
   }
 
-  async function keyFor(pattern: CanonicalPattern, build: ColliderBuild) {
-    return `${await hashPattern({ pattern })}|${build}|${SOLVER_VERSION}`
+  async function keyFor(pattern: CanonicalPattern, build: ColliderBuild, trims?: TrimSpec) {
+    return `${await hashPattern({ pattern })}|${build}|${SOLVER_VERSION}${trims ? `|trims:${JSON.stringify(trims)}` : ''}`
   }
 
   return {
@@ -57,8 +58,8 @@ export function createDrapeClient({
     },
 
     /** A finished drape for this pattern, if one is cached. */
-    async cached({ pattern, build = 'neutral' }: { pattern: CanonicalPattern; build?: ColliderBuild }) {
-      return cache.get(await keyFor(pattern, build)) ?? null
+    async cached({ pattern, build = 'neutral', trims }: { pattern: CanonicalPattern; build?: ColliderBuild; trims?: TrimSpec }) {
+      return cache.get(await keyFor(pattern, build, trims)) ?? null
     },
 
     /** Keep a drape that came from elsewhere (the server's stored mesh). */
@@ -70,12 +71,14 @@ export function createDrapeClient({
       pattern,
       build = 'neutral',
       onProgress,
+      trims,
     }: {
       pattern: CanonicalPattern
       build?: ColliderBuild
       onProgress?: (fraction: number) => void
+      trims?: TrimSpec
     }): Promise<DrapedMesh> {
-      const key = await keyFor(pattern, build)
+      const key = await keyFor(pattern, build, trims)
       const hit = cache.get(key)
 
       // Already draped (perhaps while this caller was hashing): say it's done.
@@ -146,7 +149,7 @@ export function createDrapeClient({
           reject(new Error(event.message || 'The cloth worker stopped'))
         }
 
-        current.postMessage({ type: 'drape', job: mine, pattern, build })
+        current.postMessage({ type: 'drape', job: mine, pattern, build, ...(trims ? { trims } : {}) })
       })
 
       inflight = { key, promise, listeners }

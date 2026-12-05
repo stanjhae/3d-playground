@@ -14,6 +14,7 @@ import {
   type PerspectiveCamera,
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { trimsOn } from '../../lib/pattern/trims'
 
 import type { ModelFrame } from '../../lib/design-document'
 import { onClothHold } from '../../lib/cloth-pointer'
@@ -43,6 +44,8 @@ import {
   type CameraPresetName,
   type StageFraming,
 } from '../../lib/studio-camera'
+
+const TRIMS_CLOSE_UP = typeof window !== 'undefined' && trimsOn()
 
 export { CAMERA_PRESET_POSITIONS, STUDIO_CAMERA }
 
@@ -749,7 +752,8 @@ export function StudioOrbit({
         enableZoom={zoom}
         maxDistance={6.5}
         maxPolarAngle={Math.PI / 2.05}
-        minDistance={compactStage ? 1.2 : 1.7}
+        // Spike: close-ups of the trims.
+        minDistance={TRIMS_CLOSE_UP ? 0.5 : compactStage ? 1.2 : 1.7}
         minPolarAngle={Math.PI / 4}
         onStart={() => {
           setSpinning(false)

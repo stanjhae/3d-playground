@@ -14,6 +14,11 @@ import { useEditorStore } from '../../lib/editor-store'
 import { fetchStoredMesh, storeMesh } from '../../lib/pattern/mesh-sync'
 import { resolveTemplate } from '../../lib/template-manifest'
 import { SeatedForm } from './Garment'
+import { PatternTrims } from './PatternTrims'
+import { TRIM_DEMO, trimsOn } from '../../lib/pattern/trims'
+import { patternSeat } from '../../lib/pattern/pattern-scene'
+
+const TRIMS = typeof window !== 'undefined' && trimsOn() ? TRIM_DEMO : undefined
 
 
 /** A drape left alone this long is stored, so the next visit loads it instead of draping. */
@@ -57,7 +62,7 @@ export default function PatternGarment({
     }
 
     void (async () => {
-      const hit = await drapes.cached({ pattern })
+      const hit = await drapes.cached({ pattern, trims: TRIMS })
 
       if (!live) {
         return
@@ -68,7 +73,7 @@ export default function PatternGarment({
         return
       }
 
-      if (cloudDesign) {
+      if (cloudDesign && !TRIMS) {
         usePatternDrape.setState({ state: 'draping', progress: 0 })
         const stored = await fetchStoredMesh({ pattern, solverVersion: SOLVER_VERSION })
 
@@ -86,7 +91,7 @@ export default function PatternGarment({
       usePatternDrape.setState((state) => ({ state: 'draping', progress: 0, runs: state.runs + 1 }))
 
       try {
-        const draped = await drapes.drape({ pattern, onProgress: (progress) => live && usePatternDrape.setState({ progress }) })
+        const draped = await drapes.drape({ pattern, trims: TRIMS, onProgress: (progress) => live && usePatternDrape.setState({ progress }) })
 
         if (!live) {
           return
@@ -94,7 +99,7 @@ export default function PatternGarment({
 
         show(draped)
 
-        if (cloudDesign) {
+        if (cloudDesign && !TRIMS) {
           storeTimer = setTimeout(() => void storeMesh({ pattern, mesh: draped }), STORE_AFTER_MS)
         }
       } catch (error) {
@@ -136,11 +141,23 @@ export default function PatternGarment({
     usePanelShapes.getState().setShapes({ src: `pattern:${patternKey.length}:${hashString(patternKey)}`, shapes: shapesFromScene({ scene, panelUv }) })
   }, [panelUv, patternKey, picking, scene])
 
+  const seat = useMemo(() => patternSeat({ pattern: render.pattern }), [render.pattern])
+  const trimColor = useMemo(() => {
+    const body = overrides.findLast((override) => override.meshName === 'body')?.color
+    const resolved = resolveTemplate({ id: render.pattern.basis.templateId, version: render.pattern.basis.templateVersion })
+    return body ?? (resolved.ok ? resolved.manifest.material.color : '#ffffff')
+  }, [overrides, render.pattern])
+
   if (!scene) {
     return <>{fallback}</>
   }
 
-  return <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
+  return (
+    <>
+      <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
+      {TRIMS && mesh?.trims ? <PatternTrims mesh={mesh} spec={TRIMS} seat={seat} color={trimColor} /> : null}
+    </>
+  )
 }
 
 /** A short, stable tag for a string (FNV-1a), for cache keys. */

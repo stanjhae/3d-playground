@@ -1,4 +1,5 @@
 import { clothFromPattern } from '../pattern/build-cloth.ts'
+import { type TrimLayout, type TrimSpec, addTrims } from '../pattern/trims.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { type ColliderBuild, bodyColliders } from './colliders.ts'
 import { SOLVER_VERSION, simulateCloth } from './solver.ts'
@@ -14,6 +15,8 @@ export type DrapeRequest = {
   pattern: CanonicalPattern
   build?: ColliderBuild
   spacing?: number
+  /** Spike: trims drafted onto the pattern (pocket, collar, button). */
+  trims?: TrimSpec
 }
 
 export type DrapedMesh = {
@@ -30,6 +33,8 @@ export type DrapedMesh = {
   settled: boolean
   /** Simulated seconds. */
   seconds: number
+  /** Spike: where the trims are in this mesh. */
+  trims?: TrimLayout
 }
 
 export type DrapeMessage =
@@ -76,7 +81,9 @@ export function vertexNormals(positions: ArrayLike<number>, indices: ArrayLike<n
 
 export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage, transfer?: Transferable[]) => void) {
   try {
-    const built = clothFromPattern({ pattern: request.pattern, colliders: bodyColliders({ build: request.build }), spacing: request.spacing })
+    const plain = clothFromPattern({ pattern: request.pattern, colliders: bodyColliders({ build: request.build }), spacing: request.spacing })
+    const trimmed = request.trims ? addTrims({ built: plain, pattern: request.pattern, spec: request.trims }) : null
+    const built = trimmed?.built ?? plain
     let lastPost = -1
     const result = simulateCloth(built.input, {
       maxSeconds: MAX_DRAPE_SECONDS,
@@ -100,6 +107,7 @@ export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage,
       solverVersion: SOLVER_VERSION,
       settled: result.settled,
       seconds: result.seconds,
+      ...(trimmed?.layout ? { trims: trimmed.layout } : {}),
     }
     post({ type: 'done', job: request.job, mesh }, [
       mesh.positions.buffer,
