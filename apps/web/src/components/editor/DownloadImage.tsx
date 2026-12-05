@@ -1,4 +1,5 @@
-import { Box, Download, FileText, Scissors } from 'lucide-react'
+import { Box, Download, FileText, Info, Scissors } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { create } from 'zustand'
 
 import { track } from '../../lib/assumption-events'
@@ -16,6 +17,7 @@ import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape
 import { announce } from '../../lib/studio-announcer'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { getStudioCanvas } from './PublishBar'
+import { ToolbarPopover } from './SelectionToolbar'
 
 const useDownloadImage = create<{
   withSides: boolean
@@ -108,6 +110,100 @@ export async function downloadDesignFile({ kind }: { kind: FileExport }) {
   }
 }
 
+/** Each download's format, for its ⓘ explainer and the `download_info_opened` event. */
+export type DownloadFormat = 'png' | 'glb' | 'pdf' | 'svg' | 'dxf'
+
+/** What each file holds and what it's for, in plain words (collaborator feedback, point 9). */
+export const DOWNLOAD_EXPLAINERS: Record<DownloadFormat, { name: string; contains: string; use: string }> = {
+  png: {
+    name: 'Image (PNG)',
+    contains: 'A picture of the garment as it is on screen.',
+    use: 'For posts, messages and presentations.',
+  },
+  glb: {
+    name: '3D model (GLB)',
+    contains: 'The 3D garment with its print on it.',
+    use: 'Opens in 3D Viewer, Blender and AR viewers.',
+  },
+  pdf: {
+    name: 'Spec sheet (PDF)',
+    contains: 'Every colour, font and graphic, side by side.',
+    use: 'To send to a printer or manufacturer.',
+  },
+  svg: {
+    name: 'Pattern (SVG)',
+    contains: 'The pattern pieces at 1:1 in millimetres, with a 10 mm seam allowance.',
+    use: 'For Illustrator or Inkscape, or to print and cut.',
+  },
+  dxf: {
+    name: 'Pattern (DXF)',
+    contains: 'The same pattern pieces, in the format pattern CAD reads.',
+    use: 'For CLO, Gerber or Optitex.',
+  },
+}
+
+/** The ⓘ beside a download: a small panel saying what the file is and what it's for. */
+export function DownloadInfo({ format }: { format: DownloadFormat }) {
+  const button = useRef<HTMLButtonElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const explainer = DOWNLOAD_EXPLAINERS[format]
+  const shortName = format.toUpperCase()
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        aria-label={`About ${shortName}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        data-tip={`About ${shortName}`}
+        data-testid={`download-info-${format}`}
+        onClick={() => {
+          if (!open) {
+            void track({ name: 'download_info_opened', properties: { kind: format } })
+          }
+
+          setOpen(!open)
+        }}
+        className="-ml-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-flv-muted hover:bg-flv-soft hover:text-flv-ink aria-expanded:bg-flv-soft aria-expanded:text-flv-ink"
+      >
+        <Info aria-hidden className="size-4" />
+      </button>
+      {open && button.current ? (
+        <ToolbarPopover
+          anchor={button.current}
+          label={`About ${explainer.name}`}
+          above={false}
+          onClose={({ refocus }) => {
+            setOpen(false)
+
+            if (refocus) {
+              button.current?.focus()
+            }
+          }}
+        >
+          <div className="flex w-64 flex-col gap-1.5 font-body text-sm text-flv-ink" data-testid="download-info-panel">
+            <p className="font-medium">{explainer.name}</p>
+            <p>{explainer.contains}</p>
+            <p className="text-flv-muted">{explainer.use}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                button.current?.focus()
+              }}
+              className="mt-1 self-end rounded-full px-3 py-1.5 text-xs text-flv-muted underline-offset-2 hover:text-flv-ink hover:underline"
+            >
+              Got it
+            </button>
+          </div>
+        </ToolbarPopover>
+      ) : null}
+    </>
+  )
+}
+
 const fileButtonClass = () =>
   cn(
     'inline-flex min-h-11 items-center gap-2 border border-flv-line px-4 py-2 text-flv-ink hover:text-flv-accent disabled:opacity-50',
@@ -119,13 +215,13 @@ function DownloadFiles() {
   const busy = useFileExport((state) => state.busy)
   const message = useFileExport((state) => state.message)
   const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
-  const buttons: { kind: FileExport; label: string; icon: typeof Box }[] = [
-    { kind: 'model', label: '3D model (GLB)', icon: Box },
-    { kind: 'tech-pack', label: 'Spec sheet (PDF)', icon: FileText },
+  const buttons: { kind: FileExport; label: string; icon: typeof Box; format: DownloadFormat }[] = [
+    { kind: 'model', label: '3D model (GLB)', icon: Box, format: 'glb' },
+    { kind: 'tech-pack', label: 'Spec sheet (PDF)', icon: FileText, format: 'pdf' },
     ...(hasPattern
       ? [
-          { kind: 'pattern-svg' as const, label: 'Pattern (SVG)', icon: Scissors },
-          { kind: 'pattern-dxf' as const, label: 'Pattern (DXF)', icon: Scissors },
+          { kind: 'pattern-svg' as const, label: 'Pattern (SVG)', icon: Scissors, format: 'svg' as const },
+          { kind: 'pattern-dxf' as const, label: 'Pattern (DXF)', icon: Scissors, format: 'dxf' as const },
         ]
       : []),
   ]
@@ -136,19 +232,21 @@ function DownloadFiles() {
         Download files
       </p>
       <div role="group" aria-labelledby="download-files-title" className="flex flex-wrap items-center gap-2">
-        {buttons.map(({ kind, label, icon: Icon }) => (
-          <button
-            key={kind}
-            type="button"
-            disabled={busy !== null}
-            onClick={() => {
-              void downloadDesignFile({ kind })
-            }}
-            className={fileButtonClass()}
-          >
-            <Icon aria-hidden className="size-4" />
-            {busy === kind ? 'Preparing…' : label}
-          </button>
+        {buttons.map(({ kind, label, icon: Icon, format }) => (
+          <span key={kind} className="inline-flex items-center">
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => {
+                void downloadDesignFile({ kind })
+              }}
+              className={fileButtonClass()}
+            >
+              <Icon aria-hidden className="size-4" />
+              {busy === kind ? 'Preparing…' : label}
+            </button>
+            <DownloadInfo format={format} />
+          </span>
         ))}
       </div>
       <p className={chromeMutedClass()} aria-live="polite">
@@ -220,21 +318,24 @@ export function DownloadImage() {
         Download image
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          type="button"
-          disabled={busy}
-          aria-keyshortcuts="Shift+Meta+E Shift+Control+E"
-          onClick={() => {
-            void downloadDesignImage()
-          }}
-          className={cn(
-            'inline-flex min-h-11 items-center gap-2 border border-flv-line px-4 py-2 text-flv-ink hover:text-flv-accent disabled:opacity-50',
-            chromeTextClass(),
-          )}
-        >
-          <Download aria-hidden className="size-4" />
-          {busy ? 'Preparing…' : 'Download PNG'}
-        </button>
+        <span className="inline-flex items-center">
+          <button
+            type="button"
+            disabled={busy}
+            aria-keyshortcuts="Shift+Meta+E Shift+Control+E"
+            onClick={() => {
+              void downloadDesignImage()
+            }}
+            className={cn(
+              'inline-flex min-h-11 items-center gap-2 border border-flv-line px-4 py-2 text-flv-ink hover:text-flv-accent disabled:opacity-50',
+              chromeTextClass(),
+            )}
+          >
+            <Download aria-hidden className="size-4" />
+            {busy ? 'Preparing…' : 'Download PNG'}
+          </button>
+          <DownloadInfo format="png" />
+        </span>
         <label className="inline-flex min-h-11 items-center gap-2">
           <input
             type="checkbox"

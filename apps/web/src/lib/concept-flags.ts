@@ -11,6 +11,14 @@ import { templateForGarment } from './template-manifest'
 export const CONCEPT_FEATURES = import.meta.env.VITE_FLP_CONCEPT === 'true'
 
 /**
+ * The buying questions after a vote ("What would you pay?", "Your size"),
+ * off in the consumer version (collaborator feedback, 5 Dec, point 12).
+ * `VITE_FLP_BUY_INTENT=true` brings them back for the pro product. The API
+ * and stored answers don't change either way.
+ */
+export const BUY_INTENT = import.meta.env.VITE_FLP_BUY_INTENT === 'true'
+
+/**
  * True for garments whose design is stored as the canonical v2 document:
  * those with a template (`template-manifest.ts`).
  */
