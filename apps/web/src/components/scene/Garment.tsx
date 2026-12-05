@@ -34,7 +34,7 @@ import {
 import { CONCEPT_FEATURES } from '../../lib/concept-flags'
 import type { GarmentId, MaterialOverride } from '../../lib/design-schema'
 import { ACTIVE_OUTLINE_COLOR } from '../../lib/outline-view'
-import { panelOutline, shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
+import { OUTLINE_MIN_LENGTH_WIDTHS, activeOutlineWidth, panelOutline, shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
 import { atlasSourceRect } from '../../lib/panel-uv'
 import { resolveGarmentId } from '../../lib/design-schema'
 import { getCanonicalDocument, liveStrokeLayerId, useEditorStore } from '../../lib/editor-store'
@@ -43,6 +43,7 @@ import { applyLayerEdit } from '../../lib/layer-hit'
 import { useLayerImageLoad } from '../../lib/layer-images'
 import { ATLAS_COMPILER_VERSION, artworkState, useAtlasBuild } from '../../lib/atlas-status'
 import { createLiveAtlas } from '../../lib/paint-atlas'
+import { activeOutlineOpacity, ACTIVE_OUTLINE_HOLD_MS, usePanelPointer, watchPanelPointer } from '../../lib/selection-chrome'
 import { LIVE_STROKE_CACHE } from '../../lib/studio-flags'
 import { useTextFacesVersion } from '../../lib/text-faces'
 import { detailNormalMap, resolveDetail } from '../../lib/fabric-detail'
@@ -351,6 +352,97 @@ function GltfGarment({
  */
 const ownNormalMaps = new WeakMap<Material, Texture | null>()
 
+/** Atlases this large draw a half-size draft while a mark is dragged (5 Dec). */
+const DRAFT_MIN_ATLAS = 1024
+
+type Ring = { image: CanvasImageSource; x: number; y: number; width: number; height: number; opacity: number }
+type PaintedFrame = { pixels: Uint8ClampedArray; flashKey: unknown[]; ring: Ring | null }
+type Rect = { x0: number; y0: number; x1: number; y1: number }
+
+function ringRect(ring: Ring | null): Rect | null {
+  return ring ? { x0: Math.floor(ring.x), y0: Math.floor(ring.y), x1: Math.ceil(ring.x + ring.width), y1: Math.ceil(ring.y + ring.height) } : null
+}
+
+function sameRing(a: Ring | null, b: Ring | null) {
+  return a === b || (a !== null && b !== null && a.image === b.image && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.opacity === b.opacity)
+}
+
+/**
+ * What to repaint over the frame the canvas holds: the pixels that changed
+ * (`dirty`, null when unknown, so all), and the outline's rectangle before
+ * and after when it changed. Null means everything.
+ */
+function repaintRegion({ dirty, before, after }: { dirty: Rect | null; before: Ring | null; after: Ring | null }): Rect | null {
+  if (!dirty) {
+    return null
+  }
+
+  if (sameRing(before, after)) {
+    return dirty
+  }
+
+  return [ringRect(before), ringRect(after)].reduce<Rect>(
+    (union, rect) =>
+      !rect
+        ? union
+        : union.x1 <= union.x0 || union.y1 <= union.y0
+          ? rect
+          : { x0: Math.min(union.x0, rect.x0), y0: Math.min(union.y0, rect.y0), x1: Math.max(union.x1, rect.x1), y1: Math.max(union.y1, rect.y1) },
+    dirty,
+  )
+}
+
+/**
+ * How strongly the side being edited is outlined now (`activeOutlineOpacity`):
+ * a moment after `panel` changes, fading out as the pointer leaves its 2D
+ * panel, and while the pointer is over it.
+ */
+function useActiveOutlineOpacity({
+  panel,
+  designing,
+  capturingAngles,
+  pointerOverPanel,
+}: {
+  panel: string
+  designing: boolean
+  capturingAngles: boolean
+  pointerOverPanel: boolean
+}) {
+  const [clock, setClock] = useState({ switchedAt: -Infinity, now: 0 })
+  const seen = useRef({ panel, pointerOverPanel })
+
+  useLayoutEffect(() => {
+    const before = seen.current
+    seen.current = { panel, pointerOverPanel }
+    const now = performance.now()
+
+    if (before.panel !== panel) {
+      setClock({ switchedAt: now, now })
+    } else if (before.pointerOverPanel && !pointerOverPanel) {
+      // Leaving the panel fades the outline out from where it was.
+      setClock({ switchedAt: now - ACTIVE_OUTLINE_HOLD_MS, now })
+    }
+  }, [panel, pointerOverPanel])
+
+  const { opacity, nextChangeMs } = activeOutlineOpacity({
+    designing,
+    capturingAngles,
+    pointerOverPanel,
+    sinceSwitchMs: clock.now - clock.switchedAt,
+  })
+
+  useEffect(() => {
+    if (nextChangeMs === null) {
+      return
+    }
+
+    const timer = setTimeout(() => setClock((current) => ({ ...current, now: performance.now() })), nextChangeMs)
+    return () => clearTimeout(timer)
+  }, [clock, nextChangeMs])
+
+  return opacity
+}
+
 export function SeatedForm({
   scene,
   inkDocument,
@@ -367,11 +459,23 @@ export function SeatedForm({
   const activeStroke = useEditorStore((state) => state.activeStroke)
   const activeLayerEdit = useEditorStore((state) => state.activeLayerEdit)
   const panelFlash = useEditorStore((state) => state.panelFlash)
-  // The side being drawn on is outlined on the garment too (tester, 22 Nov):
-  // only while designing, and never in the stills a publish captures.
-  const outlinedPanel = useEditorStore((state) =>
-    picking && state.createStep === 'design' && !state.capturingAngles ? state.paintPanel : null,
-  )
+  // The side being drawn on is outlined on the garment too (tester, 22 Nov),
+  // but only to say which side it is: for a moment after it is picked and
+  // while the pointer is over its 2D panel (collaborator, 5 Dec: red lines
+  // on a white dress). Only while designing, never in captured stills.
+  const paintPanel = useEditorStore((state) => state.paintPanel)
+  const designing = useEditorStore((state) => picking && state.createStep === 'design')
+  const capturingAngles = useEditorStore((state) => state.capturingAngles)
+  const pointerPanel = usePanelPointer((state) => state.panel)
+  const outlineOpacity = useActiveOutlineOpacity({
+    panel: paintPanel,
+    designing,
+    capturingAngles,
+    pointerOverPanel: pointerPanel === paintPanel,
+  })
+  const outlinedPanel = outlineOpacity > 0 ? paintPanel : null
+
+  useEffect(() => (picking ? watchPanelPointer() : undefined), [picking])
   const panelShapes = usePanelShapes((state) => (state.src === inkDocument.modelSrc ? state.shapes : null))
   // Only the fabrics this garment wears; a newly picked one shows once its maps land.
   const loadedMaps = useFabricTextures({ mapIds: overrides.map((override) => override.mapId) })
@@ -382,12 +486,21 @@ export function SeatedForm({
   // On-demand rendering: each change below asks for a frame.
   const invalidate = useThree((state) => state.invalidate)
   const atlasRef = useRef<CanvasTexture | null>(null)
+  // A drag draws into a half-size draft instead (5 Dec), so the full atlas
+  // keeps the design as it was and catches up once on release.
+  const draftRef = useRef<CanvasTexture | null>(null)
+  // A drag's next paint, drawn once in the frame that shows it: pointer
+  // moves faster than frames never paint twice per frame.
+  const pendingPaint = useRef<(() => void) | null>(null)
   const { images: layerImages, settled: imagesSettled } = useLayerImageLoad({ document: inkDocument })
   const textFaces = useTextFacesVersion()
   // Its own cache: the tee leaves pending words out.
   const [liveAtlas] = useState(() => createLiveAtlas({ enabled: LIVE_STROKE_CACHE }))
-  // What the print canvas last showed: the live frame's pixels and the tint and outline drawn over them.
-  const lastPaint = useRef<{ pixels: Uint8ClampedArray; overlays: unknown[] } | null>(null)
+  const [draftAtlas] = useState(() => createLiveAtlas({ enabled: LIVE_STROKE_CACHE }))
+  // What each print canvas last showed: the live frame's pixels and the tint and outline drawn over them.
+  const lastPaint = useRef(new WeakMap<CanvasTexture, PaintedFrame>())
+  // What the cloth was last given to print, so a drag's frames don't rebind it.
+  const boundInk = useRef<{ texture: CanvasTexture | null; meshes: Mesh[] } | null>(null)
 
   // The model's shape map (`garment-shape-maps.ts`), by its garment and version.
   const shapeMap = shapeMapFor({ garmentId: inkDocument.garmentId, garmentVersion: inkDocument.garmentVersion })
@@ -526,135 +639,177 @@ export function SeatedForm({
       return
     }
 
-    if (!atlasRef.current) {
-      const canvas = document.createElement('canvas')
-      canvas.width = inkDocument.atlasSize ?? 512
-      canvas.height = inkDocument.atlasSize ?? 512
-      const texture = new CanvasTexture(canvas)
-      texture.colorSpace = SRGBColorSpace
-      texture.needsUpdate = true
-      atlasRef.current = texture
-    }
+    const fullSize = inkDocument.atlasSize ?? 512
+    // A mark dragged on a large atlas draws a half-size draft while it moves.
+    const draft = picking && activeLayerEdit !== null && !activeStroke && fullSize >= DRAFT_MIN_ATLAS
+    const atlasSize = draft ? fullSize / 2 : fullSize
+    const ref = draft ? draftRef : atlasRef
 
-    const texture = atlasRef.current
-    const buffer = liveAtlas({
-      fontVersion: textFaces,
-      document: applyLayerEdit({
-        document: inkDocument,
-        edit: picking ? activeLayerEdit : null,
-      }),
-      extraStroke: picking ? activeStroke : null,
-      extraStrokeLayerId: picking ? liveStrokeLayerId({ stroke: activeStroke }) : undefined,
-      images: layerImages,
-      // Words wait for their face here; the 2D panel shows them meanwhile.
-      pendingText: 'skip',
-      ...(inkDocument.atlasSize ? { width: inkDocument.atlasSize, height: inkDocument.atlasSize } : {}),
-    })
-    const canvas = texture.image as HTMLCanvasElement
-    const context = canvas.getContext('2d')
-
-    // A side picked from its tab is lit for a moment: the tint lands only on
-    // that piece, since nothing else prints into its part of the atlas.
-    const flashing = picking && panelFlash && inkDocument.panelUv?.[panelFlash] ? panelFlash : null
-    const flashRect = flashing ? atlasSourceRect({ panel: flashing, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv }) : null
-    const outlineTriangles = outlinedPanel && inkDocument.panelUv?.[outlinedPanel] ? panelShapes?.[outlinedPanel] : undefined
-    let ring: { image: CanvasImageSource; x: number; y: number; width: number; height: number } | null = null
-
-    if (outlinedPanel && outlineTriangles && inkDocument.modelSrc) {
-      const source = atlasSourceRect({ panel: outlinedPanel, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv })
-      const width = Math.max(1, Math.round(source.sourceWidth))
-      const height = Math.max(1, Math.round(source.sourceHeight))
-      const image = panelOutline({
-        src: inkDocument.modelSrc,
-        panel: outlinedPanel,
-        triangles: outlineTriangles,
-        width,
-        height,
-        color: ACTIVE_OUTLINE_COLOR,
-        lineWidth: Math.max(2, Math.round(buffer.width / 256)),
-      })
-
-      if (image) {
-        ring = { image, x: source.sourceX, y: source.sourceY, width, height }
-      }
-    }
-
-    // A live stroke reports the pixels it changed since the last frame. When
-    // the canvas holds that frame, with the same tint and outline on top,
-    // only that rectangle is repainted: on a phone a whole 2048 px atlas per
-    // pen move was most of the cost (4 Dec).
-    const overlays = [flashing, flashRect?.sourceX, flashRect?.sourceY, ring?.image, ring?.x, ring?.y, ring?.width, ring?.height]
-    const last = lastPaint.current
-    const sized = canvas.width === buffer.width && canvas.height === buffer.height
-    const region =
-      buffer.dirty && sized && last && last.pixels === buffer.pixels && last.overlays.every((value, index) => Object.is(value, overlays[index]))
-        ? buffer.dirty
-        : null
-    lastPaint.current = { pixels: buffer.pixels, overlays }
-
-    if (!sized) {
-      canvas.width = buffer.width
-      canvas.height = buffer.height
-    }
-
-    if (context && !(region && (region.x1 <= region.x0 || region.y1 <= region.y0))) {
-      const image = new ImageData(buffer.pixels as Uint8ClampedArray<ArrayBuffer>, buffer.width, buffer.height)
-
-      if (region) {
-        context.putImageData(image, 0, 0, region.x0, region.y0, region.x1 - region.x0, region.y1 - region.y0)
-        context.save()
-        context.beginPath()
-        context.rect(region.x0, region.y0, region.x1 - region.x0, region.y1 - region.y0)
-        context.clip()
-      } else {
-        context.putImageData(image, 0, 0)
+    const paint = ({ inFrame }: { inFrame: boolean }) => {
+      if (!ref.current) {
+        const canvas = document.createElement('canvas')
+        canvas.width = atlasSize
+        canvas.height = atlasSize
+        const texture = new CanvasTexture(canvas)
+        texture.colorSpace = SRGBColorSpace
+        texture.needsUpdate = true
+        ref.current = texture
       }
 
-      if (flashRect) {
-        context.fillStyle = 'rgba(224, 20, 31, 0.22)'
-        context.fillRect(flashRect.sourceX, flashRect.sourceY, flashRect.sourceWidth, flashRect.sourceHeight)
-      }
-
-      if (ring) {
-        context.drawImage(ring.image, ring.x, ring.y, ring.width, ring.height)
-      }
-
-      if (region) {
-        context.restore()
-      }
-
-      texture.needsUpdate = true
-    }
-
-    const outlined = Boolean(ring)
-
-    const hasInk =
-      documentHasInk({ document: inkDocument }) || Boolean(picking && activeStroke) || Boolean(flashing) || outlined
-
-    bindInkMap({
-      meshes,
-      inkMap: hasInk ? texture : null,
-      printUv: Boolean(inkDocument.panelUv),
-    })
-    invalidate()
-
-    // Only the studio's own document has a revision to be current for.
-    const editor = useEditorStore.getState()
-
-    if (inkDocument === editor.document) {
-      useAtlasBuild.setState({
-        build: {
+      const texture = ref.current
+      const buffer = (draft ? draftAtlas : liveAtlas)({
+        fontVersion: textFaces,
+        document: applyLayerEdit({
           document: inkDocument,
-          canonical: getCanonicalDocument(),
-          revision: editor.revision,
-          compilerVersion: ATLAS_COMPILER_VERSION,
-          state: artworkState({ document: inkDocument, images: layerImages, imagesSettled }),
-        },
+          edit: picking ? activeLayerEdit : null,
+        }),
+        extraStroke: picking ? activeStroke : null,
+        extraStrokeLayerId: picking ? liveStrokeLayerId({ stroke: activeStroke }) : undefined,
+        images: layerImages,
+        // Words wait for their face here; the 2D panel shows them meanwhile.
+        pendingText: 'skip',
+        ...(inkDocument.atlasSize ? { width: atlasSize, height: atlasSize } : {}),
       })
+      const canvas = texture.image as HTMLCanvasElement
+      const context = canvas.getContext('2d')
+
+      // A side picked from its tab is lit for a moment: the tint lands only on
+      // that piece, since nothing else prints into its part of the atlas.
+      const flashing = picking && panelFlash && inkDocument.panelUv?.[panelFlash] ? panelFlash : null
+      const flashRect = flashing ? atlasSourceRect({ panel: flashing, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv }) : null
+      const outlineTriangles = outlinedPanel && inkDocument.panelUv?.[outlinedPanel] ? panelShapes?.[outlinedPanel] : undefined
+      let ring: Ring | null = null
+
+      if (outlinedPanel && outlineTriangles && inkDocument.modelSrc) {
+        const source = atlasSourceRect({ panel: outlinedPanel, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv })
+        const width = Math.max(1, Math.round(source.sourceWidth))
+        const height = Math.max(1, Math.round(source.sourceHeight))
+        const lineWidth = activeOutlineWidth({ atlasWidth: buffer.width })
+        const image = panelOutline({
+          src: inkDocument.modelSrc,
+          panel: outlinedPanel,
+          triangles: outlineTriangles,
+          width,
+          height,
+          color: ACTIVE_OUTLINE_COLOR,
+          lineWidth,
+          minLength: lineWidth * OUTLINE_MIN_LENGTH_WIDTHS,
+        })
+
+        if (image) {
+          ring = { image, x: source.sourceX, y: source.sourceY, width, height, opacity: outlineOpacity }
+        }
+      }
+
+      // A live stroke or a dragged mark reports the pixels it changed since
+      // the last frame. When the canvas holds that frame, with the same tint
+      // on top, only that rectangle is repainted, plus the outline's if only
+      // it changed (its fade): on a phone a whole 2048 px atlas per pen move
+      // was most of the cost (4 Dec).
+      const flashKey = [flashing, flashRect?.sourceX, flashRect?.sourceY]
+      const last = lastPaint.current.get(texture)
+      const sized = canvas.width === buffer.width && canvas.height === buffer.height
+      const region =
+        sized && last && last.pixels === buffer.pixels && last.flashKey.every((value, index) => Object.is(value, flashKey[index]))
+          ? repaintRegion({ dirty: buffer.dirty ?? null, before: last.ring, after: ring })
+          : null
+      lastPaint.current.set(texture, { pixels: buffer.pixels, flashKey, ring })
+
+      if (!sized) {
+        canvas.width = buffer.width
+        canvas.height = buffer.height
+      }
+
+      if (context && !(region && (region.x1 <= region.x0 || region.y1 <= region.y0))) {
+        const image = new ImageData(buffer.pixels as Uint8ClampedArray<ArrayBuffer>, buffer.width, buffer.height)
+
+        if (region) {
+          context.putImageData(image, 0, 0, region.x0, region.y0, region.x1 - region.x0, region.y1 - region.y0)
+          context.save()
+          context.beginPath()
+          context.rect(region.x0, region.y0, region.x1 - region.x0, region.y1 - region.y0)
+          context.clip()
+        } else {
+          context.putImageData(image, 0, 0)
+        }
+
+        if (flashRect) {
+          context.fillStyle = 'rgba(224, 20, 31, 0.22)'
+          context.fillRect(flashRect.sourceX, flashRect.sourceY, flashRect.sourceWidth, flashRect.sourceHeight)
+        }
+
+        if (ring) {
+          context.save()
+          context.globalAlpha = ring.opacity
+          context.drawImage(ring.image, ring.x, ring.y, ring.width, ring.height)
+          context.restore()
+        }
+
+        if (region) {
+          context.restore()
+        }
+
+        texture.needsUpdate = true
+      }
+
+      const hasInk =
+        documentHasInk({ document: inkDocument }) || Boolean(picking && activeStroke) || Boolean(flashing) || Boolean(ring)
+      const inkMap = hasInk ? texture : null
+
+      // A drag's frames keep the same texture: binding it again only makes
+      // every cloth material check its program each frame.
+      if (!draft || boundInk.current?.texture !== inkMap || boundInk.current.meshes !== meshes) {
+        bindInkMap({
+          meshes,
+          inkMap,
+          printUv: Boolean(inkDocument.panelUv),
+        })
+        boundInk.current = { texture: inkMap, meshes }
+      }
+
+      if (!inFrame) {
+        invalidate()
+      }
+
+      // Only the studio's own document has a revision to be current for.
+      const editor = useEditorStore.getState()
+
+      if (inkDocument === editor.document) {
+        useAtlasBuild.setState({
+          build: {
+            document: inkDocument,
+            canonical: getCanonicalDocument(),
+            revision: editor.revision,
+            compilerVersion: ATLAS_COMPILER_VERSION,
+            state: artworkState({ document: inkDocument, images: layerImages, imagesSettled }),
+          },
+        })
+      }
     }
+
+    // A drag paints in the frame that shows it, once however many moves
+    // came in since; anything else paints now, as it always has.
+    if (draft) {
+      pendingPaint.current = () => paint({ inFrame: true })
+      invalidate()
+      return
+    }
+
+    pendingPaint.current = null
+    paint({ inFrame: false })
     // `loadedMaps`: a fabric's maps land after the pick and the cloth's
     // materials are rebuilt with them, so the print is bound again.
-  }, [activeLayerEdit, activeStroke, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, meshes, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
+  }, [activeLayerEdit, activeStroke, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, meshes, outlineOpacity, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
+
+  // A drag's paint, before the frame is drawn.
+  useFrame(() => {
+    const paint = pendingPaint.current
+
+    if (paint) {
+      pendingPaint.current = null
+      paint()
+    }
+  })
 
   // Nothing is on screen to be current once this form goes.
   useEffect(() => () => useAtlasBuild.setState({ build: null }), [])
@@ -674,6 +829,9 @@ export function SeatedForm({
     () => () => {
       atlasRef.current?.dispose()
       atlasRef.current = null
+      draftRef.current?.dispose()
+      draftRef.current = null
+      boundInk.current = null
 
       for (const mesh of meshes) {
         for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
