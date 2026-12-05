@@ -35,13 +35,14 @@ for (const garmentId of GARMENTS) {
     const state = await page.evaluate(
       async ({ garmentId, avatarId, display }) => {
         const { useEditorStore } = await import('/src/lib/editor-store.ts')
-        const { useAvatarDisplay } = await import('/src/lib/avatar-display.ts')
         const { isTryOn } = await import('/src/lib/try-on.ts')
         const store = useEditorStore.getState()
         if (store.garmentId !== garmentId) store.setGarmentId({ garmentId })
         useEditorStore.getState().setCreateStep({ createStep: 'share' })
         useEditorStore.getState().setAvatarId({ avatarId })
-        useAvatarDisplay.getState().setDisplay(display)
+        // Through the Avatar rail's own control (the store's module may be a newer copy after an edit).
+        const label = display === 'ghost' ? 'Ghost' : 'Figure'
+        ;[...document.querySelectorAll('[role=radiogroup][aria-label=Mannequin] [role=radio]')].find((entry) => entry.textContent.trim() === label)?.click()
         const now = useEditorStore.getState()
         return { garment: now.garmentId, step: now.createStep, tryOn: isTryOn(now), model: now.document.modelSrc ?? null }
       },

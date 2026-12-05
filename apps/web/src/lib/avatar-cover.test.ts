@@ -19,8 +19,9 @@ function tube({ radius, from = 0, to = Math.PI * 2 }: { radius: number; from?: n
 }
 
 /** One skin vertex 10cm out along +x from the axis at the origin. */
-function cover({ cloth, hideable = 1, pokeLimit }: { cloth: Float32Array; hideable?: number; pokeLimit?: number }) {
+function cover({ cloth, hideable = 1, pokeLimit, enclosureReach }: { cloth: Float32Array; hideable?: number; pokeLimit?: number; enclosureReach?: number }) {
   return skinCover({
+    enclosureReach: enclosureReach === undefined ? undefined : new Float32Array([enclosureReach]),
     positions: new Float32Array([0.1, 0, 0]),
     axes: new Float32Array([0, 0, 0]),
     hideable: new Uint8Array([hideable]),
@@ -52,6 +53,19 @@ describe('skinCover', () => {
   test('cloth deeper under the skin than its limit is an edge under bare skin: left be', () => {
     const { covered, depth } = cover({ cloth: tube({ radius: 0.07 }), pokeLimit: 0.02 })
     expect(covered[0]).toBe(0)
+    expect(depth[0]).toBe(0)
+  })
+
+  test('cloth all round the limb (a sleeve) is poked through however deep', () => {
+    const { depth, enclosed } = cover({ cloth: tube({ radius: 0.07 }), pokeLimit: 0.02, enclosureReach: 0.15 })
+    expect(enclosed[0]).toBe(1)
+    expect(depth[0]).toBeCloseTo(0.03 + COVER_UNDER, 3)
+  })
+
+  test('cloth on one side only (an armhole edge) is not a sleeve: the limit holds', () => {
+    // Cloth over the skin's side only: in front, behind and opposite the axis there is none.
+    const { depth, enclosed } = cover({ cloth: tube({ radius: 0.07, from: -0.4, to: 0.4 }), pokeLimit: 0.02, enclosureReach: 0.15 })
+    expect(enclosed[0]).toBe(0)
     expect(depth[0]).toBe(0)
   })
 

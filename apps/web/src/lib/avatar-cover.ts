@@ -170,7 +170,9 @@ export const COVER_UNDER = 0.018
 /**
  * Per vertex, 1 when the cloth wraps it (`covered`), and how far it pokes
  * out through the cloth (`depth`, metres: from the skin back to the cloth,
- * plus `COVER_UNDER`; 0 where it doesn't poke). `axes` holds each vertex's
+ * plus `COVER_UNDER`; 0 where it doesn't poke), and 1 where the cloth it
+ * pokes through goes all round its limb (`enclosed`: skin there can be left
+ * out where it can't sink far enough). `axes` holds each vertex's
  * point on its limb axis; `hideable` is 0 for skin that's always drawn (the
  * face, hands, feet).
  */
@@ -179,6 +181,7 @@ export function skinCover({
   normals,
   underReach = new Float32Array(positions.length / 3).fill(POKE_REACH),
   pokeLimit = new Float32Array(positions.length / 3).fill(Infinity),
+  enclosureReach = new Float32Array(positions.length / 3),
   axes,
   hideable,
   cloth,
@@ -192,6 +195,12 @@ export function skinCover({
   underReach?: Float32Array
   /** Per vertex, the deepest its skin can poke through cloth (metres; deeper is cloth under bare skin). */
   pokeLimit?: Float32Array
+  /**
+   * Per vertex, how far round its axis to look for cloth enclosing it (0:
+   * don't). Skin poking out of cloth that encloses its limb (a sleeve, not an
+   * armhole's edge) pokes through however deep (`enclosed`).
+   */
+  enclosureReach?: Float32Array
   axes: Float32Array
   hideable: Uint8Array
   /** The cloth's triangles, 9 floats each, in the positions' frame. */
@@ -202,9 +211,10 @@ export function skinCover({
   const count = positions.length / 3
   const covered = new Uint8Array(count)
   const depth = new Float32Array(count)
+  const enclosed = new Uint8Array(count)
 
   if (cloth.length === 0) {
-    return { covered, depth }
+    return { covered, depth, enclosed }
   }
 
   const grid = clothGrid({ triangles: cloth })
@@ -257,9 +267,34 @@ export function skinCover({
     }
 
     // Deeper than this part's skin may poke: cloth passing under bare skin (an
-    // armhole's edge inside the shoulder), not skin through cloth. Left be.
-    if (pokes > pokeLimit[i]) {
-      continue
+    // armhole's edge inside the shoulder), not skin through cloth. Left be,
+    // unless the cloth goes all round the limb there.
+    if (pokes > pokeLimit[i] || (pokes >= 0 && enclosureReach[i] > 0)) {
+      const round = enclosureReach[i]
+      // Two directions across the skin's own, and back through the axis.
+      let qx = oz
+      let qz = -ox
+      const across = Math.hypot(qx, qz)
+
+      if (round > 0 && across > 1e-3) {
+        qx /= across
+        qz /= across
+        const sides: [number, number, number][] = [
+          [-ox, -oy, -oz],
+          [qx, 0, qz],
+          [-qx, 0, -qz],
+        ]
+        enclosed[i] = sides.every(([sx, sy, sz]) => {
+          mark += 1
+          return clothCrosses({ grid, from: [ax, ay, az], delta: [sx * round, sy * round, sz * round], stamp, mark })
+        })
+          ? 1
+          : 0
+      }
+
+      if (pokes > pokeLimit[i] && !enclosed[i]) {
+        continue
+      }
     }
 
     if (pokes >= 0) {
@@ -290,7 +325,7 @@ export function skinCover({
     covered[i] = clothCrosses({ grid, from: [ax, ay, az], delta: [-ox * reachBack, -oy * reachBack, -oz * reachBack], stamp, mark }) ? 1 : 0
   }
 
-  return { covered, depth }
+  return { covered, depth, enclosed }
 }
 
 /** Per vertex, 1 when the cloth wraps it (`skinCover`). */

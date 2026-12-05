@@ -23,7 +23,7 @@ import {
   legFrame,
   type LegPose,
 } from './avatar-geometry'
-import { POKE_REACH, skinCover, uncoveredIndex } from './avatar-cover'
+import { clothCrosses, clothGrid, POKE_REACH, skinCover, uncoveredIndex } from './avatar-cover'
 
 /**
  * The styled figures (`public/models/avatars`, `scripts/build-avatars.mjs`)
@@ -419,7 +419,9 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
   // that is an armhole's edge passing under its bare skin. The torso may poke
   // deep (a garment cut for the procedural body, shallower than the figure).
   const pokeLimit = Float32Array.from(region, (entry) => (entry === 'torso' ? Infinity : entry === 'leg' ? LEG_POKE_LIMIT : LIMB_POKE_LIMIT))
-  const { covered, depth } = skinCover({ positions, normals, underReach, pokeLimit, axes, hideable, cloth })
+  // Round an arm, a sleeve's width; round the torso, its own.
+  const enclosureReach = Float32Array.from(region, (entry) => (entry === 'arm' || entry === 'leg' ? ARM_ENCLOSURE : entry === 'torso' ? TORSO_ENCLOSURE : 0))
+  const { covered, depth } = skinCover({ positions, normals, underReach, pokeLimit, enclosureReach, axes, hideable, cloth })
 
   if (hideLimbs) {
     for (let i = 0; i < count; i += 1) {
@@ -430,13 +432,157 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
   const neighbours = skinNeighbours(body)
   const sink = sinkDepths({ depth, hideable, neighbours })
   sinkCovered({ body, sink, positions, axes })
-  const kept = uncoveredIndex({ index: fullIndex, covered })
+
+  // Skin still poking out once sunk (a figure's shoulder above a sleeve's
+  // head, further out than it can sink) is left out: the cloth it pokes
+  // through lies under it. An arm's only where that cloth goes all round it
+  // (a sleeve): at an armhole's edge, leaving it out would open a hole.
+  const sunk = new Float32Array(count * 3)
+  const shoulderSkin = Uint8Array.from(hideable)
+  for (let i = 0; i < count; i += 1) {
+    mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld)
+    sunk.set([v.x, v.y, v.z], i * 3)
+    if (sink[i] <= 0) hideable[i] = 0
+  }
+  // Along the normal on an arm and leg too, now: a deltoid above a sleeve's
+  // head, or a thigh just over a hem, has the cloth just under it.
+  const stillReach = Float32Array.from(region, (entry) => (entry === 'torso' || entry === 'arm' ? STILL_REACH : entry === 'leg' ? POKE_REACH : 0))
+  const still = skinCover({ positions: sunk, normals, underReach: stillReach, pokeLimit, enclosureReach, axes, hideable, cloth })
+  // Only on a side with a sleeve: over a bare shoulder (a vest, a slip) the
+  // cloth under the skin is a strap's or an armhole's edge, and the skin stays.
+  const sleeved = sleevedSides({ root: figure.root, cloth })
+  const poking = new Uint8Array(count)
+  // Skin just under a sleeved shoulder's cloth goes too: the cloth hides it,
+  // but a hairline gap along the shoulder seam would show it.
+  const grid = clothGrid({ triangles: cloth })
+  const stamp = new Uint32Array(cloth.length / 9)
+  let mark = 0
+  const { height, halfWidth } = shoulderJoints(figure.root)
+  const top = height - SHOULDER_BAND
+  const ankle = Math.max(...['foot_l', 'foot_r'].map((name) => boneByName(figure.root, name)?.getWorldPosition(new Vector3()).y ?? -Infinity))
+  for (let i = 0; i < count; i += 1) {
+    // A calf still poking out of a trouser leg (or a skirt) that goes all round it.
+    if (region[i] === 'leg') {
+      if (still.depth[i] > 0) {
+        // Its whole triangles go, so no thin spike of it is left; by a trouser
+        // hem at the ankle, by the usual rule only (one corner under the cloth,
+        // one out, and that edge stays), not to notch the hem.
+        if (sunk[i * 3 + 1] > ankle + HEM_CLEARANCE) poking[i] = 1
+        else covered[i] = 1
+      } else if (!covered[i] && shoulderSkin[i] && sunk[i * 3 + 1] > ankle + HEM_CLEARANCE) {
+        // Under a hairline gap along a seam down the leg, the straight-out ray
+        // sees out through it: one slanted round the leg each way finds the cloth.
+        const o = i * 3
+        const across = Math.hypot(normals[o], normals[o + 2])
+        if (across > 1e-3) {
+          const tx = -normals[o + 2] / across
+          const tz = normals[o] / across
+          const slant = SEAM_REACH * 0.6
+          poking[i] = [1, -1].some((side) => {
+            mark += 1
+            return clothCrosses({
+              grid,
+              from: [sunk[o], sunk[o + 1], sunk[o + 2]],
+              delta: [normals[o] * SEAM_REACH + tx * slant * side, normals[o + 1] * SEAM_REACH, normals[o + 2] * SEAM_REACH + tz * slant * side],
+              stamp,
+              mark,
+            })
+          })
+            ? 1
+            : 0
+        }
+      }
+      continue
+    }
+    if (!sleeved[positions[i * 3] >= 0 ? 'l' : 'r']) continue
+    if (still.depth[i] > 0) {
+      poking[i] = 1
+      continue
+    }
+    // Out along the shoulder, away from the neckline (whose collar stands just off the neck).
+    if (!shoulderSkin[i] || (region[i] !== 'torso' && region[i] !== 'arm') || sunk[i * 3 + 1] < top || Math.abs(sunk[i * 3]) < halfWidth * 0.38 || /^neck/.test(bone[i].name)) continue
+    mark += 1
+    const o = i * 3
+    const reach = SEAM_REACH
+    if (clothCrosses({ grid, from: [sunk[o], sunk[o + 1], sunk[o + 2]], delta: [normals[o] * reach, normals[o + 1] * reach, normals[o + 2] * reach], stamp, mark })) poking[i] = 1
+  }
+  for (let i = 0; i < count; i += 1) if (poking[i]) covered[i] = 1
+  // Close a crack one vertex wide in what the cloth covers (under a hairline
+  // gap along a garment's seam, the wrap test sees out through the gap).
+  const closed = Uint8Array.from(covered)
+  for (let i = 0; i < count; i += 1) {
+    if (covered[i] || !shoulderSkin[i] || neighbours[i].length === 0) continue
+    const around = neighbours[i].filter((n) => covered[n]).length
+    if (around >= neighbours[i].length * CRACK_SHARE) closed[i] = 1
+  }
+  covered.set(closed)
+  // A triangle with any corner still poking goes too, so no sliver of it is left at the edge.
+  const drawn = uncoveredIndex({ index: fullIndex, covered })
+  const kept: number[] = []
+  for (let t = 0; t + 2 < drawn.length; t += 3) {
+    if (!(poking[drawn[t]] || poking[drawn[t + 1]] || poking[drawn[t + 2]])) kept.push(drawn[t], drawn[t + 1], drawn[t + 2])
+  }
   mesh.geometry.setIndex(new BufferAttribute(count > 65535 ? new Uint32Array(kept) : new Uint16Array(kept), 1))
   return (fullIndex.length - kept.length) / 3
 }
 
+/**
+ * Which of the figure's upper arms (`_l` is at +x) a sleeve goes round: cloth
+ * outside, in front of and behind the arm a third of the way down it.
+ */
+function sleevedSides({ root, cloth }: { root: Object3D; cloth: Float32Array }) {
+  const grid = clothGrid({ triangles: cloth })
+  const stamp = new Uint32Array(cloth.length / 9)
+  let mark = 0
+  const result = { l: false, r: false }
+
+  for (const side of ['l', 'r'] as const) {
+    const shoulder = boneByName(root, `upperarm_${side}`)
+    const elbow = boneByName(root, `lowerarm_${side}`)
+    if (!shoulder || !elbow) continue
+
+    const a = shoulder.getWorldPosition(new Vector3())
+    const b = elbow.getWorldPosition(new Vector3())
+    const along = b.clone().sub(a).normalize()
+    const at = a.clone().lerp(b, 0.33)
+    const out = new Vector3().crossVectors(along, new Vector3(0, 0, 1)).normalize()
+    // Away from the body: +x for the left arm.
+    if (Math.sign(out.x) !== (side === 'l' ? 1 : -1)) out.negate()
+    const other = new Vector3().crossVectors(along, out).normalize()
+    // Out from the body, in front and behind (in, toward the armpit, slips under the sleeve's seam).
+    const sides = [out, other, other.clone().negate()]
+
+    result[side] = sides.every((direction) => {
+      mark += 1
+      const delta = direction.clone().multiplyScalar(ARM_ENCLOSURE)
+      return clothCrosses({ grid, from: [at.x, at.y, at.z], delta: [delta.x, delta.y, delta.z], stamp, mark })
+    })
+  }
+
+  return result
+}
+
 /** The deepest a limb's skin pokes through its sleeve or trouser leg (metres). */
 export const LIMB_POKE_LIMIT = 0.025
+/** How far round an arm or leg, and round the torso, cloth is looked for to call it enclosed (metres). */
+const ARM_ENCLOSURE = 0.15
+/** Under a sleeved shoulder, cloth this far in along the skin's normal means the skin is over it (metres). */
+const STILL_REACH = 0.12
+/** Skin this close under a sleeved shoulder's cloth, along its normal, is left out (metres). */
+const SEAM_REACH = 0.05
+/** How far below the shoulder joints that reaches (metres). */
+const SHOULDER_BAND = 0.1
+/** Above the ankles by this much, a calf poking out of a trouser leg goes with its whole triangles (metres). */
+const HEM_CLEARANCE = 0.04
+/** Uncovered skin with this share of its neighbours covered is in a crack, and goes too. */
+const CRACK_SHARE = 0.75
+
+/** The height (world) of the figure's lower shoulder joint, and how far out (x) they are. */
+function shoulderJoints(root: Object3D) {
+  const joints = ['upperarm_l', 'upperarm_r'].map((name) => boneByName(root, name)?.getWorldPosition(new Vector3()) ?? new Vector3(0, Infinity, 0))
+  return { height: Math.min(joints[0].y, joints[1].y), halfWidth: Math.abs(joints[0].x - joints[1].x) / 2 }
+}
+const TORSO_ENCLOSURE = 0.32
 /** A leg pokes further through a trouser leg cut straight past its knee and calf (and has no armhole's edge under it). */
 export const LEG_POKE_LIMIT = 0.08
 
