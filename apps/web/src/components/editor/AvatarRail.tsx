@@ -185,11 +185,10 @@ export function AvatarRail() {
             >
               <AvatarSilhouette avatar={avatar} />
               {/* "Compact" over "Male": no "· Male" left on a line of its own. */}
-              <span className="flex min-w-0 flex-col gap-0.5" aria-hidden>
-                <span className={chromeTextClass()}>{tileName({ avatar })}</span>
-                <span className="font-body text-xs text-flv-muted">
-                  {tileKind({ avatar })}
-                </span>
+              {/* The space between the lines keeps the visible words those of the name (label-in-name). */}
+              <span className="min-w-0">
+                <span className={cn('block', chromeTextClass())}>{tileName({ avatar })}</span>{' '}
+                <span className="mt-0.5 block font-body text-xs text-flv-muted">{tileKind({ avatar })}</span>
               </span>
             </button>
           )
