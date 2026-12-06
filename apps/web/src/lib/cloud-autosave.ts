@@ -1,3 +1,4 @@
+import { atlasBuildState, useAtlasBuild } from './atlas-status.ts'
 import { accountGuard } from './auth/session-store.ts'
 import {
   RECOVERY_WRITER_ID,
@@ -8,6 +9,7 @@ import {
   writePendingRecovery,
   writeRecovery,
 } from './cloud-recovery.ts'
+import { resolveGarmentId } from './design-schema.ts'
 import { getCanonicalDocument, useEditorStore } from './editor-store.ts'
 import { saveDesignVersion } from './flp-api/client.ts'
 import {
@@ -17,6 +19,7 @@ import {
   createSaveController,
 } from './save-controller.ts'
 import { track, trackAssumptionOnce, trackTiming } from './assumption-events.ts'
+import { isTryOn } from './try-on.ts'
 
 /**
  * Binds the editor store to a save controller for one open cloud design
@@ -32,11 +35,17 @@ export function startCloudAutosave({
       designId: id,
       request: { baseSeq, mutationKey, kind, ...(label ? { label } : {}), content: document },
     }),
+  thumbnails,
   ...timing
 }: {
   designId: string
   onState?: (state: SaveState, controller: SaveController) => void
   save?: SaveControllerOptions['save']
+  /**
+   * The My Studio card's 3D still (`startDraftThumbnails`). On by default in
+   * a browser; `null` turns it off.
+   */
+  thumbnails?: DraftThumbnailHooks | null
 } & Pick<SaveControllerOptions, 'debounceMs' | 'setTimer' | 'clearTimer' | 'newKey'>) {
   const editor = useEditorStore.getState()
   const controller = createSaveController({
@@ -80,12 +89,254 @@ export function startCloudAutosave({
     }
   })
 
+  const hooks = thumbnails === undefined ? browserThumbnailHooks({ designId }) : thumbnails
+  const stills = hooks ? startDraftThumbnails({ designId, controller, hooks }) : null
+
   return {
     controller,
     stop() {
+      // Before the save is cancelled: a still due for the saved head is taken as the studio closes.
+      stills?.stop()
       controller.cancel()
       stopState()
       stopEditor()
+    },
+  }
+}
+
+/** What the card stills need from the page; tests pass their own. */
+export type DraftThumbnailHooks = {
+  /** The stored still's version, null for none, or undefined when it can't be read. */
+  readStored: () => Promise<number | null | undefined>
+  /** A front still as a data URL, or '' when none could be taken. */
+  capture: () => Promise<string>
+  upload: ({ seq, data }: { seq: number; data: string }) => Promise<boolean>
+  setTimer?: (callback: () => void, ms: number) => unknown
+  clearTimer?: (handle: unknown) => void
+  /** A pointer is down on the page: the person is mid-gesture, so wait. */
+  busy?: () => boolean
+  /**
+   * Starts watching the page; `onHidden` is called when it is hidden
+   * (another tab, the app in the background). Returns a stop function.
+   */
+  listen?: ({ onHidden }: { onHidden: () => void }) => () => void
+}
+
+/** How long the saved design stays untouched before its card still is taken. */
+export const THUMBNAIL_IDLE_MS = 500
+
+/**
+ * Keeps the My Studio card of one open cloud design a 3D picture
+ * (collaborator point 13). Once autosave goes quiet with every edit saved
+ * and the stored still shows an older version (or none: older designs
+ * upgrade the first time they are opened), a front still is taken
+ * (`captureFrontThumbnail`, drawn with its own camera, so the studio never changes) and stored as that
+ * version's. Also taken when the page is hidden and as the studio closes,
+ * if one is still due. One still per saved version; a failed one is tried
+ * again after the next save.
+ */
+export function startDraftThumbnails({
+  designId,
+  controller,
+  hooks,
+  idleMs = THUMBNAIL_IDLE_MS,
+}: {
+  designId: string
+  controller: SaveController
+  hooks: DraftThumbnailHooks
+  idleMs?: number
+}) {
+  const setTimer = hooks.setTimer ?? ((callback: () => void, ms: number) => setTimeout(callback, ms))
+  const clearTimer = hooks.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>))
+  // undefined until the stored still has been read: nothing is taken blind.
+  let storedSeq: number | null | undefined
+  // Versions already tried this session, so a failure doesn't loop.
+  const tried = new Set<number>()
+  let timer: unknown = null
+  let running: Promise<void> | null = null
+  let stopped = false
+
+  function due() {
+    const state = controller.getState()
+    const editor = useEditorStore.getState()
+    return (
+      storedSeq !== undefined &&
+      state.status === 'saved' &&
+      state.headSeq !== storedSeq &&
+      !tried.has(state.headSeq) &&
+      editor.cloud?.designId === designId &&
+      editor.revision <= state.savedRevision
+    )
+  }
+
+  function schedule() {
+    if (timer !== null) {
+      clearTimer(timer)
+      timer = null
+    }
+
+    if (!stopped && due()) {
+      timer = setTimer(() => {
+        timer = null
+        void take()
+      }, idleMs)
+    }
+  }
+
+  function take(): Promise<void> {
+    if (running || !due()) {
+      return running ?? Promise.resolve()
+    }
+
+    if (!stopped && hooks.busy?.()) {
+      schedule()
+      return Promise.resolve()
+    }
+
+    const seq = controller.getState().headSeq
+    const revision = useEditorStore.getState().revision
+    tried.add(seq)
+    running = (async () => {
+      const still = await hooks.capture()
+
+      // An edit made while it was taken isn't in the saved version.
+      if (!still || useEditorStore.getState().revision !== revision) {
+        tried.delete(seq)
+        return
+      }
+
+      const data = still.slice(still.indexOf(',') + 1)
+
+      if (await hooks.upload({ seq, data })) {
+        storedSeq = Math.max(storedSeq ?? 0, seq)
+      }
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        running = null
+        schedule()
+      })
+    return running
+  }
+
+  void hooks
+    .readStored()
+    .catch(() => undefined)
+    .then((seq) => {
+      storedSeq = seq
+      schedule()
+    })
+
+  const stopController = controller.subscribe(() => schedule())
+  const stopEditor = useEditorStore.subscribe((state, previous) => {
+    if (state.revision !== previous.revision) {
+      schedule()
+    }
+  })
+  const stopListening = hooks.listen?.({
+    onHidden: () => {
+      void take()
+    },
+  })
+
+  return {
+    /** Takes a due still now (tests); resolves when it is stored or skipped. */
+    takeNow: take,
+    stop() {
+      // Leaving the studio: a due still is taken now, while the stage is still up.
+      if (!stopped && timer !== null) {
+        void take()
+      }
+
+      stopped = true
+
+      if (timer !== null) {
+        clearTimer(timer)
+        timer = null
+      }
+
+      stopController()
+      stopEditor()
+      stopListening?.()
+    },
+  }
+}
+
+/** The page's own hooks: the studio canvas and the API. Null outside a browser. */
+function browserThumbnailHooks({ designId }: { designId: string }): DraftThumbnailHooks | null {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return null
+  }
+
+  let pointers = 0
+  const down = () => {
+    pointers += 1
+  }
+  const up = () => {
+    pointers = 0
+  }
+
+  // Not while the person is mid-gesture, a publish is taking its own
+  // stills, or the 3D view isn't the whole design yet.
+  const busy = () => {
+    const editor = useEditorStore.getState()
+    const build = useAtlasBuild.getState().build
+    return (
+      pointers > 0 ||
+      editor.capturingAngles ||
+      editor.activeStroke !== null ||
+      editor.activeLayerEdit !== null ||
+      (build !== null && atlasBuildState({ build, document: editor.document, revision: editor.revision }) === 'loading')
+    )
+  }
+
+  return {
+    readStored: async () => {
+      const { getDraftThumbnail } = await import('./flp-api/thumbnail-client.ts')
+      const result = await getDraftThumbnail({ designId })
+      return result.ok ? result.data.seq : undefined
+    },
+    capture: async () => {
+      const [{ captureFrontThumbnail, thumbnailFrontView }, { getStudioCanvas }] = await Promise.all([
+        import('./draft-thumbnail-capture.ts'),
+        import('../components/editor/PublishBar.tsx'),
+      ])
+      return captureFrontThumbnail({
+        canvas: getStudioCanvas(),
+        ready: () => !busy(),
+        frontView: ({ scene }) => {
+          const editor = useEditorStore.getState()
+          const tryOn = isTryOn(editor)
+          // As the studio frames it (`AtelierScene`).
+          const framing =
+            !tryOn && resolveGarmentId({ garmentId: editor.garmentId }) === 'tee' && !editor.document.modelSrc ? 'garment' : 'figure'
+          return thumbnailFrontView({ scene, modelFrame: tryOn ? undefined : editor.document.modelFrame, framing })
+        },
+      })
+    },
+    upload: async ({ seq, data }) => {
+      const { uploadDraftThumbnail } = await import('./flp-api/thumbnail-client.ts')
+      const result = await uploadDraftThumbnail({ designId, seq, data })
+      return result.ok
+    },
+    busy,
+    listen: ({ onHidden }) => {
+      const onVisibility = () => {
+        if (document.visibilityState === 'hidden') {
+          onHidden()
+        }
+      }
+
+      window.addEventListener('pointerdown', down, true)
+      window.addEventListener('pointerup', up, true)
+      window.addEventListener('pointercancel', up, true)
+      document.addEventListener('visibilitychange', onVisibility)
+      return () => {
+        window.removeEventListener('pointerdown', down, true)
+        window.removeEventListener('pointerup', up, true)
+        window.removeEventListener('pointercancel', up, true)
+        document.removeEventListener('visibilitychange', onVisibility)
+      }
     },
   }
 }

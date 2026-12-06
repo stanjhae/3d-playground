@@ -83,6 +83,7 @@ import {
 import { TERMS_VERSION } from '../terms.ts'
 import { deleteAccountAndFiles } from './account-deletion.mjs'
 import { handlePatternMeshes } from './pattern-meshes.ts'
+import { handleDesignThumbnail } from './thumbnail.ts'
 import { AI_LIMITS, type AiEnv, type AiUsage, aiEnv, parseAiRequest, sketchToOps } from './ai-sketch.ts'
 import { parseAiStartRequest, sketchToStart } from './ai-start.ts'
 import { patternTemplateFor } from '../pattern/templates.ts'
@@ -2507,6 +2508,17 @@ export async function handleFlpRequest({
   // The design's private mood board: never part of a version, a publication or a remix.
   if (designId && action === 'mood-board') {
     return handleMoodBoard({ request, admin, asUser, userId: user.userId, designId })
+  }
+
+  // The owner's own 3D card still (5 Dec): private, never published or moderated.
+  if (designId && action === 'thumbnail') {
+    const body = request.method === 'POST' ? await readJson({ request }) : null
+
+    if (body && !body.ok) {
+      return fromError({ error: body.error })
+    }
+
+    return handleDesignThumbnail({ request, body: body?.value, admin, asUser, userId: user.userId, designId, respond })
   }
 
   // Publication (P01–P05, #179–#183): renders, the public pointer and its share card.

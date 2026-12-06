@@ -1,4 +1,4 @@
-import { MeshStandardMaterial, type Mesh, type Texture } from 'three'
+import { DataTexture, MeshStandardMaterial, type Mesh, type Texture } from 'three'
 
 function meshMaterials({ mesh }: { mesh: Mesh }) {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material]
@@ -24,6 +24,20 @@ function hasPrintUv({ mesh }: { mesh: Mesh }) {
   return true
 }
 
+/** Nothing printed: what a compiled ink shader samples while no print is bound. */
+let clearInk: DataTexture | null = null
+
+function noInk() {
+  if (!clearInk) {
+    clearInk = new DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1)
+    clearInk.needsUpdate = true
+  }
+
+  return clearInk
+}
+
+type InkUniform = { value: Texture }
+
 export function bindInkMap({
   meshes,
   inkMap,
@@ -46,6 +60,19 @@ export function bindInkMap({
       }
 
       material.userData.inkMap = meshInk
+      const key = printUv ? 'cloth-ink-print' : 'cloth-ink'
+      const uniform = material.userData.inkUniform as InkUniform | undefined
+
+      // A material that has had a print keeps its ink shader, and the print
+      // is cleared or swapped through its uniform. Going back to the plain
+      // shader and then to this one again reused the compiled program with
+      // the plain shader's uniforms, leaving `inkMap` unbound: it sampled
+      // the model's own map instead (the hoodie's baked camouflage, after a
+      // publish or a card still took the side outline off a blank garment).
+      if (uniform && material.userData.inkKey === key) {
+        uniform.value = meshInk ?? noInk()
+        continue
+      }
 
       if (!meshInk) {
         material.customProgramCacheKey = () => 'cloth'
@@ -54,9 +81,12 @@ export function bindInkMap({
         continue
       }
 
-      material.customProgramCacheKey = () => (printUv ? 'cloth-ink-print' : 'cloth-ink')
+      const inkUniform: InkUniform = { value: meshInk }
+      material.userData.inkUniform = inkUniform
+      material.userData.inkKey = key
+      material.customProgramCacheKey = () => key
       material.onBeforeCompile = (shader) => {
-        shader.uniforms.inkMap = { value: meshInk }
+        shader.uniforms.inkMap = inkUniform
         shader.vertexShader = shader.vertexShader.replace(
           '#include <common>',
           printUv

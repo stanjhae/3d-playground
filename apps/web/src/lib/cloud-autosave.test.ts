@@ -155,3 +155,143 @@ describe('reloading after a restore (S08 #177)', () => {
     expect(store().undoCount).toBe(0)
   })
 })
+
+describe('the My Studio card’s 3D still (collaborator point 13)', () => {
+  beforeEach(() => {
+    store().reset()
+    store().loadCanonical({
+      document: createEmptyCanonicalDocument(),
+      cloud: { designId: DESIGN, headSeq: 1, title: 'Tee' },
+    })
+  })
+
+  function stills({
+    stored = null as number | null | undefined,
+    capture = async () => 'data:image/webp;base64,AAAA',
+    busy = (): boolean => false,
+  } = {}) {
+    const timers: Array<() => void> = []
+    const uploads: Array<{ seq: number; data: string }> = []
+    let hide = () => {}
+    let nextSeq = 2
+    const autosave = startCloudAutosave({
+      designId: DESIGN,
+      debounceMs: 2000,
+      setTimer: (callback) => {
+        timers.push(callback)
+        return callback
+      },
+      clearTimer: (handle) => {
+        const index = timers.indexOf(handle as () => void)
+        if (index >= 0) timers.splice(index, 1)
+      },
+      save: async (): Promise<FlpResult<VersionResponse>> => ({
+        ok: true,
+        data: { designId: DESIGN, seq: nextSeq++, kind: 'autosave', contentHash: 'sha256:x', restoredFromSeq: null, createdAt: '' },
+      }),
+      thumbnails: {
+        readStored: async () => stored,
+        capture,
+        upload: async (upload) => {
+          uploads.push(upload)
+          return true
+        },
+        setTimer: (callback) => {
+          timers.push(callback)
+          return callback
+        },
+        clearTimer: (handle) => {
+          const index = timers.indexOf(handle as () => void)
+          if (index >= 0) timers.splice(index, 1)
+        },
+        busy,
+        listen: ({ onHidden }) => {
+          hide = onHidden
+          return () => {}
+        },
+      },
+    })
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+    return {
+      autosave,
+      uploads,
+      timers,
+      hide: () => hide(),
+      settle,
+      /** Runs every pending timer (the save's debounce, then the still's idle wait), letting promises settle between. */
+      async elapse() {
+        for (let round = 0; round < 4; round += 1) {
+          await settle()
+          timers.splice(0).forEach((callback) => callback())
+          await settle()
+        }
+      },
+    }
+  }
+
+  test('a design opened without a still gets one of its saved version once the studio is quiet', async () => {
+    const h = stills({ stored: null })
+    await h.elapse()
+
+    expect(h.uploads).toEqual([{ seq: 1, data: 'AAAA' }])
+    h.autosave.stop()
+  })
+
+  test('each save that lands is pictured once; edits not yet saved never are', async () => {
+    const h = stills({ stored: 1 })
+    await h.elapse()
+    expect(h.uploads).toHaveLength(0)
+
+    store().addText({ content: 'CLOUD', panel: 'front' })
+    // The edit is waiting for its save: no still of it under the old version.
+    await h.settle()
+    expect(h.timers).toHaveLength(1)
+
+    await h.elapse()
+    expect(h.uploads.map((upload) => upload.seq)).toEqual([2])
+
+    await h.elapse()
+    expect(h.uploads).toHaveLength(1)
+    h.autosave.stop()
+  })
+
+  test('nothing is taken before the stored still is known, nor while a pointer is down', async () => {
+    let down = true
+    const h = stills({ stored: undefined, busy: () => down })
+    await h.elapse()
+    expect(h.uploads).toHaveLength(0)
+    h.autosave.stop()
+
+    const held = stills({ stored: null, busy: () => down })
+    await held.settle()
+    held.timers.splice(0).forEach((callback) => callback())
+    await held.settle()
+    expect(held.uploads).toHaveLength(0)
+
+    down = false
+    await held.elapse()
+    expect(held.uploads).toHaveLength(1)
+    held.autosave.stop()
+  })
+
+  test('a still that could not be taken is tried again; hiding the page takes a due one at once', async () => {
+    let attempts = 0
+    const h = stills({
+      stored: null,
+      capture: async () => {
+        attempts += 1
+        return attempts === 1 ? '' : 'data:image/webp;base64,BBBB'
+      },
+    })
+    await h.settle()
+    h.hide()
+    await h.settle()
+    expect(attempts).toBe(1)
+    expect(h.uploads).toHaveLength(0)
+
+    await h.elapse()
+    expect(h.uploads).toEqual([{ seq: 1, data: 'BBBB' }])
+    h.autosave.stop()
+  })
+})
