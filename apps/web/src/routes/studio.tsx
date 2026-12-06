@@ -454,7 +454,7 @@ function MyStudio() {
       <section className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-12">
         <header className="flex flex-col gap-2">
           <p className="font-body text-xs font-medium tracking-[0.08em] text-flv-accent uppercase">Create</p>
-          <h1 tabIndex={-1} data-focus-target className="font-display text-4xl leading-none uppercase">
+          <h1 tabIndex={-1} data-focus-target className="font-display text-4xl">
             Start a new design
           </h1>
           <p className="font-body text-sm text-flv-muted">
@@ -577,7 +577,7 @@ function MyStudio() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-2">
           <p className="font-body text-xs font-medium tracking-[0.08em] text-flv-accent uppercase">My Studio</p>
-          <h1 ref={designsHeading} tabIndex={-1} data-focus-target className="font-display text-4xl leading-none uppercase">
+          <h1 ref={designsHeading} tabIndex={-1} data-focus-target className="font-display text-4xl">
             Your designs
           </h1>
           <p className="font-body text-sm text-flv-muted">

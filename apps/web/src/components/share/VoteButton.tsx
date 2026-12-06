@@ -127,7 +127,7 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
       <VoteTally count={vote.count} pending={vote.pending ?? 0} />
     </span>
   ) : null
-  const rule = explain ? <p className="max-w-xs font-body text-xs text-flv-muted">{VOTE_RULE}</p> : null
+  const rule = explain ? <p className="max-w-xs font-body text-xs text-balance text-flv-muted">{VOTE_RULE}</p> : null
 
   if (status === 'signed-out') {
     return (

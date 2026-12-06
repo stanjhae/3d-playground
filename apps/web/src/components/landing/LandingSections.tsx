@@ -411,8 +411,11 @@ export function LandingVote({ mode }: { mode: LandingMode }) {
                       width={480}
                       height={480}
                       loading="lazy"
-                      className={cn('absolute inset-0 size-full object-contain', {
-                        'scale-x-[-1] opacity-80': index === 2,
+                      // Framed on the tee, as the share page frames a still (#499): the poster
+                      // has room round it for the hero, which left a small tee in each card.
+                      className={cn('absolute inset-0 size-full object-cover', {
+                        'scale-[1.45]': index !== 2,
+                        'scale-x-[-1.45] scale-y-[1.45] opacity-80': index === 2,
                         'opacity-90': index === 1,
                       })}
                     />

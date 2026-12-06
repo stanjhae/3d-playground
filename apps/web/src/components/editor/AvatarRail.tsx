@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 
 import { type AvatarDisplay, useAvatarDisplay } from '../../lib/avatar-display'
+import { avatarFigure, FIGURE_BOX } from '../../lib/avatar-figure'
 import { cn } from '../../lib/cn'
 import {
   getAvatarById,
@@ -47,35 +48,30 @@ function AvatarSilhouette({
 }: {
   avatar: AvatarPreset
 }) {
-  const soft =
-    avatar.filters.includes('female') && !avatar.filters.includes('athletic')
-  const broad = avatar.filters.includes('athletic') || avatar.chestCm >= 108
-  const shoulder = broad ? 18 : soft ? 14 : 16
-  const hip = soft ? 15 : broad ? 14 : 13
-  const waistY = soft ? 42 : 40
+  // Each preset its own figure, from its own numbers (avatar-figure.ts).
+  const figure = avatarFigure({ avatar })
 
   return (
     <svg
-      viewBox="0 0 40 64"
+      viewBox={`0 0 ${FIGURE_BOX.width} ${FIGURE_BOX.height}`}
       aria-hidden
-      className="h-10 w-6 fill-current text-flv-muted"
+      className="h-14 w-9 shrink-0 fill-current"
     >
-      <circle
-        cx="20"
-        cy="8"
-        r="5.5"
-      />
-      <path
-        d={`M${20 - shoulder} 16
-          C${20 - shoulder} 16 ${20 - shoulder - 2} 28 ${20 - hip} ${waistY}
-          L${20 - hip + 1} 58
-          L${20 + hip - 1} 58
-          L${20 + hip} ${waistY}
-          C${20 + shoulder + 2} 28 ${20 + shoulder} 16 ${20 + shoulder} 16
-          Z`}
-      />
+      {figure.hair ? <path d={figure.hair} opacity={0.65} /> : null}
+      <circle cx={figure.head.cx} cy={figure.head.cy} r={figure.head.r} />
+      <path d={figure.body} />
     </svg>
   )
+}
+
+/** A tile's first line: the build ("Tall"), from the label's first part. */
+function tileName({ avatar }: { avatar: AvatarPreset }) {
+  return avatar.label.split(' · ')[0] ?? avatar.label
+}
+
+/** A tile's second line: who it is ("Male"), from the rest of the label. */
+function tileKind({ avatar }: { avatar: AvatarPreset }) {
+  return avatar.label.split(' · ').slice(1).join(' · ') || avatar.label
 }
 
 export function visibleAvatarsForFilter({
@@ -163,6 +159,8 @@ export function AvatarRail() {
               key={avatar.id}
               type="button"
               aria-pressed={isCurrent}
+              // Its name stays the preset's label ("Tall · Male"); the two lines below show the same words.
+              aria-label={avatar.label}
               onClick={() => {
                 const nextId = nextAvatarSelection({
                   currentId: avatarId,
@@ -186,8 +184,12 @@ export function AvatarRail() {
               )}
             >
               <AvatarSilhouette avatar={avatar} />
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className={chromeTextClass()}>{avatar.label}</span>
+              {/* "Compact" over "Male": no "· Male" left on a line of its own. */}
+              <span className="flex min-w-0 flex-col gap-0.5" aria-hidden>
+                <span className={chromeTextClass()}>{tileName({ avatar })}</span>
+                <span className="font-body text-xs text-flv-muted">
+                  {tileKind({ avatar })}
+                </span>
               </span>
             </button>
           )

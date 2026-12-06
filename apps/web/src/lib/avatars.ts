@@ -79,7 +79,7 @@ export const AVATAR_PRESETS: readonly AvatarPreset[] = [
   },
   {
     id: 'atelier-house',
-    label: 'House',
+    label: 'Standard · Unisex',
     filters: ['female', 'male'],
     build: 'neutral',
     heightCm: 176,

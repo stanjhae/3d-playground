@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 
 import { useEditorStore } from '../../lib/editor-store'
 import {
@@ -38,6 +38,13 @@ function ShapeSlider({
   const ref = useRef<HTMLInputElement>(null)
   // Where 0 (the original cut) falls along the track, 0-1; none when the range starts there.
   const origin = limits.min < 0 && limits.max > 0 ? -limits.min / (limits.max - limits.min) : null
+  // The track fills from the original cut to the thumb, not from the left end:
+  // a native fill a quarter of the way along at "0%" read as a change (visual audit, 6 Dec).
+  const at = Math.min(1, Math.max(0, (value - limits.min) / (limits.max - limits.min)))
+  const from = Math.min(origin ?? 0, at)
+  const to = Math.max(origin ?? 0, at)
+  const along = (fraction: number) => `calc(${fraction} * (100% - 1rem) + 0.5rem)`
+  const track = `linear-gradient(to right, var(--color-flv-line) ${along(from)}, var(--color-flv-accent) ${along(from)}, var(--color-flv-accent) ${along(to)}, var(--color-flv-line) ${along(to)})`
   const commit = useRef(onCommit)
   commit.current = onCommit
 
@@ -73,8 +80,8 @@ function ShapeSlider({
             aria-hidden
             data-shape-origin={field}
             data-tip="Original cut"
-            className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-flv-muted/60"
-            style={{ left: `calc(${origin} * (100% - 1rem) + 0.5rem)` }}
+            className="pointer-events-none absolute top-1/2 h-5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-flv-ink/45"
+            style={{ left: along(origin) }}
           />
         )}
         <input
@@ -82,14 +89,23 @@ function ShapeSlider({
           type="range"
           name={field}
           aria-label={label}
+          aria-valuetext={shapeValueLabel({ field, value })}
           min={limits.min}
           max={limits.max}
           step={step}
           value={value}
           onChange={(event) => onPreview(Number.parseFloat(event.target.value))}
-          className="relative w-full accent-flv-accent"
+          className="flv-shape-range relative w-full"
+          style={{ '--flv-shape-track': track } as CSSProperties}
         />
       </span>
+      {origin === null ? null : (
+        <span aria-hidden className="relative h-3 font-body text-[10px] leading-3 text-flv-muted">
+          <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: along(origin) }}>
+            Original
+          </span>
+        </span>
+      )}
     </label>
   )
 }

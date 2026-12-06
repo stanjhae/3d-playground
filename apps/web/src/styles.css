@@ -214,6 +214,15 @@ html {
   outline-offset: 2px;
 }
 
+/*
+ * A text field on paper takes the same ring in ink: in the accent, a focused
+ * field read as one with an error (visual audit, 6 Dec). 2px at 2px off, as
+ * every control; ink on paper is far past 3:1 (WCAG 2.2, 2.4.11 and 2.4.13).
+ */
+.flv-field:focus-visible {
+  outline-color: var(--color-flv-ink);
+}
+
 /* Places focus is moved to by script, so reading continues there; not controls. */
 [data-focus-target]:focus-visible {
   outline: none;
@@ -222,6 +231,52 @@ html {
 /* The palette's search row shows focus with its accent underline instead. */
 [data-palette-input]:focus-visible {
   outline: none;
+}
+
+/*
+ * The Cut sliders (ShapeRail): a plain track that fills from the original
+ * cut to the thumb, so "0%" reads as no change wherever the original falls
+ * along a track (visual audit, 6 Dec). `--flv-shape-track` is set per slider.
+ */
+.flv-shape-range {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 1.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.flv-shape-range::-webkit-slider-runnable-track {
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--flv-shape-track, var(--color-flv-line));
+}
+
+.flv-shape-range::-moz-range-track {
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--flv-shape-track, var(--color-flv-line));
+}
+
+.flv-shape-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.375rem;
+  border: 2px solid var(--color-flv-accent);
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 1px 3px rgb(11 13 18 / 0.2);
+}
+
+.flv-shape-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--color-flv-accent);
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 1px 3px rgb(11 13 18 / 0.2);
 }
 
 /* Inside scrolling rails an outset ring would be clipped; draw it inside. */
