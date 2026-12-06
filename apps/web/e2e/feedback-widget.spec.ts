@@ -57,6 +57,8 @@ test('signed in: send feedback by keyboard, and it shows in the admin query', as
   emails.push(email)
   await signIn({ page, email, returnTo: '/vote' })
 
+  // The page settled first: a route change moves focus to the new page's content.
+  await expect(page.getByRole('heading', { name: 'Vote', level: 1 })).toBeVisible()
   const tab = page.getByRole('button', { name: 'Feedback' })
   await expect(tab).toBeVisible()
   await tab.focus()
