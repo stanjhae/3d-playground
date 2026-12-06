@@ -1,0 +1,86 @@
+import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+
+import type { BoardEntry } from '../../lib/flp-api/publication'
+import { getGarment } from '../../lib/garments'
+import { GownCredit } from '../editor/GownCredit'
+
+/**
+ * The grid the tiles sit in. Each tile spans five of its rows as a subgrid
+ * (picture, title, garment and designer, votes, credit), so every part
+ * lines up across a row however long a title or credit runs.
+ */
+export function designTileGridClass() {
+  return 'grid gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-3'
+}
+
+/**
+ * One design on Vote and Ranking, the same compact layout on both (visual
+ * audit, 6 Dec: some cards read "By Fire Dress · Dress" on one line, others
+ * spread the garment, "By @handle" and the votes over three). Title, then
+ * "Garment · by Name", then the votes, then the model's credit.
+ */
+export function DesignTile({
+  design,
+  badge,
+  eager = false,
+  votes,
+}: {
+  design: Pick<BoardEntry, 'slug' | 'title' | 'image' | 'garmentId' | 'displayName' | 'ownerHandle'>
+  /** Over the picture's corner: Needs votes, a rank. */
+  badge?: ReactNode
+  eager?: boolean
+  /** The tally, or the Vote button. */
+  votes: ReactNode
+}) {
+  const name = design.displayName ?? (design.ownerHandle ? `@${design.ownerHandle}` : null)
+
+  return (
+    <li className="flv-panel relative row-span-5 grid grid-rows-subgrid gap-y-1.5 p-4">
+      <div className="relative mb-2 overflow-hidden rounded-xl border border-flv-line bg-flv-soft">
+        {badge ? <span className="absolute top-2 left-2 z-10 flex gap-1">{badge}</span> : null}
+        <img
+          src={design.image}
+          alt={`${design.title}, front view`}
+          loading={eager ? 'eager' : 'lazy'}
+          className="aspect-[4/5] w-full object-contain"
+        />
+      </div>
+      <h2 className="font-display text-xl leading-tight text-flv-ink [overflow-wrap:anywhere] sm:text-2xl">
+        {/* One link per card: it stretches over the whole card, so the picture opens it too. */}
+        <Link
+          to="/s/$slug"
+          params={{ slug: design.slug }}
+          className="after:absolute after:inset-0 after:rounded-[inherit] hover:text-flv-accent"
+        >
+          {design.title}
+        </Link>
+      </h2>
+      {/* Above the card's link: the designer, the Vote button and the credit are links of their own. */}
+      <p data-testid="design-byline" className="relative z-10 w-fit font-body text-sm text-flv-muted">
+        {getGarment({ garmentId: design.garmentId }).label}
+        {name ? (
+          <>
+            {' · by '}
+            {design.ownerHandle ? (
+              <Link
+                to="/u/$handle"
+                params={{ handle: design.ownerHandle }}
+                className="text-flv-ink underline-offset-2 hover:text-flv-accent hover:underline"
+              >
+                {name}
+              </Link>
+            ) : (
+              name
+            )}
+          </>
+        ) : null}
+      </p>
+      <div className="relative z-10 w-fit font-body text-sm text-flv-muted">{votes}</div>
+      {/* Always there, so the rows line up whether a garment has a credit or not. */}
+      <div className="relative z-10 w-fit">
+        <GownCredit garmentId={design.garmentId} />
+      </div>
+    </li>
+  )
+}

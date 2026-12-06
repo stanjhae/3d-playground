@@ -124,7 +124,9 @@ import { MOOD_BOARD } from '../lib/studio-flags'
 import { cn } from '../lib/cn'
 
 // The mood board loads only when it is opened: the studio's first load doesn't pay for it.
-const MoodBoard = lazy(() => import('../components/editor/MoodBoard'))
+// Only in a build with it on: `MOOD_BOARD` (studio-flags.ts) written out, since
+// only the literal env read is folded early enough to leave the chunk out.
+const MoodBoard = import.meta.env.VITE_FLP_MOOD_BOARD === 'true' ? lazy(() => import('../components/editor/MoodBoard')) : null
 
 export const Route = createFileRoute('/create')({
   validateSearch: (
@@ -842,7 +844,7 @@ function AtelierHome() {
             <StudioRail variant="side" />
           </div>
         ) : null}
-        {moodBoardShown && cloudDesignId ? (
+        {MoodBoard && moodBoardShown && cloudDesignId ? (
           <Suspense fallback={null}>
             <MoodBoard key={cloudDesignId} designId={cloudDesignId} />
           </Suspense>

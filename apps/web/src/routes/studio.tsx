@@ -7,6 +7,9 @@ import { cn } from '../lib/cn'
 import { getBoard } from '../lib/flp-api/public-read'
 import { DeleteAccount } from '../components/studio/DeleteAccount'
 import { DesignCard, type Standing } from '../components/studio/DesignCard'
+import { thumbnailBackfill, whenIdle } from '../lib/thumbnail-backfill'
+import { backfillDocument } from '../lib/design-thumbnail'
+import { uploadDraftThumbnail } from '../lib/flp-api/thumbnail-client'
 import { ImportPreview } from '../components/studio/ImportPreview'
 import { PublicName } from '../components/studio/PublicName'
 import { PublicProfile } from '../components/studio/PublicProfile'
@@ -53,6 +56,21 @@ import { AI_ASSIST } from '../lib/ai-assist'
 import type { CanonicalPattern } from '../lib/pattern/pattern-document'
 
 const StartFromSketch = lazy(() => import('../components/pattern/StartFromSketch'))
+// Its own chunk, loaded once a card asks for a 3D still; a failed load leaves the cards flat.
+const ThumbnailBackfill = lazy(() => import('../components/studio/ThumbnailBackfill').catch(() => ({ default: () => <></> })))
+
+/** Mounted from the first card that asks for a 3D still (`thumbnail-backfill.ts`) until My Studio closes. */
+function Backfill() {
+  const [started, setStarted] = useState(() => thumbnailBackfill.size() > 0)
+
+  useEffect(() => thumbnailBackfill.subscribe(() => setStarted(true)), [])
+
+  return started ? (
+    <Suspense fallback={null}>
+      <ThumbnailBackfill queue={thumbnailBackfill} whenIdle={whenIdle} prepare={backfillDocument} upload={uploadDraftThumbnail} />
+    </Suspense>
+  ) : null
+}
 // The flag (lib/sketch/flag.ts) is read inline so the build drops the chunk when it's off.
 const DrawGarment = import.meta.env.VITE_FLP_SKETCH === 'true' ? lazy(() => import('../components/sketch/DrawGarment')) : null
 
@@ -454,7 +472,7 @@ function MyStudio() {
       <section className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-12">
         <header className="flex flex-col gap-2">
           <p className="font-body text-xs font-medium tracking-[0.08em] text-flv-accent uppercase">Create</p>
-          <h1 tabIndex={-1} data-focus-target className="font-display text-4xl leading-none uppercase">
+          <h1 tabIndex={-1} data-focus-target className="font-display text-4xl">
             Start a new design
           </h1>
           <p className="font-body text-sm text-flv-muted">
@@ -574,10 +592,11 @@ function MyStudio() {
 
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-12">
+      <Backfill />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-2">
           <p className="font-body text-xs font-medium tracking-[0.08em] text-flv-accent uppercase">My Studio</p>
-          <h1 ref={designsHeading} tabIndex={-1} data-focus-target className="font-display text-4xl leading-none uppercase">
+          <h1 ref={designsHeading} tabIndex={-1} data-focus-target className="font-display text-4xl">
             Your designs
           </h1>
           <p className="font-body text-sm text-flv-muted">

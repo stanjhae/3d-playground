@@ -11,32 +11,36 @@ import type { FeedEntry } from '../../lib/flp-api/publication'
 import { VOTE_RULE, getVoteFeed } from '../../lib/flp-api/votes'
 import { takePrefetchedVoteFeed } from '../../lib/vote-feed-prefetch'
 import { getGarment } from '../../lib/garments'
+import { DesignTile, designTileGridClass } from './DesignTile'
 import { feedGarments } from '../../lib/vote-feed-garments'
 import { ComparePair } from './ComparePair'
 import { HowVotesCount } from './HowVotesCount'
 import { VoteButton } from '../share/VoteButton'
 import { VoteTally } from '../share/VoteTally'
-import { GownCredit } from '../editor/GownCredit'
 import { buttonClass, chipClass } from '../ui/Button'
 
 /** Top of the list feed: "Can't choose?" with a way into Compare two. Dismissed once, gone for good. */
 function ComparePromo({ onDismiss }: { onDismiss: () => void }) {
   return (
-    <aside aria-label="Compare two" data-testid="compare-promo" className="flv-panel flex items-start gap-3 p-4 pr-2 sm:items-center">
-      <Columns2 aria-hidden className="mt-1 size-6 shrink-0 text-flv-accent sm:mt-0" />
-      {/* Text over the button on a phone, side by side from sm up. */}
-      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="font-display text-xl text-flv-ink">Can’t choose?</p>
-          <p className="font-body text-sm text-flv-muted">Put two designs head to head and pick the one you’d wear.</p>
-        </div>
+    <aside aria-label="Compare two" data-testid="compare-promo" className="flv-panel flex items-center gap-3 py-2 pr-1 pl-4">
+      <Columns2 aria-hidden className="size-5 shrink-0 text-flv-accent" />
+      {/*
+        One short row, so the designs start on the first screen (visual
+        audit, 6 Dec). Its button says what it does rather than repeating
+        "Compare two" from beside the heading.
+      */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+        <p className="min-w-0 flex-1 basis-56 font-body text-sm text-flv-muted">
+          <strong className="font-medium text-flv-ink">Can’t choose?</strong> Put two designs head to head and pick the one
+          you’d wear.
+        </p>
         <Link
           to="/vote"
           search={{ mode: 'compare' }}
           className={cn(buttonClass({ variant: 'secondary' }), 'w-fit shrink-0')}
           onClick={() => void track({ name: 'compare_opened', properties: { source: 'promo' } })}
         >
-          Compare two
+          Try it
         </Link>
       </div>
       <button
@@ -134,8 +138,14 @@ export function VoteFeed() {
   const designs = feed.state === 'ready' ? feed.designs : []
 
   return (
-    <section className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16">
-      <header className="flex flex-col gap-2">
+    <section className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-8 pb-16 sm:pt-10">
+      {/*
+        A short header, so the first row of designs starts on a 768 px
+        laptop and on a phone's first screen (visual audit, 6 Dec): the
+        heading and Compare share a row with Sign in to vote, and the intro
+        shares one with How votes count.
+      */}
+      <header className="flex flex-col gap-1">
         <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Fashion Leader Vote</p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="font-display text-4xl">Vote</h1>
@@ -153,11 +163,20 @@ export function VoteFeed() {
             {comparing ? <ArrowLeft aria-hidden className="mr-2 size-4" /> : <Columns2 aria-hidden className="mr-2 size-4 text-flv-accent" />}
             {comparing ? 'Back to the list' : 'Compare two'}
           </Link>
+          {/* Compare asks for sign-in when a design is picked, so it has no prompt of its own up here. */}
+          {status === 'signed-out' && !comparing ? (
+            <Link to="/sign-in" search={{ returnTo: '/vote' }} className={cn(buttonClass(), 'w-fit sm:ml-auto')}>
+              Sign in to vote
+            </Link>
+          ) : null}
         </div>
-        <p className="max-w-2xl font-body text-sm text-flv-muted">
-          Vote for the designs you like. Designs that need votes come first.
-        </p>
-        <HowVotesCount>
+        <div className="flex flex-wrap items-center gap-x-4">
+          <p className="font-body text-sm text-flv-muted">
+            {comparing
+              ? 'Pick the one you would rather wear. Picks count toward the ranking as well as votes.'
+              : 'Vote for the designs you like. Designs that need votes come first.'}
+          </p>
+          <HowVotesCount>
           <li>
             Designs that need votes (fewer than three this week) come first, then the rest, newest first, so new designs
             get seen too.
@@ -170,8 +189,9 @@ export function VoteFeed() {
             </Link>
             .
           </li>
-        </HowVotesCount>
-        {signedIn ? (
+          </HowVotesCount>
+        </div>
+        {signedIn && !comparing ? (
           // Without this, your own design seems to vanish from here (tester pass 3).
           <p data-testid="own-designs-note" className="max-w-2xl font-body text-sm text-flv-muted">
             Your own designs are in{' '}
@@ -180,15 +200,6 @@ export function VoteFeed() {
             </Link>
             .
           </p>
-        ) : null}
-        {status === 'signed-out' ? (
-          <Link
-            to="/sign-in"
-            search={{ returnTo: '/vote' }}
-            className={cn(buttonClass(), 'w-fit')}
-          >
-            Sign in to vote
-          </Link>
         ) : null}
       </header>
 
@@ -234,61 +245,42 @@ export function VoteFeed() {
         </p>
       ) : null}
 
-      {comparing ? null : <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {designs.map((design, index) => (
-          <li key={design.slug} className="flv-panel flex flex-col gap-3 p-4">
-            <Link to="/s/$slug" params={{ slug: design.slug }} className="flex flex-col gap-3">
-              <div className="relative overflow-hidden rounded-xl border border-flv-line bg-flv-soft">
-                {design.needsVotes ? (
-                  <span className="absolute top-2 left-2 z-10 rounded-full bg-flv-accent px-2.5 py-1 font-body text-xs font-medium text-white">
+      {comparing ? null : (
+        <ul className={designTileGridClass()}>
+          {designs.map((design, index) => (
+            <DesignTile
+              key={design.slug}
+              design={design}
+              eager={index < 3}
+              badge={
+                design.needsVotes ? (
+                  <span className="rounded-full bg-flv-accent px-2.5 py-1 font-body text-xs font-medium text-white">
                     Needs votes
                   </span>
-                ) : null}
-                <img
-                  src={design.image}
-                  alt={`${design.title}, front view`}
-                  loading={index < 3 ? 'eager' : 'lazy'}
-                  className="aspect-[4/5] w-full object-contain"
-                />
-              </div>
-              <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
-              <p className="font-body text-sm text-flv-muted">
-                {design.displayName && !design.ownerHandle ? `By ${design.displayName} · ` : ''}
-                {getGarment({ garmentId: design.garmentId }).label}
-              </p>
-            </Link>
-            {design.ownerHandle ? (
-              <Link
-                to="/u/$handle"
-                params={{ handle: design.ownerHandle }}
-                className="font-body text-sm text-flv-muted underline-offset-2 hover:text-flv-accent hover:underline"
-              >
-                By {design.displayName ?? `@${design.ownerHandle}`}
-              </Link>
-            ) : null}
-            {signedIn ? (
-              <VoteButton
-                // A new account is a new button: "voted" belongs to one account.
-                key={accountEpoch}
-                slug={design.slug}
-                initial={{
-                  count: design.votes,
-                  voted: design.voted,
-                  pending: design.pending,
-                  ...(design.countsFrom ? { countsFrom: design.countsFrom } : {}),
-                  ...(design.votesCountFrom ? { votesCountFrom: design.votesCountFrom } : {}),
-                }}
-              />
-            ) : (
-              <p className="font-body text-sm text-flv-muted">
-                <VoteTally count={design.votes} pending={design.pending} />
-              </p>
-            )}
-            {/* After the vote, so Vote lines up across a row whether a card has a credit or not. */}
-            <GownCredit garmentId={design.garmentId} />
-          </li>
-        ))}
-      </ul>}
+                ) : null
+              }
+              votes={
+                signedIn ? (
+                  <VoteButton
+                    // A new account is a new button: "voted" belongs to one account.
+                    key={accountEpoch}
+                    slug={design.slug}
+                    initial={{
+                      count: design.votes,
+                      voted: design.voted,
+                      pending: design.pending,
+                      ...(design.countsFrom ? { countsFrom: design.countsFrom } : {}),
+                      ...(design.votesCountFrom ? { votesCountFrom: design.votesCountFrom } : {}),
+                    }}
+                  />
+                ) : (
+                  <VoteTally count={design.votes} pending={design.pending} />
+                )
+              }
+            />
+          ))}
+        </ul>
+      )}
 
       {!comparing && feed.state === 'ready' && feed.next ? (
         <div className="flex flex-col items-center gap-2">

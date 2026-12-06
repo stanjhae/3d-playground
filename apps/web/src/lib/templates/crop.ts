@@ -9,18 +9,18 @@ export const CROP_V1: TemplateManifest = {
   "geometry": {
     "kind": "glb",
     "file": "/models/crop.glb",
-    "sha256": "f07811266b479674e8352fa56ce1d5766d6a0428dcf46ec27884e8930fde83e2",
+    "sha256": "32c9078500b44501a30f31b5f5bd69865d2d7611d723a59745d2c620d8f32bb1",
     "generator": "scripts/bake-pattern-glb.mjs (crop@1)",
     "bounds": {
       "min": [
-        -0.348018,
-        1.069086,
-        -0.081267
+        -0.325086,
+        1.079347,
+        -0.119872
       ],
       "max": [
-        0.346727,
-        1.493193,
-        0.072032
+        0.325086,
+        1.484618,
+        0.128442
       ]
     }
   },
@@ -72,9 +72,9 @@ export const CROP_V1: TemplateManifest = {
         "panelAspect": 1.111111
       },
       "center": [
-        0.000889,
-        1.273562,
-        0.046267
+        0.000632,
+        1.262384,
+        0.070514
       ]
     },
     "back": {
@@ -101,9 +101,9 @@ export const CROP_V1: TemplateManifest = {
         "panelAspect": 1.111111
       },
       "center": [
-        0.002288,
-        1.267131,
-        -0.043739
+        -0.000537,
+        1.264239,
+        -0.070185
       ]
     },
     "left": {
@@ -130,9 +130,9 @@ export const CROP_V1: TemplateManifest = {
         "panelAspect": 1.678899
       },
       "center": [
-        0.234865,
-        1.337053,
-        0.002018
+        0.225319,
+        1.352763,
+        0.000673
       ]
     },
     "right": {
@@ -159,9 +159,9 @@ export const CROP_V1: TemplateManifest = {
         "panelAspect": 1.678899
       },
       "center": [
-        -0.233599,
-        1.340648,
-        -0.000467
+        -0.225313,
+        1.352768,
+        0.000733
       ]
     }
   }

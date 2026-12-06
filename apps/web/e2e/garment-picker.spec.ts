@@ -24,7 +24,7 @@ test('Create shows the pieces still to come as Coming soon, and none of them can
   await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeEnabled()
 })
 
-test('in a saved design, Accessories shows Coming soon tiles and the other garments say why they are locked', async ({ page }) => {
+test('in a saved design, the other garments say why they are locked, and Accessories (nothing to pick yet) is hidden', async ({ page }) => {
   const email = newEmail({ label: 'picker-locked' })
   emails.push(email)
   await signIn({ page, email })
@@ -56,13 +56,9 @@ test('in a saved design, Accessories shows Coming soon tiles and the other garme
   await expect(hint).toBeVisible()
   await expect(hint.getByRole('link', { name: 'Start a new design' })).toHaveAttribute('href', /^\/studio\?new=/)
 
-  // Accessories is offered, with its pieces coming soon and unpickable.
-  await page.getByRole('button', { name: 'Accessories' }).click()
-  for (const name of ['Cap, coming soon', 'Tote bag, coming soon', 'Beanie, coming soon']) {
-    const tile = gallery.getByRole('button', { name })
-    await expect(tile).toBeDisabled()
-    await expect(tile).toContainText('Coming soon')
-  }
+  // Accessories has no garment yet: it isn't offered, so no tab opens on nothing (beta audit, 6 Dec).
+  await expect(page.getByRole('button', { name: 'Tops' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Accessories' })).toHaveCount(0)
 
   // The note's link starts a new design.
   await page.getByRole('note').getByRole('link', { name: 'Start a new design' }).click()

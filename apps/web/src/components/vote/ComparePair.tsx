@@ -1,10 +1,11 @@
-import { Link } from '@tanstack/react-router'
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 
 import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
-import type { ComparisonPair } from '../../lib/flp-api/publication'
-import { chooseComparison, getComparison } from '../../lib/flp-api/votes'
+import { guestPair, pendingPick, pickReturnPath, type ComparePick } from '../../lib/compare-pick'
+import type { ComparisonPair, FeedEntry } from '../../lib/flp-api/publication'
+import { chooseComparison, getComparison, getVoteFeed } from '../../lib/flp-api/votes'
 import { getGarment } from '../../lib/garments'
 import { buttonClass } from '../ui/Button'
 
@@ -16,50 +17,116 @@ const CompareMatchupActions = import.meta.env.VITE_FLP_MATCHUPS === 'true' ? laz
 /**
  * Two designs, the ones this account has seen least. Choosing one records
  * the pick and loads the next pair.
+ *
+ * Signed out (growth review, 6 Dec) the pair is still shown, the same
+ * pictures and layout, from the public feed: "which would you wear?" is how
+ * a visitor gets drawn in, so it isn't hidden behind sign-in. Picking asks
+ * them to sign in, and the pick comes back with them to be recorded. The
+ * server still only counts picks from an account.
  */
 export function ComparePair() {
   const status = useSessionStore((state) => state.status)
+  const search = useSearch({ from: '/vote' })
+  const navigate = useNavigate()
   const [pair, setPair] = useState<ComparisonPair | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'empty' | 'failed'>('loading')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Each pick says it counted: with few designs the next pair can look the same.
-  const [picked, setPicked] = useState<{ title: string; count: number } | null>(null)
+  // No title for a pick carried through sign-in: the feed it was made from is gone by then.
+  const [picked, setPicked] = useState<{ title: string | null; count: number } | null>(null)
+  // Signed out: the public feed, and which two of it are showing.
+  const [guestDesigns, setGuestDesigns] = useState<FeedEntry[]>([])
+  const [round, setRound] = useState(0)
+  // The pick carried back from sign-in, read once: it's recorded, then dropped from the address.
+  const carried = useRef<ComparePick | null>(pendingPick({ search }))
 
   useEffect(() => {
-    if (status !== 'signed-in') {
+    if (status === 'loading') {
       return
     }
 
     let cancelled = false
+    setState('loading')
 
-    void getComparison().then((result) => {
+    if (status === 'signed-out') {
+      void getVoteFeed().then((result) => {
+        if (cancelled) return
+        if (!result.ok) {
+          setState('failed')
+          return
+        }
+        setGuestDesigns(result.data.designs)
+        setState(result.data.designs.length >= 2 ? 'ready' : 'empty')
+      })
+
+      return () => {
+        cancelled = true
+      }
+    }
+
+    // Kept until an answer is used: a cancelled run (a remount) sends it again, which the server's upsert absorbs.
+    const pick = carried.current
+
+    void (pick ? chooseComparison(pick) : getComparison()).then(async (result) => {
       if (cancelled) {
         return
       }
 
-      if (!result.ok) {
+      if (pick) {
+        carried.current = null
+        void navigate({ to: '/vote', search: { mode: 'compare' }, replace: true })
+      }
+
+      if (pick && result.ok) {
+        void track({ name: 'compare_chosen' })
+        setPicked({ title: null, count: 1 })
+      }
+
+      // A carried pick the server won't take (your own design, gone since): say so, and show a fresh pair.
+      const settled = pick && !result.ok ? await getComparison() : result
+
+      if (cancelled) {
+        return
+      }
+
+      if (pick && !result.ok) {
+        setError(`Your pick didn’t count: ${result.message}`)
+      }
+
+      if (!settled.ok) {
         setState('failed')
         return
       }
 
-      setPair(result.data.pair)
-      setState(result.data.pair ? 'ready' : 'empty')
+      setPair(settled.data.pair)
+      setState(settled.data.pair ? 'ready' : 'empty')
     })
 
     return () => {
       cancelled = true
     }
-  }, [status])
+  }, [status, navigate])
+
+  const guest = status === 'signed-out'
+  const shown = guest ? guestPair({ designs: guestDesigns, round }) : pair
 
   async function choose({ slug }: { slug: string }) {
-    if (!pair || busy) {
+    if (!shown || busy) {
+      return
+    }
+
+    const pick = { left: shown.left.slug, right: shown.right.slug, chosen: slug }
+
+    if (guest) {
+      // Sign in first; the pick comes back in the return path and is recorded then.
+      void navigate({ to: '/sign-in', search: { returnTo: pickReturnPath({ pick }) } })
       return
     }
 
     setBusy(true)
     setError(null)
-    const result = await chooseComparison({ left: pair.left.slug, right: pair.right.slug, chosen: slug })
+    const result = await chooseComparison(pick)
     setBusy(false)
 
     if (!result.ok) {
@@ -68,21 +135,10 @@ export function ComparePair() {
     }
 
     void track({ name: 'compare_chosen' })
-    const title = (pair.left.slug === slug ? pair.left : pair.right).title
+    const title = (shown.left.slug === slug ? shown.left : shown.right).title
     setPicked((current) => ({ title, count: (current?.count ?? 0) + 1 }))
     setPair(result.data.pair)
     setState(result.data.pair ? 'ready' : 'empty')
-  }
-
-  if (status === 'signed-out') {
-    return (
-      <p className="font-body text-sm text-flv-muted">
-        <Link to="/sign-in" search={{ returnTo: '/vote?mode=compare' }} className="underline">
-          Sign in
-        </Link>{' '}
-        to compare two designs.
-      </p>
-    )
   }
 
   if (status === 'loading' || state === 'loading') {
@@ -93,21 +149,25 @@ export function ComparePair() {
     return <p className="font-body text-sm text-flv-muted">Comparisons aren’t available right now.</p>
   }
 
-  if (state === 'empty' || !pair) {
-    return <p className="font-body text-sm text-flv-muted">There aren’t two designs to compare yet.</p>
+  if (state === 'empty' || !shown) {
+    return (
+      <div className="flex flex-col gap-2">
+        {error ? <p role="status" className="font-body text-xs text-flv-accent">{error}</p> : null}
+        <p className="font-body text-sm text-flv-muted">There aren’t two designs to compare yet.</p>
+      </div>
+    )
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-2xl font-body text-sm text-flv-muted">
-        Pick the one you would rather wear. Designs you have seen less often come up first, and the ranking uses these
-        picks as well as the vote count.
-      </p>
       <p role="status" className={error ? 'font-body text-xs text-flv-accent' : picked ? 'font-body text-sm text-flv-ink' : 'sr-only'}>
-        {error ?? (picked ? `Picked “${picked.title}”. ${picked.count === 1 ? '1 pick' : `${picked.count} picks`} so far. Here’s the next pair.` : '')}
+        {error ??
+          (picked
+            ? `${picked.title ? `Picked “${picked.title}”.` : 'Your pick counted.'} ${picked.count === 1 ? '1 pick' : `${picked.count} picks`} so far. Here’s the next pair.`
+            : '')}
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        {[pair.left, pair.right].map((design) => (
+        {[shown.left, shown.right].map((design) => (
           <article key={design.slug} className="flv-panel flex flex-col gap-3 p-4">
             {/* Capped so both pictures and their buttons fit one screen; the picture picks too. */}
             <button
@@ -118,7 +178,7 @@ export function ComparePair() {
               onClick={() => void choose({ slug: design.slug })}
               className="flex justify-center rounded-xl border border-flv-line bg-flv-soft hover:border-flv-accent"
             >
-              <img src={design.image} alt={`${design.title}, front view`} className="aspect-[4/5] max-h-[50vh] w-auto max-w-full rounded-xl object-contain" />
+              <img src={design.image} alt={`${design.title}, front view`} className="aspect-[4/5] w-full max-w-[34vh] rounded-xl object-contain" />
             </button>
             <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
             <p className="font-body text-sm text-flv-muted">{getGarment({ garmentId: design.garmentId }).label}</p>
@@ -134,9 +194,21 @@ export function ComparePair() {
           </article>
         ))}
       </div>
-      {CompareMatchupActions ? (
+      {guest ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p data-testid="compare-guest-note" className="font-body text-sm text-flv-muted">
+            You’ll sign in to make your pick count. It takes an email and a code.
+          </p>
+          {guestDesigns.length > 2 ? (
+            <button type="button" onClick={() => setRound((current) => current + 1)} className={buttonClass({ variant: 'secondary' })}>
+              Show two others
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {CompareMatchupActions && !guest ? (
         <Suspense fallback={null}>
-          <CompareMatchupActions left={pair.left} right={pair.right} />
+          <CompareMatchupActions left={shown.left} right={shown.right} />
         </Suspense>
       ) : null}
     </div>

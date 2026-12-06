@@ -10,7 +10,6 @@ import { ShareButtons } from '../components/share/ShareButtons'
 import { RemixButton, RemixList, RemixOfCredit, useRemixInfo } from '../components/share/Remix'
 import { ShareStage } from '../components/share/ShareStage'
 import { track } from '../lib/assumption-events'
-import { COMMUNITY } from '../lib/community'
 import { VoteButton } from '../components/share/VoteButton'
 import { getGarment, sideViewAlt, sideViewLabel } from '../lib/garments'
 import { HOUSE_COPY } from '../lib/house-copy'
@@ -36,7 +35,9 @@ import { colourwayHasPicture, leadPicture, tilePicture } from '../lib/published-
 const MatchupMaker = import.meta.env.VITE_FLP_MATCHUPS === 'true' ? lazy(() => import('../components/vote/MatchupMaker').then((module) => ({ default: module.MatchupMaker }))) : null
 
 // Comments load only where the community is on, and after the views.
-const Comments = COMMUNITY ? lazy(() => import('../components/share/Comments')) : null
+// `COMMUNITY` (community.ts), written out like `MatchupMaker` above: an
+// imported flag is folded too late to drop the chunk from a build without it.
+const Comments = import.meta.env.VITE_COMMUNITY === 'true' ? lazy(() => import('../components/share/Comments')) : null
 
 export const Route = createFileRoute('/s/$slug')({
   component: SharedDesign,

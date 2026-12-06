@@ -15,10 +15,16 @@ import {
 } from './landing-demo'
 
 describe('garment picker', () => {
-  test('Accessories has no garment yet but shows, with its planned pieces', () => {
+  test('Accessories has no garment yet, so the picker leaves it out rather than open on nothing (beta audit, 6 Dec)', () => {
     expect(listGarmentsByCategory({ category: 'accessories' })).toEqual([])
     expect(listPlannedGarments({ category: 'accessories' }).map((piece) => piece.label)).toEqual(['Cap', 'Tote bag', 'Beanie'])
-    expect(pickerCategories().map((entry) => entry.id)).toEqual(GARMENT_CATEGORIES.map((entry) => entry.id))
+    expect(pickerCategories().map((entry) => entry.id)).toEqual(['tops', 'dresses', 'bottoms', 'suits', 'outerwear'])
+  })
+
+  test('every category the picker offers has a garment to pick', () => {
+    for (const entry of pickerCategories()) {
+      expect(listGarmentsByCategory({ category: entry.id }).length, entry.id).toBeGreaterThan(0)
+    }
   })
 
   test('planned pieces are never garments, so nothing can pick, save or vote on them', () => {
