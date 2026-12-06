@@ -21,11 +21,12 @@ function tube({ radius, from = 0, to = Math.PI * 2 }: { radius: number; from?: n
 /** One skin vertex 10cm out along +x from the axis at the origin. */
 function cover({ cloth, hideable = 1, pokeLimit, enclosureReach }: { cloth: Float32Array; hideable?: number; pokeLimit?: number; enclosureReach?: number }) {
   return skinCover({
-    enclosureReach: enclosureReach === undefined ? undefined : new Float32Array([enclosureReach]),
+    underReach: new Float32Array([0]),
+    enclosureReach: new Float32Array([enclosureReach ?? 0]),
     positions: new Float32Array([0.1, 0, 0]),
     axes: new Float32Array([0, 0, 0]),
     hideable: new Uint8Array([hideable]),
-    pokeLimit: pokeLimit === undefined ? undefined : new Float32Array([pokeLimit]),
+    pokeLimit: new Float32Array([pokeLimit ?? Infinity]),
     cloth,
   })
 }

@@ -23,7 +23,7 @@ import {
   legFrame,
   type LegPose,
 } from './avatar-geometry'
-import { clothCrosses, clothGrid, POKE_REACH, skinCover, uncoveredIndex } from './avatar-cover'
+import { clothProbe, POKE_REACH, skinCover, uncoveredIndex } from './avatar-cover'
 
 /**
  * The styled figures (`public/models/avatars`, `scripts/build-avatars.mjs`)
@@ -33,13 +33,13 @@ import { clothCrosses, clothGrid, POKE_REACH, skinCover, uncoveredIndex } from '
  * the body's base frame (`BASE_*_CM`) and then, with the procedural figure
  * and the garment, to each preset.
  */
-export const STYLED_FIGURE_SIZE: Readonly<Record<'male' | 'female', { chestCm: number; heightCm: number; standsBackCm: number }>> = Object.freeze({
+export const STYLED_FIGURE_SIZE: Readonly<Record<'male' | 'female', { chestCm: number; heightCm: number; standsBackCm: number }>> = {
   // `standsBackCm`: the pack's figures stand with their spine and legs a few
   // centimetres behind z = 0 (the pelvis at z −4.3 cm), where the procedural
   // body, and every garment cut for it, is centred.
-  male: Object.freeze({ chestCm: 104, heightCm: 181, standsBackCm: 3 }),
-  female: Object.freeze({ chestCm: 97, heightCm: 177, standsBackCm: 3 }),
-})
+  male: { chestCm: 104, heightCm: 181, standsBackCm: 3 },
+  female: { chestCm: 97, heightCm: 177, standsBackCm: 3 },
+}
 
 /**
  * Front to back, the figures are drawn this much slimmer than their width
@@ -93,16 +93,9 @@ export type StyledFigure = {
   body: BodySkin | null
 }
 
+/** The avatars' node names are unique, and no mesh shares a bone's. */
 function boneByName(root: Object3D, name: string) {
-  let found: Bone | undefined
-
-  root.traverse((node) => {
-    if (!found && (node as Bone).isBone && node.name === name) {
-      found = node as Bone
-    }
-  })
-
-  return found
+  return root.getObjectByName(name) as Bone | undefined
 }
 
 function firstChildBone(bone: Bone) {
@@ -133,11 +126,15 @@ function aimBone({ figure, bone, dir, origin }: { figure: Object3D; bone: Bone; 
   figure.updateMatrixWorld(true)
   const from = bone.getWorldPosition(tmpA)
   const current = child.getWorldPosition(tmpB).sub(from).normalize()
-  const turn = new Quaternion().setFromUnitVectors(current, dir.clone().normalize())
-  const world = bone.getWorldQuaternion(tmpQ)
-  const parent = bone.parent.getWorldQuaternion(tmpQ2)
-  bone.quaternion.copy(parent.invert().multiply(turn.multiply(world)))
+  turnBone(bone, new Quaternion().setFromUnitVectors(current, dir.clone().normalize()))
   figure.updateMatrixWorld(true)
+}
+
+/** Turns a bone by `turn` in world space. */
+function turnBone(bone: Bone, turn: Quaternion) {
+  const world = bone.getWorldQuaternion(tmpQ)
+  const parent = bone.parent!.getWorldQuaternion(tmpQ2)
+  bone.quaternion.copy(parent.invert().multiply(turn.multiply(world)))
 }
 
 /**
@@ -147,7 +144,7 @@ function aimBone({ figure, bone, dir, origin }: { figure: Object3D; bone: Bone; 
  * narrower than the garments' pivot, and meeting it fully would square her
  * shoulders, so it goes most of the way.
  */
-export const ARM_JOINT_ALIGN: Readonly<Record<'male' | 'female', number>> = Object.freeze({ male: 1, female: 0.75 })
+export const ARM_JOINT_ALIGN: Readonly<Record<'male' | 'female', number>> = { male: 1, female: 0.75 }
 
 /** The head against the pack's (the figures are drawn with small, heroic heads). */
 export const HEAD_SCALE = 1.07
@@ -173,10 +170,7 @@ function relaxHands(figure: Object3D) {
     if (!bone.parent) continue
     figure.updateMatrixWorld(true)
     const side = Math.sign(bone.getWorldPosition(tmpA).x) || 1
-    const turn = new Quaternion().setFromAxisAngle(z, -side * FINGER_CURL)
-    const world = bone.getWorldQuaternion(tmpQ)
-    const parent = bone.parent.getWorldQuaternion(tmpQ2)
-    bone.quaternion.copy(parent.invert().multiply(turn.multiply(world)))
+    turnBone(bone, new Quaternion().setFromAxisAngle(z, -side * FINGER_CURL))
   }
 
   figure.updateMatrixWorld(true)
@@ -241,15 +235,8 @@ export function poseStyledFigure({
 
 /** The skinned body mesh: the figure's skin (not its hair, brows or eyes). */
 function findBody(figure: Object3D) {
-  let body: SkinnedMesh | undefined
-
-  figure.traverse((node) => {
-    if (!body && node instanceof SkinnedMesh && node.name === 'Body') {
-      body = node
-    }
-  })
-
-  return body
+  const body = figure.getObjectByName('Body')
+  return body instanceof SkinnedMesh ? body : undefined
 }
 
 function tagBody(mesh: SkinnedMesh): BodySkin {
@@ -454,9 +441,7 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
   const poking = new Uint8Array(count)
   // Skin just under a sleeved shoulder's cloth goes too: the cloth hides it,
   // but a hairline gap along the shoulder seam would show it.
-  const grid = clothGrid({ triangles: cloth })
-  const stamp = new Uint32Array(cloth.length / 9)
-  let mark = 0
+  const hit = clothProbe(cloth)
   const { height, halfWidth } = shoulderJoints(figure.root)
   const top = height - SHOULDER_BAND
   const ankle = Math.max(...['foot_l', 'foot_r'].map((name) => boneByName(figure.root, name)?.getWorldPosition(new Vector3()).y ?? -Infinity))
@@ -478,16 +463,9 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
           const tx = -normals[o + 2] / across
           const tz = normals[o] / across
           const slant = SEAM_REACH * 0.6
-          poking[i] = [1, -1].some((side) => {
-            mark += 1
-            return clothCrosses({
-              grid,
-              from: [sunk[o], sunk[o + 1], sunk[o + 2]],
-              delta: [normals[o] * SEAM_REACH + tx * slant * side, normals[o + 1] * SEAM_REACH, normals[o + 2] * SEAM_REACH + tz * slant * side],
-              stamp,
-              mark,
-            })
-          })
+          poking[i] = [1, -1].some(
+            (side) => hit([sunk[o], sunk[o + 1], sunk[o + 2]], [normals[o] * SEAM_REACH + tx * slant * side, normals[o + 1] * SEAM_REACH, normals[o + 2] * SEAM_REACH + tz * slant * side]) >= 0,
+          )
             ? 1
             : 0
         }
@@ -501,10 +479,8 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
     }
     // Out along the shoulder, away from the neckline (whose collar stands just off the neck).
     if (!shoulderSkin[i] || (region[i] !== 'torso' && region[i] !== 'arm') || sunk[i * 3 + 1] < top || Math.abs(sunk[i * 3]) < halfWidth * 0.38 || /^neck/.test(bone[i].name)) continue
-    mark += 1
     const o = i * 3
-    const reach = SEAM_REACH
-    if (clothCrosses({ grid, from: [sunk[o], sunk[o + 1], sunk[o + 2]], delta: [normals[o] * reach, normals[o + 1] * reach, normals[o + 2] * reach], stamp, mark })) poking[i] = 1
+    if (hit([sunk[o], sunk[o + 1], sunk[o + 2]], [normals[o] * SEAM_REACH, normals[o + 1] * SEAM_REACH, normals[o + 2] * SEAM_REACH]) >= 0) poking[i] = 1
   }
   for (let i = 0; i < count; i += 1) if (poking[i]) covered[i] = 1
   // Close a crack one vertex wide in what the cloth covers (under a hairline
@@ -522,7 +498,7 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
   for (let t = 0; t + 2 < drawn.length; t += 3) {
     if (!(poking[drawn[t]] || poking[drawn[t + 1]] || poking[drawn[t + 2]])) kept.push(drawn[t], drawn[t + 1], drawn[t + 2])
   }
-  mesh.geometry.setIndex(new BufferAttribute(count > 65535 ? new Uint32Array(kept) : new Uint16Array(kept), 1))
+  drawIndex(body, kept)
   return (fullIndex.length - kept.length) / 3
 }
 
@@ -531,9 +507,7 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
  * outside, in front of and behind the arm a third of the way down it.
  */
 function sleevedSides({ root, cloth }: { root: Object3D; cloth: Float32Array }) {
-  const grid = clothGrid({ triangles: cloth })
-  const stamp = new Uint32Array(cloth.length / 9)
-  let mark = 0
+  const hit = clothProbe(cloth)
   const result = { l: false, r: false }
 
   for (const side of ['l', 'r'] as const) {
@@ -552,11 +526,7 @@ function sleevedSides({ root, cloth }: { root: Object3D; cloth: Float32Array }) 
     // Out from the body, in front and behind (in, toward the armpit, slips under the sleeve's seam).
     const sides = [out, other, other.clone().negate()]
 
-    result[side] = sides.every((direction) => {
-      mark += 1
-      const delta = direction.clone().multiplyScalar(ARM_ENCLOSURE)
-      return clothCrosses({ grid, from: [at.x, at.y, at.z], delta: [delta.x, delta.y, delta.z], stamp, mark })
-    })
+    result[side] = sides.every(({ x, y, z }) => hit([at.x, at.y, at.z], [x * ARM_ENCLOSURE, y * ARM_ENCLOSURE, z * ARM_ENCLOSURE]) >= 0)
   }
 
   return result
@@ -598,7 +568,7 @@ export function skinNormals({ positions, index }: { positions: Float32Array; ind
   const cluster = new Int32Array(count)
 
   for (let i = 0; i < count; i += 1) {
-    const k = `${positions[i * 3].toFixed(4)},${positions[i * 3 + 1].toFixed(4)},${positions[i * 3 + 2].toFixed(4)}`
+    const k = Array.from(positions.subarray(i * 3, i * 3 + 3), (x) => x.toFixed(4)).join()
     if (!key.has(k)) key.set(k, key.size)
     cluster[i] = key.get(k)!
   }
@@ -767,6 +737,9 @@ export function uncoverSkin({ figure }: { figure: StyledFigure }) {
   ;(attribute.array as Float32Array).set(body.rest)
   attribute.needsUpdate = true
 
-  const count = body.bone.length
-  body.mesh.geometry.setIndex(new BufferAttribute(count > 65535 ? new Uint32Array(body.fullIndex) : new Uint16Array(body.fullIndex), 1))
+  drawIndex(body, body.fullIndex)
+}
+
+function drawIndex(body: BodySkin, index: ArrayLike<number>) {
+  body.mesh.geometry.setIndex(new BufferAttribute(body.bone.length > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1))
 }

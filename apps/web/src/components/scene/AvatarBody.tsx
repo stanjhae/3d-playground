@@ -59,7 +59,7 @@ function garmentSignature(garment: Object3D) {
     if (node instanceof Mesh) {
       const position = node.geometry.getAttribute('position')
       const e = node.matrixWorld.elements
-      signature += `${node.geometry.uuid}:${position?.version ?? 0}:${e[12].toFixed(3)},${e[13].toFixed(3)},${e[14].toFixed(3)},${e[0].toFixed(3)},${e[5].toFixed(3)};`
+      signature += [node.geometry.uuid, position?.version, ...[12, 13, 14, 0, 5].map((k) => e[k].toFixed(3))] + ';'
     }
   })
 
