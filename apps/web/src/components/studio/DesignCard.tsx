@@ -9,6 +9,7 @@ import { type DesignSummary, deleteDesign, unpublishDesign, updateDesign } from 
 import { tieLabel } from '../../lib/flp-api/compare'
 import { VoteTally } from '../share/VoteTally'
 import { buttonClass } from '../ui/Button'
+import { STUDIO_BACKDROP_CLASS } from '../../lib/presentation-backdrop'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
 
 /**
@@ -423,25 +424,23 @@ function CardThumbnail({ design }: { design: DesignSummary }) {
     }
   }, [failed, thumbnail, design, key])
 
+  // A 3D still (published or the draft's own) has the studio's backdrop behind
+  // the garment: the card's sides match it, so the still reads as the card.
+  const studioStill = shown?.kind === 'render' || shown?.kind === 'draft'
+
   return (
     <div
       ref={frame}
       aria-hidden
       data-thumbnail={shown?.kind ?? 'placeholder'}
-      className={`flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl text-flv-muted ${shown?.kind === 'render' ? 'bg-white' : 'bg-flv-soft'}`}
+      className={`flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl text-flv-muted ${studioStill ? STUDIO_BACKDROP_CLASS : 'bg-flv-soft'}`}
     >
       {shown ? (
         <img
           src={shown.src}
           alt=""
           decoding="async"
-          className={
-            shown.kind === 'render'
-              ? 'size-full object-contain'
-              : shown.kind === 'draft'
-                ? 'h-full w-auto object-contain'
-                : 'h-[88%] w-auto object-contain'
-          }
+          className={studioStill ? 'size-full object-contain' : 'h-[88%] w-auto object-contain'}
           onError={() => setBroken((current) => new Set(current).add(shown.src))}
         />
       ) : (
