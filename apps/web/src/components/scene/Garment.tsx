@@ -485,6 +485,8 @@ export function SeatedForm({
   const lerpClock = useRef(1)
   // On-demand rendering: each change below asks for a frame.
   const invalidate = useThree((state) => state.invalidate)
+  // Eight taps are plenty for cloth at the studio's angles, and cheap everywhere.
+  const maxAnisotropy = useThree((state) => Math.min(8, state.gl.capabilities?.getMaxAnisotropy?.() ?? 1))
   const atlasRef = useRef<CanvasTexture | null>(null)
   // A drag draws into a half-size draft instead (5 Dec), so the full atlas
   // keeps the design as it was and catches up once on release.
@@ -652,6 +654,13 @@ export function SeatedForm({
         canvas.height = atlasSize
         const texture = new CanvasTexture(canvas)
         texture.colorSpace = SRGBColorSpace
+        // Print fidelity (collaborator point 8, 6 Dec): the canvas holds
+        // premultiplied pixels, so they go up as they are and filter without
+        // a dark or pale rim (`INK_OVER` in apply-ink.ts); and the cloth turns
+        // away at its sides and hems, where plain trilinear filtering reached
+        // for mip levels blurred far past the print's edges.
+        texture.premultiplyAlpha = true
+        texture.anisotropy = maxAnisotropy
         texture.needsUpdate = true
         ref.current = texture
       }
@@ -806,7 +815,7 @@ export function SeatedForm({
     paint({ inFrame: false })
     // `loadedMaps`: a fabric's maps land after the pick and the cloth's
     // materials are rebuilt with them, so the print is bound again.
-  }, [activeLayerEdit, activeStroke, capturingAngles, designing, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, meshes, outlineOpacity, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
+  }, [activeLayerEdit, activeStroke, capturingAngles, designing, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, maxAnisotropy, meshes, outlineOpacity, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
 
   // A drag's paint, before the frame is drawn.
   useFrame(() => {
