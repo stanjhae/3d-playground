@@ -366,13 +366,22 @@ function CanvasWatch({ onLost }: { onLost: () => void }) {
  * It is measured then (`presentedBounds`), so the camera frames it before
  * the stage fades in.
  */
-function Drawn({ presented, onMeasured, onDrawn }: { presented: { current: Group | null }; onMeasured: (bounds: Box | null) => void; onDrawn: () => void }) {
+function Drawn({
+  presented,
+  onMeasured,
+  onDrawn,
+}: {
+  presented: { current: Group | null }
+  onMeasured: (measured: { bounds: Box | null; whole: Box | null }) => void
+  onDrawn: () => void
+}) {
   const done = useRef(false)
 
   useFrame(() => {
     if (!done.current) {
       done.current = true
-      onMeasured(presented.current ? presentedBounds({ root: presented.current }) : null)
+      const root = presented.current
+      onMeasured({ bounds: root ? presentedBounds({ root }) : null, whole: root ? presentedBounds({ root, wholeFigure: true }) : null })
       // After the framed frame is on screen.
       requestAnimationFrame(() => requestAnimationFrame(() => onDrawn()))
     }
@@ -428,6 +437,8 @@ export default function ShareViewer({
   const [prepared, setPrepared] = useState<Prepared | null>(null)
   // What the camera frames, measured once the garment has drawn.
   const [bounds, setBounds] = useState<Box | null>(null)
+  // Runway turns round the figure whole, head to feet (beta audit, 6 Dec): the views frame it to the knees.
+  const [whole, setWhole] = useState<Box | null>(null)
   const presented = useRef<Group | null>(null)
   const cameraState = useRef<CameraState>({ gliding: false, free: false })
   // Callbacks change every render of the page; the effects only need the latest.
@@ -532,7 +543,10 @@ export default function ShareViewer({
                 garment
               )}
             </group>
-            <Drawn presented={presented} onMeasured={setBounds} onDrawn={() => handlers.current.onReady({ sleeves })} />
+            <Drawn presented={presented} onMeasured={(measured) => {
+                setBounds(measured.bounds)
+                setWhole(measured.whole)
+              }} onDrawn={() => handlers.current.onReady({ sleeves })} />
           </Suspense>
         </StudioStage>
         <OrbitControls
@@ -557,7 +571,7 @@ export default function ShareViewer({
           }}
         />
         <ViewSeat preset={preset} turn={turn} modelFrame={modelFrame} framing={framing} bounds={bounds} state={cameraState} />
-        <Turntable on={runway} bounds={bounds} state={cameraState} />
+        <Turntable on={runway} bounds={whole} state={cameraState} />
       </Canvas>
     </ViewerBoundary>
   )
