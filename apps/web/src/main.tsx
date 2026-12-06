@@ -16,7 +16,7 @@ import { RouteError, RouteNotFound } from './components/ui/RouteFallbacks'
 import { RoutePending } from './components/ui/RoutePending'
 import { analyticsConfig, prefersNoTracking, startAnalytics } from './lib/analytics'
 import { track } from './lib/assumption-events'
-import { useEditorStore } from './lib/editor-store'
+import { whenEditorStoreLoads } from './lib/editor-store-handle'
 import { createErrorReporter, installWindowHandlers, sendToTunnel } from './lib/error-reporter'
 import { installStudioAnalytics, watchErrorMessages } from './lib/studio-analytics'
 import { startWebVitals } from './lib/web-vitals'
@@ -53,7 +53,10 @@ if (import.meta.env.PROD) {
 if (analyticsConfig({ env: import.meta.env }) && !prefersNoTracking()) {
   void startAnalytics({ env: import.meta.env })
   const send = (event: Parameters<typeof track>[0]) => void track(event)
-  installStudioAnalytics({ store: useEditorStore as unknown as Parameters<typeof installStudioAnalytics>[0]['store'], track: send })
+  // When a page that edits loads the store, before anything uses it.
+  whenEditorStoreLoads((store) =>
+    installStudioAnalytics({ store: store as unknown as Parameters<typeof installStudioAnalytics>[0]['store'], track: send }),
+  )
   watchErrorMessages({ track: send })
 }
 
