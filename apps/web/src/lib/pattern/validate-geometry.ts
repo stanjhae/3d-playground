@@ -3,6 +3,7 @@ import { expandPieces } from './mirror.ts'
 import type { CanonicalPattern, PatternPoint } from './pattern-document.ts'
 import type { PanelFrame } from './pattern-uv.ts'
 import { type Point2, distanceToPolygon, pointInPolygon } from './triangulate.ts'
+import { TRIM_EDGE_MM, type TrimIssue, trimIssues } from './trims.ts'
 
 /**
  * Whether a pattern can be sewn: every piece a simple, counter-clockwise
@@ -28,6 +29,8 @@ export type GeometryIssue =
   /** Closer than `GEOMETRY_LIMITS.holeEdgeMm` to the outline or another cut-out. */
   | { code: 'hole-near-edge'; piece: string; hole: number; distanceMm: number }
   | { code: 'hole-too-small'; piece: string; hole: number; areaMm2: number }
+  /** Trims (`trims.ts`): a pocket or button that doesn't fit its piece, or a collar with no neckline. */
+  | TrimIssue
 
 export const GEOMETRY_LIMITS = {
   /** 25 cm². */
@@ -150,6 +153,7 @@ export function validateGeometry({
 
   const outlineOf = new Map(pieces.map((piece) => [piece.id, piece.outline]))
   issues.push(...seamOverlaps({ pattern, outlineOf }))
+  issues.push(...trimIssues({ pattern }))
 
   for (const seam of pattern.seams) {
     const length = (side: { piece: string; from: string; to: string }) => {
@@ -320,5 +324,17 @@ export function describeGeometryIssue({ issue, labelOf }: { issue: GeometryIssue
       return `A cut-out on ${labelOf(issue.piece)} is ${(issue.distanceMm / 10).toFixed(1)} cm from the edge or another cut-out; keep at least ${GEOMETRY_LIMITS.holeEdgeMm / 10} cm of cloth round it.`
     case 'hole-too-small':
       return `A cut-out on ${labelOf(issue.piece)} is too small to stay open; make it at least ${GEOMETRY_LIMITS.minHoleAreaMm2 / 100} cm².`
+    case 'trim-outside':
+      return `${issue.name} reaches past the edge of ${labelOf(issue.piece)}.`
+    case 'trim-near-edge':
+      return issue.name.startsWith('Button')
+        ? `${issue.name} is too close to the edge of ${labelOf(issue.piece)}.`
+        : `${issue.name} is ${(issue.distanceMm / 10).toFixed(1)} cm from a seam or edge of ${labelOf(issue.piece)}; keep at least ${TRIM_EDGE_MM / 10} cm clear.`
+    case 'trim-over-hole':
+      return `${issue.name} is over a cut-out on ${labelOf(issue.piece)}.`
+    case 'trims-overlap':
+      return `${issue.name} overlaps ${issue.otherName}.`
+    case 'collar-no-neck':
+      return 'A rib collar needs an open neckline on the front and back.'
   }
 }

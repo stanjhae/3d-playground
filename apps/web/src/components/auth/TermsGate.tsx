@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { signOut, useSessionStore } from '../../lib/auth/session-store'
 import { getSupabaseClient } from '../../lib/auth/supabase-client'
-import { useEditorStore } from '../../lib/editor-store'
+import { loadedEditorStore } from '../../lib/editor-store-handle'
 import { acceptTerms, getProfile } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
 import { TERMS_VERSION, termsAccepted } from '../../lib/terms'
@@ -145,7 +145,7 @@ export function TermsGate({ children }: { children: ReactNode }) {
           className="min-h-11 px-2 font-body text-sm text-flv-muted underline underline-offset-2 hover:text-flv-ink"
           onClick={() => {
             void signOut({ client: getSupabaseClient() }).then(() => {
-              useEditorStore.getState().reset()
+              loadedEditorStore()?.getState().reset()
             })
           }}
         >

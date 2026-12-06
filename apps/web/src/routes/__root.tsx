@@ -15,7 +15,7 @@ import { SiteFooter } from '../components/site/SiteFooter'
 import { SiteMenu, menuLinkClass } from '../components/site/SiteMenu'
 import { onAccountChange, startSession, useSessionStore } from '../lib/auth/session-store'
 import { authConfigured, getSupabaseClient } from '../lib/auth/supabase-client'
-import { useEditorStore } from '../lib/editor-store'
+import { loadedEditorStore, whenEditorStoreLoads } from '../lib/editor-store-handle'
 import { listSnapshots } from '../lib/design-snapshots'
 import { FLV_COPY } from '../lib/flv-copy'
 import { ownsPageTitle, pageTitle, routeLabel } from '../lib/page-title'
@@ -26,21 +26,32 @@ export const Route = createRootRoute({
 })
 
 let lastSignedInUserId: string | null = null
+let snapshotOwnerId: string | null = null
 
 // A different account must never see the previous account's open design.
 // Expiry (account → null) keeps it in memory for same-account re-sign-in.
+// The store loads only on pages that edit (editor-store-handle.ts): before
+// then there is no open design to clear, and it takes this account's
+// snapshots as it loads.
 onAccountChange((next) => {
-  if (next && lastSignedInUserId && next.userId !== lastSignedInUserId) {
-    useEditorStore.getState().reset()
+  const store = loadedEditorStore()
+
+  if (store && next && lastSignedInUserId && next.userId !== lastSignedInUserId) {
+    store.getState().reset()
   }
 
   // Snapshots are kept per account (#147): show this account's, or the
   // guest's after signing out.
-  useEditorStore.setState({ snapshots: listSnapshots({ ownerId: next?.userId ?? null }) })
+  snapshotOwnerId = next?.userId ?? null
+  store?.setState({ snapshots: listSnapshots({ ownerId: snapshotOwnerId }) })
 
   if (next) {
     lastSignedInUserId = next.userId
   }
+})
+
+whenEditorStoreLoads((store) => {
+  store.setState({ snapshots: listSnapshots({ ownerId: snapshotOwnerId }) })
 })
 
 /**
