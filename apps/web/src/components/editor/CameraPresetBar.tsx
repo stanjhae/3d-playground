@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+
 import { cn } from '../../lib/cn'
 import {
   useEditorStore,
@@ -42,6 +44,36 @@ export function CameraPresetBar({
   const cameraPreset = useEditorStore((state) => state.cameraPreset)
   const garmentId = useEditorStore((state) => state.garmentId)
   const setCameraPreset = useEditorStore((state) => state.setCameraPreset)
+  const bar = useRef<HTMLDivElement | null>(null)
+  // Too narrow for one line of the full names (the 3D pane beside the flat
+  // sides, about 240 px at 1366): the short names, in two even rows, rather
+  // than a lone view wrapped under the rest.
+  const [tight, setTight] = useState(false)
+  const short = compact || tight
+  const presets = cameraBarPresets({ garmentId })
+  // The one line's width with the full names, measured while they show.
+  const full = useRef(0)
+
+  useLayoutEffect(() => {
+    const room = bar.current?.parentElement
+    const nav = bar.current?.querySelector('nav')
+
+    if (compact || !room || !nav || typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const check = () => {
+      if (!nav.dataset.short) {
+        full.current = nav.scrollWidth
+      }
+
+      setTight(room.clientWidth < full.current)
+    }
+    const observer = new ResizeObserver(check)
+    observer.observe(room)
+    check()
+    return () => observer.disconnect()
+  }, [compact, garmentId])
   // With Draw on, Orbit turns the garment instead of drawing on it: say so,
   // and how to draw on it again (third outside test pass).
   const orbitTurnsInstead = useEditorStore(
@@ -53,7 +85,8 @@ export function CameraPresetBar({
   )
 
   return (
-    <div className="relative flex max-w-full flex-col gap-1.5">
+    // Laid over the stage: the garment is framed clear of it (`useStageFit`).
+    <div ref={bar} data-stage-overlay className="relative flex max-w-full flex-col gap-1.5">
       {/* The design's colourways, when it has any, on a phone: at lg they are in the studio bar. */}
       {compact ? <ColourwaySwitch /> : null}
       {orbitTurnsInstead ? (
@@ -68,12 +101,16 @@ export function CameraPresetBar({
       <RadioGroup
         as="nav"
         aria-label="Camera"
-        className={cn('flex justify-center rounded-xl border border-flv-line bg-flv-paper/92 py-2', {
-          'flex-wrap gap-x-3 px-3': !compact,
-          'max-w-full flex-nowrap gap-x-2.5 overflow-x-auto px-2.5 whitespace-nowrap': compact,
+        data-short={short ? '' : undefined}
+        className={cn('max-w-full rounded-xl border border-flv-line bg-flv-paper/92 py-2 whitespace-nowrap', {
+          'flex justify-center gap-x-3 px-3': !compact && !tight,
+          'grid justify-items-center gap-x-3 px-3': tight,
+          // A phone: one line that scrolls sideways at its narrowest.
+          'flex gap-x-2.5 overflow-x-auto px-2.5': compact,
         })}
+        style={tight ? { gridTemplateColumns: `repeat(${Math.ceil(presets.length / 2)}, auto)` } : undefined}
       >
-        {cameraBarPresets({ garmentId }).map((preset) => (
+        {presets.map((preset) => (
           <button
             key={preset.id}
             type="button"
@@ -83,12 +120,12 @@ export function CameraPresetBar({
             onClick={() => {
               setCameraPreset({ cameraPreset: preset.id })
             }}
-            className={cn('min-h-11', chromeTextClass(), {
+            className={cn(tight ? 'min-h-9' : 'min-h-11', chromeTextClass(), {
               'text-flv-accent': cameraPreset === preset.id,
               'text-flv-muted hover:text-flv-accent': cameraPreset !== preset.id,
             })}
           >
-            {compact ? (COMPACT_LABELS[preset.label] ?? preset.label) : preset.label}
+            {short ? (COMPACT_LABELS[preset.label] ?? preset.label) : preset.label}
           </button>
         ))}
       </RadioGroup>
