@@ -8,6 +8,7 @@ import {
 } from './canonical-document'
 import type { DesignDocument, Stroke } from './design-document'
 import { type AtlasBuffer, createAtlasBuffer, createLiveAtlas, rasterizeLayers } from './paint-atlas'
+import { type LayerEdit, applyLayerEdit } from './layer-hit'
 import { renderPanel, toRenderDocument } from './render-projection'
 
 /**
@@ -63,11 +64,13 @@ function image({ id }: { id: string }): CanonicalLayer {
 function design({
   layers,
   base,
+  templateId,
 }: {
   layers: Partial<Record<CanonicalPanelId, CanonicalLayer[]>>
   base?: GarmentBase
+  templateId?: string
 }): DesignDocument {
-  const document = createEmptyCanonicalDocument()
+  const document = createEmptyCanonicalDocument(templateId ? { templateId } : {})
 
   if (base) {
     document.base = base
@@ -343,5 +346,109 @@ describe('a live stroke previews as it will be saved (A2)', () => {
         b: rasterizeLayers({ ...options, extraStrokeLayerId: 'not-a-layer' }),
       }),
     ).not.toBe(-1)
+  })
+})
+
+/**
+ * A mark dragged, resized or turned (collaborator feedback, 5 Dec): only the
+ * pixels it covered and covers now are drawn again, and every frame is still
+ * exactly what a full redraw draws, before, during and after the drag.
+ */
+describe('a mark being dragged redraws only its own pixels', () => {
+  function text({ id, x = 0.5, y = 0.3 }: { id: string; x?: number; y?: number }): CanonicalLayer {
+    return { id, kind: 'text', visible: true, opacity: 1, content: 'Hello', face: 'sans', color: '#123456', x, y, scale: 0.12, rotation: 0.1 }
+  }
+
+  function stripes({ id }: { id: string }): CanonicalLayer {
+    return { id, kind: 'fill', visible: true, opacity: 1, source: { pattern: 'stripes', colors: ['#f4f1ea', '#2a6f4e'] }, tile: 0.25, rotation: 0.3 }
+  }
+
+  const poses: Array<Omit<LayerEdit, 'layerId'>> = [
+    { x: 0.5, y: 0.45, scale: 0.5, rotation: 0.2 },
+    { x: 0.52, y: 0.47, scale: 0.5, rotation: 0.2 },
+    { x: 0.6, y: 0.4, scale: 0.55, rotation: 0.2 },
+    { x: 0.6, y: 0.4, scale: 0.55, rotation: 0.9 },
+    { x: 0.6, y: 0.4, scale: 0.4, rotation: 0.9, scaleY: 0.7 },
+    // Off the panel's edge: the bleed beyond it follows.
+    { x: 0.95, y: 0.1, scale: 0.6, rotation: 0 },
+    { x: 0.05, y: 0.92, scale: 0.3, rotation: -1.2 },
+    { x: 0.5, y: 0.5, scale: 0.35, rotation: 0 },
+  ]
+
+  function expectDragMatches({ document, layerId, size = 192 }: { document: DesignDocument; layerId: string; size?: number }) {
+    const live = createLiveAtlas()
+    const frame = (shown: DesignDocument) => {
+      const input = { document: shown, images: IMAGES, width: size, height: size }
+      const out = live({ ...input, fontVersion: 1 })
+      return { out, full: rasterizeLayers(input) }
+    }
+
+    const first = frame(document)
+    expect(firstDifference({ a: first.out, b: first.full })).toBe(-1)
+    let previous = new Uint8ClampedArray(first.out.pixels)
+    let redrawn = 0
+
+    poses.forEach((pose, step) => {
+      const { out, full } = frame(applyLayerEdit({ document, edit: { layerId, ...pose } }))
+      expect({ step, at: firstDifference({ a: out, b: full }) }).toEqual({ step, at: -1 })
+
+      if (out.dirty) {
+        redrawn += 1
+        expect({ step, at: changeOutside({ before: previous, after: out, region: out.dirty }) }).toEqual({ step, at: -1 })
+      }
+
+      previous = new Uint8ClampedArray(out.pixels)
+    })
+
+    // Let go where it was dropped: the saved design draws the same pixels.
+    const dropped = applyLayerEdit({ document, edit: { layerId, ...poses.at(-1)! } })
+    const released = frame({ ...dropped, layers: dropped.layers.map((layer) => ({ ...layer })) })
+    expect(firstDifference({ a: released.out, b: released.full })).toBe(-1)
+    return { redrawn }
+  }
+
+  test('a graphic under a word, over paint and a fill, beside ink on other sides', () => {
+    const document = design({
+      layers: {
+        ...inkOnOtherPanels,
+        front: [
+          stripes({ id: 'fill' }),
+          paint({ id: 'paint', strokes: [{ id: 's1', tool: 'brush', points: [0.1, 0.2, 0.9, 0.8] }] }),
+          image({ id: 'dragged' }),
+          text({ id: 'word' }),
+          paint({ id: 'paint-top', strokes: [{ id: 's2', tool: 'brush', points: [0.2, 0.9, 0.8, 0.1] }] }),
+        ],
+      },
+    })
+
+    // Every move after the first is drawn from the cache.
+    expect(expectDragMatches({ document, layerId: 'dragged' }).redrawn).toBe(poses.length)
+  })
+
+  test('a graphic on a sleeve, and a word dragged across its side', () => {
+    const sleeve = design({ layers: { ...inkOnOtherPanels, left: [image({ id: 'dragged' }), image({ id: 'over' })] } })
+    expectDragMatches({ document: sleeve, layerId: 'dragged' })
+
+    const worded = design({ layers: { ...inkOnOtherPanels, front: [image({ id: 'img' }), text({ id: 'word' })] } })
+    expectDragMatches({ document: worded, layerId: 'word' })
+  })
+
+  test('under a translucent paint layer it is still exact, drawn whole', () => {
+    const document = design({
+      layers: {
+        front: [
+          image({ id: 'dragged' }),
+          paint({ id: 'veil', opacity: 0.5, strokes: [{ id: 's1', tool: 'brush', points: [0.1, 0.5, 0.9, 0.5] }] }),
+        ],
+      },
+    })
+
+    expect(expectDragMatches({ document, layerId: 'dragged' }).redrawn).toBe(0)
+  })
+
+  test('on a template garment, whose sides have their own atlas rectangles', () => {
+    const document = design({ layers: { front: [image({ id: 'dragged' }), text({ id: 'word' })] }, templateId: 'dress' })
+    expect(document.panelUv).toBeDefined()
+    expect(expectDragMatches({ document, layerId: 'dragged', size: 256 }).redrawn).toBe(poses.length)
   })
 })

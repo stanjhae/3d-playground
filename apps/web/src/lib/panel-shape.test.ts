@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 
-import { cleanPanelShape, cleanSleevePair, panelTriangles } from './panel-shape'
+import { activeOutlineWidth, cleanPanelShape, cleanSleevePair, dropShortSegments, panelTriangles } from './panel-shape'
 
 describe('panelTriangles', () => {
   const rect = { u0: 0.5, v0: 0, u1: 1, v1: 0.5 }
@@ -86,5 +86,51 @@ describe('clean side outlines', () => {
 
   test('too little to trace is returned as it came', () => {
     expect(cleanPanelShape({ triangles: [0, 0, 1, 0], symmetric: true })).toEqual([0, 0, 1, 0])
+  })
+})
+
+describe('dropShortSegments (collaborator, 5 Dec: dashes along the dress seams)', () => {
+  function canvas({ width, height, ink }: { width: number; height: number; ink: Array<[number, number]> }) {
+    const pixels = new Uint8ClampedArray(width * height * 4)
+
+    for (const [x, y] of ink) {
+      pixels.set([224, 20, 31, 255], (y * width + x) * 4)
+    }
+
+    return pixels
+  }
+
+  const inked = (pixels: Uint8ClampedArray, width: number) =>
+    Array.from({ length: pixels.length / 4 }, (_, at) => at)
+      .filter((at) => pixels[at * 4 + 3]! > 0)
+      .map((at) => [at % width, Math.floor(at / width)])
+
+  test('keeps a long edge and clears short dashes and specks', () => {
+    const width = 40
+    const height = 12
+    const edge = Array.from({ length: 30 }, (_, x) => [x + 2, 1] as [number, number])
+    // A diagonal run is one piece (8-connected), as long as it is wide.
+    const diagonal = Array.from({ length: 10 }, (_, k) => [k + 2, k + 2] as [number, number])
+    const dash = [[20, 6], [21, 6], [22, 6], [23, 6]] as Array<[number, number]>
+    const speck = [[35, 10]] as Array<[number, number]>
+    const pixels = canvas({ width, height, ink: [...edge, ...diagonal, ...dash, ...speck] })
+
+    dropShortSegments({ pixels, width, height, minLength: 6 })
+
+    expect(inked(pixels, width)).toEqual(
+      [...edge, ...diagonal].map(([x, y]) => [x, y]).sort(([ax, ay], [bx, by]) => ay! - by! || ax! - bx!),
+    )
+  })
+
+  test('a minimum of one keeps everything', () => {
+    const pixels = canvas({ width: 4, height: 4, ink: [[1, 1]] })
+    dropShortSegments({ pixels, width: 4, height: 4, minLength: 1 })
+    expect(inked(pixels, 4)).toEqual([[1, 1]])
+  })
+
+  test('the outline is a hairline: 4 texels on a 2048 atlas, never under 1', () => {
+    expect(activeOutlineWidth({ atlasWidth: 2048 })).toBe(4)
+    expect(activeOutlineWidth({ atlasWidth: 1024 })).toBe(2)
+    expect(activeOutlineWidth({ atlasWidth: 256 })).toBe(1)
   })
 })

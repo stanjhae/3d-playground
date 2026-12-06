@@ -1451,6 +1451,46 @@ function unionClip({ clips }: { clips: Array<NonNullable<AtlasBuffer['clip']>> }
   }))
 }
 
+type MarkLayer = Extract<DesignLayer, { kind: 'text' | 'graphic' | 'pattern' | 'fill' }>
+
+/** One text, graphic, pattern or fill layer, into `buffer` as clipped. */
+function drawMark({
+  buffer,
+  layer,
+  images,
+  pendingText,
+}: {
+  buffer: AtlasBuffer
+  layer: MarkLayer
+  images?: Record<string, AtlasBuffer>
+  pendingText: PendingText
+}) {
+  if (layer.kind === 'text') {
+    drawTextMark({ buffer, layer, pendingText })
+  }
+
+  if (layer.kind === 'graphic') {
+    drawGraphicMark({
+      buffer,
+      layer,
+      // A recoloured graphic is its own image (2 Dec).
+      image: imageForKey({ images, key: layerImageKey({ src: layer.src, recolor: layer.recolor }) }),
+    })
+  }
+
+  if (layer.kind === 'pattern') {
+    drawPatternMark({ buffer, layer })
+  }
+
+  if (layer.kind === 'fill') {
+    drawFillLayer({
+      buffer,
+      layer,
+      image: layer.source.kind === 'image' && layer.source.src ? images?.[layer.source.src] : undefined,
+    })
+  }
+}
+
 export function rasterizeLayers({
   document,
   extraStroke,
@@ -1549,30 +1589,7 @@ export function rasterizeLayers({
       continue
     }
 
-    if (layer.kind === 'text') {
-      drawTextMark({ buffer: target(layer), layer, pendingText })
-    }
-
-    if (layer.kind === 'graphic') {
-      drawGraphicMark({
-        buffer: target(layer),
-        layer,
-        // A recoloured graphic is its own image (2 Dec).
-        image: imageForKey({ images, key: layerImageKey({ src: layer.src, recolor: layer.recolor }) }),
-      })
-    }
-
-    if (layer.kind === 'pattern') {
-      drawPatternMark({ buffer: target(layer), layer })
-    }
-
-    if (layer.kind === 'fill') {
-      drawFillLayer({
-        buffer: target(layer),
-        layer,
-        image: layer.source.kind === 'image' && layer.source.src ? images?.[layer.source.src] : undefined,
-      })
-    }
+    drawMark({ buffer: target(layer), layer, images, pendingText })
   }
 
   // A live eraser on a layer not drawn yet starts a new, empty layer: it
@@ -1802,6 +1819,234 @@ function sameKey({ a, b }: { a: readonly unknown[]; b: readonly unknown[] }) {
   return a.length === b.length && a.every((value, index) => Object.is(value, b[index]))
 }
 
+function intersectRegion(a: Region, b: Region): Region | null {
+  const region = { x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) }
+  return region.x1 > region.x0 && region.y1 > region.y0 ? region : null
+}
+
+/**
+ * Every pixel `drawGraphicMark` can write for `layer`, end-exclusive and
+ * generous: the turned box `blitBuffer` visits (it holds the unturned one
+ * too), with two pixels to spare for rounding.
+ */
+function graphicPixelBox({ buffer, layer }: { buffer: AtlasBuffer; layer: Extract<DesignLayer, { kind: 'graphic' }> }): Region {
+  const origin = panelPointToUv({ rects: buffer.panelUv, panel: layer.panel, x: layer.x, y: layer.y })
+  const pixel = atlasPixelForUv({ u: origin.u, v: origin.v, width: buffer.width, height: buffer.height })
+  const box = imageBox({ scale: layer.scale, scaleY: layer.scaleY ?? layer.scale, aspect: layer.aspect ?? 1 })
+  const width = Math.max(12, Math.round(box.width * buffer.width))
+  const height = Math.max(12, Math.round(box.height * buffer.width))
+  const stretchY = layer.surface?.stretchY ?? 1
+  const pad = Math.ceil((Math.hypot(width, height * Math.max(1, stretchY)) / 2) * Math.max(1, stretchY)) + 2
+
+  return { x0: Math.floor(pixel.column - pad), y0: Math.floor(pixel.row - pad), x1: Math.ceil(pixel.column + pad) + 1, y1: Math.ceil(pixel.row + pad) + 1 }
+}
+
+/** The pixels a mark can change: a graphic's own box, anything else its whole panel. */
+function markPixelBox({ buffer, layer }: { buffer: AtlasBuffer; layer: MarkLayer }): Region | null {
+  if (!layer.visible) {
+    return null
+  }
+
+  const panel = panelPixelBox({ buffer, panel: layer.panel })
+  return layer.kind === 'graphic' ? intersectRegion(panel, graphicPixelBox({ buffer, layer })) : panel
+}
+
+function isMark(layer: DesignLayer | undefined): layer is MarkLayer {
+  return layer?.kind === 'text' || layer?.kind === 'graphic' || layer?.kind === 'pattern' || layer?.kind === 'fill'
+}
+
+/**
+ * The one layer that differs between two documents, by reference: its index,
+ * `'same'` when nothing does, or null when anything else changed (another
+ * field, the layer count, two layers, or the layer's id).
+ */
+function changedLayer({ before, after }: { before: DesignDocument; after: DesignDocument }): number | 'same' | null {
+  if (before === after) {
+    return 'same'
+  }
+
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)] as Array<keyof DesignDocument>)
+
+  for (const key of keys) {
+    if (key !== 'layers' && !Object.is(before[key], after[key])) {
+      return null
+    }
+  }
+
+  if (before.layers.length !== after.layers.length) {
+    return null
+  }
+
+  let changed: number | 'same' = 'same'
+
+  for (let index = 0; index < after.layers.length; index += 1) {
+    if (before.layers[index] === after.layers[index]) {
+      continue
+    }
+
+    if (changed !== 'same' || before.layers[index]!.id !== after.layers[index]!.id) {
+      return null
+    }
+
+    changed = index
+  }
+
+  return changed
+}
+
+/**
+ * A mark being moved, resized or restyled (a drag, 5 Dec): `below` is the
+ * design without it and without what lies over it on its panel, drawn
+ * once; each frame puts back only the pixels the mark covered or covers
+ * now, from there, and draws it and those layers again over just them.
+ */
+type MarkEdit = {
+  index: number
+  id: string
+  panel: Stroke['panel']
+  /** The layers drawn over the mark on its panel, in order. */
+  over: DesignLayer[]
+  below: AtlasBuffer
+}
+
+type EditCache = {
+  inputs: readonly unknown[]
+  document: DesignDocument
+  /** The frame handed out last, redrawn in place. */
+  out: AtlasBuffer
+  edit: MarkEdit | null
+}
+
+/** Whether `layer` can be drawn again over part of a panel by clipping alone: a paint layer drawn on its own and composited cannot. */
+function redrawsClipped(layer: DesignLayer) {
+  return layer.kind !== 'paint' || drawsDirect({ opacity: paintOpacity({ layer }), strokes: layer.strokes })
+}
+
+function planMarkEdit({
+  document,
+  index,
+  before,
+  raster,
+}: {
+  document: DesignDocument
+  index: number
+  before: DesignLayer
+  raster: Omit<RasterInput, 'document'>
+}): MarkEdit | null {
+  const layer = document.layers[index]
+
+  if (!clipsPanels({ document }) || !isMark(layer) || !isMark(before) || before.panel !== layer.panel) {
+    return null
+  }
+
+  const over = document.layers.filter((other, at) => at > index && other.visible && touchesPanel({ layer: other, panel: layer.panel }))
+
+  if (!over.every(redrawsClipped)) {
+    return null
+  }
+
+  const skip = new Set<DesignLayer>([layer, ...over])
+  const below = rasterizeLayers({ ...raster, document: { ...document, layers: document.layers.filter((other) => !skip.has(other)) } })
+  return { index, id: layer.id, panel: layer.panel, over, below }
+}
+
+/** Draws `layers` again, in order, over only `region` of `buffer`. */
+function redrawRegion({
+  buffer,
+  region,
+  layers,
+  images,
+  pendingText,
+}: {
+  buffer: AtlasBuffer
+  region: Region
+  layers: ReadonlyArray<DesignLayer>
+  images?: Record<string, AtlasBuffer>
+  pendingText: PendingText
+}) {
+  const within = (panel: Stroke['panel']) => {
+    const clip = intersectRegion(panelPixelBox({ buffer, panel }), region)
+    return clip ? { ...buffer, clip } : null
+  }
+
+  for (const layer of layers) {
+    if (!layer.visible) {
+      continue
+    }
+
+    if (layer.kind === 'art') {
+      const image = images?.[layer.src]
+
+      if (image) {
+        drawArtLayer({ buffer: { ...buffer, clip: region }, image })
+      }
+      continue
+    }
+
+    if (layer.kind === 'paint') {
+      for (const stroke of layer.strokes) {
+        const target = within(stroke.panel)
+
+        if (target) {
+          drawStroke({ buffer: target, stroke })
+        }
+      }
+      continue
+    }
+
+    const target = within(layer.panel)
+
+    if (target) {
+      drawMark({ buffer: target, layer, images, pendingText })
+    }
+  }
+}
+
+/**
+ * The next frame of a design in which one mark changed since `cache`'s,
+ * redrawn in place over the pixels it covered and covers now, or null
+ * when that can't be drawn exactly this way.
+ */
+function redrawChangedMark({
+  cache,
+  document,
+  index,
+  raster,
+}: {
+  cache: EditCache
+  document: DesignDocument
+  index: number
+  raster: Omit<RasterInput, 'document'>
+}): LiveAtlasBuffer | null {
+  const before = cache.document.layers[index]!
+  const layer = document.layers[index]!
+  const edit =
+    cache.edit && cache.edit.index === index && cache.edit.id === layer.id && isMark(layer) && layer.panel === cache.edit.panel
+      ? cache.edit
+      : planMarkEdit({ document, index, before, raster })
+
+  if (!edit || !isMark(before) || !isMark(layer)) {
+    return null
+  }
+
+  const { out } = cache
+  const region = regionUnion(markPixelBox({ buffer: out, layer: before }), markPixelBox({ buffer: out, layer }))
+  cache.document = document
+  cache.edit = edit
+
+  if (!region) {
+    return { ...out, dirty: { x0: 0, y0: 0, x1: 0, y1: 0 } }
+  }
+
+  restoreRegion({ dest: out, source: edit.below, region })
+  redrawRegion({ buffer: out, region, layers: [layer, ...edit.over], images: raster.images, pendingText: raster.pendingText ?? 'fallback' })
+  // A band pixel copies its nearest edge pixel, so only band pixels within
+  // the bleed radius of the redrawn ones can change.
+  const reach = growRegion({ buffer: out, region, by: bleedRadius({ width: out.width }) })
+  bleedPanels({ buffer: out, panels: [edit.panel], within: reach })
+  return { ...out, dirty: reach }
+}
+
 /**
  * Draws the design with a live stroke, as `rasterizeLayers` does, pixel for
  * pixel, without redrawing the whole design for every point: what lies under
@@ -1815,6 +2060,7 @@ function sameKey({ a, b }: { a: readonly unknown[]; b: readonly unknown[] }) {
  */
 export function createLiveAtlas({ enabled = true }: { enabled?: boolean } = {}) {
   let cache: LiveCache | null = null
+  let edits: EditCache | null = null
 
   return function renderLive(input: RasterInput & { fontVersion?: unknown }): LiveAtlasBuffer {
     const { fontVersion, ...raster } = input
@@ -1822,10 +2068,33 @@ export function createLiveAtlas({ enabled = true }: { enabled?: boolean } = {}) 
     const width = raster.width ?? ATLAS_SIZE
     const height = raster.height ?? ATLAS_SIZE
 
-    if (!extraStroke || !enabled) {
-      cache = null
+    if (!enabled) {
       return rasterizeLayers(raster)
     }
+
+    if (!extraStroke) {
+      cache = null
+      // One mark changed since the last frame (a drag, a restyle): only what
+      // it covered and covers now is drawn again, over the same buffer.
+      const inputs = [images, pendingText, width, height, fontVersion]
+      const changed = edits && sameKey({ a: edits.inputs, b: inputs }) ? changedLayer({ before: edits.document, after: document }) : null
+
+      if (edits && changed === 'same') {
+        return { ...edits.out, dirty: { x0: 0, y0: 0, x1: 0, y1: 0 } }
+      }
+
+      const next = edits && typeof changed === 'number' ? redrawChangedMark({ cache: edits, document, index: changed, raster: { ...raster, pendingText } }) : null
+
+      if (next) {
+        return next
+      }
+
+      const out = rasterizeLayers(raster)
+      edits = { inputs, document, out, edit: null }
+      return out
+    }
+
+    edits = null
 
     const key = [
       document,
