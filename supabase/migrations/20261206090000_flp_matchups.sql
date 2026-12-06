@@ -29,11 +29,17 @@ create table public.matchups (
   created_at timestamptz not null default now(),
   -- The link-preview card the creator's browser drew, and the published
   -- versions it shows. The page uses it only while both are still live.
+  -- Only the exact bytes checked at upload are served (`card_sha256`).
   card_path text,
+  card_sha256 text check (card_sha256 ~ '^[0-9a-f]{64}$'),
   card_seq_a integer,
   card_seq_b integer,
   check (slug_a <> slug_b),
-  check ((card_path is null) = (card_seq_a is null) and (card_path is null) = (card_seq_b is null))
+  check (
+    (card_path is null) = (card_sha256 is null)
+    and (card_path is null) = (card_seq_a is null)
+    and (card_path is null) = (card_seq_b is null)
+  )
 );
 
 -- The same two designs from the same account give back the same link.
@@ -189,6 +195,7 @@ returns table (
   picks_b integer,
   picked text,
   card_path text,
+  card_sha256 text,
   card_seq_a integer,
   card_seq_b integer,
   seq_a integer,
@@ -212,6 +219,7 @@ as $$
     (select count(*)::integer from public.matchup_picks k where k.matchup_slug = m.slug and k.chosen_slug = m.slug_b),
     (select k.chosen_slug from public.matchup_picks k where k.matchup_slug = m.slug and k.voter_id = p_viewer_id),
     m.card_path,
+    m.card_sha256,
     m.card_seq_a,
     m.card_seq_b,
     pa.version_seq,
@@ -238,6 +246,7 @@ returns table (
   picks_b integer,
   picked text,
   card_path text,
+  card_sha256 text,
   card_seq_a integer,
   card_seq_b integer,
   seq_a integer,
