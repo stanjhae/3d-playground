@@ -152,6 +152,6 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
 
   await expect(voted).toHaveAttribute('aria-pressed', 'true')
   // The status line says what happened: a new account's vote is saved to count later.
-  await expect(voter.getByRole('status').filter({ hasText: /Your vote is saved|Vote counted/ })).toBeAttached()
+  await expect(voter.getByRole('status').filter({ hasText: /^Vote (saved|counted)\./ })).toBeAttached()
   await context.close()
 })

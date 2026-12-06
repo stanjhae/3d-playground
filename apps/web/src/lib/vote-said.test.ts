@@ -8,9 +8,8 @@ describe('voteSaid', () => {
   })
 
   test('says a held vote counts later', () => {
-    const now = new Date('2026-12-06T10:00:00Z')
-    expect(voteSaid({ voted: true, count: 0, countsFrom: '2026-12-07T09:30:00Z', now })).toBe(
-      'Your vote is saved. It counts once your account is a day old, in about 24 hours. 0 votes counted so far.',
+    expect(voteSaid({ voted: true, count: 0, countsFrom: '2026-12-07T09:30:00Z' })).toBe(
+      'Vote saved. It counts once your account is a day old; 0 votes counted so far.',
     )
   })
 
