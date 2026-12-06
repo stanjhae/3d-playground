@@ -1,9 +1,9 @@
 import { checkPattern, type CanonicalPattern, type PatternFabric, type PatternPiece, type PatternPoint, type PatternSeam } from '../pattern/pattern-document.ts'
 import { bodice, skirt, sleeves } from '../pattern/families.ts'
 import { mirrorOutline } from '../pattern/mirror.ts'
-import { patternTemplateFor } from '../pattern/templates.ts'
+import { patternTemplateFor, templateHasPattern } from '../pattern/templates.ts'
 import { describeGeometryIssue, validateGeometry } from '../pattern/validate-geometry.ts'
-import { currentTemplateFor } from '../template-manifest.ts'
+import { currentTemplateFor, garmentOfTemplate } from '../template-manifest.ts'
 import { FIGURE, minHalfWidthAt, regionAt } from './figure.ts'
 import { type Pt, type SketchPoint, flattenPath, pathHandles, polylineLength, turnDegrees } from './path.ts'
 import { type Sketch, type SketchRefusal, sketchHalves } from './sketch.ts'
@@ -624,8 +624,29 @@ function lowerRoles(outline: PatternPoint[]): PatternPiece['roles'] {
 
 type Host = { garmentId: string; id: string; version: number }
 
-function hostFor(family: SketchFamily, hemY: number): Host {
-  const garment = family.startsWith('dress') || family === 'skirt' ? 'dress' : family === 'top-sleeveless' ? 'vest' : hemY > CROP_HEM_MM ? 'crop' : 'tee'
+/** Templates a sketch may be redrawn on in place: they have the panels its pieces print on. */
+function canCarry(templateId: string, family: SketchFamily) {
+  if (family.startsWith('dress') || family === 'skirt') {
+    return templateId === 'dress'
+  }
+
+  // The vest has no sleeve panels.
+  return templateId === 'tee-crew-short' || templateId === 'crop' || (templateId === 'vest' && family === 'top-sleeveless')
+}
+
+/**
+ * The garment a sketch opens on: a T-shirt, crop top or vest for a top, the
+ * dress for a dress or skirt. Redrawing a design keeps its own garment when
+ * that can carry the sketch, so the design changes in place.
+ */
+function hostFor(family: SketchFamily, hemY: number, current?: { id: string; version: number }): Host {
+  const dressy = family.startsWith('dress') || family === 'skirt'
+
+  if (current && canCarry(current.id, family) && templateHasPattern({ templateId: current.id, templateVersion: current.version })) {
+    return { garmentId: garmentOfTemplate({ id: current.id, version: current.version }), id: current.id, version: current.version }
+  }
+
+  const garment = dressy ? 'dress' : family === 'top-sleeveless' ? 'vest' : hemY > CROP_HEM_MM ? 'crop' : 'tee'
   const templateId = garment === 'tee' ? 'tee-crew-short' : garment
   const manifest = currentTemplateFor({ templateId })
   return { garmentId: manifest.garmentId, id: manifest.id, version: manifest.version }
@@ -760,7 +781,14 @@ function warningsFrom(notes: Notes, sleeved: boolean): string[] {
  * A sketch as a pattern on the garment it most resembles, with what was
  * changed to make it wearable; or why it can't be one, in plain words.
  */
-export function interpretSketch({ sketch }: { sketch: Sketch }): Interpretation {
+export function interpretSketch({
+  sketch,
+  current,
+}: {
+  sketch: Sketch
+  /** The design's own template, when redrawing one: kept if it can carry the sketch. */
+  current?: { id: string; version: number }
+}): Interpretation {
   const halves = sketchHalves({ sketch })
 
   if (!halves.ok) {
@@ -770,13 +798,15 @@ export function interpretSketch({ sketch }: { sketch: Sketch }): Interpretation 
   const top = Math.max(...[...halves.right, ...halves.left].map((point) => point.y))
 
   if (top < LOWER_TOP_MM + 1) {
-    return lowerPattern({ right: halves.right, left: halves.left, top, mirrored: sketch.mirror })
+    return lowerPattern({ right: halves.right, left: halves.left, top, mirrored: sketch.mirror, current })
   }
 
-  return upperPattern({ right: halves.right, left: halves.left, top, mirrored: sketch.mirror })
+  return upperPattern({ right: halves.right, left: halves.left, top, mirrored: sketch.mirror, current })
 }
 
-function upperPattern({ right, left, top, mirrored }: { right: Half; left: Half; top: number; mirrored: boolean }): Interpretation {
+type Read = { right: Half; left: Half; top: number; mirrored: boolean; current?: { id: string; version: number } }
+
+function upperPattern({ right, left, top, mirrored, current }: Read): Interpretation {
   const early = familyOf({ top, hemY: 0, sleeved: false })
 
   if (typeof early !== 'string') {
@@ -807,7 +837,7 @@ function upperPattern({ right, left, top, mirrored }: { right: Half; left: Half;
     return family.fail
   }
 
-  const host = hostFor(family, hemY)
+  const host = hostFor(family, hemY, current)
   const fabric: PatternFabric = family.startsWith('dress') ? 'woven' : 'jersey'
   // Deepen an armhole until its sleeve's cap fits round the arm.
   let deeper = { R: 0, L: 0 }
@@ -949,7 +979,7 @@ function rename(points: Named[], side: 'R' | 'L'): Named[] {
   return points.map((point) => ({ ...point, id: point.id.replace(/^(neck|sh|arm|side|hem|waist)([RL])/, `$1${side}`) }))
 }
 
-function lowerPattern({ right, left, top, mirrored }: { right: Half; left: Half; top: number; mirrored: boolean }): Interpretation {
+function lowerPattern({ right, left, top, mirrored, current }: Read): Interpretation {
   const family = familyOf({ top, hemY: 0, sleeved: false })
 
   if (typeof family !== 'string') {
@@ -977,7 +1007,7 @@ function lowerPattern({ right, left, top, mirrored }: { right: Half; left: Half;
   const front = toOutline(joinHalves(planR.points, planL.points), baseY)
   const back = toOutline(joinHalves(rename(planL.points, 'R'), rename(planR.points, 'L')), baseY)
   const at = (id: string) => front.find((point) => point.id === id)!
-  const host = hostFor('skirt', baseY)
+  const host = hostFor('skirt', baseY, current)
   const parts = skirt({
     spec: {
       length: waistY - baseY,

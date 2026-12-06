@@ -144,7 +144,7 @@ function splitAtCentre(points: readonly SketchPoint[]): { right: SketchPoint[]; 
       crossings.push({ after: i, point: { x: 0, y: a.y, smooth: a.smooth } })
     } else if (b.x !== 0 && Math.sign(a.x) !== Math.sign(b.x)) {
       const t = a.x / (a.x - b.x)
-      crossings.push({ after: i, point: { x: 0, y: Math.round(a.y + (b.y - a.y) * t), smooth: true } })
+      crossings.push({ after: i, point: { x: 0, y: Math.round(a.y + (b.y - a.y) * t), smooth: Boolean(a.smooth || b.smooth) } })
     }
   }
 
