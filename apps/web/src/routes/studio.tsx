@@ -50,9 +50,11 @@ import { ComingSoonBadge } from '../components/ui/ComingSoonBadge'
 import { FormGlyph, PlannedGlyph } from '../components/ui/GarmentGlyph'
 
 import { AI_ASSIST } from '../lib/ai-assist'
+import { SKETCH } from '../lib/sketch/flag'
 import type { CanonicalPattern } from '../lib/pattern/pattern-document'
 
 const StartFromSketch = lazy(() => import('../components/pattern/StartFromSketch'))
+const DrawGarment = SKETCH ? lazy(() => import('../components/sketch/DrawGarment')) : null
 
 export const Route = createFileRoute('/studio')({
   // `?new=1` is where Create lands: the start of a new design, not the library.
@@ -553,6 +555,7 @@ function MyStudio() {
               <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
             </Suspense>
           ) : null}
+          {DrawGarment ? <Suspense fallback={null}><DrawGarment disabled={creating || !TEE.ok} /></Suspense> : null}
         </div>
 
         <p role="status" aria-live="polite" className="min-h-5 font-body text-sm text-flv-accent">
@@ -636,6 +639,7 @@ function MyStudio() {
               <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
             </Suspense>
           ) : null}
+          {DrawGarment ? <Suspense fallback={null}><DrawGarment disabled={creating || !TEE.ok} /></Suspense> : null}
           {newTemplate ? (
             <p className="font-body text-xs text-flv-muted">Prints on: {printAreas({ garmentId: newGarment })}</p>
           ) : null}

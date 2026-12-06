@@ -6,6 +6,7 @@ import { useEditorStore, usePatternAvailable, useShapeSpec } from '../../lib/edi
 import { FLV_COPY } from '../../lib/flv-copy'
 import { garmentStructural } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
+import { SKETCH } from '../../lib/sketch/flag'
 import { PatternSwitch } from '../pattern/PatternSwitch'
 import { ShapeRail } from './ShapeRail'
 import {
@@ -17,6 +18,7 @@ import {
 } from '../../lib/studio-chrome'
 
 const PatternEditor = lazy(() => import('../pattern/PatternEditor'))
+const SketchRailEntry = SKETCH ? lazy(() => import('../sketch/SketchRailEntry')) : null
 
 export function StructureRail() {
   const garmentId = useEditorStore((state) => state.garmentId)
@@ -33,6 +35,7 @@ export function StructureRail() {
   if (patternable) {
     return (
       <div className="flex flex-col gap-3">
+        {SketchRailEntry ? <Suspense fallback={null}><SketchRailEntry /></Suspense> : null}
         <PatternSwitch />
         {inPattern ? (
           <Suspense fallback={<p className={chromeMutedClass()}>Opening the pattern…</p>}>
