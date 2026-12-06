@@ -82,7 +82,7 @@ export function SilhouetteSwitch({
   const [sampleSize, setSampleSize] = useState<SampleSizeId>('L')
   const garments = listGarmentsByCategory({ category })
   const planned = listPlannedGarments({ category })
-  // Categories with only Coming soon pieces (Accessories) show too, never hidden.
+  // Only categories with a garment to pick: Coming soon pieces alone are a dead end.
   const categories = pickerCategories()
   const selected =
     garments.find((garment) => garment.id === current) ?? (locked ? undefined : garments[0])

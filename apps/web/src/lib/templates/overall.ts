@@ -9,7 +9,7 @@ export const OVERALL_V1: TemplateManifest = {
   "geometry": {
     "kind": "glb",
     "file": "/models/overall.glb",
-    "sha256": "a6ec2f43038114e11fc91bbb2db1012af466da30e42e49ab6701ace466bd8cfa",
+    "sha256": "a1f532a727af771d19448a251ddd28ca6b6569a0a2673fb65a7e60d8bdc1bc97",
     "generator": "scripts/build-template.mjs (templates/overall.pieces.json)",
     "bounds": {
       "min": [

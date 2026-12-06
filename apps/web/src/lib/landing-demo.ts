@@ -103,9 +103,8 @@ export function listGarmentsByCategory({
 
 /**
  * Pieces we plan to make but have no garment id, model or template for yet.
- * The picker shows them as Coming soon tiles so a category is never empty or
- * hidden. They are not `GarmentId`s, so nothing can select, save, search or
- * vote on them.
+ * The new-design page lists them as Coming soon. They are not `GarmentId`s,
+ * so nothing can select, save, search or vote on them.
  */
 export type PlannedGarment = { id: string; label: string; category: GarmentCategoryId }
 
@@ -119,11 +118,14 @@ export function listPlannedGarments({ category }: { category: GarmentCategoryId 
   return PLANNED_GARMENTS.filter((planned) => planned.category === category)
 }
 
-/** Every category with something to show: garments to pick, or ones coming soon. */
+/**
+ * The categories the picker offers: those with a garment to pick. A
+ * category of Coming soon pieces alone (Accessories) was a dead end, a tab
+ * with nothing to choose (beta audit, 6 Dec), so it stays hidden until it
+ * has a garment.
+ */
 export function pickerCategories() {
-  return GARMENT_CATEGORIES.filter(
-    (entry) => listGarmentsByCategory({ category: entry.id }).length > 0 || listPlannedGarments({ category: entry.id }).length > 0,
-  )
+  return GARMENT_CATEGORIES.filter((entry) => listGarmentsByCategory({ category: entry.id }).length > 0)
 }
 
 /** Why a saved design's other garments can't be picked, and the way out. */
