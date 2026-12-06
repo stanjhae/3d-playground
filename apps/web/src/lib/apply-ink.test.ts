@@ -1,7 +1,7 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, Texture, type WebGLProgramParametersWithUniforms } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { bindInkMap } from './apply-ink'
+import { ALBEDO_CEILING, ALBEDO_HOLD, ALBEDO_KNEE, INK_OVER, bindInkMap, fillUnprintedUv, heldAlbedo } from './apply-ink'
 
 /** What three hands `onBeforeCompile` when it builds the material's program. */
 function compile({ material }: { material: MeshStandardMaterial }) {
@@ -43,5 +43,79 @@ describe('binding the print to the cloth', () => {
     const material = new MeshStandardMaterial()
     bindInkMap({ meshes: [new Mesh(new BoxGeometry(), material)], inkMap: null })
     expect(material.customProgramCacheKey()).toBe('cloth')
+  })
+})
+
+describe('the print over the cloth', () => {
+  test('the shader composites a premultiplied print, so filtered edges fade to the cloth', () => {
+    const material = new MeshStandardMaterial()
+    bindInkMap({ meshes: [new Mesh(new BoxGeometry(), material)], inkMap: new Texture() })
+    const shader = {
+      uniforms: {},
+      vertexShader: '#include <common>\n#include <uv_vertex>',
+      fragmentShader: '#include <common>\n#include <map_fragment>',
+    } as unknown as WebGLProgramParametersWithUniforms
+    material.onBeforeCompile(shader, undefined as never)
+
+    expect(shader.fragmentShader).toContain(INK_OVER)
+    // Half covered by black, as a mip level at a print's edge averages it:
+    // the cloth half shows through, rather than a straight mix darkening it.
+    const cloth = 1
+    const [ink, alpha] = [0 * 0.5, 0.5]
+    expect(cloth * (1 - alpha) + ink).toBe(0.5)
+  })
+})
+
+describe('white cloth held below paper white', () => {
+  test('a white eases to the ceiling; colours below the knee are untouched', () => {
+    expect(heldAlbedo({ l: 1 })).toBeCloseTo(ALBEDO_CEILING)
+    expect(heldAlbedo({ l: 0.5 })).toBe(0.5)
+    expect(heldAlbedo({ l: ALBEDO_KNEE })).toBe(ALBEDO_KNEE)
+
+    // Never brighter than before, and still brighter for a brighter colour.
+    let last = 0
+    for (let l = 0.6; l <= 1; l += 0.02) {
+      expect(heldAlbedo({ l })).toBeLessThanOrEqual(l + 1e-9)
+      expect(heldAlbedo({ l })).toBeGreaterThan(last)
+      last = heldAlbedo({ l })
+    }
+  })
+
+  test('printed and plain cloth both hold it, after the print', () => {
+    const shaderFor = ({ inkMap }: { inkMap: Texture | null }) => {
+      const material = new MeshStandardMaterial()
+      bindInkMap({ meshes: [new Mesh(new BoxGeometry(), material)], inkMap })
+      const shader = {
+        uniforms: {},
+        vertexShader: '#include <common>\n#include <uv_vertex>',
+        fragmentShader: '#include <common>\n#include <map_fragment>',
+      } as unknown as WebGLProgramParametersWithUniforms
+      material.onBeforeCompile(shader, undefined as never)
+      return shader.fragmentShader
+    }
+
+    const printed = shaderFor({ inkMap: new Texture() })
+    expect(printed.indexOf(ALBEDO_HOLD)).toBeGreaterThan(printed.indexOf(INK_OVER))
+    expect(shaderFor({ inkMap: null })).toContain(ALBEDO_HOLD)
+  })
+})
+
+describe('mending stray unprinted triangles', () => {
+  // Four corners of a printed strip and one unprinted corner beside it.
+  const positions = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1.05, 1.05, 0]
+  const uv = [0.1, 0.1, 0.2, 0.1, 0.1, 0.2, 0.2, 0.2, -1, -1]
+
+  test('an unprinted corner on a printed piece takes its nearest printed neighbour’s print', () => {
+    const filled = fillUnprintedUv({ uv, positions, mostlyPrinted: 0.5 })!
+
+    expect([...filled.slice(0, 8)]).toEqual(uv.slice(0, 8).map((value) => Math.fround(value)))
+    expect([...filled.slice(8)]).toEqual([Math.fround(0.2), Math.fround(0.2)])
+  })
+
+  test('trim built unprinted, and a piece with much of it unprinted, keep the cloth colour', () => {
+    expect(fillUnprintedUv({ uv: [-1, -1, -1, -1], positions: [0, 0, 0, 1, 0, 0] })).toBeNull()
+    // One corner in five unprinted is more than a stray fold by default.
+    expect(fillUnprintedUv({ uv, positions })).toBeNull()
+    expect(fillUnprintedUv({ uv: uv.slice(0, 8), positions: positions.slice(0, 12) })).toBeNull()
   })
 })

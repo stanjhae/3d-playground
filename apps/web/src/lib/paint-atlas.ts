@@ -10,6 +10,7 @@ import {
   atlasSourceRect,
   panelPointToUv,
 } from './panel-uv'
+import { type PanelPrintSpace, type PrintSpaceTable, panelPrintSpace, printSpaceTable } from './print-space'
 import { textCanvasFont, textFaceState } from './text-faces'
 
 export const ATLAS_SIZE = 512
@@ -22,6 +23,11 @@ export type AtlasBuffer = {
   clip?: { x0: number; y0: number; x1: number; y1: number }
   /** The document's panel rectangles; absent means `DEFAULT_PANEL_UV` (the tee). */
   panelUv?: DesignDocument['panelUv']
+  /**
+   * The model's print space (`print-space.ts`): fills and base patterns are
+   * laid out in it, so they match at the seams. Absent: each panel its own.
+   */
+  printSpace?: PrintSpaceTable
 }
 
 function hexToRgb({ color }: { color: string }) {
@@ -880,6 +886,13 @@ function drawPeriodicPattern({
     return
   }
 
+  const space = bufferPrintSpace({ buffer, panel: layer.panel })
+
+  if (space) {
+    drawPrintSpacePattern({ buffer, layer, space, period, color: { r, g, b, a: alpha } })
+    return
+  }
+
   if (layer.garmentPhase) {
     drawGarmentPhasedPattern({ buffer, layer, phase: layer.garmentPhase, period, color: { r, g, b, a: alpha } })
     return
@@ -919,6 +932,91 @@ function drawPeriodicPattern({
 
       if (periodicInk({ patternId: layer.patternId, x: x / band, y: y / band })) {
         writePixel({ buffer, index: (row * buffer.width + column) * 4, r, g, b, a: alpha })
+      }
+    }
+  }
+}
+
+/**
+ * The pattern's own axes at a point of print space (`print-space.ts`),
+ * in repeats: turned by the canonical `angle` about the print's origin, with
+ * `y` measured downward as atlas rows are. Shared by base patterns and fills,
+ * so both lie the same way on every panel.
+ */
+function printSpaceAxes({ x, y, cos, sin }: { x: number; y: number; cos: number; sin: number }) {
+  const down = -y
+  return { across: x * cos - down * sin, along: x * sin + down * cos }
+}
+
+/** The angle a layer turns by in canonical (wearer) terms: a mirrored panel's is reversed in render space. */
+function canonicalAngle({ rotation, space }: { rotation: number; space: PanelPrintSpace }) {
+  return space.mirror ? -rotation : rotation
+}
+
+/**
+ * A base stripe, check or motif laid out in the model's print space
+ * (collaborator point 8, 6 Dec): every panel samples one pattern, so the
+ * bands keep their width from panel to panel and meet across the side and
+ * shoulder seams. A square sits centred on the centre front and the bands
+ * start at the hem, as a cutter would balance a check.
+ */
+function drawPrintSpacePattern({
+  buffer,
+  layer,
+  space,
+  period,
+  color,
+}: {
+  buffer: AtlasBuffer
+  layer: Extract<DesignLayer, { kind: 'pattern' }>
+  space: PanelPrintSpace
+  period: number
+  color: { r: number; g: number; b: number; a: number }
+}) {
+  const clip = buffer.clip ?? panelPixelBox({ buffer, panel: layer.panel })
+  const row0 = Math.max(0, clip.y0)
+  const row1 = Math.min(buffer.height, clip.y1)
+  const column0 = Math.max(0, clip.x0)
+  const column1 = Math.min(buffer.width, clip.x1)
+  const span = Math.max(0, column1 - column0)
+  const angle = layer.garmentPhase?.angle ?? canonicalAngle({ rotation: layer.rotation, space })
+  const key = JSON.stringify(['print', tableId({ table: buffer.printSpace }), layer.panel, buffer.width, buffer.height, buffer.panelUv?.[layer.panel], layer.patternId, period, angle, row0, row1, column0, column1])
+  let mask = PHASED_MASKS.get(key)
+
+  if (mask) {
+    PHASED_MASKS.delete(key)
+  } else {
+    // Half a repeat, in metres of cloth.
+    const band = Math.max(1e-6, (period * (buffer.printSpace?.metresPerUv ?? 1)) / 2)
+    const cos = Math.cos(-angle)
+    const sin = Math.sin(-angle)
+    mask = new Uint8Array(Math.max(0, row1 - row0) * span)
+
+    for (let row = row0; row < row1; row += 1) {
+      const { y, x0, dx } = space.row(row)
+
+      for (let column = column0; column < column1; column += 1) {
+        const { across, along } = printSpaceAxes({ x: x0 + dx * column, y, cos, sin })
+
+        if (periodicInk({ patternId: layer.patternId, x: across / band + 0.5, y: along / band })) {
+          mask[(row - row0) * span + column - column0] = 1
+        }
+      }
+    }
+  }
+
+  PHASED_MASKS.set(key, mask)
+
+  if (PHASED_MASKS.size > PHASED_MASK_LIMIT) {
+    PHASED_MASKS.delete(PHASED_MASKS.keys().next().value!)
+  }
+
+  for (let row = row0; row < row1; row += 1) {
+    const at = (row - row0) * span
+
+    for (let column = column0; column < column1; column += 1) {
+      if (mask[at + column - column0]) {
+        writePixel({ buffer, index: (row * buffer.width + column) * 4, ...color })
       }
     }
   }
@@ -1110,7 +1208,10 @@ function saturatedImage({ image, saturation }: { image: AtlasBuffer; saturation:
   return made
 }
 
-function drawGraphicMark({
+type GraphicPlacement = Omit<Parameters<typeof blitBuffer>[0], 'dest'>
+
+/** Where and how a graphic layer is drawn on its own panel, in atlas pixels. */
+function graphicPlacement({
   buffer,
   layer,
   image,
@@ -1118,7 +1219,7 @@ function drawGraphicMark({
   buffer: AtlasBuffer
   layer: Extract<DesignLayer, { kind: 'graphic' }>
   image?: AtlasBuffer
-}) {
+}): GraphicPlacement {
   const origin = panelPointToUv({
     rects: buffer.panelUv,
     panel: layer.panel,
@@ -1137,26 +1238,7 @@ function drawGraphicMark({
   const height = Math.max(12, Math.round(box.height * buffer.width))
   const stretchY = layer.surface?.stretchY ?? 1
   const tint = layer.color ? hexToRgb({ color: layer.color }) : undefined
-
-  if (!image) {
-    blitBuffer({
-      dest: buffer,
-      source: placeholderBuffer({ width, height }),
-      destX: pixel.column - width / 2,
-      destY: pixel.row - (height * stretchY) / 2,
-      destWidth: width,
-      destHeight: height,
-      rotation: layer.rotation,
-      stretchY,
-      flipX: layer.flipX,
-      flipY: layer.flipY,
-    })
-    return
-  }
-
-  blitBuffer({
-    dest: buffer,
-    source: layer.saturation === undefined || layer.saturation === 1 ? image : saturatedImage({ image, saturation: layer.saturation }),
+  const at = {
     destX: pixel.column - width / 2,
     destY: pixel.row - (height * stretchY) / 2,
     destWidth: width,
@@ -1165,9 +1247,180 @@ function drawGraphicMark({
     stretchY,
     flipX: layer.flipX,
     flipY: layer.flipY,
+  }
+
+  if (!image) {
+    return { ...at, source: placeholderBuffer({ width, height }) }
+  }
+
+  return {
+    ...at,
+    source: layer.saturation === undefined || layer.saturation === 1 ? image : saturatedImage({ image, saturation: layer.saturation }),
     opacity: layer.opacity ?? 1,
     ...(tint ? { tint: { r: tint.r, g: tint.g, b: tint.b } } : {}),
-  })
+  }
+}
+
+function drawGraphicMark({
+  buffer,
+  layer,
+  image,
+}: {
+  buffer: AtlasBuffer
+  layer: Extract<DesignLayer, { kind: 'graphic' }>
+  image?: AtlasBuffer
+}) {
+  blitBuffer({ dest: buffer, ...graphicPlacement({ buffer, layer, image }) })
+}
+
+const TABLE_IDS = new WeakMap<object, number>()
+let tableCount = 0
+
+/** A short key for a model's print space table, for the mask cache. */
+function tableId({ table }: { table: object | undefined }) {
+  if (!table) {
+    return null
+  }
+
+  if (!TABLE_IDS.has(table)) {
+    tableCount += 1
+    TABLE_IDS.set(table, tableCount)
+  }
+
+  return TABLE_IDS.get(table)!
+}
+
+/** The torso panel across the side seams from each. */
+const ACROSS_SIDE_SEAM: Partial<Record<Stroke['panel'], Stroke['panel']>> = { front: 'back', back: 'front' }
+
+/**
+ * The part of a graphic that hangs past a side seam, printed on round the
+ * side (collaborator point 8, 6 Dec: a graphic across the side seam was cut
+ * off at the panel's edge). In the model's print space the neighbouring
+ * panel's pixels next to the seam are folded back over it, onto the line
+ * the graphic carries on along, and sampled as the graphic's own panel draws
+ * it, so the two halves meet at the seam. Rows with no side seam (the
+ * armholes) print nothing round. Returns the box of the other panel's
+ * pixels it can write, or null where it reaches no seam.
+ */
+function drawAcrossSideSeam({
+  buffer,
+  layer,
+  placement,
+  region,
+  measure = false,
+}: {
+  /** The whole atlas, not clipped to the graphic's own panel. */
+  buffer: AtlasBuffer
+  layer: Extract<DesignLayer, { kind: 'graphic' }>
+  placement: GraphicPlacement
+  /** Only pixels in here (end-exclusive), when redrawing part of the atlas. */
+  region?: Region
+  /** Only say which pixels it can write; draw nothing. */
+  measure?: boolean
+}): Region | null {
+  const other = ACROSS_SIDE_SEAM[layer.panel]
+  const home = bufferPrintSpace({ buffer, panel: layer.panel })
+  const there = other && buffer.panelUv?.[other] ? bufferPrintSpace({ buffer, panel: other }) : null
+
+  if (!other || !home || !there || !layer.visible) {
+    return null
+  }
+
+  const { source, destX, destY, destWidth, destHeight, rotation = 0, stretchY = 1, flipX = false, flipY = false, opacity = 1, tint } = placement
+  const width = Math.max(1, Math.round(destWidth))
+  const height = Math.max(1, Math.round(destHeight))
+  const shownHeight = Math.max(1, Math.round(destHeight * stretchY))
+  const centerX = destX + width / 2
+  const centerY = destY + shownHeight / 2
+  const pad = Math.ceil((Math.hypot(width, height) / 2) * Math.max(1, stretchY))
+  const centre = home.row(Math.round(centerY))
+  const xCentre = centre.x0 + centre.dx * centerX
+  // How far the graphic reaches, in metres of cloth.
+  const reach = pad * home.metresPerPixel
+  const [homeLeft, homeRight] = centre.seams
+  const crosses = (homeLeft !== null && xCentre - reach < homeLeft) || (homeRight !== null && xCentre + reach > homeRight)
+
+  if (!crosses) {
+    return null
+  }
+
+  const box = intersectRegion(panelPixelBox({ buffer, panel: other }), region ?? { x0: 0, y0: 0, x1: buffer.width, y1: buffer.height })
+
+  if (!box) {
+    return null
+  }
+
+  let touched: Region | null = null
+
+  const cos = Math.cos(-rotation)
+  const sin = Math.sin(-rotation)
+  const clampedOpacity = Math.min(1, Math.max(0, opacity))
+  const target = { ...buffer, clip: box }
+
+  for (let row = box.y0; row < box.y1; row += 1) {
+    const { y, x0, dx, seams } = there.row(row)
+    // The graphic's own panel's row at the same height on the cloth.
+    const homeRow = centerY - (y - centre.y) / home.metresPerPixel
+
+    if (Math.abs(homeRow - centerY) > pad) {
+      continue
+    }
+
+    const atHome = home.row(Math.round(homeRow))
+
+    for (const [side, seam] of [[0, seams[0]], [1, seams[1]]] as const) {
+      // Only round a seam the graphic's own panel has at its middle too.
+      if (seam === null || centre.seams[side] === null) {
+        continue
+      }
+
+      // This panel's pixels within reach of the seam, on its own side of it,
+      // and a texel or two past it: the measured seam is a fit, and a pixel
+      // folded over it from just outside is still the graphic carrying on.
+      const inward = side === 0 ? 1 : -1
+      const slack = 2 * Math.abs(dx)
+      const near = (seam - inward * slack - x0) / dx
+      const far = (seam + inward * reach - x0) / dx
+      const column0 = Math.max(box.x0, Math.floor(Math.min(near, far)))
+      const column1 = Math.min(box.x1, Math.ceil(Math.max(near, far)) + 1)
+
+      if (column1 <= column0) {
+        continue
+      }
+
+      touched = regionUnion(touched, { x0: column0, y0: row, x1: column1, y1: row + 1 })
+
+      if (measure) {
+        continue
+      }
+
+      for (let column = column0; column < column1; column += 1) {
+        const x = x0 + dx * column
+
+        if ((x - seam) * inward < -slack) {
+          continue
+        }
+
+        // Folded back over the seam: where the graphic carries on past it.
+        const homeColumn = (2 * seam - x - atHome.x0) / atHome.dx
+        const localX = homeColumn - centerX
+        const localY = (homeRow - centerY) / stretchY
+        const sourceX = localX * cos - localY * sin + width / 2
+        const sourceY = localX * sin + localY * cos + height / 2
+
+        if (sourceX < 0 || sourceY < 0 || sourceX >= width || sourceY >= height) {
+          continue
+        }
+
+        const srcX = Math.min(source.width - 1, Math.floor((sourceX / width) * source.width))
+        const srcY = Math.min(source.height - 1, Math.floor((sourceY / height) * source.height))
+        samplePixel(target, source, column, row, flipX ? source.width - 1 - srcX : srcX, flipY ? source.height - 1 - srcY : srcY, clampedOpacity, tint)
+      }
+    }
+  }
+
+  return touched
 }
 
 /**
@@ -1189,6 +1442,13 @@ function drawFillLayer({
   layer: Extract<DesignLayer, { kind: 'fill' }>
   image?: AtlasBuffer
 }) {
+  const space = bufferPrintSpace({ buffer, panel: layer.panel })
+
+  if (space) {
+    drawPrintSpaceFill({ buffer, layer, image, space })
+    return
+  }
+
   const opacity = Math.min(1, Math.max(0, layer.opacity))
   const rect = atlasSourceRect({ panel: layer.panel, width: buffer.width, height: buffer.height, rects: buffer.panelUv })
   const clip = buffer.clip ?? {
@@ -1265,21 +1525,127 @@ function drawFillLayer({
   }
 }
 
+/**
+ * A whole-panel fill laid out in the model's print space (collaborator
+ * point 8, 6 Dec). Drawn per panel from each panel's own middle and width,
+ * a fill on every side was offset at each side seam and smaller on the
+ * sleeves; here every panel samples one length of print:
+ * - one repeat is `tile` of the front's width on every panel (on the front
+ *   it is as big as before), and
+ * - it is placed from the centre front and the hem, so the front's and
+ *   back's seams take the same part of it.
+ * Stripes and checks meet across the seams at any angle (the back runs
+ * mirrored, as a template's back panel does). An image's tiles read the
+ * right way round on every panel, so one that isn't symmetric meets itself
+ * at a seam only as nearly as its own shape allows.
+ */
+function drawPrintSpaceFill({
+  buffer,
+  layer,
+  image,
+  space,
+}: {
+  buffer: AtlasBuffer
+  layer: Extract<DesignLayer, { kind: 'fill' }>
+  image?: AtlasBuffer
+  space: PanelPrintSpace
+}) {
+  const opacity = Math.min(1, Math.max(0, layer.opacity))
+  const rects = buffer.panelUv!
+  const reference = rects.front ?? rects[layer.panel]!
+  const clip = buffer.clip ?? panelPixelBox({ buffer, panel: layer.panel })
+  const row0 = Math.max(0, clip.y0)
+  const row1 = Math.min(buffer.height, clip.y1)
+  const column0 = Math.max(0, clip.x0)
+  const column1 = Math.min(buffer.width, clip.x1)
+  const { source } = layer
+  // One repeat across, in metres of cloth: `tile` of the front's width.
+  const repeatWidth = Math.max(1e-4, layer.tile * (reference.u1 - reference.u0) * (buffer.printSpace?.metresPerUv ?? 1))
+  const repeatHeight = source.kind === 'image' ? repeatWidth / source.aspect : repeatWidth
+  const angle = canonicalAngle({ rotation: layer.rotation, space })
+  const cos = Math.cos(-angle)
+  const sin = Math.sin(-angle)
+  // Canonical phase: a mirrored panel's was reversed for render space. A
+  // check's square, or an image's middle, sits on the centre front.
+  const offsetX = (space.mirror ? -(layer.offsetX ?? 0) : (layer.offsetX ?? 0)) + (source.kind === 'pattern' ? 0.25 : 0.5)
+  const offsetY = -(layer.offsetY ?? 0)
+  const pattern =
+    source.kind === 'pattern'
+      ? { patternId: source.patternId, ground: hexToRgb({ color: source.colors[0] }), ink: hexToRgb({ color: source.colors[1] }) }
+      : null
+  const alpha = Math.round(255 * opacity)
+  // A missing or undecodable asset shows the placeholder, at full strength (#154).
+  const tile =
+    source.kind === 'image'
+      ? (image ?? placeholderBuffer({ width: 96, height: Math.max(12, Math.round(96 / source.aspect)) }))
+      : null
+  const tileOpacity = image ? opacity : 1
+
+  if (pattern && alpha === 0) {
+    return
+  }
+
+  for (let row = row0; row < row1; row += 1) {
+    const { y, x0, dx } = space.row(row)
+
+    for (let column = column0; column < column1; column += 1) {
+      const { across, along } = printSpaceAxes({ x: x0 + dx * column, y, cos, sin })
+      const u = across / repeatWidth + offsetX
+      const v = along / repeatHeight + offsetY
+
+      if (pattern) {
+        const color = periodicInk({ patternId: pattern.patternId, x: u * 2, y: v * 2 }) ? pattern.ink : pattern.ground
+        writePixel({ buffer, index: (row * buffer.width + column) * 4, r: color.r, g: color.g, b: color.b, a: alpha })
+        continue
+      }
+
+      if (!tile) {
+        continue
+      }
+
+      const fracU = u - Math.floor(u)
+      const fracV = v - Math.floor(v)
+      sampleSource({
+        dest: buffer,
+        source: tile,
+        column,
+        row,
+        // The back's tiles are turned back the right way round.
+        srcX: Math.min(tile.width - 1, Math.floor((space.mirror ? 1 - fracU : fracU) * tile.width)),
+        srcY: Math.min(tile.height - 1, Math.floor(fracV * tile.height)),
+        opacity: tileOpacity,
+      })
+    }
+  }
+}
+
 export function createAtlasBuffer({
   width = ATLAS_SIZE,
   height = ATLAS_SIZE,
   panelUv,
+  printSpace,
 }: {
   width?: number
   height?: number
   panelUv?: DesignDocument['panelUv']
+  printSpace?: PrintSpaceTable | null
 } = {}): AtlasBuffer {
   return {
     width,
     height,
     pixels: new Uint8ClampedArray(width * height * 4),
     ...(panelUv ? { panelUv } : {}),
+    ...(printSpace ? { printSpace } : {}),
   }
+}
+
+/** A panel's pixels in the buffer's print space, or null to draw it on its own. */
+function bufferPrintSpace({ buffer, panel }: { buffer: AtlasBuffer; panel: Stroke['panel'] }): PanelPrintSpace | null {
+  const rect = buffer.printSpace ? buffer.panelUv?.[panel] : undefined
+
+  return rect && buffer.printSpace
+    ? panelPrintSpace({ table: buffer.printSpace, panel, rect, width: buffer.width, height: buffer.height })
+    : null
 }
 
 /** Panelled garments (the tee, template-built forms) clip marks to each panel. */
@@ -1453,6 +1819,34 @@ function unionClip({ clips }: { clips: Array<NonNullable<AtlasBuffer['clip']>> }
 
 type MarkLayer = Extract<DesignLayer, { kind: 'text' | 'graphic' | 'pattern' | 'fill' }>
 
+/** Every visible graphic's part that reaches round a side seam, in order. */
+function drawRoundSeams({
+  buffer,
+  layers,
+  images,
+  region,
+}: {
+  buffer: AtlasBuffer
+  layers: ReadonlyArray<DesignLayer>
+  images?: Record<string, AtlasBuffer>
+  region?: Region
+}) {
+  if (!buffer.printSpace) {
+    return
+  }
+
+  for (const layer of layers) {
+    if (layer.kind === 'graphic' && layer.visible) {
+      drawAcrossSideSeam({ buffer, layer, region, placement: graphicPlacement({ buffer, layer, image: graphicImage({ layer, images }) }) })
+    }
+  }
+}
+
+/** A graphic's image: a recoloured graphic is its own image (2 Dec). */
+function graphicImage({ layer, images }: { layer: Extract<DesignLayer, { kind: 'graphic' }>; images?: Record<string, AtlasBuffer> }) {
+  return imageForKey({ images, key: layerImageKey({ src: layer.src, recolor: layer.recolor }) })
+}
+
 /** One text, graphic, pattern or fill layer, into `buffer` as clipped. */
 function drawMark({
   buffer,
@@ -1470,12 +1864,7 @@ function drawMark({
   }
 
   if (layer.kind === 'graphic') {
-    drawGraphicMark({
-      buffer,
-      layer,
-      // A recoloured graphic is its own image (2 Dec).
-      image: imageForKey({ images, key: layerImageKey({ src: layer.src, recolor: layer.recolor }) }),
-    })
+    drawGraphicMark({ buffer, layer, image: graphicImage({ layer, images }) })
   }
 
   if (layer.kind === 'pattern') {
@@ -1499,6 +1888,7 @@ export function rasterizeLayers({
   height = ATLAS_SIZE,
   images,
   pendingText = 'fallback',
+  roundSeams = true,
 }: {
   document: DesignDocument
   extraStroke?: Stroke | null
@@ -1513,8 +1903,10 @@ export function rasterizeLayers({
   height?: number
   images?: Record<string, AtlasBuffer>
   pendingText?: PendingText
+  /** Draw graphics' parts round the side seams; off for a layer edit's base, which draws them itself. */
+  roundSeams?: boolean
 }): AtlasBuffer {
-  const buffer = createAtlasBuffer({ width, height, panelUv: document.panelUv })
+  const buffer = createAtlasBuffer({ width, height, panelUv: document.panelUv, printSpace: printSpaceTable({ document }) })
   // Tee panels are separate print regions; concept garments keep v1 drawing.
   const target = ({ panel }: { panel: Stroke['panel'] }) =>
     clipsPanels({ document }) ? clipToPanel({ buffer, panel }) : buffer
@@ -1590,6 +1982,12 @@ export function rasterizeLayers({
     }
 
     drawMark({ buffer: target(layer), layer, images, pendingText })
+  }
+
+  // Graphics that reach round a side seam, over the other side's own print:
+  // a fill there is a ground, and would hide them otherwise.
+  if (roundSeams && clipsPanels({ document })) {
+    drawRoundSeams({ buffer, layers: document.layers, images })
   }
 
   // A live eraser on a layer not drawn yet starts a new, empty layer: it
@@ -1946,7 +2344,7 @@ function planMarkEdit({
   }
 
   const skip = new Set<DesignLayer>([layer, ...over])
-  const below = rasterizeLayers({ ...raster, document: { ...document, layers: document.layers.filter((other) => !skip.has(other)) } })
+  const below = rasterizeLayers({ ...raster, roundSeams: false, document: { ...document, layers: document.layers.filter((other) => !skip.has(other)) } })
   return { index, id: layer.id, panel: layer.panel, over, below }
 }
 
@@ -1955,12 +2353,15 @@ function redrawRegion({
   buffer,
   region,
   layers,
+  roundSeams,
   images,
   pendingText,
 }: {
   buffer: AtlasBuffer
   region: Region
   layers: ReadonlyArray<DesignLayer>
+  /** The whole design's layers, whose graphics may reach round a seam into the region. */
+  roundSeams: ReadonlyArray<DesignLayer>
   images?: Record<string, AtlasBuffer>
   pendingText: PendingText
 }) {
@@ -2000,6 +2401,9 @@ function redrawRegion({
       drawMark({ buffer: target, layer, images, pendingText })
     }
   }
+
+  // The design's graphics that reach round a side seam lie over everything there.
+  drawRoundSeams({ buffer, layers: roundSeams, images, region })
 }
 
 /**
@@ -2030,7 +2434,15 @@ function redrawChangedMark({
   }
 
   const { out } = cache
-  const region = regionUnion(markPixelBox({ buffer: out, layer: before }), markPixelBox({ buffer: out, layer }))
+  // A graphic reaching round a side seam also changes the other side's
+  // pixels, beside the seam: those are redrawn too, wraps on top as a full
+  // redraw draws them. (One box round both: the cache restores a box.)
+  const roundSeam = (mark: MarkLayer) =>
+    mark.kind === 'graphic'
+      ? drawAcrossSideSeam({ buffer: out, layer: mark, measure: true, placement: graphicPlacement({ buffer: out, layer: mark, image: graphicImage({ layer: mark, images: raster.images }) }) })
+      : null
+  const round = regionUnion(roundSeam(before), roundSeam(layer))
+  const region = regionUnion(regionUnion(markPixelBox({ buffer: out, layer: before }), markPixelBox({ buffer: out, layer })), round)
   cache.document = document
   cache.edit = edit
 
@@ -2039,11 +2451,12 @@ function redrawChangedMark({
   }
 
   restoreRegion({ dest: out, source: edit.below, region })
-  redrawRegion({ buffer: out, region, layers: [layer, ...edit.over], images: raster.images, pendingText: raster.pendingText ?? 'fallback' })
+  redrawRegion({ buffer: out, region, layers: [layer, ...edit.over], roundSeams: document.layers, images: raster.images, pendingText: raster.pendingText ?? 'fallback' })
   // A band pixel copies its nearest edge pixel, so only band pixels within
   // the bleed radius of the redrawn ones can change.
   const reach = growRegion({ buffer: out, region, by: bleedRadius({ width: out.width }) })
-  bleedPanels({ buffer: out, panels: [edit.panel], within: reach })
+  const other = ACROSS_SIDE_SEAM[edit.panel]
+  bleedPanels({ buffer: out, panels: round && other ? [edit.panel, other] : [edit.panel], within: reach })
   return { ...out, dirty: reach }
 }
 
