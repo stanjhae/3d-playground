@@ -76,6 +76,15 @@ export function flpRoutes({ document, renders }: { document: unknown; renders: u
       body: () => ({ baseRevision: 0, content: { items: [{ id: 'n1', kind: 'note', text: 'Taken', x: 0, y: 0, w: 200 }] } }),
       scope: 'owner',
     },
+    // The owner's 3D card still: private, never public.
+    { method: 'GET', path: ({ designId }) => `designs/${designId}/thumbnail`, scope: 'owner' },
+    {
+      method: 'POST',
+      path: ({ designId }) => `designs/${designId}/thumbnail`,
+      // Never stored: a stranger is refused before the image is read.
+      body: () => ({ seq: 1, data: 'AAAA' }),
+      scope: 'owner',
+    },
     { method: 'GET', path: () => 'assets', scope: 'account' },
     { method: 'POST', path: () => 'assets', scope: 'account' },
     { method: 'GET', path: ({ assetId }) => `assets/${assetId}`, scope: 'owner' },

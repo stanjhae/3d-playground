@@ -143,8 +143,23 @@ test('publishing never photographs an atlas that is still settling, and says why
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
 
   // Stands in for a word whose font is loading, which no image check can see.
+  // Only once the atlas has settled: a build still on its way (an image, a
+  // face, a fabric map landing) would replace the stand-in.
   await page.evaluate(async () => {
-    const { useAtlasBuild } = await import('/src/lib/atlas-status.ts')
+    const { atlasBuildState, useAtlasBuild } = await import('/src/lib/atlas-status.ts')
+    const { useEditorStore } = await import('/src/lib/editor-store.ts')
+    const settled = () => {
+      const { build } = useAtlasBuild.getState()
+      const { document, revision } = useEditorStore.getState()
+      return build !== null && atlasBuildState({ build, document, revision }) === 'ready'
+    }
+
+    for (let tries = 0; !settled() && tries < 300; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+
+    // And no later frame of the same build still to come.
+    await new Promise((resolve) => setTimeout(resolve, 500))
     const { build } = useAtlasBuild.getState()
     useAtlasBuild.setState({ build: { ...build!, state: 'loading' } })
   })

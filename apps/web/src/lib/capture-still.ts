@@ -116,7 +116,7 @@ export function isLiveStudioCanvas({
   return true
 }
 
-function canvasHasScene({
+export function canvasHasScene({
   canvas,
 }: {
   canvas: HTMLCanvasElement

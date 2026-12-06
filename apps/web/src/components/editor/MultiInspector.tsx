@@ -1,16 +1,12 @@
-import { AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, Copy, Group, Lock, Trash2, Ungroup, X } from 'lucide-react'
+import { AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter } from 'lucide-react'
 
-import { isLockedLayer } from '../../lib/design-document'
 import { useEditorStore } from '../../lib/editor-store'
 import type { PlaceableLayer } from '../../lib/layer-hit'
 import { INK_COLORS } from '../../lib/paint-colors'
-import { announce } from '../../lib/studio-announcer'
 import { chromeKickerClass, railFrameClass } from '../../lib/studio-chrome'
-import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { Swatch } from '../ui/Swatch'
 import { ALIGN_ACTIONS, arrangeSelection } from './MultiSelectionToolbar'
 import { ProColour } from './ProColour'
-import { groupActionFor, runGroupToggle } from './studio-actions'
 import { selectionColour } from './SelectionToolbar'
 
 /** The panel's height over its width, from its canvas on screen (6:7 when it isn't drawn). */
@@ -24,20 +20,17 @@ const ACTION =
 
 /**
  * The inspector while several items are picked together (1 Dec): how many,
- * align and space them, one colour for all, and Duplicate, Remove, Lock or
- * Deselect. The same as the toolbar beside them, for anyone working from
- * the side panel or the keyboard.
+ * align and space them and one colour for all. Remove, Duplicate, Group,
+ * Lock and Deselect are in the stage's corner (`SelectionActions`).
  */
 export function MultiInspector({ layers }: { layers: readonly PlaceableLayer[] }) {
   const garmentId = useEditorStore((state) => state.garmentId)
   const store = useEditorStore.getState
   const ids = layers.map((layer) => layer.id)
-  const grouping = groupActionFor({ layerIds: ids })
   const count = `${layers.length} items`
   const aspect = panelAspectOf({ panel: layers[0]?.panel ?? 'front' })
   const colours = layers.map((layer) => selectionColour({ layer, garmentId }))
   const colour = colours.every((value) => value !== null) ? (colours.at(-1) ?? null) : null
-  const locked = layers.every((layer) => isLockedLayer({ layer }))
 
   return (
     <aside className={railFrameClass()} aria-label="Selected items">
@@ -106,70 +99,7 @@ export function MultiInspector({ layers }: { layers: readonly PlaceableLayer[] }
         </div>
       ) : null}
 
-      <div role="toolbar" aria-label={`Actions for ${count}`} className="grid grid-cols-5 gap-1.5 border-t border-flv-line pt-3">
-        {grouping ? (
-          <button
-            type="button"
-            aria-label={`${grouping === 'group' ? 'Group' : 'Ungroup'} ${count}`}
-            data-tip={grouping === 'group' ? 'Group: move them together' : 'Ungroup'}
-            data-shortcut={grouping === 'group' ? STUDIO_SHORTCUT.group : STUDIO_SHORTCUT.ungroup}
-            className={ACTION}
-            onClick={() => runGroupToggle({ layerIds: ids })}
-          >
-            {grouping === 'group' ? <Group aria-hidden className="size-4" /> : <Ungroup aria-hidden className="size-4" />}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          aria-label={`Duplicate ${count}`}
-          data-tip="Duplicate"
-          data-shortcut={STUDIO_SHORTCUT.duplicate}
-          className={ACTION}
-          onClick={() => {
-            store().duplicateLayers({ layerIds: ids })
-            announce({ message: `${count} duplicated.` })
-          }}
-        >
-          <Copy aria-hidden className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label={`Remove ${count}`}
-          data-tip="Remove"
-          data-shortcut={STUDIO_SHORTCUT.remove}
-          className={ACTION}
-          onClick={() => {
-            store().removeLayers({ layerIds: ids })
-            announce({ message: `${count} removed. Undo brings them back.` })
-          }}
-        >
-          <Trash2 aria-hidden className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label={locked ? `Unlock ${count}` : `Lock ${count}`}
-          aria-pressed={locked}
-          data-tip={locked ? 'Unlock' : 'Lock'}
-          data-shortcut={STUDIO_SHORTCUT.lock}
-          className={ACTION}
-          onClick={() => {
-            store().updateLayers({ layerIds: ids, patch: { locked: !locked } })
-            announce({ message: locked ? `${count} unlocked.` : `${count} locked.` })
-          }}
-        >
-          <Lock aria-hidden className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label="Deselect"
-          data-tip="Deselect"
-          data-shortcut="Esc"
-          className={ACTION}
-          onClick={() => store().selectLayer({ selectedLayerId: null })}
-        >
-          <X aria-hidden className="size-4" />
-        </button>
-      </div>
+      {/* Remove, Duplicate, Group, Lock and Deselect sit in one fixed corner of the stage (`SelectionActions`). */}
     </aside>
   )
 }

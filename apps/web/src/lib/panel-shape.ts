@@ -169,8 +169,93 @@ export function ringOffsets({ lineWidth }: { lineWidth: number }) {
 }
 
 /**
+ * How wide the active side's outline is drawn on a print atlas this wide:
+ * a hairline that still shows on the cloth, 4 texels at 2048 (it was 8,
+ * and read as a red seam on a white dress, 5 Dec).
+ */
+export function activeOutlineWidth({ atlasWidth }: { atlasWidth: number }) {
+  return Math.max(1, Math.round(atlasWidth / 512))
+}
+
+/** Pieces of outline shorter than this many line widths are dropped (`dropShortSegments`). */
+export const OUTLINE_MIN_LENGTH_WIDTHS = 6
+
+/**
+ * Clears each piece of a drawn line (8-connected pixels with any alpha) that
+ * spans fewer than `minLength` pixels both across and down. Where a panel's
+ * printed triangles leave a thin gap, such as across a tiered dress's seam,
+ * the outline broke into a row of dashes; a real edge is far longer.
+ * Changes `pixels` (RGBA) in place.
+ */
+export function dropShortSegments({
+  pixels,
+  width,
+  height,
+  minLength,
+}: {
+  pixels: Uint8ClampedArray
+  width: number
+  height: number
+  minLength: number
+}) {
+  const seen = new Uint8Array(width * height)
+  const stack: number[] = []
+  const piece: number[] = []
+
+  for (let start = 0; start < width * height; start += 1) {
+    if (seen[start] || pixels[start * 4 + 3] === 0) {
+      continue
+    }
+
+    seen[start] = 1
+    stack.push(start)
+    piece.length = 0
+    let x0 = width
+    let y0 = height
+    let x1 = -1
+    let y1 = -1
+
+    while (stack.length > 0) {
+      const at = stack.pop()!
+      piece.push(at)
+      const x = at % width
+      const y = (at - x) / width
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x)
+      y0 = Math.min(y0, y)
+      y1 = Math.max(y1, y)
+
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const nx = x + dx
+          const ny = y + dy
+
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
+            continue
+          }
+
+          const next = ny * width + nx
+
+          if (!seen[next] && pixels[next * 4 + 3] !== 0) {
+            seen[next] = 1
+            stack.push(next)
+          }
+        }
+      }
+    }
+
+    if (x1 - x0 + 1 < minLength && y1 - y0 + 1 < minLength) {
+      for (const at of piece) {
+        pixels.fill(0, at * 4, at * 4 + 4)
+      }
+    }
+  }
+}
+
+/**
  * The panel's silhouette as a line just inside its printable shape, at the
- * panel canvas's size; cached per model, panel, size, colour and width.
+ * panel canvas's size; cached per model, panel, size, colour, width and
+ * `minLength`, below which pieces of line are dropped (`dropShortSegments`).
  * The edge of the canvas counts as outside, so a side that fills its
  * rectangle is still outlined all round. Studio chrome only: published
  * art never sees it.
@@ -183,6 +268,7 @@ export function panelOutline({
   height,
   color,
   lineWidth,
+  minLength = 0,
 }: {
   src: string
   panel: PanelId
@@ -191,8 +277,9 @@ export function panelOutline({
   height: number
   color: string
   lineWidth: number
+  minLength?: number
 }): HTMLCanvasElement | null {
-  const key = `${src}|${panel}|${width}x${height}|${color}|${lineWidth}`
+  const key = `${src}|${panel}|${width}x${height}|${color}|${lineWidth}|${minLength}`
   const cached = outlines.get(key)
 
   if (cached) {
@@ -243,6 +330,13 @@ export function panelOutline({
   ringContext.globalCompositeOperation = 'source-in'
   ringContext.fillStyle = color
   ringContext.fillRect(0, 0, width, height)
+
+  if (minLength > 1) {
+    const image = ringContext.getImageData(0, 0, width, height)
+    dropShortSegments({ pixels: image.data, width, height, minLength })
+    ringContext.putImageData(image, 0, 0)
+  }
+
   outlines.set(key, ring)
   return ring
 }

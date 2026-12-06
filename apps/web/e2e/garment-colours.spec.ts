@@ -140,22 +140,25 @@ test('a new hoodie is one colour all over, with no logo, no empty layer, and a c
   expect(colored.green / colored.total).toBeLessThan(0.002)
   expect(colored.cream / colored.total).toBeLessThan(0.002)
 
-  // My Studio: the card draws the hoodie's front, in its shape and colour.
+  // My Studio: the card shows the hoodie's front, in its shape and colour:
+  // its 3D still once stored, else drawn flat (collaborator point 13).
   await page.goto('/studio')
   const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Untitled hoodie' }) })
   const thumbnail = card.locator('[data-thumbnail]')
-  await expect(thumbnail).toHaveAttribute('data-thumbnail', 'still', { timeout: 30_000 })
+  await expect(thumbnail).toHaveAttribute('data-thumbnail', /^(draft|still)$/, { timeout: 30_000 })
 
   if (EVIDENCE) {
     await card.screenshot({ path: '../../docs/evidence/tester3-hoodie-card-after.png' })
   }
 
+  const kind = await thumbnail.getAttribute('data-thumbnail')
   const still = await thumbnail.locator('img').evaluate(async (node) => {
-    const image = node as HTMLImageElement
-    await image.decode()
+    // A 3D still is read through its signed URL: drawn straight from the
+    // <img>, another origin's picture couldn't be read back.
+    const image = await createImageBitmap(await (await fetch((node as HTMLImageElement).src)).blob())
     const canvas = document.createElement('canvas')
-    canvas.width = image.naturalWidth
-    canvas.height = image.naturalHeight
+    canvas.width = image.width
+    canvas.height = image.height
     const context = canvas.getContext('2d')!
     context.drawImage(image, 0, 0)
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
@@ -175,7 +178,12 @@ test('a new hoodie is one colour all over, with no logo, no empty layer, and a c
 
     return { drawn, oxblood, box: (maxX - minX + 1) * (maxY - minY + 1) }
   })
-  // Mostly the garment's colour, and its own outline, not a plain rectangle.
-  expect(still.oxblood / still.drawn).toBeGreaterThan(0.8)
-  expect(still.drawn / still.box).toBeLessThan(0.95)
+  if (kind === 'draft') {
+    // The 3D front on the studio's backdrop: a good share of it is the hoodie, in its colour.
+    expect(still.oxblood / still.drawn).toBeGreaterThan(0.15)
+  } else {
+    // Mostly the garment's colour, and its own outline, not a plain rectangle.
+    expect(still.oxblood / still.drawn).toBeGreaterThan(0.8)
+    expect(still.drawn / still.box).toBeLessThan(0.95)
+  }
 })

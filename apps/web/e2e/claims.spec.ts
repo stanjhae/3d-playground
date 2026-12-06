@@ -22,12 +22,17 @@ const FORBIDDEN = FORBIDDEN_CLAIMS
 async function expectNoClaims({ page, name }: { page: Page; name: string }) {
   // A shared design's own vote count (V1) is read from the database, not
   // claimed; everything else on the page still is checked.
-  const live = await page.getByTestId('vote-count').allInnerTexts()
+  // Read in one go: a feed that lands between two reads (Vote) would leave
+  // its counts in the body but not in the list of counts to skip.
+  const { live, body } = await page.evaluate(() => ({
+    live: [...document.querySelectorAll<HTMLElement>('[data-testid="vote-count"]')].map((element) => element.innerText),
+    body: document.body.innerText,
+  }))
   // Field values too: sample titles and tags sit in inputs, which innerText skips.
   const fields = await page
     .locator('input:visible, textarea:visible')
     .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).value))
-  const text = [live.reduce((rest, count) => rest.replace(count, ''), await page.locator('body').innerText()), ...fields].join('\n')
+  const text = [live.reduce((rest, count) => rest.replace(count, ''), body), ...fields].join('\n')
 
   for (const [what, pattern] of FORBIDDEN) {
     expect(text.match(pattern)?.[0] ?? null, `${what} on ${name}`).toBeNull()

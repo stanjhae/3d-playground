@@ -400,14 +400,14 @@ function CardThumbnail({ design }: { design: DesignSummary }) {
     // A rename changes `design` but not `key`; the cached picture returns at once.
   }, [design, key])
 
-  // The stored front view would not load: draw the flat front instead.
+  // The stored front view or 3D still would not load: draw the flat front instead.
   const [fallback, setFallback] = useState<{ key: string; thumbnail: DesignThumbnail | null } | null>(null)
   const still = fallback?.key === key ? fallback.thumbnail : null
   const failed = thumbnail !== null && broken.has(thumbnail.src)
   const shown = [thumbnail, failed ? still : null].find((each) => each && !broken.has(each.src)) ?? null
 
   useEffect(() => {
-    if (!failed || thumbnail?.kind !== 'render') {
+    if (!failed || thumbnail?.kind === 'still') {
       return
     }
 
@@ -435,7 +435,13 @@ function CardThumbnail({ design }: { design: DesignSummary }) {
           src={shown.src}
           alt=""
           decoding="async"
-          className={shown.kind === 'render' ? 'size-full object-contain' : 'h-[88%] w-auto object-contain'}
+          className={
+            shown.kind === 'render'
+              ? 'size-full object-contain'
+              : shown.kind === 'draft'
+                ? 'h-full w-auto object-contain'
+                : 'h-[88%] w-auto object-contain'
+          }
           onError={() => setBroken((current) => new Set(current).add(shown.src))}
         />
       ) : (

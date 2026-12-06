@@ -48,9 +48,10 @@ test('cards show the design, and can be searched, sorted and copied', async ({ p
   await expectSaved({ page })
   await page.goto('/studio')
 
-  // A private design's picture is drawn from its latest saved version.
+  // A private design's picture is of its latest saved version: its 3D still
+  // once the studio has stored one, else drawn flat (collaborator point 13).
   const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Example design' }) })
-  await expect(card.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', 'still')
+  await expect(card.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', /^(draft|still)$/)
 
   await card.getByRole('button', { name: 'Duplicate Example design' }).click()
   await expect(page.getByRole('link', { name: 'Example design copy' })).toBeVisible()

@@ -35,6 +35,8 @@ import {
   isBaseFill,
   movableOnSurface,
   isEdgeHandle,
+  dragReadout,
+  layerCursor,
   layerStretches,
   scaleCorner,
   stretchEdge,
@@ -214,6 +216,7 @@ function paintPanelSurface({
   veil = null,
   outline = null,
   outlineColor,
+  hover = null,
 }: {
   canvas: HTMLCanvasElement
   atlas: HTMLCanvasElement
@@ -230,6 +233,8 @@ function paintPanelSurface({
   outlineColor: string
   /** The document's panel rectangles (absent: the tee's). */
   rects?: DesignDocument['panelUv']
+  /** The handle under the pointer: drawn larger, so it reads as grabbable. */
+  hover?: LayerHandle | null
 }) {
   const context = canvas.getContext('2d')
 
@@ -339,27 +344,40 @@ function paintPanelSurface({
       return
     }
 
-    context.fillStyle = SELECTION_COLOR
-    context.beginPath()
-    context.arc(frame.width / 2, frame.height / 2, 5, 0, Math.PI * 2)
-    context.fill()
-    context.beginPath()
+    // A round handle under the pointer grows, with a white rim, so it reads
+    // as the thing about to be dragged (collaborator, 5 Dec).
+    const dot = ({ x, y, lit }: { x: number; y: number; lit: boolean }) => {
+      context.fillStyle = SELECTION_COLOR
+      context.beginPath()
+      context.arc(x, y, lit ? 7 : 5, 0, Math.PI * 2)
+      context.fill()
+
+      if (lit) {
+        context.save()
+        context.strokeStyle = '#ffffff'
+        context.lineWidth = 2
+        context.stroke()
+        context.restore()
+      }
+    }
+
+    dot({ x: frame.width / 2, y: frame.height / 2, lit: hover === 'scale' })
     // Below the box when above it would be off the panel's top.
     const rotateY = frame.height / 2 + frame.rotateGap
-    context.arc(0, rotateHandleBelow({ layer: selected }) ? rotateY : -rotateY, 5, 0, Math.PI * 2)
-    context.fill()
+    dot({ x: 0, y: rotateHandleBelow({ layer: selected }) ? rotateY : -rotateY, lit: hover === 'rotate' })
 
     // Mid-edge handles stretch one side (W): squares, told apart from the round corner.
     if (layerStretches({ layer: selected })) {
-      context.fillStyle = '#ffffff'
-      for (const [x, y] of [
-        [-frame.width / 2, 0],
-        [frame.width / 2, 0],
-        [0, -frame.height / 2],
-        [0, frame.height / 2],
+      for (const [edge, x, y] of [
+        ['left', -frame.width / 2, 0],
+        ['right', frame.width / 2, 0],
+        ['top', 0, -frame.height / 2],
+        ['bottom', 0, frame.height / 2],
       ] as const) {
-        context.fillRect(x - 4, y - 4, 8, 8)
-        context.strokeRect(x - 4, y - 4, 8, 8)
+        const half = hover === edge ? 6 : 4
+        context.fillStyle = hover === edge ? SELECTION_COLOR : '#ffffff'
+        context.fillRect(x - half, y - half, half * 2, half * 2)
+        context.strokeRect(x - half, y - half, half * 2, half * 2)
       }
     }
     context.restore()
@@ -641,6 +659,11 @@ function PaintSurface({
   const marqueeRef = useRef<{ originX: number; originY: number; base: string[] } | null>(null)
   const [marquee, setMarquee] = useState<{ left: number; right: number; bottom: number; top: number } | null>(null)
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([])
+  // The handle under a resting pointer (lit on the panel) and, while a
+  // handle is dragged, where the size or angle readout sits in the frame.
+  const [hoverHandle, setHoverHandle] = useState<LayerHandle | null>(null)
+  const hoverHandleRef = useRef<LayerHandle | null>(null)
+  const [readoutAt, setReadoutAt] = useState<{ x: number; y: number } | null>(null)
   const shapes = usePanelShapes((state) => state.shapes)
   const shapeSrc = usePanelShapes((state) => state.src)
   const outlineOnly = useEditorStore((state) => state.outlineOnly)
@@ -783,8 +806,9 @@ function PaintSurface({
             })
           : null,
       outlineColor,
+      hover: hoverHandle,
     })
-  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapes])
+  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, hoverHandle, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapes])
 
   // Two fingers on a selected mark resize and turn it, as on the cloth
   // (`ClothTwoFinger`). Whatever the first finger began (a stroke, a drag)
@@ -944,6 +968,82 @@ function PaintSurface({
       pinchRef.current = null
     }
   }, [canvasRef, dragRef, panel])
+
+  // Space, another mark or another tool: the last hover no longer holds.
+  useEffect(() => {
+    const node = canvasRef.current
+
+    if (node) {
+      node.style.cursor = ''
+    }
+
+    hoverHandleRef.current = null
+    setHoverHandle(null)
+  }, [canvasRef, designTool, selected?.id, spaceHeld])
+
+  function showHoverHandle({ handle }: { handle: LayerHandle | null }) {
+    if (hoverHandleRef.current !== handle) {
+      hoverHandleRef.current = handle
+      setHoverHandle(handle)
+    }
+  }
+
+  /** Back to the canvas's own cursor (crosshair, or grab with Space held). */
+  function clearHover() {
+    const node = canvasRef.current
+
+    if (node) {
+      node.style.cursor = ''
+    }
+
+    showHoverHandle({ handle: null })
+  }
+
+  /**
+   * A resting pointer says what a press would do, as in Word: a two-way
+   * arrow on a side or corner, a turning arrow on the rotate handle, a
+   * four-way move over a mark that a press would drag (collaborator, 5 Dec).
+   * Set on the node itself, so a mouse move never re-renders the panel.
+   */
+  function updateHover({ event, node }: { event: ReactPointerEvent<HTMLCanvasElement>; node: HTMLCanvasElement }) {
+    if (spaceHeld || event.pointerType === 'touch') {
+      clearHover()
+      return
+    }
+
+    const point = panelFromEvent({ event: event.nativeEvent, node })
+    let cursor: string | null = null
+    let handle: LayerHandle | null = null
+
+    if (!multiHere && selected && selected.panel === panel && selected.visible && !isBaseFill({ layer: selected })) {
+      const locked = selected.kind !== 'pattern' && selected.locked === true
+      const hit = hitLayerHandle({ layer: selected, x: point.x, y: point.y, zoom: view.zoom })
+      cursor = layerCursor({ layer: selected, handle: hit, locked })
+      handle = !locked && hit !== 'move' ? hit : null
+    }
+
+    if (!cursor) {
+      const top = hitPlaceableLayer({ document: liveDocument, panel, x: point.x, y: point.y, withLocked: true })
+      const unlocked = top && (top.kind === 'pattern' || !top.locked)
+
+      if (top && unlocked && multiHere && selection.includes(top.id)) {
+        cursor = 'move'
+      } else if (top && unlocked) {
+        const word = paintTool === 'type' && designTool === 'text' ? placedType({ typeDraft }) : null
+        const gesture = surfaceGesture({
+          designTool,
+          wordArmed: Boolean(word),
+          hitsLayer: true,
+          rotatingView: false,
+          holding: selection.length > 0,
+        })
+        cursor = gesture === 'drag-layer' ? 'move' : null
+      }
+    }
+
+    node.style.cursor = cursor ?? ''
+    showHoverHandle({ handle })
+  }
 
   function handlePointerDown({
     event,
@@ -1174,6 +1274,12 @@ function PaintSurface({
       return
     }
 
+    // No button down: nothing is being dragged, so the pointer only says
+    // what a press would do here.
+    if (event.buttons === 0 && !groupDragRef.current && !marqueeRef.current && !dragRef.current) {
+      updateHover({ event, node })
+    }
+
     const group = groupDragRef.current
 
     if (group) {
@@ -1218,6 +1324,14 @@ function PaintSurface({
     if (drag && drag.panel === panel && selected) {
       event.preventDefault()
       const point = panelFromEvent({ event: event.nativeEvent, node })
+
+      // A resize or turn reads its numbers beside the pointer (in the
+      // unzoomed frame, so the label keeps its size at any zoom).
+      const frame = frameRef.current?.getBoundingClientRect()
+
+      if (frame && drag.handle !== 'move') {
+        setReadoutAt({ x: event.clientX - frame.left, y: event.clientY - frame.top })
+      }
 
       if (
         pointerMoved({
@@ -1330,6 +1444,8 @@ function PaintSurface({
     if (isOtherPointer({ pointerId: event.pointerId }) || pinchRef.current) {
       return
     }
+
+    setReadoutAt(null)
 
     const group = groupDragRef.current
 
@@ -1588,6 +1704,11 @@ function PaintSurface({
           onPointerMove={(event) => {
             handlePointerMove({ event })
           }}
+          onPointerLeave={() => {
+            if (!dragRef.current) {
+              clearHover()
+            }
+          }}
           onPointerUp={(event) => {
             handlePointerUp({ event })
           }}
@@ -1595,6 +1716,8 @@ function PaintSurface({
             if (isOtherPointer({ pointerId: event.pointerId }) || pinchRef.current) {
               return
             }
+
+            setReadoutAt(null)
 
             if (dragRef.current?.panel === panel) {
               dragRef.current = null
@@ -1658,7 +1781,28 @@ function PaintSurface({
           />
         ) : null}
       </div>
+      {readoutAt && selected && dragRef.current?.panel === panel ? (
+        <DragReadout at={readoutAt} text={dragReadout({ layer: selected, handle: dragRef.current.handle })} />
+      ) : null}
     </div>
+  )
+}
+
+/** The size or angle of the mark being dragged, beside the pointer. */
+function DragReadout({ at, text }: { at: { x: number; y: number }; text: string | null }) {
+  if (!text) {
+    return null
+  }
+
+  return (
+    <span
+      aria-hidden
+      data-testid="drag-readout"
+      className="pointer-events-none absolute z-10 rounded-full bg-flv-ink/85 px-2 py-0.5 font-body text-[11px] whitespace-nowrap text-white tabular-nums"
+      style={{ left: at.x + 14, top: at.y + 14 }}
+    >
+      {text}
+    </span>
   )
 }
 

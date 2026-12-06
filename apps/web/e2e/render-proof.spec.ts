@@ -236,7 +236,7 @@ test('publishing with a figure tried on photographs the tee alone and on the fig
   const violations = await watchCsp({ context })
   await openDesign({ page, label: 'tryonpub' })
   // A second colourway (a new cloth colour), pictured on the figure too.
-  await openPanel({ page, name: 'Colour' })
+  await openPanel({ page, name: 'Materials' })
   await page.getByTestId('colourways').getByRole('button', { name: 'Add colourway' }).click()
   await expectSaved({ page })
   await goToStep({ page, step: 'share' })

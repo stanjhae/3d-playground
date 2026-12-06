@@ -20,6 +20,8 @@ import { cn } from '../../lib/cn'
 import type { CreateStepId } from '../../lib/create-steps'
 import { type DesignTool, useEditorStore } from '../../lib/editor-store'
 import { useMoodBoard } from '../../lib/mood-board-shared'
+import { useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
+import { MOOD_BOARD } from '../../lib/studio-flags'
 import { useStudioMode } from '../../lib/studio-mode'
 import { RadioGroup } from '../ui/RadioGroup'
 import { useCommandPalette } from './CommandPalette'
@@ -38,13 +40,16 @@ import { useCommandPalette } from './CommandPalette'
 type RailEntry = {
   id: string
   label: string
+  /** The tooltip, when it says more than the label. */
+  tip?: string
   icon: LucideIcon
   step: CreateStepId
   tool?: DesignTool
 }
 
 const GARMENT: RailEntry = { id: 'garment', label: 'Garment', icon: Shirt, step: 'select' }
-const CLOTH: RailEntry = { id: 'cloth', label: 'Colour', icon: Palette, step: 'color' }
+// "Materials" (collaborator, 5 Dec, point 15): colour, fabric and surface in one panel.
+const CLOTH: RailEntry = { id: 'cloth', label: 'Materials', tip: 'Materials & colours', icon: Palette, step: 'color' }
 const TOOLS: readonly RailEntry[] = [
   { id: 'draw', label: 'Draw', icon: Brush, step: 'design', tool: 'draw' },
   { id: 'text', label: 'Text', icon: Type, step: 'design', tool: 'text' },
@@ -59,15 +64,27 @@ export function activeRailEntry({ step, tool }: { step: CreateStepId; tool: Desi
   return RAIL_ENTRIES.find((entry) => entry.step === step && (entry.tool === undefined || entry.tool === tool)) ?? GARMENT
 }
 
-const entryClass = ({ current, side }: { current: boolean; side: boolean }) =>
+const entryClass = ({ current, side, flare = false }: { current: boolean; side: boolean; flare?: boolean }) =>
   cn(
-    'flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl font-body text-[11px] leading-none transition-colors',
+    'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl font-body text-[11px] leading-none transition-colors',
     side ? 'min-h-14 w-full' : 'min-h-12 min-w-0 flex-1 px-1',
     {
       'bg-flv-soft font-medium text-flv-ink': current,
-      'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current,
+      'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !flare,
+      // The flare's own orange is 3.1:1 on paper: fine for the icon, too
+      // light for 11px words, so the label takes the darker flare ink (5:1).
+      'font-medium text-flv-flare-ink hover:bg-flv-soft': !current && flare,
     },
   )
+
+/**
+ * Graphics stands out in the flare orange until it is current (collaborator,
+ * 5 Dec, point 7): the library is the quickest way to a good-looking design
+ * and was being missed. A "new" dot shows until it is first opened.
+ */
+export function railEntryFlare({ id, current }: { id: string; current: boolean }) {
+  return id === 'graphics' && !current
+}
 
 export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
   const createStep = useEditorStore((state) => state.createStep)
@@ -78,6 +95,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
   const setPanelOpen = useStudioMode((state) => state.setPanelOpen)
   const active = activeRailEntry({ step: createStep, tool: designTool })
   const side = variant === 'side'
+  const graphicsSeen = useStudioChromePrefs((state) => state.graphicsSeen)
 
   function open(entry: RailEntry) {
     if (entry.tool) {
@@ -99,7 +117,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
       <button
         type="button"
         aria-current={current ? 'true' : undefined}
-        data-tip={entry.label}
+        data-tip={entry.tip ?? entry.label}
         data-rail-entry={entry.id}
         onClick={() => open(entry)}
         className={entryClass({ current, side })}
@@ -129,6 +147,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
         {TOOLS.map((tool) => {
           const checked = createStep === 'design' && designTool === tool.tool
           const Icon = tool.icon
+          const flare = railEntryFlare({ id: tool.id, current: checked })
 
           return (
             <button
@@ -140,16 +159,23 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
               data-rail-entry={tool.id}
               data-hint-anchor={tool.id === 'draw' ? 'drawing' : undefined}
               onClick={() => open(tool)}
-              className={entryClass({ current: checked, side })}
+              className={entryClass({ current: checked, side, flare })}
             >
-              <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': checked })} />
+              <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': checked, 'text-flv-flare': flare })} />
               {tool.label}
+              {tool.id === 'graphics' && !graphicsSeen ? (
+                <span
+                  aria-hidden
+                  data-new-dot
+                  className={cn('absolute size-2 rounded-full bg-flv-flare ring-2 ring-flv-paper', side ? 'top-2 right-3' : 'top-1.5 right-[calc(50%-1rem)]')}
+                />
+              ) : null}
             </button>
           )
         })}
       </RadioGroup>
       {side ? plain(PUBLISH) : <MoreEntries entries={[GARMENT, CLOTH, PUBLISH]} active={active} onOpen={open} />}
-      {side ? <MoodBoardToggle className={entryClass({ current: false, side })} /> : null}
+      {side && MOOD_BOARD ? <MoodBoardToggle className={entryClass({ current: false, side })} /> : null}
       {side ? (
         <button
           type="button"
@@ -167,7 +193,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
 }
 
 /**
- * More, on the phone's bottom bar: Garment, Colour and Publish, and on a
+ * More, on the phone's bottom bar: Garment, Materials and Publish, and on a
  * phone the command search the header has no room for. A disclosure, so
  * Tab and Esc work as on any button that opens a list; choosing closes it.
  */
@@ -262,7 +288,7 @@ function MoreEntries({
             </button>
           )
         })}
-        <MoodBoardToggle className={rowClass(false)} row onDone={() => setExpanded(false)} />
+        {MOOD_BOARD ? <MoodBoardToggle className={rowClass(false)} row onDone={() => setExpanded(false)} /> : null}
         {/* The header's search has no room on a phone; wider, it is in the header. */}
         <button
           type="button"
