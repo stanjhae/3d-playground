@@ -19,6 +19,15 @@ export const CONCEPT_FEATURES = import.meta.env.VITE_FLP_CONCEPT === 'true'
 export const BUY_INTENT = import.meta.env.VITE_FLP_BUY_INTENT === 'true'
 
 /**
+ * This or that (collaborator feedback, 5 Dec, point 11): put two published
+ * designs head to head under a short link (`/m/:slug`), from Compare two
+ * or a design's share page. Off until the owner decides;
+ * `VITE_FLP_MATCHUPS=true` shows the ways in. The API and the matchup page
+ * itself work either way, so links already shared keep opening.
+ */
+export const MATCHUPS = import.meta.env.VITE_FLP_MATCHUPS === 'true'
+
+/**
  * True for garments whose design is stored as the canonical v2 document:
  * those with a template (`template-manifest.ts`).
  */

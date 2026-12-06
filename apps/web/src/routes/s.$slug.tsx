@@ -12,6 +12,8 @@ import { ShareStage } from '../components/share/ShareStage'
 import { track } from '../lib/assumption-events'
 import { COMMUNITY } from '../lib/community'
 import { VoteButton } from '../components/share/VoteButton'
+import { MatchupMaker } from '../components/vote/MatchupMaker'
+import { MATCHUPS } from '../lib/concept-flags'
 import { getGarment, sideViewAlt, sideViewLabel } from '../lib/garments'
 import { HOUSE_COPY } from '../lib/house-copy'
 import { pageTitle } from '../lib/page-title'
@@ -298,6 +300,12 @@ function SharedDesign() {
             <MakeYourOwn />
           </ShareButtons>
           <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
+          {MATCHUPS ? (
+            <MatchupMaker
+              source="share_page"
+              fixed={{ slug: design.slug, title: design.title, image: design.renders.view_front!, garmentId: design.garmentId }}
+            />
+          ) : null}
         </div>
       </div>
 

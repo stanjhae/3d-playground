@@ -5,8 +5,10 @@ import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import type { ComparisonPair } from '../../lib/flp-api/publication'
 import { chooseComparison, getComparison } from '../../lib/flp-api/votes'
+import { MATCHUPS } from '../../lib/concept-flags'
 import { getGarment } from '../../lib/garments'
 import { buttonClass } from '../ui/Button'
+import { CompareMatchupActions } from './MatchupMaker'
 
 /**
  * Two designs, the ones this account has seen least. Choosing one records
@@ -129,6 +131,7 @@ export function ComparePair() {
           </article>
         ))}
       </div>
+      {MATCHUPS ? <CompareMatchupActions left={pair.left} right={pair.right} /> : null}
     </div>
   )
 }

@@ -77,6 +77,25 @@ export const GROWTH_EVENTS = [
 
 export type GrowthEvent = (typeof GROWTH_EVENTS)[number]
 
+/**
+ * This or that (`/m/:slug`), Tuesday's funnel: made → viewed → picked →
+ * shared → made their own. Never the matchup's slug or a design's title.
+ * - `matchup_created` (`source`: compare, share_page)
+ * - `matchup_viewed` (`result`: open, ended; `step`: signed_in, signed_out)
+ * - `matchup_picked` (`via`: tap, button, after_sign_in)
+ * - `matchup_shared` (`via`: device, copy, x, whatsapp, pinterest, facebook)
+ * - `matchup_make_your_own` (`source`: matchup)
+ */
+export const MATCHUP_EVENTS = [
+  'matchup_created',
+  'matchup_viewed',
+  'matchup_picked',
+  'matchup_shared',
+  'matchup_make_your_own',
+] as const
+
+export type MatchupEvent = (typeof MATCHUP_EVENTS)[number]
+
 /** A catalogue id or enum value: no spaces, no `@`, nothing long. */
 const ID_LIKE = /^[a-z0-9][a-z0-9_.:-]{0,39}$/i
 
@@ -118,6 +137,7 @@ const STATIC_ROUTES = new Set([
 
 const DYNAMIC_ROUTES: Array<[RegExp, string]> = [
   [/^\/s\/[^/]+\/?$/, '/s/:slug'],
+  [/^\/m\/[^/]+\/?$/, '/m/:slug'],
   [/^\/look\/[^/]+\/?$/, '/look/:lookId'],
   [/^\/u\/[^/]+\/?$/, '/u/:handle'],
 ]
