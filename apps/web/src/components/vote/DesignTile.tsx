@@ -36,15 +36,8 @@ export function DesignTile({
   const name = design.displayName ?? (design.ownerHandle ? `@${design.ownerHandle}` : null)
 
   return (
-    <li className="flv-panel row-span-5 grid grid-rows-subgrid gap-y-1.5 p-4">
-      {/* The title is the link a keyboard reaches; the picture is the same link for a pointer. */}
-      <Link
-        to="/s/$slug"
-        params={{ slug: design.slug }}
-        tabIndex={-1}
-        aria-hidden
-        className="relative mb-2 block overflow-hidden rounded-xl border border-flv-line bg-flv-soft"
-      >
+    <li className="flv-panel relative row-span-5 grid grid-rows-subgrid gap-y-1.5 p-4">
+      <div className="relative mb-2 overflow-hidden rounded-xl border border-flv-line bg-flv-soft">
         {badge ? <span className="absolute top-2 left-2 z-10 flex gap-1">{badge}</span> : null}
         <img
           src={design.image}
@@ -52,13 +45,19 @@ export function DesignTile({
           loading={eager ? 'eager' : 'lazy'}
           className="aspect-[4/5] w-full object-contain"
         />
-      </Link>
+      </div>
       <h2 className="font-display text-xl leading-tight text-flv-ink [overflow-wrap:anywhere] sm:text-2xl">
-        <Link to="/s/$slug" params={{ slug: design.slug }} className="hover:text-flv-accent">
+        {/* One link per card: it stretches over the whole card, so the picture opens it too. */}
+        <Link
+          to="/s/$slug"
+          params={{ slug: design.slug }}
+          className="after:absolute after:inset-0 after:rounded-[inherit] hover:text-flv-accent"
+        >
           {design.title}
         </Link>
       </h2>
-      <p data-testid="design-byline" className="font-body text-sm text-flv-muted">
+      {/* Above the card's link: the designer, the Vote button and the credit are links of their own. */}
+      <p data-testid="design-byline" className="relative z-10 w-fit font-body text-sm text-flv-muted">
         {getGarment({ garmentId: design.garmentId }).label}
         {name ? (
           <>
@@ -77,9 +76,9 @@ export function DesignTile({
           </>
         ) : null}
       </p>
-      <div className="font-body text-sm text-flv-muted">{votes}</div>
+      <div className="relative z-10 w-fit font-body text-sm text-flv-muted">{votes}</div>
       {/* Always there, so the rows line up whether a garment has a credit or not. */}
-      <div>
+      <div className="relative z-10 w-fit">
         <GownCredit garmentId={design.garmentId} />
       </div>
     </li>
