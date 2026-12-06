@@ -7,7 +7,6 @@ import {
   CAMERA_PRESET_POSITIONS,
   FIGURE_STILL_KNEE,
   figureStillBounds,
-  figureStillSeat,
   liveSeat,
   captureFov,
   presetTarget,
@@ -15,6 +14,7 @@ import {
   stillSeat,
   STUDIO_CAMERA,
 } from './studio-camera'
+import { figureStillSeat } from './fit-camera'
 import { createClothingMesh } from './tee-geometry'
 import type { TemplateManifest } from './template-manifest'
 import { COAT_V1 } from './templates/coat'

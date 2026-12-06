@@ -23,6 +23,7 @@ export function StudioViewToggle() {
       as="nav"
       aria-label={HOUSE_COPY.studioView}
       data-hint-anchor="panels"
+      data-stage-overlay
       className="flex rounded-full border border-flv-line bg-white p-0.5 lg:hidden"
     >
       {choices.map((choice) => {

@@ -8,7 +8,7 @@
  * `presented-bounds.ts` measures the box from the scene.
  */
 
-import { CAMERA_PRESET_POSITIONS, STUDIO_CAMERA, type CameraPresetName } from './studio-camera'
+import { CAMERA_PRESET_POSITIONS, STILL_FRAME, STUDIO_CAMERA, type CameraPresetName } from './studio-camera'
 
 export type Vec3 = readonly [number, number, number]
 export type Box = { min: Vec3; max: Vec3 }
@@ -256,4 +256,93 @@ export function presentationView({
     fill,
     turntable: orbit,
   })
+}
+
+/** Chrome laid over a stage's top and bottom edges (a view bar, a button), as shares of its height. */
+export type StageInsets = { top: number; bottom: number }
+
+/** Whether two measured boxes are the same, give or take a couple of millimetres. */
+export function sameBox(a: Box, b: Box, tolerance = 0.002) {
+  return [0, 1, 2].every((axis) => Math.abs(a.min[axis]! - b.min[axis]!) < tolerance && Math.abs(a.max[axis]! - b.max[axis]!) < tolerance)
+}
+
+/**
+ * The studio's live stage (beta audit, 6 Dec): `box` whole and centred in
+ * what the stage leaves open between the chrome over its top and bottom
+ * (`insets`), filling `PRESENTATION_FILL` of that, looking along
+ * `direction` (from the garment towards the camera: a view's seat, the
+ * sleeve views' too, so they show the whole garment from their side).
+ * The open band is framed as a frame of its own, then the camera drops so
+ * the band's middle is the garment's.
+ */
+export function stageView({
+  box,
+  direction,
+  fov,
+  aspect,
+  insets = { top: 0, bottom: 0 },
+}: {
+  box: Box
+  direction: Vec3
+  fov: number
+  aspect: number
+  insets?: StageInsets
+}): FittedView {
+  const open = Math.min(1, Math.max(0.4, 1 - insets.top - insets.bottom))
+  const tan = Math.tan((fov * Math.PI) / 360)
+  const fitted = fitCameraToBox({
+    box,
+    direction,
+    fov: (Math.atan(tan * open) * 360) / Math.PI,
+    aspect: aspect / open,
+  })
+  // The band's middle sits (bottom − top) of the half-height above the
+  // frame's: the camera drops that far. Seen in perspective, near and far
+  // corners move apart a little as it does, so the size and the drop are
+  // settled again against the whole frame, a few times over.
+  const corners = boxCorners({ box })
+  const toward = unit(minus(fitted.position, fitted.target))
+  const { up } = frameReach({ points: [], position: fitted.position, target: fitted.target, fov, aspect })
+  const middle = insets.bottom - insets.top
+  let distance = fitted.distance
+  let drop = middle * distance * tan
+  const seat = () => {
+    const aim: [number, number, number] = [fitted.target[0] - up[0] * drop, fitted.target[1] - up[1] * drop, fitted.target[2] - up[2] * drop]
+    const position: [number, number, number] = [aim[0] + toward[0] * distance, aim[1] + toward[1] * distance, aim[2] + toward[2] * distance]
+    return { position, target: aim, distance }
+  }
+
+  for (let pass = 0; pass < PASSES; pass += 1) {
+    const view = seat()
+    const reach = frameReach({ points: corners, position: view.position, target: view.target, fov, aspect })
+    distance *= Math.max((reach.top - reach.bottom) / 2 / (PRESENTATION_FILL * open), Math.max(reach.right, -reach.left) / PRESENTATION_SIDE_FILL)
+    drop += (middle - (reach.top + reach.bottom) / 2) * distance * tan
+  }
+
+  return seat()
+}
+
+/**
+ * Seat and aim for a still of the figure wearing the garment (`look_front`,
+ * `look_back`): from the preset's direction, as close as fits `bounds`
+ * (`figureStillBounds`) with the still's margin on every side, centred on
+ * them. Every corner of the bounds is inside, so every vertex of the garment
+ * is too. Null for the sleeve views, which frame their sleeve as before.
+ */
+export function figureStillSeat({
+  preset,
+  bounds,
+  margin = STILL_FRAME.minMargin,
+}: {
+  preset: CameraPresetName
+  bounds: Box
+  margin?: number
+}): { seat: [number, number, number]; target: [number, number, number] } | null {
+  if (!isPresentationPreset(preset)) {
+    return null
+  }
+
+  const fill = 1 - 2 * margin
+  const view = fitCameraToBox({ box: bounds, direction: presetDirection({ preset }), fov: STUDIO_CAMERA.fov, aspect: STILL_FRAME.width / STILL_FRAME.height, fill, sideFill: fill })
+  return { seat: view.position, target: view.target }
 }

@@ -143,28 +143,37 @@ export function DualStudio({
         })}
       >
         {children}
-        {/* The flat sides fold away, so the garment can take the whole stage. */}
-        {dual && lgUp && !moodBoardOpen ? (
-          <button
-            type="button"
-            aria-pressed={!flatSides}
-            onClick={() => {
-              setFlatSides({ flatSides: !flatSides })
-            }}
-            className="pointer-events-auto absolute top-3 left-3 z-10 min-h-9 border border-flv-line bg-white/90 px-3 font-body text-sm font-medium text-flv-ink hover:text-flv-accent"
-          >
-            {flatSides ? 'Hide flat sides' : 'Show flat sides'}
-          </button>
-        ) : null}
         {/*
           Remove, Duplicate and the rest for what is picked: one fixed corner
-          above the garment in every tool (collaborator, 5 Dec).
+          above the garment in every tool (collaborator, 5 Dec). At lg it
+          shares the top with the flat sides button, in one row that wraps in
+          a narrow 3D pane instead of laying one over the other.
         */}
-        {/* On a phone the Flat sides / 3D switch holds the top, so it sits just below. */}
-        {dual ? <SelectionActions className="absolute top-16 right-3 z-10 lg:top-3" /> : null}
+        {dual && lgUp ? (
+          <div data-stage-overlay className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
+            {/* The flat sides fold away, so the garment can take the whole stage. */}
+            {moodBoardOpen ? null : (
+              <button
+                type="button"
+                aria-pressed={!flatSides}
+                onClick={() => {
+                  setFlatSides({ flatSides: !flatSides })
+                }}
+                className="pointer-events-auto min-h-9 border border-flv-line bg-white/90 px-3 font-body text-sm font-medium whitespace-nowrap text-flv-ink hover:text-flv-accent"
+              >
+                {flatSides ? 'Hide flat sides' : 'Show flat sides'}
+              </button>
+            )}
+            <SelectionActions className="ml-auto" />
+          </div>
+        ) : dual ? (
+          // On a phone the Flat sides / 3D switch holds the top, so it sits just below.
+          <SelectionActions className="absolute top-16 right-3 z-10" />
+        ) : null}
         {/* Turn the tee to check a side while designing, as on the publish step. */}
         {dual && lgUp ? (
-          <div className="pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex justify-center">
+          <div className="@container pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex justify-center">
+            {/* A size container: the bar takes two rows in a narrow pane (`CameraPresetBar`). */}
             <CameraPresetBar />
           </div>
         ) : null}

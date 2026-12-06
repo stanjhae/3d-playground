@@ -42,6 +42,15 @@ export function CameraPresetBar({
   const cameraPreset = useEditorStore((state) => state.cameraPreset)
   const garmentId = useEditorStore((state) => state.garmentId)
   const setCameraPreset = useEditorStore((state) => state.setCameraPreset)
+  const presets = cameraBarPresets({ garmentId })
+  // Too narrow for one line of the full names (the 3D pane beside the flat
+  // sides, about 240 px at 1366; the pane is a size container,
+  // `DualStudio`): the short names in two even rows, rather than a lone view
+  // wrapped under the rest. Written out in full for Tailwind's scanner.
+  const narrow =
+    presets.length > 4
+      ? { bar: '@max-[22rem]:grid @max-[22rem]:grid-cols-3', button: '@max-[22rem]:min-h-9', full: '@max-[22rem]:hidden', short: 'hidden @max-[22rem]:inline' }
+      : { bar: '@max-[13rem]:grid @max-[13rem]:grid-cols-2', button: '@max-[13rem]:min-h-9', full: '@max-[13rem]:hidden', short: 'hidden @max-[13rem]:inline' }
   // With Draw on, Orbit turns the garment instead of drawing on it: say so,
   // and how to draw on it again (third outside test pass).
   const orbitTurnsInstead = useEditorStore(
@@ -53,7 +62,8 @@ export function CameraPresetBar({
   )
 
   return (
-    <div className="relative flex max-w-full flex-col gap-1.5">
+    // Laid over the stage: the garment is framed clear of it (`useStageFit`).
+    <div data-stage-overlay className="relative flex max-w-full flex-col gap-1.5">
       {/* The design's colourways, when it has any, on a phone: at lg they are in the studio bar. */}
       {compact ? <ColourwaySwitch /> : null}
       {orbitTurnsInstead ? (
@@ -68,12 +78,13 @@ export function CameraPresetBar({
       <RadioGroup
         as="nav"
         aria-label="Camera"
-        className={cn('flex justify-center rounded-xl border border-flv-line bg-flv-paper/92 py-2', {
-          'flex-wrap gap-x-3 px-3': !compact,
-          'max-w-full flex-nowrap gap-x-2.5 overflow-x-auto px-2.5 whitespace-nowrap': compact,
+        className={cn('flex max-w-full rounded-xl border border-flv-line bg-flv-paper/92 py-2 whitespace-nowrap', {
+          [`justify-center justify-items-center gap-x-3 px-3 ${narrow.bar}`]: !compact,
+          // A phone: one line that scrolls sideways at its narrowest.
+          'gap-x-2.5 overflow-x-auto px-2.5': compact,
         })}
       >
-        {cameraBarPresets({ garmentId }).map((preset) => (
+        {presets.map((preset) => (
           <button
             key={preset.id}
             type="button"
@@ -83,12 +94,21 @@ export function CameraPresetBar({
             onClick={() => {
               setCameraPreset({ cameraPreset: preset.id })
             }}
-            className={cn('min-h-11', chromeTextClass(), {
+            className={cn('min-h-11', compact ? '' : narrow.button, chromeTextClass(), {
               'text-flv-accent': cameraPreset === preset.id,
               'text-flv-muted hover:text-flv-accent': cameraPreset !== preset.id,
             })}
           >
-            {compact ? (COMPACT_LABELS[preset.label] ?? preset.label) : preset.label}
+            {compact ? (
+              (COMPACT_LABELS[preset.label] ?? preset.label)
+            ) : COMPACT_LABELS[preset.label] ? (
+              <>
+                <span className={narrow.full}>{preset.label}</span>
+                <span className={narrow.short}>{COMPACT_LABELS[preset.label]}</span>
+              </>
+            ) : (
+              preset.label
+            )}
           </button>
         ))}
       </RadioGroup>

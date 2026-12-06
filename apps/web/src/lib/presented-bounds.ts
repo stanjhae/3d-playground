@@ -61,7 +61,17 @@ function surfaceBox({ root }: { root: Object3D }) {
   return box
 }
 
-export function presentedBounds({ root }: { root: Object3D }): Box | null {
+export function presentedBounds({
+  root,
+  wholeFigure = false,
+}: {
+  root: Object3D
+  /**
+   * The figure head to feet, round what it wears: the studio's live stage
+   * and Runway, where a figure cut off at the shins looked like a mistake.
+   */
+  wholeFigure?: boolean
+}): Box | null {
   root.updateMatrixWorld(true)
   const figure = root.getObjectByName(FIGURE)
   const worn = root.getObjectByName(WORN_GARMENT)
@@ -71,6 +81,11 @@ export function presentedBounds({ root }: { root: Object3D }): Box | null {
     const garment = surfaceBox({ root: worn })
 
     if (!body.isEmpty() && !garment.isEmpty()) {
+      if (wholeFigure) {
+        body.union(garment)
+        return { min: body.min.toArray(), max: body.max.toArray() }
+      }
+
       return figureStillBounds({
         garment: { min: garment.min.toArray(), max: garment.max.toArray() },
         figure: { top: body.max.y, floor: body.min.y },

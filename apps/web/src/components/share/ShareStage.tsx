@@ -32,11 +32,13 @@ const ShareViewer = lazy(() => import('./ShareViewer'))
  * A phone's stage is 4:5, the page's width. Wider, a page-wide 16:9 stage
  * was a big, mostly empty box that pushed the garment below the fold of a
  * 1366×768 laptop (collaborator point 8): the stage is 4:3, as tall as the
- * screen leaves under the title and actions (23.5rem), centred, so the
- * design is the hero above the fold at every laptop size.
+ * screen leaves under the title and actions and above its view buttons
+ * (27rem), centred, so the design and the buttons that turn it are above the
+ * fold at every laptop size (beta audit, 6 Dec). Runway scrolls it clear of
+ * the site's sticky header (`scroll-mt-24`).
  */
 export const SHARE_STAGE_CLASS =
-  'relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_23.5rem),40rem)] sm:w-auto sm:max-w-full'
+  'relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_27rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
 
 type StageState = 'poster' | 'ask' | 'loading' | 'ready' | 'failed'
 
@@ -184,8 +186,8 @@ export function ShareStage({
       </div>
 
       {stage === 'ready' ? (
-        // `w-0 min-w-full`: as wide as the stage, without widening the column.
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:w-0 sm:min-w-full">
+        // One row under the stage, centred, wider than it if it needs to be: two rows pushed it below the fold.
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-center">
           <div role="group" aria-label="Turn to a view" className="flex flex-wrap gap-2">
             {shareViews({ sleeves }).map((view) => (
               <button
@@ -218,6 +220,8 @@ export function ShareStage({
                 onClick={() => {
                   if (!runway) {
                     setPreset(null)
+                    // The whole stage in view below the header while it turns (beta audit, 6 Dec).
+                    frame.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
                   }
 
                   setRunway(!runway)
