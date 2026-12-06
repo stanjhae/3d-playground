@@ -262,6 +262,95 @@ function r3fCatalogue(): Plugin {
   }
 }
 
+/** What drei's `useGLTF` does to every loader it makes; see `noMeshoptDecoder`. */
+const DREI_MESHOPT = {
+  importLine: "import { GLTFLoader, DRACOLoader, MeshoptDecoder } from 'three-stdlib';",
+  setDecoder: "loader.setMeshoptDecoder(typeof MeshoptDecoder === 'function' ? MeshoptDecoder() : MeshoptDecoder);",
+}
+
+/**
+ * Stops drei's `useGLTF` from giving each loader three-stdlib's meshopt
+ * decoder, so the decoder and its two embedded WebAssembly builds leave the
+ * stage chunk (about 5.7 KiB gzip). No model the app loads is meshopt
+ * compressed (Draco is the house format, `gltf-models.test.ts` checks every
+ * GLB in public/models), so nothing draws differently. A model that did need
+ * it would fail to load with GLTFLoader's own "setMeshoptDecoder must be
+ * called" error. Like `r3fCatalogue`, it runs in the build and the dev
+ * pre-bundle, and fails loudly if a drei upgrade changes the lines.
+ */
+function noMeshoptDecoder(): Plugin {
+  return {
+    name: 'flv-no-meshopt-decoder',
+    transform: {
+      filter: { id: /[\\/]@react-three[\\/]drei[\\/]core[\\/]Gltf\.js$/ },
+      handler(code) {
+        if (!code.includes(DREI_MESHOPT.importLine) || !code.includes(DREI_MESHOPT.setDecoder)) {
+          throw new Error("flv-no-meshopt-decoder: drei's useGLTF no longer sets the meshopt decoder as expected; update vite.config.ts")
+        }
+
+        return {
+          code: code
+            .replace(DREI_MESHOPT.importLine, "import { GLTFLoader, DRACOLoader } from 'three-stdlib';")
+            .replace(DREI_MESHOPT.setDecoder, ''),
+          map: null,
+        }
+      },
+    },
+  }
+}
+
+/**
+ * The imports GoTrueClient makes for sign-in methods the browser never calls
+ * (`browserAuthOnly`), each with the stand-in that replaces it. The admin API
+ * stays: `signOut` goes through `admin.signOut`.
+ */
+const GOTRUE_UNUSED_IMPORTS = [
+  {
+    // Sign in with an Ethereum wallet.
+    line: "import { createSiweMessage, fromHex, getAddress, toHex, } from './lib/web3/ethereum';",
+    stub: "const createSiweMessage = flvLeftOut('Web3 sign-in'), fromHex = createSiweMessage, getAddress = createSiweMessage, toHex = createSiweMessage;",
+  },
+  {
+    // Passkeys and WebAuthn MFA.
+    line: "import { createCredential, deserializeCredentialCreationOptions, deserializeCredentialRequestOptions, getCredential, serializeCredentialCreationResponse, serializeCredentialRequestResponse, browserSupportsWebAuthn, webAuthnAbortService, WebAuthnApi, } from './lib/webauthn';",
+    stub: "const createCredential = flvLeftOut('Passkeys'), deserializeCredentialCreationOptions = createCredential, deserializeCredentialRequestOptions = createCredential, getCredential = createCredential, serializeCredentialCreationResponse = createCredential, serializeCredentialRequestResponse = createCredential, browserSupportsWebAuthn = createCredential, webAuthnAbortService = { createNewAbortSignal: createCredential, cancelCeremony() {} }; class WebAuthnApi {}",
+  },
+]
+
+/**
+ * Leaves out of Supabase's auth client the parts the site never uses: Web3
+ * wallet sign-in and passkeys (about 3.2 KiB gzip, all of it
+ * in the entry chunk every page loads first). The site signs in by email
+ * (password or one-time code) and holds a session; `supabase-client.ts`
+ * builds the client and is the only browser code that touches it. A call
+ * into a part left out throws "left out of this build" instead of running.
+ * Server code imports the full client through supabase-js in Node, which no
+ * Vite plugin touches. Runs in the build and the dev pre-bundle, and fails
+ * loudly if an auth-js upgrade changes the imports.
+ */
+function browserAuthOnly(): Plugin {
+  return {
+    name: 'flv-browser-auth-only',
+    transform: {
+      filter: { id: /[\\/]@supabase[\\/]auth-js[\\/]dist[\\/]module[\\/]GoTrueClient\.js$/ },
+      handler(code) {
+        let patched = code
+
+        for (const { line, stub } of GOTRUE_UNUSED_IMPORTS) {
+          if (!patched.includes(line)) {
+            throw new Error(`flv-browser-auth-only: GoTrueClient no longer has "${line}"; update vite.config.ts`)
+          }
+
+          patched = patched.replace(line, stub)
+        }
+
+        const leftOut = "const flvLeftOut = (what) => () => { throw new Error(`@supabase/auth-js: ${what} is left out of this build (vite.config.ts)`) };"
+        return { code: `${leftOut}\n${patched}`, map: null }
+      },
+    },
+  }
+}
+
 /**
  * Puts everything the entry imports statically into one chunk (P4, 6 Dec).
  *
@@ -355,13 +444,20 @@ export default defineConfig(({ command, mode }) => {
       flvApiPlugin({ headers, previewHeaders }),
       supabaseCspPlugin({ supabase }),
       r3fCatalogue(),
+      noMeshoptDecoder(),
+      browserAuthOnly(),
       firstLoad.plugin,
     ],
     optimizeDeps: {
-      rolldownOptions: { plugins: [r3fCatalogue()] },
+      rolldownOptions: { plugins: [r3fCatalogue(), noMeshoptDecoder(), browserAuthOnly()] },
     },
     build: {
       rolldownOptions: {
+        // Inline every exported constant where it's read, not only the ones
+        // Rolldown judges worth it ('smart'): about 1.7 KiB off all JS. It
+        // doesn't fold a flag early enough to drop a lazy chunk; for that,
+        // write the env read out at the `lazy()` (see `MoodBoard` in create.tsx).
+        optimization: { inlineConst: { mode: 'all', pass: 1 } },
         output: {
           codeSplitting: { groups: [{ name: firstLoad.name }] },
         },

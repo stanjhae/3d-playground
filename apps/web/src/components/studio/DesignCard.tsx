@@ -1,9 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { Globe, Lock, Shirt } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 import { clearRecovery, indexedDbRecoveryStorage } from '../../lib/cloud-recovery'
-import { type DesignThumbnail, designStill, designThumbnail, keptThumbnail, thumbnailKey } from '../../lib/design-thumbnail'
+import { type DesignThumbnail, designThumbnail, keptThumbnail, thumbnailKey } from '../../lib/design-thumbnail'
+import { onDraftThumbnailStored } from '../../lib/flp-api/thumbnail-client'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { type DesignSummary, deleteDesign, unpublishDesign, updateDesign } from '../../lib/flp-api/client'
 import { tieLabel } from '../../lib/flp-api/compare'
@@ -53,18 +55,11 @@ export function DesignCard({
   const [busy, setBusy] = useState(false)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
   const renameButton = useRef<HTMLButtonElement>(null)
   const deleteButton = useRef<HTMLButtonElement>(null)
   const previousMode = useRef(mode)
 
   useEffect(() => {
-    if (mode === 'confirm-delete') {
-      dialog.current?.showModal()
-    } else {
-      dialog.current?.close()
-    }
-
     // The buttons come back with view mode: put focus back on the one used.
     if (mode === 'view' && previousMode.current !== 'view') {
       ;(previousMode.current === 'rename' ? renameButton : deleteButton).current?.focus()
@@ -104,10 +99,9 @@ export function DesignCard({
     if (result.ok) {
       // Local recovery for a deleted design would only offer a dead end.
       void clearRecovery({ storage: indexedDbRecoveryStorage, ownerId, designId: design.id })
-      setMode('view')
-      // Now, not on the next render: the open dialog makes the page inert,
-      // and the list moves focus as soon as it hears.
-      dialog.current?.close()
+      // Closed now, not on the next render: the open dialog makes the page
+      // inert, and the list moves focus as soon as it hears.
+      flushSync(() => setMode('view'))
       onDeleted()
     } else if (result.code !== 'account-changed') {
       setMode('view')
@@ -308,51 +302,54 @@ export function DesignCard({
         </p>
       </ConfirmDialog>
 
-      <dialog
-        ref={dialog}
-        aria-labelledby={`delete-title-${design.id}`}
-        className="m-auto max-w-md rounded-2xl border border-flv-line bg-white p-6 text-flv-ink shadow-[var(--shadow-flv)] backdrop:bg-black/40"
+      <ConfirmDialog
+        open={mode === 'confirm-delete'}
+        title={`Delete “${design.title}”?`}
+        confirmLabel="Delete design"
+        busyLabel="Deleting…"
+        cancelLabel="Keep it"
+        busy={busy}
+        onConfirm={() => void remove()}
         onCancel={() => setMode('view')}
       >
-        <h2 id={`delete-title-${design.id}`} className="font-display text-2xl [overflow-wrap:anywhere]">
-          Delete “{design.title}”?
-        </h2>
-        <p className="mt-2 font-body text-sm text-flv-muted">
+        <p>
           This deletes the design and all of its history. It cannot be undone.
           {design.visibility === 'published' ? ' Its public link stops working straight away.' : ''}
         </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className={smallButton} onClick={() => setMode('view')} autoFocus>
-            Keep it
-          </button>
-          <button
-            type="button"
-            className={`${smallButton} border-flv-accent text-flv-accent`}
-            disabled={busy}
-            onClick={() => void remove()}
-          >
-            {busy ? 'Deleting…' : 'Delete design'}
-          </button>
-        </div>
-      </dialog>
+      </ConfirmDialog>
     </div>
   )
 }
 
 /**
  * The design's picture, loaded once the card is near the screen so a long
- * list does not open every design at once. The shirt icon stays until then,
- * and if the picture cannot be made.
+ * list does not open every design at once. Until a picture has loaded, the
+ * card shows a soft pulsing placeholder rather than an empty box (the gown
+ * card, beta audit 6 Dec), and a newer one replaces the last only once it
+ * has loaded too. A flat still is replaced by a 3D one as soon as My Studio
+ * has drawn it (`thumbnail-backfill.ts`).
  */
 function CardThumbnail({ design }: { design: DesignSummary }) {
   const frame = useRef<HTMLDivElement>(null)
   const key = thumbnailKey({ design })
   const [loaded, setLoaded] = useState<{ key: string; thumbnail: DesignThumbnail | null } | null>(null)
   const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set())
+  // Bumped when this design's 3D still is stored, so the card loads it.
+  const [stored, setStored] = useState(0)
   // While a new key loads (a save, or publishing and unpublishing), the last
   // picture stays rather than dropping back to the placeholder; the new one
   // replaces it when it's ready (tester pass 3).
   const thumbnail = keptThumbnail({ loaded, key })
+
+  useEffect(
+    () =>
+      onDraftThumbnailStored(({ designId }) => {
+        if (designId === design.id) {
+          setStored((count) => count + 1)
+        }
+      }),
+    [design.id],
+  )
 
   useEffect(() => {
     const element = frame.current
@@ -398,31 +395,14 @@ function CardThumbnail({ design }: { design: DesignSummary }) {
       cancelled = true
       observer.disconnect()
     }
-    // A rename changes `design` but not `key`; the cached picture returns at once.
-  }, [design, key])
+    // A rename changes `design` but not `key`; the cached picture returns at
+    // once. `stored`: a 3D still just landed, and the cache let it go.
+  }, [design, key, stored])
 
-  // The stored front view or 3D still would not load: draw the flat front instead.
-  const [fallback, setFallback] = useState<{ key: string; thumbnail: DesignThumbnail | null } | null>(null)
-  const still = fallback?.key === key ? fallback.thumbnail : null
-  const failed = thumbnail !== null && broken.has(thumbnail.src)
-  const shown = [thumbnail, failed ? still : null].find((each) => each && !broken.has(each.src)) ?? null
-
-  useEffect(() => {
-    if (!failed || thumbnail?.kind === 'still') {
-      return
-    }
-
-    let cancelled = false
-    void designStill({ design }).then((result) => {
-      if (!cancelled) {
-        setFallback({ key, thumbnail: result })
-      }
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [failed, thumbnail, design, key])
+  // A picture that won't load is swapped for the flat front as it loads
+  // (`designThumbnail`); one that stops loading later (an expired link)
+  // leaves the placeholder until the next load.
+  const shown = thumbnail && !broken.has(thumbnail.src) ? thumbnail : null
 
   // A 3D still (published or the draft's own) has the studio's backdrop behind
   // the garment: the card's sides match it, so the still reads as the card.
@@ -433,7 +413,11 @@ function CardThumbnail({ design }: { design: DesignSummary }) {
       ref={frame}
       aria-hidden
       data-thumbnail={shown?.kind ?? 'placeholder'}
-      className={`flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl text-flv-muted ${studioStill ? STUDIO_BACKDROP_CLASS : 'bg-flv-soft'}`}
+      // Until a picture is ready (`designThumbnail` waits for it to load), a
+      // soft pulse, not an empty box.
+      className={`grid aspect-[4/3] grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-xl text-flv-muted ${
+        studioStill ? STUDIO_BACKDROP_CLASS : `bg-flv-soft ${shown ? '' : 'animate-pulse'}`
+      }`}
     >
       {shown ? (
         <img
