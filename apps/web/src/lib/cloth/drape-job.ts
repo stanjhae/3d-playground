@@ -1,5 +1,6 @@
 import { clothFromPattern } from '../pattern/build-cloth.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
+import { addTrims } from '../pattern/trim-cloth.ts'
 import { type ColliderBuild, bodyColliders } from './colliders.ts'
 import { SOLVER_VERSION, simulateCloth } from './solver.ts'
 
@@ -76,7 +77,11 @@ export function vertexNormals(positions: ArrayLike<number>, indices: ArrayLike<n
 
 export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage, transfer?: Transferable[]) => void) {
   try {
-    const built = clothFromPattern({ pattern: request.pattern, colliders: bodyColliders({ build: request.build }), spacing: request.spacing })
+    // Pockets drape with the garment; a pattern without them is built as before.
+    const built = addTrims({
+      built: clothFromPattern({ pattern: request.pattern, colliders: bodyColliders({ build: request.build }), spacing: request.spacing }),
+      pattern: request.pattern,
+    })
     let lastPost = -1
     const result = simulateCloth(built.input, {
       maxSeconds: MAX_DRAPE_SECONDS,

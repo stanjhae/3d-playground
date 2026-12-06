@@ -12,6 +12,8 @@ import { jpegBytesOf } from './pdf-writer.ts'
 import { getStudioGarment } from './studio-garment.ts'
 import { techPackPdf, type TechPackPicture } from './tech-pack.ts'
 import { techPackSpec } from './tech-pack-spec.ts'
+import { withoutTrims } from '../pattern/trims.ts'
+import { TRIMS } from '../studio-flags.ts'
 
 /**
  * The studio's downloads beyond the PNG (M5), run in the browser: nothing
@@ -30,8 +32,14 @@ function save({ data, type, kind, extension }: { data: BlobPart; type: string; k
   return downloadBlob({ blob: new Blob([data], { type }), fileName: exportFileName({ title: designTitle(), kind, date: new Date(), extension }) })
 }
 
-function currentPieces() {
+/** The pattern as the studio drapes it: its trims only while they're on (`VITE_FLP_TRIMS`). */
+function currentPattern() {
   const pattern = useEditorStore.getState().document.pattern?.pattern
+  return pattern ? (TRIMS ? pattern : withoutTrims(pattern)) : null
+}
+
+function currentPieces() {
+  const pattern = currentPattern()
   return pattern ? exportPieces({ pattern }) : []
 }
 
@@ -106,6 +114,7 @@ export async function downloadTechPack({ canvas, overlays, onProgress }: { canva
     overrides: state.document.overrides,
     garmentLabel: getGarment({ garmentId: state.garmentId }).label,
     pieces,
+    collar: currentPattern()?.trims?.collar ?? null,
   })
   const bytes = techPackPdf({ title, date: new Date(), views, sides, sections, pieces })
   return save({ data: bytes as Uint8Array<ArrayBuffer>, type: 'application/pdf', kind: 'spec-sheet', extension: 'pdf' })

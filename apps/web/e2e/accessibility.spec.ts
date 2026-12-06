@@ -1,11 +1,12 @@
-import AxeBuilder from '@axe-core/playwright'
-import { type Locator, type Page, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
+import { expectWcag as expectAccessible, tabTo, walkFocus } from './a11y'
 import { confirmBlankPublish, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn } from './helpers'
 
 /**
  * Automated accessibility scan of the alpha's pages (Q06 #191). Fails on
- * serious or critical WCAG 2.1 A/AA violations; minor ones are reported.
+ * any WCAG 2.2 A/AA violation (`e2e/a11y.ts`); `a11y-wcag22.spec.ts` covers
+ * the rest of the product's pages and studio states.
  */
 
 const emails: string[] = []
@@ -14,108 +15,7 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
-async function expectAccessible({ page, name }: { page: Page; name: string }) {
-  // Measure what people see once the page settles, not a fade-in's first
-  // frame (the hero rises from opacity 0.001). Scroll-driven reveals run on
-  // a scroll timeline and never finish, so only time-based ones are awaited.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((animation) => animation.timeline === document.timeline && animation.effect?.getTiming().iterations !== Infinity)
-        .map((animation) => animation.finished.catch(() => undefined)),
-    ),
-  )
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    // The WebGL canvas and its overlays are covered by the 2D panels.
-    .exclude('canvas[data-engine]')
-    .analyze()
-  const blocking = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-
-  for (const violation of results.violations) {
-    console.log(`[axe] ${name}: ${violation.impact} ${violation.id} (${violation.nodes.length}) ${violation.help}`)
-  }
-
-  expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
-}
-
-/** Tabs to `target` the way a keyboard user would, and fails if it can't be reached. */
-async function tabTo({ page, target }: { page: Page; target: Locator }) {
-  await expect(target).toBeVisible()
-
-  for (let presses = 0; presses < 200; presses += 1) {
-    if (await target.evaluate((element) => element === document.activeElement)) {
-      return
-    }
-
-    await page.keyboard.press('Tab')
-  }
-
-  throw new Error(`Tab never reached ${target}`)
-}
-
-/** Tabs through the page, noting anything focused with no visible mark or out of sight. */
-async function walkFocus({ page, name, problems }: { page: Page; name: string; problems: string[] }) {
-  await page.evaluate(() => {
-    ;(window as { focusSeen?: WeakSet<Element> }).focusSeen = new WeakSet()
-  })
-  let reached = 0
-
-  for (let presses = 0; presses < 250; presses += 1) {
-    await page.keyboard.press('Tab')
-    const focused = await page.evaluate(() => {
-      const element = document.activeElement as HTMLElement | null
-
-      if (!element || element === document.body) {
-        return null
-      }
-
-      const seen = (window as unknown as { focusSeen: WeakSet<Element> }).focusSeen
-      const repeat = seen.has(element)
-      seen.add(element)
-      const style = getComputedStyle(element)
-      const box = element.getBoundingClientRect()
-      const middle = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-      const visibleColor = (color: string) => !/transparent|rgba\(.*, 0\)$|\/ 0\)$/.test(color)
-      return {
-        repeat,
-        id: `${element.tagName} ${element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30) ?? ''} ${element.getAttribute('placeholder') ?? ''}`.trim(),
-        marked:
-          style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0 && visibleColor(style.outlineColor),
-        inSight:
-          box.width > 0 &&
-          box.bottom > 0 &&
-          box.top < window.innerHeight &&
-          Boolean(middle && (element === middle || element.contains(middle) || middle.contains(element))),
-      }
-    })
-
-    // Past the last control focus leaves the page, then wraps to the first.
-    if (!focused) {
-      continue
-    }
-
-    if (focused.repeat) {
-      break
-    }
-
-    reached += 1
-
-    if (!focused.marked) {
-      problems.push(`${name}: no focus mark on ${focused.id}`)
-    }
-
-    if (!focused.inSight) {
-      problems.push(`${name}: focus hidden on ${focused.id}`)
-    }
-  }
-
-  console.log(`[focus] ${name}: ${reached} controls`)
-  expect(reached, `${name}: Tab reached something`).toBeGreaterThan(0)
-}
-
-test('the landing has no serious violations on a desktop, a phone or without WebGL, and its focus shows', async ({ page }) => {
+test('the landing meets WCAG 2.2 AA on a desktop, a phone or without WebGL, and its focus shows', async ({ page }) => {
   for (const [width, height] of [
     [1280, 800],
     [390, 800],
@@ -137,7 +37,7 @@ test('the landing has no serious violations on a desktop, a phone or without Web
   expect(problems).toEqual([])
 })
 
-test('sign-in, My Studio, studio, shared page and privacy have no serious violations', async ({ page, browser }) => {
+test('sign-in, My Studio, studio, shared page and privacy meet WCAG 2.2 AA', async ({ page, browser }) => {
   // Publishing renders three views in software WebGL on CI runners.
   test.setTimeout(240_000)
   await page.goto('/sign-in')
@@ -172,7 +72,7 @@ test('sign-in, My Studio, studio, shared page and privacy have no serious violat
   await visitor.close()
 })
 
-test('the code step, history, publish review and published state have no serious violations', async ({ page }) => {
+test('the code step, history, publish review and published state meet WCAG 2.2 AA', async ({ page }) => {
   test.setTimeout(240_000)
   const email = newEmail({ label: 'a11y-steps' })
   emails.push(email)
