@@ -7,14 +7,16 @@ import type { DesignDocument } from '../../lib/design-document'
 import type { MaterialOverride } from '../../lib/design-schema'
 import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
 import { shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
-import { buildPatternScene } from '../../lib/pattern/pattern-scene'
+import { buildPatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
+import { withoutTrims } from '../../lib/pattern/trims'
+import { TRIMS } from '../../lib/studio-flags'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
 import { SOLVER_VERSION } from '../../lib/cloth/solver'
 import { useEditorStore } from '../../lib/editor-store'
 import { fetchStoredMesh, storeMesh } from '../../lib/pattern/mesh-sync'
 import { resolveTemplate } from '../../lib/template-manifest'
 import { SeatedForm } from './Garment'
-
+import { PatternTrims } from './PatternTrims'
 
 /** A drape left alone this long is stored, so the next visit loads it instead of draping. */
 const STORE_AFTER_MS = 30_000
@@ -37,9 +39,12 @@ export default function PatternGarment({
   fallback: ReactNode
 }) {
   const render = inkDocument.pattern
+  // Without the trims flag a pattern drapes as if it had none (they stay stored).
+  const draped = useMemo(() => (TRIMS ? render.pattern : withoutTrims(render.pattern)), [render.pattern])
   // The render document is rebuilt on every edit; only a pattern change re-drapes.
-  const patternKey = useMemo(() => JSON.stringify(render.pattern), [render.pattern])
-  const [mesh, setMesh] = useState<DrapedMesh | null>(null)
+  const patternKey = useMemo(() => JSON.stringify(draped), [draped])
+  const [shown, setShown] = useState<{ mesh: DrapedMesh; pattern: CanonicalPattern } | null>(null)
+  const mesh = shown?.mesh ?? null
 
   // A saved design's stored drape comes first; the studio drapes only what
   // it hasn't seen, and stores a drape that's been left alone a while.
@@ -52,7 +57,8 @@ export default function PatternGarment({
     const drapes = sharedDrapeClient()
 
     const show = (draped: DrapedMesh) => {
-      setMesh(draped)
+      // The pattern it was draped from, so its trims are dressed on the right cloth.
+      setShown({ mesh: draped, pattern })
       usePatternDrape.setState({ state: 'ready', progress: 1 })
     }
 
@@ -136,11 +142,26 @@ export default function PatternGarment({
     usePanelShapes.getState().setShapes({ src: `pattern:${patternKey.length}:${hashString(patternKey)}`, shapes: shapesFromScene({ scene, panelUv }) })
   }, [panelUv, patternKey, picking, scene])
 
+  // Trims dress the drape they were draped with: a newer pattern's wait for its own drape.
+  const trimmed = TRIMS && shown?.pattern.trims ? shown : null
+  const seat = useMemo(() => patternSeat({ pattern: render.pattern }), [render.pattern])
+  // Trims are cut from the garment's cloth: its base colour, as `SeatedForm` paints the body.
+  const trimColor = useMemo(() => {
+    const body = overrides.findLast((override) => override.meshName === 'body')?.color
+    const resolved = resolveTemplate({ id: render.pattern.basis.templateId, version: render.pattern.basis.templateVersion })
+    return body ?? (resolved.ok ? resolved.manifest.material.color : '#ffffff')
+  }, [overrides, render.pattern])
+
   if (!scene) {
     return <>{fallback}</>
   }
 
-  return <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
+  return (
+    <>
+      <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
+      {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} /> : null}
+    </>
+  )
 }
 
 /** A short, stable tag for a string (FNV-1a), for cache keys. */
