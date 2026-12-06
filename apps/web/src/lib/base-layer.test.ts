@@ -1,7 +1,7 @@
 import { MeshStandardMaterial, ShaderLib } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { BASE_LAYER_CUT, dressBaseLayer, wearsBaseLayer } from './base-layer'
+import { BASE_LAYER_CUT, BASE_TOP_BODICE_SHARE, coverBaseTop, dressBaseLayer, wearsBaseLayer, wearsBaseTop } from './base-layer'
 
 /**
  * The figures' base layer (beta audit, 6 Dec): shorts on both, a crop top on
@@ -64,5 +64,56 @@ describe('dressBaseLayer', () => {
     expect(shader.fragmentShader).toContain('uniform vec3 baseTone;')
     expect(shader.fragmentShader).toContain('diffuseColor.rgb = mix(diffuseColor.rgb, baseTone')
     expect(shader.uniforms.baseTone).toBeDefined()
+  })
+})
+
+describe('coverBaseTop', () => {
+  /** Skin points (x, y, z each): four across the female top, the last on the shorts. */
+  const rest = [0, 1.2, 0.1, 0.1, 1.25, 0.1, -0.1, 1.3, 0.1, 0.15, 1.3, 0, 0, 0.8, 0.1]
+  const sides = (material: MeshStandardMaterial) => (material.userData.baseLayer as { sides: { value: number } }).sides.value
+
+  test('the points are where the top is, but the last', () => {
+    expect([0, 1, 2, 3, 4].map((i) => wearsBaseTop({ build: 'female', x: rest[i * 3]!, y: rest[i * 3 + 1]! }))).toEqual([true, true, true, true, false])
+  })
+
+  test('under a bodice the top’s sides go; under trousers alone they stay', () => {
+    const dressed = dressBaseLayer({ material: new MeshStandardMaterial(), build: 'female' })
+    // A dress (beta, 7 Dec): most of the top under the cloth, its side under the arm bare.
+    expect(coverBaseTop({ material: dressed, rest, covered: [1, 1, 0, 0, 1] })).toBe(false)
+    expect(sides(dressed)).toBe(0)
+    // Trousers: the shorts covered, none of the top.
+    expect(coverBaseTop({ material: dressed, rest, covered: [0, 0, 0, 0, 1] })).toBe(true)
+    expect(sides(dressed)).toBe(1)
+  })
+
+  test('an open front (the gown’s, the overall’s bib) is no bodice', () => {
+    const dressed = dressBaseLayer({ material: new MeshStandardMaterial(), build: 'female' })
+    const many = Array.from({ length: 20 }, (_, i) => [0, 1.2 + i * 0.005, 0.1]).flat()
+    // Just under the share: 4 of 20.
+    const covered = Array.from({ length: 20 }, (_, i) => (i < 20 * BASE_TOP_BODICE_SHARE - 1 ? 1 : 0))
+    expect(coverBaseTop({ material: dressed, rest: many, covered })).toBe(true)
+  })
+
+  test('nothing worn draws it whole again', () => {
+    const dressed = dressBaseLayer({ material: new MeshStandardMaterial(), build: 'female' })
+    coverBaseTop({ material: dressed, rest, covered: [1, 1, 1, 1, 1] })
+    expect(coverBaseTop({ material: dressed, rest, covered: null })).toBe(true)
+    expect(sides(dressed)).toBe(1)
+  })
+
+  test('a skin without the base layer, or the male figure (no top), is left alone', () => {
+    expect(coverBaseTop({ material: new MeshStandardMaterial(), rest, covered: [1, 1, 1, 1, 1] })).toBe(true)
+    const male = dressBaseLayer({ material: new MeshStandardMaterial(), build: 'male' })
+    expect(coverBaseTop({ material: male, rest, covered: [1, 1, 1, 1, 1] })).toBe(true)
+  })
+
+  test('the shader reads the sides from the uniform the cover sets', () => {
+    const shader = { uniforms: {} as Record<string, { value: number }>, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader }
+    const dressed = dressBaseLayer({ material: new MeshStandardMaterial(), build: 'female' })
+    dressed.onBeforeCompile(shader as never, undefined as never)
+    expect(shader.vertexShader).toContain('vRestNormal = normal;')
+    expect(shader.fragmentShader).toContain('uniform float baseTopSides;')
+    coverBaseTop({ material: dressed, rest, covered: [1, 1, 0, 0, 1] })
+    expect(shader.uniforms.baseTopSides!.value).toBe(0)
   })
 })

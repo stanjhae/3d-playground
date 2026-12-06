@@ -25,7 +25,7 @@ import {
   type LegPose,
 } from './avatar-geometry'
 import { clothProbe, POKE_REACH, skinCover, uncoveredIndex } from './avatar-cover'
-import { dressBaseLayer } from './base-layer'
+import { coverBaseTop, dressBaseLayer } from './base-layer'
 
 /**
  * The styled figures (`public/models/avatars`, `scripts/build-avatars.mjs`)
@@ -503,6 +503,8 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
     if (!(poking[drawn[t]] || poking[drawn[t + 1]] || poking[drawn[t + 2]])) kept.push(drawn[t], drawn[t + 1], drawn[t + 2])
   }
   drawIndex(body, kept)
+  // Under a bodice the base layer's top loses its sides, which only showed through the armhole.
+  coverBaseTop({ material: mesh.material, rest: body.rest, covered })
   return (fullIndex.length - kept.length) / 3
 }
 
@@ -742,6 +744,7 @@ export function uncoverSkin({ figure }: { figure: StyledFigure }) {
   attribute.needsUpdate = true
 
   drawIndex(body, body.fullIndex)
+  coverBaseTop({ material: body.mesh.material, rest: body.rest, covered: null })
 }
 
 function drawIndex(body: BodySkin, index: ArrayLike<number>) {
