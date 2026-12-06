@@ -127,10 +127,9 @@ describe('base stripes and check meet at the side seams', () => {
     expect(seamAgreement({ version: 6, base })).toBeGreaterThan(0.95)
   })
 
-  test('turned stripes and a check, which need the across phase as well', () => {
-    expect(seamAgreement({ version: 6, base: { kind: 'stripes', colors: ['#f3efe6', '#1a1c22'], period: 0.03, angle: 0.6 } })).toBeGreaterThan(0.95)
-    expect(seamAgreement({ version: 6, base: { kind: 'check', colors: ['#f3efe6', '#1a1c22'], period: 0.04 } })).toBeGreaterThan(0.95)
-  })
+  // Turned stripes and a check need the across phase as well. This measured
+  // it at the rectangles' edges, but the tee's side seams curve inside them;
+  // `print-space.test.ts` samples the model's own seams instead (6 Dec).
 
   test('@5 keeps its own drawing: each panel phased from its own stamp', () => {
     const base: GarmentBase = { kind: 'stripes', colors: ['#f3efe6', '#1a1c22'], period: 0.03, angle: 0 }

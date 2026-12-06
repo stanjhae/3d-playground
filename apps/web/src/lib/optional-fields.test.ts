@@ -550,10 +550,12 @@ test('uniform layers on tee @2, @4 and @5 draw exactly as pinned', async () => {
   // word. R2 drew them bit for bit the same. The seam-gaps writer (atlas
   // compiler 2) re-approved @4 and @5: their panels now bleed into the
   // padding round them and clip edges round outward. @2's panels touch, so
-  // it has no padding to bleed into and draws as before.
+  // it has no padding to bleed into and draws as before. Print fidelity
+  // (atlas compiler 3) re-approved @4 and @5 again: their base stripes are
+  // laid out in the model's print space, to meet at the seams.
   expect(out).toEqual([
     'a8e543d224554ae9d9a42a1a6db664ec17e232606a99d4236048592af2cbcb12',
-    '49852e3926b3dc8f13b5d14968d9a5de6535a086aa5dcb33b89c93a67d7891a1',
-    'fd2821aae78a782c6576cb9fbf0415df55d3553c354f8e140d1778be9b397fbe',
+    '156320811876b50f80efb4dad1fbc770988b8e678ba25006a150b25548f3e877',
+    'e3f8d7fb41d782912a4a08384c45653ecff9b59baa23c1b9c193cc506e1d3e58',
   ])
 })
