@@ -60,6 +60,7 @@ const FLAG_KEYS = [
   'VITE_FLP_MOOD_BOARD',
   'VITE_FLP_TRIMS',
   'VITE_FLP_SKETCH',
+  'VITE_FLP_MATCHUPS',
 ] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
 

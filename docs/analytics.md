@@ -43,6 +43,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Publish and share | `published`, `publish_succeeded`, `publish_failed`, `share_link_copied` (`source`: studio, share_page, look), `image_downloaded` (`kind`) |
 | Vote | `vote_cast`, `vote_retracted`, `compare_chosen`, `viewed_demo`, `compare_opened` (`source`: vote_header, promo), `compare_promo_dismissed` |
 | Growth loop | `shared` (`source`, `via`: device, x, whatsapp, pinterest, facebook), `make_your_own_clicked` (`source`: share_page), `download_info_opened` (`kind`: png, glb, pdf, svg, dxf). Names in `GROWTH_EVENTS` (`analytics.ts`) |
+| This or that (`VITE_FLP_MATCHUPS`) | `matchup_created` (`source`: compare, share_page), `matchup_viewed` (`result`: open, ended; `step`: signed_in, signed_out), `matchup_picked` (`via`: tap, button, after_sign_in), `matchup_shared` (`via`: device, copy, x, whatsapp, pinterest, facebook), `matchup_make_your_own` (`source`: matchup). The route is `/m/:slug`, never the slug. Names in `MATCHUP_EVENTS` (`analytics.ts`) |
 
 ### Friction signals
 
