@@ -19,6 +19,7 @@ import { Garment } from './Garment'
 import { STUDIO_CAMERA, StudioOrbit, StudioStage } from './StudioStage'
 import { AtlasStatusNote } from './AtlasStatusNote'
 import { PatternDrapeChip } from './PatternDrapeChip'
+import { GpuPacing } from './GpuPacing'
 import { WebglContextWatcher, WebglGuard } from './WebglGuard'
 
 function HouseCaption({
@@ -143,6 +144,7 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
           </StudioStage>
           <StudioOrbit intro turntable={isHouse} />
           <WebglContextWatcher />
+          <GpuPacing />
           {isHouse ? null : <EditRenderProbe />}
           {isHouse ? null : <ClothDropTarget />}
           {isHouse ? null : <ClothTwoFinger />}
