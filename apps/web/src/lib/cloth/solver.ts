@@ -38,6 +38,21 @@ export type ClothInput = {
    * the same, as before this field existed.
    */
   invMass?: Float64Array
+  /**
+   * Trims: particles sewn onto the middle of another piece, not edge to
+   * edge. Each one is pulled onto a point inside a triangle of the other
+   * piece (`tri`, three particles each; `weights`, its barycentric
+   * weights), ramping in like the stitches. A patch pocket is sewn this way
+   * along its sewn edges. Absent (every pattern without trims), the solve
+   * is exactly as before, so `SOLVER_VERSION` stands.
+   */
+  attach?: {
+    particle: Uint32Array
+    tri: Uint32Array
+    weights: Float64Array
+    /** Per attach, XPBD compliance (m/N); 0 (sewn) when absent. A soft one only rests the cloth on the other. */
+    compliance?: Float64Array
+  }
 }
 
 export type ClothOptions = {
@@ -153,6 +168,10 @@ export function simulateCloth(input: ClothInput, options: ClothOptions = {}): Cl
 
     for (let k = 0; k < stitchCount; k += 1) {
       solveDistance(x, w, stitches[k * 2]!, stitches[k * 2 + 1]!, 0, stitchAlpha)
+    }
+
+    if (input.attach) {
+      solveAttach(x, w, input.attach, stitchAlpha, 1 / (dt * dt))
     }
 
     for (let i = 0; i < n; i += 1) {
@@ -288,6 +307,59 @@ function solveDistance(x: Float64Array, w: Float64Array, i: number, j: number, r
   x[b] = x[b]! - sx * wj
   x[b + 1] = x[b + 1]! - sy * wj
   x[b + 2] = x[b + 2]! - sz * wj
+}
+
+/** Pulls each attached particle onto its barycentric point (zero rest length). */
+function solveAttach(x: Float64Array, w: Float64Array, attach: NonNullable<ClothInput['attach']>, alpha: number, soft: number) {
+  const { particle, tri, weights } = attach
+
+  for (let k = 0; k < particle.length; k += 1) {
+    const p = particle[k]! * 3
+    const i0 = tri[k * 3]!
+    const i1 = tri[k * 3 + 1]!
+    const i2 = tri[k * 3 + 2]!
+    const b0 = weights[k * 3]!
+    const b1 = weights[k * 3 + 1]!
+    const b2 = weights[k * 3 + 2]!
+    const tx = b0 * x[i0 * 3]! + b1 * x[i1 * 3]! + b2 * x[i2 * 3]!
+    const ty = b0 * x[i0 * 3 + 1]! + b1 * x[i1 * 3 + 1]! + b2 * x[i2 * 3 + 1]!
+    const tz = b0 * x[i0 * 3 + 2]! + b1 * x[i1 * 3 + 2]! + b2 * x[i2 * 3 + 2]!
+    const dx = x[p]! - tx
+    const dy = x[p + 1]! - ty
+    const dz = x[p + 2]! - tz
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz)
+
+    if (len < 1e-12) {
+      continue
+    }
+
+    const wp = w[particle[k]!]!
+    const wsum = wp + b0 * b0 * w[i0]! + b1 * b1 * w[i1]! + b2 * b2 * w[i2]!
+
+    if (wsum === 0) {
+      continue
+    }
+
+    const a = attach.compliance ? Math.max(alpha, attach.compliance[k]! * soft) : alpha
+    const lambda = -len / (wsum + a)
+    const nx = dx / len
+    const ny = dy / len
+    const nz = dz / len
+    x[p] = x[p]! + nx * lambda * wp
+    x[p + 1] = x[p + 1]! + ny * lambda * wp
+    x[p + 2] = x[p + 2]! + nz * lambda * wp
+
+    for (const [i, b] of [
+      [i0, b0],
+      [i1, b1],
+      [i2, b2],
+    ] as const) {
+      const s = -lambda * b * w[i]!
+      x[i * 3] = x[i * 3]! + nx * s
+      x[i * 3 + 1] = x[i * 3 + 1]! + ny * s
+      x[i * 3 + 2] = x[i * 3 + 2]! + nz * s
+    }
+  }
 }
 
 type PreparedCollider = {
