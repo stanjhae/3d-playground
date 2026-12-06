@@ -45,7 +45,7 @@ import { ATLAS_COMPILER_VERSION, artworkState, useAtlasBuild } from '../../lib/a
 import { createLiveAtlas } from '../../lib/paint-atlas'
 import { activeOutlineOpacity, ACTIVE_OUTLINE_HOLD_MS, usePanelPointer, watchPanelPointer } from '../../lib/selection-chrome'
 import { LIVE_STROKE_CACHE } from '../../lib/studio-flags'
-import { useTextFacesVersion } from '../../lib/text-faces'
+import { textFacesVersion, useTextFacesVersion } from '../../lib/text-faces'
 import { detailNormalMap, resolveDetail } from '../../lib/fabric-detail'
 import { useFabricTextures } from '../../lib/fabric-textures'
 import { readGarmentMaterial, useGarmentMaterialProbe } from '../../lib/garment-material-probe'
@@ -666,8 +666,17 @@ export function SeatedForm({
       }
 
       const texture = ref.current
+      // Whether this drawing is the whole design, asked before it is drawn:
+      // asking can find a face newly loaded, which moves the font version,
+      // so the drawing below is then made afresh with the word in it rather
+      // than taken from the cache without it (collaborator point 8, 6 Dec:
+      // a word added just before publishing missing from the stills). A
+      // face found loaded while drawing only leaves this saying 'loading'
+      // until the redraw it brings.
+      const state = artworkState({ document: inkDocument, images: layerImages, imagesSettled })
       const buffer = (draft ? draftAtlas : liveAtlas)({
-        fontVersion: textFaces,
+        // The version now, not this render's: a face can land between.
+        fontVersion: textFacesVersion(),
         document: applyLayerEdit({
           document: inkDocument,
           edit: picking ? activeLayerEdit : null,
@@ -797,7 +806,7 @@ export function SeatedForm({
             canonical: getCanonicalDocument(),
             revision: editor.revision,
             compilerVersion: ATLAS_COMPILER_VERSION,
-            state: artworkState({ document: inkDocument, images: layerImages, imagesSettled }),
+            state,
           },
         })
       }

@@ -33,6 +33,22 @@ function bump() {
   }
 }
 
+/**
+ * A face found loaded by `check` before its load's promise settled: the
+ * version moves now, so a cache keyed on it (the 3D view's live atlas)
+ * can't hand back a drawing that left the word out while this call says
+ * the word is ready; listeners hear of it after the current task's work,
+ * since this can be asked mid-render.
+ */
+function bumpSoon() {
+  version += 1
+  queueMicrotask(() => {
+    for (const listener of listeners) {
+      listener()
+    }
+  })
+}
+
 function faceFont({ face, size }: { face: CanonicalTextFace; size: number }) {
   return faceCss({ face, size })
 }
@@ -72,6 +88,13 @@ export function textFaceState({
   try {
     if (fonts.check(font, text)) {
       settled.set(key, 'ready')
+
+      // Someone was told 'loading' for it, and may hold a drawing without it
+      // (collaborator point 8, 6 Dec: a word missing from published stills).
+      if (pending.has(key)) {
+        bumpSoon()
+      }
+
       return 'ready'
     }
   } catch {
@@ -93,6 +116,12 @@ export function textFaceState({
     void Promise.race([load, timeout]).then((state) => {
       clearTimeout(timer)
       pending.delete(key)
+
+      // Already found ready by `check`, and announced then.
+      if (settled.get(key) === 'ready') {
+        return
+      }
+
       settled.set(key, state === 'ready' ? 'ready' : 'failed')
       bump()
     })
