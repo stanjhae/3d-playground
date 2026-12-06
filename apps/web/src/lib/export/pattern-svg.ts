@@ -1,5 +1,6 @@
 import type { Point2 } from '../pattern/triangulate.ts'
 import { SEAM_ALLOWANCE_MM, formatMm, type ExportPiece } from './pattern-pieces.ts'
+import { sewnEdgesText } from '../pattern/trims.ts'
 
 /**
  * Pattern pieces as one SVG at true size: one user unit is one millimetre
@@ -74,6 +75,18 @@ export function patternSvg({
       .map((hole) => `<path class="cut" d="${pathOf(hole.cutLine, at)}"/><path class="sew" d="${pathOf(hole.sewLine, at)}"/>`)
       .join('')
     const name = `${piece.label}${piece.mirrored ? ' (mirrored)' : ''}`
+    // Trims: where a pocket is sewn on (its sew line, dotted) and each button (a ring and a cross).
+    const marks = [
+      ...piece.marks.pockets.map((ring) => `<path class="mark" d="${pathOf(ring, at)}"/>`),
+      ...piece.marks.buttons.map(({ at: point, sizeMm }) => {
+        const [bx, by] = toPage(point, at)
+        const r = round(sizeMm / 2)
+        return `<g class="button"><circle cx="${bx}" cy="${by}" r="${r}"/><line x1="${round(bx - r)}" y1="${by}" x2="${round(bx + r)}" y2="${by}"/><line x1="${bx}" y1="${round(by - r)}" x2="${bx}" y2="${round(by + r)}"/></g>`
+      }),
+    ].join('')
+    const sewnOnto = piece.sewnOnto
+      ? `<text class="size" x="${labelX}" y="${round(labelY + 17)}">${escapeXml(`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`)}</text>`
+      : ''
 
     return [
       `<g id="piece-${escapeXml(piece.id)}" data-piece="${escapeXml(piece.id)}">`,
@@ -86,6 +99,8 @@ export function patternSvg({
       `<text class="name" x="${labelX}" y="${labelY}">${escapeXml(name)}</text>`,
       `<text class="size" x="${labelX}" y="${round(labelY + 9)}">${escapeXml(`${formatMm(piece.widthMm)} × ${formatMm(piece.heightMm)}`)}</text>`,
       `<g class="seam">${seams}</g>`,
+      marks ? `<g class="trims">${marks}</g>` : '',
+      sewnOnto,
       `</g>`,
     ].join('')
   })
@@ -94,9 +109,9 @@ export function patternSvg({
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}mm" height="${round(height)}mm" viewBox="0 0 ${round(width)} ${round(height)}">`,
     `<title>${escapeXml(title || 'Untitled design')}: pattern pieces</title>`,
-    `<desc>Millimetres, 1:1. Solid: cut line. Dashed: sew line, ${allowance} mm inside. Ticks: notches. Arrow: straight grain. Letters pair the edges sewn together.</desc>`,
+    `<desc>Millimetres, 1:1. Solid: cut line. Dashed: sew line, ${allowance} mm inside. Ticks: notches. Arrow: straight grain. Letters pair the edges sewn together. Dotted: where a pocket is sewn on. Ringed cross: a button.</desc>`,
     `<defs><marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1a1c22"/></marker></defs>`,
-    `<style>.cut{fill:none;stroke:#1a1c22;stroke-width:0.5}.sew{fill:none;stroke:#e0141f;stroke-width:0.35;stroke-dasharray:3 2}.notch line{stroke:#1a1c22;stroke-width:0.5}.grain{stroke:#1a1c22;stroke-width:0.35}text{font-family:Helvetica,Arial,sans-serif;fill:#1a1c22;text-anchor:middle}.name{font-size:8px;font-weight:600}.size{font-size:5px}.seam text{font-size:5px;fill:#e0141f}</style>`,
+    `<style>.cut{fill:none;stroke:#1a1c22;stroke-width:0.5}.sew{fill:none;stroke:#e0141f;stroke-width:0.35;stroke-dasharray:3 2}.notch line{stroke:#1a1c22;stroke-width:0.5}.grain{stroke:#1a1c22;stroke-width:0.35}text{font-family:Helvetica,Arial,sans-serif;fill:#1a1c22;text-anchor:middle}.name{font-size:8px;font-weight:600}.size{font-size:5px}.seam text{font-size:5px;fill:#e0141f}.mark{fill:none;stroke:#1a1c22;stroke-width:0.35;stroke-dasharray:1 1.5}.button circle,.button line{fill:none;stroke:#1a1c22;stroke-width:0.35}</style>`,
     ...body,
     `</svg>`,
     '',

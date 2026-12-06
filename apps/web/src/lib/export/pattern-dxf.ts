@@ -1,5 +1,6 @@
 import type { Point2 } from '../pattern/triangulate.ts'
 import { SEAM_ALLOWANCE_MM, type ExportPiece } from './pattern-pieces.ts'
+import { sewnEdgesText } from '../pattern/trims.ts'
 import { SVG_GAP_MM } from './pattern-svg.ts'
 
 /**
@@ -7,9 +8,10 @@ import { SVG_GAP_MM } from './pattern-svg.ts'
  * Lectra): R12 text in the AAMA/ASTM layout, millimetres, y up. Each piece
  * is a BLOCK placed once, with its layers by number:
  *   1 cut line · 14 sew line · 4 notches · 7 grain line · 11 cut-outs · 15 notes
+ *   8 internal lines (where a pocket is sewn on) · 13 drill holes (buttons)
  */
 
-export const DXF_LAYERS = { cut: '1', notch: '4', grain: '7', hole: '11', sew: '14', note: '15' } as const
+export const DXF_LAYERS = { cut: '1', notch: '4', grain: '7', internal: '8', hole: '11', drill: '13', sew: '14', note: '15' } as const
 
 /** DXF text is 8-bit: plain ASCII is what every reader takes. */
 function asciiOnly(text: string) {
@@ -107,6 +109,15 @@ export function patternDxf({
       out.point(DXF_LAYERS.notch, [notch.at[0] + notch.out[0] * allowance, notch.at[1] + notch.out[1] * allowance])
     }
 
+    // Trims: a pocket's placement as an internal line, a button as a drill hole.
+    for (const ring of piece.marks.pockets) {
+      out.polyline(DXF_LAYERS.internal, ring, true)
+    }
+
+    for (const button of piece.marks.buttons) {
+      out.point(DXF_LAYERS.drill, button.at)
+    }
+
     out.line(DXF_LAYERS.grain, piece.grain[0], piece.grain[1])
     const middle: Point2 = [(piece.bounds.minX + piece.bounds.maxX) / 2, (piece.bounds.minY + piece.bounds.maxY) / 2]
     const notes = [
@@ -114,6 +125,8 @@ export function patternDxf({
       `Quantity: 1`,
       ...(piece.fabric ? [`Material: ${piece.fabric}`] : []),
       `Seam allowance: ${allowance} mm`,
+      ...(piece.sewnOnto ? [`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`] : []),
+      ...piece.marks.buttons.map((button) => `Button at ${button.at[0]}, ${button.at[1]}: ${button.sizeMm} mm`),
       ...piece.seams.map((seam) => `Seam ${seam.label}: ${Math.round(seam.lengthMm * 10) / 10} mm to ${seam.joins}`),
     ]
     notes.forEach((note, line) => out.text(DXF_LAYERS.note, [middle[0], middle[1] - line * 8], 5, note))

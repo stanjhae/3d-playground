@@ -2,7 +2,7 @@ import { Link, useLocation } from '@tanstack/react-router'
 
 import { signOut, useSessionStore } from '../../lib/auth/session-store'
 import { getSupabaseClient } from '../../lib/auth/supabase-client'
-import { useEditorStore } from '../../lib/editor-store'
+import { loadedEditorStore } from '../../lib/editor-store-handle'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { navLinkClass } from '../../lib/nav-link-class'
 import { MENU_LINK_CLASS, menuLinkClass } from '../site/SiteMenu'
@@ -72,7 +72,7 @@ export function AccountControl({
           void signOut({ client: getSupabaseClient() }).then(() => {
             // An explicit sign-out leaves nothing private on screen for the
             // next person at this browser.
-            useEditorStore.getState().reset()
+            loadedEditorStore()?.getState().reset()
           })
         }}
       >
