@@ -5,6 +5,7 @@ import {
   Matrix3,
   Matrix4,
   Mesh,
+  type MeshStandardMaterial,
   type Object3D,
   Quaternion,
   SkinnedMesh,
@@ -24,6 +25,7 @@ import {
   type LegPose,
 } from './avatar-geometry'
 import { clothProbe, POKE_REACH, skinCover, uncoveredIndex } from './avatar-cover'
+import { dressBaseLayer } from './base-layer'
 
 /**
  * The styled figures (`public/models/avatars`, `scripts/build-avatars.mjs`)
@@ -299,6 +301,8 @@ export function createStyledFigure({
   if (body) {
     // Its own index, as the skin it leaves out is this figure's alone.
     body.geometry = body.geometry.clone()
+    // The base layer under whatever it wears (`base-layer.ts`).
+    body.material = dressBaseLayer({ material: body.material as MeshStandardMaterial, build })
   }
 
   return { root, body: body ? tagBody(body) : null }

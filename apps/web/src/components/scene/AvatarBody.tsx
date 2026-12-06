@@ -1,7 +1,7 @@
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { type Group, Mesh, type Object3D } from 'three'
+import { type Group, type Material, Mesh, type Object3D } from 'three'
 
 import { proceduralFigureShown, styledBuild, useAvatarDisplay } from '../../lib/avatar-display'
 import {
@@ -91,8 +91,9 @@ function StyledFigureMount({
     cover.current = { signature: '', changedAt: 0, measured: '', measuredAt: 0 }
     return () => {
       onReady(false)
-      // The clone's own index (createStyledFigure); the materials are the loaded model's, shared.
+      // The clone's own index and its dressed skin (createStyledFigure); the other materials are the loaded model's, shared.
       figure.body?.mesh.geometry.dispose()
+      ;(figure.body?.mesh.material as Material | undefined)?.dispose()
     }
   }, [figure, onReady])
 
