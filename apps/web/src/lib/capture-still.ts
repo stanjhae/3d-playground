@@ -3,7 +3,7 @@ import type {
   AngleCameraPreset,
   CameraPreset,
 } from './editor-store'
-import type { Object3D } from 'three'
+import type { Object3D, PerspectiveCamera } from 'three'
 
 import { cropFov, isPresentationPreset, presentationView, type PresentationPreset } from './fit-camera'
 import { STILL_FRAME, STUDIO_CAMERA } from './studio-camera'
@@ -202,7 +202,7 @@ export async function renderFromView({
   }
 
   // Loaded here, not on import: this module is also in bundles without a 3D stage.
-  const [{ _roots }, { PerspectiveCamera }] = await Promise.all([import('@react-three/fiber'), import('three')])
+  const { _roots } = await import('@react-three/fiber')
   const root = _roots.get(canvas)
 
   if (!root) {
@@ -226,8 +226,9 @@ export async function renderFromView({
   }
 
   const canvasAspect = canvas.width / canvas.height
-  const camera = new PerspectiveCamera()
-  camera.copy(live as InstanceType<typeof PerspectiveCamera>, false)
+  // A copy of the studio's camera, not `new PerspectiveCamera()`: importing
+  // three here would load all of it, not just the classes the app renders.
+  const camera = (live as PerspectiveCamera).clone()
   // The picture is the canvas's middle: its vertical fov is the studio's.
   camera.fov = cropFov({ canvasAspect, frameAspect: width / height, fov: STUDIO_CAMERA.fov })
   camera.aspect = canvasAspect
