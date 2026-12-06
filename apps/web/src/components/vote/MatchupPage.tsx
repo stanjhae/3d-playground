@@ -198,20 +198,32 @@ function Side({
       {result ? <ResultBar percent={result.percent} count={result.count} chosen={chosen} label={`Picks for ${design.title}`} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         {pickable ? (
-          <button type="button" disabled={busy} onClick={() => onPick({ via: 'button' })} className={buttonClass()}>
-            {/* Named after its design, so the two buttons differ for a screen reader or voice control. */}
-            Pick this one<span className="sr-only">: {design.title}</span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onPick({ via: 'button' })}
+            // Named after its design, so the two buttons differ for a screen reader or voice control.
+            aria-label={`Pick this one: ${design.title}`}
+            className={buttonClass()}
+          >
+            Pick this one
           </button>
         ) : own && !view.results ? (
           <span className="font-body text-sm text-flv-muted">Your design: pick the other one, or share the link.</span>
         ) : null}
-        <button type="button" aria-pressed={threeD} onClick={onToggle3d} className={buttonClass({ variant: 'secondary' })}>
+        <button
+          type="button"
+          aria-pressed={threeD}
+          onClick={onToggle3d}
+          aria-label={`See in 3D: ${design.title}`}
+          className={buttonClass({ variant: 'secondary' })}
+        >
           {threeD ? <ImageIcon aria-hidden className="size-4" /> : <Box aria-hidden className="size-4" />}
-          {threeD ? 'Picture' : 'See in 3D'}
-          <span className="sr-only">: {design.title}</span>
+          {/* The same words either way: aria-pressed says whether the 3D view is on. */}
+          See in 3D
         </button>
-        <Link to="/s/$slug" params={{ slug: design.slug }} className={buttonClass({ variant: 'quiet' })}>
-          Open design<span className="sr-only">: {design.title}</span>
+        <Link to="/s/$slug" params={{ slug: design.slug }} aria-label={`Open design: ${design.title}`} className={buttonClass({ variant: 'quiet' })}>
+          Open design
         </Link>
       </div>
     </article>
