@@ -124,10 +124,10 @@ export const PRINT_SPACES: Readonly<Record<string, PrintSpaceTable>> = {
     },
   },
   '/models/dress.glb': {
-    metresPerUv: 2.46705,
+    metresPerUv: 2.45955,
     panels: {
-      'front': { pieces: [[0.4044,0.6483,-0.9977],[0.7166,0.9278,-0.9977]], seamLeft: [null,null,null,-0.412,-0.394,-0.371,-0.347,-0.324,-0.3,-0.277,-0.261,-0.188,null,-0.177,-0.185,-0.198,-0.211,-0.224,null,null,null,null,null,null], seamRight: [null,null,null,0.411,0.394,0.371,0.347,0.324,0.3,0.277,0.261,null,null,0.177,0.185,0.198,0.211,0.224,null,null,null,null,null,null] },
-      'back': { mirror: true, pieces: [[0.4044,0.6483,-0.9977],[0.7166,0.9278,-0.9977]], seamLeft: [null,null,null,-0.412,-0.394,-0.371,-0.347,-0.324,-0.3,-0.277,-0.261,-0.188,null,-0.177,-0.185,-0.198,-0.211,-0.224,null,null,null,null,null,null], seamRight: [null,null,null,0.411,0.394,0.371,0.347,0.324,0.3,0.277,0.261,null,null,0.177,0.185,0.198,0.211,0.224,null,null,null,null,null,null] },
+      'front': { pieces: [[0.4044,0.6483,-0.9947],[0.7165,0.9279,-0.9947]], seamLeft: [null,null,null,-0.41,-0.393,-0.37,-0.346,-0.323,-0.3,-0.276,-0.26,null,null,-0.176,-0.184,-0.197,-0.21,-0.223,null,null,null,null,null,null], seamRight: [null,null,null,0.41,0.393,0.37,0.346,0.323,0.3,0.276,0.247,0.188,null,0.176,0.184,0.197,0.21,0.223,null,null,null,null,null,null] },
+      'back': { mirror: true, pieces: [[0.4044,0.6483,-0.9947],[0.7165,0.9279,-0.9947]], seamLeft: [null,null,null,-0.41,-0.393,-0.37,-0.346,-0.323,-0.3,-0.276,-0.26,null,null,-0.176,-0.184,-0.197,-0.21,-0.223,null,null,null,null,null,null], seamRight: [null,null,null,0.41,0.393,0.37,0.346,0.323,0.3,0.276,0.247,0.188,null,0.176,0.184,0.197,0.21,0.223,null,null,null,null,null,null] },
     },
   },
   '/models/trousers.glb': {

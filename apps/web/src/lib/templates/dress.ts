@@ -9,18 +9,18 @@ export const DRESS_V1: TemplateManifest = {
   "geometry": {
     "kind": "glb",
     "file": "/models/dress.glb",
-    "sha256": "b5757629910650a0f9ec85f116e7d39c8b2575f05ead448933fe1dc30a1f0112",
+    "sha256": "d79a0da1c02e547455b25d8db4cb55770722ed38c0aef3c18bbf9730f9f6e406",
     "generator": "scripts/bake-pattern-glb.mjs (dress@1)",
     "bounds": {
       "min": [
-        -0.208099,
-        0.388574,
-        -0.134166
+        -0.204291,
+        0.377599,
+        -0.130391
       ],
       "max": [
-        0.208131,
-        1.48366,
-        0.133339
+        0.204275,
+        1.483055,
+        0.134789
       ]
     }
   },
@@ -72,9 +72,9 @@ export const DRESS_V1: TemplateManifest = {
         "panelAspect": 0.748768
       },
       "center": [
-        0.000266,
-        0.830099,
-        0.074161
+        0.000383,
+        0.821911,
+        0.073344
       ]
     },
     "back": {
@@ -101,9 +101,9 @@ export const DRESS_V1: TemplateManifest = {
         "panelAspect": 0.748768
       },
       "center": [
-        -0.000293,
-        0.839584,
-        -0.073834
+        -0.000436,
+        0.830702,
+        -0.074086
       ]
     }
   }
