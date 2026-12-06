@@ -922,23 +922,66 @@ export function wrapAroundBody({ positions, pieceOf, facing, rowMm = 12 }) {
 }
 
 /**
+ * The bake body's waist, where a dress form has one (metres, the
+ * mannequin's frame). The chest stays as deep as the avatar's down to
+ * `chestTo`, then narrows like a torso, not a ball, to the waist: an
+ * upright ellipsoid (`taper`, half as tall again as it is round) in place
+ * of the torso capsule's round end. The waist itself is a short upright
+ * capsule about 71 cm round, from `from` to `to`: where the dress's 70 cm
+ * waist seam hangs, a hair larger, so it sits snug. The hips' deep part ends at
+ * `hipsTo`, so they flare out below the waist instead of from it.
+ */
+export const BAKE_WAIST = {
+  chestTo: 1.2,
+  taper: { y: 1.2, stretch: 1.6 },
+  waist: { from: 0.93, to: 1.1, r: 0.15, s: [0.9, 1, 0.58] },
+  hipsTo: 0.86,
+}
+
+/**
  * The mannequin's colliders as the studio's live drape has them, but as
- * deep as the avatar. The live drape's torso and hips are about 12 cm deep,
- * front to back, where the avatar's are about 20 cm: draped on them a
- * garment came out a flat sheet, and the avatar's back stood through it.
+ * deep as the avatar, with a waist. The live drape's torso and hips are
+ * about 12 cm deep, front to back, where the avatar's are about 20 cm:
+ * draped on them a garment came out a flat sheet, and the avatar's back
+ * stood through it.
+ *
+ * Deepening the live torso and hips capsules alone (6 Dec) deepened their
+ * round ends too, and those ends are the waist: the body measured about
+ * 86 cm round where the dress's waist seam sits (0.98 m), against the
+ * seam's 70 cm and the avatar's 80 cm. The seam was held 25% stretched,
+ * rode down onto the hips' slope, and the bodice above it was pulled
+ * round the torso's ball-shaped end: it swelled like a belly over the
+ * waistband (beta, 7 Dec). With `BAKE_WAIST` the body tapers from the
+ * chest to a 71 cm waist at the seam's height and flares to the hips
+ * below it, as a dress form does.
  */
 export function bakeColliders({ colliders }) {
   const depth = { torso: 0.6, hips: 0.74 }
+  const out = []
 
-  return colliders.map((capsule) => {
-    if (capsule.name in depth) {
-      return { ...capsule, s: [capsule.s[0], capsule.s[1], depth[capsule.name]] }
+  for (const capsule of colliders) {
+    if (capsule.name === 'torso') {
+      const [x, , z] = capsule.a
+      out.push(
+        { ...capsule, a: [x, Math.max(capsule.a[1], BAKE_WAIST.chestTo), z], s: [capsule.s[0], capsule.s[1], depth.torso] },
+        { name: 'taper', a: [x, BAKE_WAIST.taper.y, z], b: [x, BAKE_WAIST.taper.y, z], r: capsule.r, s: [capsule.s[0], BAKE_WAIST.taper.stretch, depth.torso] },
+        { name: 'waist', a: [x, BAKE_WAIST.waist.from, z], b: [x, BAKE_WAIST.waist.to, z], r: BAKE_WAIST.waist.r, s: BAKE_WAIST.waist.s },
+      )
+      continue
+    }
+
+    if (capsule.name === 'hips') {
+      out.push({ ...capsule, b: [capsule.b[0], Math.min(capsule.b[1], BAKE_WAIST.hipsTo), capsule.b[2]], s: [capsule.s[0], capsule.s[1], depth.hips] })
+      continue
     }
 
     if (capsule.name.startsWith('bust-')) {
-      return { ...capsule, a: [capsule.a[0], capsule.a[1], 0.06], b: [capsule.b[0], capsule.b[1], 0.06], s: [capsule.s[0], capsule.s[1], 0.75] }
+      out.push({ ...capsule, a: [capsule.a[0], capsule.a[1], 0.06], b: [capsule.b[0], capsule.b[1], 0.06], s: [capsule.s[0], capsule.s[1], 0.75] })
+      continue
     }
 
-    return capsule
-  })
+    out.push(capsule)
+  }
+
+  return out
 }
