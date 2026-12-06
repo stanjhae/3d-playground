@@ -39,6 +39,13 @@ T-shirt model "Tshirt" by ajith98adithya (https://sketchfab.com/ajith98adithya),
 Creative Commons Attribution 4.0. Modified: rescaled, turned, recompressed and given print UVs.
   https://sketchfab.com/3d-models/tshirt-8c838d3ea1e8494396438b5f5dc78ad8
 
+Mannequin figures from "Universal Base Characters" (Standard) by Quaternius
+(https://quaternius.com), dedicated to the public domain under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/). No attribution is required; credited
+with thanks. Modified: hair merged into the body, retextured in flat colours, smoothed,
+reshaped (arms, shoulders, bust), simplified and recompressed (Draco).
+  Superhero_Male_FullBody, Superhero_Female_FullBody, Hair_SimpleParted, Hair_Buns
+
 The full SIL Open Font License follows.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
