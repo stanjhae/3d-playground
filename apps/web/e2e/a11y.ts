@@ -114,7 +114,20 @@ export async function walkFocus({ page, name, problems }: { page: Page; name: st
       seen.add(element)
       const style = getComputedStyle(element)
       const box = element.getBoundingClientRect()
-      const middle = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      // An SVG edge (the pattern editor's) is a thin line: its box's middle
+      // may be off it, so look at the middle of the line itself.
+      const along = (() => {
+        if (!(element instanceof SVGGeometryElement)) {
+          return null
+        }
+
+        const point = element.getPointAtLength(element.getTotalLength() / 2)
+        const matrix = element.getScreenCTM()
+        return matrix ? new DOMPoint(point.x, point.y).matrixTransform(matrix) : null
+      })()
+      const middle = along
+        ? document.elementFromPoint(along.x, along.y)
+        : document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
       const visibleColor = (color: string) => !/transparent|rgba\(.*, 0\)$|\/ 0\)$/.test(color)
       return {
         repeat,
@@ -122,7 +135,8 @@ export async function walkFocus({ page, name, problems }: { page: Page; name: st
         marked:
           style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0 && visibleColor(style.outlineColor),
         inSight:
-          box.width > 0 &&
+          // A straight vertical or level edge has no width or no height.
+          (box.width > 0 || box.height > 0) &&
           box.bottom > 0 &&
           box.top < window.innerHeight &&
           Boolean(middle && (element === middle || element.contains(middle) || middle.contains(element))),

@@ -75,9 +75,9 @@ const VIEW_WORDS: Record<SceneView, string> = {
 
 /**
  * The 3D stage's accessible name: the garment, its colour and which side
- * faces the viewer, as in “3D preview: off-white T-shirt, seen from the
- * front”. The description (`describeDesign`) then lists what is on it.
+ * faces the viewer, as in “3D preview: off-white tee, seen from the
+ * front”: the garment's label in lower case, as it reads in a sentence. The description (`describeDesign`) then lists what is on it.
  */
 export function sceneName({ garment, colour, view }: { garment: string; colour: string | null; view: SceneView }) {
-  return `3D preview: ${colour ? `${colour} ` : ''}${garment}, ${VIEW_WORDS[view]}`
+  return `3D preview: ${colour ? `${colour} ` : ''}${garment.toLowerCase()}, ${VIEW_WORDS[view]}`
 }

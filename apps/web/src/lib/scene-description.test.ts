@@ -50,8 +50,8 @@ describe('describeSide', () => {
 
 describe('sceneName', () => {
   test('names the garment, its colour and the side in view', () => {
-    expect(sceneName({ garment: 'T-shirt', colour: 'off-white', view: 'front' })).toBe('3D preview: off-white T-shirt, seen from the front')
-    expect(sceneName({ garment: 'T-shirt', colour: null, view: 'left' })).toBe('3D preview: T-shirt, turned to the right sleeve')
-    expect(sceneName({ garment: 'Gown', colour: 'navy', view: 'orbit' })).toBe('3D preview: navy Gown, free to turn')
+    expect(sceneName({ garment: 'T-shirt', colour: 'off-white', view: 'front' })).toBe('3D preview: off-white t-shirt, seen from the front')
+    expect(sceneName({ garment: 'T-shirt', colour: null, view: 'left' })).toBe('3D preview: t-shirt, turned to the right sleeve')
+    expect(sceneName({ garment: 'Gown', colour: 'navy', view: 'orbit' })).toBe('3D preview: navy gown, free to turn')
   })
 })
