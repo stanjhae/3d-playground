@@ -174,11 +174,11 @@ function Side({
             disabled={!pickable || busy}
             onClick={() => onPick({ via: 'tap' })}
             className={cn(
-              'flex w-full justify-center rounded-xl border border-flv-line bg-flv-soft',
+              'mx-auto block w-fit max-w-full overflow-hidden rounded-xl border border-flv-line bg-flv-soft',
               pickable ? 'cursor-pointer hover:border-flv-accent motion-safe:transition-transform motion-safe:active:scale-[0.98]' : 'cursor-default',
             )}
           >
-            <img src={picture} alt={`${design.title}, front view`} className="aspect-[4/5] max-h-[42vh] w-auto max-w-full rounded-xl object-contain sm:max-h-[56vh]" />
+            <img src={picture} alt={`${design.title}, front view`} className="block aspect-[4/5] max-h-[42vh] w-auto max-w-full object-cover sm:max-h-[56vh]" />
           </button>
         )}
         {chosen ? (
