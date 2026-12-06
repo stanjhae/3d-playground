@@ -12,6 +12,7 @@ import {
   layerLockMessage,
   layerMovedMessage,
 } from '../../lib/layer-list'
+import { placementVoice } from '../../lib/placement-voice'
 import { announce } from '../../lib/studio-announcer'
 import { useShortcutsHelp } from '../../lib/shortcuts-help'
 import { type StudioKeyAction, isTypingTarget } from '../../lib/studio-keys'
@@ -193,7 +194,7 @@ export function runStudioAction({ action, target = null }: { action: StudioKeyAc
   // these too, so this only says why nothing happened.
   if (
     isLockedLayer({ layer: placeable }) &&
-    (action.type === 'nudge' || action.type === 'delete' || action.type === 'arrange')
+    (action.type === 'nudge' || action.type === 'resize' || action.type === 'delete' || action.type === 'arrange')
   ) {
     announce({ message: layerLockedMessage({ name: layerVoice({ layer: placeable }) }) })
     return
@@ -228,8 +229,22 @@ export function runStudioAction({ action, target = null }: { action: StudioKeyAc
     return
   }
 
-  if (action.type === 'nudge') {
-    state.nudgeLayer({ layerId: placeable.id, dx: action.dx, dy: action.dy })
+  if (action.type === 'nudge' || action.type === 'resize') {
+    if (action.type === 'nudge') {
+      state.nudgeLayer({ layerId: placeable.id, dx: action.dx, dy: action.dy })
+    } else {
+      state.resizeLayer({ layerId: placeable.id, delta: action.delta })
+    }
+
+    // Said after each key, so someone who can't see the panel knows where it went.
+    const after = useEditorStore.getState().document.layers.find((entry) => entry.id === placeable.id)
+    const said = after && (after.kind === 'graphic' || after.kind === 'text' || after.kind === 'pattern') ? placementVoice({ layer: after, before: placeable }) : null
+    const name = layerVoice({ layer: placeable })
+    announce({
+      message:
+        said ??
+        (action.type === 'nudge' ? `${name} is at the edge of the side.` : `${name} is as ${action.delta > 0 ? 'big' : 'small'} as it goes.`),
+    })
     return
   }
 
@@ -281,6 +296,13 @@ function runOnSelection({ action, selection }: { action: StudioKeyAction; select
       moves: shiftMoves({ starts: movable.map((entry) => ({ layerId: entry.id, x: entry.x, y: entry.y })), dx: action.dx, dy: action.dy }),
       session: `nudge:${selection.join(',')}`,
     })
+    announce({ message: `${movable.length} items moved.` })
+    return true
+  }
+
+  // Several resize together with a corner drag of the group; a key resizes one.
+  if (action.type === 'resize') {
+    announce({ message: 'Pick one item to resize it from the keyboard.' })
     return true
   }
 

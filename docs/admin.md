@@ -30,6 +30,8 @@ Every route is admin-only and `Cache-Control: no-store` (`apps/admin/src/server/
 | | `POST /api/reports` `{ id, action }` | `dismiss`: nothing wrong. `action` (Resolve): handled another way. `hide`: hides the reported comment, or takes the design down and holds its link, then closes the report as actioned. The records name the operator as `admin: <email>`. |
 | Health | `GET /api/health` | The site's own `/api/health` (read from the server at `FLV_SITE_URL`) and the latest committed hosted-check record. |
 | Flags | `GET /api/flags` | `VITE_AI_ASSIST` and `FLP_AI_ASSIST` as the site's `/api/health` reports them (on or off only), read-only. Unknown until the site runs a build that reports them. |
+| Validation | `GET /api/validation?section=&from=&to=[&format=csv]` | One section of the Validation view, for UTC days `from` to `to` (both included, either may be left out): `funnel`, `cohorts`, `wear`, `wear-tags`, `wear-notes` or `feedback`. Computed by the `flp_admin_*` SQL functions (migration `20261206120000_flp_validation.sql`, service role only). `format=csv` answers the same table as a CSV download; text that a spreadsheet would run as a formula gets a leading apostrophe. |
+| Testing kit | (no route) | The usability script, screener, SUS questionnaire and how to read the Validation numbers, rendered from `docs/testing-kit/*.md` into the admin's bundle. Edit the files and redeploy the admin. |
 
 New panels add a route there, behind the same `requireAdmin` gate, and add it to `EVERY_ROUTE` in `handlers.test.ts`, which checks that a non-admin gets 403 on every route with nothing read or changed.
 

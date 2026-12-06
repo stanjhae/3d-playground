@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { buttonClass } from '../ui/Button'
 import { isUntitled } from '../../lib/my-studio-list'
+import { useAvatarDisplay } from '../../lib/avatar-display'
 import { atlasStamp, useAtlasBuild, waitForCurrentAtlas } from '../../lib/atlas-status'
 import { hashCanonicalDocument } from '../../lib/canonical-hash'
 import { PUBLISHED_STILL_PRESETS, captureAngleStills } from '../../lib/capture-still'
@@ -285,6 +286,9 @@ export function CloudPublish() {
     // atlas below covers the garment remounting; it comes back afterwards.
     const wasHidden = editor.avatarHidden
     editor.setAvatarHidden({ hidden: true })
+    // The published look shows the figure, whatever the studio is viewing (Ghost).
+    const wasDisplay = useAvatarDisplay.getState().display
+    useAvatarDisplay.getState().setDisplay('figure')
     const plan = publishedPicturePlan({
       wearsFigure: isTryOn({ ...useEditorStore.getState(), avatarHidden: false }),
       colourwayIds: (getCanonicalDocument().colourways ?? []).map((entry) => entry.id),
@@ -462,6 +466,7 @@ export function CloudPublish() {
       setBusy((current) => (current === 'publishing' ? null : current))
 
       useEditorStore.getState().setAvatarHidden({ hidden: wasHidden })
+      useAvatarDisplay.getState().setDisplay(wasDisplay)
       useEditorStore.getState().showColourway({ colourwayId: wasShown })
     }
   }

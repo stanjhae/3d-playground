@@ -1,8 +1,11 @@
 import { useThree } from '@react-three/fiber'
 import { Component, useEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { clothColorOf } from '../../lib/cloth-color'
+import { colourWords } from '../../lib/colour-words'
 import { useEditorStore } from '../../lib/editor-store'
-import { describeDesign } from '../../lib/scene-description'
+import { getGarment } from '../../lib/garments'
+import { describeDesign, sceneName } from '../../lib/scene-description'
 import {
   WEBGL_COPY,
   detectWebgl,
@@ -27,17 +30,34 @@ declare global {
   }
 }
 
+const SCENE_NAME_ID = 'studio-scene-name'
 const SCENE_DESCRIPTION_ID = 'studio-scene-description'
 
-/** Not a live region: it would read out every stroke. */
+/**
+ * The canvas's name (garment, colour, the side in view) and description
+ * (what is on each side). Not live regions: they would read out every
+ * stroke; a screen reader reads them when it reaches the 3D view.
+ */
 function SceneDescription() {
   const design = useEditorStore((state) => state.document)
+  const garmentId = useEditorStore((state) => state.garmentId)
+  const view = useEditorStore((state) => state.cameraPreset)
   const description = useMemo(() => describeDesign({ document: design }), [design])
+  const name = sceneName({
+    garment: getGarment({ garmentId }).label,
+    colour: colourWords({ color: clothColorOf({ document: design }) }),
+    view,
+  })
 
   return (
-    <p id={SCENE_DESCRIPTION_ID} className="sr-only">
-      {description}
-    </p>
+    <>
+      <span id={SCENE_NAME_ID} className="sr-only">
+        {name}
+      </span>
+      <p id={SCENE_DESCRIPTION_ID} className="sr-only">
+        {description}
+      </p>
+    </>
   )
 }
 
@@ -63,9 +83,12 @@ export function WebglContextWatcher() {
       dispatch('context-restored')
     }
 
-    // A canvas is blank to a screen reader without this; the words sit beside it.
+    // A canvas is blank to a screen reader without this; the words sit beside
+    // it. The plain label stays for tools that look the canvas up by it; the
+    // name a screen reader reads comes from the words (`aria-labelledby`).
     canvas.setAttribute('role', 'img')
     canvas.setAttribute('aria-label', '3D preview')
+    canvas.setAttribute('aria-labelledby', SCENE_NAME_ID)
     canvas.setAttribute('aria-describedby', SCENE_DESCRIPTION_ID)
     canvas.addEventListener('webglcontextlost', onLost)
     canvas.addEventListener('webglcontextrestored', onRestored)
