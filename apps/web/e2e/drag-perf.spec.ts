@@ -10,8 +10,10 @@ import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, panelCa
  * bumps the revision, so the probe itself skips it). Chrome runs at 4× CPU
  * throttle, about that laptop.
  *
- * The phone test does the same at 375×812 with a touch drag, the way a
- * phone sends it (P4, 6 Dec).
+ * A phone (375×812) shows the flat sides or the 3D garment, one at a time,
+ * so there the drag that matters is a finger on the garment itself: the
+ * phone test drags the graphic on the 3D view by touch, the way a phone
+ * sends it, timed the same way (P4, 6 Dec).
  *
  * A measurement, not a check: it runs only with `E2E_PERF=1` and prints
  * p50/p95 for a PR. `E2E_PERF_BUDGET` (ms) makes p95 an assertion.
@@ -107,11 +109,58 @@ function touchPointer({ cdp }: { cdp: CDPSession }): Pointer {
   }
 }
 
-/** Drags the graphic from the panel's middle round a circle, one move per frame. */
-async function drag({ page, steps, pointer }: { page: Page; steps: number; pointer: Pointer }) {
+type Spot = { x: number; y: number }
+/** Where a drag starts and how far round it goes, in screen pixels. */
+type DragPath = { centre: Spot; radius: number }
+
+/** The graphic on the 2D front panel: it lands in the middle. */
+async function panelPath({ page }: { page: Page }): Promise<DragPath> {
   const box = (await panelCanvas({ page, panel: 'Front' }).boundingBox())!
-  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  const radius = Math.min(box.width, box.height) * 0.12
+  return { centre: { x: box.x + box.width / 2, y: box.y + box.height / 2 }, radius: Math.min(box.width, box.height) * 0.12 }
+}
+
+/** The graphic on the 3D garment: the screen point over its place on the front, through the canvas's own lookup. */
+async function clothPath({ page }: { page: Page }): Promise<DragPath> {
+  await expectSaved({ page })
+  const designId = new URL(page.url()).searchParams.get('cloud')!
+  const layer = await page.evaluate(async (id) => {
+    const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token as string
+    const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+    const head = (await response.json()).head as { content: { panels: { front: { layers: Array<{ kind: string; x: number; y: number }> } } } }
+    return head.content.panels.front.layers.find((entry) => entry.kind === 'image')!
+  }, designId)
+  const found = await page.locator(STAGE).evaluate((node, want) => {
+    type Lookup = (clientX: number, clientY: number) => { panel: string; x: number; y: number } | null
+    const lookup = (node as HTMLCanvasElement & { flvPanelPointAt?: Lookup }).flvPanelPointAt
+    const rect = node.getBoundingClientRect()
+    let best: { x: number; y: number; distance: number } | null = null
+
+    for (let row = 0; row <= 64 && lookup; row += 1) {
+      for (let column = 0; column <= 64; column += 1) {
+        const x = rect.left + (rect.width * column) / 64
+        const y = rect.top + (rect.height * row) / 64
+        const point = lookup(x, y)
+
+        if (point?.panel === 'front') {
+          const distance = Math.hypot(point.x - want.x, point.y - want.y)
+
+          if (!best || distance < best.distance) {
+            best = { x, y, distance }
+          }
+        }
+      }
+    }
+
+    return best ? { x: best.x, y: best.y, width: rect.width, height: rect.height } : null
+  }, layer)
+  expect(found, 'the graphic on the 3D view').not.toBeNull()
+  // A small circle: the mark stays on the front while it goes round.
+  return { centre: { x: found!.x, y: found!.y }, radius: Math.min(found!.width, found!.height) * 0.05 }
+}
+
+/** Drags the graphic round a circle from its place, one move per frame. */
+async function drag({ page, steps, pointer, path }: { page: Page; steps: number; pointer: Pointer; path: DragPath }) {
+  const { centre, radius } = path
   const times: number[] = []
 
   await pointer.down(centre)
@@ -142,18 +191,19 @@ async function graphicOnTheFront({ page }: { page: Page }) {
   await chooseTool({ page, tool: 'Graphics' })
   await graphicTile({ page, label: 'Simple Cross' }).click()
   await expectSaved({ page })
-  await expect(page.locator(STAGE)).toBeVisible()
+  // Attached, not visible: a phone shows the flat sides here, with the garment a tap away.
+  await expect(page.locator(STAGE)).toBeAttached()
   // Let the model, fonts and images settle before timing.
   await page.waitForTimeout(3000)
 }
 
 /** Warms up, then times a 60-move drag at THROTTLE and prints p50/p95. */
-async function timeDrag({ page, label, touch }: { page: Page; label: string; touch: boolean }) {
+async function timeDrag({ page, label, touch, path }: { page: Page; label: string; touch: boolean; path: DragPath }) {
   const renderer = await installProbe({ page })
   const cdp = await page.context().newCDPSession(page)
   const pointer = touch ? touchPointer({ cdp }) : mousePointer({ page })
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
-  await drag({ page, steps: 10, pointer })
+  await drag({ page, steps: 10, pointer, path })
   await expectSaved({ page })
 
   if (process.env.E2E_PERF_PROFILE) {
@@ -161,7 +211,7 @@ async function timeDrag({ page, label, touch }: { page: Page; label: string; tou
     await cdp.send('Profiler.start')
   }
 
-  const times = await drag({ page, steps: 60, pointer })
+  const times = await drag({ page, steps: 60, pointer, path })
 
   if (process.env.E2E_PERF_PROFILE) {
     const { profile } = await cdp.send('Profiler.stop')
@@ -183,7 +233,7 @@ async function timeDrag({ page, label, touch }: { page: Page; label: string; tou
 test('a graphic dragged in 2D reaches the 3D view within a frame budget', async ({ page }) => {
   test.setTimeout(240_000)
   await graphicOnTheFront({ page })
-  await timeDrag({ page, label: 'Desktop 1280×800', touch: false })
+  await timeDrag({ page, label: 'Desktop 1280×800', touch: false, path: await panelPath({ page }) })
 })
 
 test.describe('on a phone', () => {
@@ -192,6 +242,11 @@ test.describe('on a phone', () => {
   test('a graphic dragged with a finger reaches the 3D view within a frame budget', async ({ page }) => {
     test.setTimeout(240_000)
     await graphicOnTheFront({ page })
-    await timeDrag({ page, label: 'Phone 375×812', touch: true })
+    const garment = page.getByRole('radio', { name: '3D garment' })
+    await garment.click()
+    await expect(garment).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator(STAGE)).toBeVisible()
+    await page.waitForTimeout(2000)
+    await timeDrag({ page, label: 'Phone 375×812, on the 3D garment', touch: true, path: await clothPath({ page }) })
   })
 })

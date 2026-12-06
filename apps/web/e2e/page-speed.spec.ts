@@ -18,7 +18,7 @@ import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn 
  *   heading (or its middle) after load.
  *
  * A measurement, not a check: it runs only with `E2E_PERF=1` and prints a
- * table for a PR. `E2E_PERF_BUDGET=1` asserts the targets: LCP under 2.5 s
+ * table for a PR. `E2E_PAGE_SPEED_BUDGET=1` asserts the targets: LCP under 2.5 s
  * and CLS under 0.1 on the public pages (/, /vote, /s/<slug>). Each page
  * loads `E2E_PERF_RUNS` times (default 3) and the median is reported.
  */
@@ -335,7 +335,7 @@ test('public pages load fast on a throttled phone', async ({ page, browser }) =>
   console.log(table)
   test.info().annotations.push({ type: 'page-speed', description: table })
 
-  if (process.env.E2E_PERF_BUDGET) {
+  if (process.env.E2E_PAGE_SPEED_BUDGET) {
     for (const { name, budget, vitals } of results.filter((result) => result.budget)) {
       expect.soft(vitals.lcp, `${name} LCP, ms`).toBeLessThan(2_500)
       expect.soft(vitals.cls, `${name} CLS`).toBeLessThan(0.1)
