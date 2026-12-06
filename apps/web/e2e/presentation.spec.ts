@@ -20,6 +20,27 @@ test.afterAll(async () => {
 })
 
 const LAPTOP = { width: 1366, height: 768 }
+/**
+ * Page chrome fixed over the stage: the Feedback tab sits on the right edge
+ * of the screen, over a phone's stage. It isn't the garment, so it's hidden
+ * while the garment's extent is read from the pixels.
+ */
+async function withoutOverlays<T>({ page, take }: { page: Page; take: () => Promise<T> }) {
+  const toggle = (hidden: boolean) =>
+    page.evaluate((hide) => {
+      document.querySelectorAll<HTMLElement>('[data-feedback-button]').forEach((element) => {
+        element.style.visibility = hide ? 'hidden' : ''
+      })
+    }, hidden)
+  await toggle(true)
+
+  try {
+    return await take()
+  } finally {
+    await toggle(false)
+  }
+}
+
 const OTHER_SCREENS = [
   { width: 1280, height: 800 },
   { width: 1440, height: 900 },
@@ -74,8 +95,9 @@ function extentOf({ page, png }: { page: Page; png: Buffer }) {
   }, png.toString('base64'))
 }
 
-async function shot({ page, name, target }: { page: Page; name: string; target?: { screenshot: Page['screenshot'] } }) {
-  const png = await (target ?? page).screenshot(SHOTS ? { path: `${SHOTS}/${name}.png` } : {})
+async function shot({ page, name, target, hide }: { page: Page; name: string; target?: { screenshot: Page['screenshot'] }; hide?: boolean }) {
+  const take = () => (target ?? page).screenshot(SHOTS ? { path: `${SHOTS}/${name}.png` } : {})
+  const png = hide ? await withoutOverlays({ page, take }) : await take()
   return png
 }
 
@@ -126,7 +148,7 @@ async function sharePage({ browser, slug, name }: { browser: Browser; slug: stri
   await shot({ page, name: `${name}-share` })
 
   // The 3D stage: the garment is the hero, whole and large.
-  const stagePng = await page.getByTestId('share-3d-canvas').screenshot()
+  const stagePng = await withoutOverlays({ page, take: () => page.getByTestId('share-3d-canvas').screenshot() })
   const stageExtent = await extentOf({ page, png: stagePng })
 
   // The title and the main actions are above the fold with it.
@@ -144,14 +166,14 @@ async function sharePage({ browser, slug, name }: { browser: Browser; slug: stri
   const stillExtents = []
 
   for (let index = 0; index < 3; index += 1) {
-    stillExtents.push(await extentOf({ page, png: await stills.nth(index).screenshot() }))
+    stillExtents.push(await extentOf({ page, png: await withoutOverlays({ page, take: () => stills.nth(index).screenshot() }) }))
   }
 
   // Runway: a few seconds in, still whole and in shot.
   await stage.scrollIntoViewIfNeeded()
   await page.getByRole('button', { name: 'Runway' }).click()
   await page.waitForTimeout(2_500)
-  const runwayPng = await shot({ page, name: `${name}-runway`, target: page.getByTestId('share-3d-canvas') })
+  const runwayPng = await shot({ page, name: `${name}-runway`, target: page.getByTestId('share-3d-canvas'), hide: true })
   const runwayExtent = await extentOf({ page, png: runwayPng })
   await page.getByRole('button', { name: 'Front' }).click()
 
@@ -168,7 +190,7 @@ async function sharePage({ browser, slug, name }: { browser: Browser; slug: stri
     screens.push({
       viewport,
       stageBottom: box.y + box.height,
-      extent: await extentOf({ page, png: await page.getByTestId('share-3d-canvas').screenshot() }),
+      extent: await extentOf({ page, png: await shot({ page, name: `${name}-stage-${viewport.width}x${viewport.height}`, target: page.getByTestId('share-3d-canvas'), hide: true }) }),
     })
   }
 
