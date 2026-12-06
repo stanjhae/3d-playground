@@ -35,6 +35,18 @@ type Status = { state: 'editing' } | { state: 'sending' } | { state: 'sent'; con
 export function FeedbackWidget() {
   const [open, setOpen] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
+
+  // Back to the button once the dialog has closed, as a dialog should. Not
+  // in onClose: until the modal has closed, the page behind it is inert and
+  // can't take focus.
+  useEffect(() => {
+    if (wasOpen.current && !open) {
+      opener.current?.focus()
+    }
+
+    wasOpen.current = open
+  }, [open])
 
   // Without Supabase there is nowhere to send it (a guest-only demo build).
   if (!authConfigured() || !SUPABASE_URL || !PUBLISHABLE_KEY) {
@@ -63,11 +75,7 @@ export function FeedbackWidget() {
       </button>
       {open ? (
         <FeedbackDialog
-          onClose={() => {
-            setOpen(false)
-            // Back to the button, as a dialog should.
-            opener.current?.focus()
-          }}
+          onClose={() => setOpen(false)}
         />
       ) : null}
     </>
