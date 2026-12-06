@@ -427,7 +427,7 @@ type EditorState = {
   /** A touch that was cancelled is dropped; a pen or mouse keeps its drawing. */
   cancelStroke: ({ pointerType }: { pointerType: string }) => void
   /** Clears the ink on one panel (default: the panel being drawn on). */
-  clearInk: ({ panel }?: { panel?: PanelId }) => void
+  clearInk: (options?: { panel?: PanelId }) => void
   addGraphic: ({
     src,
     panel,

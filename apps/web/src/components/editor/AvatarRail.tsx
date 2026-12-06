@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 
+import { type AvatarDisplay, useAvatarDisplay } from '../../lib/avatar-display'
 import { cn } from '../../lib/cn'
 import {
   getAvatarById,
@@ -21,6 +22,11 @@ import { RadioGroup } from '../ui/RadioGroup'
 
 // Size & fit loads with the first figure tried on: the studio's first load doesn't carry it.
 const FitPanel = lazy(() => import('./FitPanel'))
+
+const DISPLAY_OPTIONS: { id: AvatarDisplay; label: string }[] = [
+  { id: 'figure', label: 'Figure' },
+  { id: 'ghost', label: 'Ghost' },
+]
 
 const FILTERS: { id: AvatarFilter | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -96,6 +102,8 @@ export function AvatarRail() {
   const setAvatarId = useEditorStore((state) => state.setAvatarId)
   const [filter, setFilter] = useState<AvatarFilter | 'all'>('all')
   const studioEnv = useEditorStore((state) => state.studioEnv)
+  const display = useAvatarDisplay((state) => state.display)
+  const setDisplay = useAvatarDisplay((state) => state.setDisplay)
   const setStudioEnv = useEditorStore((state) => state.setStudioEnv)
   const avatars = useMemo(
     () =>
@@ -190,6 +198,30 @@ export function AvatarRail() {
           <FitPanel />
         </Suspense>
       ) : null}
+      <div className="flex flex-col gap-2">
+        {/* A viewing choice on this device: published pictures always show the figure. */}
+        <p className={chromeKickerClass()}>Mannequin</p>
+        <p className={chromeMutedClass()}>Ghost hides the figure and keeps the garment's shape.</p>
+        <RadioGroup className="flex flex-wrap gap-2" aria-label="Mannequin">
+          {DISPLAY_OPTIONS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="radio"
+              aria-checked={display === entry.id}
+              onClick={() => {
+                setDisplay(entry.id)
+              }}
+              className={cn('min-h-9 rounded-full border px-3', chromeTextClass(), {
+                'border-flv-accent text-flv-accent': display === entry.id,
+                'border-flv-line text-flv-muted hover:text-flv-accent': display !== entry.id,
+              })}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </RadioGroup>
+      </div>
       <div className="flex flex-col gap-2">
         {/* It lights the stage and is the backdrop of the published pictures,
             so it is a real setting, not a concept preview (UX review 26 Nov). */}

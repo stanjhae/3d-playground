@@ -21,8 +21,8 @@ export type AvatarMeasurements = {
   build?: 'male' | 'female' | 'neutral'
 }
 
-const BASE_HEIGHT_CM = 180
-const BASE_CHEST_CM = 102
+export const BASE_HEIGHT_CM = 180
+export const BASE_CHEST_CM = 102
 const BASE_WAIST_CM = 80
 
 /**

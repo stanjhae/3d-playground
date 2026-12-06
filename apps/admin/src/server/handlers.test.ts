@@ -9,6 +9,8 @@ type Rows = {
   users: number
   failAdminCheck?: boolean
   tables?: Record<string, unknown[]>
+  /** What each rpc answers; anything not listed gets the moderation stand-in. */
+  rpcs?: Record<string, unknown[]>
 }
 
 type Call = { kind: 'rpc'; fn: string; args: Record<string, unknown> } | { kind: 'read'; table: string }
@@ -38,7 +40,7 @@ function stub(rows: Rows, calls: Call[] = []) {
     },
     rpc: (fn: string, args: Record<string, unknown>) => {
       calls.push({ kind: 'rpc', fn, args })
-      const result = { data: { slug: 'a'.repeat(16), reason: 'r', held_by: 'x', held_at: 'now', cleared_by: null, cleared_at: null }, error: null }
+      const result = { data: rows.rpcs?.[fn] ?? { slug: 'a'.repeat(16), reason: 'r', held_by: 'x', held_at: 'now', cleared_by: null, cleared_at: null }, error: null }
       return { single: async () => result, then: (resolve: (value: typeof result) => unknown) => resolve(result) }
     },
     from: (table: string) => {
@@ -111,6 +113,8 @@ const EVERY_ROUTE: { path: string; method: string; body?: unknown }[] = [
   { path: '/api/reports', method: 'POST', body: { id: REPORT, action: 'hide' } },
   { path: '/api/health', method: 'GET' },
   { path: '/api/flags', method: 'GET' },
+  { path: '/api/validation?section=funnel', method: 'GET' },
+  { path: '/api/validation?section=feedback&from=2026-11-01&to=2026-12-06&format=csv', method: 'GET' },
 ]
 
 describe('the admin API gate', () => {
@@ -226,6 +230,101 @@ describe('the admin panels', () => {
     const old = await (await call('/api/flags', 'boss', { fetchImpl: siteHealth({ ok: true }) })).json()
     expect(old.flags.every((flag: { on: unknown }) => flag.on === null)).toBe(true)
     expect(old.message).toMatch(/doesn’t report flags/)
+  })
+})
+
+describe('the Validation view', () => {
+  const funnel = [
+    { step: 'signed_up', label: 'Signed up', accounts: 10, main: true, ord: 1 },
+    { step: 'created_design', label: 'Created a design', accounts: 6, main: true, ord: 2 },
+    { step: 'published', label: 'Published a design', accounts: 3, main: true, ord: 3 },
+    { step: 'voted', label: 'Voted', accounts: 4, main: false, ord: 5 },
+  ]
+
+  test('funnel: the steps for the range, which reaches SQL as whole UTC days', async () => {
+    const calls: Call[] = []
+    const response = await call('/api/validation?section=funnel&from=2026-11-01&to=2026-11-30', 'boss', { data: { ...rows, rpcs: { flp_admin_funnel: funnel } }, calls })
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.range).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+    expect(body.steps).toHaveLength(4)
+    expect(body.steps[0]).toEqual({ step: 'signed_up', label: 'Signed up', accounts: 10, main: true })
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_admin_funnel', args: { p_from: '2026-11-01T00:00:00.000Z', p_to: '2026-12-01T00:00:00.000Z' } })
+  })
+
+  test('funnel as CSV: a file download with percentages', async () => {
+    const response = await call('/api/validation?section=funnel&format=csv', 'boss', { data: { ...rows, rpcs: { flp_admin_funnel: funnel } } })
+    expect(response.headers.get('content-type')).toBe('text/csv; charset=utf-8')
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename="flv-funnel-start-to-now.csv"')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const lines = (await response.text()).replace('\uFEFF', '').trim().split('\r\n')
+    expect(lines[0]).toBe('step,label,accounts,pct_of_signups,pct_of_previous_step,in_main_funnel')
+    expect(lines[2]).toBe('created_design,Created a design,6,60,60,true')
+    expect(lines[3]).toBe('published,Published a design,3,30,50,true')
+    expect(lines[4]).toBe('voted,Voted,4,40,,false')
+  })
+
+  test('feedback: the average, the spread and the answers', async () => {
+    const data = {
+      ...rows,
+      rpcs: {
+        flp_admin_app_feedback_ratings: [
+          { rating: 1, answers: 0 },
+          { rating: 2, answers: 1 },
+          { rating: 3, answers: 0 },
+          { rating: 4, answers: 2 },
+          { rating: 5, answers: 0 },
+        ],
+        flp_admin_app_feedback: [
+          { id: 'f1', created_at: '2026-12-06T10:00:00Z', rating: 4, message: '=HYPERLINK("x")', route: '/create', garment: 'tee', viewport_width: 1366, viewport_height: 768, account_id: 'u1', contact_email: 'ann@example.com' },
+        ],
+      },
+    }
+    const body = await (await call('/api/validation?section=feedback', 'boss', { data })).json()
+    expect(body).toMatchObject({ total: 3, average: 3.3 })
+    expect(body.items[0]).toMatchObject({ viewport: '1366×768', contactEmail: 'ann@example.com', route: '/create' })
+
+    const csv = await (await call('/api/validation?section=feedback&format=csv', 'boss', { data })).text()
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
+  })
+
+  test('wear: the overall share and the tags pivoted by answer', async () => {
+    const data = {
+      ...rows,
+      rpcs: {
+        flp_admin_wear_by_design: [
+          { slug: 'a', title: 'A', status: 'published', answers: 4, would_wear: 3, top_tags: ['fit'], notes: 1, latest_at: '2026-12-01T00:00:00Z' },
+          { slug: 'b', title: 'B', status: 'revoked', answers: 2, would_wear: 0, top_tags: [], notes: 0, latest_at: '2026-11-01T00:00:00Z' },
+        ],
+        flp_admin_wear_tags: [
+          { tag: 'fit', would_wear: false, answers: 2 },
+          { tag: 'fit', would_wear: true, answers: 1 },
+          { tag: 'colour', would_wear: true, answers: 1 },
+        ],
+      },
+    }
+    const wear = await (await call('/api/validation?section=wear', 'boss', { data })).json()
+    expect(wear.overall).toEqual({ answers: 6, wouldWear: 3 })
+    const tags = await (await call('/api/validation?section=wear-tags', 'boss', { data })).json()
+    expect(tags.tags).toEqual([
+      { tag: 'fit', withYes: 1, withNo: 2 },
+      { tag: 'colour', withYes: 1, withNo: 0 },
+    ])
+  })
+
+  test('a bad section or date is a 400, and nothing is read', async () => {
+    for (const path of [
+      '/api/validation',
+      '/api/validation?section=everything',
+      '/api/validation?section=funnel&from=2026-13-01',
+      '/api/validation?section=funnel&from=2026-12-02&to=2026-12-01',
+      "/api/validation?section=funnel&to=2026-12-01';drop",
+    ]) {
+      const calls: Call[] = []
+      const response = await call(path, 'boss', { calls })
+      expect(response.status, path).toBe(400)
+      expect(calls.filter((entry) => entry.kind === 'rpc'), path).toEqual([])
+    }
   })
 })
 

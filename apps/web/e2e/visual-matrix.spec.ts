@@ -97,8 +97,23 @@ async function publish({ page, designId }: { page: Page; designId: string }) {
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Publish publicly…' }).click()
-  await page.getByRole('button', { name: 'Confirm publish' }).click()
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
+  // One account publishes all four tees, quickly enough to meet the publish
+  // rate limit: a limited try is told how long to wait, then goes again.
+  const limited = page.getByRole('status').filter({ hasText: /Too many requests\. Wait/ })
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.getByRole('button', { name: 'Confirm publish' }).click()
+    await expect(link.or(limited).first()).toBeVisible({ timeout: 180_000 })
+
+    if (await link.isVisible()) {
+      break
+    }
+
+    const seconds = Number((await limited.textContent())?.match(/Wait (\d+) second/)?.[1] ?? 10)
+    await page.waitForTimeout((seconds + 1) * 1000)
+  }
+
   await expect(link).toBeVisible({ timeout: 180_000 })
   return new URL((await link.getAttribute('href'))!).pathname
 }

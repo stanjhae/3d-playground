@@ -151,3 +151,13 @@ export function nextAvatarSelection({
 }): string | null {
   return currentId === clickedId ? null : clickedId
 }
+
+/** The styled figure each build wears (`scripts/build-avatars.mjs`); the neutral house preset wears the male one. */
+export const AVATAR_MODEL_PATHS: Readonly<Record<'male' | 'female', string>> = Object.freeze({
+  male: '/models/avatars/male.glb',
+  female: '/models/avatars/female.glb',
+})
+
+export function avatarModelPath({ build }: { build?: AvatarBuild | null }): string {
+  return build === 'female' ? AVATAR_MODEL_PATHS.female : AVATAR_MODEL_PATHS.male
+}
