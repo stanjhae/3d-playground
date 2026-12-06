@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
 
 import { FIGURE, FIGURE_GUIDES, FIGURE_SHAPES, type FigureShape } from '../../lib/sketch/figure'
 import type { PartLabel } from '../../lib/sketch/interpret'
@@ -89,7 +89,30 @@ export function SketchSurface({
   const [stroke, setStroke] = useState<Pt[] | null>(null)
   const [dragging, setDragging] = useState<number | null>(null)
   const lastTap = useRef<{ index: number; at: number } | null>(null)
+  // Millimetres per screen pixel, so a point's finger target stays 44 px across on a phone.
+  const [mmPerPx, setMmPerPx] = useState(2)
   const { mirror, points } = sketch
+
+  useEffect(() => {
+    const node = svg.current
+
+    if (!node || typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const measure = () => {
+      const { width, height } = node.getBoundingClientRect()
+
+      if (width > 0 && height > 0) {
+        setMmPerPx(Math.max(W / width, H / height))
+      }
+    }
+
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    measure()
+    return () => observer.disconnect()
+  }, [])
 
   const toSketch = (event: PointerEvent): SketchPoint => {
     const node = svg.current!
@@ -272,7 +295,8 @@ export function SketchSurface({
       {points.map((point, index) => {
         const [x, y] = map(point.x, point.y)
         const active = selected === index
-        const size = active ? 22 : 16
+        // At least 12 and 9 screen px, so a point is visible on a phone.
+        const size = Math.max(active ? 22 : 16, (active ? 12 : 9) * mmPerPx)
 
         return (
           <g
@@ -288,7 +312,7 @@ export function SketchSurface({
             onKeyDown={(event) => onPointKey(event, index)}
           >
             {/* A larger, invisible target for fingers. */}
-            <circle cx={x} cy={y} r={44} fill="transparent" />
+            <circle cx={x} cy={y} r={Math.max(44, 22 * mmPerPx)} fill="transparent" />
             {point.smooth ? (
               <circle cx={x} cy={y} r={size} fill={active ? '#e0141f' : '#fcfcfd'} stroke="#0b0d12" strokeWidth={5} />
             ) : (

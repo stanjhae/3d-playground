@@ -53,6 +53,17 @@ test('draw a boxy tee from the example, make it 3D, save, reload, then redraw it
     await page.screenshot({ path: `${SHOTS}/sketch-studio-${page.viewportSize()!.width}.png` })
   }
 
+  // On a phone the drawing sits above the panel, and everything in the panel can be reached.
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(studio.getByTestId('sketch-surface')).toBeInViewport()
+  await studio.getByRole('button', { name: 'Make it 3D' }).scrollIntoViewIfNeeded()
+  await expect(studio.getByRole('button', { name: 'Make it 3D' })).toBeInViewport()
+
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/sketch-studio-375.png` })
+  }
+
+  await page.setViewportSize({ width: 1366, height: 768 })
   await studio.getByRole('button', { name: 'Make it 3D' }).click()
   await expect(page).toHaveURL(/\/create\?.*cloud=/, { timeout: 30_000 })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
@@ -86,6 +97,10 @@ test('draw a boxy tee from the example, make it 3D, save, reload, then redraw it
   await expectSaved({ page })
 
   const second = await savedContent({ page })
-  const hemY = (content: typeof first) => content.pattern!.pieces.find((piece) => piece.id === 'front')!.outline.find((point) => point.id === 'hemR')!.y
-  expect(hemY(second)).toBeLessThan(hemY(first) - 30)
+  // Pieces are cut with the hem at y = 0, so a longer hem is a taller front.
+  const length = (content: typeof first) => {
+    const ys = content.pattern!.pieces.find((piece) => piece.id === 'front')!.outline.map((point) => point.y)
+    return Math.max(...ys) - Math.min(...ys)
+  }
+  expect(length(second)).toBeGreaterThan(length(first) + 30)
 })
