@@ -451,14 +451,18 @@ export async function visualMasks({ page }: { page: Page }) {
  * placeholder image for every view, so a share page exists without the
  * minutes a real render takes on a runner. Returns the share slug.
  * `extras` adds on-figure or colourway pictures (published looks), each a
- * placeholder of its own `data` when given, else the tiny one.
+ * placeholder of its own `data` when given, else the tiny one. `still`
+ * (base64 JPEG) replaces the tiny picture for every view, for page-speed
+ * runs that need pictures the size the studio publishes.
  */
 export async function publishWithPlaceholders({
   page,
   extras = [],
+  still,
 }: {
   page: Page
   extras?: Array<{ kind: string; data?: string }>
+  still?: string
 }) {
   const { TINY_JPEG } = await import('../src/lib/image-fixtures')
   const { PUBLIC_RENDER_KINDS } = await import('../src/lib/flp-api/render-kinds.mjs')
@@ -468,7 +472,7 @@ export async function publishWithPlaceholders({
   const headers = { Authorization: `Bearer ${token}` }
   const request = page.request
   const { head } = (await (await request.get(`/api/flp/designs/${designId}`, { headers })).json()) as { head: { seq: number } }
-  const data = Buffer.from(TINY_JPEG).toString('base64')
+  const data = still ?? Buffer.from(TINY_JPEG).toString('base64')
   const renders = [
     ...(PUBLIC_RENDER_KINDS as string[]).map((kind) => ({ kind, data })),
     ...extras.map((extra) => ({ kind: extra.kind, data: extra.data ?? data })),

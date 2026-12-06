@@ -1,4 +1,4 @@
-import { type Page, expect, test } from '@playwright/test'
+import { type CDPSession, type Page, expect, test } from '@playwright/test'
 
 import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, panelCanvas, signIn } from './helpers'
 
@@ -9,6 +9,9 @@ import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, panelCa
  * next frame the studio draws, the `edit_render` measure (a drag never
  * bumps the revision, so the probe itself skips it). Chrome runs at 4× CPU
  * throttle, about that laptop.
+ *
+ * The phone test does the same at 375×812 with a touch drag, the way a
+ * phone sends it (P4, 6 Dec).
  *
  * A measurement, not a check: it runs only with `E2E_PERF=1` and prints
  * p50/p95 for a PR. `E2E_PERF_BUDGET` (ms) makes p95 an assertion.
@@ -72,24 +75,55 @@ async function installProbe({ page }: { page: Page }) {
   })
 }
 
+/** A pointer that drags: the mouse, or one finger sent through CDP as a phone sends touches. */
+type Pointer = {
+  down: (point: { x: number; y: number }) => Promise<void>
+  move: (point: { x: number; y: number }) => Promise<void>
+  up: () => Promise<void>
+}
+
+function mousePointer({ page }: { page: Page }): Pointer {
+  return {
+    down: async ({ x, y }) => {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+    },
+    move: ({ x, y }) => page.mouse.move(x, y),
+    up: () => page.mouse.up(),
+  }
+}
+
+function touchPointer({ cdp }: { cdp: CDPSession }): Pointer {
+  return {
+    down: async ({ x, y }) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    },
+    move: async ({ x, y }) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+    },
+    up: async () => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    },
+  }
+}
+
 /** Drags the graphic from the panel's middle round a circle, one move per frame. */
-async function drag({ page, steps }: { page: Page; steps: number }) {
+async function drag({ page, steps, pointer }: { page: Page; steps: number; pointer: Pointer }) {
   const box = (await panelCanvas({ page, panel: 'Front' }).boundingBox())!
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   const radius = Math.min(box.width, box.height) * 0.12
   const times: number[] = []
 
-  await page.mouse.move(centre.x, centre.y)
-  await page.mouse.down()
+  await pointer.down(centre)
 
   for (let step = 1; step <= steps; step += 1) {
     const turn = (step / steps) * Math.PI * 2
-    await page.mouse.move(centre.x + Math.sin(turn) * radius, centre.y - radius + Math.cos(turn) * radius)
+    await pointer.move({ x: centre.x + Math.sin(turn) * radius, y: centre.y - radius + Math.cos(turn) * radius })
     times.push(await page.evaluate(() => (window as unknown as { dragProbe: Probe }).dragProbe.result()))
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))))
   }
 
-  await page.mouse.up()
+  await pointer.up()
   return times.filter((value) => Number.isFinite(value))
 }
 
@@ -98,8 +132,8 @@ function percentile({ values, p }: { values: number[]; p: number }) {
   return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))]!
 }
 
-test('a graphic dragged in 2D reaches the 3D view within a frame budget', async ({ page }) => {
-  test.setTimeout(240_000)
+/** Opens a new tee with one graphic on the front, ready to drag. */
+async function graphicOnTheFront({ page }: { page: Page }) {
   const email = newEmail({ label: 'dragperf' })
   emails.push(email)
   await signIn({ page, email })
@@ -111,11 +145,15 @@ test('a graphic dragged in 2D reaches the 3D view within a frame budget', async 
   await expect(page.locator(STAGE)).toBeVisible()
   // Let the model, fonts and images settle before timing.
   await page.waitForTimeout(3000)
-  const renderer = await installProbe({ page })
+}
 
+/** Warms up, then times a 60-move drag at THROTTLE and prints p50/p95. */
+async function timeDrag({ page, label, touch }: { page: Page; label: string; touch: boolean }) {
+  const renderer = await installProbe({ page })
   const cdp = await page.context().newCDPSession(page)
+  const pointer = touch ? touchPointer({ cdp }) : mousePointer({ page })
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
-  await drag({ page, steps: 10 })
+  await drag({ page, steps: 10, pointer })
   await expectSaved({ page })
 
   if (process.env.E2E_PERF_PROFILE) {
@@ -123,7 +161,7 @@ test('a graphic dragged in 2D reaches the 3D view within a frame budget', async 
     await cdp.send('Profiler.start')
   }
 
-  const times = await drag({ page, steps: 60 })
+  const times = await drag({ page, steps: 60, pointer })
 
   if (process.env.E2E_PERF_PROFILE) {
     const { profile } = await cdp.send('Profiler.stop')
@@ -134,10 +172,26 @@ test('a graphic dragged in 2D reaches the 3D view within a frame budget', async 
 
   const p50 = percentile({ values: times, p: 50 })
   const p95 = percentile({ values: times, p: 95 })
-  console.log(`drag edit_render at ${THROTTLE}× throttle (${renderer}), ${times.length} moves: p50 ${p50.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`)
+  console.log(`${label}: drag edit_render at ${THROTTLE}× throttle (${renderer}), ${times.length} moves: p50 ${p50.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`)
   expect(times.length).toBeGreaterThan(50)
 
   if (process.env.E2E_PERF_BUDGET) {
     expect(p95).toBeLessThanOrEqual(Number(process.env.E2E_PERF_BUDGET))
   }
+}
+
+test('a graphic dragged in 2D reaches the 3D view within a frame budget', async ({ page }) => {
+  test.setTimeout(240_000)
+  await graphicOnTheFront({ page })
+  await timeDrag({ page, label: 'Desktop 1280×800', touch: false })
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+
+  test('a graphic dragged with a finger reaches the 3D view within a frame budget', async ({ page }) => {
+    test.setTimeout(240_000)
+    await graphicOnTheFront({ page })
+    await timeDrag({ page, label: 'Phone 375×812', touch: true })
+  })
 })
