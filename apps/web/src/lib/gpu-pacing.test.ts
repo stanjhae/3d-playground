@@ -8,7 +8,7 @@ function fakeContext({ lost = false }: { lost?: boolean } = {}) {
   const context: FenceContext = {
     SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
     SYNC_STATUS: 0x9114,
-    SIGNALED: 0x9119,
+    UNSIGNALED: 0x9118,
     fenceSync: () => {
       const fence = { signalled: false, deleted: false }
       fences.push(fence)

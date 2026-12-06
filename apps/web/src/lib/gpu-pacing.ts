@@ -27,19 +27,14 @@ export type FenceContext = {
   deleteSync: (sync: never) => void
   readonly SYNC_GPU_COMMANDS_COMPLETE: number
   readonly SYNC_STATUS: number
-  readonly SIGNALED: number
+  readonly UNSIGNALED: number
 }
 
 /** After this long, a fence that hasn't signalled no longer holds frames back. */
 export const GPU_PACING_MAX_WAIT_MS = 1_000
 
 export function isFenceContext(context: unknown): context is FenceContext {
-  return (
-    typeof context === 'object' &&
-    context !== null &&
-    typeof (context as FenceContext).fenceSync === 'function' &&
-    typeof (context as FenceContext).getSyncParameter === 'function'
-  )
+  return typeof (context as FenceContext | null)?.fenceSync === 'function'
 }
 
 export function createGpuPacer({
@@ -51,15 +46,14 @@ export function createGpuPacer({
   now?: () => number
   maxWaitMs?: number
 }) {
-  let fence: { sync: unknown; at: number } | null = null
+  // WebGL calls report trouble rather than throw: a lost context makes no
+  // fence (null) and reads every status as null, so frames are never held.
+  let fence: unknown = null
+  let fencedAt = 0
 
   function clear() {
     if (fence) {
-      try {
-        context.deleteSync(fence.sync as never)
-      } catch {
-        // A lost context has already let it go.
-      }
+      context.deleteSync(fence as never)
     }
 
     fence = null
@@ -69,39 +63,23 @@ export function createGpuPacer({
     /**
      * Whether the GPU has finished the last frame drawn, so the next can be
      * drawn without queueing behind it. Never waits: a fence's status is
-     * only read, and the browser updates it between tasks.
+     * only read, and the browser updates it between tasks. A status other
+     * than unsignalled (signalled, or null from a lost context), or a fence
+     * overdue, lets the frame through.
      */
     ready() {
-      if (!fence) {
-        return true
+      if (fence && context.getSyncParameter(fence as never, context.SYNC_STATUS) === context.UNSIGNALED && now() - fencedAt < maxWaitMs) {
+        return false
       }
 
-      let status: unknown
-
-      try {
-        status = context.getSyncParameter(fence.sync as never, context.SYNC_STATUS)
-      } catch {
-        status = null
-      }
-
-      // Signalled, unreadable (a lost context answers null) or overdue: go on.
-      if (status === context.SIGNALED || status === null || status === undefined || now() - fence.at >= maxWaitMs) {
-        clear()
-        return true
-      }
-
-      return false
+      clear()
+      return true
     },
     /** Call right after a frame's draw calls are issued. */
     drew() {
       clear()
-
-      try {
-        const sync = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0)
-        fence = sync ? { sync, at: now() } : null
-      } catch {
-        fence = null
-      }
+      fence = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      fencedAt = now()
     },
     dispose: clear,
   }
