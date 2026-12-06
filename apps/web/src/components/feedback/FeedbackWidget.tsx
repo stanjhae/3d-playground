@@ -1,0 +1,249 @@
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+
+import { routeOfPath } from '../../lib/analytics'
+import { track } from '../../lib/assumption-events'
+import { useSessionStore } from '../../lib/auth/session-store'
+import { authConfigured, getSupabaseClient } from '../../lib/auth/supabase-client'
+import { useEditorStore } from '../../lib/editor-store'
+import { cn } from '../../lib/cn'
+import { buttonClass } from '../ui/Button'
+import { FEEDBACK_COPY, MESSAGE_MAX, type SendResult, feedbackRow, sendFeedback } from './app-feedback'
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
+
+type Status = { state: 'editing' } | { state: 'sending' } | { state: 'sent'; contact: boolean } | { state: 'error'; result: Exclude<SendResult, 'sent'> }
+
+/**
+ * The Feedback button on every page (MVP validation, collaborator 5 Dec):
+ * a small tab on the right edge that opens a short form, "How's it going?"
+ * (1 to 5) and "What would make it better?". Mounted once beside the
+ * router (main.tsx), so it is there on the landing, the studio and every
+ * other page. It reads the page from the address bar at send time.
+ *
+ * Halfway down the right edge is the one place clear of the studio's
+ * controls at every size: the rail and its Hide button (bottom left), the
+ * phone's tool bar (bottom), Publish (top right), and the view buttons
+ * under the 3D garment (bottom right). On other pages it covers at most
+ * the last few pixels of a card's edge.
+ */
+export function FeedbackWidget() {
+  const [open, setOpen] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+
+  // Without Supabase there is nowhere to send it (a guest-only demo build).
+  if (!authConfigured() || !SUPABASE_URL || !PUBLISHABLE_KEY) {
+    return null
+  }
+
+  return (
+    <>
+      <button
+        ref={opener}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-feedback-button
+        className={cn(
+          // A narrow tab on the right edge, read bottom to top.
+          'fixed top-1/2 right-0 z-40 flex min-h-24 w-9 -translate-y-1/2 rotate-180 items-center justify-center rounded-r-xl border border-l-0 border-flv-line bg-white/95 py-3 font-body text-xs font-medium text-flv-muted shadow-sm backdrop-blur-sm [writing-mode:vertical-rl]',
+          'hover:text-flv-ink focus-visible:text-flv-ink print:hidden',
+        )}
+        onClick={() => {
+          setOpen(true)
+          void track({ name: 'feedback_opened', properties: { route: currentRoute() } })
+        }}
+      >
+        {FEEDBACK_COPY.button}
+      </button>
+      {open ? (
+        <FeedbackDialog
+          onClose={() => {
+            setOpen(false)
+            // Back to the button, as a dialog should.
+            opener.current?.focus()
+          }}
+        />
+      ) : null}
+    </>
+  )
+}
+
+const currentRoute = () => routeOfPath({ pathname: window.location.pathname })
+
+function FeedbackDialog({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const closeAfterSent = useRef<HTMLButtonElement>(null)
+  const ids = useId()
+  const signedIn = useSessionStore((state) => state.status === 'signed-in')
+  const [rating, setRating] = useState<number | null>(null)
+  const [message, setMessage] = useState('')
+  const [contactOk, setContactOk] = useState(false)
+  const [status, setStatus] = useState<Status>({ state: 'editing' })
+  const [missingRating, setMissingRating] = useState(false)
+
+  useEffect(() => {
+    const node = dialog.current
+
+    if (node && !node.open) {
+      // Modal: focus moves in, the page behind is inert, Escape closes.
+      node.showModal()
+    }
+
+    return () => node?.close()
+  }, [])
+
+  useEffect(() => {
+    if (status.state === 'sent') {
+      closeAfterSent.current?.focus()
+    }
+  }, [status.state])
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+
+    if (rating === null) {
+      setMissingRating(true)
+      document.getElementById(`${ids}-rating-1`)?.focus()
+      return
+    }
+
+    setStatus({ state: 'sending' })
+    // The freshest token: getSession refreshes one that has run out.
+    const session = signedIn ? (await getSupabaseClient()?.auth.getSession())?.data.session ?? null : null
+    const row = feedbackRow({
+      rating,
+      message,
+      contactOk,
+      pathname: window.location.pathname,
+      garmentId: useEditorStore.getState().garmentId,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      accountId: session?.user.id ?? null,
+    })
+    const result = await sendFeedback({
+      row,
+      supabaseUrl: SUPABASE_URL as string,
+      publishableKey: PUBLISHABLE_KEY as string,
+      accessToken: session?.access_token ?? null,
+    })
+
+    if (result === 'sent') {
+      setStatus({ state: 'sent', contact: row.contact_ok })
+      void track({
+        name: 'feedback_sent',
+        properties: { rating: row.rating, route: row.route, garment: row.garment, kind: row.message ? 'words' : 'rating_only' },
+      })
+    } else {
+      setStatus({ state: 'error', result })
+    }
+  }
+
+  const busy = status.state === 'sending'
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={`${ids}-title`}
+      data-feedback-dialog
+      className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-flv-line bg-white p-5 text-flv-ink shadow-[var(--shadow-flv)] backdrop:bg-black/40 sm:p-6"
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!busy) onClose()
+      }}
+    >
+      {status.state === 'sent' ? (
+        <div className="space-y-4" role="status">
+          <h2 id={`${ids}-title`} className="font-display text-2xl">
+            {status.contact ? FEEDBACK_COPY.thanksContact : FEEDBACK_COPY.thanks}
+          </h2>
+          <div className="flex justify-end">
+            <button ref={closeAfterSent} type="button" className={buttonClass({ variant: 'secondary' })} onClick={onClose}>
+              {FEEDBACK_COPY.close}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form className="space-y-4" onSubmit={submit} noValidate>
+          <h2 id={`${ids}-title`} className="font-display text-2xl">
+            {FEEDBACK_COPY.title}
+          </h2>
+          <fieldset aria-describedby={missingRating ? `${ids}-rating-error` : undefined}>
+            <legend className="sr-only">{FEEDBACK_COPY.ratingLegend}</legend>
+            <div className="grid grid-cols-5 gap-1.5">
+              {FEEDBACK_COPY.ratings.map((label, index) => {
+                const value = index + 1
+                const id = `${ids}-rating-${value}`
+                return (
+                  <div key={value}>
+                    <input
+                      id={id}
+                      type="radio"
+                      name={`${ids}-rating`}
+                      value={value}
+                      checked={rating === value}
+                      className="peer sr-only"
+                      onChange={() => {
+                        setRating(value)
+                        setMissingRating(false)
+                      }}
+                    />
+                    <label
+                      htmlFor={id}
+                      className={cn(
+                        'flex min-h-14 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-flv-line bg-white px-1 py-1.5 text-center font-body',
+                        'peer-checked:border-flv-ink peer-checked:bg-flv-ink peer-checked:text-white hover:border-flv-ink',
+                        'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-flv-ink',
+                      )}
+                    >
+                      <span className="text-base leading-none font-medium">{value}</span>
+                      <span className="text-[10px] leading-tight">{label}</span>
+                    </label>
+                  </div>
+                )
+              })}
+            </div>
+            {missingRating ? (
+              <p id={`${ids}-rating-error`} role="alert" className="mt-2 font-body text-sm text-flv-accent">
+                {FEEDBACK_COPY.pickRating}
+              </p>
+            ) : null}
+          </fieldset>
+          <div className="space-y-1">
+            <label htmlFor={`${ids}-message`} className="flex items-baseline justify-between gap-2 font-body text-sm">
+              <span>{FEEDBACK_COPY.messageLabel}</span>
+              <span className="text-xs text-flv-muted">{FEEDBACK_COPY.messageHint}</span>
+            </label>
+            <textarea
+              id={`${ids}-message`}
+              rows={4}
+              maxLength={MESSAGE_MAX}
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              className="w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm text-flv-ink focus:border-flv-ink focus:outline-none"
+            />
+          </div>
+          {signedIn ? (
+            <label className="flex min-h-11 items-center gap-2 font-body text-sm">
+              <input type="checkbox" className="size-4 accent-flv-ink" checked={contactOk} onChange={(event) => setContactOk(event.target.checked)} />
+              {FEEDBACK_COPY.contactLabel}
+            </label>
+          ) : null}
+          <p className="font-body text-xs text-flv-muted">{FEEDBACK_COPY.captured}</p>
+          {status.state === 'error' ? (
+            <p role="alert" className="font-body text-sm text-flv-accent">
+              {status.result === 'limited' ? FEEDBACK_COPY.limited : FEEDBACK_COPY.failed}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button type="button" className={buttonClass({ variant: 'secondary' })} onClick={onClose} disabled={busy}>
+              {FEEDBACK_COPY.cancel}
+            </button>
+            <button type="submit" className={buttonClass()} disabled={busy}>
+              {busy ? FEEDBACK_COPY.sending : FEEDBACK_COPY.send}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
+  )
+}

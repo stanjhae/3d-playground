@@ -12,6 +12,7 @@ import { RouterProvider, createRouter, isNotFound, isRedirect } from '@tanstack/
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { FeedbackWidget } from './components/feedback/FeedbackWidget'
 import { RouteError, RouteNotFound } from './components/ui/RouteFallbacks'
 import { RoutePending } from './components/ui/RoutePending'
 import { analyticsConfig, prefersNoTracking, startAnalytics } from './lib/analytics'
@@ -84,5 +85,7 @@ createRoot(rootElement, {
 }).render(
   <StrictMode>
     <RouterProvider router={router} />
+    {/* Every page, outside the routes (MVP validation, docs/testing-kit). */}
+    <FeedbackWidget />
   </StrictMode>,
 )
