@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
 import { getGarment } from '../../lib/garments'
 import { patternTemplateFor } from '../../lib/pattern/templates'
+import { carryTrims, droppedTrimsText } from '../../lib/sketch/carry-trims'
 import { sketchFromPattern } from '../../lib/sketch/from-pattern'
 import { type Sketch, emptySketch } from '../../lib/sketch/sketch'
 import { DRAFT_SKETCH, loadSketch, saveSketch } from '../../lib/sketch/store'
@@ -38,6 +39,7 @@ export default function SketchRailEntry() {
   const setPattern = useEditorStore((state) => state.setPattern)
   const hasSketch = useEditorStore((state) => state.revision >= 0 && Boolean(loadSketch({ designId: state.cloud?.designId ?? DRAFT_SKETCH })))
   const [open, setOpen] = useState<{ initial: Sketch; current: { id: string; version: number; garment: string } } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const navigate = useNavigate()
   const keepDraft = useCallback((sketch: Sketch) => saveSketch({ designId: designId ?? DRAFT_SKETCH, sketch }), [designId])
 
@@ -55,13 +57,16 @@ export default function SketchRailEntry() {
       return null
     }
 
-    const same = JSON.stringify(pattern) === JSON.stringify(made.result.pattern)
+    // Pockets, buttons and the collar stay on where the new outline still holds them.
+    const carried = carryTrims({ from: pattern ?? null, to: made.result.pattern })
+    const same = JSON.stringify(pattern) === JSON.stringify(carried.pattern)
 
-    if (!same && !setPattern({ pattern: made.result.pattern })) {
+    if (!same && !setPattern({ pattern: carried.pattern })) {
       return 'That pattern couldn’t be put on this design. Try again, or start from an example.'
     }
 
     saveSketch({ designId: designId ?? DRAFT_SKETCH, sketch: made.sketch })
+    setNotice(droppedTrimsText(carried.dropped))
     setOpen(null)
     return null
   }
@@ -78,11 +83,17 @@ export default function SketchRailEntry() {
         onClick={() => {
           const { template } = getCanonicalDocument()
           const garment = getGarment({ garmentId: garmentOfTemplate({ id: template.id, version: template.version }) }).label.toLowerCase()
+          setNotice(null)
           setOpen({ initial: startingSketch({ designId }), current: { id: template.id, version: template.version, garment } })
         }}
       >
         {hasSketch ? 'Edit the sketch' : 'Draw it as a sketch'}
       </button>
+      {notice ? (
+        <p role="status" className={chromeMutedClass()} data-testid="sketch-trims-dropped">
+          {notice}
+        </p>
+      ) : null}
       {open ? <SketchStudio initial={open.initial} current={open.current} onMake={make} onDraft={keepDraft} onClose={() => setOpen(null)} /> : null}
     </section>
   )
