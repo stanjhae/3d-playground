@@ -360,7 +360,7 @@ test('when the GPU drops the 3D view, it says so, editing and saving carry on, a
     }, restore)
 
   // Losing the context before the 3D view listens for it would go unseen.
-  await expect(page.getByRole('img', { name: '3D preview', exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: /^3D preview: / })).toBeVisible()
   await expect(page.getByText('3D preview paused')).toHaveCount(0)
   await loseContext({ restore: false })
   await expect(page.getByText('3D preview paused')).toBeVisible()
