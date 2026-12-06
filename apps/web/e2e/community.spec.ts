@@ -87,7 +87,8 @@ test('comment on a design, hide it as its owner, and follow its designer', async
   await fanPage.getByRole('button', { name: 'Sign out' }).click()
   await fanPage.goto('/ranking')
   await expect(fanPage.getByRole('tab', { name: 'Following' })).toHaveCount(0)
-  await expect(fanPage.getByRole('tab', { name: 'Rankings' })).toHaveAttribute('aria-selected', 'true')
+  // With Rankings the only order left, there's no tab bar at all.
+  await expect(fanPage.getByRole('tablist', { name: 'Board order' })).toHaveCount(0)
   await expect(fanPage.locator(`a[href="/s/${slug}"]`)).toBeVisible()
 
   // Someone who signs in from the shared link accepts the terms right there to comment.

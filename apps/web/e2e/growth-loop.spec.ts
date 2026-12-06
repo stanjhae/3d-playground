@@ -2,7 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { deleteAccounts, expectSaved, latestCode, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * Collaborator feedback, 5 Dec (points 9–12): the ⓘ beside each download,
@@ -54,8 +54,8 @@ test('Vote: Compare two is a button by the heading, and the promo card dismisses
   await toggle.click()
   await expect(page).not.toHaveURL(/mode=compare/)
 
-  // The promo's own button also opens compare.
-  await promo.getByRole('link', { name: 'Compare two' }).click()
+  // The promo's own button also opens compare; it says "Try it", so "Compare two" isn't on the page twice.
+  await promo.getByRole('link', { name: 'Try it' }).click()
   await expect(page).toHaveURL(/\/vote\?mode=compare/)
   await page.getByTestId('compare-toggle').click()
 
@@ -66,6 +66,53 @@ test('Vote: Compare two is a button by the heading, and the promo card dismisses
   await expect(page.getByRole('heading', { name: 'Vote', exact: true })).toBeVisible()
   await expect(page.getByTestId('compare-toggle')).toBeVisible()
   await expect(page.getByTestId('compare-promo')).toHaveCount(0)
+})
+
+test('signed out, Compare two shows the pair; a pick asks for sign-in and is recorded after it', async ({ page, browser, request }) => {
+  test.setTimeout(150_000)
+  const owner = newEmail({ label: 'compare-owner' })
+  const picker = newEmail({ label: 'compare-picker' })
+  emails.push(owner, picker)
+  await signIn({ page, email: owner })
+  await publishTee({ page, request })
+  await publishTee({ page, request })
+
+  const context = await browser.newContext()
+  const visitor = await context.newPage()
+  await visitor.goto('/vote?mode=compare')
+
+  // Two designs with their pictures and names, and no sign-in prompts in the way.
+  const picks = visitor.getByRole('button', { name: /^Pick this one: / })
+  await expect(picks).toHaveCount(2)
+  await expect(visitor.getByRole('heading', { level: 2 })).toHaveCount(2)
+  await expect(visitor.locator('img[alt$=", front view"]')).toHaveCount(2)
+  await expect(visitor.getByRole('link', { name: 'Sign in to vote' })).toHaveCount(0)
+  await expect(visitor.getByText('to compare two designs')).toHaveCount(0)
+
+  // Picking asks for sign-in, carrying the pick.
+  const chosenTitle = ((await picks.nth(1).textContent()) ?? '').replace(/^Pick this one: /, '')
+  await picks.nth(1).click()
+  await expect(visitor).toHaveURL(/\/sign-in\?returnTo=/)
+  const returnTo = new URL(visitor.url()).searchParams.get('returnTo')!
+  expect(returnTo).toMatch(/^\/vote\?mode=compare&left=[^&]+&right=[^&]+&chosen=[^&]+$/)
+  expect(chosenTitle.length).toBeGreaterThan(0)
+
+  // Back from sign-in, the pick is sent once and the next pair shows.
+  const requested = Date.now() - 2_000
+  await visitor.getByRole('textbox', { name: 'Email' }).fill(picker)
+  await visitor.getByRole('button', { name: 'Email me a code' }).click()
+  const code = await latestCode({ email: picker, after: requested })
+  await visitor.getByRole('textbox', { name: '6-digit code' }).fill(code)
+  const recorded = visitor.waitForResponse(
+    (response) => new URL(response.url()).pathname.endsWith('/public/compare') && response.request().method() === 'POST',
+  )
+  await visitor.getByRole('button', { name: 'Sign in' }).click()
+  const answer = await recorded
+  expect(answer.status()).toBe(200)
+  expect(answer.request().postDataJSON()).toMatchObject({ chosen: new URLSearchParams(returnTo.split('?')[1]).get('chosen') })
+  await expect(visitor.getByRole('status').filter({ hasText: 'Your pick counted.' })).toBeVisible()
+  await expect(visitor).toHaveURL(/\/vote\?mode=compare$/)
+  await context.close()
 })
 
 test('each download has an ⓘ that opens by click or keyboard and gives focus back on Esc', async ({ page }) => {

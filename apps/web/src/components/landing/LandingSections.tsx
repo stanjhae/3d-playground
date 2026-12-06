@@ -83,15 +83,22 @@ export function LandingHeroSection({
     <section id="product" aria-labelledby="hero-title" className={cn('flv-hero relative isolate overflow-hidden', { 'flv-intro': intro })}>
       <div aria-hidden className="flv-hero-glow pointer-events-none absolute inset-0 -z-10" />
       <div aria-hidden className="flv-hero-grid pointer-events-none absolute inset-0 -z-10" />
-      <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 pt-28 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-center lg:gap-14 lg:px-10 lg:pt-36 lg:pb-24">
-        <div className="flex flex-col gap-7">
+      {/*
+        Scaled by the window's height as well as its width, so the headline,
+        the intro and Start creating all show on a 768 px laptop (visual
+        audit, 6 Dec: the four-line headline took the whole screen). The copy
+        starts level with the stage rather than centred on the taller stage
+        and tool dock, which pushed it down.
+      */}
+      <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 pt-28 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-center lg:gap-14 lg:px-10 lg:pt-[clamp(6rem,13vh,9rem)] lg:pb-24">
+        <div className="flex flex-col gap-7 lg:gap-[clamp(1rem,3vh,1.75rem)] lg:self-start">
           <p className="flv-rise inline-flex w-fit items-center gap-2 rounded-full border border-flv-line bg-white/80 px-3 py-1.5 font-body text-xs text-flv-muted shadow-sm backdrop-blur">
             <Sparkles aria-hidden className="size-3.5 text-flv-accent" />
             {hero.eyebrow}
           </p>
           <h1
             id="hero-title"
-            className="font-display text-[clamp(2.75rem,6.6vw,5.75rem)] leading-[0.92] tracking-[-0.045em] text-flv-ink"
+            className="font-display text-[clamp(2.75rem,min(6.6vw,9.5vh),5.75rem)] leading-[0.92] tracking-[-0.045em] text-flv-ink"
           >
             {hero.lines.map((line, index) => (
               <span key={line} className={cn('flv-line block', `flv-d${index + 1}`)}>

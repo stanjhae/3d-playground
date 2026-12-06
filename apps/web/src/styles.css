@@ -161,6 +161,33 @@
     font-weight: 800;
     letter-spacing: -0.025em;
   }
+
+  /*
+   * No word left alone on a last line (visual audit, 6 Dec: "There's no
+   * invite or date / yet."). Headings even out their lines; running copy
+   * only avoids a short last line, which is cheap. In the base layer, so a
+   * `text-wrap` utility still wins. Browsers without it wrap as before.
+   */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  summary,
+  legend,
+  figcaption {
+    text-wrap: balance;
+  }
+
+  p,
+  li,
+  dd,
+  dt,
+  label,
+  blockquote {
+    text-wrap: pretty;
+  }
 }
 
 html,

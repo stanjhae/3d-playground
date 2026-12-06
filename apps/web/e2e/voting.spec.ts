@@ -142,7 +142,8 @@ test('sign in to vote, vote once, take it back, and keep votes across a republis
   await page.getByRole('button', { name: 'Save profile' }).click()
   await expect(page.getByText('Saved: your profile is public')).toBeVisible()
   await visitor.goto('/ranking')
-  await card.getByRole('link', { name: /^By / }).click()
+  // "Tee · by Name": the name is the link to the profile.
+  await card.getByTestId('design-byline').getByRole('link').click()
   await expect(visitor).toHaveURL(new RegExp(`/u/${handle}$`))
   await expect(visitor.getByRole('heading', { level: 1 })).toContainText(handle)
   await expect(visitor.locator(`a[href="/s/${slug}"]`)).toBeVisible()
