@@ -50,11 +50,11 @@ import { ComingSoonBadge } from '../components/ui/ComingSoonBadge'
 import { FormGlyph, PlannedGlyph } from '../components/ui/GarmentGlyph'
 
 import { AI_ASSIST } from '../lib/ai-assist'
-import { SKETCH } from '../lib/sketch/flag'
 import type { CanonicalPattern } from '../lib/pattern/pattern-document'
 
 const StartFromSketch = lazy(() => import('../components/pattern/StartFromSketch'))
-const DrawGarment = SKETCH ? lazy(() => import('../components/sketch/DrawGarment')) : null
+// The flag (lib/sketch/flag.ts) is read inline so the build drops the chunk when it's off.
+const DrawGarment = import.meta.env.VITE_FLP_SKETCH === 'true' ? lazy(() => import('../components/sketch/DrawGarment')) : null
 
 export const Route = createFileRoute('/studio')({
   // `?new=1` is where Create lands: the start of a new design, not the library.
