@@ -1,4 +1,4 @@
-import { Box3, Mesh, type Object3D, PerspectiveCamera, Vector3 } from 'three'
+import { Box3, Mesh, type Object3D, PerspectiveCamera, Vector3, Vector4 } from 'three'
 
 import { canvasHasScene, isLiveStudioCanvas } from './capture-still'
 import { waitForDrape } from './pattern-drape-status'
@@ -92,12 +92,15 @@ function isSelectionOutline(object: Object3D) {
  * A front still of the garment for the owner's My Studio card, taken
  * without touching the studio (collaborator point 13). The studio's own
  * camera, view state and selection are left as they are: a second camera
- * at the front still's seat draws one frame, it is copied out, and the
- * person's view is drawn straight back, all in one task, so the browser
- * never shows the front frame and nothing the studio is doing (a drag, a
- * glide, a publish) sees a change. Hover and selection outlines are hidden
- * for that one frame. Empty when there is no live studio canvas, `ready`
- * says no, or the garment is still draping.
+ * at the front still's seat draws one small frame into a corner of the
+ * canvas, it is read back, and the person's view is drawn straight back
+ * into that corner, all in one task, so the browser never shows the front
+ * frame and nothing the studio is doing (a drag, a glide, a publish) sees a
+ * change. Only the card's few pixels are drawn and read, and the shadows
+ * aren't redrawn, so it costs a slow device little next to one of the
+ * studio's own frames. Hover and selection outlines are hidden for it.
+ * Empty when there is no live studio canvas, `ready` says no, or the
+ * garment is still draping.
  */
 export async function captureFrontThumbnail({
   canvas,
@@ -125,23 +128,37 @@ export async function captureFrontThumbnail({
     return ''
   }
 
-  const { gl, scene, camera: live, invalidate } = root.store.getState()
+  const { gl, scene, camera: live } = root.store.getState()
   const { width, height } = DRAFT_STILL
+  // Drawn at up to twice the card's size, then scaled down, never larger than the canvas.
+  const sample = Math.max(0.25, Math.min(STILL_SUPERSAMPLE, canvas.width / width, canvas.height / height))
+  const drawWidth = Math.max(1, Math.floor(width * sample))
+  const drawHeight = Math.max(1, Math.floor(height * sample))
+  const shot = document.createElement('canvas')
+  shot.width = drawWidth
+  shot.height = drawHeight
   const frame = document.createElement('canvas')
   frame.width = width
   frame.height = height
+  const shotContext = shot.getContext('2d')
   const context = frame.getContext('2d')
 
-  if (!context) {
+  if (!shotContext || !context) {
     return ''
   }
 
   const view = frontView({ scene })
+  // The canvas centre, cropped to the card's shape (as `frameStill` crops a
+  // whole frame), is all that is drawn: a view offset frames just that crop.
+  const scale = Math.max(width / canvas.width, height / canvas.height)
+  const cropWidth = width / scale
+  const cropHeight = height / scale
   const front = new PerspectiveCamera()
   front.copy(live as PerspectiveCamera, false)
   front.fov = captureFov({ aspect: canvas.width / canvas.height })
   front.aspect = canvas.width / canvas.height
   front.zoom = 1
+  front.setViewOffset(canvas.width, canvas.height, (canvas.width - cropWidth) / 2, (canvas.height - cropHeight) / 2, cropWidth, cropHeight)
   front.position.set(...view.seat)
   front.lookAt(...view.target)
   front.updateProjectionMatrix()
@@ -153,21 +170,31 @@ export async function captureFrontThumbnail({
       outlines.push(object)
     }
   })
+
+  // Only the corner the still is drawn in is touched, then drawn back.
+  const ratio = gl.getPixelRatio()
+  const corner = new Vector4(0, 0, drawWidth / ratio, drawHeight / ratio)
+  const viewport = gl.getViewport(new Vector4())
+  const scissor = gl.getScissor(new Vector4())
+  const scissorTest = gl.getScissorTest()
+  // The lights haven't moved since the last frame: its shadows still hold.
+  const shadows = gl.shadowMap.autoUpdate
+  const pixels = new Uint8Array(drawWidth * drawHeight * 4)
   let drawn = false
 
   try {
+    gl.shadowMap.autoUpdate = false
+
     for (const outline of outlines) {
       outline.visible = false
     }
 
+    gl.setViewport(corner)
+    gl.setScissor(corner)
+    gl.setScissorTest(true)
     gl.render(scene, front)
-    // The canvas centre, cropped to the card's shape, as `frameStill` does.
-    const scale = Math.max(width / canvas.width, height / canvas.height)
-    const cropWidth = width / scale
-    const cropHeight = height / scale
-    context.fillStyle = STILL_FRAME.fill
-    context.fillRect(0, 0, width, height)
-    context.drawImage(canvas, (canvas.width - cropWidth) / 2, (canvas.height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, width, height)
+    const webgl = gl.getContext()
+    webgl.readPixels(0, 0, drawWidth, drawHeight, webgl.RGBA, webgl.UNSIGNED_BYTE, pixels)
     drawn = true
   } catch {
     // Nothing was read: no still this time.
@@ -176,20 +203,62 @@ export async function captureFrontThumbnail({
       outline.visible = true
     }
 
-    // The person's own view, back before the browser shows anything.
+    // The person's own view, back in that corner before the browser shows anything.
     try {
+      gl.setViewport(viewport)
       gl.render(scene, live)
     } catch {
       // The next frame draws it.
     }
 
-    invalidate()
+    gl.setScissorTest(scissorTest)
+    gl.setScissor(scissor)
+    gl.setViewport(viewport)
+    gl.shadowMap.autoUpdate = shadows
   }
 
-  if (!drawn || !canvasHasScene({ canvas: frame })) {
+  if (!drawn) {
+    return ''
+  }
+
+  shotContext.putImageData(new ImageData(unpremultipliedRows({ pixels, width: drawWidth, height: drawHeight }), drawWidth, drawHeight), 0, 0)
+  context.fillStyle = STILL_FRAME.fill
+  context.fillRect(0, 0, width, height)
+  context.drawImage(shot, 0, 0, width, height)
+
+  if (!canvasHasScene({ canvas: frame })) {
     return ''
   }
 
   // A browser that can't encode WebP (older Safari) answers PNG.
   return frame.toDataURL('image/webp', 0.82)
+}
+
+/** How many canvas pixels each still pixel is drawn from, at most. */
+const STILL_SUPERSAMPLE = 2
+
+/**
+ * WebGL's pixels as a 2D canvas takes them: rows top first (GL reads bottom
+ * first) and colour no longer multiplied by alpha (the studio's drawing
+ * buffer is premultiplied; where it has no backdrop the card's fill shows).
+ */
+export function unpremultipliedRows({ pixels, width, height }: { pixels: Uint8Array; width: number; height: number }) {
+  const rows = new Uint8ClampedArray(pixels.length)
+  const stride = width * 4
+
+  for (let row = 0; row < height; row += 1) {
+    const from = (height - 1 - row) * stride
+    const to = row * stride
+
+    for (let at = 0; at < stride; at += 4) {
+      const alpha = pixels[from + at + 3]!
+      const lift = alpha > 0 && alpha < 255 ? 255 / alpha : 1
+      rows[to + at] = pixels[from + at]! * lift
+      rows[to + at + 1] = pixels[from + at + 1]! * lift
+      rows[to + at + 2] = pixels[from + at + 2]! * lift
+      rows[to + at + 3] = alpha
+    }
+  }
+
+  return rows
 }

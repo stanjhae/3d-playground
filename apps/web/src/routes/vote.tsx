@@ -2,13 +2,21 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { GuestBoard } from '../components/vote/GuestBoard'
 import { VoteFeed } from '../components/vote/VoteFeed'
-import { AUTH_REQUIRED } from '../lib/auth/supabase-client'
+import { waitForSession } from '../lib/auth/session-store'
+import { AUTH_REQUIRED, getSupabaseClient } from '../lib/auth/supabase-client'
+import { prefetchVoteFeed } from '../lib/vote-feed-prefetch'
 
 export const Route = createFileRoute('/vote')({
   validateSearch: (search: Record<string, unknown>): { entered?: string; mode?: 'compare' } => ({
     ...(typeof search.entered === 'string' && search.entered.length > 0 ? { entered: search.entered } : {}),
     ...(search.mode === 'compare' ? { mode: 'compare' as const } : {}),
   }),
+  // The feed's first page starts with the page's code, not after it (vote-feed-prefetch.ts).
+  loader: ({ location }) => {
+    if (AUTH_REQUIRED && (location.search as { mode?: string }).mode !== 'compare') {
+      void waitForSession({ client: getSupabaseClient() }).then(() => prefetchVoteFeed())
+    }
+  },
   // Where sign-in is required, Vote is the discover feed: designs that need
   // votes first, each with its own Vote button. The rankings are on
   // /ranking. Guest builds keep the read-only sample board.

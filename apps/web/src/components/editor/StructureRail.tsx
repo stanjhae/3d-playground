@@ -17,6 +17,8 @@ import {
 } from '../../lib/studio-chrome'
 
 const PatternEditor = lazy(() => import('../pattern/PatternEditor'))
+// The flag (lib/sketch/flag.ts) is read inline so the build drops the chunk when it's off.
+const SketchRailEntry = import.meta.env.VITE_FLP_SKETCH === 'true' ? lazy(() => import('../sketch/SketchRailEntry')) : null
 
 export function StructureRail() {
   const garmentId = useEditorStore((state) => state.garmentId)
@@ -33,6 +35,7 @@ export function StructureRail() {
   if (patternable) {
     return (
       <div className="flex flex-col gap-3">
+        {SketchRailEntry ? <Suspense fallback={null}><SketchRailEntry /></Suspense> : null}
         <PatternSwitch />
         {inPattern ? (
           <Suspense fallback={<p className={chromeMutedClass()}>Opening the pattern…</p>}>

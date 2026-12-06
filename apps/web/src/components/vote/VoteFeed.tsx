@@ -9,6 +9,7 @@ import { useSessionStore } from '../../lib/auth/session-store'
 import { cn } from '../../lib/cn'
 import type { FeedEntry } from '../../lib/flp-api/publication'
 import { VOTE_RULE, getVoteFeed } from '../../lib/flp-api/votes'
+import { takePrefetchedVoteFeed } from '../../lib/vote-feed-prefetch'
 import { getGarment } from '../../lib/garments'
 import { feedGarments } from '../../lib/vote-feed-garments'
 import { ComparePair } from './ComparePair'
@@ -89,7 +90,7 @@ export function VoteFeed() {
     const id = ++readId.current
     setFeed({ state: 'loading' })
 
-    void getVoteFeed({ garmentId }).then((result) => {
+    void (takePrefetchedVoteFeed({ garmentId }) ?? getVoteFeed({ garmentId })).then((result) => {
       if (id === readId.current) {
         setFeed(result.ok ? { state: 'ready', designs: result.data.designs, next: result.data.next, more: 'idle' } : { state: 'failed' })
 
