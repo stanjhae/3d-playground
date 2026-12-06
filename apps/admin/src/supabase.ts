@@ -40,3 +40,35 @@ export function adminGet<T>(path: string) {
 export function adminPost<T>(path: string, body: unknown) {
   return adminFetch<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 }
+
+/**
+ * GETs a file from an admin route with the session's token and saves it
+ * under the name the server gives. A plain link can't carry the token.
+ */
+export async function adminDownload(path: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }
+  const token = data.session?.access_token
+
+  try {
+    const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+
+    if (!response.ok) {
+      const body = await response.json().catch(() => null)
+      return { ok: false, message: body?.error?.message ?? 'Couldn’t make that file.' }
+    }
+
+    const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'export.csv'
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    document.body.append(link)
+    link.click()
+    link.remove()
+    // After the click has handed the file to the browser.
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return { ok: true }
+  } catch {
+    return { ok: false, message: 'The admin server didn’t answer. Check your connection.' }
+  }
+}

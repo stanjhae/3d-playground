@@ -2,6 +2,7 @@ import {
   Suspense,
   createRef,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -58,6 +59,8 @@ import { clothColorOf } from '../../lib/cloth-color'
 import { cn } from '../../lib/cn'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { LayoutGrid, Maximize2, Minus, Plus, Square } from 'lucide-react'
+import { placementVoice } from '../../lib/placement-voice'
+import { describeSide } from '../../lib/scene-description'
 import { LOCKED_NOTICE, announce, flashNotice } from '../../lib/studio-announcer'
 import { PanelShapeIcon } from './PanelShapeIcon'
 import { SelectionToolbar } from './SelectionToolbar'
@@ -631,6 +634,9 @@ function PaintSurface({
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const panelAspect = documentState.panelAspects?.[panel] ?? DEFAULT_PANEL_ASPECT
   const canvasSize = panelCanvasSize({ aspect: panelAspect })
+  // The side's text alternative: what is on it, read after its name.
+  const sideDescriptionId = useId()
+  const sideDescription = useMemo(() => describeSide({ document: documentState, panel, label }), [documentState, panel, label])
   // Several picked together (multi-select, 1 Dec): Shift-click adds or takes
   // one out, a drag-box on bare cloth picks those it touches, and a drag on
   // any of them moves them all, as one undo step.
@@ -1533,6 +1539,18 @@ function PaintSurface({
 
       endLayerEdit()
 
+      // The readout beside the pointer is hidden from screen readers (it
+      // changes every frame); where the item landed is said once, here.
+      const landed = useEditorStore.getState().document.layers.find((layer) => layer.id === drag.startLayer.id)
+
+      if (landed && (landed.kind === 'graphic' || landed.kind === 'text' || landed.kind === 'pattern')) {
+        const said = placementVoice({ layer: landed, before: drag.startLayer })
+
+        if (said) {
+          announce({ message: said })
+        }
+      }
+
       if (openWord) {
         const word = selectedPlaceable({
           document: useEditorStore.getState().document,
@@ -1656,6 +1674,9 @@ function PaintSurface({
               }
         }
       >
+        <span id={sideDescriptionId} className="sr-only">
+          {sideDescription}
+        </span>
         <canvas
           ref={canvasRef}
           width={canvasSize.width * resolution}
@@ -1663,6 +1684,7 @@ function PaintSurface({
           role="img"
           data-panel-target={panel}
           aria-label={`${HOUSE_COPY.designPanel} ${label}${active ? ', active' : ''}`}
+          aria-describedby={sideDescriptionId}
           // A tab stop per panel (#163): focusing one makes it the panel a
           // typed word lands on, with no pointer needed.
           tabIndex={0}

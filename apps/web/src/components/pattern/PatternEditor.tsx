@@ -40,6 +40,10 @@ import { usePatternDrape } from '../../lib/pattern-drape-status'
 import { patternEditAction } from '../../lib/studio-analytics'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { patternKeyAction, patternKeyList } from '../../lib/studio-keys'
+import { TRIMS } from '../../lib/studio-flags'
+import { addButton, addButtonSomewhere, addPocket, defaultTrimPiece, describeTrim, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
+import type { Point2 } from '../../lib/pattern/triangulate'
+import { SelectedTrimTools, TrimTools } from './TrimTools'
 
 const AiAssist = lazy(() => import('./AiAssist'))
 
@@ -59,6 +63,9 @@ type Drag = {
   /** Screen pixels to sheet millimetres. */
   mmPerPx: number
 }
+
+/** Dragging a pocket or button on the sheet, or a pocket's resize corner. */
+type TrimDrag = { id: string; part: 'move' | 'resize'; start: CanonicalPattern; from: { x: number; y: number }; mmPerPx: number; w: number; h: number }
 
 const PIECE_COLOURS = ['#c2410c', '#1d4ed8', '#15803d', '#a16207', '#7e22ce', '#0f766e', '#be123c', '#4d7c0f']
 
@@ -92,6 +99,10 @@ export default function PatternEditor() {
   // The rail is narrow; expanded, the sheet fills the screen for fine work.
   const [expanded, setExpanded] = useState(false)
   const drag = useRef<Drag | null>(null)
+  /** Trims (behind `VITE_FLP_TRIMS`): the selected pocket or button, and whether a button waits for a click. */
+  const [trim, setTrim] = useState<string | null>(null)
+  const [placing, setPlacing] = useState(false)
+  const trimDrag = useRef<TrimDrag | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const pattern = preview ?? stored
   const sheet = useMemo(() => (pattern ? layoutSheet({ pattern }) : null), [pattern])
@@ -148,11 +159,13 @@ export default function PatternEditor() {
     setSelected({ pieceId, pointId })
     setEdge(null)
     setHole(null)
+    setTrim(null)
   }
 
   function selectEdge(piece: SheetPiece, entry: SheetEdge) {
     setSelected(null)
     setHole(null)
+    setTrim(null)
     setEdge({ pieceId: piece.id, index: entry.index, seamId: entry.seam?.id ?? null })
     setAnnounce(describeEdge({ piece, edge: entry }))
   }
@@ -160,6 +173,7 @@ export default function PatternEditor() {
   function selectHole(piece: SheetPiece, index: number) {
     setSelected(null)
     setEdge(null)
+    setTrim(null)
     setHole({ pieceId: piece.id, hole: index })
     setAnnounce(describeHole({ piece, hole: index }))
   }
@@ -317,6 +331,11 @@ export default function PatternEditor() {
   }
 
   function moveDrag(event: PointerEvent<SVGElement>) {
+    if (trimDrag.current) {
+      moveTrimDrag(event)
+      return
+    }
+
     const current = drag.current
 
     if (!current) {
@@ -334,12 +353,163 @@ export default function PatternEditor() {
   }
 
   function endDrag() {
+    if (trimDrag.current) {
+      const current = trimDrag.current
+      trimDrag.current = null
+
+      if (preview) {
+        commit(preview, `${current.part === 'move' ? 'Moved' : 'Resized'} ${trimNameOf(current.id)}`)
+      }
+
+      return
+    }
+
     const current = drag.current
     drag.current = null
 
     if (current && preview) {
       commit(preview, current.hole === undefined ? `Moved ${current.pointId} on ${labelOf(current.pieceId)}` : `Moved cut-out ${current.hole + 1} on ${labelOf(current.pieceId)}`)
     }
+  }
+
+  /** "Pocket 1", "Button 2". */
+  function trimNameOf(id: string) {
+    return describeTrim({ pattern: stored!, id }).split(' on ')[0] || 'the trim'
+  }
+
+  function selectTrim(id: string) {
+    setSelected(null)
+    setEdge(null)
+    setHole(null)
+    setTrim(id)
+  }
+
+  /** The piece new trims go on: the one picked, else the front. */
+  function trimPieceId() {
+    return toolPieceId ?? defaultTrimPiece({ pattern: stored! })
+  }
+
+  function addPocketTo(pieceId: string | null) {
+    if (!pieceId) {
+      return
+    }
+
+    const added = addPocket({ pattern: stored!, pieceId })
+
+    if (!added.ok) {
+      refuse(added.message)
+      return
+    }
+
+    if (commit(added.pattern, `Added a pocket to ${labelOf(pieceId)}`) && added.id) {
+      selectTrim(added.id)
+      pendingFocus.current = `[data-trim="${added.id}"]`
+    }
+  }
+
+  function placeButton(added: ReturnType<typeof addButton>, pieceId: string) {
+    setPlacing(false)
+
+    if (!added.ok) {
+      refuse(added.message)
+      return
+    }
+
+    if (commit(added.pattern, `Added a button to ${labelOf(pieceId)}`) && added.id) {
+      selectTrim(added.id)
+      pendingFocus.current = `[data-trim="${added.id}"]`
+    }
+  }
+
+  function removeTrimOf(id: string) {
+    const name = trimNameOf(id)
+
+    if (commit(removeTrim({ pattern: stored!, id }), `Removed ${name}`)) {
+      setTrim(null)
+    }
+  }
+
+  /** A sheet point (SVG user units, y down) for a pointer event. */
+  function sheetPoint(event: { clientX: number; clientY: number }): Point2 | null {
+    const matrix = svgRef.current?.getScreenCTM()
+
+    if (!matrix) {
+      return null
+    }
+
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+    return [point.x, point.y]
+  }
+
+  function onTrimKey(event: KeyboardEvent<SVGElement>, id: string) {
+    // A trim takes a cut-out's keys: arrows move it, Delete removes it.
+    const action = patternKeyAction({ key: event.key, shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey, altKey: event.altKey, on: 'hole' })
+
+    if (!action || action.type === 'cutout') {
+      return
+    }
+
+    event.preventDefault()
+
+    if (action.type === 'nudge') {
+      const step = Math.abs(action.dx || action.dy)
+      commit(moveTrim({ pattern: stored!, id, dx: action.dx, dy: action.dy }), `Moved ${trimNameOf(id)} ${step} mm`)
+    } else if (action.type === 'removeCutout') {
+      removeTrimOf(id)
+    } else if (action.type === 'deselect') {
+      setTrim(null)
+      ;(event.target as SVGElement).blur()
+    }
+  }
+
+  function startTrimDrag(event: PointerEvent<SVGElement>, id: string, part: TrimDrag['part']) {
+    const svg = svgRef.current
+
+    if (!svg || !event.isPrimary) {
+      return
+    }
+
+    event.preventDefault()
+    event.stopPropagation()
+    const pocket = stored!.trims?.pockets?.find((entry) => entry.id === id)
+
+    // Placing a button: a click on a pocket puts it there (a pocket button).
+    if (placing) {
+      const at = sheetPoint(event)
+      const piece = pocket ? sheet!.pieces.find((entry) => entry.id === pocket.piece) : undefined
+
+      if (at && piece) {
+        placeButton(addButton({ pattern: stored!, pieceId: piece.id, x: at[0] - piece.offset[0], y: -at[1] - piece.offset[1] }), piece.id)
+      }
+
+      return
+    }
+
+    ;(event.target as Element).setPointerCapture?.(event.pointerId)
+    const rect = svg.getBoundingClientRect()
+    const viewWidth = svg.viewBox.baseVal.width || sheet!.width
+    trimDrag.current = {
+      id,
+      part,
+      start: stored!,
+      from: { x: event.clientX, y: event.clientY },
+      mmPerPx: viewWidth / Math.max(1, rect.width),
+      w: pocket?.w ?? 0,
+      h: pocket?.h ?? 0,
+    }
+    selectTrim(id)
+  }
+
+  function moveTrimDrag(event: PointerEvent<SVGElement>) {
+    const current = trimDrag.current!
+    const dx = (event.clientX - current.from.x) * current.mmPerPx
+    // The sheet's y runs down; the pattern's runs up.
+    const dy = -(event.clientY - current.from.y) * current.mmPerPx
+    setPreview(
+      current.part === 'move'
+        ? moveTrim({ pattern: current.start, id: current.id, dx, dy })
+        : resizePocket({ pattern: current.start, id: current.id, w: current.w + dx, h: current.h - dy, anchor: 'top-left' }),
+    )
   }
 
   /** How many cut-outs the piece the user sees has in `next`. */
@@ -383,6 +553,12 @@ export default function PatternEditor() {
       aria-label="Pattern editor"
       {...(expanded ? { role: 'dialog', 'aria-modal': true } : {})}
       onKeyDown={(event) => {
+        if (placing && event.key === 'Escape') {
+          setPlacing(false)
+          setAnnounce('Button not added')
+          return
+        }
+
         if (expanded && event.key === 'Escape') {
           setExpanded(false)
         }
@@ -437,7 +613,19 @@ export default function PatternEditor() {
                 fillRule="evenodd"
                 stroke="none"
                 data-piece-fill={piece.id}
-                onClick={() => {
+                className={placing ? 'cursor-crosshair' : undefined}
+                onClick={(event) => {
+                  if (placing) {
+                    const at = sheetPoint(event)
+
+                    if (at) {
+                      // The sheet point in the piece's own frame (`toSheet`, reversed).
+                      placeButton(addButton({ pattern: stored, pieceId: piece.id, x: at[0] - piece.offset[0], y: -at[1] - piece.offset[1] }), piece.id)
+                    }
+
+                    return
+                  }
+
                   setPieceFocus(piece.id)
                   setAnnounce(`${piece.label} picked`)
                 }}
@@ -569,6 +757,9 @@ export default function PatternEditor() {
                   </g>
                 )
               })}
+              {TRIMS ? (
+                <TrimMarks pattern={pattern} piece={piece} colour={colour} selected={trim} onStart={startTrimDrag} onFocusTrim={selectTrim} onKey={onTrimKey} />
+              ) : null}
             </g>
           )
         })}
@@ -614,6 +805,8 @@ export default function PatternEditor() {
         </div>
       ) : null}
 
+      {TRIMS && trim ? <SelectedTrimTools key={trim} pattern={stored} id={trim} onCommit={commit} onRemove={() => removeTrimOf(trim)} /> : null}
+
       {toolPiece ? (
         <CutoutTools key={toolPiece.id} piece={toolPiece} onAdd={(shape, wMm, hMm) => addCutoutTo(toolPiece.id, shape, wMm, hMm)} />
       ) : null}
@@ -624,6 +817,29 @@ export default function PatternEditor() {
             <li key={message}>{message}</li>
           ))}
         </ul>
+      ) : null}
+
+      {TRIMS ? (
+        <TrimTools
+          pattern={stored}
+          pieceLabel={labelOf(trimPieceId() ?? '')}
+          placing={placing}
+          onAddPocket={() => addPocketTo(trimPieceId())}
+          onAddButton={(fromKeyboard) => {
+            const pieceId = trimPieceId()
+
+            if (!pieceId) {
+              return
+            }
+
+            if (fromKeyboard) {
+              placeButton(addButtonSomewhere({ pattern: stored, pieceId }), pieceId)
+            } else {
+              setPlacing((on) => !on)
+            }
+          }}
+          onCommit={commit}
+        />
       ) : null}
 
       <FabricChoice pattern={stored} onPicked={setAnnounce} />
@@ -977,5 +1193,118 @@ function EdgeTools({
         <p className={chromeMutedClass()}>This seam is too short for a slit.</p>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * A piece's pockets and buttons on the sheet: each pocket filled lightly,
+ * its topstitch dashed just inside its sewn edges, and (selected) a corner
+ * to resize it by; each button a ringed dot. Both drag to move, and take
+ * the arrow keys and Delete when focused, like a cut-out.
+ */
+function TrimMarks({
+  pattern,
+  piece,
+  colour,
+  selected,
+  onStart,
+  onFocusTrim,
+  onKey,
+}: {
+  pattern: CanonicalPattern
+  piece: SheetPiece
+  colour: string
+  selected: string | null
+  onStart: (event: PointerEvent<SVGElement>, id: string, part: 'move' | 'resize') => void
+  onFocusTrim: (id: string) => void
+  onKey: (event: KeyboardEvent<SVGElement>, id: string) => void
+}) {
+  const pockets = pattern.trims?.pockets?.filter((entry) => entry.piece === piece.id) ?? []
+  const buttons = pattern.trims?.buttons?.filter((entry) => entry.piece === piece.id) ?? []
+  const path = (ring: readonly Point2[], closed: boolean) =>
+    ring.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${toSheet(piece, x, y).join(' ')}`).join(' ') + (closed ? ' Z' : '')
+
+  if (pockets.length === 0 && buttons.length === 0) {
+    return null
+  }
+
+  return (
+    <g data-trims={piece.id}>
+      {pockets.map((pocket) => {
+        const isSelected = selected === pocket.id
+        const [cx, cy] = toSheet(piece, pocket.x + pocket.w / 2, pocket.y - pocket.h / 2)
+
+        return (
+          <g key={pocket.id}>
+            <path
+              d={path(pocketOutline(pocket), true)}
+              fill={colour}
+              fillOpacity={isSelected ? 0.32 : 0.2}
+              stroke={colour}
+              strokeWidth={isSelected ? 6 : 3}
+              vectorEffect="non-scaling-stroke"
+              tabIndex={0}
+              role="button"
+              aria-label={`${describeTrim({ pattern, id: pocket.id })}. Arrow keys move it; Delete removes it.`}
+              aria-pressed={isSelected}
+              className="cursor-move outline-none focus-visible:stroke-flv-ink"
+              data-trim={pocket.id}
+              onPointerDown={(event) => onStart(event, pocket.id, 'move')}
+              onFocus={() => onFocusTrim(pocket.id)}
+              onKeyDown={(event) => onKey(event, pocket.id)}
+            />
+            {/* The topstitch, dashed, as it's sewn. */}
+            {pocketStitchRuns(pocket, 5).map((run, index) => (
+              <path key={index} d={path(run, false)} fill="none" stroke={colour} strokeWidth={2} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" pointerEvents="none" data-trim-stitch={pocket.id} />
+            ))}
+            {isSelected ? (
+              <rect
+                x={cx - 14}
+                y={cy - 14}
+                width={28}
+                height={28}
+                fill="white"
+                stroke={colour}
+                strokeWidth={3}
+                vectorEffect="non-scaling-stroke"
+                className="cursor-nwse-resize"
+                data-trim-resize={pocket.id}
+                onPointerDown={(event) => onStart(event, pocket.id, 'resize')}
+              />
+            ) : null}
+          </g>
+        )
+      })}
+      {buttons.map((button) => {
+        const isSelected = selected === button.id
+        const [bx, by] = toSheet(piece, button.x, button.y)
+        // Drawn at least as big as a point, so it can be grabbed on a small sheet.
+        const r = Math.max(button.size / 2, 14)
+
+        return (
+          <g key={button.id}>
+            <circle
+              cx={bx}
+              cy={by}
+              r={r}
+              fill={isSelected ? colour : 'white'}
+              stroke={colour}
+              strokeWidth={3}
+              vectorEffect="non-scaling-stroke"
+              tabIndex={0}
+              role="button"
+              aria-label={`${describeTrim({ pattern, id: button.id })}. Arrow keys move it; Delete removes it.`}
+              aria-pressed={isSelected}
+              className="cursor-move outline-none focus-visible:stroke-flv-ink"
+              data-trim={button.id}
+              onPointerDown={(event) => onStart(event, button.id, 'move')}
+              onFocus={() => onFocusTrim(button.id)}
+              onKeyDown={(event) => onKey(event, button.id)}
+            />
+            <circle cx={bx} cy={by} r={r * 0.3} fill={isSelected ? 'white' : colour} pointerEvents="none" />
+          </g>
+        )
+      })}
+    </g>
   )
 }

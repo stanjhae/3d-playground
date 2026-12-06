@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 
 import { createEmptyCanonicalDocument } from './canonical-document'
-import { startCloudAutosave } from './cloud-autosave'
+import { THUMBNAIL_IDLE_MS, THUMBNAIL_RETRY_MS, startCloudAutosave } from './cloud-autosave'
 import { useEditorStore } from './editor-store'
 import type { FlpResult } from './flp-api/client'
 import type { VersionResponse } from './flp-api/contract'
@@ -167,10 +167,12 @@ describe('the My Studio card’s 3D still (collaborator point 13)', () => {
 
   function stills({
     stored = null as number | null | undefined,
-    capture = async () => 'data:image/webp;base64,AAAA',
+    capture = async (_: { ready: () => boolean }) => 'data:image/webp;base64,AAAA',
     busy = (): boolean => false,
   } = {}) {
     const timers: Array<() => void> = []
+    /** The still's waits, in the order they were asked for. */
+    const stillWaits: number[] = []
     const uploads: Array<{ seq: number; data: string }> = []
     let hide = () => {}
     let nextSeq = 2
@@ -196,8 +198,9 @@ describe('the My Studio card’s 3D still (collaborator point 13)', () => {
           uploads.push(upload)
           return true
         },
-        setTimer: (callback) => {
+        setTimer: (callback, ms) => {
           timers.push(callback)
+          stillWaits.push(ms)
           return callback
         },
         clearTimer: (handle) => {
@@ -217,6 +220,7 @@ describe('the My Studio card’s 3D still (collaborator point 13)', () => {
       autosave,
       uploads,
       timers,
+      stillWaits,
       hide: () => hide(),
       settle,
       /** Runs every pending timer (the save's debounce, then the still's idle wait), letting promises settle between. */
@@ -292,6 +296,56 @@ describe('the My Studio card’s 3D still (collaborator point 13)', () => {
 
     await h.elapse()
     expect(h.uploads).toEqual([{ seq: 1, data: 'BBBB' }])
+    h.autosave.stop()
+  })
+
+  test('a still that could not be taken waits longer before the next try, not the half-second idle wait', async () => {
+    let attempts = 0
+    const h = stills({
+      stored: null,
+      capture: async () => {
+        attempts += 1
+        return ''
+      },
+    })
+    await h.settle()
+    expect(h.stillWaits).toEqual([THUMBNAIL_IDLE_MS])
+    h.timers.splice(0).forEach((callback) => callback())
+    await h.settle()
+    await h.settle()
+    expect(attempts).toBe(1)
+    expect(h.stillWaits).toEqual([THUMBNAIL_IDLE_MS, THUMBNAIL_RETRY_MS])
+    h.autosave.stop()
+  })
+
+  test('the frame is drawn only while the saved version is untouched and nobody is busy', async () => {
+    let down = false
+    const asked: boolean[] = []
+    let release = () => {}
+    const h = stills({
+      stored: null,
+      busy: () => down,
+      capture: async ({ ready }) => {
+        asked.push(ready())
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        down = true
+        asked.push(ready())
+        down = false
+        asked.push(ready())
+        store().addText({ content: 'LATE', panel: 'front' })
+        asked.push(ready())
+        return ''
+      },
+    })
+    await h.settle()
+    h.timers.splice(0).forEach((callback) => callback())
+    await h.settle()
+    release()
+    await h.settle()
+    expect(asked).toEqual([true, false, true, false])
+    expect(h.uploads).toHaveLength(0)
     h.autosave.stop()
   })
 })
