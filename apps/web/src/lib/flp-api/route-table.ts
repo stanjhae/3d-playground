@@ -117,6 +117,11 @@ export function flpRoutes({ document, renders }: { document: unknown; renders: u
     { method: 'GET', path: ({ slug }) => `public/${slug}/remix`, scope: 'public' },
     // Copies only the published version into the caller's own new design.
     { method: 'POST', path: ({ slug }) => `public/${slug}/remix`, body: () => ({ mutationKey: key(), seq: 1 }), scope: 'account' },
+    // This or that: making a matchup, picking and storing its card need a session.
+    // (Reading one is public, but needs a real matchup slug; matchups.integration.test.ts reads one.)
+    { method: 'POST', path: () => 'public/matchups', body: () => ({ left: 'a'.repeat(16), right: 'b'.repeat(16) }), scope: 'account' },
+    { method: 'POST', path: () => 'public/matchups/abcdefgh/pick', body: () => ({ side: 'left' }), scope: 'account' },
+    { method: 'POST', path: () => 'public/matchups/abcdefgh/card', body: () => ({ data: 'AAAA' }), scope: 'account' },
     { method: 'GET', path: () => 'public', scope: 'public' },
     { method: 'GET', path: () => 'public?window=week&garment=tee', scope: 'public' },
     { method: 'GET', path: () => 'public/feed', scope: 'public' },

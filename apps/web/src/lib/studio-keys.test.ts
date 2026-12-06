@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest'
 import {
   NUDGE_STEP,
   NUDGE_STEP_LARGE,
+  RESIZE_STEP,
+  RESIZE_STEP_LARGE,
   isTypingTarget,
   patternKeyAction,
   patternKeyList,
@@ -46,6 +48,24 @@ describe('studioKeyAction (#163)', () => {
       dx: 0,
       dy: -NUDGE_STEP,
     })
+  })
+
+  test('⌘ or Ctrl + arrow resizes the selection: Up and Right grow, Down and Left shrink, Shift goes further (K, 6 Dec)', () => {
+    expect(studioKeyAction({ key: 'ArrowUp', metaKey: true, target: button, hasSelection: true })).toEqual({ type: 'resize', delta: RESIZE_STEP })
+    expect(studioKeyAction({ key: 'ArrowRight', ctrlKey: true, hasSelection: true })).toEqual({ type: 'resize', delta: RESIZE_STEP })
+    expect(studioKeyAction({ key: 'ArrowDown', ctrlKey: true, hasSelection: true })).toEqual({ type: 'resize', delta: -RESIZE_STEP })
+    expect(studioKeyAction({ key: 'ArrowLeft', metaKey: true, shiftKey: true, hasSelection: true })).toEqual({
+      type: 'resize',
+      delta: -RESIZE_STEP_LARGE,
+    })
+  })
+
+  test('⌘ + arrow keeps its browser and widget meaning without a selection, in a field or in a radio group', () => {
+    expect(studioKeyAction({ key: 'ArrowLeft', metaKey: true, hasSelection: false })).toBeNull()
+    expect(studioKeyAction({ key: 'ArrowUp', metaKey: true, target: { tagName: 'INPUT' }, hasSelection: true })).toBeNull()
+    const radio = { tagName: 'BUTTON', closest: (selector: string) => (selector.includes('radiogroup') ? {} : null) }
+    expect(studioKeyAction({ key: 'ArrowUp', ctrlKey: true, target: radio, hasSelection: true })).toBeNull()
+    expect(studioKeyAction({ key: 'ArrowUp', ctrlKey: true, hasSelection: true, inDesign: false })).toBeNull()
   })
 
   test('Delete and Backspace remove, Escape deselects', () => {

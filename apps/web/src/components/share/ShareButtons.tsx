@@ -26,18 +26,21 @@ export function ShareButtons({
   compact = false,
   className,
   children,
+  onShared,
 }: {
   url: string
   title: string
   /** The picture Pinterest pins: the publication's share card. */
   image?: string | null
   /** Where the share started, for our own counts. */
-  source: 'share_page' | 'studio' | 'profile'
+  source: 'share_page' | 'studio' | 'profile' | 'matchup'
   copy?: boolean
   compact?: boolean
   className?: string
   /** More actions for the first row (the share page's Make your own); the first of them leads. */
   children?: ReactNode
+  /** Told each share as it happens, by the way it went (a matchup counts its own). */
+  onShared?: (via: string) => void
 }) {
   const { status: copyStatus, copy } = useCopyStatus()
   // Only known after mount: the server-rendered page has no navigator.
@@ -79,6 +82,7 @@ export function ShareButtons({
 
                 if (result === 'shared') {
                   void track({ name: 'shared', properties: { source, via: 'device' } })
+                  onShared?.('device')
                 }
 
                 setNativeFailed(result === 'failed')
@@ -95,6 +99,7 @@ export function ShareButtons({
               className={native ? secondaryClass : primaryClass}
               onClick={() => {
                 void track({ name: 'share_link_copied', properties: { source } })
+                onShared?.('copy')
                 void copy(url)
               }}
             >
@@ -116,7 +121,10 @@ export function ShareButtons({
               rel="noopener noreferrer"
               aria-label={`Share on ${target.label} (opens in a new tab)`}
               className={networkClass}
-              onClick={() => void track({ name: 'shared', properties: { source, via: target.id } })}
+              onClick={() => {
+                void track({ name: 'shared', properties: { source, via: target.id } })
+                onShared?.(target.id)
+              }}
             >
               <BrandGlyph id={target.id} className="size-4 shrink-0" />
               {target.label}

@@ -115,6 +115,7 @@ import { acrossFace, faceMiddle, fitDocumentToPrintFaces, fitPanelToPrintFace, f
 import { NUDGE_MERGE_MS } from './studio-keys'
 import { clampShape, type GarmentShape, type ShapeSpec } from './garment-shape-params'
 import { writableShapeSpec } from './shape-beta'
+import { clampLayerScale } from './layer-scale'
 import { roundPlacement } from './transform-fields'
 import type { LayerMove } from './multi-select'
 import { STARTER_DESIGNS } from './starter-designs'
@@ -426,7 +427,7 @@ type EditorState = {
   /** A touch that was cancelled is dropped; a pen or mouse keeps its drawing. */
   cancelStroke: ({ pointerType }: { pointerType: string }) => void
   /** Clears the ink on one panel (default: the panel being drawn on). */
-  clearInk: ({ panel }?: { panel?: PanelId }) => void
+  clearInk: (options?: { panel?: PanelId }) => void
   addGraphic: ({
     src,
     panel,
@@ -519,6 +520,12 @@ type EditorState = {
     dy: number
     now?: number
   }) => void
+  /**
+   * Keyboard resize of a placeable layer (⌘/Ctrl + arrow): `delta` is added
+   * to its size, a share of the panel, within `LAYER_SCALE_RANGE`. Resizes
+   * of one layer in quick succession merge into one undo step, as nudges do.
+   */
+  resizeLayer: ({ layerId, delta, now }: { layerId: string; delta: number; now?: number }) => void
   /**
    * Move a layer one place up (towards the top) or down its panel (#157), or
    * all the way to the front (top) or back (A5).
@@ -1251,11 +1258,73 @@ export function layerPlacement({
   }
 }
 
-/** The last nudge, so the next one of the same layer can merge into it. */
-let lastNudge: { layerId: string; at: number; marker: unknown } | null = null
+/** The last nudge or keyboard resize, so the next of the same kind and layer can merge into it. */
+let lastNudge: { layerId: string; kind: 'nudge' | 'resize'; at: number; marker: unknown } | null = null
 
 function historyMarker() {
   return teeActive() ? tee.stack : commandStack
+}
+
+
+/**
+ * One arrow-key step on a placeable layer (a nudge, #163, or a resize):
+ * the same `updateLayer` command a drag ends with, so it saves and undoes
+ * the same way. Steps of one kind on one layer in quick succession merge
+ * into one undo step. Locked items stay put (W3).
+ */
+function keyStep({
+  state,
+  layerId,
+  kind,
+  now,
+  patchFor,
+}: {
+  state: EditorState
+  layerId: string
+  kind: 'nudge' | 'resize'
+  now: number
+  patchFor: (layer: PlaceableLayer) => { x?: number; y?: number; scale?: number; scaleY?: number }
+}): Partial<EditorState> | EditorState {
+  const layer = state.document.layers.find((entry) => entry.id === layerId)
+
+  if (!layer || (layer.kind !== 'graphic' && layer.kind !== 'text' && layer.kind !== 'pattern') || isLockedLayer({ layer })) {
+    return state
+  }
+
+  const patch = patchFor(layer)
+
+  if (!layerPatchChanges({ layer, patch })) {
+    return state
+  }
+
+  const before = historyMarker()
+  const merge =
+    lastNudge !== null &&
+    lastNudge.layerId === layerId &&
+    lastNudge.kind === kind &&
+    lastNudge.marker === before &&
+    now - lastNudge.at < NUDGE_MERGE_MS
+  const next = runCommand({
+    command: { type: 'updateLayer', layerId, patch },
+    extra: { selectedLayerId: layerId, activeLayerEdit: null },
+  })
+
+  if (historyMarker() === before) {
+    // Refused (a limit notice) or unchanged: no step to merge.
+    return next
+  }
+
+  if (merge) {
+    // Drop the step this one pushed; the earlier step now undoes both.
+    if (teeActive()) {
+      tee = { ...tee, stack: { ...tee.stack, past: tee.stack.past.slice(0, -1) } }
+    } else {
+      commandStack = { ...commandStack, past: commandStack.past.slice(0, -1) }
+    }
+  }
+
+  lastNudge = { layerId, kind, at: now, marker: historyMarker() }
+  return merge ? syncFromStack({ extra: { selectedLayerId: layerId, activeLayerEdit: null } }) : next
 }
 
 /** The last move of a multi-selection drag, so the next can merge into its step. */
@@ -2883,57 +2952,40 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     )
   },
   nudgeLayer: ({ layerId, dx, dy, now = Date.now() }) => {
-    set((state) => {
-      const layer = state.document.layers.find((entry) => entry.id === layerId)
+    set((state) =>
+      keyStep({
+        state,
+        layerId,
+        kind: 'nudge',
+        now,
+        // Rounded so repeated steps land on the same number a typed value
+        // does (#156): 0.38 + 7 × 0.01 is 0.45, not 0.45000000000000007.
+        patchFor: (layer) => ({
+          x: roundPlacement({ value: Math.min(1, Math.max(0, layer.x + dx)) }),
+          y: roundPlacement({ value: Math.min(1, Math.max(0, layer.y + dy)) }),
+        }),
+      }),
+    )
+  },
+  resizeLayer: ({ layerId, delta, now = Date.now() }) => {
+    set((state) =>
+      keyStep({
+        state,
+        layerId,
+        kind: 'resize',
+        now,
+        // Within the same range as every other way of resizing, and a
+        // stretched item keeps its proportions as a corner drag does.
+        patchFor: (layer) => {
+          const scale = roundPlacement({ value: clampLayerScale(layer.scale + delta) })
+          const scaleY = layer.kind === 'pattern' ? undefined : layer.scaleY
 
-      if (
-        !layer ||
-        (layer.kind !== 'graphic' && layer.kind !== 'text' && layer.kind !== 'pattern') ||
-        isLockedLayer({ layer })
-      ) {
-        return state
-      }
-
-      // Rounded so repeated steps land on the same number a typed value
-      // does (#156): 0.38 + 7 × 0.01 is 0.45, not 0.45000000000000007.
-      const patch = {
-        x: roundPlacement({ value: Math.min(1, Math.max(0, layer.x + dx)) }),
-        y: roundPlacement({ value: Math.min(1, Math.max(0, layer.y + dy)) }),
-      }
-
-      if (!layerPatchChanges({ layer, patch })) {
-        return state
-      }
-
-      const before = historyMarker()
-      const merge =
-        lastNudge !== null &&
-        lastNudge.layerId === layerId &&
-        lastNudge.marker === before &&
-        now - lastNudge.at < NUDGE_MERGE_MS
-      const next = runCommand({
-        command: { type: 'updateLayer', layerId, patch },
-        extra: { selectedLayerId: layerId, activeLayerEdit: null },
-      })
-
-      if (historyMarker() === before) {
-        // Refused (a limit notice) or unchanged: no step to merge.
-        return next
-      }
-
-      if (merge) {
-        // Drop the step this nudge pushed; the earlier nudge's step now
-        // undoes both.
-        if (teeActive()) {
-          tee = { ...tee, stack: { ...tee.stack, past: tee.stack.past.slice(0, -1) } }
-        } else {
-          commandStack = { ...commandStack, past: commandStack.past.slice(0, -1) }
-        }
-      }
-
-      lastNudge = { layerId, at: now, marker: historyMarker() }
-      return merge ? syncFromStack({ extra: { selectedLayerId: layerId, activeLayerEdit: null } }) : next
-    })
+          return scaleY === undefined
+            ? { scale }
+            : { scale, scaleY: roundPlacement({ value: clampLayerScale((scaleY * scale) / layer.scale) }) }
+        },
+      }),
+    )
   },
   moveLayer: ({ layerId, direction }) => {
     const placement = layerPlacement({ layerId })

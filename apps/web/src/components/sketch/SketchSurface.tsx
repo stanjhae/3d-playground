@@ -1,0 +1,326 @@
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
+
+import { FIGURE, FIGURE_GUIDES, FIGURE_SHAPES, type FigureShape } from '../../lib/sketch/figure'
+import type { PartLabel } from '../../lib/sketch/interpret'
+import { type Pt, type SketchPoint, pathData, strokeToPoints } from '../../lib/sketch/path'
+import { type Sketch, clampPoint, maxPoints } from '../../lib/sketch/sketch'
+
+/**
+ * The drawing surface: the figure to scale, guide lines at the shoulder,
+ * underarm, waist, hip and knee, and the sketch over it. Draw a stroke
+ * freehand (it becomes a few editable points) or place points one by one;
+ * drag a point to move it, tap it twice to make it smooth or a corner.
+ * By keyboard, each point is a stop: arrows move it (Shift for bigger
+ * steps), S toggles smooth, Delete removes it.
+ */
+export type SketchTool = 'draw' | 'points'
+
+const H = FIGURE.height
+const W = FIGURE.width
+/** Sketch millimetres to SVG units: y runs down in SVG. */
+const map = (x: number, y: number): Pt => [x, H - y]
+
+/** Before anything is drawn: where each part of a top goes, in order. */
+const STEPS: readonly { label: string; at: Pt }[] = [
+  { label: '1 Neckline', at: [20, 1405] },
+  { label: '2 Shoulder', at: [120, 1500] },
+  { label: '3 Armhole or sleeve', at: [255, 1350] },
+  { label: '4 Side seam', at: [240, 1060] },
+  { label: '5 Hem', at: [90, 760] },
+]
+
+function FigureShapeView({ shape }: { shape: FigureShape }) {
+  if (shape.kind === 'ellipse') {
+    const [cx, cy] = map(shape.cx, shape.cy)
+    return <ellipse cx={cx} cy={cy} rx={shape.rx} ry={shape.ry} />
+  }
+
+  const { ax, ay, bx, by, r, sx } = shape
+
+  if (ax === bx) {
+    // Upright: a rounded box, wider by its squash.
+    const top = map(0, Math.max(ay, by) + r)[1]
+    return <rect x={ax - r * sx} y={top} width={2 * r * sx} height={Math.abs(by - ay) + 2 * r} rx={r * sx} ry={r} />
+  }
+
+  const [x1, y1] = map(ax, ay)
+  const [x2, y2] = map(bx, by)
+  return <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={2 * r} strokeLinecap="round" stroke="currentColor" />
+}
+
+function describePoint(point: SketchPoint, index: number, count: number) {
+  const across = point.x === 0 ? 'on the centre line' : `${(Math.abs(point.x) / 10).toFixed(1)} cm ${point.x > 0 ? 'right of' : 'left of'} centre`
+  return `Point ${index + 1} of ${count}, ${across}, ${(point.y / 10).toFixed(1)} cm up, ${point.smooth ? 'smooth' : 'corner'}`
+}
+
+export function SketchSurface({
+  sketch,
+  tool,
+  labels,
+  outline,
+  problem,
+  selected,
+  onSelect,
+  onBegin,
+  onLive,
+  onReplace,
+  onSettle,
+}: {
+  sketch: Sketch
+  tool: SketchTool
+  /** Parts of the outline as read, labelled on the right half. */
+  labels: PartLabel[]
+  /** The whole outline, when it reads as one, to shade. */
+  outline: Pt[] | null
+  /** Where a refusal points. */
+  problem: Pt | null
+  selected: number | null
+  onSelect: (index: number | null) => void
+  /** Before a drag: the sketch as it was, for undo. */
+  onBegin: () => void
+  /** During a drag: the sketch now, not yet its own undo step. */
+  onLive: (sketch: Sketch) => void
+  /** One whole change, its own undo step. */
+  onReplace: (sketch: Sketch) => void
+  /** A drag ended. */
+  onSettle: () => void
+}) {
+  const svg = useRef<SVGSVGElement>(null)
+  const [stroke, setStroke] = useState<Pt[] | null>(null)
+  const [dragging, setDragging] = useState<number | null>(null)
+  const lastTap = useRef<{ index: number; at: number } | null>(null)
+  // Millimetres per screen pixel, so a point's finger target stays 44 px across on a phone.
+  const [mmPerPx, setMmPerPx] = useState(2)
+  const { mirror, points } = sketch
+
+  useEffect(() => {
+    const node = svg.current
+
+    if (!node || typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const measure = () => {
+      const { width, height } = node.getBoundingClientRect()
+
+      if (width > 0 && height > 0) {
+        setMmPerPx(Math.max(W / width, H / height))
+      }
+    }
+
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    measure()
+    return () => observer.disconnect()
+  }, [])
+
+  const toSketch = (event: PointerEvent): SketchPoint => {
+    const node = svg.current!
+    const matrix = node.getScreenCTM()
+
+    if (!matrix) {
+      return { x: 0, y: 0 }
+    }
+
+    const at = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+    return { x: at.x, y: H - at.y }
+  }
+
+  const toggleSmooth = (index: number) =>
+    points.map((entry, at) => (at === index ? clampPoint({ point: { ...entry, smooth: !entry.smooth }, mirror }) : entry))
+
+  const movePoint = (index: number, to: SketchPoint) =>
+    points.map((point, at) => (at === index ? clampPoint({ point: { ...to, smooth: point.smooth }, mirror }) : point))
+
+  const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) {
+      return
+    }
+
+    const target = (event.target as Element).closest('[data-sketch-point]')
+    svg.current!.setPointerCapture(event.pointerId)
+
+    if (target) {
+      const index = Number(target.getAttribute('data-sketch-point'))
+      const now = event.timeStamp
+      const tap = lastTap.current
+      lastTap.current = { index, at: now }
+
+      // A second tap on the same point: smooth it, or make it a corner.
+      if (tap && tap.index === index && now - tap.at < 350) {
+        lastTap.current = null
+        onReplace({ ...sketch, points: toggleSmooth(index) })
+        return
+      }
+
+      onSelect(index)
+      onBegin()
+      setDragging(index)
+      return
+    }
+
+    const at = toSketch(event)
+
+    if (tool === 'points') {
+      if (points.length >= maxPoints({ mirror })) {
+        return
+      }
+
+      onReplace({ ...sketch, points: [...points, clampPoint({ point: at, mirror })] })
+      onSelect(points.length)
+      return
+    }
+
+    onSelect(null)
+    setStroke([[at.x, at.y]])
+  }
+
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    if (dragging !== null) {
+      onLive({ ...sketch, points: movePoint(dragging, toSketch(event)) })
+    } else if (stroke) {
+      const at = toSketch(event)
+      setStroke([...stroke, [at.x, at.y]])
+    }
+  }
+
+  const onPointerUp = () => {
+    if (stroke && stroke.length > 2) {
+      const drawn = strokeToPoints({ samples: stroke, closed: !mirror, maxPoints: maxPoints({ mirror }) })
+      onReplace({ ...sketch, points: drawn.map((point) => clampPoint({ point, mirror })) })
+    }
+
+    if (dragging !== null) {
+      onSettle()
+    }
+
+    setStroke(null)
+    setDragging(null)
+  }
+
+  const onPointKey = (event: KeyboardEvent, index: number) => {
+    const point = points[index]!
+    const step = event.shiftKey ? 20 : 5
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }
+    const move = moves[event.key]
+
+    if (move) {
+      event.preventDefault()
+      onReplace({ ...sketch, points: movePoint(index, { x: point.x + move[0], y: point.y + move[1] }) })
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault()
+      onReplace({ ...sketch, points: points.filter((_, at) => at !== index) })
+      onSelect(points.length > 1 ? Math.max(0, index - 1) : null)
+    } else if (event.key === 's' || event.key === 'S') {
+      event.preventDefault()
+      onReplace({ ...sketch, points: toggleSmooth(index) })
+    }
+  }
+
+  const mirrored = mirror && points.length > 1 ? points.map((point) => ({ ...point, x: -point.x })) : null
+  const shade = outline ? `${outline.map(([x, y], index) => `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${(H - y).toFixed(1)}`).join(' ')} Z` : ''
+
+  return (
+    <svg
+      ref={svg}
+      viewBox={`${-W / 2} 0 ${W} ${H}`}
+      preserveAspectRatio="xMidYMid meet"
+      className="h-full w-full touch-none select-none"
+      style={{ cursor: tool === 'draw' ? 'crosshair' : 'copy' }}
+      role="group"
+      aria-label={`Drawing surface: ${mirror ? 'draw the right half of the garment; the left half mirrors it' : 'draw the whole outline'}. ${points.length} points.`}
+      data-testid="sketch-surface"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      <g className="text-[#e6e8ec]" fill="#e6e8ec" aria-hidden="true">
+        {FIGURE_SHAPES.map((shape) => (
+          <FigureShapeView key={shape.name} shape={shape} />
+        ))}
+      </g>
+      <g aria-hidden="true" className="font-body" fontSize={26}>
+        <line x1={0} y1={0} x2={0} y2={H} stroke="#c9cdd4" strokeWidth={2} strokeDasharray="12 10" />
+        {FIGURE_GUIDES.map((guide) => (
+          <g key={guide.id}>
+            <line x1={-W / 2} x2={W / 2} y1={H - guide.y} y2={H - guide.y} stroke="#d5d8de" strokeWidth={1.5} strokeDasharray="4 8" />
+            <text x={-W / 2 + 14} y={H - guide.y - 8} fill="#7a808c">
+              {guide.label}
+            </text>
+          </g>
+        ))}
+      </g>
+      {points.length === 0 && !stroke ? (
+        <g aria-hidden="true" className="font-body" fontSize={30} fill="#5b6270">
+          {STEPS.map((step) => (
+            <text key={step.label} x={step.at[0]} y={H - step.at[1]}>
+              {step.label}
+            </text>
+          ))}
+        </g>
+      ) : null}
+      {shade ? <path d={shade} fill="rgba(224, 20, 31, 0.07)" stroke="none" aria-hidden="true" /> : null}
+      {mirrored ? (
+        <path d={pathData({ points: mirrored, closed: false, map })} fill="none" stroke="#0b0d12" strokeOpacity={0.35} strokeWidth={4} strokeDasharray="14 10" aria-hidden="true" />
+      ) : null}
+      {points.length > 1 ? (
+        <path d={pathData({ points, closed: !mirror, map })} fill="none" stroke="#0b0d12" strokeWidth={6} strokeLinejoin="round" aria-hidden="true" data-testid="sketch-path" />
+      ) : null}
+      {stroke ? (
+        <polyline points={stroke.map(([x, y]) => `${x.toFixed(1)},${(H - y).toFixed(1)}`).join(' ')} fill="none" stroke="#e0141f" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" />
+      ) : null}
+      {labels.map((label) => (
+        <text
+          key={label.part}
+          x={label.at[0] + 26}
+          y={H - label.at[1]}
+          fontSize={28}
+          className="font-body"
+          fill="#b5470a"
+          stroke="#fcfcfd"
+          strokeWidth={8}
+          paintOrder="stroke"
+          aria-hidden="true"
+        >
+          {label.part}
+        </text>
+      ))}
+      {problem ? (
+        <g aria-hidden="true" data-testid="sketch-problem">
+          <circle cx={problem[0]} cy={H - problem[1]} r={34} fill="none" stroke="#e0141f" strokeWidth={6} />
+          <circle cx={problem[0]} cy={H - problem[1]} r={8} fill="#e0141f" />
+        </g>
+      ) : null}
+      {points.map((point, index) => {
+        const [x, y] = map(point.x, point.y)
+        const active = selected === index
+        // At least 12 and 9 screen px, so a point is visible on a phone.
+        const size = Math.max(active ? 22 : 16, (active ? 12 : 9) * mmPerPx)
+
+        return (
+          <g
+            key={index}
+            data-sketch-point={index}
+            role="button"
+            tabIndex={0}
+            aria-label={describePoint(point, index, points.length)}
+            aria-pressed={active}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown S Delete"
+            className="cursor-grab outline-none focus-visible:[&>*]:stroke-[#e0141f]"
+            onFocus={() => onSelect(index)}
+            onKeyDown={(event) => onPointKey(event, index)}
+          >
+            {/* A larger, invisible target for fingers. */}
+            <circle cx={x} cy={y} r={Math.max(44, 22 * mmPerPx)} fill="transparent" />
+            {point.smooth ? (
+              <circle cx={x} cy={y} r={size} fill={active ? '#e0141f' : '#fcfcfd'} stroke="#0b0d12" strokeWidth={5} />
+            ) : (
+              <rect x={x - size} y={y - size} width={size * 2} height={size * 2} fill={active ? '#e0141f' : '#fcfcfd'} stroke="#0b0d12" strokeWidth={5} />
+            )}
+          </g>
+        )
+      })}
+    </svg>
+  )
+}

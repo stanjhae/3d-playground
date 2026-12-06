@@ -30,6 +30,11 @@ import { colourwayHasPicture, leadPicture, tilePicture } from '../lib/published-
  * (V1) needs an account; signed out, the page offers sign-in.
  */
 
+// This or that ("Put head to head…"), only in a build with it on.
+// `MATCHUPS` (concept-flags.ts), written out: only the literal env read is folded at build time, so a
+// build without the flag emits no matchup chunks at all (the all-JS budget).
+const MatchupMaker = import.meta.env.VITE_FLP_MATCHUPS === 'true' ? lazy(() => import('../components/vote/MatchupMaker').then((module) => ({ default: module.MatchupMaker }))) : null
+
 // Comments load only where the community is on, and after the views.
 const Comments = COMMUNITY ? lazy(() => import('../components/share/Comments')) : null
 
@@ -298,6 +303,14 @@ function SharedDesign() {
             <MakeYourOwn />
           </ShareButtons>
           <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
+          {MatchupMaker ? (
+            <Suspense fallback={null}>
+              <MatchupMaker
+                source="share_page"
+                fixed={{ slug: design.slug, title: design.title, image: design.renders.view_front!, garmentId: design.garmentId }}
+              />
+            </Suspense>
+          ) : null}
         </div>
       </div>
 

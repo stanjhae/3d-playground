@@ -1,10 +1,10 @@
 {
-  "file": "docs/evidence/hosted-2026-11-17.md",
+  "file": "docs/evidence/hosted-2026-11-27.md",
   "verdict": "PASS (with skips)",
-  "target": "https://3d-playground-vert.vercel.app (staging)",
-  "app": "0.9.0-rc.7 at 73c6c75 (uncommitted changes)",
-  "run": "2026-11-17T08:50:42.661Z",
-  "result": "15 passed, 0 failed, 1 skipped",
+  "target": "https://beta.fashionleadervote.com (production, read-only)",
+  "app": "0.9.0-rc.7 at 8ac9225 (uncommitted changes)",
+  "run": "2026-11-27T19:49:13.712Z",
+  "result": "6 passed, 0 failed, 10 skipped",
   "checks": [
     {
       "id": "security-headers",
@@ -32,43 +32,43 @@
     },
     {
       "id": "email-code-config",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "owner-isolation",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "render-hash",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "public-no-store",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "unpublish-404",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "terms-acceptance",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "account-votes",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "moderation-takedown",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "account-deletion",
-      "result": "PASS"
+      "result": "SKIP: --production-readonly"
     },
     {
       "id": "e2e",
-      "result": "SKIP: --skip-e2e"
+      "result": "SKIP: --production-readonly"
     }
   ]
 }

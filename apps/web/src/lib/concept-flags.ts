@@ -19,6 +19,17 @@ export const CONCEPT_FEATURES = import.meta.env.VITE_FLP_CONCEPT === 'true'
 export const BUY_INTENT = import.meta.env.VITE_FLP_BUY_INTENT === 'true'
 
 /**
+ * This or that (collaborator feedback, 5 Dec, point 11): put two published
+ * designs head to head under a short link (`/m/:slug`), from Compare two
+ * or a design's share page. Off until the owner decides;
+ * `VITE_FLP_MATCHUPS=true` shows the ways in and the page. Off, `/m/:slug`
+ * is a 404 and none of its code is in the build; the API answers either way.
+ * The lazy imports of the matchup UI read the env var directly (see
+ * `routes/m.$slug.tsx`), so the build can drop them.
+ */
+export const MATCHUPS = import.meta.env.VITE_FLP_MATCHUPS === 'true'
+
+/**
  * True for garments whose design is stored as the canonical v2 document:
  * those with a template (`template-manifest.ts`).
  */

@@ -12,6 +12,7 @@ import {
   listUsers,
   unpublishDesign,
 } from './panels.ts'
+import { csvFilename, parseRange, parseSection, readSection, sectionTable, toCsv } from './validation.ts'
 
 /**
  * The admin app's server side. Every route needs a signed-in account that is
@@ -58,6 +59,7 @@ const ROUTES: Record<string, readonly string[]> = {
   '/api/reports': ['GET', 'POST'],
   '/api/health': ['GET'],
   '/api/flags': ['GET'],
+  '/api/validation': ['GET'],
 }
 
 const MAX_BODY_BYTES = 4096
@@ -185,6 +187,24 @@ async function route({
 
   if (pathname === '/api/flags') {
     return json(200, await flagsPanel({ siteUrl: config.siteUrl, fetchImpl }))
+  }
+
+  if (pathname === '/api/validation') {
+    const section = parseSection(search.get('section'))
+    const range = parseRange(search)
+    const body = await readSection({ client, section, range })
+
+    if (search.get('format') === 'csv') {
+      return new Response(toCsv(sectionTable(section, body)), {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${csvFilename({ section, range })}"`,
+          'Cache-Control': 'no-store',
+        },
+      })
+    }
+
+    return json(200, { range, ...body })
   }
 
   if (pathname === '/api/designs' && request.method === 'GET') {

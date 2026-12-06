@@ -88,6 +88,7 @@ import { AI_LIMITS, type AiEnv, type AiUsage, aiEnv, parseAiRequest, sketchToOps
 import { parseAiStartRequest, sketchToStart } from './ai-start.ts'
 import { patternTemplateFor } from '../pattern/templates.ts'
 import { isPublicationSlug } from '../publication-slug.ts'
+import { handleMatchups } from './matchups-api.ts'
 
 /**
  * FLP design API (S03 #172) behind `/api/flp/*`. The server is the trust
@@ -2283,6 +2284,12 @@ export async function handleFlpRequest({
         limitedBody: apiError({ code: 'rate_limited', message: 'Too many requests. Try again shortly.' }).body,
         unavailableBody: { error: { code: 'unavailable', message: 'This isn’t available right now. Try again later.' } },
       })
+    }
+
+    // /public/matchups… — this or that (`matchups-api.ts`).
+    if (designId === 'matchups') {
+      const path = [action, ...rest].filter((part): part is string => Boolean(part))
+      return handleMatchups({ request, env, path, checks: { verifiedUser, rateLimited, termsRefusal, readJson } })
     }
 
     if (action === 'vote' && rest.length === 0) {

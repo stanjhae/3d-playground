@@ -108,12 +108,16 @@ export function startCloudAutosave({
 export type DraftThumbnailHooks = {
   /** The stored still's version, null for none, or undefined when it can't be read. */
   readStored: () => Promise<number | null | undefined>
-  /** A front still as a data URL, or '' when none could be taken. */
-  capture: () => Promise<string>
+  /**
+   * A front still as a data URL, or '' when none could be taken. `ready` is
+   * asked again just before the frame is drawn: false (an edit, a save, the
+   * person busy again) skips it.
+   */
+  capture: ({ ready }: { ready: () => boolean }) => Promise<string>
   upload: ({ seq, data }: { seq: number; data: string }) => Promise<boolean>
   setTimer?: (callback: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
-  /** A pointer is down on the page: the person is mid-gesture, so wait. */
+  /** The person is mid-gesture or has just touched the page, or the studio is busy: wait. */
   busy?: () => boolean
   /**
    * Starts watching the page; `onHidden` is called when it is hidden
@@ -124,6 +128,16 @@ export type DraftThumbnailHooks = {
 
 /** How long the saved design stays untouched before its card still is taken. */
 export const THUMBNAIL_IDLE_MS = 500
+
+/**
+ * After a still that couldn't be taken (the 3D view hidden behind the flat
+ * sides, say): the next try waits this long, not the idle wait, so a studio
+ * left on the flat sides isn't asked every half second.
+ */
+export const THUMBNAIL_RETRY_MS = 5_000
+
+/** No still within this long of the person's last touch, click, key or wheel. */
+export const THUMBNAIL_QUIET_MS = 1_500
 
 /**
  * Keeps the My Studio card of one open cloud design a 3D picture
@@ -140,11 +154,13 @@ export function startDraftThumbnails({
   controller,
   hooks,
   idleMs = THUMBNAIL_IDLE_MS,
+  retryMs = THUMBNAIL_RETRY_MS,
 }: {
   designId: string
   controller: SaveController
   hooks: DraftThumbnailHooks
   idleMs?: number
+  retryMs?: number
 }) {
   const setTimer = hooks.setTimer ?? ((callback: () => void, ms: number) => setTimeout(callback, ms))
   const clearTimer = hooks.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>))
@@ -169,7 +185,7 @@ export function startDraftThumbnails({
     )
   }
 
-  function schedule() {
+  function schedule({ ms = idleMs }: { ms?: number } = {}) {
     if (timer !== null) {
       clearTimer(timer)
       timer = null
@@ -179,7 +195,7 @@ export function startDraftThumbnails({
       timer = setTimer(() => {
         timer = null
         void take()
-      }, idleMs)
+      }, ms)
     }
   }
 
@@ -195,13 +211,20 @@ export function startDraftThumbnails({
 
     const seq = controller.getState().headSeq
     const revision = useEditorStore.getState().revision
+    // Still this saved version, untouched, and nobody busy: else not now.
+    const ready = () =>
+      useEditorStore.getState().revision === revision &&
+      controller.getState().headSeq === seq &&
+      (stopped || !hooks.busy?.())
+    let missed = false
     tried.add(seq)
     running = (async () => {
-      const still = await hooks.capture()
+      const still = await hooks.capture({ ready })
 
       // An edit made while it was taken isn't in the saved version.
       if (!still || useEditorStore.getState().revision !== revision) {
         tried.delete(seq)
+        missed = true
         return
       }
 
@@ -214,7 +237,9 @@ export function startDraftThumbnails({
       .catch(() => undefined)
       .finally(() => {
         running = null
-        schedule()
+        // An edit is rescheduled by its own save; a still that couldn't be
+        // taken waits longer before the next try.
+        schedule(missed ? { ms: retryMs } : {})
       })
     return running
   }
@@ -269,20 +294,29 @@ function browserThumbnailHooks({ designId }: { designId: string }): DraftThumbna
   }
 
   let pointers = 0
+  // The last touch, click, key or wheel: a still drawn just as the person
+  // goes on would hold up what they do next (and the save it makes).
+  let lastInput = Number.NEGATIVE_INFINITY
+  const touched = () => {
+    lastInput = performance.now()
+  }
   const down = () => {
     pointers += 1
+    touched()
   }
   const up = () => {
     pointers = 0
+    touched()
   }
 
-  // Not while the person is mid-gesture, a publish is taking its own
-  // stills, or the 3D view isn't the whole design yet.
+  // Not while the person is mid-gesture or has just touched the page, a
+  // publish is taking its own stills, or the 3D view isn't the whole design yet.
   const busy = () => {
     const editor = useEditorStore.getState()
     const build = useAtlasBuild.getState().build
     return (
       pointers > 0 ||
+      performance.now() - lastInput < THUMBNAIL_QUIET_MS ||
       editor.capturingAngles ||
       editor.activeStroke !== null ||
       editor.activeLayerEdit !== null ||
@@ -296,14 +330,14 @@ function browserThumbnailHooks({ designId }: { designId: string }): DraftThumbna
       const result = await getDraftThumbnail({ designId })
       return result.ok ? result.data.seq : undefined
     },
-    capture: async () => {
+    capture: async ({ ready }) => {
       const [{ captureFrontThumbnail, thumbnailFrontView }, { getStudioCanvas }] = await Promise.all([
         import('./draft-thumbnail-capture.ts'),
         import('../components/editor/PublishBar.tsx'),
       ])
       return captureFrontThumbnail({
         canvas: getStudioCanvas(),
-        ready: () => !busy(),
+        ready: () => ready() && !busy(),
         frontView: ({ scene }) => {
           const editor = useEditorStore.getState()
           const tryOn = isTryOn(editor)
@@ -320,6 +354,32 @@ function browserThumbnailHooks({ designId }: { designId: string }): DraftThumbna
       return result.ok
     },
     busy,
+    // After the wait, only once the browser is idle (no input or frame due),
+    // and at most a couple of seconds later than that.
+    setTimer: (callback, ms) => {
+      const handle: { timeout?: ReturnType<typeof setTimeout>; idle?: number } = {}
+      handle.timeout = setTimeout(() => {
+        handle.timeout = undefined
+
+        if (typeof window.requestIdleCallback === 'function') {
+          handle.idle = window.requestIdleCallback(callback, { timeout: 2_000 })
+        } else {
+          callback()
+        }
+      }, ms)
+      return handle
+    },
+    clearTimer: (handle) => {
+      const { timeout, idle } = handle as { timeout?: ReturnType<typeof setTimeout>; idle?: number }
+
+      if (timeout !== undefined) {
+        clearTimeout(timeout)
+      }
+
+      if (idle !== undefined) {
+        window.cancelIdleCallback(idle)
+      }
+    },
     listen: ({ onHidden }) => {
       const onVisibility = () => {
         if (document.visibilityState === 'hidden') {
@@ -330,11 +390,15 @@ function browserThumbnailHooks({ designId }: { designId: string }): DraftThumbna
       window.addEventListener('pointerdown', down, true)
       window.addEventListener('pointerup', up, true)
       window.addEventListener('pointercancel', up, true)
+      window.addEventListener('keydown', touched, true)
+      window.addEventListener('wheel', touched, { capture: true, passive: true })
       document.addEventListener('visibilitychange', onVisibility)
       return () => {
         window.removeEventListener('pointerdown', down, true)
         window.removeEventListener('pointerup', up, true)
         window.removeEventListener('pointercancel', up, true)
+        window.removeEventListener('keydown', touched, true)
+        window.removeEventListener('wheel', touched, { capture: true })
         document.removeEventListener('visibilitychange', onVisibility)
       }
     },
