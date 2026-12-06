@@ -301,14 +301,10 @@ function noMeshoptDecoder(): Plugin {
 
 /**
  * The imports GoTrueClient makes for sign-in methods the browser never calls
- * (`browserAuthOnly`), each with the stand-in that replaces it.
+ * (`browserAuthOnly`), each with the stand-in that replaces it. The admin API
+ * stays: `signOut` goes through `admin.signOut`.
  */
 const GOTRUE_UNUSED_IMPORTS = [
-  {
-    // `client.auth.admin`: needs the service-role key, which only the server has.
-    line: "import GoTrueAdminApi from './GoTrueAdminApi';",
-    stub: 'class GoTrueAdminApi {}',
-  },
   {
     // Sign in with an Ethereum wallet.
     line: "import { createSiweMessage, fromHex, getAddress, toHex, } from './lib/web3/ethereum';",
@@ -322,8 +318,8 @@ const GOTRUE_UNUSED_IMPORTS = [
 ]
 
 /**
- * Leaves out of Supabase's auth client the parts the site never uses: the
- * admin API, Web3 wallet sign-in and passkeys (about 4.4 KiB gzip, all of it
+ * Leaves out of Supabase's auth client the parts the site never uses: Web3
+ * wallet sign-in and passkeys (about 3.2 KiB gzip, all of it
  * in the entry chunk every page loads first). The site signs in by email
  * (password or one-time code) and holds a session; `supabase-client.ts`
  * builds the client and is the only browser code that touches it. A call
