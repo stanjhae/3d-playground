@@ -1,17 +1,10 @@
-import { Box3, Mesh, type Object3D, PerspectiveCamera, Vector3, Vector4 } from 'three'
+import { Mesh, type Object3D, PerspectiveCamera, Vector4 } from 'three'
 
 import { canvasHasScene, isLiveStudioCanvas } from './capture-still'
+import { cropFov, presentationView } from './fit-camera'
 import { waitForDrape } from './pattern-drape-status'
-import {
-  STILL_FRAME,
-  type StageFraming,
-  captureFov,
-  figureStillBounds,
-  figureStillSeat,
-  modelSeat,
-  presetTarget,
-  stillSeat,
-} from './studio-camera'
+import { presentedBounds } from './presented-bounds'
+import { STILL_FRAME, STUDIO_CAMERA, type StageFraming, modelSeat, presetTarget, stillSeat } from './studio-camera'
 
 /** The My Studio card still (collaborator point 13): small, and the same size as the flat one. */
 export const DRAFT_STILL = { width: 240, height: 260 } as const
@@ -22,14 +15,14 @@ type FrameVec3 = readonly [number, number, number]
 /** Where the card's front still is taken from, and what it looks at. */
 export type FrontView = { seat: Vec3; target: Vec3 }
 
-/** `AvatarBody.tsx`'s name for the garment the figure wears. */
-const WORN_GARMENT = 'avatar-garment'
-
 /**
- * The front view a publish's still would take (`StudioCamera` with
- * `capturingAngles`): a real model fitted by its own size, the figure
- * wearing the garment framed round it in try-on, otherwise the tee's still
- * seat. Worked out from the scene, never by moving the studio's camera.
+ * The card's front view, framed as the share stage and the published stills
+ * frame the garment (collaborator point 8): measured from the scene
+ * (`presentedBounds`: the garment, or the figure wearing it) and fitted to
+ * the card's shape (`presentationView`). Before anything is drawn there is
+ * nothing to measure, and the publish still's seat stands in: a real model
+ * fitted by its own size, otherwise the preset seat. Worked out from the
+ * scene, never by moving the studio's camera.
  */
 export function thumbnailFrontView({
   scene,
@@ -40,43 +33,15 @@ export function thumbnailFrontView({
   modelFrame?: { min: FrameVec3; max: FrameVec3; sleeves: { left?: FrameVec3; right?: FrameVec3 } }
   framing: StageFraming
 }): FrontView {
-  if (modelFrame) {
-    return modelSeat({ preset: 'front', frame: modelFrame, live: false })
+  const box = presentedBounds({ root: scene })
+
+  if (box) {
+    const view = presentationView({ box, preset: 'front', aspect: DRAFT_STILL.width / DRAFT_STILL.height })
+    return { seat: view.position, target: view.target }
   }
 
-  if (framing === 'figure') {
-    const figure = scene.getObjectByName('avatar-root')
-    const garment = scene.getObjectByName(WORN_GARMENT)
-
-    if (figure?.visible && garment?.visible) {
-      scene.updateMatrixWorld()
-      const body = new Box3().setFromObject(figure)
-      const worn = new Box3()
-      const point = new Vector3()
-
-      garment.traverseVisible((node) => {
-        const position = node instanceof Mesh ? node.geometry.getAttribute('position') : undefined
-
-        for (let index = 0; position && index < position.count; index += 1) {
-          worn.expandByPoint(point.fromBufferAttribute(position, index).applyMatrix4(node.matrixWorld))
-        }
-      })
-
-      const fitted =
-        body.isEmpty() || worn.isEmpty()
-          ? null
-          : figureStillSeat({
-              preset: 'front',
-              bounds: figureStillBounds({
-                garment: { min: worn.min.toArray(), max: worn.max.toArray() },
-                figure: { top: body.max.y, floor: body.min.y },
-              }),
-            })
-
-      if (fitted) {
-        return fitted
-      }
-    }
+  if (modelFrame) {
+    return modelSeat({ preset: 'front', frame: modelFrame, live: false })
   }
 
   return { seat: [...stillSeat({ preset: 'front', framing })], target: [...presetTarget({ preset: 'front' })] }
@@ -155,7 +120,8 @@ export async function captureFrontThumbnail({
   const cropHeight = height / scale
   const front = new PerspectiveCamera()
   front.copy(live as PerspectiveCamera, false)
-  front.fov = captureFov({ aspect: canvas.width / canvas.height })
+  // The card's crop of the canvas sees the studio's fov, as `thumbnailFrontView` framed it.
+  front.fov = cropFov({ canvasAspect: canvas.width / canvas.height, frameAspect: width / height, fov: STUDIO_CAMERA.fov })
   front.aspect = canvas.width / canvas.height
   front.zoom = 1
   front.setViewOffset(canvas.width, canvas.height, (canvas.width - cropWidth) / 2, (canvas.height - cropHeight) / 2, cropWidth, cropHeight)

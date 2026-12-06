@@ -60,7 +60,8 @@ function Look({ design, eager }: { design: ProfileDesign; eager: boolean }) {
         onFocus={() => show(true)}
         onBlur={() => show(false)}
       >
-        <div className="relative aspect-[3/4] w-full overflow-hidden border border-flv-line bg-flv-paper">
+        {/* 4:5, the published still's own shape, so it fills the card with no bars. */}
+        <div className="relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-flv-paper">
           <img
             src={design.image}
             alt={`${design.title}, front view`}

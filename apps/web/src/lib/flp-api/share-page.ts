@@ -39,7 +39,7 @@ export const STATIC_SHARE_ELEMENT_ID = 'flp-static-share'
 export const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-4 sm:mx-auto sm:w-2/3'
 /** Must match `SHARE_STAGE_CLASS` in `components/share/ShareStage.tsx`: the 3D view's poster box. */
 export const SHARE_STAGE_CLASS =
-  'relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-flv-paper sm:aspect-[16/9]'
+  'relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_23.5rem),40rem)] sm:w-auto sm:max-w-full'
 
 type ShellLoader = (origin: string) => Promise<string | null>
 

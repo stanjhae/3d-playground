@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   DEFAULT_POSTHOG_HOST,
   GROWTH_EVENTS,
+  MATCHUP_EVENTS,
   analyticsActive,
   analyticsConfig,
   capture,
@@ -162,10 +163,19 @@ describe('no PII', () => {
     expect(new Set(GROWTH_EVENTS).size).toBe(GROWTH_EVENTS.length)
   })
 
+  test('the matchup funnel keeps its properties, never the slug', () => {
+    expect(cleanProperties({ properties: { source: 'compare' } })).toEqual({ source: 'compare' })
+    expect(cleanProperties({ properties: { result: 'ended', step: 'signed_out' } })).toEqual({ result: 'ended', step: 'signed_out' })
+    expect(cleanProperties({ properties: { via: 'after_sign_in' } })).toEqual({ via: 'after_sign_in' })
+    expect(cleanProperties({ properties: { slug: 'k3f9mn2p' } })).toEqual({})
+    expect(MATCHUP_EVENTS).toEqual(['matchup_created', 'matchup_viewed', 'matchup_picked', 'matchup_shared', 'matchup_make_your_own'])
+  })
+
   test('routes, never ids', () => {
     expect(routeOfPath({ pathname: '/' })).toBe('/')
     expect(routeOfPath({ pathname: '/studio/' })).toBe('/studio')
     expect(routeOfPath({ pathname: '/s/abc123' })).toBe('/s/:slug')
+    expect(routeOfPath({ pathname: '/m/k3f9mn2p' })).toBe('/m/:slug')
     expect(routeOfPath({ pathname: '/u/someone' })).toBe('/u/:handle')
     expect(routeOfPath({ pathname: '/look/42' })).toBe('/look/:lookId')
     expect(routeOfPath({ pathname: '/what/ever' })).toBe('/:other')

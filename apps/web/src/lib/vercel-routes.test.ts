@@ -63,6 +63,12 @@ describe('vercel.json routes', () => {
         continue
       }
 
+      // A matchup goes through the matchup-page function, which also serves the shell itself.
+      if (path.startsWith('/m/')) {
+        expect(rewrites.some((rule) => rule.source === '/m/:slug' && rule.destination.startsWith('/api/og-matchup'))).toBe(true)
+        continue
+      }
+
       expect(servesApp(path), `${path} is an app route but vercel.json doesn't send it to /app.html`).toBe(true)
     }
   })

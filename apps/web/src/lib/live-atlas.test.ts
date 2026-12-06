@@ -433,6 +433,19 @@ describe('a mark being dragged redraws only its own pixels', () => {
     expectDragMatches({ document: worded, layerId: 'word' })
   })
 
+  test('a graphic reaching round the side seam, over a fill on the back, redraws there too', () => {
+    // Every pose here reaches past the front's sides, so each frame also
+    // repaints the back beside its seams, from the cache.
+    const document = design({
+      layers: {
+        back: [stripes({ id: 'back-fill' }), image({ id: 'back-image' })],
+        front: [stripes({ id: 'fill' }), image({ id: 'dragged' }), text({ id: 'word' })],
+      },
+    })
+
+    expect(expectDragMatches({ document, layerId: 'dragged' }).redrawn).toBe(poses.length)
+  })
+
   test('under a translucent paint layer it is still exact, drawn whole', () => {
     const document = design({
       layers: {

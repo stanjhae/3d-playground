@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 
 import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
@@ -7,6 +7,11 @@ import type { ComparisonPair } from '../../lib/flp-api/publication'
 import { chooseComparison, getComparison } from '../../lib/flp-api/votes'
 import { getGarment } from '../../lib/garments'
 import { buttonClass } from '../ui/Button'
+
+// This or that, only in a build with it on: left out of the bundle otherwise.
+// `MATCHUPS` (concept-flags.ts), written out: only the literal env read is folded at build time, so a
+// build without the flag emits no matchup chunks at all (the all-JS budget).
+const CompareMatchupActions = import.meta.env.VITE_FLP_MATCHUPS === 'true' ? lazy(() => import('./MatchupMaker').then((module) => ({ default: module.CompareMatchupActions }))) : null
 
 /**
  * Two designs, the ones this account has seen least. Choosing one records
@@ -129,6 +134,11 @@ export function ComparePair() {
           </article>
         ))}
       </div>
+      {CompareMatchupActions ? (
+        <Suspense fallback={null}>
+          <CompareMatchupActions left={pair.left} right={pair.right} />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

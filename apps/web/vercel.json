@@ -62,6 +62,10 @@
       "destination": "/api/og-share?slug=:slug"
     },
     {
+      "source": "/m/:slug",
+      "destination": "/api/og-matchup?slug=:slug"
+    },
+    {
       "source": "/(create|studio|vote|ranking|privacy|terms|sign-in|soon|account-deleted)",
       "destination": "/app.html"
     },
@@ -95,6 +99,9 @@
       "maxDuration": 45
     },
     "api/og-share.ts": {
+      "includeFiles": "src/lib/**"
+    },
+    "api/og-matchup.ts": {
       "includeFiles": "src/lib/**"
     },
     "api/health.ts": {

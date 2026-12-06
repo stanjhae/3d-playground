@@ -26,9 +26,17 @@ import { buttonClass, chipClass } from '../ui/Button'
 
 const ShareViewer = lazy(() => import('./ShareViewer'))
 
-/** Must match `SHARE_STAGE_CLASS` in `flp-api/share-page.ts`, so the poster doesn't move on load. */
+/**
+ * Must match `SHARE_STAGE_CLASS` in `flp-api/share-page.ts`, so the poster doesn't move on load.
+ *
+ * A phone's stage is 4:5, the page's width. Wider, a page-wide 16:9 stage
+ * was a big, mostly empty box that pushed the garment below the fold of a
+ * 1366×768 laptop (collaborator point 8): the stage is 4:3, as tall as the
+ * screen leaves under the title and actions (23.5rem), centred, so the
+ * design is the hero above the fold at every laptop size.
+ */
 export const SHARE_STAGE_CLASS =
-  'relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-flv-paper sm:aspect-[16/9]'
+  'relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_23.5rem),40rem)] sm:w-auto sm:max-w-full'
 
 type StageState = 'poster' | 'ask' | 'loading' | 'ready' | 'failed'
 
@@ -112,7 +120,9 @@ export function ShareStage({
     Boolean(colourwayId) && !colourwayPictured && (mode === 'off' || stage === 'failed' || stage === 'poster')
 
   return (
-    <div className="flex flex-col gap-3">
+    // Wider than a phone the stage is sized to the screen, not the page (see `SHARE_STAGE_CLASS`), so the
+    // column is as wide as the stage, centred, and the view buttons line up under it.
+    <div className="flex flex-col gap-3 sm:mx-auto sm:w-fit sm:max-w-full">
       <div
         ref={frame}
         className={SHARE_STAGE_CLASS}
@@ -174,7 +184,8 @@ export function ShareStage({
       </div>
 
       {stage === 'ready' ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        // `w-0 min-w-full`: as wide as the stage, without widening the column.
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:w-0 sm:min-w-full">
           <div role="group" aria-label="Turn to a view" className="flex flex-wrap gap-2">
             {shareViews({ sleeves }).map((view) => (
               <button
