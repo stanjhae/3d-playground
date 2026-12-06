@@ -25,6 +25,7 @@ export type FenceContext = {
   fenceSync: (condition: number, flags: number) => unknown
   getSyncParameter: (sync: never, pname: number) => unknown
   deleteSync: (sync: never) => void
+  flush: () => void
   readonly SYNC_GPU_COMMANDS_COMPLETE: number
   readonly SYNC_STATUS: number
   readonly UNSIGNALED: number
@@ -80,6 +81,8 @@ export function createGpuPacer({
       clear()
       fence = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0)
       fencedAt = now()
+      // A fence the GPU hasn't been sent yet never signals.
+      context.flush()
     },
     dispose: clear,
   }

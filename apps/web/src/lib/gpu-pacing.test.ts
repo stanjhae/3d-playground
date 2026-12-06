@@ -15,6 +15,7 @@ function fakeContext({ lost = false }: { lost?: boolean } = {}) {
       return fence
     },
     getSyncParameter: (sync) => (lost ? null : (sync as { signalled: boolean }).signalled ? 0x9119 : 0x9118),
+    flush: () => undefined,
     deleteSync: (sync) => {
       ;(sync as { deleted: boolean }).deleted = true
     },
