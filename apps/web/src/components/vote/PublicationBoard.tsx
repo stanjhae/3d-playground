@@ -11,9 +11,9 @@ import { tieLabel } from '../../lib/flp-api/compare'
 import { RANK_RULE, TIE_RULE, VOTE_RULE } from '../../lib/flp-api/votes'
 import { BOARD_WINDOW_LABEL } from '../../lib/board-view'
 import { getGarment } from '../../lib/garments'
-import { GownCredit } from '../editor/GownCredit'
 import { VoteTally } from '../share/VoteTally'
 import { chipClass } from '../ui/Button'
+import { DesignTile, designTileGridClass } from './DesignTile'
 import { HowVotesCount } from './HowVotesCount'
 
 type Load = { state: 'loading' } | { state: 'ready'; designs: BoardEntry[] } | { state: 'failed' }
@@ -59,12 +59,17 @@ export function PublicationBoard() {
     }
   }, [shownWindow, garmentId, following])
 
+  const tabs = [
+    { id: 'top', label: 'Rankings', hint: 'Head-to-head picks first, then votes' },
+    ...(COMMUNITY && signedIn ? [{ id: 'following', label: 'Following', hint: 'Designers you follow, newest first' } as const] : []),
+  ] as const
+
   // The server ranks (ties share a place); Following is newest first.
   const designs = useMemo(() => (load.state === 'ready' ? load.designs : []), [load])
 
   return (
-    <section className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16">
-      <header className="flex flex-col gap-2">
+    <section className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-8 pb-16 sm:pt-10">
+      <header className="flex flex-col gap-1">
         <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Fashion Leader Vote</p>
         <h1 className="font-display text-4xl">Ranking</h1>
         <p className="font-body text-sm text-flv-muted">
@@ -81,29 +86,27 @@ export function PublicationBoard() {
         </HowVotesCount>
       </header>
 
-      <div role="tablist" aria-label="Board order" className="flex gap-2">
-        {(
-          [
-            { id: 'top', label: 'Rankings', hint: 'Head-to-head picks first, then votes' },
-            ...(COMMUNITY && signedIn ? [{ id: 'following', label: 'Following', hint: 'Designers you follow, newest first' } as const] : []),
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={sort === tab.id}
-            title={tab.hint}
-            onClick={() => setSort(tab.id)}
-            className={cn('min-h-11 border-b-2 px-3 font-body text-sm', {
-              'border-flv-accent font-medium text-flv-accent': sort === tab.id,
-              'border-transparent text-flv-muted hover:text-flv-accent': sort !== tab.id,
-            })}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* One tab is no choice: the bar shows only once Following joins Rankings (visual audit, 6 Dec). */}
+      {tabs.length > 1 ? (
+        <div role="tablist" aria-label="Board order" className="flex gap-2">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={sort === tab.id}
+              title={tab.hint}
+              onClick={() => setSort(tab.id)}
+              className={cn('min-h-11 border-b-2 px-3 font-body text-sm', {
+                'border-flv-accent font-medium text-flv-accent': sort === tab.id,
+                'border-transparent text-flv-muted hover:text-flv-accent': sort !== tab.id,
+              })}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {sort === 'top' ? (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Ranking period">
@@ -163,60 +166,40 @@ export function PublicationBoard() {
         </p>
       ) : null}
 
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className={designTileGridClass()}>
         {designs.map((design, index) => (
-          <li key={design.slug} className="flv-panel flex flex-col gap-3 p-4">
-            <Link to="/s/$slug" params={{ slug: design.slug }} className="flex flex-col gap-3">
-              <div className="relative overflow-hidden rounded-xl border border-flv-line bg-flv-soft">
-                {following ? null : (
-                  <span className="absolute top-2 left-2 z-10 flex gap-1">
-                    <span
-                      aria-label={design.tied ? `Tied for rank ${design.rank}` : `Rank ${design.rank}`}
-                      className="rounded-full bg-flv-ink px-2.5 py-1 font-body text-xs font-medium text-white"
-                    >
-                      {design.tied ? tieLabel({ rank: design.rank }) : `#${design.rank}`}
-                    </span>
-                    {design.tied ? (
-                      <span
-                        title={TIE_RULE}
-                        className="rounded-full border border-flv-ink bg-white px-2.5 py-1 font-body text-xs font-medium text-flv-ink"
-                      >
-                        Tied
-                      </span>
-                    ) : null}
+          <DesignTile
+            key={design.slug}
+            design={design}
+            eager={index < 3}
+            badge={
+              following ? null : (
+                <>
+                  <span
+                    aria-label={design.tied ? `Tied for rank ${design.rank}` : `Rank ${design.rank}`}
+                    className="rounded-full bg-flv-ink px-2.5 py-1 font-body text-xs font-medium text-white"
+                  >
+                    {design.tied ? tieLabel({ rank: design.rank }) : `#${design.rank}`}
                   </span>
-                )}
-                <img
-                  src={design.image}
-                  alt={`${design.title}, front view`}
-                  loading={index < 3 ? 'eager' : 'lazy'}
-                  className="aspect-[4/5] w-full object-contain"
-                />
-              </div>
-              <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
-              <p className="font-body text-sm text-flv-muted">
-                {design.displayName && !design.ownerHandle ? `By ${design.displayName} · ` : ''}
-                {getGarment({ garmentId: design.garmentId }).label}
-              </p>
-            </Link>
-            {design.ownerHandle ? (
-              <Link
-                to="/u/$handle"
-                params={{ handle: design.ownerHandle }}
-                className="font-body text-sm text-flv-muted underline-offset-2 hover:text-flv-accent hover:underline"
-              >
-                By {design.displayName ?? `@${design.ownerHandle}`}
-              </Link>
-            ) : null}
-            <GownCredit garmentId={design.garmentId} />
-            <p className="mt-auto font-body text-sm text-flv-muted">
+                  {design.tied ? (
+                    <span
+                      title={TIE_RULE}
+                      className="rounded-full border border-flv-ink bg-white px-2.5 py-1 font-body text-xs font-medium text-flv-ink"
+                    >
+                      Tied
+                    </span>
+                  ) : null}
+                </>
+              )
+            }
+            votes={
               <VoteTally
                 count={design.votes}
                 pending={design.pending}
                 suffix={sort === 'top' && shownWindow !== 'all' ? ` ${BOARD_WINDOW_LABEL[shownWindow].toLowerCase()}` : ''}
               />
-            </p>
-          </li>
+            }
+          />
         ))}
       </ul>
     </section>

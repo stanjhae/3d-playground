@@ -15,7 +15,7 @@ const LABEL = process.env.FIT_EVIDENCE
 const FIGURES = [
   { label: 'Tall · Male', file: 'tall-male' },
   { label: 'Tall · Female', file: 'tall-female' },
-  { label: 'House', file: 'house' },
+  { label: 'Standard · Unisex', file: 'house' },
   { label: 'Soft · Female', file: 'soft-female' },
 ]
 

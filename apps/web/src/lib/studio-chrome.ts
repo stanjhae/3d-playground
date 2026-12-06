@@ -308,8 +308,11 @@ export function studioPhonePublishClass({ singleScroll = false }: { singleScroll
 
   // In a single-scroll column it is pinned to the column's bottom while the
   // try-on cards scroll behind it: the button still never moves mid-click.
+  // A rule and a soft shadow along its top edge, so what scrolls behind it
+  // reads as going under a footer, not as overlapping it (visual audit, 6 Dec:
+  // "Sign in to save…" seemed to sit on the Download PNG button).
   return singleScroll
-    ? `${base} lg:sticky lg:bottom-0 lg:z-10 lg:max-h-none lg:overflow-visible lg:bg-flv-paper lg:pt-2`
+    ? `${base} lg:sticky lg:bottom-0 lg:z-10 lg:max-h-none lg:overflow-visible lg:border-t lg:border-flv-line lg:bg-flv-paper lg:pt-3 lg:shadow-[0_-14px_16px_-14px_rgb(11_13_18/0.18)]`
     : `${base} lg:max-h-[70%]`
 }
 

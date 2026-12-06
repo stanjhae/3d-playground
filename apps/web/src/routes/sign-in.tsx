@@ -31,8 +31,11 @@ export const Route = createFileRoute('/sign-in')({
   component: SignIn,
 })
 
+// Focus is the site's one ring, in ink for a field (`flv-field`, styles.css).
+// A red border inside a red ring read as an error (visual audit, 6 Dec); a
+// red border now means only that, an error.
 const fieldClass =
-  'min-h-11 w-full border border-flv-line bg-flv-paper px-3 font-body text-base text-flv-ink focus:border-flv-accent focus:outline-none'
+  'flv-field min-h-11 w-full rounded-xl border border-flv-line bg-white px-3 font-body text-base text-flv-ink hover:border-flv-muted/60'
 const errorFieldClass = 'border-flv-accent'
 const buttonClass =
   'flv-cta inline-flex min-h-11 items-center justify-center px-5 font-body text-sm font-medium disabled:opacity-50'

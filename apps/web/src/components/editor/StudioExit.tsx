@@ -37,11 +37,22 @@ export function StudioExit() {
   }
 
   if (AUTH_REQUIRED && authConfigured() && status === 'signed-out') {
+    // Two controls, plainly apart (visual audit, 6 Dec: "‹ FLV Sign in" read
+    // as one): the way back home, then Sign in as a button of its own.
     return (
-      <Link to="/sign-in" search={{ returnTo: '/create' }} data-tip={FLV_COPY.login} className={EXIT_CLASS}>
-        <ExitMark />
-        <span className="font-body text-sm">{FLV_COPY.login}</span>
-      </Link>
+      <span className="inline-flex shrink-0 items-center gap-2">
+        <Link to="/" search={{}} aria-label="Back to home" data-tip="Back to home" className={EXIT_CLASS}>
+          <ExitMark />
+        </Link>
+        <span aria-hidden className="h-5 w-px bg-flv-line" />
+        <Link
+          to="/sign-in"
+          search={{ returnTo: '/create' }}
+          className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-flv-line bg-white px-3 font-body text-sm text-flv-ink hover:border-flv-accent hover:text-flv-accent"
+        >
+          {FLV_COPY.login}
+        </Link>
+      </span>
     )
   }
 
