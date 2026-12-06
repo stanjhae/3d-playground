@@ -9,6 +9,8 @@ import {
   PRESENTATION_FILL,
   PRESENTATION_SIDE_FILL,
   presentationView,
+  sameBox,
+  stageView,
   turntableBox,
   type Box,
   type PresentationPreset,
@@ -186,5 +188,54 @@ describe('cropFov', () => {
     const canvasTan = Math.tan((fov * Math.PI) / 360)
     // The crop is half the canvas's height.
     expect(canvasTan * 0.5).toBeCloseTo(Math.tan((36 * Math.PI) / 360), 6)
+  })
+})
+
+describe('stageView: the studio frames every garment whole, centred and the same size, clear of its chrome', () => {
+  const VIEWS = ['front', 'threeQuarter', 'back', 'left', 'right', 'orbit'] as const
+  // None; the desktop view bar; a phone's toggle and bar; the narrow 3D pane's two rows of chrome.
+  const INSETS = [
+    { top: 0, bottom: 0 },
+    { top: 0, bottom: 0.1 },
+    { top: 0.08, bottom: 0.09 },
+    { top: 0.14, bottom: 0.16 },
+  ]
+
+  for (const [name, box] of Object.entries(GARMENTS)) {
+    test(`the ${name}, every view, every stage shape`, () => {
+      for (const preset of VIEWS) {
+        for (const aspect of ASPECTS) {
+          for (const insets of INSETS) {
+            const view = stageView({ box, preset, fov: STUDIO_CAMERA.fov, aspect, insets })
+            const reach = reachOf({ box, view, aspect })
+            // The open band between the chrome, in NDC.
+            const low = -1 + 2 * insets.bottom
+            const high = 1 - 2 * insets.top
+            const half = (high - low) / 2
+            const what = `${preset}, aspect ${aspect}, insets ${JSON.stringify(insets)}`
+
+            expect(reach.behind, what).toBe(false)
+            // Whole, clear of the chrome.
+            expect(reach.top, what).toBeLessThanOrEqual(high - (1 - PRESENTATION_FILL) * half + 1e-3)
+            expect(reach.bottom, what).toBeGreaterThanOrEqual(low + (1 - PRESENTATION_FILL) * half - 1e-3)
+            expect(reach.right, what).toBeLessThanOrEqual(PRESENTATION_SIDE_FILL + 1e-3)
+            expect(reach.left, what).toBeGreaterThanOrEqual(-PRESENTATION_SIDE_FILL - 1e-3)
+            // Centred in the band, and across.
+            expect(Math.abs((reach.top + reach.bottom) / 2 - (low + high) / 2), what).toBeLessThan(0.01)
+            expect(Math.abs(reach.left + reach.right), what).toBeLessThan(0.01)
+            // The same size: the band's height filled, unless the width stopped it first.
+            const heightBound = Math.abs((reach.top - reach.bottom) / 2 - PRESENTATION_FILL * half) < 0.01
+            const widthBound = Math.abs((reach.right - reach.left) / 2 - PRESENTATION_SIDE_FILL) < 0.01
+            expect(heightBound || widthBound, what).toBe(true)
+          }
+        }
+      }
+    })
+  }
+
+  test('a measure that moved by a hair is the same box; one that moved is not', () => {
+    const box = GARMENTS.tee!
+    expect(sameBox(box, { min: [box.min[0] + 0.001, box.min[1], box.min[2]], max: box.max })).toBe(true)
+    expect(sameBox(box, { min: box.min, max: [box.max[0], box.max[1] + 0.05, box.max[2]] })).toBe(false)
   })
 })

@@ -123,7 +123,7 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
           className="h-full min-h-48 w-full touch-none lg:min-h-80"
           style={{ background: studioStageBackdrop() }}
         >
-          <StudioStage picking={!isHouse} intro framing={framing} modelFrame={isHouse ? leaderDocument?.modelFrame : tryOn ? undefined : modelFrame}>
+          <StudioStage picking={!isHouse} intro fit={!isHouse} framing={framing} modelFrame={isHouse ? leaderDocument?.modelFrame : tryOn ? undefined : modelFrame}>
             <Suspense fallback={<FashionLoader />}>
               {isHouse ? (
                 leader && leaderDocument ? (

@@ -26,7 +26,9 @@ import {
   type StudioEnvMode,
 } from '../../lib/landing-demo'
 import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
+import { isTryOn } from '../../lib/try-on'
 import { AVATAR_GARMENT } from './AvatarBody'
+import { useStageFit } from './stage-fit'
 import {
   CAMERA_PRESET_POSITIONS,
   captureFov,
@@ -321,6 +323,7 @@ export function StudioCamera({
   framing = 'garment',
   modelFrame,
   held = false,
+  fit = false,
 }: {
   intro?: boolean
   framing?: StageFraming
@@ -328,6 +331,8 @@ export function StudioCamera({
   modelFrame?: ModelFrame
   /** Another seat owns the camera (a landing view button): don't pull it back. */
   held?: boolean
+  /** The studio: frame what the stage shows as measured, clear of its chrome (`useStageFit`). */
+  fit?: boolean
 }) {
   const camera = useThree((state) => state.camera) as PerspectiveCamera
   const scene = useThree((state) => state.scene)
@@ -342,6 +347,9 @@ export function StudioCamera({
   const moving = useRef(false)
   const freeOrbit = (cameraPreset === 'orbit' || held) && !capturingAngles
   const seatPreset = cameraPreset === 'orbit' ? 'threeQuarter' : cameraPreset
+  // What the stage shows: a new garment, or the figure put on or off, is framed afresh.
+  const shown = useEditorStore((state) => `${state.garmentId}:${isTryOn(state) ? state.avatarId : ''}`)
+  const stageFit = useStageFit({ active: fit && !capturingAngles && !held, preset: seatPreset, free: freeOrbit, reframe: shown })
   // A real model (template-built garment) is fitted by its own size and
   // sleeves. Only the stage showing the design passes one: other stages
   // (a look page, the landing) frame their own garment by its preset.
@@ -350,12 +358,14 @@ export function StudioCamera({
     [capturingAngles, modelFrame, seatPreset],
   )
   // The sleeve views aim at their sleeve; every other preset at the garment.
-  const presetAim = fitted ? fitted.target : presetTarget({ preset: seatPreset })
-  const baseSeat = fitted
-    ? fitted.seat
-    : capturingAngles
-      ? stillSeat({ preset: seatPreset, framing })
-      : liveSeat({ preset: seatPreset, framing })
+  const presetAim = stageFit ? stageFit.seat.target : fitted ? fitted.target : presetTarget({ preset: seatPreset })
+  const baseSeat = stageFit
+    ? stageFit.seat.position
+    : fitted
+      ? fitted.seat
+      : capturingAngles
+        ? stillSeat({ preset: seatPreset, framing })
+        : liveSeat({ preset: seatPreset, framing })
   // A phone's live stage comes closer; stills keep their own framing. A
   // garment fitted by its own size (`modelSeat`) is already framed for its
   // width, and closer still would cut a wide one (the hoodie) off at the
@@ -372,12 +382,12 @@ export function StudioCamera({
   )
   const presetSeat = useMemo(
     () =>
-      capturingAngles || fitted || !phoneStage
+      capturingAngles || stageFit || fitted || !phoneStage
         ? baseSeat
         : compactLiveSeat({ seat: baseSeat, aim: presetAim, preset: seatPreset, stageWidth }),
     // The seat and aim are new arrays each render; their values are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [capturingAngles, fitted, phoneStage, seatPreset, stageWidth, ...baseSeat, ...presetAim],
+    [capturingAngles, stageFit, fitted, phoneStage, seatPreset, stageWidth, ...baseSeat, ...presetAim],
   )
 
   const controls = useThree((state) => state.controls) as
@@ -389,10 +399,12 @@ export function StudioCamera({
   // aim), not a sleeve the last view looked at.
   const centreAim = useMemo(
     () =>
-      modelFrame
-        ? modelSeat({ preset: 'threeQuarter', frame: modelFrame, live: true }).target
-        : presetTarget({ preset: 'threeQuarter' }),
-    [modelFrame],
+      stageFit
+        ? stageFit.centre.target
+        : modelFrame
+          ? modelSeat({ preset: 'threeQuarter', frame: modelFrame, live: true }).target
+          : presetTarget({ preset: 'threeQuarter' }),
+    [modelFrame, stageFit],
   )
 
   // While a view holds the camera, the orbit turns about that view's aim, so
@@ -634,6 +646,7 @@ export function StudioStage({
   framing = 'garment',
   modelFrame,
   cameraHeld = false,
+  fit = false,
 }: {
   children?: ReactNode
   picking?: boolean
@@ -643,6 +656,8 @@ export function StudioStage({
   modelFrame?: ModelFrame
   /** A landing view seats the camera itself (`StudioOrbit`'s `cameraView`). */
   cameraHeld?: boolean
+  /** The studio's stage frames what it shows as measured (`StudioCamera`'s `fit`). */
+  fit?: boolean
 }) {
   const storeEnv = useEditorStore((state) => state.studioEnv)
   const resolvedEnv = envMode ?? storeEnv
@@ -658,7 +673,7 @@ export function StudioStage({
         envMode={resolvedEnv}
       />
       <StudioFloor picking={picking} framing={framing} />
-      <StudioCamera intro={intro} framing={framing} modelFrame={modelFrame} held={cameraHeld} />
+      <StudioCamera intro={intro} framing={framing} modelFrame={modelFrame} held={cameraHeld} fit={fit} />
       <RenderOnEditorChange />
       {children}
     </>
@@ -749,7 +764,8 @@ export function StudioOrbit({
         enableZoom={zoom}
         maxDistance={6.5}
         maxPolarAngle={Math.PI / 2.05}
-        minDistance={compactStage ? 1.2 : 1.7}
+        // A small garment framed in a big stage sits nearer than these used to allow (`useStageFit`).
+        minDistance={compactStage ? 0.9 : 1.1}
         minPolarAngle={Math.PI / 4}
         onStart={() => {
           setSpinning(false)
