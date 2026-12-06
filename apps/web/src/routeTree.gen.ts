@@ -21,6 +21,7 @@ import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VoteRouteImport } from './routes/vote'
 import { Route as LookLookIdRouteImport } from './routes/look.$lookId'
+import { Route as MSlugRouteImport } from './routes/m.$slug'
 import { Route as SSlugRouteImport } from './routes/s.$slug'
 import { Route as UHandleRouteImport } from './routes/u.$handle'
 
@@ -84,6 +85,11 @@ const LookLookIdRoute = LookLookIdRouteImport.update({
   path: '/look/$lookId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MSlugRoute = MSlugRouteImport.update({
+  id: '/m/$slug',
+  path: '/m/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SSlugRoute = SSlugRouteImport.update({
   id: '/s/$slug',
   path: '/s/$slug',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/vote': typeof VoteRoute
   '/look/$lookId': typeof LookLookIdRoute
+  '/m/$slug': typeof MSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/u/$handle': typeof UHandleRoute
 }
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/vote': typeof VoteRoute
   '/look/$lookId': typeof LookLookIdRoute
+  '/m/$slug': typeof MSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/u/$handle': typeof UHandleRoute
 }
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/vote': typeof VoteRoute
   '/look/$lookId': typeof LookLookIdRoute
+  '/m/$slug': typeof MSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/u/$handle': typeof UHandleRoute
 }
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/vote'
     | '/look/$lookId'
+    | '/m/$slug'
     | '/s/$slug'
     | '/u/$handle'
   fileRoutesByTo: FileRoutesByTo
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/vote'
     | '/look/$lookId'
+    | '/m/$slug'
     | '/s/$slug'
     | '/u/$handle'
   id:
@@ -191,6 +202,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/vote'
     | '/look/$lookId'
+    | '/m/$slug'
     | '/s/$slug'
     | '/u/$handle'
   fileRoutesById: FileRoutesById
@@ -208,6 +220,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   VoteRoute: typeof VoteRoute
   LookLookIdRoute: typeof LookLookIdRoute
+  MSlugRoute: typeof MSlugRoute
   SSlugRoute: typeof SSlugRoute
   UHandleRoute: typeof UHandleRoute
 }
@@ -298,6 +311,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LookLookIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/m/$slug': {
+      id: '/m/$slug'
+      path: '/m/$slug'
+      fullPath: '/m/$slug'
+      preLoaderRoute: typeof MSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/s/$slug': {
       id: '/s/$slug'
       path: '/s/$slug'
@@ -328,6 +348,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   VoteRoute: VoteRoute,
   LookLookIdRoute: LookLookIdRoute,
+  MSlugRoute: MSlugRoute,
   SSlugRoute: SSlugRoute,
   UHandleRoute: UHandleRoute,
 }

@@ -45,7 +45,7 @@ import { ATLAS_COMPILER_VERSION, artworkState, useAtlasBuild } from '../../lib/a
 import { createLiveAtlas } from '../../lib/paint-atlas'
 import { activeOutlineOpacity, ACTIVE_OUTLINE_HOLD_MS, usePanelPointer, watchPanelPointer } from '../../lib/selection-chrome'
 import { LIVE_STROKE_CACHE } from '../../lib/studio-flags'
-import { useTextFacesVersion } from '../../lib/text-faces'
+import { textFacesVersion, useTextFacesVersion } from '../../lib/text-faces'
 import { detailNormalMap, resolveDetail } from '../../lib/fabric-detail'
 import { useFabricTextures } from '../../lib/fabric-textures'
 import { readGarmentMaterial, useGarmentMaterialProbe } from '../../lib/garment-material-probe'
@@ -485,6 +485,8 @@ export function SeatedForm({
   const lerpClock = useRef(1)
   // On-demand rendering: each change below asks for a frame.
   const invalidate = useThree((state) => state.invalidate)
+  // Eight taps are plenty for cloth at the studio's angles, and cheap everywhere.
+  const maxAnisotropy = useThree((state) => Math.min(8, state.gl.capabilities?.getMaxAnisotropy?.() ?? 1))
   const atlasRef = useRef<CanvasTexture | null>(null)
   // A drag draws into a half-size draft instead (5 Dec), so the full atlas
   // keeps the design as it was and catches up once on release.
@@ -652,13 +654,29 @@ export function SeatedForm({
         canvas.height = atlasSize
         const texture = new CanvasTexture(canvas)
         texture.colorSpace = SRGBColorSpace
+        // Print fidelity (collaborator point 8, 6 Dec): the canvas holds
+        // premultiplied pixels, so they go up as they are and filter without
+        // a dark or pale rim (`INK_OVER` in apply-ink.ts); and the cloth turns
+        // away at its sides and hems, where plain trilinear filtering reached
+        // for mip levels blurred far past the print's edges.
+        texture.premultiplyAlpha = true
+        texture.anisotropy = maxAnisotropy
         texture.needsUpdate = true
         ref.current = texture
       }
 
       const texture = ref.current
+      // Whether this drawing is the whole design, asked before it is drawn:
+      // asking can find a face newly loaded, which moves the font version,
+      // so the drawing below is then made afresh with the word in it rather
+      // than taken from the cache without it (collaborator point 8, 6 Dec:
+      // a word added just before publishing missing from the stills). A
+      // face found loaded while drawing only leaves this saying 'loading'
+      // until the redraw it brings.
+      const state = artworkState({ document: inkDocument, images: layerImages, imagesSettled })
       const buffer = (draft ? draftAtlas : liveAtlas)({
-        fontVersion: textFaces,
+        // The version now, not this render's: a face can land between.
+        fontVersion: textFacesVersion(),
         document: applyLayerEdit({
           document: inkDocument,
           edit: picking ? activeLayerEdit : null,
@@ -788,7 +806,7 @@ export function SeatedForm({
             canonical: getCanonicalDocument(),
             revision: editor.revision,
             compilerVersion: ATLAS_COMPILER_VERSION,
-            state: artworkState({ document: inkDocument, images: layerImages, imagesSettled }),
+            state,
           },
         })
       }
@@ -806,7 +824,7 @@ export function SeatedForm({
     paint({ inFrame: false })
     // `loadedMaps`: a fabric's maps land after the pick and the cloth's
     // materials are rebuilt with them, so the print is bound again.
-  }, [activeLayerEdit, activeStroke, capturingAngles, designing, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, meshes, outlineOpacity, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
+  }, [activeLayerEdit, activeStroke, capturingAngles, designing, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, maxAnisotropy, meshes, outlineOpacity, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
 
   // A drag's paint, before the frame is drawn.
   useFrame(() => {

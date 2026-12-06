@@ -56,6 +56,37 @@ describe('textFaceState', () => {
     unsubscribe()
   })
 
+  test('a face found loaded before its load settles moves the version at once', async () => {
+    // A drawing made while it was loading left the word out; a cache keyed
+    // on the version must not hand that drawing back once the word is
+    // called ready (collaborator point 8, 6 Dec: a word missing from the
+    // published stills).
+    let loaded = false
+    let finish!: (faces: unknown[]) => void
+    const fonts = {
+      check: vi.fn(() => loaded),
+      load: vi.fn(() => new Promise((resolve) => (finish = resolve))) as unknown as FontFaceSet['load'],
+    }
+    const listener = vi.fn()
+    const unsubscribe = subscribeTextFaces(listener)
+
+    expect(textFaceState({ face: 'slab', text: 'Late', fonts })).toBe('loading')
+    const whileLoading = textFacesVersion()
+
+    loaded = true
+    expect(textFaceState({ face: 'slab', text: 'Late', fonts })).toBe('ready')
+    expect(textFacesVersion()).toBe(whileLoading + 1)
+    await Promise.resolve()
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    // Its load settling later announces nothing new.
+    finish([{}])
+    await vi.runAllTimersAsync()
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(textFacesVersion()).toBe(whileLoading + 1)
+    unsubscribe()
+  })
+
   test('a face that never arrives settles as the fallback after the timeout', async () => {
     const fonts = fakeFonts({ load: () => new Promise(() => {}) })
 
