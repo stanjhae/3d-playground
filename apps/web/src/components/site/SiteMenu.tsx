@@ -2,6 +2,8 @@ import { Menu, X } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 
 import { cn } from '../../lib/cn'
+import { FEEDBACK_COPY } from '../feedback/app-feedback'
+import { feedbackAvailable, openFeedback } from '../feedback/feedback-entry'
 import { buttonClass } from '../ui/Button'
 
 export const MENU_LINK_CLASS = 'flex min-h-11 items-center rounded-lg px-3 text-flv-ink hover:bg-flv-soft'
@@ -17,7 +19,8 @@ export function menuLinkClass({ current = false }: { current?: boolean } = {}) {
  * The header links that don't fit a phone (the landing's sections; the app
  * header's Home, Look and account). A plain disclosure: Escape or a tap
  * elsewhere closes it. It shows below `hideFrom`, where the header's own
- * links take over.
+ * links take over. Below md it also holds Feedback, whose tab on the right
+ * edge would cover the page there (FeedbackWidget).
  */
 export function SiteMenu({
   children,
@@ -87,6 +90,21 @@ export function SiteMenu({
         {open ? (
           <nav aria-label={label} className="flex flex-col font-body text-sm">
             {children}
+            {/* From md the Feedback tab is on the right edge instead. */}
+            {feedbackAvailable() ? (
+              <div className="mt-1 border-t border-flv-line pt-1 md:hidden">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  data-feedback-menu-item
+                  className={cn(MENU_LINK_CLASS, 'w-full text-left')}
+                  // The panel's click closes the menu; focus comes back to its button.
+                  onClick={() => openFeedback({ returnFocus: button.current })}
+                >
+                  {FEEDBACK_COPY.button}
+                </button>
+              </div>
+            ) : null}
           </nav>
         ) : null}
       </div>

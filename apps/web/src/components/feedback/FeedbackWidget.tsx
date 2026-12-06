@@ -6,6 +6,7 @@ import { useSessionStore } from '../../lib/auth/session-store'
 import { authConfigured, getSupabaseClient } from '../../lib/auth/supabase-client'
 import { loadedEditorStore } from '../../lib/editor-store-handle'
 import { FEEDBACK_COPY, MESSAGE_MAX, type SendResult, feedbackRow, sendFeedback } from './app-feedback'
+import { type FeedbackEntry, feedbackAvailable, onFeedbackOpen } from './feedback-entry'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
@@ -26,30 +27,53 @@ type Status = { state: 'editing' } | { state: 'sending' } | { state: 'sent'; con
  * router (main.tsx), so it is there on the landing, the studio and every
  * other page. It reads the page from the address bar at send time.
  *
- * Halfway down the right edge is the one place clear of the studio's
- * controls at every size: the rail and its Hide button (bottom left), the
- * phone's tool bar (bottom), Publish (top right), and the view buttons
- * under the 3D garment (bottom right). On other pages it covers at most
- * the last few pixels of a card's edge.
+ * From md up, halfway down the right edge is the one place clear of the
+ * studio's controls: the rail and its Hide button (bottom left), Publish
+ * (top right), and the view buttons under the 3D garment (bottom right).
+ * On other pages it covers at most the last few pixels of a card's edge.
+ *
+ * Below md there is no such place: on a 375 px phone the tab sat over the
+ * garment on the share page, the studio's stage and the Vote cards. There
+ * the tab is hidden and Feedback is a row in the menu already on screen,
+ * the header's menu (SiteMenu) or the studio's More, which ask for the
+ * dialog through feedback-entry.ts.
  */
 export function FeedbackWidget() {
   const [open, setOpen] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
+  // A menu's own button when a menu opened it: the menu row is gone by the time the dialog closes.
+  const returnFocus = useRef<HTMLElement | null>(null)
   const wasOpen = useRef(false)
+  const available = feedbackAvailable() && authConfigured()
 
-  // Back to the button once the dialog has closed, as a dialog should. Not
-  // in onClose: until the modal has closed, the page behind it is inert and
-  // can't take focus.
+  // Back to whatever opened it once the dialog has closed, as a dialog
+  // should. Not in onClose: until the modal has closed, the page behind it
+  // is inert and can't take focus.
   useEffect(() => {
     if (wasOpen.current && !open) {
-      opener.current?.focus()
+      const back = returnFocus.current?.isConnected ? returnFocus.current : opener.current
+      back?.focus()
+      returnFocus.current = null
     }
 
     wasOpen.current = open
   }, [open])
 
-  // Without Supabase there is nowhere to send it (a guest-only demo build).
-  if (!authConfigured() || !SUPABASE_URL || !PUBLISHABLE_KEY) {
+  // The phone's menus open it from wherever they are (feedback-entry.ts).
+  useEffect(() => {
+    if (!available) {
+      return
+    }
+
+    return onFeedbackOpen({
+      onOpen: ({ returnFocus: element }) => {
+        returnFocus.current = element
+        showFeedback({ setOpen, entry: 'menu' })
+      },
+    })
+  }, [available])
+
+  if (!available || !SUPABASE_URL || !PUBLISHABLE_KEY) {
     return null
   }
 
@@ -61,14 +85,15 @@ export function FeedbackWidget() {
         aria-haspopup="dialog"
         aria-expanded={open}
         data-feedback-button
-        // A narrow tab on the right edge, read bottom to top.
+        // A narrow tab on the right edge, read bottom to top. From md only:
+        // below it, Feedback is in the page's menu instead.
         className={[
-          'fixed top-1/2 right-0 z-40 flex min-h-24 w-9 -translate-y-1/2 rotate-180 items-center justify-center rounded-r-xl border border-l-0 border-flv-line bg-white/95 py-3 font-body text-xs font-medium text-flv-muted shadow-sm backdrop-blur-sm [writing-mode:vertical-rl]',
+          'fixed top-1/2 right-0 z-40 hidden min-h-24 w-9 -translate-y-1/2 rotate-180 items-center justify-center rounded-r-xl border border-l-0 border-flv-line bg-white/95 py-3 font-body text-xs font-medium text-flv-muted shadow-sm backdrop-blur-sm [writing-mode:vertical-rl] md:flex',
           'hover:text-flv-ink focus-visible:text-flv-ink print:hidden',
         ].join(' ')}
         onClick={() => {
-          setOpen(true)
-          void track({ name: 'feedback_opened', properties: { route: currentRoute() } })
+          returnFocus.current = null
+          showFeedback({ setOpen, entry: 'tab' })
         }}
       >
         {FEEDBACK_COPY.button}
@@ -83,6 +108,12 @@ export function FeedbackWidget() {
 }
 
 const currentRoute = () => routeOfPath({ pathname: window.location.pathname })
+
+/** Opens the dialog and counts it, with where it was opened from (the tab or a phone's menu). */
+function showFeedback({ setOpen, entry }: { setOpen: (open: boolean) => void; entry: FeedbackEntry }) {
+  setOpen(true)
+  void track({ name: 'feedback_opened', properties: { route: currentRoute(), entry } })
+}
 
 function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)

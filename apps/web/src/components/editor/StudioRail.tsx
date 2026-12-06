@@ -2,6 +2,7 @@ import {
   Brush,
   Ellipsis,
   ImageUp,
+  MessageSquare,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,6 +23,8 @@ import { type DesignTool, useEditorStore } from '../../lib/editor-store'
 import { useMoodBoard } from '../../lib/mood-board-shared'
 import { useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
 import { MOOD_BOARD } from '../../lib/studio-flags'
+import { FEEDBACK_COPY } from '../feedback/app-feedback'
+import { feedbackAvailable, openFeedback } from '../feedback/feedback-entry'
 import { useStudioMode } from '../../lib/studio-mode'
 import { RadioGroup } from '../ui/RadioGroup'
 import { useCommandPalette } from './CommandPalette'
@@ -194,7 +197,8 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
 
 /**
  * More, on the phone's bottom bar: Garment, Materials and Publish, and on a
- * phone the command search the header has no room for. A disclosure, so
+ * phone the command search the header has no room for and Feedback, whose
+ * tab on the right edge would sit over the stage there. A disclosure, so
  * Tab and Esc work as on any button that opens a list; choosing closes it.
  */
 function MoreEntries({
@@ -301,6 +305,22 @@ function MoreEntries({
           <Search aria-hidden className="size-5 text-flv-muted" />
           Search commands
         </button>
+        {/* Below md only: from md the Feedback tab is on the right edge, clear of the stage. */}
+        {feedbackAvailable() ? (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            data-feedback-menu-item
+            onClick={() => {
+              setExpanded(false)
+              openFeedback({ returnFocus: button.current })
+            }}
+            className={cn(rowClass(false), 'md:hidden')}
+          >
+            <MessageSquare aria-hidden className="size-5 text-flv-muted" />
+            {FEEDBACK_COPY.button}
+          </button>
+        ) : null}
       </div>
     </div>
   )

@@ -8,7 +8,8 @@ import { deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
  * The Feedback tab (MVP validation, collaborator 5 Dec): on every page, by
- * keyboard, signed in or out, and what it sends reaches the admin's
+ * keyboard, signed in or out, on a phone from the page's menu instead of
+ * the tab (6 Dec), and what it sends reaches the admin's
  * Validation view through the same SQL the admin server calls
  * (`flp_admin_app_feedback`, migration 20261206120000_flp_validation.sql).
  */
@@ -116,6 +117,47 @@ test('signed out on the landing: a rating and words, no email box, and the admin
   await expect(dialog.getByRole('heading', { name: 'Thank you. We read every one.' })).toBeVisible()
 
   expect(await adminFeedback({ message })).toMatchObject({ rating: 5, route: '/', account_id: null, contact_email: null })
+})
+
+test('on a phone the tab gives way: Feedback is in the header’s menu and the studio’s More', async ({ page }) => {
+  // The tab sat over the garment at this size (share page, studio stage, Vote cards).
+  await page.setViewportSize({ width: 375, height: 812 })
+  const email = newEmail({ label: 'feedback-phone' })
+  emails.push(email)
+  await signIn({ page, email })
+
+  // My Studio: no tab on the page, Feedback in the header's menu.
+  // The page settled first: a route change moves focus to the new page's content.
+  await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeVisible()
+  await expect(page.locator('[data-feedback-button]')).toBeHidden()
+  const menu = page.getByRole('button', { name: 'Menu' })
+  await menu.click()
+  await page.getByRole('navigation', { name: 'More' }).getByRole('button', { name: 'Feedback' }).click()
+  const dialog = page.getByRole('dialog', { name: 'How’s it going?' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('radio', { name: /^1/ })).toBeFocused()
+
+  // The menu closed behind it, so focus goes back to the menu's button.
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(menu).toBeFocused()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+
+  // The studio: nothing over the stage; Feedback is under More on the bottom bar.
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expect(page.locator('[data-feedback-button]')).toBeHidden()
+  const rail = page.getByRole('navigation', { name: 'Studio' })
+  const more = rail.getByRole('button', { name: 'More', exact: true })
+  await more.click()
+  const row = rail.getByRole('button', { name: 'Feedback' })
+  const box = (await row.boundingBox())!
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  await row.click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(more).toBeFocused()
 })
 
 test('the browser cannot read anyone’s feedback back', async ({ request }) => {
