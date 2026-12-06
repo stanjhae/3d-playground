@@ -1,5 +1,5 @@
 import { Link, createFileRoute, redirect, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
-import { type CSSProperties, type ReactNode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
@@ -9,7 +9,7 @@ import { StudioRail } from '../components/editor/StudioRail'
 import { TooltipLayer } from '../components/ui/TooltipLayer'
 import { CommandPalette, useCommandPalette } from '../components/editor/CommandPalette'
 import { IS_APPLE_KEYBOARD, STUDIO_SHORTCUT } from '../lib/studio-keys'
-import { Search } from 'lucide-react'
+import { ChevronDown, Search } from 'lucide-react'
 import { StudioExit } from '../components/editor/StudioExit'
 import { UndoRedo } from '../components/editor/UndoRedo'
 import { DualStudio } from '../components/editor/DualStudio'
@@ -108,7 +108,9 @@ import {
   emptyStepClass,
   restingSheetHeight,
   sheetHeightRange,
+  studioLayersDockBodyClass,
   studioLayersDockClass,
+  studioLayersDockHeaderClass,
   studioPhoneBarClass,
   studioPhonePublishClass,
   studioPhoneStageClass,
@@ -117,6 +119,9 @@ import {
 import { trackAssumptionOnce } from '../lib/assumption-events'
 import { useStudioMode } from '../lib/studio-mode'
 import { useMoodBoard } from '../lib/mood-board-shared'
+import { layersDockCollapsed, useStudioChromePrefs } from '../lib/studio-chrome-prefs'
+import { MOOD_BOARD } from '../lib/studio-flags'
+import { cn } from '../lib/cn'
 
 // The mood board loads only when it is opened: the studio's first load doesn't pay for it.
 const MoodBoard = lazy(() => import('../components/editor/MoodBoard'))
@@ -243,6 +248,17 @@ function AtelierHome() {
     useMoodBoard.getState().setOpen({ open: false })
   }, [cloudDesignId])
   useEffect(() => () => useMoodBoard.getState().setOpen({ open: false }), [])
+  const layersDockFolded = useStudioChromePrefs((state) => layersDockCollapsed({ dock: state.layersDock }))
+  const toggleLayersDock = useStudioChromePrefs((state) => state.toggleLayersDock)
+  const layersDockId = useId()
+
+  // Graphics opened: its "new" dot goes and, at lg, the Layers dock folds
+  // the first time so the tiles get the room (collaborator, 5 Dec).
+  useEffect(() => {
+    if (mode === 'design' && createStep === 'design' && designTool === 'graphics') {
+      useStudioChromePrefs.getState().noteGraphicsOpened({ lgUp })
+    }
+  }, [mode, createStep, designTool, lgUp])
   const drawInFlow =
     !lgUp &&
     mode === 'design' &&
@@ -699,7 +715,7 @@ function AtelierHome() {
 
   // Nothing to edit: drawing here would reach no design and be lost.
   const cloudFailed = cloudStatus === 'missing' || cloudStatus === 'error' || cloudStatus === 'unsupported'
-  const moodBoardShown = moodBoardOpen && cloudDesignId !== null && cloudStatus === 'loaded' && mode === 'design'
+  const moodBoardShown = MOOD_BOARD && moodBoardOpen && cloudDesignId !== null && cloudStatus === 'loaded' && mode === 'design'
   const phoneViewToggle = mode === 'design' && canPaint && allowsDrawView({ step: createStep })
   // The phone's tool sheet: its resting height, or wherever it was dragged.
   const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
@@ -957,9 +973,24 @@ function AtelierHome() {
               ) : null}
             </div>
             {lgUp && showsDesignRails({ step: createStep }) && canPaint ? (
-              <div className={studioLayersDockClass()} data-hint-keep-clear data-studio-part="layers">
-                <LayerRail />
-                <HistoryPanel />
+              <div className={studioLayersDockClass({ collapsed: layersDockFolded })} data-hint-keep-clear data-studio-part="layers">
+                <button
+                  type="button"
+                  aria-expanded={!layersDockFolded}
+                  aria-controls={layersDockId}
+                  data-tip={layersDockFolded ? 'Show layers and history' : 'Fold layers and history away'}
+                  onClick={toggleLayersDock}
+                  className={studioLayersDockHeaderClass()}
+                >
+                  Layers & history
+                  <ChevronDown aria-hidden className={cn('size-4 transition-transform', { '-rotate-90': layersDockFolded })} />
+                </button>
+                {layersDockFolded ? null : (
+                  <div id={layersDockId} className={studioLayersDockBodyClass()}>
+                    <LayerRail />
+                    <HistoryPanel />
+                  </div>
+                )}
               </div>
             ) : null}
             <div

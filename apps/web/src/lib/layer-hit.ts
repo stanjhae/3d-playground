@@ -483,6 +483,91 @@ export function hitLayerHandle({
   return null
 }
 
+/**
+ * The rotate cursor: a curved arrow, so the round handle says "turn" before
+ * it is pressed (collaborator, 5 Dec). Hotspot at its centre; `alias` where
+ * a browser refuses SVG cursors.
+ */
+export const ROTATE_CURSOR =
+  `url("data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M19 12a7 7 0 1 1-2.05-4.95" stroke="#fff" stroke-width="4"/><path d="M19 4v4h-4" stroke="#fff" stroke-width="4"/>' +
+      '<path d="M19 12a7 7 0 1 1-2.05-4.95" stroke="#0b0d12" stroke-width="2"/><path d="M19 4v4h-4" stroke="#0b0d12" stroke-width="2"/>' +
+      '</svg>',
+  )}") 12 12, alias`
+
+const RESIZE_CURSORS = ['ew-resize', 'nesw-resize', 'ns-resize', 'nwse-resize'] as const
+
+/**
+ * The pointer over a selected mark, as in Word or Figma: a two-way arrow on
+ * a side or corner that turns with the mark, a turning arrow on the rotate
+ * handle and a four-way move inside it. A locked mark says it won't move.
+ * Null where the pointer is off the mark: the canvas keeps its own cursor.
+ */
+export function layerCursor({
+  layer,
+  handle,
+  locked = false,
+}: {
+  layer: PlaceableLayer
+  handle: LayerHandle | null
+  locked?: boolean
+}): string | null {
+  if (!handle) {
+    return null
+  }
+
+  if (locked) {
+    return 'not-allowed'
+  }
+
+  if (handle === 'move') {
+    return 'move'
+  }
+
+  if (handle === 'rotate') {
+    return ROTATE_CURSOR
+  }
+
+  const at = layerHandleLocal({ layer })[handle]
+
+  if (!at) {
+    return 'move'
+  }
+
+  // From the mark's centre out to the handle, turned as the mark is turned,
+  // measured in the panel's true shape (`toLocal` undone); y is up.
+  const aspect = panelTrueAspect({ layer })
+  const lx = at.x * aspect
+  const ly = at.y
+  const cos = Math.cos(layer.rotation)
+  const sin = Math.sin(layer.rotation)
+  const angle = (Math.atan2(lx * sin + ly * cos, lx * cos - ly * sin) * 180) / Math.PI
+  // A two-way arrow points both ways: 0–180° covers it, in 45° steps.
+  const step = Math.round((((angle % 180) + 180) % 180) / 45) % 4
+  return RESIZE_CURSORS[step]!
+}
+
+/**
+ * What a drag on a handle reads beside the pointer, so the numbers move at
+ * once even while the 3D garment catches up (collaborator, 5 Dec): width
+ * and height in the inspector's percent, or the angle in its degrees.
+ */
+export function dragReadout({ layer, handle }: { layer: PlaceableLayer; handle: LayerHandle }): string | null {
+  if (handle === 'move') {
+    return null
+  }
+
+  if (handle === 'rotate') {
+    const degrees = Math.round((layer.rotation * 180) / Math.PI)
+    return `${Object.is(degrees, -0) ? 0 : degrees}°`
+  }
+
+  const width = layer.scale * 100
+  const height = (layer.kind === 'pattern' ? layer.scale : (layer.scaleY ?? layer.scale)) * 100
+  return `W ${width.toFixed(1)}% · H ${height.toFixed(1)}%`
+}
+
 export function applyLayerEdit({
   document,
   edit,

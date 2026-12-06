@@ -16,12 +16,26 @@ import {
   type PriceBand,
 } from '../../lib/flp-api/feedback'
 import { getFeedback, putFeedback } from '../../lib/flp-api/feedback-client'
+import { buyingAnswers } from '../../lib/buy-intent'
+import { BUY_INTENT } from '../../lib/concept-flags'
 
 /**
  * One-tap answers after a vote, for the version that is live now. The
- * owner sees the totals for that version instead of a form.
+ * owner sees the totals for that version instead of a form. The buying
+ * questions show only with `BUY_INTENT` (`buyingAnswers`).
  */
-export function FeedbackPanel({ slug, voted, own }: { slug: string; voted: boolean; own: boolean }) {
+export function FeedbackPanel({
+  slug,
+  voted,
+  own,
+  buyIntent = BUY_INTENT,
+}: {
+  slug: string
+  voted: boolean
+  own: boolean
+  /** Ask "What would you pay?" and "Your size" (tests pass it; the app reads the flag). */
+  buyIntent?: boolean
+}) {
   const [answer, setAnswer] = useState<FeedbackAnswer | null>(null)
   const [summary, setSummary] = useState<FeedbackSummary | null>(null)
   const [wouldWear, setWouldWear] = useState<boolean | null>(null)
@@ -80,11 +94,13 @@ export function FeedbackPanel({ slug, voted, own }: { slug: string; voted: boole
           This version: {summary.responses} {summary.responses === 1 ? 'response' : 'responses'}, {summary.wouldWear}{' '}
           would wear it.
         </p>
-        <p className="font-body text-xs text-flv-ink">
-          {PRICE_BANDS.filter((band) => summary.priceBands[band] > 0)
-            .map((band) => `${PRICE_BAND_LABELS[band]} ${summary.priceBands[band]}`)
-            .join(' · ')}
-        </p>
+        {buyIntent ? (
+          <p className="font-body text-xs text-flv-ink">
+            {PRICE_BANDS.filter((band) => summary.priceBands[band] > 0)
+              .map((band) => `${PRICE_BAND_LABELS[band]} ${summary.priceBands[band]}`)
+              .join(' · ')}
+          </p>
+        ) : null}
       </section>
     )
   }
@@ -98,8 +114,10 @@ export function FeedbackPanel({ slug, voted, own }: { slug: string; voted: boole
     setTags((current) => (current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag]))
   }
 
+  const buying = buyingAnswers({ buyIntent, chosen: { priceBand, size }, previous: answer })
+
   async function save() {
-    if (wouldWear === null || !priceBand || busy) {
+    if (wouldWear === null || !buying.priceBand || busy) {
       return
     }
 
@@ -107,7 +125,7 @@ export function FeedbackPanel({ slug, voted, own }: { slug: string; voted: boole
     setError(null)
     const result = await putFeedback({
       slug,
-      answer: { wouldWear, priceBand, size, tags, note: note.trim() || null },
+      answer: { wouldWear, priceBand: buying.priceBand, size: buying.size, tags, note: note.trim() || null },
     })
     setBusy(false)
 
@@ -150,44 +168,48 @@ export function FeedbackPanel({ slug, voted, own }: { slug: string; voted: boole
           </button>
         </div>
       </div>
-      <div className="flex flex-col gap-1">
-        <p className="font-body text-xs text-flv-ink">What would you pay?</p>
-        <div className="flex flex-wrap gap-2">
-          {PRICE_BANDS.map((band) => (
-            <button
-              key={band}
-              type="button"
-              aria-pressed={priceBand === band}
-              className={chipClass({ selected: priceBand === band })}
-              onClick={() => {
-                setSaved(false)
-                setPriceBand(band)
-              }}
-            >
-              {PRICE_BAND_LABELS[band]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="flex flex-col gap-1">
-        <p className="font-body text-xs text-flv-ink">Your size, if you want</p>
-        <div className="flex flex-wrap gap-2">
-          {FEEDBACK_SIZES.map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={size === item}
-              className={chipClass({ selected: size === item })}
-              onClick={() => {
-                setSaved(false)
-                setSize(size === item ? null : item)
-              }}
-            >
-              {FEEDBACK_SIZE_LABELS[item]}
-            </button>
-          ))}
-        </div>
-      </div>
+      {buyIntent ? (
+        <>
+          <div className="flex flex-col gap-1">
+            <p className="font-body text-xs text-flv-ink">What would you pay?</p>
+            <div className="flex flex-wrap gap-2">
+              {PRICE_BANDS.map((band) => (
+                <button
+                  key={band}
+                  type="button"
+                  aria-pressed={priceBand === band}
+                  className={chipClass({ selected: priceBand === band })}
+                  onClick={() => {
+                    setSaved(false)
+                    setPriceBand(band)
+                  }}
+                >
+                  {PRICE_BAND_LABELS[band]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="font-body text-xs text-flv-ink">Your size, if you want</p>
+            <div className="flex flex-wrap gap-2">
+              {FEEDBACK_SIZES.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  aria-pressed={size === item}
+                  className={chipClass({ selected: size === item })}
+                  onClick={() => {
+                    setSaved(false)
+                    setSize(size === item ? null : item)
+                  }}
+                >
+                  {FEEDBACK_SIZE_LABELS[item]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : null}
       <div className="flex flex-col gap-1">
         <p className="font-body text-xs text-flv-ink">What stands out?</p>
         <div className="flex flex-wrap gap-2">
@@ -220,7 +242,7 @@ export function FeedbackPanel({ slug, voted, own }: { slug: string; voted: boole
       <button
         type="button"
         className={buttonClass({ variant: 'secondary' })}
-        disabled={busy || wouldWear === null || !priceBand}
+        disabled={busy || wouldWear === null || !buying.priceBand}
         onClick={() => void save()}
       >
         {busy ? 'Saving…' : saved ? 'Saved' : 'Save feedback'}

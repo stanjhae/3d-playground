@@ -52,12 +52,30 @@ export const ALLOWED_PROPERTIES = [
   'step',
   'surface',
   'tool',
+  'via',
   'view',
   'words',
   'sketch',
 ] as const
 
 const ALLOWED = new Set<string>(ALLOWED_PROPERTIES)
+
+/**
+ * The growth-loop events (docs/analytics.md): shared → visited → made
+ * their own, and how people find Compare two and the download files.
+ * - `compare_opened` (`source`: vote_header, promo)
+ * - `compare_promo_dismissed`
+ * - `make_your_own_clicked` (`source`: share_page)
+ * - `download_info_opened` (`kind`: png, glb, pdf, svg, dxf)
+ */
+export const GROWTH_EVENTS = [
+  'compare_opened',
+  'compare_promo_dismissed',
+  'make_your_own_clicked',
+  'download_info_opened',
+] as const
+
+export type GrowthEvent = (typeof GROWTH_EVENTS)[number]
 
 /** A catalogue id or enum value: no spaces, no `@`, nothing long. */
 const ID_LIKE = /^[a-z0-9][a-z0-9_.:-]{0,39}$/i

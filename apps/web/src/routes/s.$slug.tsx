@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { Sparkles } from 'lucide-react'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 
 import { GownCredit } from '../components/editor/GownCredit'
@@ -8,6 +9,7 @@ import { ColourwayPicker } from '../components/share/ColourwayPicker'
 import { ShareButtons } from '../components/share/ShareButtons'
 import { RemixButton, RemixList, RemixOfCredit, useRemixInfo } from '../components/share/Remix'
 import { ShareStage } from '../components/share/ShareStage'
+import { track } from '../lib/assumption-events'
 import { COMMUNITY } from '../lib/community'
 import { VoteButton } from '../components/share/VoteButton'
 import { getGarment, sideViewAlt, sideViewLabel } from '../lib/garments'
@@ -101,9 +103,16 @@ type PageState =
   | { status: keyof typeof FAILURES }
   | { status: 'ready'; design: PublicDesign }
 
+/** The acquisition moment: a visitor from a shared link starts their own (`make_your_own_clicked`). */
 function MakeYourOwn() {
   return (
-    <Link to="/create" search={{}} className={linkClass}>
+    <Link
+      to="/create"
+      search={{}}
+      className={buttonClass({ variant: 'primary' })}
+      onClick={() => void track({ name: 'make_your_own_clicked', properties: { source: 'share_page' } })}
+    >
+      <Sparkles aria-hidden className="size-4" />
       Make your own
     </Link>
   )

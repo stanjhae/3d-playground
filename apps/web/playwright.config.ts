@@ -27,15 +27,31 @@ const DEV_ONLY = /@dev-server/
 const TOUCH_SPECS = ['touch.spec.ts', 'smoke.spec.ts', 'landing-demo.spec.ts']
 
 /** Hints start hidden, as after "Hide all hints": they would sit over the controls a test drives. `signIn({ hints: true })` brings them back. */
+/**
+ * Hints dismissed, and the Layers dock held open: opening Graphics folds it
+ * the first time (collaborator, 5 Dec), which would hide the layer rows most
+ * specs read. `studio-chrome.spec.ts` starts from a fresh device instead.
+ */
 function storageFor({ url }: { url: string }) {
-  return { cookies: [], origins: [{ origin: new URL(url).origin, localStorage: [{ name: 'flp-hints-dismissed', value: '["all"]' }] }] }
+  return {
+    cookies: [],
+    origins: [
+      {
+        origin: new URL(url).origin,
+        localStorage: [
+          { name: 'flp-hints-dismissed', value: '["all"]' },
+          { name: 'flv.studio.layersDock', value: 'open' },
+        ],
+      },
+    ],
+  }
 }
 
-// Shape sliders beyond the tee, the M6 fabrics, the AI suggestion and the community (comments, follows) are off in production until the owner
+// Shape sliders beyond the tee, the M6 fabrics, the mood board (a pro tool), the AI suggestion and the community (comments, follows) are off in production until the owner
 // turns them on; the suite drives them (the AI route itself is mocked in the browser, so no request leaves for
 // Anthropic). FLP_COMMUNITY turns the community routes on in the dev API.
 /** Every feature flag the app reads, with the browser and server halves listed separately where both exist. */
-const FLAG_KEYS = ['VITE_SHAPE_ALL_GARMENTS', 'VITE_AI_ASSIST', 'VITE_COMMUNITY', 'FLP_COMMUNITY', 'VITE_MORE_FABRICS'] as const
+const FLAG_KEYS = ['VITE_SHAPE_ALL_GARMENTS', 'VITE_AI_ASSIST', 'VITE_COMMUNITY', 'FLP_COMMUNITY', 'VITE_MORE_FABRICS', 'VITE_FLP_MOOD_BOARD'] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
 
 /** Every flag set explicitly, so nothing leaks in from the shell or an .env file. */
@@ -72,6 +88,8 @@ const appEnv = {
   VITE_FLP_CONTACT_EMAIL: 'alpha@example.test',
   // Concept-only features stay off in every profile (docs/claims-audit.md).
   VITE_FLP_CONCEPT: 'false',
+  // The buying questions after a vote stay off, as in the consumer version (growth-loop.spec.ts checks it).
+  VITE_FLP_BUY_INTENT: 'false',
   ...FLAG_PROFILES[flagProfile],
 }
 

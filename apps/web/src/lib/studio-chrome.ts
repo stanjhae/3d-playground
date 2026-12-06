@@ -259,9 +259,25 @@ export function sheetHeightRange({ viewportHeight }: { viewportHeight: number })
  * (studio workspace, 2 Dec), as in Figma and Canva: always in view, with
  * their own scroll, instead of under the tool's controls (below 148 tiles
  * on Graphics). The tool's controls scroll in what is left above.
+ *
+ * Collapsible (collaborator, 5 Dec, point 6): at 1366×768 the open dock left
+ * Graphics one row of tiles. Folded it is its 40px header bar; open it takes
+ * at most 30% of the column (was 45%, at least 10rem).
  */
-export function studioLayersDockClass() {
-  return 'pointer-events-auto flex max-h-[45%] min-h-40 shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain'
+export function studioLayersDockClass({ collapsed = false }: { collapsed?: boolean } = {}) {
+  return collapsed
+    ? 'pointer-events-auto flex h-10 shrink-0 flex-col border-t border-flv-line'
+    : 'pointer-events-auto flex max-h-[30%] min-h-28 shrink-0 flex-col border-t border-flv-line'
+}
+
+/** The dock's header: the button that folds and opens it, a 40px bar. */
+export function studioLayersDockHeaderClass() {
+  return 'flex h-10 w-full shrink-0 items-center justify-between gap-2 px-1 font-body text-xs font-medium tracking-[0.08em] text-flv-ink uppercase hover:text-flv-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-flv-accent'
+}
+
+/** Under the header, Layers and History scroll on their own. */
+export function studioLayersDockBodyClass() {
+  return 'flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain'
 }
 
 export function studioPhoneToolsClass({
