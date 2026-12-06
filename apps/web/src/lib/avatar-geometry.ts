@@ -395,7 +395,6 @@ export const MODEL_SHOULDER_LIFT: Readonly<Record<string, number>> = Object.free
   '/models/overall.glb': 0.179,
   '/models/garment-print.glb': 0.184,
   '/models/mixed.glb': 0.136,
-  '/models/dress.glb': 0.022,
 })
 
 /** The cloth's top stands this far off the body's shoulder (its thickness and a little ease). */

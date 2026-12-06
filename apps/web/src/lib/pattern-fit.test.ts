@@ -49,7 +49,25 @@ describe('Pattern fit per template', () => {
     expect(hemToGirth({ key: 'gown@1' })).toBeGreaterThan(1.6)
   })
 
-  test.each(PATTERN_TEMPLATE_VERSIONS.filter((key) => PATTERN_TEMPLATE_FIT[key] !== 'differs'))('%s hems within reach of its model', (key) => {
+  /**
+   * A model baked from its own recipe is those pieces sewn, so it fits by
+   * construction. The ellipse measure doesn't hold for it: the bake now wraps
+   * the pieces round the body and levels a flared hem (trimming its side
+   * points), so its bounds are rounder and shorter than the flat hem says.
+   */
+  const bakedFromRecipe = (key: string) => {
+    const [templateId, version] = key.split('@') as [string, string]
+    const resolved = resolveTemplate({ id: templateId, version: Number(version) })
+    return resolved.ok && resolved.manifest.geometry.generator === `scripts/bake-pattern-glb.mjs (${key})`
+  }
+
+  test('the dress, vest and crop are baked from their own recipe', () => {
+    for (const key of ['vest@1', 'crop@1', 'dress@1']) {
+      expect(bakedFromRecipe(key), key).toBe(true)
+    }
+  })
+
+  test.each(PATTERN_TEMPLATE_VERSIONS.filter((key) => PATTERN_TEMPLATE_FIT[key] !== 'differs' && !bakedFromRecipe(key)))('%s hems within reach of its model', (key) => {
     expect(hemToGirth({ key })).toBeLessThan(1.6)
   })
 

@@ -211,10 +211,15 @@ pnpm bake:pattern --template tee-crew-short --version 5
 
 **What it does:**
 
-1. **Drape.** It runs `drape-job.ts` headlessly in node, with the same pure-TS solver as the studio's cloth worker, for the recipe's pattern (`patternTemplateFor`) on the neutral body. The drape stays in the mannequin's frame (floor at y = 0). It isn't seated on an older model.
+1. **Drape.** It drapes the recipe's pattern (`patternTemplateFor`) in node with the same pure-TS solver as the studio's cloth worker, on the neutral body, at 12 mm spacing and 2400 substeps a second. The drape stays in the mannequin's frame (floor at y = 0). It isn't seated on an older model. The bake differs from the live drape in a few ways (`scripts/pattern-bake-finish.mjs`, 6 Dec audit):
+   - the colliders are as deep as the avatar, and the front and back start wrapped round the body, so they don't hang as flat sheets joined by side fins;
+   - bodice and skirt sewn together share one layer, and bend links run across each seam, so the waist has no gap and the side seams no hinge;
+   - after the solve, every seam is welded shut, free edges and the cloth are smoothed, and the drape is mirrored using the pattern's own left/right placement, so a fixed solver order can't lean it;
+   - a flared hem is levelled (cut at one height), so the skirt has no side points;
+   - normals are shared across seams, so a seam shades as one surface.
 2. **Atlas.** It packs the panels' pattern frames (millimetres) into a 2048² atlas at one shared scale (`scripts/atlas-pack.mjs`, the same packer `build-template.mjs` uses), in the tee's panel order. Each rectangle keeps its frame's shape.
 3. **Scene.** It builds the scene with `buildPatternScene` (`pattern-scene.ts`, with `seat: [0, 0, 0]`). That gives one double-sided mesh, `body-pattern`, with fabric UVs in `uv` and print UVs in `uv1` from each piece's place in its frame. `uv1` becomes `TEXCOORD_1` when three's `GLTFExporter` writes the GLB.
-4. **Slim steps.** `simplify-parts.mjs` welds (and simplifies with `--body-ratio`). Then `compress-models.sh <file>` applies Draco with `--prune-attributes false`, because no material samples the print UVs and `optimize` would otherwise drop them as unused.
+4. **Slim steps.** `simplify-parts.mjs` welds (and simplifies with `--body-ratio`). Then Draco is applied in node with `@gltf-transform/functions` (dedup, prune keeping attributes, draco), as `compress-models.sh` does with `--prune-attributes false`: no material samples the print UVs, and pruning would otherwise drop them as unused. Nothing is fetched.
 5. **Manifest.** `build-template.mjs` runs on a generated spec with `"printUv": "keep"`. In that mode it doesn't project print UVs. Instead it checks that every printing vertex's `TEXCOORD_1` lies in [0, 1] inside one region, measures each panel's `center` and the `bounds`, and writes the manifest with the GLB's sha256. Regions come from the frames:
    - `uv` is the packed rectangle;
    - `surface.panelAspect` is the frame's width over its height;
@@ -223,7 +228,7 @@ pnpm bake:pattern --template tee-crew-short --version 5
 
 **Output.** By default it writes `.bake/<id>@<version>/<id>-v<version>.glb` and `.ts`. That folder is git-ignored and never shipped. To ship a bake, pass `--glb public/models/<id>.glb --manifest src/lib/templates/<id>.ts`, plus `--garment <id>` for a template that isn't in the archive yet. Then register it as for any template-built garment (above).
 
-**Deterministic.** The recipe, solver and pinned tools give the same bytes on every run, so a re-bake leaves the sha256 as it was. `src/lib/pattern/bake-pattern-glb.test.ts` checks this. It bakes the tee uncompressed, because the Draco step fetches the gltf-transform CLI. It also checks `TEXCOORD_1`, that regions lie in [0, 1] without overlapping, and the routing checks `glb-templates.test.ts` applies to shipped templates.
+**Deterministic.** The recipe, solver and pinned tools give the same bytes on every run, so a re-bake leaves the sha256 as it was. `src/lib/pattern/bake-pattern-glb.test.ts` checks this. It bakes the tee uncompressed, to keep the test quick. It also checks `TEXCOORD_1`, that regions lie in [0, 1] without overlapping, and the routing checks `glb-templates.test.ts` applies to shipped templates.
 
 **Comparing.** Run `pnpm dev`, then open `/scripts/bake-compare.html?recipe=<id>@<version>`. This dev-only page shows the shipped model next to the bake, front and back, each printed with a test atlas from its own manifest. Each panel gets a colour, a letter, a grid and an up arrow. A panel in the wrong place, upside down or mirrored shows at once.
 

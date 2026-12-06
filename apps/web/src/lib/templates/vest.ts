@@ -9,18 +9,18 @@ export const VEST_V1: TemplateManifest = {
   "geometry": {
     "kind": "glb",
     "file": "/models/vest.glb",
-    "sha256": "5e19b674bc72996a2974c4d4daf1f71e0bd5e566406563ea84c0e5f31efb7b4c",
+    "sha256": "906488c4c7be8ccd262d5a378bf1bf64d0c3507e83a1aab3857999639b129805",
     "generator": "scripts/bake-pattern-glb.mjs (vest@1)",
     "bounds": {
       "min": [
-        -0.22101,
-        0.846255,
-        -0.094387
+        -0.189786,
+        0.871561,
+        -0.132773
       ],
       "max": [
-        0.223373,
-        1.485385,
-        0.106133
+        0.189801,
+        1.484914,
+        0.138393
       ]
     }
   },
@@ -72,9 +72,9 @@ export const VEST_V1: TemplateManifest = {
         "panelAspect": 0.867788
       },
       "center": [
-        0.00072,
-        1.122332,
-        0.052342
+        -0.000182,
+        1.127099,
+        0.073617
       ]
     },
     "back": {
@@ -101,9 +101,9 @@ export const VEST_V1: TemplateManifest = {
         "panelAspect": 0.867788
       },
       "center": [
-        0.001075,
-        1.136571,
-        -0.049191
+        0.000137,
+        1.143066,
+        -0.079834
       ]
     }
   }
