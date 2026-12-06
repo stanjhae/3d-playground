@@ -3,12 +3,16 @@ import { type FormEvent, useEffect, useState } from 'react'
 
 import { DesignsPanel, FlagsPanelView, HealthPanelView, type Links, OverviewPanel, ReportsPanel, UsersPanel } from './panels.tsx'
 import { adminGet, supabase } from './supabase.ts'
+import { TestingKitPanel } from './testing-kit.tsx'
 import { button, input } from './ui.tsx'
+import { ValidationPanel } from './validation.tsx'
 
 type Access = { state: 'checking' } | ({ state: 'admin'; email: string | null } & Links) | { state: 'refused'; message: string }
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'validation', label: 'Validation' },
+  { id: 'testing-kit', label: 'Testing kit' },
   { id: 'users', label: 'Users' },
   { id: 'designs', label: 'Designs' },
   { id: 'reports', label: 'Reports' },
@@ -48,7 +52,7 @@ export function App() {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
-      <header className="flex items-center justify-between border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
+      <header className="flex items-center print:hidden justify-between border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
         <h1 className="text-sm font-semibold tracking-wide">Fashion Leader Vote · Admin</h1>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">{children}</main>
@@ -145,11 +149,11 @@ function Gate() {
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <p className="text-sm text-neutral-500">Signed in as {access.email}</p>
         <button className="text-sm underline" onClick={signOut}>Sign out</button>
       </div>
-      <nav aria-label="Panels" className="flex flex-wrap gap-1 border-b border-neutral-200 dark:border-neutral-800">
+      <nav aria-label="Panels" className="flex print:hidden flex-wrap gap-1 border-b border-neutral-200 dark:border-neutral-800">
         {TABS.map((item) => (
           <a
             key={item.id}
@@ -162,6 +166,8 @@ function Gate() {
         ))}
       </nav>
       {tab === 'overview' && <OverviewPanel links={links} />}
+      {tab === 'validation' && <ValidationPanel links={links} />}
+      {tab === 'testing-kit' && <TestingKitPanel />}
       {tab === 'users' && <UsersPanel />}
       {tab === 'designs' && <DesignsPanel links={links} />}
       {tab === 'reports' && <ReportsPanel links={links} />}
