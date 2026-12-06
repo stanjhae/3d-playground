@@ -1,18 +1,20 @@
 import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { PerspectiveCamera } from 'three'
+import type { Group, PerspectiveCamera } from 'three'
 
 import { type CanonicalDocument, readCanonicalDocument } from '../../lib/canonical-document'
 import { applyColourway } from '../../lib/colourways'
 import type { DesignDocument, ModelFrame } from '../../lib/design-document'
 import { resolveGarmentId } from '../../lib/design-schema'
+import { type Box, fitCameraToBox, isPresentationPreset, presentationView, turntableBox } from '../../lib/fit-camera'
 import { studioStageBackdrop } from '../../lib/landing-demo'
 import { LIBRARY_ASSET_SOURCES } from '../../lib/library-assets'
 import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import { toRenderDocument } from '../../lib/render-projection'
 import { getPublicScene, runwayStep, type ShareViewPreset } from '../../lib/share-3d'
-import { liveSeat, modelSeat, presetTarget, type StageFraming } from '../../lib/studio-camera'
+import { presentedBounds } from '../../lib/presented-bounds'
+import { captureFov, liveSeat, modelSeat, presetTarget, type StageFraming } from '../../lib/studio-camera'
 import { fitDocumentToPrintFaces } from '../../lib/print-face'
 import type { AvatarMeasurements } from '../../lib/avatar-geometry'
 import { avatarMeasurementsFor } from '../../lib/avatars'
@@ -102,16 +104,31 @@ async function prepare({ slug, seq }: { slug: string; seq: number }): Promise<Pr
   }
 }
 
-/** Seat and aim for a view: a real model's fitted seats, or the tee's own. */
+/**
+ * Seat and aim for a view. Front, 3/4 and Back frame the garment as measured
+ * (`presentedBounds`), filling about four fifths of the stage's height
+ * whatever its shape (`presentationView`, as the stills and My Studio cards
+ * do). The sleeve views, and every view until the garment is measured, use
+ * the studio's seats: a real model's fitted seats, or the tee's own.
+ */
 function viewSeat({
   preset,
   modelFrame,
   framing,
+  bounds,
+  aspect,
 }: {
   preset: ShareViewPreset
   modelFrame?: ModelFrame
   framing: StageFraming
+  bounds: Box | null
+  aspect: number
 }): { seat: Vec3; target: Vec3 } {
+  if (bounds && isPresentationPreset(preset)) {
+    const view = presentationView({ box: bounds, preset, fov: captureFov({ aspect }), aspect })
+    return { seat: view.position, target: view.target }
+  }
+
   return modelFrame
     ? modelSeat({ preset, frame: modelFrame, live: true })
     : { seat: liveSeat({ preset, framing }), target: presetTarget({ preset }) }
@@ -119,77 +136,126 @@ function viewSeat({
 
 type Controls = { target: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void }; update: () => void }
 
+/** Shared by the seat, Runway and the hand: who has the camera now. */
+type CameraState = {
+  /** Gliding to a view's seat. */
+  gliding: boolean
+  /** Turned by hand or by Runway since a view was picked: a new size keeps its angle. */
+  free: boolean
+}
+
 /**
  * Glides the camera to the chosen view, then leaves it to the hand. A view
- * picked again (`turn` changes) glides again; a drag stops the glide.
+ * picked again (`turn` changes) glides again; a drag stops the glide. When
+ * the stage changes shape, or the garment is first measured, the camera is
+ * framed again: at the view's seat, or, once turned by hand, at the same
+ * angle and the distance that frames the garment from there.
  */
 function ViewSeat({
   preset,
   turn,
   modelFrame,
   framing,
-  gliding,
+  bounds,
+  state,
 }: {
   preset: ShareViewPreset
   turn: number
   modelFrame?: ModelFrame
   framing: StageFraming
-  gliding: { current: boolean }
+  bounds: Box | null
+  state: { current: CameraState }
 }) {
-  const camera = useThree((state) => state.camera) as PerspectiveCamera
-  const controls = useThree((state) => state.controls) as Controls | null
-  const invalidate = useThree((state) => state.invalidate)
-  const goal = useMemo(() => viewSeat({ preset, modelFrame, framing }), [framing, modelFrame, preset])
+  const camera = useThree((three) => three.camera) as PerspectiveCamera
+  const controls = useThree((three) => three.controls) as Controls | null
+  const invalidate = useThree((three) => three.invalidate)
+  const aspect = useThree((three) => three.size.width / Math.max(1, three.size.height))
+  const goal = useMemo(() => viewSeat({ preset, modelFrame, framing, bounds, aspect }), [aspect, bounds, framing, modelFrame, preset])
+  // The glide reads the latest goal each frame, so a resize mid-glide still lands right.
+  const goalRef = useRef(goal)
+  goalRef.current = goal
   const first = useRef(true)
 
+  const cut = ({ seat, target }: { seat: Vec3; target: Vec3 }) => {
+    if (!controls) {
+      return
+    }
+
+    camera.position.set(...seat)
+    controls.target.set(...target)
+    controls.update()
+    state.current.gliding = false
+    invalidate()
+  }
+
+  // A view picked: the first view, and every view under reduced motion, is a cut.
   useEffect(() => {
     if (!controls) {
       return
     }
 
-    // The first view, and every view under reduced motion, is a cut.
+    state.current.free = false
+
     if (first.current || prefersReducedMotion()) {
       first.current = false
-      camera.position.set(...goal.seat)
-      controls.target.set(...goal.target)
-      controls.update()
-      gliding.current = false
+      cut(goalRef.current)
     } else {
-      gliding.current = true
+      state.current.gliding = true
+      invalidate()
     }
+    // `cut` and the goal are read fresh; only a press (or the controls arriving) starts this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [controls, turn])
 
-    invalidate()
-  }, [camera, controls, gliding, goal, invalidate, turn])
-
-  useFrame((_, delta) => {
-    if (!gliding.current || !controls) {
+  // A new shape, or the garment measured: frame it again.
+  useEffect(() => {
+    if (!controls || first.current || state.current.gliding) {
       return
     }
 
+    if (!state.current.free || !bounds) {
+      cut(goalRef.current)
+      return
+    }
+
+    const { x, y, z } = controls.target
+    const fitted = fitCameraToBox({
+      box: bounds,
+      direction: [camera.position.x - x, camera.position.y - y, camera.position.z - z],
+      fov: captureFov({ aspect }),
+      aspect,
+    })
+    cut({ seat: fitted.position, target: fitted.target })
+    // Only a change of shape or measure reframes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aspect, bounds, controls])
+
+  useFrame((_, delta) => {
+    if (!state.current.gliding || !controls) {
+      return
+    }
+
+    const { seat, target: aim } = goalRef.current
     const blend = Math.min(1, Math.min(delta, 1 / 30) * 6)
     const position = camera.position
     const target = controls.target
     position.set(
-      position.x + (goal.seat[0] - position.x) * blend,
-      position.y + (goal.seat[1] - position.y) * blend,
-      position.z + (goal.seat[2] - position.z) * blend,
+      position.x + (seat[0] - position.x) * blend,
+      position.y + (seat[1] - position.y) * blend,
+      position.z + (seat[2] - position.z) * blend,
     )
-    target.set(
-      target.x + (goal.target[0] - target.x) * blend,
-      target.y + (goal.target[1] - target.y) * blend,
-      target.z + (goal.target[2] - target.z) * blend,
-    )
+    target.set(target.x + (aim[0] - target.x) * blend, target.y + (aim[1] - target.y) * blend, target.z + (aim[2] - target.z) * blend)
     controls.update()
 
     const left =
-      Math.hypot(goal.seat[0] - position.x, goal.seat[1] - position.y, goal.seat[2] - position.z) +
-      Math.hypot(goal.target[0] - target.x, goal.target[1] - target.y, goal.target[2] - target.z)
+      Math.hypot(seat[0] - position.x, seat[1] - position.y, seat[2] - position.z) +
+      Math.hypot(aim[0] - target.x, aim[1] - target.y, aim[2] - target.z)
 
     if (left < 1e-3) {
-      position.set(...goal.seat)
-      target.set(...goal.target)
+      position.set(...seat)
+      target.set(...aim)
       controls.update()
-      gliding.current = false
+      state.current.gliding = false
     } else {
       invalidate()
     }
@@ -202,32 +268,67 @@ function ViewSeat({
  * Runway: turns the camera slowly round the garment, as on a turntable, for
  * as long as `on`. It stops any glide, and leaves the camera where it is
  * when it stops. Frames are only drawn while it turns (`frameloop="demand"`).
+ * As it starts it eases onto the garment's upright axis, at the distance
+ * that keeps all of it in shot the whole way round (`turntableBox`), so a
+ * wide sleeve or skirt never swings out of frame.
  */
-function Turntable({ on, gliding }: { on: boolean; gliding: { current: boolean } }) {
-  const camera = useThree((state) => state.camera)
-  const controls = useThree((state) => state.controls) as Controls | null
-  const invalidate = useThree((state) => state.invalidate)
+function Turntable({ on, bounds, state }: { on: boolean; bounds: Box | null; state: { current: CameraState } }) {
+  const camera = useThree((three) => three.camera) as PerspectiveCamera
+  const controls = useThree((three) => three.controls) as Controls | null
+  const invalidate = useThree((three) => three.invalidate)
+  const aspect = useThree((three) => three.size.width / Math.max(1, three.size.height))
+  const orbit = useRef<{ distance: number; target: Vec3 } | null>(null)
 
   useEffect(() => {
+    // Worked out again from where the camera is when it starts, or when the stage changes shape.
+    orbit.current = null
+
     if (on) {
-      gliding.current = false
+      state.current.gliding = false
+      state.current.free = true
       invalidate()
     }
-  }, [gliding, invalidate, on])
+  }, [aspect, bounds, invalidate, on, state])
 
   useFrame((_, delta) => {
     if (!on || !controls) {
       return
     }
 
+    const target = controls.target
+
+    if (!orbit.current && bounds) {
+      const fitted = fitCameraToBox({
+        box: turntableBox({ box: bounds }),
+        direction: [camera.position.x - target.x, camera.position.y - target.y, camera.position.z - target.z],
+        fov: captureFov({ aspect }),
+        aspect,
+        turntable: true,
+      })
+      orbit.current = { distance: fitted.distance, target: fitted.target }
+    }
+
     const step = runwayStep({ delta })
-    const { x: tx, z: tz } = controls.target
+    const { x: tx, z: tz } = target
     const dx = camera.position.x - tx
     const dz = camera.position.z - tz
     const cos = Math.cos(step)
     const sin = Math.sin(step)
     camera.position.x = tx + dx * cos + dz * sin
     camera.position.z = tz - dx * sin + dz * cos
+
+    if (orbit.current) {
+      // Ease onto the orbit: the aim to the axis, the camera to its distance.
+      const blend = prefersReducedMotion() ? 1 : Math.min(1, Math.min(delta, 1 / 30) * 3)
+      const goal = orbit.current.target
+      const shift = [(goal[0] - target.x) * blend, (goal[1] - target.y) * blend, (goal[2] - target.z) * blend] as const
+      target.set(target.x + shift[0], target.y + shift[1], target.z + shift[2])
+      const offset = [camera.position.x + shift[0] - target.x, camera.position.y + shift[1] - target.y, camera.position.z + shift[2] - target.z] as const
+      const length = Math.hypot(...offset) || 1
+      const scale = (length + (orbit.current.distance - length) * blend) / length
+      camera.position.set(target.x + offset[0] * scale, target.y + offset[1] * scale, target.z + offset[2] * scale)
+    }
+
     controls.update()
     invalidate()
   })
@@ -260,15 +361,20 @@ function CanvasWatch({ onLost }: { onLost: () => void }) {
   return null
 }
 
-/** Says when the garment has drawn: the first frame after its model loads. */
-function Drawn({ onDrawn }: { onDrawn: () => void }) {
+/**
+ * Says when the garment has drawn: the first frame after its model loads.
+ * It is measured then (`presentedBounds`), so the camera frames it before
+ * the stage fades in.
+ */
+function Drawn({ presented, onMeasured, onDrawn }: { presented: { current: Group | null }; onMeasured: (bounds: Box | null) => void; onDrawn: () => void }) {
   const done = useRef(false)
 
   useFrame(() => {
     if (!done.current) {
       done.current = true
-      // After this frame is on screen.
-      requestAnimationFrame(() => onDrawn())
+      onMeasured(presented.current ? presentedBounds({ root: presented.current }) : null)
+      // After the framed frame is on screen.
+      requestAnimationFrame(() => requestAnimationFrame(() => onDrawn()))
     }
   })
 
@@ -320,7 +426,10 @@ export default function ShareViewer({
   onHandTurn: () => void
 }) {
   const [prepared, setPrepared] = useState<Prepared | null>(null)
-  const gliding = useRef(false)
+  // What the camera frames, measured once the garment has drawn.
+  const [bounds, setBounds] = useState<Box | null>(null)
+  const presented = useRef<Group | null>(null)
+  const cameraState = useRef<CameraState>({ gliding: false, free: false })
   // Callbacks change every render of the page; the effects only need the latest.
   const handlers = useRef({ onReady, onFail, onUnsupported, onHandTurn })
   handlers.current = { onReady, onFail, onUnsupported, onHandTurn }
@@ -409,18 +518,21 @@ export default function ShareViewer({
         {/* The stage holds no camera of its own: the view buttons seat it here. */}
         <StudioStage framing={framing} modelFrame={modelFrame} cameraHeld>
           <Suspense fallback={null}>
-            {worn ? (
-              <AvatarBody
-                measurements={worn}
-                modelSrc={document.modelFrame ? (document.modelSrc ?? '') : null}
-                garmentId={document.garmentId}
-              >
-                {garment}
-              </AvatarBody>
-            ) : (
-              garment
-            )}
-            <Drawn onDrawn={() => handlers.current.onReady({ sleeves })} />
+            {/* What the camera frames (`presentedBounds`). */}
+            <group ref={presented}>
+              {worn ? (
+                <AvatarBody
+                  measurements={worn}
+                  modelSrc={document.modelFrame ? (document.modelSrc ?? '') : null}
+                  garmentId={document.garmentId}
+                >
+                  {garment}
+                </AvatarBody>
+              ) : (
+                garment
+              )}
+            </group>
+            <Drawn presented={presented} onMeasured={setBounds} onDrawn={() => handlers.current.onReady({ sleeves })} />
           </Suspense>
         </StudioStage>
         <OrbitControls
@@ -435,7 +547,8 @@ export default function ShareViewer({
           }}
           onChange={() => {
             if (pressing.current) {
-              gliding.current = false
+              cameraState.current.gliding = false
+              cameraState.current.free = true
               handlers.current.onHandTurn()
             }
           }}
@@ -443,8 +556,8 @@ export default function ShareViewer({
             pressing.current = false
           }}
         />
-        <ViewSeat preset={preset} turn={turn} modelFrame={modelFrame} framing={framing} gliding={gliding} />
-        <Turntable on={runway} gliding={gliding} />
+        <ViewSeat preset={preset} turn={turn} modelFrame={modelFrame} framing={framing} bounds={bounds} state={cameraState} />
+        <Turntable on={runway} bounds={bounds} state={cameraState} />
       </Canvas>
     </ViewerBoundary>
   )
