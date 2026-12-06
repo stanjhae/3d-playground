@@ -20,3 +20,12 @@ export const LIVE_STROKE_CACHE = import.meta.env.VITE_FLP_LIVE_STROKE_CACHE !== 
  * it back on.
  */
 export const MOOD_BOARD = import.meta.env.VITE_FLP_MOOD_BOARD === 'true'
+
+/**
+ * 3D trims (collaborator feedback, 5 Dec, point 4): patch pockets sewn on
+ * as real cloth, buttons and a rib collar, made in the Pattern editor and
+ * stored in the pattern (`pattern.trims`). Off unless `VITE_FLP_TRIMS=true`:
+ * the editor's Trims section is hidden and a pattern drapes without its
+ * trims (they stay stored, so turning it back on brings them back).
+ */
+export const TRIMS = import.meta.env.VITE_FLP_TRIMS === 'true'
