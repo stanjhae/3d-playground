@@ -6,6 +6,7 @@ import type {
 import type { Object3D, PerspectiveCamera } from 'three'
 
 import { cropFov, isPresentationPreset, presentationView, type PresentationPreset } from './fit-camera'
+import { presentedBounds } from './presented-bounds'
 import { STILL_FRAME, STUDIO_CAMERA } from './studio-camera'
 
 export type StudioCanvasProbe = {
@@ -303,7 +304,6 @@ export async function captureFittedStill({
   canvas: HTMLCanvasElement | null
   preset: PresentationPreset
 }): Promise<string> {
-  const { presentedBounds } = await import('./presented-bounds')
   const { width, height } = STILL_FRAME
 
   return renderFromView({

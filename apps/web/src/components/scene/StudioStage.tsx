@@ -2,10 +2,8 @@ import { ContactShadows, OrbitControls } from '@react-three/drei'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  Box3,
   NeutralToneMapping,
   CanvasTexture,
-  Mesh,
   PCFShadowMap,
   PMREMGenerator,
   SRGBColorSpace,
@@ -18,6 +16,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { ModelFrame } from '../../lib/design-document'
 import { onClothHold } from '../../lib/cloth-pointer'
 import { useEditorStore } from '../../lib/editor-store'
+import { figureStillSeat } from '../../lib/fit-camera'
 import {
   LANDING_CAMERA_POSITIONS,
   LANDING_VIEW_PANEL,
@@ -26,6 +25,7 @@ import {
   type StudioEnvMode,
 } from '../../lib/landing-demo'
 import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
+import { presentedBounds } from '../../lib/presented-bounds'
 import { isTryOn } from '../../lib/try-on'
 import { AVATAR_GARMENT } from './AvatarBody'
 import { useStageFit } from './stage-fit'
@@ -34,8 +34,6 @@ import {
   captureFov,
   COMPACT_STAGE_WIDTH,
   compactLiveSeat,
-  figureStillBounds,
-  figureStillSeat,
   HAND_TURN_PX,
   liveSeat,
   modelSeat,
@@ -292,30 +290,9 @@ function figureStillFrom({ scene, preset }: { scene: Object3D; preset: CameraPre
     return null
   }
 
-  scene.updateMatrixWorld()
-  const body = new Box3().setFromObject(figure)
-  const worn = new Box3()
-  const point = new Vector3()
-
-  garment.traverseVisible((node) => {
-    const position = node instanceof Mesh ? node.geometry.getAttribute('position') : undefined
-
-    for (let index = 0; position && index < position.count; index += 1) {
-      worn.expandByPoint(point.fromBufferAttribute(position, index).applyMatrix4(node.matrixWorld))
-    }
-  })
-
-  if (body.isEmpty() || worn.isEmpty()) {
-    return null
-  }
-
-  return figureStillSeat({
-    preset,
-    bounds: figureStillBounds({
-      garment: { min: worn.min.toArray(), max: worn.max.toArray() },
-      figure: { top: body.max.y, floor: body.min.y },
-    }),
-  })
+  // The figure head to about the knees, round what it wears (`figureStillBounds`).
+  const bounds = presentedBounds({ root: scene })
+  return bounds ? figureStillSeat({ preset, bounds }) : null
 }
 
 export function StudioCamera({

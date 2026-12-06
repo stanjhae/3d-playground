@@ -4,7 +4,7 @@ import type { PerspectiveCamera, Vector3 } from 'three'
 
 import { type Box, type FittedView, sameBox, stageView, type StageInsets } from '../../lib/fit-camera'
 import { presentedBounds } from '../../lib/presented-bounds'
-import { captureFov, type CameraPresetName } from '../../lib/studio-camera'
+import { captureFov, type CameraPresetName, viewDirection } from '../../lib/studio-camera'
 
 /**
  * The studio's live stage frames what it shows (beta audit, 6 Dec): the
@@ -121,7 +121,7 @@ export function useStageFit({
     }
 
     const fov = captureFov({ aspect })
-    const at = (name: CameraPresetName) => stageView({ box: measured.box, preset: name, fov, aspect, insets: measured.insets })
+    const at = (name: CameraPresetName) => stageView({ box: measured.box, direction: viewDirection({ preset: name }), fov, aspect, insets: measured.insets })
     return { seat: at(preset), centre: at('threeQuarter') }
   }, [active, aspect, measured, preset])
 

@@ -172,7 +172,8 @@ export function DualStudio({
         ) : null}
         {/* Turn the tee to check a side while designing, as on the publish step. */}
         {dual && lgUp ? (
-          <div className="pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex justify-center">
+          <div className="@container pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex justify-center">
+            {/* A size container: the bar takes two rows in a narrow pane (`CameraPresetBar`). */}
             <CameraPresetBar />
           </div>
         ) : null}

@@ -15,7 +15,7 @@ import {
   type Box,
   type PresentationPreset,
 } from './fit-camera'
-import { STUDIO_CAMERA } from './studio-camera'
+import { STUDIO_CAMERA, viewDirection } from './studio-camera'
 import { createClothingMesh } from './tee-geometry'
 
 /**
@@ -206,7 +206,7 @@ describe('stageView: the studio frames every garment whole, centred and the same
       for (const preset of VIEWS) {
         for (const aspect of ASPECTS) {
           for (const insets of INSETS) {
-            const view = stageView({ box, preset, fov: STUDIO_CAMERA.fov, aspect, insets })
+            const view = stageView({ box, direction: viewDirection({ preset }), fov: STUDIO_CAMERA.fov, aspect, insets })
             const reach = reachOf({ box, view, aspect })
             // The open band between the chrome, in NDC.
             const low = -1 + 2 * insets.bottom
