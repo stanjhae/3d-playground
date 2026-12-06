@@ -6,6 +6,7 @@ import { useSessionStore } from '../../lib/auth/session-store'
 import { acceptTerms } from '../../lib/flp-api/client'
 import type { VoteState } from '../../lib/flp-api/contract'
 import { UNPUBLISHED_VOTES, VOTE_RULE, castVote, getVoteState, optimisticVote, retractVote, voteCountsLater } from '../../lib/flp-api/votes'
+import { voteSaid } from '../../lib/vote-said'
 import { voteDeviceId } from '../../lib/vote-device'
 import { TERMS_VERSION } from '../../lib/terms'
 import { buttonClass } from '../ui/Button'
@@ -36,6 +37,9 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
   const [vote, setVote] = useState<VoteState | null>(initial ?? null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // What a vote did, said aloud through the status line (the count beside
+  // the button changes silently otherwise).
+  const [said, setSaid] = useState<string | null>(null)
   // Voting asks for the terms once, like the studio (P1).
   const [needsTerms, setNeedsTerms] = useState(false)
   const pendingRef = useRef(false)
@@ -70,6 +74,7 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
     pendingRef.current = true
     setPending(true)
     setError(null)
+    setSaid(null)
     setVote(optimisticVote({ state: before }))
 
     const result = before.voted
@@ -84,6 +89,7 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
 
     if (result.ok) {
       setVote(result.data)
+      setSaid(voteSaid({ voted: result.data.voted, count: result.data.count, countsFrom: result.data.countsFrom }))
       void track({ name: before.voted ? 'vote_retracted' : 'vote_cast' })
     } else if (result.code === 'terms_required') {
       setVote(before)
@@ -211,7 +217,7 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
         rule
       )}
       <p role="status" className={error ? 'font-body text-xs text-flv-accent' : 'sr-only'}>
-        {error ?? ''}
+        {error ?? said ?? ''}
       </p>
       <FeedbackPanel slug={slug} voted={vote.voted} own={false} />
     </div>

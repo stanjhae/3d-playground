@@ -33,7 +33,7 @@
   --color-flv-flare: #f0650e;
   /* The flare for small words (rail labels): 5.3:1 on paper, 4.9:1 on soft. */
   --color-flv-flare-ink: #b5470a;
-  --color-flv-soft: #fdf1ee;
+  --color-flv-soft: #fef6f4;
   --radius-flv: 1rem;
   --shadow-flv: 0 10px 34px rgb(11 13 18 / 0.07);
 }

@@ -8,13 +8,22 @@
 export const NUDGE_STEP = 0.01
 export const NUDGE_STEP_LARGE = 0.05
 
-/** Nudges of one object closer together than this are one undo step. */
+/**
+ * A keyboard resize (⌘/Ctrl + arrow) grows or shrinks the selected object's
+ * size by this share of its panel, the same unit as the Size field.
+ */
+export const RESIZE_STEP = 0.01
+export const RESIZE_STEP_LARGE = 0.05
+
+/** Nudges (or resizes) of one object closer together than this are one undo step. */
 export const NUDGE_MERGE_MS = 800
 
 export type StudioKeyAction =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'nudge'; dx: number; dy: number }
+  /** Grow (`delta` > 0) or shrink the selected object, keeping its proportions. */
+  | { type: 'resize'; delta: number }
   | { type: 'delete' }
   | { type: 'deselect' }
   | { type: 'duplicate' }
@@ -116,6 +125,13 @@ const ARROWS: Record<string, { dx: number; dy: number }> = {
   ArrowDown: { dx: 0, dy: -1 },
 }
 
+const RESIZE_ARROWS: Record<string, 1 | -1> = {
+  ArrowUp: 1,
+  ArrowRight: 1,
+  ArrowDown: -1,
+  ArrowLeft: -1,
+}
+
 export function studioKeyAction({
   key,
   shiftKey = false,
@@ -192,6 +208,15 @@ export function studioKeyAction({
 
     if (lower === 'z') {
       return shiftKey ? { type: 'redo' } : { type: 'undo' }
+    }
+
+    // ⌘/Ctrl + arrow resizes (Up or Right grows, Down or Left shrinks), with
+    // Shift in bigger steps: plain and Shift + arrow already nudge. Taking
+    // the key stops ⌘← and ⌘→ going back a page while something is picked.
+    const resize = RESIZE_ARROWS[key]
+
+    if (resize !== undefined && hasSelection && inDesign && !ownsArrows({ target })) {
+      return { type: 'resize', delta: resize * (shiftKey ? RESIZE_STEP_LARGE : RESIZE_STEP) }
     }
 
     if (lower === 'y' && !shiftKey) {
@@ -333,6 +358,7 @@ export function studioKeyList({ mod = MOD }: { mod?: string } = {}) {
   return [
     { keys: 'Arrow keys', does: 'Nudge the selected mark or word' },
     { keys: 'Shift + arrow keys', does: 'Nudge further' },
+    { keys: `${mod} + ↑ or ${mod} + ↓`, does: 'Make the selected mark or word bigger or smaller (with Shift, in bigger steps)' },
     { keys: 'Delete or Backspace', does: 'Remove the selected mark or word' },
     { keys: 'Esc', does: 'Cancel the stroke you are drawing, or deselect' },
     { keys: `${mod} + D`, does: 'Duplicate the selected mark or word' },
