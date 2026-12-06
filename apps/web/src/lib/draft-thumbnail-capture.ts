@@ -99,16 +99,12 @@ export async function captureFrontThumbnail({
   const sample = Math.max(0.25, Math.min(STILL_SUPERSAMPLE, canvas.width / width, canvas.height / height))
   const drawWidth = Math.max(1, Math.floor(width * sample))
   const drawHeight = Math.max(1, Math.floor(height * sample))
-  const shot = document.createElement('canvas')
-  shot.width = drawWidth
-  shot.height = drawHeight
   const frame = document.createElement('canvas')
   frame.width = width
   frame.height = height
-  const shotContext = shot.getContext('2d')
   const context = frame.getContext('2d')
 
-  if (!shotContext || !context) {
+  if (!context) {
     return ''
   }
 
@@ -145,7 +141,6 @@ export async function captureFrontThumbnail({
   const scissorTest = gl.getScissorTest()
   // The lights haven't moved since the last frame: its shadows still hold.
   const shadows = gl.shadowMap.autoUpdate
-  const pixels = new Uint8Array(drawWidth * drawHeight * 4)
   let drawn = false
 
   try {
@@ -159,8 +154,13 @@ export async function captureFrontThumbnail({
     gl.setScissor(corner)
     gl.setScissorTest(true)
     gl.render(scene, front)
-    const webgl = gl.getContext()
-    webgl.readPixels(0, 0, drawWidth, drawHeight, webgl.RGBA, webgl.UNSIGNED_BYTE, pixels)
+    // Read in the same task, before the corner is drawn back. The corner is
+    // the canvas's bottom left (GL counts rows from the bottom); the browser
+    // takes the drawing buffer's premultiplied colour as a 2D canvas wants
+    // it, and where there is no backdrop the card's fill shows.
+    context.fillStyle = STILL_FRAME.fill
+    context.fillRect(0, 0, width, height)
+    context.drawImage(canvas, 0, canvas.height - drawHeight, drawWidth, drawHeight, 0, 0, width, height)
     drawn = true
   } catch {
     // Nothing was read: no still this time.
@@ -183,16 +183,7 @@ export async function captureFrontThumbnail({
     gl.shadowMap.autoUpdate = shadows
   }
 
-  if (!drawn) {
-    return ''
-  }
-
-  shotContext.putImageData(new ImageData(unpremultipliedRows({ pixels, width: drawWidth, height: drawHeight }), drawWidth, drawHeight), 0, 0)
-  context.fillStyle = STILL_FRAME.fill
-  context.fillRect(0, 0, width, height)
-  context.drawImage(shot, 0, 0, width, height)
-
-  if (!canvasHasScene({ canvas: frame })) {
+  if (!drawn || !canvasHasScene({ canvas: frame })) {
     return ''
   }
 
@@ -202,29 +193,3 @@ export async function captureFrontThumbnail({
 
 /** How many canvas pixels each still pixel is drawn from, at most. */
 const STILL_SUPERSAMPLE = 2
-
-/**
- * WebGL's pixels as a 2D canvas takes them: rows top first (GL reads bottom
- * first) and colour no longer multiplied by alpha (the studio's drawing
- * buffer is premultiplied; where it has no backdrop the card's fill shows).
- */
-export function unpremultipliedRows({ pixels, width, height }: { pixels: Uint8Array; width: number; height: number }) {
-  const rows = new Uint8ClampedArray(pixels.length)
-  const stride = width * 4
-
-  for (let row = 0; row < height; row += 1) {
-    const from = (height - 1 - row) * stride
-    const to = row * stride
-
-    for (let at = 0; at < stride; at += 4) {
-      const alpha = pixels[from + at + 3]!
-      const lift = alpha > 0 && alpha < 255 ? 255 / alpha : 1
-      rows[to + at] = pixels[from + at]! * lift
-      rows[to + at + 1] = pixels[from + at + 1]! * lift
-      rows[to + at + 2] = pixels[from + at + 2]! * lift
-      rows[to + at + 3] = alpha
-    }
-  }
-
-  return rows
-}

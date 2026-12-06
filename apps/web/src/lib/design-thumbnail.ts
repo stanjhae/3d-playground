@@ -11,6 +11,7 @@ import { atlasSourceRect } from './panel-uv'
 import { fitDocumentToPrintFaces } from './print-face'
 import { toRenderDocument } from './render-projection'
 import { resolveUploadedSources } from './uploaded-images'
+import { thumbnailBackfill } from './thumbnail-backfill'
 import { type GarmentShape, NEUTRAL_SHAPE } from './garment-shape-params'
 
 /**
@@ -18,10 +19,11 @@ import { type GarmentShape, NEUTRAL_SHAPE } from './garment-shape-params'
  * 13). In order:
  * 1. `render`: the published front view, when the published version is the latest;
  * 2. `draft`: the owner's private 3D front still, taken in the studio as
- *    autosave goes quiet (`startDraftThumbnails`);
+ *    autosave goes quiet (`startDraftThumbnails`), or drawn by My Studio
+ *    itself while idle (`thumbnail-backfill.ts`);
  * 3. `still`: a flat front drawn here from the latest saved version by the
- *    atlas renderer, for designs not opened since stills began. They
- *    upgrade the next time they are opened.
+ *    atlas renderer, until its 3D still is drawn (beta audit 6 Dec: designs
+ *    nobody reopened stayed flat), and for pattern designs.
  * Pictures are kept in memory for the page session.
  */
 
@@ -470,16 +472,33 @@ export function versionThumbnail({ designId, seq }: { designId: string; seq: num
   })
 }
 
-async function drawFromDocument({ content }: { content: CanonicalDocument }): Promise<DesignThumbnail | null> {
+const free = (sources: string[]) => sources.forEach((url) => URL.revokeObjectURL(url))
+
+/**
+ * A stored document as the studio opens it (a wide front print kept to the
+ * front, `print-face.ts`), with its images decoded, and the image URLs to
+ * free once it is drawn.
+ */
+async function projectDocument({ content }: { content: CanonicalDocument }) {
   const uploaded = await resolveUploadedSources({ document: content })
+  const sources = Object.values(uploaded)
 
   try {
-    // Drawn as the studio opens it: a wide front print kept to the front (`print-face.ts`).
     const projected = toRenderDocument({
       document: fitDocumentToPrintFaces({ document: content }),
       assetSources: { ...LIBRARY_ASSET_SOURCES, ...uploaded },
-    }).document
-    const images = await decodeDocumentImages({ document: projected })
+    })
+    return { ...projected, images: await decodeDocumentImages({ document: projected.document }), sources }
+  } catch (error) {
+    free(sources)
+    throw error
+  }
+}
+
+async function drawFromDocument({ content }: { content: CanonicalDocument }): Promise<DesignThumbnail | null> {
+  const { document: projected, images, sources } = await projectDocument({ content })
+
+  try {
     const atlas = rasterizeLayers({ document: projected, width: ATLAS_SIZE, height: ATLAS_SIZE, images })
     const src = drawStill({
       atlas,
@@ -492,10 +511,35 @@ async function drawFromDocument({ content }: { content: CanonicalDocument }): Pr
     })
     return src ? { kind: 'still', src } : null
   } finally {
-    for (const url of Object.values(uploaded)) {
-      URL.revokeObjectURL(url)
-    }
+    free(sources)
   }
+}
+
+/**
+ * Version `seq` of a design as its backfilled 3D still draws it
+ * (`ThumbnailBackfill`): the render document, the stage's framing as the
+ * studio frames it without a figure, and the image URLs to free after. Null
+ * when it isn't the latest version any more, is a pattern design (drawn
+ * from a drape made on the studio's device), or an image won't load.
+ */
+export async function backfillDocument({ designId, seq }: { designId: string; seq: number }) {
+  const opened = await getOwnedDesign({ designId })
+  const read = opened.ok && opened.data.head?.seq === seq ? readCanonicalDocument({ value: opened.data.head.content }) : null
+
+  if (!read?.ok || read.document.pattern) {
+    return null
+  }
+
+  // Its images decoded here too, so the garment's own load finds them at hand.
+  const { document, missingAssets, sources } = await projectDocument({ content: read.document })
+
+  if (missingAssets.length > 0) {
+    free(sources)
+    return null
+  }
+
+  const framing: 'garment' | 'figure' = document.garmentId === 'tee' && !document.modelSrc ? 'garment' : 'figure'
+  return { document, framing, sources }
 }
 
 async function loadThumbnail({ design, key }: { design: DesignSummary; key: string }): Promise<DesignThumbnail | null> {
@@ -519,16 +563,31 @@ async function loadThumbnail({ design, key }: { design: DesignSummary; key: stri
     return null
   }
 
-  if (picked.kind === 'still') {
-    return drawFromHead({ designId: design.id })
+  if (picked.kind !== 'still') {
+    // A signed URL expires: load it afresh once it is close to.
+    if (picked.kind === 'draft' && draft.ok && draft.data.expiresIn > 0) {
+      forgetLater({ key, ms: Math.max(0, draft.data.expiresIn - 120) * 1000 })
+    }
+
+    // Ready once it has loaded: until then the card keeps its placeholder, or
+    // the picture before, never an empty box (beta audit 6 Dec). One that
+    // won't load (a slow or failed request just after publishing) gives way
+    // to the flat front, so the card always shows the design.
+    const loads = await new Promise((resolve) => {
+      const image = new Image()
+      image.onload = () => resolve(true)
+      image.onerror = () => resolve(false)
+      image.src = picked.src
+    })
+
+    if (loads) {
+      return picked
+    }
   }
 
-  // A signed URL expires: load it afresh once it is close to.
-  if (picked.kind === 'draft' && draft.ok && draft.data.expiresIn > 0) {
-    forgetLater({ key, ms: Math.max(0, draft.data.expiresIn - 120) * 1000 })
-  }
-
-  return picked
+  // Flat for now: a 3D still of this version is drawn while My Studio is idle.
+  thumbnailBackfill.request({ designId: design.id, seq: design.headSeq })
+  return drawFromHead({ designId: design.id })
 }
 
 /** One load per saved version; a failure can be tried again later. */
@@ -554,19 +613,6 @@ export function forgetDesignThumbnails({ designId }: { designId: string }) {
 
 if (typeof window !== 'undefined') {
   onDraftThumbnailStored(forgetDesignThumbnails)
-}
-
-/**
- * The flat front drawn from the latest saved version, for when the stored
- * front view will not load (a slow or failed image request just after
- * publishing): the card shows the design, never the bare placeholder.
- */
-export function designStill({ design }: { design: DesignSummary }) {
-  if (design.headSeq === null) {
-    return Promise.resolve(null)
-  }
-
-  return cached({ key: `${thumbnailKey({ design })}:still`, load: () => drawFromHead({ designId: design.id }) })
 }
 
 function cached({ key, load }: { key: string; load: () => Promise<DesignThumbnail | null> }) {
