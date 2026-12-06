@@ -73,7 +73,7 @@ import {
   showsStructureRail,
 } from '../lib/create-steps'
 import { parseCreateSearch, parseCreateStep } from '../lib/create-search'
-import { adoptGuestSketch, takeGuestAdoptFailure } from '../lib/guest-adopt'
+import { takeGuestAdoptFailure } from '../lib/guest-adopt'
 import { loadPublicationStatus, resetPublicationStatus } from '../lib/publication-status'
 import { loadDraft, saveDraft } from '../lib/design-draft'
 import { createDesign, getDesign } from '../lib/designs-api'
@@ -148,6 +148,10 @@ export const Route = createFileRoute('/create')({
     const search = location.search as { cloud?: string; design?: string; step?: unknown }
 
     if (!search.cloud && !search.design) {
+      // Loaded here, not imported above: this check runs in the app's entry
+      // (route checks aren't split out), and adopting reaches the editor
+      // store, which every other page would then download first.
+      const { adoptGuestSketch } = await import('../lib/guest-adopt')
       const adopted = await adoptGuestSketch({
         step: parseCreateStep({ value: search.step }) ?? 'design',
       })
