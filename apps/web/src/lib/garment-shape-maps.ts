@@ -202,35 +202,35 @@ export type BodiceFrame = {
 
 /** `vest@1`: sleeveless, with a V neck. */
 export const VEST_FRAME: BodiceFrame = {
-  centerX: 0.0009,
-  centerZ: 0.006,
-  hemY: 0.846,
-  armpitY: 1.179,
-  lengthTopY: 1.179,
-  flareTopY: 1.179,
-  neck: { bottomY: 1.233, halfWidth: 0.076, centerZ: 0.005 },
+  centerX: 0,
+  centerZ: 0.0028,
+  hemY: 0.872,
+  armpitY: 1.186,
+  lengthTopY: 1.186,
+  flareTopY: 1.186,
+  neck: { bottomY: 1.265, halfWidth: 0.072, centerZ: 0.0271 },
 }
 
 /** `crop@1`: short set-in sleeves in the same mesh, above the armpit. */
 export const CROP_FRAME: BodiceFrame = {
-  centerX: 0.0013,
-  centerZ: -0.0045,
-  hemY: 1.069,
-  armpitY: 1.23,
-  lengthTopY: 1.23,
-  flareTopY: 1.23,
-  neck: { bottomY: 1.439, halfWidth: 0.082, centerZ: 0 },
+  centerX: 0,
+  centerZ: 0.0043,
+  hemY: 1.079,
+  armpitY: 1.26,
+  lengthTopY: 1.26,
+  flareTopY: 1.26,
+  neck: { bottomY: 1.438, halfWidth: 0.065, centerZ: 0.0139 },
 }
 
 /** `dress@1`: sleeveless; its length and flare are the skirt's, from the waist. */
 export const DRESS_FRAME: BodiceFrame = {
-  centerX: -0.0001,
-  centerZ: 0.0016,
-  hemY: 0.312,
-  armpitY: 1.275,
-  lengthTopY: 0.99,
-  flareTopY: 0.99,
-  neck: { bottomY: 1.409, halfWidth: 0.089, centerZ: 0.0015 },
+  centerX: 0,
+  centerZ: -0.0004,
+  hemY: 0.389,
+  armpitY: 1.272,
+  lengthTopY: 1,
+  flareTopY: 1,
+  neck: { bottomY: 1.408, halfWidth: 0.07, centerZ: 0.0201 },
 }
 
 function deformBodice({ positions, shape, frame }: { positions: ArrayLike<number>; shape: GarmentShape; frame: BodiceFrame }) {

@@ -455,12 +455,15 @@ describe('tee-crew-short@7: both sleeves print all round, the same on each side 
 /**
  * Roadmap D1: garments baked from their own pattern recipes
  * (scripts/bake-pattern-glb.mjs). Each GLB is pinned here by its sha256, as
- * its manifest pins it; a re-bake that moves one needs a new version.
+ * its manifest pins it. A re-bake that moves a print region needs a new
+ * version; the vest, crop top and dress were re-baked in place on 6 Dec
+ * (closed seams, a level hem, symmetric, round the body) with every region
+ * exactly as it was, so a saved design prints where it did.
  */
 const BAKED: Array<{ manifest: TemplateManifest; sha256: string }> = [
-  { manifest: VEST_V1, sha256: '5e19b674bc72996a2974c4d4daf1f71e0bd5e566406563ea84c0e5f31efb7b4c' },
-  { manifest: CROP_V1, sha256: 'f07811266b479674e8352fa56ce1d5766d6a0428dcf46ec27884e8930fde83e2' },
-  { manifest: DRESS_V1, sha256: '0851836303bb52fc7cb67dcd5774cd02f515f7543b80c55e565ecc837670347a' },
+  { manifest: VEST_V1, sha256: '906488c4c7be8ccd262d5a378bf1bf64d0c3507e83a1aab3857999639b129805' },
+  { manifest: CROP_V1, sha256: '32c9078500b44501a30f31b5f5bd69865d2d7611d723a59745d2c620d8f32bb1' },
+  { manifest: DRESS_V1, sha256: 'b5757629910650a0f9ec85f116e7d39c8b2575f05ead448933fe1dc30a1f0112' },
   { manifest: TROUSERS_V1, sha256: 'ec4c131101aca87f8485baee929a8c4988f0eaca1cb635af49a9af657c5378e1' },
 ]
 
