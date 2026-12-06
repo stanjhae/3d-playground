@@ -1,7 +1,7 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, Texture, type WebGLProgramParametersWithUniforms } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { INK_OVER, bindInkMap, fillUnprintedUv } from './apply-ink'
+import { ALBEDO_CEILING, ALBEDO_HOLD, ALBEDO_KNEE, INK_OVER, bindInkMap, fillUnprintedUv, heldAlbedo } from './apply-ink'
 
 /** What three hands `onBeforeCompile` when it builds the material's program. */
 function compile({ material }: { material: MeshStandardMaterial }) {
@@ -63,6 +63,40 @@ describe('the print over the cloth', () => {
     const cloth = 1
     const [ink, alpha] = [0 * 0.5, 0.5]
     expect(cloth * (1 - alpha) + ink).toBe(0.5)
+  })
+})
+
+describe('white cloth held below paper white', () => {
+  test('a white eases to the ceiling; colours below the knee are untouched', () => {
+    expect(heldAlbedo({ l: 1 })).toBeCloseTo(ALBEDO_CEILING)
+    expect(heldAlbedo({ l: 0.5 })).toBe(0.5)
+    expect(heldAlbedo({ l: ALBEDO_KNEE })).toBe(ALBEDO_KNEE)
+
+    // Never brighter than before, and still brighter for a brighter colour.
+    let last = 0
+    for (let l = 0.6; l <= 1; l += 0.02) {
+      expect(heldAlbedo({ l })).toBeLessThanOrEqual(l + 1e-9)
+      expect(heldAlbedo({ l })).toBeGreaterThan(last)
+      last = heldAlbedo({ l })
+    }
+  })
+
+  test('printed and plain cloth both hold it, after the print', () => {
+    const shaderFor = ({ inkMap }: { inkMap: Texture | null }) => {
+      const material = new MeshStandardMaterial()
+      bindInkMap({ meshes: [new Mesh(new BoxGeometry(), material)], inkMap })
+      const shader = {
+        uniforms: {},
+        vertexShader: '#include <common>\n#include <uv_vertex>',
+        fragmentShader: '#include <common>\n#include <map_fragment>',
+      } as unknown as WebGLProgramParametersWithUniforms
+      material.onBeforeCompile(shader, undefined as never)
+      return shader.fragmentShader
+    }
+
+    const printed = shaderFor({ inkMap: new Texture() })
+    expect(printed.indexOf(ALBEDO_HOLD)).toBeGreaterThan(printed.indexOf(INK_OVER))
+    expect(shaderFor({ inkMap: null })).toContain(ALBEDO_HOLD)
   })
 })
 
