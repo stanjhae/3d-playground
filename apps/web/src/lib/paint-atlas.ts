@@ -980,7 +980,7 @@ function drawPrintSpacePattern({
   const column1 = Math.min(buffer.width, clip.x1)
   const span = Math.max(0, column1 - column0)
   const angle = layer.garmentPhase?.angle ?? canonicalAngle({ rotation: layer.rotation, space })
-  const key = JSON.stringify(['print', buffer.printSpace?.sha256, layer.panel, buffer.width, buffer.height, buffer.panelUv?.[layer.panel], layer.patternId, period, angle, row0, row1, column0, column1])
+  const key = JSON.stringify(['print', tableId({ table: buffer.printSpace }), layer.panel, buffer.width, buffer.height, buffer.panelUv?.[layer.panel], layer.patternId, period, angle, row0, row1, column0, column1])
   let mask = PHASED_MASKS.get(key)
 
   if (mask) {
@@ -1271,6 +1271,23 @@ function drawGraphicMark({
   image?: AtlasBuffer
 }) {
   blitBuffer({ dest: buffer, ...graphicPlacement({ buffer, layer, image }) })
+}
+
+const TABLE_IDS = new WeakMap<object, number>()
+let tableCount = 0
+
+/** A short key for a model's print space table, for the mask cache. */
+function tableId({ table }: { table: object | undefined }) {
+  if (!table) {
+    return null
+  }
+
+  if (!TABLE_IDS.has(table)) {
+    tableCount += 1
+    TABLE_IDS.set(table, tableCount)
+  }
+
+  return TABLE_IDS.get(table)!
 }
 
 /** The torso panel across the side seams from each. */

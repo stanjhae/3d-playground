@@ -15,8 +15,6 @@ import { PRINT_SPACES } from './print-space.gen'
  * Up (`y`) is height up the garment from the front's lowest point.
  */
 export type PrintSpaceTable = {
-  /** The start of the model's SHA-256, so a re-baked model is measured again. */
-  sha256: string
   /** Metres of cloth per atlas width; every template lays its panels out at one scale. */
   metresPerUv: number
   panels: Partial<
@@ -36,7 +34,8 @@ export type PrintSpaceTable = {
         /**
          * Per row band, where the side seams are across (metres): toward the
          * wearer's right, then left. Null where the band has none (an
-         * armhole). Absent on panels with no side seams (a sleeve).
+         * armhole). Absent on panels with no side seams (a sleeve). The
+         * right is absent where it is the left's mirror (most garments).
          */
         seamLeft?: ReadonlyArray<number | null>
         seamRight?: ReadonlyArray<number | null>
@@ -127,7 +126,8 @@ export function panelPrintSpace({
   // Across before the seam fit: metres from the rectangle's middle, toward the wearer's left.
   const rawDx = (sign * metresPerUv) / width
   const rawX0 = sign * (0.5 / width - centre) * metresPerUv
-  const { pieces, k, c, seamLeft, seamRight } = entry
+  const { pieces, k, c, seamLeft } = entry
+  const seamRight = entry.seamRight ?? seamLeft?.map((left) => (left === null ? null : -left))
 
   return {
     metresPerPixel: metresPerUv / width,

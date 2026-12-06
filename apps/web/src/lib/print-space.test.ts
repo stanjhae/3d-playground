@@ -7,6 +7,7 @@ import { type CanonicalDocument, createEmptyCanonicalDocument } from './canonica
 import type { PanelId } from './design-document'
 import { type AtlasBuffer, createAtlasBuffer, rasterizeLayers } from './paint-atlas'
 import { PRINT_SPACES } from './print-space.gen'
+import PRINT_SPACE_SHAS from './print-space.shas.json'
 import { panelPrintSpace, printSpaceTable } from './print-space'
 import { toRenderDocument } from './render-projection'
 import { TEMPLATE_IDS, currentTemplateFor, resolveTemplate } from './template-manifest'
@@ -168,7 +169,8 @@ describe('print space tables', () => {
 
   test.each(glbFiles)('%s is measured from the model it names', (file, sha256) => {
     // A re-baked model needs `node scripts/build-print-space.mjs` again.
-    expect(PRINT_SPACES[file]?.sha256).toBe(sha256.slice(0, 16))
+    expect(PRINT_SPACES[file]).toBeDefined()
+    expect((PRINT_SPACE_SHAS as Record<string, string>)[file]).toBe(sha256.slice(0, 16))
   })
 
   test('pattern mode drapes its own pieces, so it keeps per-panel drawing', () => {

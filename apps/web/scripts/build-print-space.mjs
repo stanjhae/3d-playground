@@ -34,6 +34,9 @@ import { Matrix4, Vector3 } from 'three'
 import { TEMPLATE_IDS, resolveTemplate } from '../src/lib/template-manifest.ts'
 
 const OUT = 'src/lib/print-space.gen.ts'
+// The models' hashes, for the test that each table is current; kept out of
+// the bundle, which only needs the tables.
+const SHAS = 'src/lib/print-space.shas.json'
 /** Row bands per panel: enough to follow a curved side seam to a millimetre or two. */
 const BANDS = 24
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() })
@@ -301,7 +304,8 @@ function buildSpace({ manifest, triangles }) {
     // Each band's side seams across (metres), left and right as the panel is
     // drawn's canonical x (toward the wearer's right, then left); null where
     // the band has none (the armholes, where a sleeve is sewn on instead).
-    const average = (list) => (list.length >= 2 ? round(list.reduce((sum, value) => sum + value, 0) / list.length, 4) : null)
+    // To the millimetre: a seam's line is no finer than that on the mesh.
+    const average = (list) => (list.length >= 2 ? round(list.reduce((sum, value) => sum + value, 0) / list.length, 3) : null)
     const sides = anchors.get(region.id).map(({ sideLeft, sideRight }) => [average(sideLeft), average(sideRight)])
     const wraps = sides.some(([left, right]) => left !== null || right !== null)
 
@@ -310,7 +314,11 @@ function buildSpace({ manifest, triangles }) {
       // [vMin, vMax, offset] per piece, bottom first, in atlas v and metres.
       pieces: own.map((island) => [round(island.vMin, 4), round(island.vMax, 4), round(island.offset, 4)]),
       ...(identity ? {} : { k: filled.map(({ k }) => round(k, 3)), c: filled.map(({ c }) => round(c, 4)) }),
-      ...(wraps ? { seamLeft: sides.map(([left]) => left), seamRight: sides.map(([, right]) => right) } : {}),
+      ...(wraps ? { seamLeft: sides.map(([left]) => left) } : {}),
+      // Most garments are cut alike both sides: the right is then the left's mirror and isn't stored.
+      ...(wraps && !sides.every(([left, right]) => (left === null) === (right === null) && (left === null || Math.abs(left + right) <= 0.0015))
+        ? { seamRight: sides.map(([, right]) => right) }
+        : {}),
     }
   }
 
@@ -328,11 +336,11 @@ for (const manifest of glbManifests()) {
 }
 
 const body = entries
-  .map(([file, { sha256, metresPerUv, panels }]) => {
+  .map(([file, { metresPerUv, panels }]) => {
     const panelLines = Object.entries(panels)
-      .map(([id, { mirror, pieces, k, c, seamLeft, seamRight }]) => `      '${id}': { ${mirror ? 'mirror: true, ' : ''}pieces: ${JSON.stringify(pieces)}${k ? `, k: ${JSON.stringify(k)}, c: ${JSON.stringify(c)}` : ''}${seamLeft ? `, seamLeft: ${JSON.stringify(seamLeft)}, seamRight: ${JSON.stringify(seamRight)}` : ''} },`)
+      .map(([id, { mirror, pieces, k, c, seamLeft, seamRight }]) => `      '${id}': { ${mirror ? 'mirror: true, ' : ''}pieces: ${JSON.stringify(pieces)}${k ? `, k: ${JSON.stringify(k)}, c: ${JSON.stringify(c)}` : ''}${seamLeft ? `, seamLeft: ${JSON.stringify(seamLeft)}` : ''}${seamRight ? `, seamRight: ${JSON.stringify(seamRight)}` : ''} },`)
       .join('\n')
-    return `  '${file}': {\n    sha256: '${sha256}',\n    metresPerUv: ${metresPerUv},\n    panels: {\n${panelLines}\n    },\n  },`
+    return `  '${file}': {\n    metresPerUv: ${metresPerUv},\n    panels: {\n${panelLines}\n    },\n  },`
   })
   .join('\n')
 
@@ -347,4 +355,5 @@ ${body}
 }
 `,
 )
-console.log(`wrote ${OUT}`)
+writeFileSync(SHAS, `${JSON.stringify(Object.fromEntries(entries.map(([file, { sha256 }]) => [file, sha256])), null, 2)}\n`)
+console.log(`wrote ${OUT} and ${SHAS}`)
