@@ -67,6 +67,46 @@ export const PATTERN_FABRICS = [
 ] as const
 export const PATTERN_SEAM_KINDS = ['sew', 'ease'] as const
 
+/**
+ * Trims (`pattern.trims`): patch pockets sewn onto a piece, buttons, and a
+ * rib collar. Optional, and absent on every pattern without them, so those
+ * hash and drape exactly as before. Read and written behind `VITE_FLP_TRIMS`
+ * (`lib/studio-flags.ts`); a release without the flag still reads them.
+ */
+export const PATTERN_TRIM_LIMITS = {
+  pockets: 2,
+  buttons: 8,
+  /** A pocket's width and height, millimetres. */
+  pocketMm: { min: 60, max: 300 },
+  /** The radius of a pocket's bottom corners. */
+  pocketRadiusMm: { min: 0, max: 60 },
+  /** A button's diameter. */
+  buttonMm: { min: 10, max: 30 },
+  /** How tall the rib collar stands. */
+  collarMm: { min: 10, max: 40 },
+} as const
+
+export const POCKET_EDGES = ['top', 'right', 'bottom', 'left'] as const
+export const COLLAR_STYLES = ['rib'] as const
+
+export type PocketEdge = (typeof POCKET_EDGES)[number]
+
+/**
+ * A patch pocket: a rectangle with rounded bottom corners, drawn in its
+ * host piece's own frame (millimetres, y up, centred on `x`, `y`). Its
+ * `sewn` edges are stitched onto the host; the rest stay open (the mouth).
+ * Two or three edges, in `POCKET_EDGES` order.
+ */
+export type PatternPocket = { id: string; piece: string; x: number; y: number; w: number; h: number; r?: number; sewn: PocketEdge[] }
+
+/** A button at a point on a piece (its own frame), `size` millimetres across. */
+export type PatternButton = { id: string; piece: string; x: number; y: number; size: number }
+
+export type PatternCollar = { style: (typeof COLLAR_STYLES)[number]; height: number }
+
+/** Each list is left out when empty, and the block when it has nothing. */
+export type PatternTrims = { pockets?: PatternPocket[]; buttons?: PatternButton[]; collar?: PatternCollar }
+
 export type PatternRole = (typeof PATTERN_ROLES)[number]
 export type PatternAnchor = (typeof PATTERN_ANCHORS)[number]
 export type PatternFabric = (typeof PATTERN_FABRICS)[number]
@@ -127,6 +167,7 @@ export type CanonicalPattern = {
   basis: { templateId: string; templateVersion: number; patternVersion: number }
   pieces: PatternPiece[]
   seams: PatternSeam[]
+  trims?: PatternTrims
 }
 
 type Report = (path: string, message: string) => void
@@ -297,7 +338,7 @@ export function checkPattern({
   templateId: unknown
   report: Report
 }) {
-  const pattern = record(report, value, path, ['v', 'basis', 'pieces', 'seams'])
+  const pattern = record(report, value, path, ['v', 'basis', 'pieces', 'seams'], ['trims'])
 
   if (!pattern) {
     return
@@ -476,4 +517,96 @@ export function checkPattern({
       report(seamPath, 'a seam joins two different edges')
     }
   })
+
+  if ('trims' in pattern) {
+    checkTrims({ report, value: pattern.trims, path: `${path}.trims`, pieces: new Set(pointIds.keys()) })
+  }
+}
+
+/**
+ * The trims block's shape and references: whether each trim fits its
+ * piece is `validate-geometry.ts`.
+ */
+function checkTrims({ report, value, path, pieces }: { report: Report; value: unknown; path: string; pieces: ReadonlySet<string> }) {
+  const trims = record(report, value, path, [], ['pockets', 'buttons', 'collar'])
+
+  if (!trims) {
+    return
+  }
+
+  if (Object.keys(trims).length === 0) {
+    report(path, 'no trims; leave it out')
+  }
+
+  const ids = new Set<string>()
+  const size = (entry: unknown, entryPath: string, { min, max }: { min: number; max: number }) => integer(report, entry, entryPath, min, max)
+  const host = (entry: unknown, entryPath: string) => {
+    if (typeof entry !== 'string' || !pieces.has(entry)) {
+      report(entryPath, 'not a piece in this pattern')
+    }
+  }
+
+  if ('pockets' in trims) {
+    const pockets = array(report, trims.pockets, `${path}.pockets`, 1, PATTERN_TRIM_LIMITS.pockets)
+    pockets?.forEach((entry, index) => {
+      const pocketPath = `${path}.pockets[${index}]`
+      const pocket = record(report, entry, pocketPath, ['id', 'piece', 'x', 'y', 'w', 'h', 'sewn'], ['r'])
+
+      if (!pocket) {
+        return
+      }
+
+      id(report, pocket.id, `${pocketPath}.id`, ids)
+      host(pocket.piece, `${pocketPath}.piece`)
+      coordinate(report, pocket.x, `${pocketPath}.x`)
+      coordinate(report, pocket.y, `${pocketPath}.y`)
+      const w = size(pocket.w, `${pocketPath}.w`, PATTERN_TRIM_LIMITS.pocketMm)
+      const h = size(pocket.h, `${pocketPath}.h`, PATTERN_TRIM_LIMITS.pocketMm)
+
+      if ('r' in pocket && size(pocket.r, `${pocketPath}.r`, PATTERN_TRIM_LIMITS.pocketRadiusMm) && w && h) {
+        if ((pocket.r as number) * 2 > Math.min(pocket.w as number, pocket.h as number)) {
+          report(`${pocketPath}.r`, 'more than half the pocket')
+        }
+      }
+
+      // A pocket is sewn on two or three sides and open on the rest, in order.
+      const sewn = array(report, pocket.sewn, `${pocketPath}.sewn`, 2, 3)
+
+      if (sewn) {
+        sewn.forEach((edge, edgeIndex) => oneOf(report, edge, `${pocketPath}.sewn[${edgeIndex}]`, POCKET_EDGES))
+        const order = sewn.map((edge) => POCKET_EDGES.indexOf(edge as PocketEdge))
+
+        if (order.some((at, k) => k > 0 && at <= order[k - 1]!)) {
+          report(`${pocketPath}.sewn`, `expected distinct edges in the order ${POCKET_EDGES.join(', ')}`)
+        }
+      }
+    })
+  }
+
+  if ('buttons' in trims) {
+    const buttons = array(report, trims.buttons, `${path}.buttons`, 1, PATTERN_TRIM_LIMITS.buttons)
+    buttons?.forEach((entry, index) => {
+      const buttonPath = `${path}.buttons[${index}]`
+      const button = record(report, entry, buttonPath, ['id', 'piece', 'x', 'y', 'size'])
+
+      if (!button) {
+        return
+      }
+
+      id(report, button.id, `${buttonPath}.id`, ids)
+      host(button.piece, `${buttonPath}.piece`)
+      coordinate(report, button.x, `${buttonPath}.x`)
+      coordinate(report, button.y, `${buttonPath}.y`)
+      size(button.size, `${buttonPath}.size`, PATTERN_TRIM_LIMITS.buttonMm)
+    })
+  }
+
+  if ('collar' in trims) {
+    const collar = record(report, trims.collar, `${path}.collar`, ['style', 'height'])
+
+    if (collar) {
+      oneOf(report, collar.style, `${path}.collar.style`, COLLAR_STYLES)
+      size(collar.height, `${path}.collar.height`, PATTERN_TRIM_LIMITS.collarMm)
+    }
+  }
 }

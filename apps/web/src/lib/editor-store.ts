@@ -10,6 +10,7 @@ import { useShallow } from 'zustand/react/shallow'
 
 import { avatarMeasurementsFor, DEFAULT_AVATAR_MEASUREMENTS } from './avatars'
 import type { AvatarMeasurements } from './avatar-geometry'
+import { registerEditorStore } from './editor-store-handle'
 import { garmentPanels } from './garments'
 import {
   applyCommand,
@@ -3327,6 +3328,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     )
   },
 }))
+
+// The app shell reaches the store through editor-store-handle.ts, so it
+// stays out of every page's first download.
+registerEditorStore(useEditorStore)
 
 /** The items selected now (see `selectionIds`), for a component to follow. */
 export function useSelectionIds() {

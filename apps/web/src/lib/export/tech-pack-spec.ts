@@ -8,6 +8,8 @@ import { GRAPHIC_ASSETS } from '../graphics-library.ts'
 import { resolveTemplate } from '../template-manifest.ts'
 import { TEXT_FACE_CATALOGUE } from '../text-face-catalogue.ts'
 import { formatMm, type ExportPiece } from './pattern-pieces.ts'
+import type { PatternCollar } from '../pattern/pattern-document.ts'
+import { sewnEdgesText } from '../pattern/trims.ts'
 
 /**
  * What a tech pack says about a design, as rows of words: its cloth and
@@ -151,6 +153,8 @@ export function patternRows({ pieces }: { pieces: readonly ExportPiece[] }): Spe
       `${Math.round(piece.areaMm2 / 100) / 100} dm² sewn`,
       ...(piece.fabric ? [piece.fabric] : []),
       ...piece.seams.map((seam) => `${seam.label} ${formatMm(seam.lengthMm)} to ${seam.joins}`),
+      ...(piece.sewnOnto ? [`sewn onto ${piece.sewnOnto.label} along the ${sewnEdgesText(piece.sewnOnto.edges)}`] : []),
+      ...(piece.marks.buttons.length ? [`${piece.marks.buttons.length} button${piece.marks.buttons.length === 1 ? '' : 's'} (${[...new Set(piece.marks.buttons.map((button) => formatMm(button.sizeMm)))].join(', ')})`] : []),
     ].join(', '),
   }))
 }
@@ -160,12 +164,15 @@ export function techPackSpec({
   overrides = [],
   garmentLabel,
   pieces = [],
+  collar = null,
 }: {
   document: CanonicalDocument
   /** The render document's part colours (`DesignDocument.overrides`). */
   overrides?: readonly MaterialOverride[]
   garmentLabel: string
   pieces?: readonly ExportPiece[]
+  /** A rib collar (Pattern mode trims): swept, so not a cut piece. */
+  collar?: PatternCollar | null
 }): SpecSection[] {
   const template = resolveTemplate(document.template)
   const regions = template.ok ? template.manifest.regions : {}
@@ -210,6 +217,10 @@ export function techPackSpec({
 
   if (pieces.length > 0) {
     sections.push({ title: 'Pattern pieces', rows: patternRows({ pieces }) })
+  }
+
+  if (collar) {
+    sections.push({ title: 'Trims', rows: [{ label: 'Collar', value: `Rib knit, ${formatMm(collar.height)} high, sewn to the neckline` }] })
   }
 
   return sections.map((section) => (section.rows.length ? section : { ...section, rows: [{ label: '—', value: 'None' }] }))
