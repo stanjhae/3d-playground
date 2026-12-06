@@ -3,7 +3,10 @@ import type {
   AngleCameraPreset,
   CameraPreset,
 } from './editor-store'
-import { STILL_FRAME } from './studio-camera'
+import type { Object3D } from 'three'
+
+import { cropFov, isPresentationPreset, presentationView, type PresentationPreset } from './fit-camera'
+import { STILL_FRAME, STUDIO_CAMERA } from './studio-camera'
 
 export type StudioCanvasProbe = {
   width: number
@@ -170,6 +173,149 @@ export async function captureFramedStill({
   }
 }
 
+/**
+ * Renders the studio's scene from `view` into a `width`×`height` picture,
+ * without moving the studio's own camera: a second camera draws one frame,
+ * its middle is copied out (cover crop, as `frameStill` crops), and the
+ * person's view is drawn straight back, all in one task, so the browser
+ * never shows the other frame. `view` is given the scene to measure, and
+ * returns where to look from (null: no picture). Hover and selection
+ * outlines are hidden for that frame. Empty on any failure.
+ */
+export async function renderFromView({
+  canvas,
+  width,
+  height,
+  view,
+  type = 'image/jpeg',
+  quality = 0.72,
+}: {
+  canvas: HTMLCanvasElement | null
+  width: number
+  height: number
+  view: ({ scene }: { scene: Object3D }) => { position: readonly [number, number, number]; target: readonly [number, number, number] } | null
+  type?: 'image/jpeg' | 'image/png' | 'image/webp'
+  quality?: number
+}): Promise<string> {
+  if (!canvas || !isLiveStudioCanvas({ canvas }) || typeof document === 'undefined') {
+    return ''
+  }
+
+  // Loaded here, not on import: this module is also in bundles without a 3D stage.
+  const [{ _roots }, { PerspectiveCamera }] = await Promise.all([import('@react-three/fiber'), import('three')])
+  const root = _roots.get(canvas)
+
+  if (!root) {
+    return ''
+  }
+
+  const { gl, scene, camera: live, invalidate } = root.store.getState()
+  const seat = view({ scene })
+
+  if (!seat) {
+    return ''
+  }
+
+  const frame = document.createElement('canvas')
+  frame.width = width
+  frame.height = height
+  const context = frame.getContext('2d')
+
+  if (!context) {
+    return ''
+  }
+
+  const canvasAspect = canvas.width / canvas.height
+  const camera = new PerspectiveCamera()
+  camera.copy(live as InstanceType<typeof PerspectiveCamera>, false)
+  // The picture is the canvas's middle: its vertical fov is the studio's.
+  camera.fov = cropFov({ canvasAspect, frameAspect: width / height, fov: STUDIO_CAMERA.fov })
+  camera.aspect = canvasAspect
+  camera.zoom = 1
+  camera.position.set(...seat.position)
+  camera.lookAt(...seat.target)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+
+  const outlines: Object3D[] = []
+  scene.traverse((object) => {
+    if (object.visible && isSelectionOutline(object)) {
+      outlines.push(object)
+    }
+  })
+  let drawn = false
+
+  try {
+    for (const outline of outlines) {
+      outline.visible = false
+    }
+
+    gl.render(scene, camera)
+    const scale = Math.max(width / canvas.width, height / canvas.height)
+    const cropWidth = width / scale
+    const cropHeight = height / scale
+    context.fillStyle = STILL_FRAME.fill
+    context.fillRect(0, 0, width, height)
+    context.drawImage(canvas, (canvas.width - cropWidth) / 2, (canvas.height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, width, height)
+    drawn = true
+  } catch {
+    // Nothing was read: no picture this time.
+  } finally {
+    for (const outline of outlines) {
+      outline.visible = true
+    }
+
+    // The person's own view, back before the browser shows anything.
+    try {
+      gl.render(scene, live)
+    } catch {
+      // The next frame draws it.
+    }
+
+    invalidate()
+  }
+
+  if (!drawn || !canvasHasScene({ canvas: frame })) {
+    return ''
+  }
+
+  return type === 'image/png' ? frame.toDataURL('image/png') : frame.toDataURL(type, quality)
+}
+
+/** drei's `<Outlines>` (hover and selection): a mesh drawn with its own outline shader. */
+function isSelectionOutline(object: Object3D) {
+  const material = (object as { isMesh?: boolean; material?: { uniforms?: Record<string, unknown> } }).material
+  return Boolean((object as { isMesh?: boolean }).isMesh && material?.uniforms && 'thickness' in material.uniforms && 'screenspace' in material.uniforms)
+}
+
+/**
+ * A published still (4:5, `STILL_FRAME`) of a whole-garment view, framed as
+ * the share stage frames it (`presentedBounds`, `presentationView`): the
+ * garment, or the figure wearing it, fills about four fifths of the height,
+ * centred, never cut off. Empty when there is nothing to measure; the caller
+ * falls back to the studio's own seat (`captureFramedStill`).
+ */
+export async function captureFittedStill({
+  canvas,
+  preset,
+}: {
+  canvas: HTMLCanvasElement | null
+  preset: PresentationPreset
+}): Promise<string> {
+  const { presentedBounds } = await import('./presented-bounds')
+  const { width, height } = STILL_FRAME
+
+  return renderFromView({
+    canvas,
+    width,
+    height,
+    view: ({ scene }) => {
+      const box = presentedBounds({ root: scene })
+      return box ? presentationView({ box, preset, aspect: width / height }) : null
+    },
+  })
+}
+
 function waitFrames({ count }: { count: number }) {
   return new Promise<void>((resolve) => {
     let remaining = count
@@ -243,7 +389,11 @@ export async function captureAngleStills({
         setTimeout(resolve, settleMs)
       })
       await waitFrames({ count: 1 })
-      const still = await captureFramedStill({ canvas })
+      // Front, 3/4 and Back frame the garment as measured, like the share
+      // stage; the sleeve views frame their sleeve from the studio's seat.
+      const still =
+        (isPresentationPreset(cameraPreset) ? await captureFittedStill({ canvas, preset: cameraPreset }) : '') ||
+        (await captureFramedStill({ canvas }))
 
       if (still) {
         stills.push(still)
