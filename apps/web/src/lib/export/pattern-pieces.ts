@@ -1,7 +1,8 @@
 import { flattenOutline, outlineRun, polylineLength } from '../pattern/bezier.ts'
 import { expandPieces } from '../pattern/mirror.ts'
-import type { CanonicalPattern, PatternFabric } from '../pattern/pattern-document.ts'
+import type { CanonicalPattern, PatternFabric, PocketEdge } from '../pattern/pattern-document.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
+import { pocketOutline, trimName } from '../pattern/trims.ts'
 
 /**
  * Pattern pieces ready to leave the studio (M5): each piece's sew line, its
@@ -60,6 +61,13 @@ export type ExportPiece = {
   grain: [Point2, Point2]
   seams: SeamEdge[]
   notches: Notch[]
+  /**
+   * Trims (`pattern.trims`). On a host piece: where its pockets are sewn
+   * (each pocket's sew line, in this piece's frame) and its buttons go.
+   * A pocket is a cut piece of its own, with `sewnOnto` saying where.
+   */
+  marks: { pockets: Point2[][]; buttons: { at: Point2; sizeMm: number }[] }
+  sewnOnto?: { piece: string; label: string; edges: PocketEdge[] }
 }
 
 export function seamLabel(index: number): string {
@@ -212,7 +220,7 @@ export function exportPieces({
   const labels = new Map(pieces.map((piece) => [piece.id, piece.label]))
   const flats = new Map(pieces.map((piece) => [piece.id, flattenOutline({ outline: piece.outline, tolerance: TOLERANCE_MM })]))
 
-  return pieces.map((piece) => {
+  const drawn = pieces.map((piece): ExportPiece => {
     const flat = flats.get(piece.id)!
     const sewLine = dedupe(flat.points)
     const cutLine = offsetRing({ ring: sewLine, distance: allowance })
@@ -267,12 +275,14 @@ export function exportPieces({
       }
     })
 
-    const sewBounds = boundsOf([sewLine])
-    const middleX = (sewBounds.minX + sewBounds.maxX) / 2
-    const span = (sewBounds.maxY - sewBounds.minY) * 0.35
-    const middleY = (sewBounds.minY + sewBounds.maxY) / 2
+    const marks = {
+      pockets: (pattern.trims?.pockets ?? []).filter((pocket) => pocket.piece === piece.id).map((pocket) => pocketOutline(pocket)),
+      buttons: (pattern.trims?.buttons ?? []).filter((button) => button.piece === piece.id).map((button): { at: Point2; sizeMm: number } => ({ at: [button.x, button.y], sizeMm: button.size })),
+    }
 
     return {
+      ...grainOf(sewLine),
+      marks,
       id: piece.id,
       label: piece.label,
       panel: piece.panel,
@@ -285,14 +295,61 @@ export function exportPieces({
       widthMm: bounds.maxX - bounds.minX,
       heightMm: bounds.maxY - bounds.minY,
       areaMm2: Math.abs(ringArea(sewLine)) - holes.reduce((sum, hole) => sum + Math.abs(ringArea(hole.sewLine)), 0),
-      grain: [
-        [middleX, middleY - span],
-        [middleX, middleY + span],
-      ],
       seams,
       notches,
     }
   })
+
+  // Each pocket is a cut piece too, cut from its host's cloth.
+  const pockets = (pattern.trims?.pockets ?? []).flatMap((pocket): ExportPiece[] => {
+    const host = pieces.find((piece) => piece.id === pocket.piece)
+
+    if (!host) {
+      return []
+    }
+
+    const sewLine = dedupe(pocketOutline(pocket))
+    const cutLine = offsetRing({ ring: sewLine, distance: allowance })
+    const bounds = boundsOf([cutLine])
+
+    return [
+      {
+        ...grainOf(sewLine),
+        id: `pocket-${pocket.id}`,
+        label: trimName({ trims: pattern.trims, id: pocket.id }),
+        panel: host.panel,
+        fabric: host.fabric ?? null,
+        mirrored: false,
+        sewLine,
+        cutLine,
+        holes: [],
+        bounds,
+        widthMm: bounds.maxX - bounds.minX,
+        heightMm: bounds.maxY - bounds.minY,
+        areaMm2: Math.abs(ringArea(sewLine)),
+        seams: [],
+        notches: [],
+        marks: { pockets: [], buttons: [] },
+        sewnOnto: { piece: host.id, label: host.label, edges: [...pocket.sewn] },
+      },
+    ]
+  })
+
+  return [...drawn, ...pockets]
+}
+
+/** Straight grain: up the piece through its middle. */
+function grainOf(sewLine: readonly Point2[]): { grain: [Point2, Point2] } {
+  const sewBounds = boundsOf([sewLine])
+  const middleX = (sewBounds.minX + sewBounds.maxX) / 2
+  const span = (sewBounds.maxY - sewBounds.minY) * 0.35
+  const middleY = (sewBounds.minY + sewBounds.maxY) / 2
+  return {
+    grain: [
+      [middleX, middleY - span],
+      [middleX, middleY + span],
+    ],
+  }
 }
 
 /** "512 mm", "512.5 mm": a tenth of a millimetre at most. */
