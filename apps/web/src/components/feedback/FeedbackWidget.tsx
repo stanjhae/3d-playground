@@ -5,12 +5,17 @@ import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { authConfigured, getSupabaseClient } from '../../lib/auth/supabase-client'
 import { useEditorStore } from '../../lib/editor-store'
-import { cn } from '../../lib/cn'
-import { buttonClass } from '../ui/Button'
 import { FEEDBACK_COPY, MESSAGE_MAX, type SendResult, feedbackRow, sendFeedback } from './app-feedback'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
+
+// Button.tsx's primary and secondary looks, copied: importing it (and its
+// icon) into the entry would pull lucide into a shared chunk every route
+// loads, about 3 KiB of gzip across the build.
+const PRIMARY = 'flv-cta inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-body text-sm font-medium disabled:opacity-50'
+const SECONDARY =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-flv-line bg-white px-5 font-body text-sm font-medium text-flv-ink hover:border-flv-ink disabled:opacity-50'
 
 type Status = { state: 'editing' } | { state: 'sending' } | { state: 'sent'; contact: boolean } | { state: 'error'; result: Exclude<SendResult, 'sent'> }
 
@@ -44,11 +49,11 @@ export function FeedbackWidget() {
         aria-haspopup="dialog"
         aria-expanded={open}
         data-feedback-button
-        className={cn(
-          // A narrow tab on the right edge, read bottom to top.
+        // A narrow tab on the right edge, read bottom to top.
+        className={[
           'fixed top-1/2 right-0 z-40 flex min-h-24 w-9 -translate-y-1/2 rotate-180 items-center justify-center rounded-r-xl border border-l-0 border-flv-line bg-white/95 py-3 font-body text-xs font-medium text-flv-muted shadow-sm backdrop-blur-sm [writing-mode:vertical-rl]',
           'hover:text-flv-ink focus-visible:text-flv-ink print:hidden',
-        )}
+        ].join(' ')}
         onClick={() => {
           setOpen(true)
           void track({ name: 'feedback_opened', properties: { route: currentRoute() } })
@@ -157,7 +162,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
             {status.contact ? FEEDBACK_COPY.thanksContact : FEEDBACK_COPY.thanks}
           </h2>
           <div className="flex justify-end">
-            <button ref={closeAfterSent} type="button" className={buttonClass({ variant: 'secondary' })} onClick={onClose}>
+            <button ref={closeAfterSent} type="button" className={SECONDARY} onClick={onClose}>
               {FEEDBACK_COPY.close}
             </button>
           </div>
@@ -189,11 +194,11 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
                     />
                     <label
                       htmlFor={id}
-                      className={cn(
+                      className={[
                         'flex min-h-14 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-flv-line bg-white px-1 py-1.5 text-center font-body',
                         'peer-checked:border-flv-ink peer-checked:bg-flv-ink peer-checked:text-white hover:border-flv-ink',
                         'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-flv-ink',
-                      )}
+                      ].join(' ')}
                     >
                       <span className="text-base leading-none font-medium">{value}</span>
                       <span className="text-[10px] leading-tight">{label}</span>
@@ -235,10 +240,10 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
             </p>
           ) : null}
           <div className="flex justify-end gap-2">
-            <button type="button" className={buttonClass({ variant: 'secondary' })} onClick={onClose} disabled={busy}>
+            <button type="button" className={SECONDARY} onClick={onClose} disabled={busy}>
               {FEEDBACK_COPY.cancel}
             </button>
-            <button type="submit" className={buttonClass()} disabled={busy}>
+            <button type="submit" className={PRIMARY} disabled={busy}>
               {busy ? FEEDBACK_COPY.sending : FEEDBACK_COPY.send}
             </button>
           </div>
