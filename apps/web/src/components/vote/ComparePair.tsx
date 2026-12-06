@@ -176,9 +176,10 @@ export function ComparePair() {
               aria-hidden
               disabled={busy}
               onClick={() => void choose({ slug: design.slug })}
-              className="flex justify-center rounded-xl border border-flv-line bg-flv-soft hover:border-flv-accent"
+              className="mx-auto block w-full max-w-[34vh] overflow-hidden rounded-xl border border-flv-line bg-flv-soft hover:border-flv-accent"
             >
-              <img src={design.image} alt={`${design.title}, front view`} className="aspect-[4/5] w-full max-w-[34vh] rounded-xl object-contain" />
+              {/* The frame hugs the picture, so the still's own backdrop fills it edge to edge. */}
+              <img src={design.image} alt={`${design.title}, front view`} className="block aspect-[4/5] w-full object-cover" />
             </button>
             <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
             <p className="font-body text-sm text-flv-muted">{getGarment({ garmentId: design.garmentId }).label}</p>
