@@ -4,7 +4,7 @@ import { routeOfPath } from '../../lib/analytics'
 import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { authConfigured, getSupabaseClient } from '../../lib/auth/supabase-client'
-import { useEditorStore } from '../../lib/editor-store'
+import { loadedEditorStore } from '../../lib/editor-store-handle'
 import { FEEDBACK_COPY, MESSAGE_MAX, type SendResult, feedbackRow, sendFeedback } from './app-feedback'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -129,7 +129,8 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
       message,
       contactOk,
       pathname: window.location.pathname,
-      garmentId: useEditorStore.getState().garmentId,
+      // Through the handle: the widget is on every page, the store only on pages that edit.
+      garmentId: loadedEditorStore()?.getState().garmentId ?? null,
       viewport: { width: window.innerWidth, height: window.innerHeight },
       accountId: session?.user.id ?? null,
     })

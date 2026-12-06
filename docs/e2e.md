@@ -67,3 +67,5 @@ pnpm e2e --project=chromium visual.spec --update-snapshots
 ```
 
 Linux baselines come from CI. Delete the old `e2e/__screenshots__/linux/…` file and push. The run writes a new one, fails the "Visual baselines are committed" step, and uploads it in the `playwright-report-<shard>` artifact under `e2e/__screenshots__/`. Check the picture, commit it and push again.
+
+To do (6 Dec): the Linux `studio-chrome.png` and `share-page.png` date from 2 Dec and predate the 5 Dec studio chrome and share page changes (#488, #489). They still pass within `maxDiffPixelRatio: 0.01`, and the Mac ones are current, but they should be refreshed from a CI artifact as above.
