@@ -8,6 +8,7 @@ import { defineConfig, type Plugin } from 'vitest/config'
 
 import { assertDeployEnv } from './src/lib/build-env.ts'
 import { securityHeaders, supabaseMetaPolicy, supabaseOrigin } from './src/lib/security-headers.ts'
+import { R3F_CATALOGUE, catalogueExtendCall } from './src/lib/three-catalogue.ts'
 
 /** The repo root: .env files live there, shared by every app in the workspace. */
 const ENV_DIR = fileURLToPath(new URL('../..', import.meta.url))
@@ -235,6 +236,94 @@ function supabaseCspPlugin({ supabase }: { supabase: string | null }): Plugin {
   }
 }
 
+/** R3F's `<Canvas>` registers the whole three namespace as JSX elements; see src/lib/three-catalogue.ts. */
+const R3F_EXTEND_ALL = 'extend(THREE)'
+
+/**
+ * Swaps that registration for the classes the app renders, so the bundler
+ * can drop the rest of three.js (about 37 KiB gzip). A Rolldown plugin, so
+ * the same one runs in the build and in the dev server's dependency
+ * pre-bundle, where Vite plugins don't: e2e on the dev server then catches
+ * an element left out. Fails loudly if an R3F upgrade moves the call.
+ */
+function r3fCatalogue(): Plugin {
+  return {
+    name: 'flv-r3f-catalogue',
+    transform: {
+      filter: { id: /[\\/]@react-three[\\/]fiber[\\/]dist[\\/]react-three-fiber\.esm\.js$/ },
+      handler(code) {
+        if (!code.includes(R3F_EXTEND_ALL)) {
+          throw new Error(`flv-r3f-catalogue: ${R3F_EXTEND_ALL} is gone from React Three Fiber; update vite.config.ts and src/lib/three-catalogue.ts`)
+        }
+
+        return { code: code.replace(R3F_EXTEND_ALL, catalogueExtendCall({ classes: R3F_CATALOGUE })), map: null }
+      },
+    },
+  }
+}
+
+/**
+ * Puts everything the entry imports statically into one chunk (P4, 6 Dec).
+ *
+ * Rolldown splits a module shared by the entry and a lazy route into its
+ * own common chunk even though the entry has always loaded it by then, so
+ * every page's first download was the entry plus 16 small chunks, and the
+ * all-JS budget paid each one's gzip header and lost dictionary. Grouping
+ * the entry's static import graph gives one first-load file, about 4 KiB
+ * smaller, and about 9 KiB off all JS. Lazy routes keep their own chunks.
+ *
+ * lucide-react's index re-exports every icon; following it would pull every
+ * icon any page uses into the entry, so icons are left to automatic
+ * chunking. `generateBundle` refuses a build where a chunk the entry imports
+ * imports the entry back, which could run code before the entry has set up
+ * what it needs.
+ */
+function firstLoadChunk(): { plugin: Plugin; name: (id: string) => string | null } {
+  const firstLoad = new Set<string>()
+  const CHUNK = 'index'
+
+  return {
+    name: (id) => (firstLoad.has(id) ? CHUNK : null),
+    plugin: {
+      name: 'flv-first-load-chunk',
+      apply: 'build',
+      buildEnd() {
+        firstLoad.clear()
+        const stack = [...this.getModuleIds()].filter((id) => this.getModuleInfo(id)?.isEntry)
+
+        while (stack.length > 0) {
+          const id = stack.pop()!
+
+          if (firstLoad.has(id)) {
+            continue
+          }
+
+          firstLoad.add(id)
+
+          if (/[\\/]lucide-react[\\/]dist[\\/]esm[\\/]lucide-react\.mjs$/.test(id)) {
+            continue
+          }
+
+          stack.push(...(this.getModuleInfo(id)?.importedIds ?? []))
+        }
+      },
+      generateBundle(_options, bundle) {
+        const chunks = Object.values(bundle).filter((output) => output.type === 'chunk')
+
+        for (const entry of chunks.filter((chunk) => chunk.isEntry)) {
+          for (const imported of entry.imports) {
+            const chunk = chunks.find((candidate) => candidate.fileName === imported)
+
+            if (chunk?.imports.includes(entry.fileName)) {
+              this.error(`flv-first-load-chunk: ${imported} and the entry ${entry.fileName} import each other`)
+            }
+          }
+        }
+      },
+    },
+  }
+}
+
 export default defineConfig(({ command, mode }) => {
   const viteEnv = loadEnv(mode, ENV_DIR, 'VITE_')
   const supabase = supabaseOrigin({ url: viteEnv.VITE_SUPABASE_URL })
@@ -249,6 +338,7 @@ export default defineConfig(({ command, mode }) => {
 
   const headers = securityHeaders({ supabase, devNonce })
   const previewHeaders = securityHeaders({ supabase })
+  const firstLoad = firstLoadChunk()
 
   return {
     envDir: ENV_DIR,
@@ -264,7 +354,19 @@ export default defineConfig(({ command, mode }) => {
       tailwindcss(),
       flvApiPlugin({ headers, previewHeaders }),
       supabaseCspPlugin({ supabase }),
+      r3fCatalogue(),
+      firstLoad.plugin,
     ],
+    optimizeDeps: {
+      rolldownOptions: { plugins: [r3fCatalogue()] },
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: { groups: [{ name: firstLoad.name }] },
+        },
+      },
+    },
     test: {
       environment: 'node',
       include: ['src/**/*.test.ts'],
