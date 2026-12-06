@@ -41,6 +41,12 @@ describe('the testing kit', () => {
     expect(headings(readingTheNumbers)).toEqual(expect.arrayContaining(['The funnel', 'Weekly cohorts and retention', 'In-app feedback']))
   })
 
+  test('no nested lists: the kit’s reader keeps lists one level deep', () => {
+    for (const source of [usabilityScript, screener, sus, readingTheNumbers]) {
+      expect(source).not.toMatch(/^[ \t]+([-*]|\d+\.) /m)
+    }
+  })
+
   test('every link goes somewhere the admin can open', () => {
     for (const source of [usabilityScript, screener, sus, readingTheNumbers]) {
       expect(source).not.toMatch(/\]\((?!https?:\/\/|mailto:)/)

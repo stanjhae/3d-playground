@@ -94,14 +94,17 @@ During the tasks, answer questions only with: "What would you expect?", "Where w
 
 ## After the tasks (5 minutes)
 
-1. Hand over the **SUS questionnaire** before talking, so your conversation doesn't colour it.
-2. Then ask, and write the answers down word for word:
-   - "What was the hardest part?"
-   - "What, if anything, surprised you?"
-   - "Would you use this again? What for?"
-   - "If you could change one thing, what would it be?"
-   - "Would you wear the shirt you made? Would you pay for it? Roughly how much?"
-3. Thank them. Mention the **Feedback** button at the bottom of every page, in case they think of anything later.
+First, hand over the **SUS questionnaire** before talking, so your conversation doesn't colour it.
+
+Then ask these, and write the answers down word for word:
+
+- "What was the hardest part?"
+- "What, if anything, surprised you?"
+- "Would you use this again? What for?"
+- "If you could change one thing, what would it be?"
+- "Would you wear the shirt you made? Would you pay for it? Roughly how much?"
+
+Last, thank them, and mention the **Feedback** tab on the right edge of every page in case they think of anything later.
 
 ## Note-taking sheet
 

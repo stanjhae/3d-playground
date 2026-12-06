@@ -391,7 +391,7 @@ function AppFeedback() {
     <SectionCard
       section="feedback"
       title="In-app feedback"
-      description="From the Feedback button on every page of the site: “How’s it going?” (1 to 5) and “What would make it better?”. The email shows only when the sender asked to be emailed back."
+      description="From the Feedback tab on every page of the site: “How’s it going?” (1 to 5) and “What would make it better?”. The email shows only when the sender asked to be emailed back."
     >
       {({ total, average, ratings, items }) => {
         if (total === 0) return <Empty>No feedback in these dates.</Empty>

@@ -49,7 +49,7 @@ After someone votes on a shared design, they can answer **Would you wear it?** (
 
 ## In-app feedback
 
-The **Feedback** button sits at the bottom of every page of the site. It asks "How's it going?" (1 to 5) and "What would make it better?", and records the page, the garment open in the studio, and the window size, but nothing personal except the account (if signed in). People can tick **Email me back**; only then does the admin show their email.
+The **Feedback** tab sits halfway down the right edge of every page of the site. It asks "How's it going?" (1 to 5) and "What would make it better?", and records the page, the garment open in the studio, and the window size, but nothing personal except the account (if signed in). People can tick **Email me back**; only then does the admin show their email.
 
 - The **average** and the **spread** show the mood. Read the 1s and 2s first, and look at the page they came from.
 - One person can send at most five in an hour, so a flood is unlikely; signed-out feedback is limited for everyone together.
