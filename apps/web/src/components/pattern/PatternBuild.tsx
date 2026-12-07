@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { cn } from '../../lib/cn'
+import { CLOTH_COLLAR_LABELS, CLOTH_COLLAR_STYLES, addClothCollar, clothCollarIds, removePiece } from '../../lib/pattern/collar-cloth'
 import { BODY_ZONES, type BodyZone, describePlacement, nudgePlacement, placeInZone, zoneOf } from '../../lib/pattern/body-zones'
 import { type BuildTool, usePatternBuild } from '../../lib/pattern/build-store'
 import { PEN_PAD_MM, type PenPoint, addPenPiece, checkPen, pullHandles, smoothPen } from '../../lib/pattern/freehand'
@@ -60,8 +61,66 @@ export default function PatternBuild({
       </div>
       {tool === 'draw' ? <DrawTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} /> : null}
       {tool === 'sew' ? <SewTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} /> : null}
-      {tool === 'place' ? <PlaceTools pattern={pattern} onCommit={onCommit} onAnnounce={onAnnounce} /> : null}
+      {tool === 'place' ? <PlaceTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} onAnnounce={onAnnounce} /> : null}
+      <CollarTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} />
     </fieldset>
+  )
+}
+
+/**
+ * A collar as cloth: a band sewn round the neckline in one chained seam,
+ * draped with the garment. It takes over from the swept collar trim.
+ */
+function CollarTools({
+  pattern,
+  onCommit,
+  onRefuse,
+}: {
+  pattern: CanonicalPattern
+  onCommit: (pattern: CanonicalPattern, what: string) => boolean
+  onRefuse: (message: string) => void
+}) {
+  const current = clothCollarIds({ pattern })[0]
+  const label = pattern.pieces.find((piece) => piece.id === current)?.label
+
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cloth collar" data-testid="pattern-cloth-collar">
+      <span className={chromeMutedClass()}>{label ? `${label} (cloth)` : 'Collar in cloth'}</span>
+      {current ? (
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => {
+            const removed = removePiece({ pattern, pieceId: current })
+            if (removed.ok) {
+              onCommit(removed.pattern, `${label} removed`)
+            } else {
+              onRefuse(removed.message)
+            }
+          }}
+        >
+          Remove collar
+        </button>
+      ) : (
+        CLOTH_COLLAR_STYLES.map((style) => (
+          <button
+            key={style}
+            type="button"
+            className={buttonClass}
+            onClick={() => {
+              const added = addClothCollar({ pattern, style })
+              if (added.ok) {
+                onCommit(added.pattern, `${CLOTH_COLLAR_LABELS[style]} sewn on`)
+              } else {
+                onRefuse(added.message)
+              }
+            }}
+          >
+            {CLOTH_COLLAR_LABELS[style]}
+          </button>
+        ))
+      )}
+    </div>
   )
 }
 
@@ -681,10 +740,12 @@ const NUDGE_SETTLE_MS = 600
 function PlaceTools({
   pattern,
   onCommit,
+  onRefuse,
   onAnnounce,
 }: {
   pattern: CanonicalPattern
   onCommit: (pattern: CanonicalPattern, what: string) => boolean
+  onRefuse: (message: string) => void
   onAnnounce: (message: string) => void
 }) {
   const placing = usePatternBuild((state) => state.placing)
@@ -797,6 +858,20 @@ function PlaceTools({
           ))}
         </select>
       </label>
+      <button
+        type="button"
+        className={cn(buttonClass, 'self-start')}
+        onClick={() => {
+          const removed = removePiece({ pattern, pieceId })
+          if (!removed.ok) {
+            onRefuse(removed.message)
+          } else if (onCommit(removed.pattern, `${piece.label} removed`)) {
+            setPlacing(null)
+          }
+        }}
+      >
+        Remove {piece.label}
+      </button>
       <p className={chromeMutedClass()} data-testid="pattern-place-now">
         {describePlacement(piece.place)}
       </p>
