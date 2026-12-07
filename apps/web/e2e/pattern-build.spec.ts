@@ -243,10 +243,10 @@ test('a collar in cloth: rib, then shirt, sewn round the neckline and draped wit
     await shot({ page, name: `collar-${style.toLowerCase()}` })
 
     if (style === 'Rib') {
-      const removing = await runs(page)
+      // Without it the pattern is the tee's own again, whose drape is kept: no new run.
       await collar.getByRole('button', { name: 'Remove collar' }).click()
       await expect(collar.getByRole('button', { name: 'Shirt collar' })).toBeVisible()
-      await timedDrape({ page, runsBefore: removing })
+      await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
     }
   }
 
