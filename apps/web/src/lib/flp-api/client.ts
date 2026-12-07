@@ -414,18 +414,21 @@ export function uploadRenders({
   seq,
   renders,
   stamp,
+  stillVersion,
   fetchImpl,
 }: {
   designId: string
   seq: number
   renders: Array<{ kind: UploadRenderKind; data: string }>
   stamp?: { templateId: string; templateVersion: number; compilerVersion: number }
+  /** The studio look that drew them (`still-version.ts`): a newer one replaces older pictures. */
+  stillVersion?: number
   fetchImpl?: typeof fetch
 }) {
   return call<{ seq: number; kinds: UploadRenderKind[]; kept?: UploadRenderKind[] }>({
     path: `designs/${designId}/renders`,
     method: 'POST',
-    body: { seq, renders, ...(stamp ?? {}) },
+    body: { seq, renders, ...(stamp ?? {}), ...(stillVersion === undefined ? {} : { stillVersion }) },
     fetchImpl,
   })
 }
