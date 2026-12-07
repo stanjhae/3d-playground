@@ -40,12 +40,18 @@ import { usePatternDrape } from '../../lib/pattern-drape-status'
 import { patternEditAction } from '../../lib/studio-analytics'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { patternKeyAction, patternKeyList } from '../../lib/studio-keys'
-import { TRIMS } from '../../lib/studio-flags'
+import { PATTERN_BUILD, TRIMS } from '../../lib/studio-flags'
+import { pickedSide, usePatternBuild } from '../../lib/pattern/build-store'
 import { addButton, addButtonSomewhere, addPocket, defaultTrimPiece, describeTrim, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
 import type { Point2 } from '../../lib/pattern/triangulate'
 import { SelectedTrimTools, TrimTools } from './TrimTools'
 
 const AiAssist = lazy(() => import('./AiAssist'))
+// Pattern build (pen, seams, placing) loads only with its flag on.
+const PatternBuild = PATTERN_BUILD ? lazy(() => import('./PatternBuild')) : null
+
+/** Picked edges while sewing: the first side, and what it's sewn to. */
+const PICK_COLOURS = { first: '#dc2626', second: '#2563eb' } as const
 
 type Selection = { pieceId: string; pointId: string } | null
 /** An edge by its first point's place on the outline; `seamId` follows a seam whose points shift. */
@@ -104,6 +110,11 @@ export default function PatternEditor() {
   const [placing, setPlacing] = useState(false)
   const trimDrag = useRef<TrimDrag | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  /** Pattern build: sewing routes edge picks to the build tools; placing, piece picks. */
+  const buildTool = usePatternBuild((state) => (PATTERN_BUILD ? state.tool : null))
+  const firstPicks = usePatternBuild((state) => state.first)
+  const secondPicks = usePatternBuild((state) => state.second)
+  const sewing = buildTool === 'sew'
   const pattern = preview ?? stored
   const sheet = useMemo(() => (pattern ? layoutSheet({ pattern }) : null), [pattern])
 
@@ -160,6 +171,15 @@ export default function PatternEditor() {
     setEdge(null)
     setHole(null)
     setTrim(null)
+  }
+
+  /** Sewing: an edge picked for the seam being built (or unpicked). */
+  function pickEdge(piece: SheetPiece, entry: SheetEdge) {
+    const build = usePatternBuild.getState()
+    const was = pickedSide(build, { pieceId: piece.id, index: entry.index })
+    build.pick({ pieceId: piece.id, index: entry.index })
+    const where = describeEdge({ piece, edge: entry })
+    setAnnounce(was ? `Unpicked ${where}` : `Picked for the ${build.slot === 'first' ? 'first side' : 'other side'}: ${where}`)
   }
 
   function selectEdge(piece: SheetPiece, entry: SheetEdge) {
@@ -275,6 +295,12 @@ export default function PatternEditor() {
   }
 
   function onEdgeKey(event: KeyboardEvent<SVGElement>, piece: SheetPiece, entry: SheetEdge) {
+    if (sewing && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault()
+      pickEdge(piece, entry)
+      return
+    }
+
     const action = patternKeyAction({ key: event.key, shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey, altKey: event.altKey, on: 'edge' })
 
     if (!action) {
@@ -628,6 +654,10 @@ export default function PatternEditor() {
 
                   setPieceFocus(piece.id)
                   setAnnounce(`${piece.label} picked`)
+
+                  if (buildTool === 'place') {
+                    usePatternBuild.getState().setPlacing(piece.id)
+                  }
                 }}
               />
               <text x={lx} y={ly} textAnchor="middle" fontSize={44} fill={colour} className="font-body" pointerEvents="none">
@@ -635,7 +665,8 @@ export default function PatternEditor() {
               </text>
               {edgesOf.get(piece.id)!.map((entry) => {
                 const d = edgePath(piece, entry.index)
-                const isSelected = drawnEdge !== null && edgePiece?.id === piece.id && drawnEdge.index === entry.index
+                const isSelected = !sewing && drawnEdge !== null && edgePiece?.id === piece.id && drawnEdge.index === entry.index
+                const picked = sewing ? pickedSide({ first: firstPicks, second: secondPicks }, { pieceId: piece.id, index: entry.index }) : null
 
                 return (
                   <g key={`edge-${entry.index}`}>
@@ -650,6 +681,19 @@ export default function PatternEditor() {
                       pointerEvents="none"
                       data-seam={entry.seam?.id ?? ''}
                     />
+                    {picked ? (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={PICK_COLOURS[picked]}
+                        strokeWidth={12}
+                        strokeOpacity={0.55}
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
+                        pointerEvents="none"
+                        data-picked={picked}
+                      />
+                    ) : null}
                     <path
                       d={d}
                       fill="none"
@@ -658,12 +702,12 @@ export default function PatternEditor() {
                       vectorEffect="non-scaling-stroke"
                       tabIndex={0}
                       role="button"
-                      aria-label={describeEdge({ piece, edge: entry })}
-                      aria-pressed={isSelected}
+                      aria-label={sewing ? `${describeEdge({ piece, edge: entry })}${picked ? `, picked (${picked === 'first' ? 'first side' : 'sewn to'})` : ''}` : describeEdge({ piece, edge: entry })}
+                      aria-pressed={sewing ? picked !== null : isSelected}
                       className="cursor-pointer outline-none focus-visible:stroke-flv-ink/30"
                       data-edge={`${piece.id}:${entry.index}`}
-                      onClick={() => selectEdge(piece, entry)}
-                      onFocus={() => selectEdge(piece, entry)}
+                      onClick={() => (sewing ? pickEdge(piece, entry) : selectEdge(piece, entry))}
+                      onFocus={() => (sewing ? setAnnounce(describeEdge({ piece, edge: entry })) : selectEdge(piece, entry))}
                       onKeyDown={(event) => onEdgeKey(event, piece, entry)}
                     />
                   </g>
@@ -765,7 +809,7 @@ export default function PatternEditor() {
         })}
       </svg>
 
-      {toolEdge && storedPiece ? (
+      {toolEdge && storedPiece && !sewing ? (
         <EdgeTools
           key={`${storedPiece.id}:${toolEdge.seam?.id ?? toolEdge.index}`}
           pattern={stored}
@@ -840,6 +884,12 @@ export default function PatternEditor() {
           }}
           onCommit={commit}
         />
+      ) : null}
+
+      {PatternBuild ? (
+        <Suspense fallback={null}>
+          <PatternBuild pattern={stored} onCommit={commit} onRefuse={refuse} onAnnounce={setAnnounce} />
+        </Suspense>
       ) : null}
 
       <FabricChoice pattern={stored} onPicked={setAnnounce} />

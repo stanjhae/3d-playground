@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { DrapeCancelled } from '../../lib/cloth/cloth-client'
 import { sharedDrapeClient } from '../../lib/cloth/shared-drape'
@@ -9,7 +9,7 @@ import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
 import { shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
 import { buildPatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
 import { withoutTrims } from '../../lib/pattern/trims'
-import { TRIMS } from '../../lib/studio-flags'
+import { PATTERN_BUILD, TRIMS } from '../../lib/studio-flags'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
 import { SOLVER_VERSION } from '../../lib/cloth/solver'
 import { useEditorStore } from '../../lib/editor-store'
@@ -17,6 +17,9 @@ import { fetchStoredMesh, storeMesh } from '../../lib/pattern/mesh-sync'
 import { resolveTemplate } from '../../lib/template-manifest'
 import { SeatedForm } from './Garment'
 import { PatternTrims } from './PatternTrims'
+
+// Where a piece being placed starts its drape (pattern build); only with its flag on.
+const PlacementGhost = PATTERN_BUILD ? lazy(() => import('./PlacementGhost')) : null
 
 /** A drape left alone this long is stored, so the next visit loads it instead of draping. */
 const STORE_AFTER_MS = 30_000
@@ -160,6 +163,11 @@ export default function PatternGarment({
     <>
       <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} /> : null}
+      {PlacementGhost && picking ? (
+        <Suspense fallback={null}>
+          <PlacementGhost pattern={render.pattern} seat={seat} />
+        </Suspense>
+      ) : null}
     </>
   )
 }
