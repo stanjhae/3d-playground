@@ -188,7 +188,11 @@ export default function GarmentTrims({
   const trims: Trims | undefined = preview ?? inkDocument.trims
   // The shape and the try-on fit swap the cloth's geometry: the surface follows.
   const [geometryKey, setGeometryKey] = useState(() => meshes.map((mesh) => mesh.geometry.uuid).join())
-  const rects = inkDocument.panelUv ?? DEFAULT_PANEL_UV
+  // The render document is new at every edit: keep the panels' UV rects while their values hold,
+  // so an edit to a trim doesn't re-measure the garment.
+  const rectsKey = JSON.stringify(inkDocument.panelUv ?? null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `rectsKey` stands for the rects' values
+  const rects = useMemo(() => inkDocument.panelUv ?? DEFAULT_PANEL_UV, [rectsKey])
   const printUv = inkDocument.panelUv ? 'uv1' : 'uv'
 
   useFrame(() => {
@@ -214,7 +218,8 @@ export default function GarmentTrims({
     }
 
     return out
-  }, [inkDocument.panelAspects, rects, surface])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the aspects by value, as the rects
+  }, [JSON.stringify(inkDocument.panelAspects ?? null), rects, surface])
   const scaleOf = (panel: string) => scales[panel] ?? fallbackPanelScale({ aspect: 6 / 7 })
   const neckline = useMemo(() => findNeckline({ parts: surface.neckParts }), [surface])
   const collarRefusal = neckline.ok ? null : collarRefusalFor({ garmentId: inkDocument.garmentId })
