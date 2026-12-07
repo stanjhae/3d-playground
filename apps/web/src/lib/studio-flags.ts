@@ -29,3 +29,13 @@ export const MOOD_BOARD = import.meta.env.VITE_FLP_MOOD_BOARD === 'true'
  * trims (they stay stored, so turning it back on brings them back).
  */
 export const TRIMS = import.meta.env.VITE_FLP_TRIMS === 'true'
+
+/**
+ * Pattern build (2D-to-3D roadmap steps 2–4): draw a new piece with a pen
+ * tool, sew any edge to another (or to a chain of edges, with ease), and
+ * place pieces on the body before the drape. Off unless
+ * `VITE_FLP_PATTERN_BUILD=true`: the editor's Build section isn't loaded.
+ * Patterns made with it (a chained or eased seam) still load and drape
+ * without the flag.
+ */
+export const PATTERN_BUILD = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true'
