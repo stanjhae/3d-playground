@@ -39,8 +39,9 @@ test('the editor stays inside its byte and frame budgets', async ({ page, browse
   // The harness's time, not a budget: on CI's software WebGL the orbit drags
   // alone take most of a minute, and the whole test ran 1.2–1.9 min across
   // branches on 12 Nov (locally under one), so two minutes timed out on
-  // slower runners. The budgets are the expectations below.
-  test.setTimeout(180_000)
+  // slower runners; by Dec it ran 2.3-3 min on CI and three timed out too.
+  // The budgets are the expectations below.
+  test.setTimeout(300_000)
 
   // Time spent inside each animation frame callback. With software WebGL
   // the draw calls run on the CPU inside it, so this is the frame's cost
