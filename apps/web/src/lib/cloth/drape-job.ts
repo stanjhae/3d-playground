@@ -2,6 +2,7 @@ import { clothFromPattern } from '../pattern/build-cloth.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { addTrims } from '../pattern/trim-cloth.ts'
 import { type ColliderBuild, bodyColliders } from './colliders.ts'
+import type { SelfCollisionMode } from './self-collision.ts'
 import { SOLVER_VERSION, simulateCloth } from './solver.ts'
 
 /**
@@ -15,6 +16,8 @@ export type DrapeRequest = {
   pattern: CanonicalPattern
   build?: ColliderBuild
   spacing?: number
+  /** Cloth-to-cloth collision: full unless the device asked for the light mode. */
+  collision?: Exclude<SelfCollisionMode, 'off'>
 }
 
 export type DrapedMesh = {
@@ -85,6 +88,7 @@ export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage,
     let lastPost = -1
     const result = simulateCloth(built.input, {
       maxSeconds: MAX_DRAPE_SECONDS,
+      selfCollision: request.collision ?? 'full',
       onProgress: ({ seconds }) => {
         // About ten a second of simulated time is plenty for a progress bar.
         if (seconds - lastPost >= 0.1) {
