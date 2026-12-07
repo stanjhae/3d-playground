@@ -1,5 +1,5 @@
 import { flattenOutline, outlineRun, polylineLength } from './bezier.ts'
-import type { CanonicalPattern, PatternPiece, PatternPoint, PatternSeam, PatternSeamSide } from './pattern-document.ts'
+import { type CanonicalPattern, type PatternPiece, type PatternPoint, type PatternSeam, type PatternSeamSide, seamSides } from './pattern-document.ts'
 
 /**
  * Point-level outline edits shared by the slit op and the editor: where a
@@ -185,11 +185,12 @@ export function seamOnEdge({
   pieceId: string
   outline: readonly PatternPoint[]
   index: number
-}): { seam: PatternSeam; side: 'a' | 'b'; colour: number } | null {
+}): { seam: PatternSeam; side: string; colour: number } | null {
   for (const [colour, seam] of pattern.seams.entries()) {
-    for (const side of ['a', 'b'] as const) {
-      if (seam[side].piece === pieceId && runEdges({ outline, side: seam[side] }).includes(index)) {
-        return { seam, side, colour }
+    // `a`, `b`, then any chained sides (`c0`, …).
+    for (const { name, side } of seamSides(seam)) {
+      if (side.piece === pieceId && runEdges({ outline, side }).includes(index)) {
+        return { seam, side: name, colour }
       }
     }
   }
@@ -202,7 +203,7 @@ export function seamEnds({ pattern, pieceId }: { pattern: CanonicalPattern; piec
   const ends = new Set<string>()
 
   for (const seam of pattern.seams) {
-    for (const side of [seam.a, seam.b]) {
+    for (const { side } of seamSides(seam)) {
       if (side.piece === pieceId) {
         ends.add(side.from)
         ends.add(side.to)

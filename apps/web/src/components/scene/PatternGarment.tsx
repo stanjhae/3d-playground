@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { DrapeCancelled } from '../../lib/cloth/cloth-client'
 import { sharedDrapeClient } from '../../lib/cloth/shared-drape'
@@ -17,6 +17,10 @@ import { fetchStoredMesh, storeMesh } from '../../lib/pattern/mesh-sync'
 import { resolveTemplate } from '../../lib/template-manifest'
 import { SeatedForm } from './Garment'
 import { PatternTrims } from './PatternTrims'
+
+// Where a piece being placed starts its drape (pattern build); only with its flag on.
+// Reads the env var directly so a build with the flag off drops the chunk.
+const PlacementGhost = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? lazy(() => import('./PlacementGhost')) : null
 
 /** A drape left alone this long is stored, so the next visit loads it instead of draping. */
 const STORE_AFTER_MS = 30_000
@@ -160,6 +164,11 @@ export default function PatternGarment({
     <>
       <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} /> : null}
+      {PlacementGhost && picking ? (
+        <Suspense fallback={null}>
+          <PlacementGhost pattern={render.pattern} seat={seat} />
+        </Suspense>
+      ) : null}
     </>
   )
 }

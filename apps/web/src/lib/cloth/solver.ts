@@ -46,6 +46,13 @@ export type ClothInput = {
    * along its sewn edges. Absent (every pattern without trims), the solve
    * is exactly as before, so `SOLVER_VERSION` stands.
    */
+  /**
+   * Links (by index into `links`) that resist stretch but not squeezing:
+   * the cloth by an edge gathered into a shorter one (an eased seam with a
+   * stated ease), so it bunches instead of stretching the other side.
+   * Absent (every pattern without one), the solve is exactly as before.
+   */
+  slack?: Uint32Array
   attach?: {
     particle: Uint32Array
     tri: Uint32Array
@@ -121,6 +128,15 @@ export function simulateCloth(input: ClothInput, options: ClothOptions = {}): Cl
     alphaOverDt2[k] = input.compliance[k]! / (dt * dt)
   }
 
+  // A gathered edge's links only pull (`slack`).
+  const tensionOnly = input.slack && input.slack.length > 0 ? new Uint8Array(linkCount) : null
+
+  for (const k of input.slack ?? []) {
+    if (tensionOnly && k < linkCount) {
+      tensionOnly[k] = 1
+    }
+  }
+
   const stitches = input.stitches
   const stitchCount = stitches.length / 2
   const colliders = input.colliders.map((c) => prepareCollider(c, thickness))
@@ -162,8 +178,14 @@ export function simulateCloth(input: ClothInput, options: ClothOptions = {}): Cl
       x[o + 2] = x[o + 2]! + v[o + 2]! * dt
     }
 
-    for (let k = 0; k < linkCount; k += 1) {
-      solveDistance(x, w, links[k * 2]!, links[k * 2 + 1]!, input.rest[k]!, alphaOverDt2[k]!)
+    if (tensionOnly) {
+      for (let k = 0; k < linkCount; k += 1) {
+        solveDistance(x, w, links[k * 2]!, links[k * 2 + 1]!, input.rest[k]!, alphaOverDt2[k]!, tensionOnly[k] === 1)
+      }
+    } else {
+      for (let k = 0; k < linkCount; k += 1) {
+        solveDistance(x, w, links[k * 2]!, links[k * 2 + 1]!, input.rest[k]!, alphaOverDt2[k]!)
+      }
     }
 
     for (let k = 0; k < stitchCount; k += 1) {
@@ -275,7 +297,7 @@ export function simulateCloth(input: ClothInput, options: ClothOptions = {}): Cl
   return { positions: x, seconds: step * dt, settled, substeps: step, stitchGap }
 }
 
-function solveDistance(x: Float64Array, w: Float64Array, i: number, j: number, rest: number, alpha: number) {
+function solveDistance(x: Float64Array, w: Float64Array, i: number, j: number, rest: number, alpha: number, slack = false) {
   const wi = w[i]!
   const wj = w[j]!
   const wsum = wi + wj
@@ -296,6 +318,12 @@ function solveDistance(x: Float64Array, w: Float64Array, i: number, j: number, r
   }
 
   const c = len - rest
+
+  // A slack link lets its ends come closer (the cloth gathers).
+  if (slack && c < 0) {
+    return
+  }
+
   const lambda = -c / (wsum + alpha)
   const sx = (dx / len) * lambda
   const sy = (dy / len) * lambda

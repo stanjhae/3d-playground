@@ -167,7 +167,7 @@ export function sheetEdges({ pattern, piece }: { pattern: CanonicalPattern; piec
   return piece.outline.map((point, index) => {
     const next = piece.outline[(index + 1) % piece.outline.length]!
     const sewn = seamOnEdge({ pattern, pieceId: piece.id, outline: piece.outline, index })
-    const other = sewn ? sewn.seam[sewn.side === 'a' ? 'b' : 'a'].piece : ''
+    const other = sewn ? (sewn.side === 'a' ? sewn.seam.b : sewn.seam.a).piece : ''
     return {
       index,
       from: point.id,

@@ -81,7 +81,8 @@ function quantise(v: Vec3): Vec3 {
 
 /**
  * A placement for one piece. `outline` is its flattened outline in
- * millimetres, which a wrap needs to measure the piece's girth.
+ * millimetres, which a wrap needs to measure the piece's girth. On a
+ * wrap, `offset[0]` turns the piece round the axis by that much arc.
  */
 export function placementFor({ place, outline }: { place: PatternPlacement; outline: readonly Point2[] }): Placement {
   const [ox, oy, oz] = place.offset
@@ -123,8 +124,11 @@ export function placementFor({ place, outline }: { place: PatternPlacement; outl
     const half = Math.max(1, (right - left) / 2)
     const mid = (left + right) / 2
     const t = Math.max(-1, Math.min(1, (x - mid) / half))
-    const phi = Math.PI * t
     const radius = (half * 2) / (2 * Math.PI) / 1000 + oz / 1000
+    // `ox` turns a wrap round its axis, millimetres along the ring (a shirt
+    // collar's ends to the front). Every older wrap has 0 there, so it
+    // starts exactly where it did.
+    const phi = Math.PI * t + (ox === 0 ? 0 : ox / ((half * 2) / (2 * Math.PI)))
     const along = axis.down ? (oy + (top - y)) / 1000 : (oy + y) / 1000
     const centre = add(axis.origin, axis.along, along)
     const ring = add(add([0, 0, 0], axis.out, Math.cos(phi)), axis.right, Math.sin(phi))
