@@ -3,11 +3,11 @@ import { describe, expect, test } from 'vitest'
 import { collisionModeFor } from './collision-mode'
 
 describe('which collision mode a device drapes with', () => {
-  test('full on every device, phones included, until the light mode drapes faster', () => {
+  test('full on a laptop, light on a phone-class CPU or a low-memory device', () => {
     expect(collisionModeFor({ cores: 8, memoryGb: 8 })).toBe('full')
     expect(collisionModeFor({})).toBe('full')
-    expect(collisionModeFor({ cores: 4 })).toBe('full')
-    expect(collisionModeFor({ cores: 2, memoryGb: 1 })).toBe('full')
+    expect(collisionModeFor({ cores: 4 })).toBe('light')
+    expect(collisionModeFor({ cores: 8, memoryGb: 2 })).toBe('light')
   })
 
   test('the address can say which, and nothing else', () => {
