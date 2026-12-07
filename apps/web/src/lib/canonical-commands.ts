@@ -1,4 +1,5 @@
 import type { CanonicalPattern } from './pattern/pattern-document.ts'
+import { type GarmentTrims, normalizeTrims } from './trims/garment-trims.ts'
 import {
   type CanonicalColourway,
   type CanonicalDocument,
@@ -138,6 +139,8 @@ export type CanonicalCommand =
   | { type: 'reorderColourways'; order: string[] }
   /** The figure it's tried on (`CanonicalDocument.avatar`); null for none. */
   | { type: 'setAvatar'; avatar: CanonicalAvatar | null }
+  /** Trims anywhere, whole (`trims/garment-trims.ts`); null, or nothing in it, leaves them out. */
+  | { type: 'setTrims'; trims: GarmentTrims | null }
   /** Several commands as one undo step, e.g. clearing every paint layer. */
   | { type: 'batch'; commands: CanonicalCommand[] }
 
@@ -613,6 +616,18 @@ function applyToDocument({
       next.avatar = { id: command.avatar.id }
     } else {
       delete next.avatar
+    }
+
+    return { ok: true, document: next }
+  }
+
+  if (command.type === 'setTrims') {
+    const trims = normalizeTrims(command.trims)
+
+    if (trims) {
+      next.trims = structuredClone(trims)
+    } else {
+      delete next.trims
     }
 
     return { ok: true, document: next }

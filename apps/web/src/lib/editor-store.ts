@@ -111,6 +111,7 @@ import {
 } from './canonical-commands'
 import { upgradeToCurrentTemplate } from './template-upgrade'
 import { canonicalPanel, renderPanel, renderPanelSurface, rendersMirrored } from './render-projection'
+import { editTrims, mapTrimPanels, type TrimEdit, type TrimEditResult } from './trims/garment-trims'
 import { acrossFace, faceMiddle, fitDocumentToPrintFaces, fitPanelToPrintFace, fitToPrintFace, printFace } from './print-face'
 import { NUDGE_MERGE_MS } from './studio-keys'
 import { clampShape, type GarmentShape, type ShapeSpec } from './garment-shape-params'
@@ -139,7 +140,8 @@ export type StudioView = 'draw' | 'cloth'
 export type EditorPaintTool = StrokeTool | 'type'
 export type CreateStep = CreateStepId
 /** The Design step's tools. Each shows its own panel; none changes the design. */
-export const DESIGN_TOOLS = ['draw', 'text', 'graphics', 'upload'] as const
+/** `trims` is offered only with `VITE_FLP_TRIMS` (`studio-flags.ts`). */
+export const DESIGN_TOOLS = ['draw', 'text', 'graphics', 'upload', 'trims'] as const
 
 export type DesignTool = (typeof DESIGN_TOOLS)[number]
 export type CameraPreset = 'front' | 'threeQuarter' | 'back' | 'left' | 'right' | 'orbit'
@@ -215,6 +217,11 @@ type EditorState = {
   studioView: StudioView
   activeStroke: Stroke | null
   selectedLayerId: string | null
+  /**
+   * The pocket or button picked in the Trims tool (`garment-trims.ts`), or
+   * 'collar'. Picking a layer lets it go, and leaving the tool does too.
+   */
+  selectedTrimId: string | null
   /**
    * Items picked together with the selected one (multi-select, 1 Dec). It
    * counts only while it holds `selectedLayerId`, so any other way of
@@ -460,6 +467,13 @@ type EditorState = {
   }: {
     selectedLayerId: string | null
   }) => void
+  /** Picks a trim (null lets go); any picked layer is let go. */
+  selectTrim: ({ trimId }: { trimId: string | null }) => void
+  /**
+   * One edit of the trims anywhere (`editTrims`, render panels), as one undo
+   * step. A trim it adds or copies is picked. Returns why it was refused.
+   */
+  editGarmentTrims: ({ edit }: { edit: TrimEdit }) => TrimEditResult
   /** Shift-click: adds an item on the same side to the selection, or takes it out. */
   toggleInSelection: ({ layerId }: { layerId: string }) => void
   /** Selects these items together (a drag-box, Select all); the last is the one the inspector shows. */
@@ -1153,6 +1167,7 @@ const INITIAL_EDITOR_STATE = {
   studioView: 'cloth' as StudioView,
   activeStroke: null as Stroke | null,
   selectedLayerId: null as string | null,
+  selectedTrimId: null as string | null,
   multiSelection: [] as string[],
   activeLayerEdit: null as LayerEdit | null,
   textFace: 'display' as TextFace,
@@ -1992,6 +2007,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       // Picking Draw is picking up the brush: what was picked is let go, so
       // the first stroke draws rather than only letting go of it.
       ...(designTool === 'draw' && state.designTool !== 'draw' ? { selectedLayerId: null, multiSelection: [], activeLayerEdit: null } : {}),
+      // Trims are picked only in their own tool; layers aren't there.
+      ...(designTool === 'trims' && state.designTool !== 'trims' ? { selectedLayerId: null, multiSelection: [], activeLayerEdit: null } : {}),
+      ...(designTool !== 'trims' ? { selectedTrimId: null } : {}),
     }))
   },
   setRotateView: ({ rotateView }) => {
@@ -2526,8 +2544,51 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       // The panel follows its layer, so a typed word lands beside it.
       const layer = state.document.layers.find((entry) => entry.id === selectedLayerId)
       const panel = layer && 'panel' in layer ? layer.panel : state.paintPanel
-      return { selectedLayerId, multiSelection: [], activeLayerEdit: null, paintPanel: panel }
+      return { selectedLayerId, multiSelection: [], activeLayerEdit: null, paintPanel: panel, ...(selectedLayerId ? { selectedTrimId: null } : {}) }
     })
+  },
+  selectTrim: ({ trimId }) => {
+    set((state) => {
+      const trims = state.document.trims
+      const placed = [...(trims?.pockets ?? []), ...(trims?.buttons ?? [])].find((entry) => entry.id === trimId)
+      return {
+        selectedTrimId: trimId,
+        ...(trimId ? { selectedLayerId: null, multiSelection: [], activeLayerEdit: null } : {}),
+        ...(placed ? { paintPanel: placed.panel } : {}),
+      }
+    })
+  },
+  editGarmentTrims: ({ edit }) => {
+    if (!teeActive()) {
+      return { ok: false, reason: 'Trims go on this garment once it has loaded.' }
+    }
+
+    const result = editTrims({ trims: get().document.trims, edit })
+
+    if (!result.ok) {
+      return result
+    }
+
+    // The studio speaks render panels; the document stores its own.
+    const template = tee.stack.document.template
+    const trims = result.trims
+      ? mapTrimPanels({
+          trims: result.trims,
+          panelOf: (panel) => canonicalPanel({ renderPanel: panel, template }),
+          mirrored: (panel) => rendersMirrored({ template, panel: canonicalPanel({ renderPanel: panel, template }) }),
+        })
+      : null
+    const step = runTeeCommand({ engine: tee, command: { type: 'setTrims', trims } })
+
+    if (step.refusal || step.issues) {
+      set(syncFromStack())
+      return { ok: false, reason: step.refusal ?? 'That trim doesn’t fit there.' }
+    }
+
+    tee = step.engine
+    const picked = result.id ?? (edit.type === 'remove' ? null : get().selectedTrimId)
+    set(syncFromStack({ extra: { selectedTrimId: picked, ...(picked ? { selectedLayerId: null, multiSelection: [], activeLayerEdit: null } : {}) } }))
+    return result
   },
   toggleInSelection: ({ layerId }) => {
     set((state) => {
