@@ -5,8 +5,9 @@ import type { DrapedMesh } from '../cloth/drape-job.ts'
 import type { PanelId, PatternRender } from '../design-document.ts'
 import { resolveTemplate } from '../template-manifest.ts'
 import { expandPieces } from './mirror.ts'
-import type { CanonicalPattern } from './pattern-document.ts'
+import type { CanonicalPattern, PatternPocket } from './pattern-document.ts'
 import { type PatternTemplate, patternTemplateFor } from './templates.ts'
+import { pocketPieceId } from './trim-cloth.ts'
 
 type UvRect = { u0: number; v0: number; u1: number; v1: number }
 
@@ -40,6 +41,11 @@ export function patternSeat({ pattern }: { pattern: CanonicalPattern }): [number
  * (as seen from outside, which is how render panels are drawn), inside that
  * panel's atlas rectangle. A vertex whose panel has no rectangle gets
  * (−1, −1) and takes no ink.
+ *
+ * A pocket (`pocket:<id>`) is meshed in its host's frame, so a matched one
+ * takes exactly the host's print under it and the print runs on across it.
+ * One with its own print takes the whole of the host panel's print, scaled
+ * to cover the pocket; a plain one takes none.
  */
 export function patternPrintUv({
   mesh,
@@ -58,14 +64,17 @@ export function patternPrintUv({
   const frames = template?.frames ?? {}
   const printFrames = template?.printFrames ?? {}
   const pieces = new Map(expandPieces({ pattern }).map((piece) => [piece.id, piece]))
+  const pockets = new Map((pattern.trims?.pockets ?? []).map((pocket) => [pocketPieceId(pocket.id), pocket]))
   const out = new Float32Array(mesh.pieceOf.length * 2)
 
   for (let i = 0; i < mesh.pieceOf.length; i += 1) {
-    const piece = pieces.get(mesh.pieceIds[mesh.pieceOf[i]!]!)
+    const meshPiece = mesh.pieceIds[mesh.pieceOf[i]!]!
+    const pocket: PatternPocket | undefined = pockets.get(meshPiece)
+    const piece = pieces.get(pocket ? pocket.piece : meshPiece)
     const frame = piece ? frames[piece.panel] : undefined
     const rect = piece ? panelUv[render.renderPanels[piece.panel] ?? (piece.panel as PanelId)] : undefined
 
-    if (!piece || !frame || !rect) {
+    if (!piece || !frame || !rect || pocket?.print === 'plain') {
       out[i * 2] = -1
       out[i * 2 + 1] = -1
       continue
@@ -73,10 +82,14 @@ export function patternPrintUv({
 
     // The print's own part of the frame, at the model's scale; the whole frame by default.
     const print = printFrames[piece.panel] ?? { x: 0, y: 0, width: frame.width, height: frame.height }
+    const x = mesh.flat[i * 2]!
+    const y = mesh.flat[i * 2 + 1]!
     // Cloth past the print (a lengthened sleeve, a side wrapping round)
     // takes its edge: a print never spills into another panel's part of the atlas.
-    const u = Math.min(1, Math.max(0, (piece.panelOrigin[0] + mesh.flat[i * 2]! - print.x) / print.width))
-    const v = Math.min(1, Math.max(0, (piece.panelOrigin[1] + mesh.flat[i * 2 + 1]! - print.y) / print.height))
+    // Its own print: the panel's whole print, scaled (not stretched) to cover the pocket and centred on it.
+    const cover = pocket?.print === 'own' ? Math.max(pocket.w / print.width, pocket.h / print.height) : 0
+    const u = Math.min(1, Math.max(0, pocket && cover ? 0.5 + (x - pocket.x) / (print.width * cover) : (piece.panelOrigin[0] + x - print.x) / print.width))
+    const v = Math.min(1, Math.max(0, pocket && cover ? 0.5 + (y - pocket.y) / (print.height * cover) : (piece.panelOrigin[1] + y - print.y) / print.height))
     out[i * 2] = rect.u0 + u * (rect.u1 - rect.u0)
     out[i * 2 + 1] = rect.v0 + v * (rect.v1 - rect.v0)
   }

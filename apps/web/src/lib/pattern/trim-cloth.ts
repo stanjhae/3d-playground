@@ -35,8 +35,13 @@ const POCKET_LAYER_M = 0.0025
 const POCKET_REST_COMPLIANCE = 2e-4
 /** …and its open edges: a hemmed mouth stands a little proud, but no more. */
 const POCKET_LIP_COMPLIANCE = 5e-5
-/** Pockets are meshed this finely at most, millimetres. */
-const POCKET_MIN_SPACING = 11
+/**
+ * Pockets are meshed this finely at most, millimetres. At 11 a pocket's
+ * particles (about 7% of the garment's) kept some drapes restless for longer:
+ * on a 4×-slower phone the coat took 49% longer to drape with a pocket. At 16
+ * that is 3–12% on the tee, hoodie and coat, and the pocket still lies flat.
+ */
+const POCKET_MIN_SPACING = 16
 /** Pockets may add this share of the garment's particles (the brief's budget is 15%, boundary included). */
 export const POCKET_PARTICLE_SHARE = 0.11
 

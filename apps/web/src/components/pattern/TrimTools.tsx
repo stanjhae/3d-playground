@@ -1,15 +1,16 @@
 import { useState } from 'react'
 
 import { cn } from '../../lib/cn'
-import { type CanonicalPattern, PATTERN_TRIM_LIMITS, POCKET_EDGES, type PocketEdge } from '../../lib/pattern/pattern-document'
+import { type CanonicalPattern, PATTERN_TRIM_LIMITS, POCKET_EDGES, POCKET_PRINTS, type PocketEdge, type PocketPrint } from '../../lib/pattern/pattern-document'
 import { useTrimView } from '../../lib/pattern/trim-view'
-import { DEFAULT_COLLAR, DEFAULT_FLAP, describeTrim, resizePocket, setButtonSize, setCollar, setPocketFlap, setPocketSewn } from '../../lib/pattern/trims'
+import { DEFAULT_COLLAR, DEFAULT_FLAP, DRESS_POCKET_REFUSAL, describeTrim, pocketPrintText, resizePocket, setButtonSize, setCollar, setPocketFlap, setPocketPrint, setPocketSewn, takesPockets } from '../../lib/pattern/trims'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 
 const buttonClass = cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent disabled:opacity-50', chromeTextClass())
 const fieldClass = cn('min-h-11 w-24 border border-flv-line bg-flv-paper px-2 text-flv-ink', chromeTextClass())
 
 const EDGE_LABELS: Record<PocketEdge, string> = { top: 'Top', right: 'Right side', bottom: 'Bottom', left: 'Left side' }
+const PRINT_LABELS: Record<PocketPrint, string> = { matched: 'Matched', own: 'Its own', plain: 'Plain' }
 
 /**
  * Trims in the Pattern editor (behind `VITE_FLP_TRIMS`): add a pocket to
@@ -22,6 +23,7 @@ const EDGE_LABELS: Record<PocketEdge, string> = { top: 'Top', right: 'Right side
 export function TrimTools({
   pattern,
   pieceLabel,
+  pocketLabel = pieceLabel,
   placing,
   onAddPocket,
   onAddButton,
@@ -30,6 +32,8 @@ export function TrimTools({
   pattern: CanonicalPattern
   /** The piece a new pocket or button goes on. */
   pieceLabel: string
+  /** The piece a new pocket goes on, when that differs (trousers: the back). */
+  pocketLabel?: string
   /** A button is waiting for a click on the sheet. */
   placing: boolean
   onAddPocket: () => void
@@ -84,7 +88,11 @@ export function TrimTools({
               ? `${PATTERN_TRIM_LIMITS.pockets} pockets is the most a garment takes.`
               : fullButtons
                 ? `${PATTERN_TRIM_LIMITS.buttons} buttons is the most a garment takes.`
-                : `New pockets and buttons go on ${pieceLabel}; click another piece to change that.`}
+                : !takesPockets({ pattern })
+                  ? `${DRESS_POCKET_REFUSAL} New buttons go on ${pieceLabel}; click another piece to change that.`
+                  : pocketLabel === pieceLabel
+                  ? `New pockets and buttons go on ${pieceLabel}; click another piece to change that.`
+                  : `New pockets go on ${pocketLabel} and buttons on ${pieceLabel}; click a piece to put both there.`}
       </p>
       {collar ? (
         <label className="flex flex-wrap items-center gap-2">
@@ -241,6 +249,27 @@ export function SelectedTrimTools({
               {sewnHint}
             </p>
           ) : null}
+          <fieldset className="flex flex-col gap-1">
+            <legend className={chromeMutedClass()}>Print</legend>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {POCKET_PRINTS.map((print) => (
+                <label key={print} className={cn('flex min-h-11 items-center gap-2 text-flv-ink', chromeTextClass())}>
+                  <input
+                    type="radio"
+                    name={`pocket-print-${pocket.id}`}
+                    value={print}
+                    checked={(pocket.print ?? 'matched') === print}
+                    onChange={() => onCommit(setPocketPrint({ pattern, id, print }), `Pocket print: ${PRINT_LABELS[print].toLowerCase()}`)}
+                    className="accent-flv-accent"
+                  />
+                  {PRINT_LABELS[print]}
+                </label>
+              ))}
+            </div>
+            <p className={chromeMutedClass()} data-testid="pocket-print-note">
+              {pocketPrintText({ print: pocket.print, host: pattern.pieces.find((piece) => piece.id === pocket.piece)?.label ?? 'piece' })}.
+            </p>
+          </fieldset>
           <fieldset className="flex flex-wrap items-end gap-x-3 gap-y-1" data-testid="pattern-flap-tools">
             <legend className={chromeMutedClass()}>Flap</legend>
             <label className={cn('flex min-h-11 items-center gap-2 text-flv-ink', chromeTextClass())}>

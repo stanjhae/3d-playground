@@ -1,4 +1,4 @@
-import type { Mesh } from 'three'
+import type { Mesh, Object3D } from 'three'
 
 /**
  * The studio's garment as it is drawn now (shaped, fitted, or draped in
@@ -20,4 +20,26 @@ export function clearStudioGarment({ meshes }: { meshes: readonly Mesh[] }) {
 
 export function getStudioGarment() {
   return current
+}
+
+/**
+ * The trims dressed on the studio's drape (`PatternTrims`): buttons,
+ * topstitching, pocket lips and the collar. They sit beside the garment's
+ * meshes, not in them, so the model download asks for them separately.
+ */
+let trims: Object3D | null = null
+
+export function setStudioTrims({ root }: { root: Object3D }) {
+  trims = root
+}
+
+/** As with the garment: only the trims that set it can clear it. */
+export function clearStudioTrims({ root }: { root: Object3D }) {
+  if (trims === root) {
+    trims = null
+  }
+}
+
+export function getStudioTrims() {
+  return trims
 }
