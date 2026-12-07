@@ -4,10 +4,15 @@ import {
   CanvasTexture,
   DataTexture,
   Group,
+  InstancedMesh,
+  Matrix3,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   SRGBColorSpace,
+  Vector3,
   type Material,
+  type Object3D,
   type Texture,
 } from 'three'
 
@@ -211,19 +216,119 @@ function exportMaterial({ material, atlas, channel, cache }: { material: Materia
   return out
 }
 
-/** The garment's meshes, copied into one group in the scene's frame, print baked. */
-export function garmentExportScene({ meshes, atlas }: { meshes: readonly Mesh[]; atlas: HTMLCanvasElement }) {
+/** Whether an object and everything above it are drawn. */
+function shown(object: Object3D) {
+  for (let at: Object3D | null = object; at; at = at.parent) {
+    if (!at.visible) {
+      return false
+    }
+  }
+
+  return true
+}
+
+/**
+ * The trims' meshes, flattened. Each keeps its own world placement, so a
+ * button's parts land where the button is drawn.
+ */
+function trimMeshes(trims: Object3D | null | undefined) {
+  const out: Mesh[] = []
+  trims?.updateWorldMatrix(true, true)
+  trims?.traverse((object) => {
+    if (object instanceof Mesh && shown(object)) {
+      out.push(object)
+    }
+  })
+  return out
+}
+
+/**
+ * An instanced mesh (the topstitch dashes) as one plain geometry, every
+ * instance laid out where it is drawn. GLB has an instancing extension, but
+ * not every viewer reads it; a few hundred small boxes cost little.
+ */
+function unrolled(mesh: InstancedMesh) {
+  const source = mesh.geometry
+  const geometry = new BufferGeometry()
+  const instance = new Matrix4()
+  const normalMatrix = new Matrix3()
+  const count = mesh.count
+  const position = source.getAttribute('position')
+  const normal = source.getAttribute('normal')
+  const uv = source.getAttribute('uv')
+  const index = source.index
+  const vertices = position.count
+  const positions = new Float32Array(vertices * count * 3)
+  const normals = normal ? new Float32Array(vertices * count * 3) : null
+  const uvs = uv ? new Float32Array(vertices * count * 2) : null
+  const indices = index ? new Uint32Array(index.count * count) : null
+  const p = new Vector3()
+
+  for (let k = 0; k < count; k += 1) {
+    mesh.getMatrixAt(k, instance)
+    normalMatrix.getNormalMatrix(instance)
+
+    for (let v = 0; v < vertices; v += 1) {
+      const at = k * vertices + v
+      p.fromBufferAttribute(position, v).applyMatrix4(instance).toArray(positions, at * 3)
+
+      if (normals && normal) {
+        p.fromBufferAttribute(normal, v).applyMatrix3(normalMatrix).normalize().toArray(normals, at * 3)
+      }
+
+      if (uvs && uv) {
+        uvs[at * 2] = uv.getX(v)
+        uvs[at * 2 + 1] = uv.getY(v)
+      }
+    }
+
+    if (indices && index) {
+      for (let i = 0; i < index.count; i += 1) {
+        indices[k * index.count + i] = index.getX(i) + k * vertices
+      }
+    }
+  }
+
+  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+
+  if (normals) {
+    geometry.setAttribute('normal', new BufferAttribute(normals, 3))
+  }
+
+  if (uvs) {
+    geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
+  }
+
+  if (indices) {
+    geometry.setIndex(new BufferAttribute(indices, 1))
+  }
+
+  return geometry
+}
+
+/**
+ * The garment's meshes, copied into one group in the scene's frame, print
+ * baked; and the trims dressed on it (Pattern mode), with the same
+ * geometry and materials as on screen.
+ */
+export function garmentExportScene({ meshes, trims, atlas }: { meshes: readonly Mesh[]; trims?: Object3D | null; atlas: HTMLCanvasElement }) {
   const cache: ExportCache = { made: new Set(), copies: new Map(), baked: new Map(), canvases: new Map(), pixels: new Map(), normals: new Map() }
   const { made } = cache
   const root = new Group()
   root.name = 'garment'
 
-  for (const mesh of meshes) {
-    if (!mesh.visible) {
+  for (const mesh of [...meshes, ...trimMeshes(trims)]) {
+    if (!shown(mesh)) {
       continue
     }
 
-    const source = mesh.geometry
+    const instanced = mesh instanceof InstancedMesh ? unrolled(mesh) : null
+
+    if (instanced) {
+      made.add(instanced)
+    }
+
+    const source = instanced ?? mesh.geometry
     const geometry = new BufferGeometry()
     // The print UVs, under three's name for TEXCOORD_1 (the studio also keeps a copy as `inkUv`).
     const printUv = source.getAttribute('inkUv') ? 1 : 0
@@ -263,10 +368,10 @@ export function garmentExportScene({ meshes, atlas }: { meshes: readonly Mesh[];
   return { root, dispose: () => made.forEach((item) => item.dispose()) }
 }
 
-/** The garment as GLB bytes. GLTFExporter is its own chunk, fetched on first use. */
-export async function garmentGlb({ meshes, atlas }: { meshes: readonly Mesh[]; atlas: HTMLCanvasElement }) {
+/** The garment (and its trims) as GLB bytes. GLTFExporter is its own chunk, fetched on first use. */
+export async function garmentGlb({ meshes, trims, atlas }: { meshes: readonly Mesh[]; trims?: Object3D | null; atlas: HTMLCanvasElement }) {
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
-  const { root, dispose } = garmentExportScene({ meshes, atlas })
+  const { root, dispose } = garmentExportScene({ meshes, trims, atlas })
 
   try {
     return (await new GLTFExporter().parseAsync(root, { binary: true })) as ArrayBuffer

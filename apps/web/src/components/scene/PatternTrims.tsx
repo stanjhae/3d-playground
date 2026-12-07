@@ -23,6 +23,7 @@ import {
 } from 'three'
 
 import type { DrapedMesh } from '../../lib/cloth/drape-job'
+import { clearStudioTrims, setStudioTrims } from '../../lib/export/studio-garment'
 import type { CanonicalPattern, PatternPocket, PocketEdge } from '../../lib/pattern/pattern-document'
 import { type Bary, baryPoint, locate, locateButton, trimLayout } from '../../lib/pattern/trim-cloth'
 import { pocketStitchRuns } from '../../lib/pattern/trims'
@@ -74,8 +75,19 @@ function ribNormalMap() {
 
 type Surface = { point: Vector3; normal: Vector3 }
 
-export function PatternTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string }) {
+export function PatternTrims({ mesh, pattern, seat, color, studio }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string; studio: boolean }) {
   const group = useMemo(() => dressTrims({ mesh, pattern, seat, color }), [color, mesh, pattern, seat])
+
+  // The studio's trims go into "3D model (GLB)" beside its garment (`export/garment-glb.ts`).
+  useEffect(() => {
+    if (!studio) {
+      return
+    }
+
+    const { root } = group
+    setStudioTrims({ root })
+    return () => clearStudioTrims({ root })
+  }, [group, studio])
 
   useEffect(() => {
     useTrimView.setState(group.view)
@@ -98,7 +110,8 @@ export function PatternTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh;
   return <primitive object={group.root} />
 }
 
-function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string }) {
+/** The trims' meshes on a drape, in the scene's frame (`seat` is where the drape sits). */
+export function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string }) {
   const root = new Group()
   root.name = 'pattern-trims'
   const view = { ...EMPTY_TRIM_VIEW }
@@ -207,10 +220,9 @@ function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern:
     }
 
     const { point, normal } = surfaceAt(bary)
-    const made = buttonModel({ sizeMm: button.size, thread })
+    const made = buttonModel({ name: `trim-button-${button.id}`, sizeMm: button.size, thread })
     made.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), normal)
     made.position.copy(point).addScaledVector(normal, 0.0008)
-    made.name = `trim-button-${button.id}`
     root.add(made)
     view.buttons += 1
   }
@@ -353,10 +365,11 @@ function lipGeometry({
   return geometry
 }
 
-/** A lathe-turned four-hole button, `sizeMm` across, cross-stitched on. */
-function buttonModel({ sizeMm, thread }: { sizeMm: number; thread: Material }) {
+/** A lathe-turned four-hole button, `sizeMm` across, cross-stitched on; its parts named after it. */
+function buttonModel({ name, sizeMm, thread }: { name: string; sizeMm: number; thread: Material }) {
   const s = sizeMm / 15
   const button = new Group()
+  button.name = name
   const profile = [
     [0, 0.0012],
     [0.0045, 0.0011],
@@ -365,7 +378,10 @@ function buttonModel({ sizeMm, thread }: { sizeMm: number; thread: Material }) {
     [0.0074, 0.0004],
     [0.0068, 0],
   ].map(([r, h]) => new Vector2(r! * s, h!))
-  button.add(new Mesh(new LatheGeometry(profile, 40), new MeshStandardMaterial({ color: '#d9cdb4', roughness: 0.35, metalness: 0.05 })))
+  // Parts are named so the model download (GLB) reads as a button, not as anonymous meshes.
+  const body = new Mesh(new LatheGeometry(profile, 40), new MeshStandardMaterial({ color: '#d9cdb4', roughness: 0.35, metalness: 0.05 }))
+  body.name = `${name}-body`
+  button.add(body)
   const holeMaterial = new MeshStandardMaterial({ color: '#3a3128', roughness: 0.9 })
 
   for (const [hx, hz] of [
@@ -375,12 +391,14 @@ function buttonModel({ sizeMm, thread }: { sizeMm: number; thread: Material }) {
     [-0.0018, -0.0018],
   ] as const) {
     const hole = new Mesh(new CylinderGeometry(0.0007 * s, 0.0007 * s, 0.0004, 12), holeMaterial)
+    hole.name = `${name}-hole`
     hole.position.set(hx * s, 0.00125, hz * s)
     button.add(hole)
   }
 
   for (const angle of [Math.PI / 4, -Math.PI / 4]) {
     const bar = new Mesh(new BoxGeometry(0.0052 * s, 0.0005, 0.0006), thread)
+    bar.name = `${name}-thread`
     bar.position.y = 0.0014
     bar.rotation.y = angle
     button.add(bar)

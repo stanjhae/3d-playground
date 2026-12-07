@@ -163,7 +163,7 @@ export default function PatternGarment({
   return (
     <>
       <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
-      {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} /> : null}
+      {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} /> : null}
       {PlacementGhost && picking ? (
         <Suspense fallback={null}>
           <PlacementGhost pattern={render.pattern} seat={seat} />

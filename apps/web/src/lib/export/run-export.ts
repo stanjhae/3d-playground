@@ -9,7 +9,7 @@ import { patternDxf } from './pattern-dxf.ts'
 import { exportPieces } from './pattern-pieces.ts'
 import { patternSvg } from './pattern-svg.ts'
 import { jpegBytesOf } from './pdf-writer.ts'
-import { getStudioGarment } from './studio-garment.ts'
+import { getStudioGarment, getStudioTrims } from './studio-garment.ts'
 import { techPackPdf, type TechPackPicture } from './tech-pack.ts'
 import { techPackSpec } from './tech-pack-spec.ts'
 import { withoutTrims } from '../pattern/trims.ts'
@@ -57,7 +57,9 @@ export async function downloadModel() {
 
   const document = useEditorStore.getState().document
   const atlas = await designAtlasCanvas({ document, size: Math.max(SHEET_ATLAS_SIZE, document.atlasSize ?? 0) })
-  return save({ data: await garmentGlb({ meshes, atlas }), type: 'model/gltf-binary', kind: 'model', extension: 'glb' })
+  // Pattern mode's buttons, topstitching and collar, dressed on the drape beside the garment.
+  const trims = TRIMS ? getStudioTrims() : null
+  return save({ data: await garmentGlb({ meshes, trims, atlas }), type: 'model/gltf-binary', kind: 'model', extension: 'glb' })
 }
 
 /** Every pattern piece at 1:1 in millimetres, as SVG or AAMA DXF. */
