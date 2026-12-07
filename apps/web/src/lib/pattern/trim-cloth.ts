@@ -1,4 +1,5 @@
-import { type BuiltCloth, type ClothPiece, FABRICS, buildCloth } from './build-cloth.ts'
+import { type BuiltCloth, type ClothPiece, FABRICS, FABRIC_THICKNESS_MM, buildCloth } from './build-cloth.ts'
+import { DEFAULT_CLOTH_THICKNESS } from '../cloth/solver.ts'
 import { expandPieces } from './mirror.ts'
 import type { CanonicalPattern, PatternPocket } from './pattern-document.ts'
 import { type Point2, distanceToPolygon, pointInPolygon } from './triangulate.ts'
@@ -175,6 +176,7 @@ export function addTrims({ built, pattern }: { built: BuiltCloth; pattern: Canon
       },
       stretchCompliance: fabric.stretch,
       bendCompliance: fabric.bend,
+      thickness: FABRIC_THICKNESS_MM[drawn.get(pocket.piece)?.fabric ?? 'jersey'] / 1000,
       ...(fabric.massScale !== undefined && fabric.massScale !== 1 ? { massScale: fabric.massScale } : {}),
     }
   })
@@ -238,6 +240,8 @@ export function addTrims({ built, pattern }: { built: BuiltCloth; pattern: Canon
         built.input.invMass || extra.input.invMass
           ? concat((k) => new Float64Array(k), built.input.invMass ?? new Float64Array(base).fill(1), extra.input.invMass ?? new Float64Array(count).fill(1))
           : undefined,
+      triangles: concat((k) => new Uint32Array(k), built.input.triangles ?? new Uint32Array(0), extra.input.triangles ?? new Uint32Array(0), base),
+      clothThickness: concat((k) => new Float64Array(k), built.input.clothThickness ?? new Float64Array(base).fill(DEFAULT_CLOTH_THICKNESS), extra.input.clothThickness ?? new Float64Array(count).fill(DEFAULT_CLOTH_THICKNESS)),
       holdY: built.input.holdY ? concat((k) => new Float64Array(k), built.input.holdY, new Float64Array(count).fill(-Infinity)) : undefined,
       attach: {
         particle: Uint32Array.from(attachParticle),

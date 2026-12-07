@@ -110,7 +110,8 @@ describe('draping the fixture tee', () => {
     const second = drape().result.positions
     expect(second.length).toBe(first.length)
     expect(second.every((value, index) => value === first[index])).toBe(true)
-    // FNV-1a of the settled positions, pinned on master before cut-outs (C2).
+    // FNV-1a of the settled positions, pinned on master before cut-outs (C2),
+    // and again with cloth-to-cloth collision (SOLVER_VERSION 2).
     let h = 0x811c9dc5
 
     for (const byte of new Uint8Array(first.buffer)) {
@@ -202,4 +203,4 @@ describe('draping the fixture tee', () => {
   }, 20_000)
 })
 
-const PINNED_TEE_DRAPE = 'b688d0e6'
+const PINNED_TEE_DRAPE = '22826b69'
