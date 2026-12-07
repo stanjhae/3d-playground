@@ -1,4 +1,4 @@
-import { Box3, Mesh, type Object3D, Vector3 } from 'three'
+import { Box3, InstancedMesh, Matrix4, Mesh, type Object3D, Vector3 } from 'three'
 
 import type { Box } from './fit-camera'
 import { figureStillBounds } from './studio-camera'
@@ -45,9 +45,24 @@ function isLitSurface(object: Object3D): object is Mesh {
 function surfaceBox({ root }: { root: Object3D }) {
   const box = new Box3()
   const point = new Vector3()
+  const instance = new Matrix4()
+  const corners = new Box3()
 
   root.traverseVisible((node) => {
     if (!isLitSurface(node)) {
+      return
+    }
+
+    // Instanced trims (stitches, buttons): each copy where it sits, not the
+    // shared shape at the origin, which framed a unit box round the root.
+    if (node instanceof InstancedMesh) {
+      if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
+
+      for (let index = 0; index < node.count; index += 1) {
+        node.getMatrixAt(index, instance)
+        box.union(corners.copy(node.geometry.boundingBox!).applyMatrix4(instance.premultiply(node.matrixWorld)))
+      }
+
       return
     }
 

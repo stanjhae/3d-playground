@@ -1,0 +1,332 @@
+import { useEffect, useId, useState } from 'react'
+
+import { cn } from '../../lib/cn'
+import { useEditorStore } from '../../lib/editor-store'
+import { railFrameClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { announce } from '../../lib/studio-announcer'
+import {
+  BUTTON_SWATCHES,
+  COLLAR_STYLES,
+  type CollarStyle,
+  DEFAULT_COLLAR_MM,
+  TRIM_LIMITS,
+  type TrimEdit,
+  type TrimKind,
+  collarName,
+  describeGarmentTrim,
+  newTrimId,
+  trimName,
+} from '../../lib/trims/garment-trims'
+import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
+import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
+import { defaultSpot, panelLabelOf, panelScaleOf } from './trim-scale'
+
+/**
+ * The Trims tool (trims anywhere, behind `VITE_FLP_TRIMS`): add a patch
+ * pocket or a button, then drag it on a side or nudge it with the arrow
+ * keys; pick a collar. A click on Add waits for a click on a side or on
+ * the garment; from the keyboard it goes straight onto the side being
+ * worked on. Every change is one undo step.
+ */
+export default function TrimsPanel() {
+  const trims = useEditorStore((state) => state.document.trims)
+  const pattern = useEditorStore((state) => Boolean(state.document.pattern))
+  const selectedTrimId = useEditorStore((state) => state.selectedTrimId)
+  const paintPanel = useEditorStore((state) => state.paintPanel)
+  const placing = useTrimPlacing((state) => state.kind)
+  const view = useGarmentTrimView()
+  const [notice, setNotice] = useState('')
+  const headingId = useId()
+  const pockets = trims?.pockets?.length ?? 0
+  const buttons = trims?.buttons?.length ?? 0
+  const collar = trims?.collar ?? null
+
+  // Leaving the tool (or this garment) drops a placement still waiting.
+  useEffect(() => () => useTrimPlacing.setState({ kind: null }), [])
+
+  useEffect(() => {
+    if (!placing) {
+      return
+    }
+
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        useTrimPlacing.setState({ kind: null })
+        announce({ message: 'Placing cancelled.' })
+      }
+    }
+
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [placing])
+
+  if (pattern) {
+    return (
+      <section className={railFrameClass()} aria-labelledby={headingId} data-testid="garment-trims">
+        <h2 id={headingId} className={chromeKickerClass()}>
+          Trims
+        </h2>
+        <p className={chromeMutedClass()}>This design is in Pattern mode: add trims in the Pattern editor, where they’re sewn on as real cloth.</p>
+      </section>
+    )
+  }
+
+  function run(edit: TrimEdit, done: string) {
+    const result = useEditorStore.getState().editGarmentTrims({ edit })
+    const message = result.ok ? done : result.reason
+    setNotice(result.ok ? '' : result.reason)
+    announce({ message })
+    return result.ok
+  }
+
+  function add(kind: TrimKind, fromKeyboard: boolean) {
+    if (placing === kind) {
+      useTrimPlacing.setState({ kind: null })
+      return
+    }
+
+    if (!fromKeyboard) {
+      useTrimPlacing.setState({ kind })
+      setNotice('')
+      announce({ message: `Click or tap where the ${kind} goes, on a side or on the garment. Esc cancels.` })
+      return
+    }
+
+    // From the keyboard there's nothing to point with: it goes on the side being worked on.
+    const id = newTrimId({ trims, kind })
+    const spot = defaultSpot({ kind, panel: paintPanel })
+    const scale = panelScaleOf({ panel: paintPanel })
+    const edit: TrimEdit = kind === 'pocket' ? { type: 'addPocket', id, panel: paintPanel, ...spot, scale } : { type: 'addButton', id, panel: paintPanel, ...spot, scale }
+    const ok = run(edit, `${kind === 'pocket' ? 'Pocket' : 'Button'} added on ${panelLabelOf({ panel: paintPanel })}. Arrow keys move it.`)
+
+    if (ok) {
+      // Focus the new trim on its side, so the arrow keys move it at once.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-garment-trim="${CSS.escape(id)}"]`)?.focus())
+    }
+  }
+
+  const fullPockets = pockets >= TRIM_LIMITS.pockets
+  const fullButtons = buttons >= TRIM_LIMITS.buttons
+  const collarStyle: CollarStyle | 'none' = collar?.style ?? 'none'
+
+  return (
+    <section className={railFrameClass()} aria-labelledby={headingId} data-testid="garment-trims">
+      <h2 id={headingId} className={chromeKickerClass()}>
+        Trims
+      </h2>
+      <p className={chromeMutedClass()}>Pockets, buttons and a collar, sewn onto the garment in 3D. Add one, then drag it on a side; the arrow keys nudge it.</p>
+      <div className="flex flex-wrap gap-2">
+        {(['pocket', 'button'] as const).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            disabled={kind === 'pocket' ? fullPockets : fullButtons}
+            aria-pressed={placing === kind}
+            data-trim-add={kind}
+            // A keyboard press (no pointer, so `detail` 0) places it at once; a click waits for one on a side or the garment.
+            onClick={(event) => add(kind, event.detail === 0)}
+            className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': placing === kind })}
+          >
+            {placing === kind ? 'Click where it goes…' : kind === 'pocket' ? 'Add pocket' : 'Add button'}
+          </button>
+        ))}
+      </div>
+      <p className={chromeMutedClass()} aria-live="polite">
+        {placing
+          ? `Click or tap where the ${placing} goes, on a side or on the garment. Esc cancels.`
+          : notice ||
+            (fullPockets && fullButtons
+              ? `${TRIM_LIMITS.pockets} pockets and ${TRIM_LIMITS.buttons} buttons is the most a garment takes.`
+              : fullPockets
+                ? `${TRIM_LIMITS.pockets} pockets is the most a garment takes.`
+                : fullButtons
+                  ? `${TRIM_LIMITS.buttons} buttons is the most a garment takes.`
+                  : '')}
+      </p>
+      <fieldset className="flex flex-col gap-2">
+        <legend className={chromeMutedClass()}>Collar</legend>
+        {view.collarRefusal ? (
+          <p className={chromeMutedClass()} data-testid="collar-refusal">
+            {view.collarRefusal}
+          </p>
+        ) : null}
+        <div role="radiogroup" aria-label="Collar" className="flex flex-wrap gap-2">
+          {(['none', ...COLLAR_STYLES] as const).map((style) => {
+            const on = collarStyle === style
+            const refused = style !== 'none' && Boolean(view.collarRefusal)
+
+            return (
+              <button
+                key={style}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={refused && !on}
+                onClick={() => {
+                  if (on) return
+                  run(
+                    { type: 'collar', collar: style === 'none' ? null : { style, height: DEFAULT_COLLAR_MM[style], ...(collar?.color ? { color: collar.color } : {}) } },
+                    style === 'none' ? 'Collar taken off.' : `${collarName(style)} on.`,
+                  )
+                }}
+                onKeyDown={(event) => {
+                  // Arrow keys move along the group, as a radio group's do.
+                  const order = ['none', ...COLLAR_STYLES] as const
+                  const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
+
+                  if (step) {
+                    event.preventDefault()
+                    const group = event.currentTarget.parentElement
+                    const index = (order.indexOf(style) + step + order.length) % order.length
+                    group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[index]?.focus()
+                  }
+                }}
+                tabIndex={on ? 0 : -1}
+                className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': on })}
+              >
+                {style === 'none' ? 'None' : style === 'rib' ? 'Rib' : style === 'shirt' ? 'Shirt' : 'Polo'}
+              </button>
+            )
+          })}
+        </div>
+        {collar ? (
+          <div className="flex flex-wrap items-end gap-2">
+            <MmField
+              name="collar-height"
+              label={collar.style === 'rib' ? 'Stands, mm' : 'Falls, mm'}
+              value={collar.height}
+              limits={TRIM_LIMITS.collarMm}
+              step={1}
+              apply={(height) => run({ type: 'collar', collar: { ...collar, height } }, `${collarName(collar.style)} ${height} mm`)}
+            />
+            <label className="flex flex-col gap-1">
+              <span className={chromeMutedClass()}>Colour</span>
+              <span className="flex min-h-11 items-center gap-2">
+                <input
+                  type="color"
+                  name="collar-colour"
+                  value={collar.color ?? '#f3efe6'}
+                  onChange={(event) => run({ type: 'collar', collar: { ...collar, color: event.target.value as `#${string}` } }, 'Collar colour changed.')}
+                  className="size-11 border border-flv-line bg-flv-paper"
+                />
+                {collar.color ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const { color: _color, ...rest } = collar
+                      run({ type: 'collar', collar: rest }, 'Collar matches the garment.')
+                    }}
+                    className={trimButtonClass}
+                  >
+                    Match garment
+                  </button>
+                ) : (
+                  <span className={chromeMutedClass()}>Matches the garment</span>
+                )}
+              </span>
+            </label>
+          </div>
+        ) : null}
+      </fieldset>
+      {selectedTrimId ? <SelectedTrim id={selectedTrimId} run={run} /> : null}
+      <p
+        className={chromeMutedClass()}
+        data-testid="garment-trims-state"
+        data-pockets={view.pockets}
+        data-buttons={view.buttons}
+        data-collar={view.collar}
+        data-stitches={view.stitches}
+      >
+        {pockets + buttons === 0 && !collar
+          ? 'No trims yet.'
+          : `In 3D: ${count(view.pockets, 'pocket')}, ${count(view.buttons, 'button')}${view.collar ? `, ${collarName(collar!.style).toLowerCase()}` : ''}.`}
+      </p>
+    </section>
+  )
+}
+
+function count(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/** The picked pocket or button's own settings. */
+function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: string) => boolean }) {
+  const trims = useEditorStore((state) => state.document.trims)
+  const [sewnHint, setSewnHint] = useState('')
+  const pocket = trims?.pockets?.find((entry) => entry.id === id)
+  const button = trims?.buttons?.find((entry) => entry.id === id)
+
+  if (!pocket && !button) {
+    return null
+  }
+
+  const name = trimName({ trims, id })
+  const scale = () => panelScaleOf({ panel: (pocket ?? button)!.panel })
+
+  return (
+    <div className="flex flex-col gap-2 border border-flv-line px-3 py-2" data-testid="garment-trim-tools" role="group" aria-label={`${name} settings`}>
+      <p className={chromeMutedClass()}>{describeGarmentTrim({ trims, id, panelLabel: (panel) => panelLabelOf({ panel }) })}</p>
+      {pocket ? (
+        <>
+          <div className="flex flex-wrap items-end gap-2">
+            <MmField name="pocket-width" label="Width, mm" value={pocket.w} limits={TRIM_LIMITS.pocketMm} apply={(w) => run({ type: 'pocket', id, patch: { w }, scale: scale() }, `${name} ${(w / 10).toFixed(1)} cm wide`)} />
+            <MmField name="pocket-height" label="Height, mm" value={pocket.h} limits={TRIM_LIMITS.pocketMm} apply={(h) => run({ type: 'pocket', id, patch: { h }, scale: scale() }, `${name} ${(h / 10).toFixed(1)} cm high`)} />
+            <MmField
+              name="pocket-corner"
+              label="Corners, mm"
+              value={pocket.r ?? 0}
+              limits={TRIM_LIMITS.pocketRadiusMm}
+              apply={(r) => run({ type: 'pocket', id, patch: { r }, scale: scale() }, r ? `${name} corners rounded ${r} mm` : `${name} corners square`)}
+            />
+          </div>
+          <SewnEdgesField
+            sewn={pocket.sewn}
+            hint={sewnHint}
+            onToggle={(edge, sewn) => {
+              const on = pocket.sewn.includes(edge)
+
+              if (sewn.length < 2 || sewn.length > 3) {
+                setSewnHint(sewn.length < 2 ? 'A pocket is sewn on at least two edges.' : 'Leave one edge open, or it isn’t a pocket.')
+                return
+              }
+
+              setSewnHint('')
+              run({ type: 'pocket', id, patch: { sewn }, scale: scale() }, `${EDGE_LABELS[edge]} ${on ? 'open' : 'sewn'}`)
+            }}
+          />
+        </>
+      ) : null}
+      {button ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <MmField name="button-size" label="Across, mm" value={button.size} limits={TRIM_LIMITS.buttonMm} step={1} apply={(size) => run({ type: 'button', id, patch: { size }, scale: scale() }, `${name} ${(size / 10).toFixed(1)} cm across`)} />
+          <fieldset className="flex flex-col gap-1">
+            <legend className={chromeMutedClass()}>Colour</legend>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {BUTTON_SWATCHES.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  aria-label={`Button colour ${color}`}
+                  aria-pressed={button.color === color}
+                  onClick={() => run({ type: 'button', id, patch: { color }, scale: scale() }, `${name} colour changed.`)}
+                  className={cn('size-8 rounded-full border border-flv-line pointer-coarse:size-11', { 'ring-2 ring-flv-accent ring-offset-2': button.color === color })}
+                  style={{ background: color }}
+                />
+              ))}
+              <input
+                type="color"
+                name="button-colour"
+                aria-label="Another button colour"
+                value={button.color}
+                onChange={(event) => run({ type: 'button', id, patch: { color: event.target.value as `#${string}` }, scale: scale() }, `${name} colour changed.`)}
+                className={cn('size-8 border border-flv-line bg-flv-paper pointer-coarse:size-11', chromeTextClass())}
+              />
+            </div>
+          </fieldset>
+        </div>
+      ) : null}
+    </div>
+  )
+}

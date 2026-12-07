@@ -95,6 +95,20 @@
         "dev:admin"
       ],
       "port": 5180
+    },
+    {
+      "name": "flp-trims",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_FLP_TRIMS=true",
+        "VITE_FLP_REQUIRE_AUTH=false",
+        "pnpm",
+        "dev",
+        "--port",
+        "5188",
+        "--strictPort"
+      ],
+      "port": 5188
     }
   ]
 }
