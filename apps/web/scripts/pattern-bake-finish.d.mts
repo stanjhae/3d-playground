@@ -1,4 +1,6 @@
 // Typings for the helpers the unit tests use (src/lib/pattern-bake-finish.test.ts).
+import type { Capsule } from '../src/lib/cloth/colliders.ts'
+
 type Numbers = ArrayLike<number>
 // Stitches as flat pairs: a0, b0, a1, b1, …
 type Pairs = ArrayLike<number>
@@ -20,3 +22,4 @@ export function trimBelow(input: { positions: Numbers; flat: Numbers; indices: N
 }
 export const WRAP_ANCHORS: Record<'front' | 'back' | 'hip-front' | 'hip-back', 1 | -1>
 export function wrapAroundBody(input: { positions: Numbers; pieceOf: Numbers; facing: Map<number, number>; rowMm?: number }): Float64Array
+export function bakeColliders(input: { colliders: readonly Capsule[] }): Capsule[]

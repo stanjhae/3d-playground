@@ -226,8 +226,8 @@ export const CROP_FRAME: BodiceFrame = {
 export const DRESS_FRAME: BodiceFrame = {
   centerX: 0,
   centerZ: -0.0004,
-  hemY: 0.389,
-  armpitY: 1.272,
+  hemY: 0.378,
+  armpitY: 1.265,
   lengthTopY: 1,
   flareTopY: 1,
   neck: { bottomY: 1.408, halfWidth: 0.07, centerZ: 0.0201 },
