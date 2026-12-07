@@ -1,6 +1,6 @@
 import { flattenOutline, outlineRun, polylineLength } from '../pattern/bezier.ts'
 import { expandPieces } from '../pattern/mirror.ts'
-import type { CanonicalPattern, PatternFabric, PocketEdge } from '../pattern/pattern-document.ts'
+import type { CanonicalPattern, PatternFabric, PocketEdge, PocketPrint } from '../pattern/pattern-document.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
 import { pocketOutline, trimName } from '../pattern/trims.ts'
 
@@ -67,7 +67,8 @@ export type ExportPiece = {
    * A pocket is a cut piece of its own, with `sewnOnto` saying where.
    */
   marks: { pockets: Point2[][]; buttons: { at: Point2; sizeMm: number }[] }
-  sewnOnto?: { piece: string; label: string; edges: PocketEdge[] }
+  /** `print`: the pocket's print (`POCKET_PRINTS`), so the cutter knows to match it to the host. */
+  sewnOnto?: { piece: string; label: string; edges: PocketEdge[]; print: PocketPrint }
 }
 
 export function seamLabel(index: number): string {
@@ -330,7 +331,7 @@ export function exportPieces({
         seams: [],
         notches: [],
         marks: { pockets: [], buttons: [] },
-        sewnOnto: { piece: host.id, label: host.label, edges: [...pocket.sewn] },
+        sewnOnto: { piece: host.id, label: host.label, edges: [...pocket.sewn], print: pocket.print ?? 'matched' },
       },
     ]
   })

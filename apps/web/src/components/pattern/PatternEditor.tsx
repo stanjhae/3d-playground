@@ -42,7 +42,7 @@ import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } 
 import { patternKeyAction, patternKeyList } from '../../lib/studio-keys'
 import { PATTERN_BUILD, TRIMS } from '../../lib/studio-flags'
 import { pickedSide, usePatternBuild } from '../../lib/pattern/build-store'
-import { addButton, addButtonSomewhere, addPocket, defaultTrimPiece, describeTrim, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
+import { addButton, addButtonSomewhere, addPocket, defaultPocketPiece, defaultTrimPiece, describeTrim, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
 import type { Point2 } from '../../lib/pattern/triangulate'
 import { SelectedTrimTools, TrimTools } from './TrimTools'
 
@@ -868,8 +868,9 @@ export default function PatternEditor() {
         <TrimTools
           pattern={stored}
           pieceLabel={labelOf(trimPieceId() ?? '')}
+          pocketLabel={labelOf(toolPieceId ?? defaultPocketPiece({ pattern: stored }) ?? '')}
           placing={placing}
-          onAddPocket={() => addPocketTo(trimPieceId())}
+          onAddPocket={() => addPocketTo(toolPieceId ?? defaultPocketPiece({ pattern: stored! }))}
           onAddButton={(fromKeyboard) => {
             const pieceId = trimPieceId()
 
