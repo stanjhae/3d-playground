@@ -22,7 +22,7 @@ export function deviceCollisionMode(): Exclude<SelfCollisionMode, 'off'> {
     return 'full'
   }
 
-  let override: string | null = null
+  let override: string | null
 
   try {
     override = new URLSearchParams(globalThis.location?.search ?? '').get('cloth')
