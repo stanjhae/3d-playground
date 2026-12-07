@@ -273,6 +273,7 @@ export default function GarmentTrims({
     const dashes: Matrix4[] = []
     const pockets: GarmentPocket[] = trims?.pockets ?? []
     let pocketCount = 0
+    const offCloth: string[] = []
 
     for (const pocket of pockets) {
       const scale = scaleOf(pocket.panel)
@@ -285,7 +286,10 @@ export default function GarmentTrims({
 
       const made = cache.get(key)
 
-      if (!made) continue
+      if (!made) {
+        offCloth.push(pocket.id)
+        continue
+      }
 
       const host = surface.meshes[made.part]!
       const patch = new Mesh(made.patch, firstMaterial(host))
@@ -332,6 +336,8 @@ export default function GarmentTrims({
 
       if (matrix) {
         placed.push({ button, matrix })
+      } else {
+        offCloth.push(button.id)
       }
     }
 
@@ -380,7 +386,7 @@ export default function GarmentTrims({
       object.raycast = () => {}
     })
 
-    return { group, patches, collar, view: { pockets: pocketCount, buttons: placed.length, stitches: dashes.length, collar: collar !== null } }
+    return { group, patches, collar, view: { pockets: pocketCount, buttons: placed.length, stitches: dashes.length, collar: collar !== null, offCloth } }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `scaleOf` reads `scales`
   }, [dash, materials, neckline, scales, shapes, surface, trims])
 
@@ -428,8 +434,8 @@ export default function GarmentTrims({
       return
     }
 
-    useGarmentTrimView.setState({ src: inkDocument.modelSrc ?? 'house', scales, collarRefusal, ...built.view })
-  }, [built, collarRefusal, inkDocument.modelSrc, picking, scales])
+    useGarmentTrimView.setState({ src: inkDocument.modelSrc ?? 'house', scales, collarRefusal, onCloth: (panel, x, y) => surface.map.locate(panel, x, y) !== null, ...built.view })
+  }, [built, collarRefusal, inkDocument.modelSrc, picking, scales, surface])
 
   useEffect(() => (picking ? () => useGarmentTrimView.setState({ ...EMPTY_GARMENT_TRIM_VIEW }) : undefined), [picking])
 

@@ -243,6 +243,11 @@ export default function TrimsPanel() {
           ? 'No trims yet.'
           : `In 3D: ${count(view.pockets, 'pocket')}, ${count(view.buttons, 'button')}${view.collar ? `, ${collarName(collar!.style).toLowerCase()}` : ''}.`}
       </p>
+      {view.offCloth.length ? (
+        <p className="text-flv-accent" role="status" data-testid="trims-off-cloth">
+          {view.offCloth.map((id) => trimName({ trims, id })).join(', ')} {view.offCloth.length === 1 ? 'is' : 'are'} off the cloth here (between pieces or past an edge), so not sewn on. Drag onto the garment.
+        </p>
+      ) : null}
     </section>
   )
 }
