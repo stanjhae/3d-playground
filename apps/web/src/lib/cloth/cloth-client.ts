@@ -1,6 +1,7 @@
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { hashPattern } from '../pattern/pattern-hash.ts'
 import type { ColliderBuild } from './colliders.ts'
+import { deviceCollisionMode } from './collision-mode.ts'
 import type { DrapeMessage, DrapeRequest, DrapedMesh } from './drape-job.ts'
 import { SOLVER_VERSION } from './solver.ts'
 
@@ -29,7 +30,8 @@ const CACHE_LIMIT = 12
 
 export function createDrapeClient({
   spawn = () => new Worker(new URL('../../workers/cloth.worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike,
-}: { spawn?: () => WorkerLike } = {}) {
+  collision = deviceCollisionMode(),
+}: { spawn?: () => WorkerLike; collision?: DrapeRequest['collision'] } = {}) {
   const cache = new Map<string, DrapedMesh>()
   let worker: WorkerLike | null = null
   let job = 0
@@ -48,7 +50,8 @@ export function createDrapeClient({
   }
 
   async function keyFor(pattern: CanonicalPattern, build: ColliderBuild) {
-    return `${await hashPattern({ pattern })}|${build}|${SOLVER_VERSION}`
+    // A light-mode drape is a little different from a full one: keep them apart.
+    return `${await hashPattern({ pattern })}|${build}|${SOLVER_VERSION}${collision === 'light' ? '|light' : ''}`
   }
 
   return {
@@ -146,7 +149,7 @@ export function createDrapeClient({
           reject(new Error(event.message || 'The cloth worker stopped'))
         }
 
-        current.postMessage({ type: 'drape', job: mine, pattern, build })
+        current.postMessage({ type: 'drape', job: mine, pattern, build, collision })
       })
 
       inflight = { key, promise, listeners }
