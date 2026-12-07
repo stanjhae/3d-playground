@@ -23,8 +23,9 @@ export function getStudioGarment() {
 }
 
 /**
- * The trims dressed on the studio's drape (`PatternTrims`): buttons,
- * topstitching, pocket lips and the collar. They sit beside the garment's
+ * The trims dressed on the studio's garment: Pattern mode's on the drape
+ * (`PatternTrims`: buttons, topstitching, pocket lips and the collar) or
+ * trims anywhere on a ready-made one (`GarmentTrims`). They sit beside the garment's
  * meshes, not in them, so the model download asks for them separately.
  */
 let trims: Object3D | null = null

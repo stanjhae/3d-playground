@@ -9,6 +9,7 @@ import type { Design, MaterialOverride } from './design-schema.ts'
 import { getFabricById } from './fabrics.ts'
 import { templateHasShape } from './garment-shape-params.ts'
 import { CURRENT_TEMPLATE, TEMPLATE_IDS, type TemplateManifest, resolveTemplate } from './template-manifest.ts'
+import { mapTrimPanels } from './trims/garment-trims.ts'
 
 /**
  * The single interim conversion (FLP E01 #152): canonical v2 → the v1
@@ -426,6 +427,16 @@ export function toRenderDocument({
               pattern: document.pattern,
               renderPanels: Object.fromEntries(Object.entries(manifest.regions).map(([panel, region]) => [panel, region.renderPanel])),
             },
+          }
+        : {}),
+      // Trims anywhere, on the render panels the layers use.
+      ...(document.trims
+        ? {
+            trims: mapTrimPanels({
+              trims: document.trims,
+              panelOf: routeOf,
+              mirrored: (panel) => regionOf(panel)?.renderMirrorX ?? false,
+            }),
           }
         : {}),
       layers: layers.length > 0 ? layers : [{ id: 'paint-empty', kind: 'paint', visible: true, strokes: [] }],

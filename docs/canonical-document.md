@@ -134,6 +134,18 @@ A design may offer 2 to 4 **colourways**: the same layout in other colours. They
 - **Writer.** Picking a figure on the publish step runs `setAvatar` (one undo step; `null` leaves it out), so it autosaves and publishes with the version. The share page's 3D view (`ShareViewer`) wears the design on it, as the studio's try-on does. Published pictures still show the garment alone.
 - **Hashing.** A design without a figure serializes and hashes exactly as before.
 
+### Trims anywhere (7 Dec)
+
+A design may carry an optional root **`trims`** block: patch pockets, buttons and a collar sewn onto any garment in the studio's Trims tool, outside Pattern mode (Pattern mode keeps its own `pattern.trims`). It is checked by `checkGarmentTrims` (`src/lib/trims/garment-trims.ts`), left out when empty, and each list is left out when it has nothing, so a design without trims serializes and hashes exactly as before (`garment-trims.test.ts` pins it).
+
+- **`pockets`** (1–6): `{ id, panel, x, y, w, h, r?, sewn }`. `panel` is a canonical panel id; `x`, `y` the pocket's centre in panel-normalised coordinates (as above: origin bottom-left, y up); `w`, `h` in millimetres (40–300); `r` the bottom corners' radius (0–60 mm, left out at 0); `sewn` two or three of `top`, `right`, `bottom`, `left` (the rest are the mouth).
+- **`buttons`** (1–24): `{ id, panel, x, y, size, color }`: centre as for pockets, `size` the diameter in millimetres (8–40), `color` a `#rrggbb`.
+- **`collar`**: `{ style, height, color? }`: `rib`, `shirt` or `polo`; `height` 10–90 mm; `color` left out to match the garment. Garments without an open neck (hoodie, coat, suit, trousers) refuse it in the studio, with the reason.
+- **Sizes are millimetres, places are panel points.** The studio measures each panel's millimetres on the model it is shown on (`createSurfaceMap` in `src/lib/trims/surface-map.ts`), so a pocket keeps its size when the garment is reshaped, and a point stays on the same part of the print.
+- **Render projection.** `toRenderDocument` carries the block onto the render panels (`mapTrimPanels`), reversing `x` on a panel drawn mirrored, so the share page, Runway, stills and Compare draw them as the studio does.
+- **Editor command.** `setTrims` replaces the block whole (one undo step); `null` removes it.
+- **Migration.** None. `schemaVersion` stays 2, and the block follows the optional-field route that `shape` took.
+
 ## Content hashing
 
 `hashCanonicalDocument` returns `sha256:<hex>` over the UTF-8 bytes of `serializeCanonicalDocument`. The serialization:

@@ -10,6 +10,7 @@ import { TEXT_FACE_CATALOGUE } from '../text-face-catalogue.ts'
 import { formatMm, type ExportPiece } from './pattern-pieces.ts'
 import type { PatternCollar } from '../pattern/pattern-document.ts'
 import { pocketPrintText, sewnEdgesText } from '../pattern/trims.ts'
+import { type GarmentTrims, type PanelScale, collarName, sewnEdgesWords } from '../trims/garment-trims.ts'
 
 /**
  * What a tech pack says about a design, as rows of words: its cloth and
@@ -159,12 +160,50 @@ export function patternRows({ pieces }: { pieces: readonly ExportPiece[] }): Spe
   }))
 }
 
+/** Where a trim's centre sits on its side, as you look at it, from the side's middle. */
+function placementText({ x, y, scale }: { x: number; y: number; scale: PanelScale }) {
+  const across = Math.round((x - 0.5) * scale.mmX)
+  const up = Math.round((y - 0.5) * scale.mmY)
+  const sideways = across === 0 ? 'on the middle line' : `${formatMm(Math.abs(across))} ${across > 0 ? 'right' : 'left'} of the middle`
+  const height = up === 0 ? 'half way up' : `${formatMm(Math.abs(up))} ${up > 0 ? 'above' : 'below'} the middle`
+  return `centre ${sideways}, ${height}`
+}
+
+/**
+ * Trims anywhere (`document.trims`), in the render frame (as you look at
+ * each side), placed in millimetres from each side's middle by the scale the
+ * studio measured on the model.
+ */
+export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: GarmentTrims; panelLabel: (panel: string) => string; scaleOf: (panel: string) => PanelScale }): SpecRow[] {
+  return [
+    ...(trims.pockets ?? []).map((pocket, index) => ({
+      label: `Pocket ${index + 1}`,
+      value: `Patch pocket on ${panelLabel(pocket.panel)}, ${formatMm(pocket.w)} × ${formatMm(pocket.h)}${pocket.r ? `, ${formatMm(pocket.r)} corners` : ''}, ${placementText({ x: pocket.x, y: pocket.y, scale: scaleOf(pocket.panel) })}, sewn on the ${sewnEdgesWords(pocket.sewn)}`,
+    })),
+    ...(trims.buttons ?? []).map((button, index) => ({
+      label: `Button ${index + 1}`,
+      value: `${formatMm(button.size)} four-hole on ${panelLabel(button.panel)}, ${placementText({ x: button.x, y: button.y, scale: scaleOf(button.panel) })}`,
+      swatches: [button.color],
+    })),
+    ...(trims.collar
+      ? [
+          {
+            label: 'Collar',
+            value: `${collarName(trims.collar.style)}, ${formatMm(trims.collar.height)} ${trims.collar.style === 'rib' ? 'high' : 'deep'}, sewn to the neckline${trims.collar.color ? '' : ', in the garment’s colour'}`,
+            ...(trims.collar.color ? { swatches: [trims.collar.color] } : {}),
+          },
+        ]
+      : []),
+  ]
+}
+
 export function techPackSpec({
   document,
   overrides = [],
   garmentLabel,
   pieces = [],
   collar = null,
+  garmentTrims = null,
 }: {
   document: CanonicalDocument
   /** The render document's part colours (`DesignDocument.overrides`). */
@@ -173,6 +212,8 @@ export function techPackSpec({
   pieces?: readonly ExportPiece[]
   /** A rib collar (Pattern mode trims): swept, so not a cut piece. */
   collar?: PatternCollar | null
+  /** Trims anywhere, with how to name and measure each side (`garmentTrimRows`). */
+  garmentTrims?: Parameters<typeof garmentTrimRows>[0] | null
 }): SpecSection[] {
   const template = resolveTemplate(document.template)
   const regions = template.ok ? template.manifest.regions : {}
@@ -221,6 +262,12 @@ export function techPackSpec({
 
   if (collar) {
     sections.push({ title: 'Trims', rows: [{ label: 'Collar', value: `Rib knit, ${formatMm(collar.height)} high, sewn to the neckline` }] })
+  } else if (garmentTrims) {
+    const rows = garmentTrimRows(garmentTrims)
+
+    if (rows.length) {
+      sections.push({ title: 'Trims', rows })
+    }
   }
 
   return sections.map((section) => (section.rows.length ? section : { ...section, rows: [{ label: '—', value: 'None' }] }))

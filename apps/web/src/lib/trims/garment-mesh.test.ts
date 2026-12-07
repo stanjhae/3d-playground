@@ -1,0 +1,118 @@
+import { NodeIO } from '@gltf-transform/core'
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
+import { describe, expect, test } from 'vitest'
+
+import { templateForGarment } from '../template-manifest'
+import { findNeckline } from './neckline'
+import { createSurfaceMap, type SurfacePart } from './surface-map'
+
+/**
+ * Trims on the real models: the neckline a collar follows and where a panel
+ * point lands, read from the shipped GLBs (Node, not the browser bundle).
+ */
+
+type Loaded = { name: string; part: SurfacePart }
+
+async function loadGarment({ garmentId }: { garmentId: string }) {
+  const manifest = templateForGarment({ garmentId })!
+  // @ts-expect-error untyped CommonJS module
+  const draco3d = (await import('draco3dgltf')) as { default: { createDecoderModule: () => Promise<unknown> } }
+  const { readFileSync } = (await import(
+    // @ts-expect-error Node built-in
+    'node:fs'
+  )) as { readFileSync: (filePath: string) => Uint8Array<ArrayBuffer> }
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'draco3d.decoder': await draco3d.default.createDecoderModule() })
+  const document = await io.readBinary(readFileSync(`public${manifest.geometry.file}`))
+  const out: Loaded[] = []
+
+  for (const node of document.getRoot().listNodes()) {
+    const m = node.getWorldMatrix()
+
+    for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
+      const position = primitive.getAttribute('POSITION')!
+      const normal = primitive.getAttribute('NORMAL')!
+      const uv1 = primitive.getAttribute('TEXCOORD_1')
+      const n = position.getCount()
+      const positions = new Float32Array(n * 3)
+      const normals = new Float32Array(n * 3)
+
+      for (let i = 0; i < n; i += 1) {
+        const [x, y, z] = position.getElement(i, [0, 0, 0]) as [number, number, number]
+        positions.set([m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]], i * 3)
+        const [a, b, c] = normal.getElement(i, [0, 0, 0]) as [number, number, number]
+        normals.set([m[0] * a + m[4] * b + m[8] * c, m[1] * a + m[5] * b + m[9] * c, m[2] * a + m[6] * b + m[10] * c], i * 3)
+      }
+
+      out.push({
+        name: node.getName(),
+        part: { positions, normals, printUv: uv1 ? (uv1.getArray() as Float32Array) : new Float32Array(n * 2).fill(-1), index: primitive.getIndices()?.getArray() ?? null },
+      })
+    }
+  }
+
+  return { manifest, parts: out }
+}
+
+const cloth = (parts: Loaded[]) => parts.filter((entry) => !/collar|hardware/.test(entry.name)).map((entry) => entry.part)
+
+describe('the neckline a collar is sewn to', () => {
+  test('the tee, dress, crop top and vest have one: round the neck, at the top, the right length', async () => {
+    for (const garmentId of ['tee', 'dress', 'crop', 'vest']) {
+      const { manifest, parts } = await loadGarment({ garmentId })
+      const neck = findNeckline({ parts: cloth(parts) })
+      expect(neck.ok, garmentId).toBe(true)
+      if (!neck.ok) continue
+      const top = manifest.geometry.bounds?.max[1] ?? Math.max(...neck.loop.map((p) => p[1]))
+      // Within a hand's width of the top, and between a child's and a wide boat neck.
+      expect(Math.min(...neck.loop.map((p) => p[1])), garmentId).toBeGreaterThan(top - 0.3)
+      expect(neck.length, garmentId).toBeGreaterThan(0.35)
+      expect(neck.length, garmentId).toBeLessThan(0.8)
+      // It starts at the front centre.
+      expect(neck.loop[0]![2], garmentId).toBeGreaterThan(neck.axis[1])
+    }
+  }, 60_000)
+
+  test('the hoodie (hood sewn in), the coat and the trousers have none', async () => {
+    for (const garmentId of ['hoodie', 'coat', 'trousers']) {
+      const { parts } = await loadGarment({ garmentId })
+      expect(findNeckline({ parts: cloth(parts) }).ok, garmentId).toBe(false)
+    }
+  }, 60_000)
+})
+
+describe('a panel point on the model', () => {
+  test('the tee’s front centre lands on its front, facing out, and its panels measure as a tee', async () => {
+    const { manifest, parts } = await loadGarment({ garmentId: 'tee' })
+    const rects = Object.fromEntries(Object.values(manifest.regions).map((region) => [region.renderPanel, region.uv]))
+    const map = createSurfaceMap({ parts: cloth(parts), rects })
+    const chest = map.locate('front', 0.5, 0.7)!
+    expect(chest).not.toBeNull()
+    // The front faces +z.
+    expect(chest.point[2]).toBeGreaterThan(map.axis[1])
+    expect(chest.normal[2]).toBeGreaterThan(0.7)
+    const back = map.locate('back', 0.5, 0.7)!
+    expect(back.point[2]).toBeLessThan(map.axis[1])
+    expect(back.normal[2]).toBeLessThan(-0.7)
+    // About half a metre across and three-quarters of one down: a tee's front.
+    const front = map.scale("front")!
+    expect(front.mmX).toBeGreaterThan(380)
+    expect(front.mmX).toBeLessThan(700)
+    expect(front.mmY).toBeGreaterThan(500)
+    expect(front.mmY).toBeLessThan(900)
+    // A step across the panel is the measured share of it on the cloth.
+    const left = map.locate('front', 0.4, 0.5)!.point
+    const right = map.locate('front', 0.6, 0.5)!.point
+    expect(Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]) * 1000).toBeCloseTo(front.mmX * 0.2, -1.5)
+  }, 60_000)
+
+  test('a hoodie and a coat with thickness give the outside of the cloth', async () => {
+    for (const garmentId of ['hoodie', 'coat']) {
+      const { manifest, parts } = await loadGarment({ garmentId })
+      const rects = Object.fromEntries(Object.values(manifest.regions).map((region) => [region.renderPanel, region.uv]))
+      const map = createSurfaceMap({ parts: cloth(parts), rects })
+      const hit = map.locate('front', 0.5, 0.55)
+      expect(hit, garmentId).not.toBeNull()
+      expect(hit!.normal[2], garmentId).toBeGreaterThan(0.5)
+    }
+  }, 60_000)
+})

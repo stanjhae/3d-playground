@@ -29,6 +29,7 @@ import {
 } from './garment-shape-params.ts'
 import { BASE_FABRIC_IDS, type BaseFabricId } from './fabrics.ts'
 import { type CanonicalPattern, checkPattern } from './pattern/pattern-document.ts'
+import { checkGarmentTrims, type GarmentTrims } from './trims/garment-trims.ts'
 import {
   currentTemplateFor,
   isUpcomingTemplate,
@@ -338,6 +339,12 @@ export type CanonicalDocument = {
    * know still reads (a later release may add figures); it's drawn without one.
    */
   avatar?: CanonicalAvatar
+  /**
+   * Trims anywhere (7 Dec): pockets, buttons and a collar on the garment
+   * outside Pattern mode (`trims/garment-trims.ts`). Left out when there
+   * are none, so a design without them hashes as it always did.
+   */
+  trims?: GarmentTrims
 }
 
 export type CanonicalAvatar = { id: string }
@@ -1422,7 +1429,7 @@ export function validateCanonicalDocument({
     value,
     path: '$',
     required: ['schemaVersion', 'template', 'base', 'panels'],
-    optional: ['shape', 'pattern', 'colourways', 'avatar'],
+    optional: ['shape', 'pattern', 'colourways', 'avatar', 'trims'],
   })
 
   if (root) {
@@ -1478,6 +1485,15 @@ export function validateCanonicalDocument({
 
     if ('colourways' in root) {
       checkColourways({ context, value: root.colourways, path: '$.colourways' })
+    }
+
+    if ('trims' in root) {
+      checkGarmentTrims({
+        value: root.trims,
+        path: '$.trims',
+        panels: isRecord(root.panels) ? Object.keys(root.panels) : [],
+        report: (path, message) => report({ context, path, message }),
+      })
     }
   }
 

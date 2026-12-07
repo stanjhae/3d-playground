@@ -1,5 +1,6 @@
 import {
   Brush,
+  Disc3,
   Ellipsis,
   ImageUp,
   MessageSquare,
@@ -22,7 +23,7 @@ import type { CreateStepId } from '../../lib/create-steps'
 import { type DesignTool, useEditorStore } from '../../lib/editor-store'
 import { useMoodBoard } from '../../lib/mood-board-shared'
 import { useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
-import { MOOD_BOARD } from '../../lib/studio-flags'
+import { MOOD_BOARD, TRIMS } from '../../lib/studio-flags'
 import { FEEDBACK_COPY } from '../feedback/app-feedback'
 import { feedbackAvailable, openFeedback } from '../feedback/feedback-entry'
 import { useStudioMode } from '../../lib/studio-mode'
@@ -57,6 +58,8 @@ const TOOLS: readonly RailEntry[] = [
   { id: 'draw', label: 'Draw', icon: Brush, step: 'design', tool: 'draw' },
   { id: 'text', label: 'Text', icon: Type, step: 'design', tool: 'text' },
   { id: 'graphics', label: 'Graphics', icon: Shapes, step: 'design', tool: 'graphics' },
+  // Trims anywhere: pockets, buttons and a collar on any garment (behind VITE_FLP_TRIMS).
+  ...(TRIMS ? [{ id: 'trims', label: 'Trims', tip: 'Pockets, buttons & collars', icon: Disc3, step: 'design', tool: 'trims' } satisfies RailEntry] : []),
   { id: 'upload', label: 'Upload', icon: ImageUp, step: 'design', tool: 'upload' },
 ]
 const PUBLISH: RailEntry = { id: 'publish', label: 'Publish', icon: Send, step: 'share' }
@@ -158,7 +161,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
               type="button"
               role="radio"
               aria-checked={checked}
-              data-tip={tool.label}
+              data-tip={tool.tip ?? tool.label}
               data-rail-entry={tool.id}
               data-hint-anchor={tool.id === 'draw' ? 'drawing' : undefined}
               onClick={() => open(tool)}

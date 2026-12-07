@@ -1,6 +1,7 @@
 import {
   Suspense,
   createRef,
+  lazy,
   useEffect,
   useId,
   useMemo,
@@ -86,6 +87,9 @@ import {
 } from '../../lib/panel-zoom'
 
 /** Older templates draw every panel at 6:7; `@3` at each region's own shape. */
+// Trims anywhere on each side (`VITE_FLP_TRIMS` builds only; its chunk loads with the first side).
+const TrimsOverlay = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => import('../trims/TrimsOverlay')) : null
+
 const DEFAULT_PANEL_ASPECT = 6 / 7
 /** The garment's outline on a 2D side, in canvas pixels. */
 const OUTLINE_WIDTH = 2
@@ -1753,6 +1757,11 @@ function PaintSurface({
           }}
         />
         {guides ? <PanelGuideOverlay guides={guides} zoom={view.zoom} /> : null}
+        {TrimsOverlay ? (
+          <Suspense fallback={null}>
+            <TrimsOverlay panel={panel} />
+          </Suspense>
+        ) : null}
         {snapGuides.length ? <SnapGuideOverlay guides={snapGuides} zoom={view.zoom} /> : null}
         {marquee ? (
           <div
