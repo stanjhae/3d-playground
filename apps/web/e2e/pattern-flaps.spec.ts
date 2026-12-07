@@ -66,12 +66,15 @@ test('give a pocket a buttoned flap and see it draped over the pocket in 3D', as
   await expect(state).toHaveAttribute('data-flaps', '1', { timeout: 30_000 })
   await expect(state).toHaveText('In 3D: 1 pocket, 1 flap, 1 button.')
   await expectSaved({ page })
-  await test.info().attach('pocket with a buttoned flap', { body: await page.screenshot(), contentType: 'image/png' })
+  await test.info().attach('pocket with a buttoned flap', { body: await page.screenshot({ path: test.info().outputPath('pocket-flap.png') }), contentType: 'image/png' })
 
   expect(await savedPocket({ page })).toMatchObject({ id: 'pocket1', sewn: ['right', 'bottom', 'left'], flap: { h: 50, button: true } })
 
-  // Sewing the pocket's top shut takes the flap off, and the switch says why it's off.
-  await page.getByTestId('pattern-trim-tools').getByRole('checkbox', { name: 'Top' }).check()
+  // Sewing the pocket's top shut (opening its left side instead: a pocket keeps one edge open)
+  // takes the flap off, and the switch says why it's off.
+  const trimTools = page.getByTestId('pattern-trim-tools')
+  await trimTools.getByRole('checkbox', { name: 'Left side' }).uncheck()
+  await trimTools.getByRole('checkbox', { name: 'Top' }).check()
   await expect(tools.getByRole('switch', { name: 'Flap over the opening' })).toBeDisabled()
   await expect(tools).toContainText('A flap goes over an open top')
   await expect(editor.locator('[data-trim-flap="pocket1"]')).toHaveCount(0)
