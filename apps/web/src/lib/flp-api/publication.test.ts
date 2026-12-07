@@ -17,6 +17,7 @@ import {
   uploadRenders,
 } from './publication'
 import { TINY_JPEG } from '../image-fixtures'
+import { STILL_RENDERER_VERSION } from '../still-version'
 
 const renders = PUBLIC_RENDER_KINDS.map((kind) => ({ kind, data: 'AAAA' }))
 
@@ -38,6 +39,19 @@ describe('parseRenderUpload', () => {
       seq: 3,
       renders,
       stamp: { templateId: null, templateVersion: null, compilerVersion: null },
+      stillVersion: null,
+    })
+  })
+
+  test('carries the studio look that drew them, up to this studio (refresh pictures)', () => {
+    expect(parseRenderUpload({ value: { seq: 3, renders, stillVersion: STILL_RENDERER_VERSION } })).toMatchObject({
+      ok: true,
+      stillVersion: STILL_RENDERER_VERSION,
+    })
+    // A studio that doesn't exist yet would dodge the next refresh.
+    expect(parseRenderUpload({ value: { seq: 3, renders, stillVersion: STILL_RENDERER_VERSION + 1 } })).toMatchObject({
+      ok: false,
+      error: { body: { error: { issues: [{ path: '$.stillVersion' }] } } },
     })
   })
 
@@ -71,6 +85,8 @@ describe('parseRenderUpload', () => {
     [{ seq: 1, renders, templateVersion: '2' }, '$.templateVersion'],
     [{ seq: 1, renders, compilerVersion: 1.5 }, '$.compilerVersion'],
     [{ seq: 1, renders, compilerVersion: 1001 }, '$.compilerVersion'],
+    [{ seq: 1, renders, stillVersion: 0 }, '$.stillVersion'],
+    [{ seq: 1, renders, stillVersion: '2' }, '$.stillVersion'],
   ])('refuses %j at %s', (value, path) => {
     const result = parseRenderUpload({ value })
 
@@ -264,7 +280,8 @@ describe('uploadRenders (C2)', () => {
     broken = [],
     version = {},
   }: {
-    ready: Array<{ kind: string; seq: number }>
+    /** `stillVersion` is the studio that drew it; left out, none was recorded. */
+    ready: Array<{ kind: string; seq: number; stillVersion?: number }>
     broken?: string[]
     /** What the saved version offers: its figure and colourways. */
     version?: { avatar_id?: string; colourways?: unknown[] }
@@ -279,6 +296,7 @@ describe('uploadRenders (C2)', () => {
       sha256,
       template_version: 1 as number | null,
       compiler_version: 1 as number | null,
+      still_version: (row.stillVersion ?? null) as number | null,
     }))
     const files = new Map(
       rows
@@ -286,6 +304,7 @@ describe('uploadRenders (C2)', () => {
         .map((row) => [row.storage_path, new Uint8Array(TINY_JPEG)] as const),
     )
     const uploads: string[] = []
+    const removed: string[] = []
 
     function query(table: string) {
       const filters: Array<[string, unknown]> = []
@@ -330,11 +349,18 @@ describe('uploadRenders (C2)', () => {
             const bytes = files.get(path)
             return bytes ? { data: new Blob([bytes]), error: null } : { data: null, error: { message: 'Object not found' } }
           },
+          remove: async (paths: string[]) => {
+            for (const path of paths) {
+              removed.push(path)
+              files.delete(path)
+            }
+            return { data: [], error: null }
+          },
         }),
       },
     } as unknown as SupabaseClient
 
-    return { client, rows, uploads }
+    return { client, rows, uploads, removed, files }
   }
 
   const respond = ({ status, body }: { status: number; body?: unknown }) => Response.json(body, { status })
@@ -403,6 +429,68 @@ describe('uploadRenders (C2)', () => {
     expect(await response.json()).toMatchObject({ kept: PUBLIC_RENDER_KINDS.filter((kind) => kind !== 'view_back') })
     expect(store.uploads).toEqual([`${OWNER}/${DESIGN}/v2/view_back.jpg`])
     expect(store.rows.find((row) => row.kind === 'view_back')).toMatchObject({ compiler_version: 2 })
+  })
+
+  test('pictures from an older studio are replaced by a newer one, beside the old file, which then goes (refresh)', async () => {
+    const store = await fakeStore({
+      ready: [
+        ...PUBLIC_RENDER_KINDS.map((kind) => ({ kind, seq: 2 })),
+        { kind: 'look_front', seq: 2, stillVersion: STILL_RENDERER_VERSION },
+      ],
+      version: { avatar_id: 'ava' },
+    })
+    const lookBefore = structuredClone(store.rows.find((row) => row.kind === 'look_front'))
+    const response = await uploadRenders({
+      value: {
+        seq: 2,
+        renders: [...jpegs, { kind: 'look_front', data: base64({ bytes: TINY_JPEG }) }],
+        stillVersion: STILL_RENDERER_VERSION,
+      },
+      admin: store.client,
+      asUser: store.client,
+      designId: DESIGN,
+      respond,
+    })
+
+    expect(response.status).toBe(201)
+    // The picture already from this studio is kept, write-once as before.
+    expect(await response.json()).toMatchObject({ kept: ['look_front'] })
+    expect(store.rows.find((row) => row.kind === 'look_front')).toEqual(lookBefore)
+    const refreshed = PUBLIC_RENDER_KINDS.map((kind) => `${OWNER}/${DESIGN}/v2/${kind}-s${STILL_RENDERER_VERSION}.jpg`)
+    expect(store.uploads).toEqual(refreshed)
+    expect(store.rows.filter((row) => row.kind !== 'look_front').map((row) => [row.storage_path, row.still_version])).toEqual(
+      refreshed.map((path) => [path, STILL_RENDERER_VERSION]),
+    )
+    // The old files go once their rows have moved.
+    expect(store.removed).toEqual(PUBLIC_RENDER_KINDS.map((kind) => `${OWNER}/${DESIGN}/v2/${kind}.jpg`))
+    expect(refreshed.every((path) => store.files.has(path))).toBe(true)
+  })
+
+  test('a second refresh from the same studio changes nothing', async () => {
+    const store = await fakeStore({
+      ready: PUBLIC_RENDER_KINDS.map((kind) => ({ kind, seq: 2, stillVersion: STILL_RENDERER_VERSION })),
+    })
+    const before = structuredClone(store.rows)
+    await uploadRenders({
+      value: { seq: 2, renders: jpegs, stillVersion: STILL_RENDERER_VERSION },
+      admin: store.client,
+      asUser: store.client,
+      designId: DESIGN,
+      respond,
+    })
+
+    expect(store.uploads).toEqual([])
+    expect(store.removed).toEqual([])
+    expect(store.rows).toEqual(before)
+  })
+
+  test('a tab that records no studio never replaces older pictures', async () => {
+    const store = await fakeStore({ ready: PUBLIC_RENDER_KINDS.map((kind) => ({ kind, seq: 2 })) })
+    const before = structuredClone(store.rows)
+    await uploadRenders({ value: { seq: 2, renders: jpegs }, admin: store.client, asUser: store.client, designId: DESIGN, respond })
+
+    expect(store.uploads).toEqual([])
+    expect(store.rows).toEqual(before)
   })
 
   test('another version\'s ready views never stop this one being stored', async () => {

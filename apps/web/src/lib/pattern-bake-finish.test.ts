@@ -1,10 +1,42 @@
 import { describe, expect, test } from 'vitest'
 
 import { readGlb, replaceBufferView, stitchNormals } from '../../scripts/clean-normal-map.mjs'
-import { closeSeams, clothNormals, mirrorPartners, symmetrize, trimBelow, WRAP_ANCHORS, wrapAroundBody } from '../../scripts/pattern-bake-finish.mjs'
-import { bodyColliders } from './cloth/colliders'
+import { bakeColliders, closeSeams, clothNormals, mirrorPartners, symmetrize, trimBelow, WRAP_ANCHORS, wrapAroundBody } from '../../scripts/pattern-bake-finish.mjs'
+import { bodyColliders, type Capsule } from './cloth/colliders'
 import { clothFromPattern } from './pattern/build-cloth'
 import { patternTemplateFor } from './pattern/templates'
+
+/** The body's outline round the upright axis at height `y`: its girth and half depth (metres). */
+function section({ capsules, y }: { capsules: readonly Capsule[]; y: number }) {
+  const inside = (c: Capsule, p: readonly number[]) => {
+    // Unsquash about the capsule's midpoint, then measure to its segment.
+    const q = [0, 1, 2].map((k) => (c.a[k]! + c.b[k]!) / 2 + (p[k]! - (c.a[k]! + c.b[k]!) / 2) / c.s[k]!)
+    const ab = [0, 1, 2].map((k) => c.b[k]! - c.a[k]!)
+    const length2 = ab[0]! ** 2 + ab[1]! ** 2 + ab[2]! ** 2
+    const t = length2 ? Math.max(0, Math.min(1, [0, 1, 2].reduce((sum, k) => sum + (q[k]! - c.a[k]!) * ab[k]!, 0) / length2)) : 0
+    return Math.hypot(...[0, 1, 2].map((k) => q[k]! - (c.a[k]! + ab[k]! * t))) <= c.r
+  }
+  const count = 180
+  const points = Array.from({ length: count }, (_, i) => {
+    const angle = (i / count) * 2 * Math.PI
+    let low = 0
+    let high = 0.4
+
+    for (let k = 0; k < 30; k += 1) {
+      const mid = (low + high) / 2
+
+      if (capsules.some((c) => inside(c, [Math.sin(angle) * mid, y, Math.cos(angle) * mid]))) {
+        low = mid
+      } else {
+        high = mid
+      }
+    }
+
+    return [Math.sin(angle) * low, Math.cos(angle) * low] as const
+  })
+  const girth = points.reduce((sum, p, i) => sum + Math.hypot(points[(i + 1) % count]![0] - p[0], points[(i + 1) % count]![1] - p[1]), 0)
+  return { girth, halfDepth: Math.max(...points.map((p) => p[1])) }
+}
 
 describe('pattern bake finish (scripts/pattern-bake-finish.mjs)', () => {
   test('closing seams puts each stitched pair on one point, and says how wide the widest gap was', () => {
@@ -117,5 +149,28 @@ describe('stitch normal map (scripts/clean-normal-map.mjs)', () => {
     expect(view(1)).toEqual([40, 41, 42, 43, 44, 45])
     expect(view(2)).toEqual([8, 9, 10, 11])
     expect(read.json.bufferViews.every((entry) => (entry.byteOffset ?? 0) % 4 === 0)).toBe(true)
+  })
+
+  test("the bake body is as deep as the avatar at chest and hips, with a waist where the dress's waist seam hangs", () => {
+    const trunk = (capsules: readonly Capsule[]) => capsules.filter((c) => !/^(arm|hand|leg|neck|head|shoulders|bust)/.test(c.name))
+    const bake = trunk(bakeColliders({ colliders: bodyColliders() }))
+    const at = (y: number) => section({ capsules: bake, y })
+
+    // About 20 cm deep at the chest and hips, against the live drape's 12 cm.
+    expect(at(1.25).halfDepth).toBeGreaterThan(0.1)
+    expect(at(0.86).halfDepth).toBeGreaterThan(0.1)
+    expect(section({ capsules: trunk(bodyColliders()), y: 1.25 }).halfDepth).toBeLessThan(0.06)
+
+    // The dress's 70 cm waist seam hangs at about 0.98 m: the body fits it
+    // there, a hair larger. At 86 cm it held the seam 25% stretched (beta, 7 Dec).
+    expect(at(0.98).girth).toBeGreaterThan(0.7)
+    expect(at(0.98).girth).toBeLessThan(0.73)
+
+    // Narrowing all the way from the chest to the waist and flaring all the
+    // way to the hips: no round torso end or hip top bulging over the seam.
+    const down = [1.25, 1.2, 1.15, 1.1, 1.05, 1.0, 0.98].map((y) => at(y).girth)
+    down.slice(1).forEach((girth, i) => expect(girth).toBeLessThanOrEqual(down[i]! + 1e-3))
+    const hips = [0.98, 0.95, 0.92, 0.89, 0.86].map((y) => at(y).girth)
+    hips.slice(1).forEach((girth, i) => expect(girth).toBeGreaterThanOrEqual(hips[i]! - 1e-3))
   })
 })
