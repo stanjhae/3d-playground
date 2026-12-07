@@ -203,4 +203,4 @@ describe('draping the fixture tee', () => {
   }, 20_000)
 })
 
-const PINNED_TEE_DRAPE = '22826b69'
+const PINNED_TEE_DRAPE = '6892e851'

@@ -4,10 +4,14 @@
  * can't fold through itself and layered pieces (a pocket, its flap, the
  * piece under them) stay in order.
  *
- * Cheap by design. Every few substeps the particles go into a spatial hash
- * and each triangle picks out those near its plane (its box padded by a
- * reach), giving a list of particle–triangle pairs that might touch
- * before the next rebuild; each substep only walks that list.
+ * Cheap by design. Every few substeps the particles go into a spatial
+ * hash and the triangles, in small patches, pick out those near their
+ * planes (their boxes padded by a reach), giving a list of particle–
+ * triangle pairs that might touch before the next rebuild; each substep
+ * only walks that list. The list is rebuilt once enough particles have
+ * moved half the reach, so a falling drape rebuilds every few substeps
+ * and a settling one rarely.
+ *
  * Each pair remembers which side of the triangle its particle was on, so
  * a particle that has slipped a little way through is pushed back to the
  * side it came from rather than out of the far side.
@@ -36,22 +40,25 @@ export type SelfCollisionInput = {
 
 /**
  * Per mode: how far past the thickness a pair is caught, metres, and how
- * many substeps between collision passes. The pair list is rebuilt once
- * enough particles have moved half that reach since the last rebuild, so
- * a falling drape rebuilds every few substeps and a settling one rarely.
- * Measured on the templates (PR notes): a reach of 1.2 cm is the cheapest;
- * shorter rebuilds too often, longer walks too many pairs.
+ * many substeps between collision passes. Measured on the templates (PR
+ * notes): a reach of 1.2 cm is the cheapest; shorter rebuilds too often,
+ * longer walks too many pairs.
  */
 const SCHEDULE: Record<Exclude<SelfCollisionMode, 'off'>, { reach: number; solveEvery: number }> = {
   full: { reach: 0.012, solveEvery: 1 },
-  // For slow phones: a pass every other substep, with a little more reach so lists last longer.
+  // For slow phones: a pass every other substep, with a little more reach.
   light: { reach: 0.016, solveEvery: 2 },
 }
 
-/** Grid cells are this share of a padded triangle across (fewer cells per triangle against fewer particles per cell). */
-const CELL_SCALE = 0.8
+/** Triangles per patch (see `trianglePatches`), and about how many edges across a patch spans. */
+const PATCH_SIZE = 6
+const PATCH_SPAN = 2
+/** Numbers kept per triangle of the patch being built: its padded box, unit normal, two edges and barycentric terms. */
+const FRAME = 19
+/** Grid cells are this share of a padded patch across (fewer cells per patch against fewer particles per cell). */
+const CELL_SCALE = 0.6
 /** This share of the particles may move past the slack before the pairs are rebuilt (see `due`). */
-const RESTLESS_SHARE = 0.002
+const RESTLESS_SHARE = 0.005
 /** A particle through a triangle by more than this many thicknesses has really crossed (or was never in front): let it be. */
 const GIVE_UP_DEPTH = 3
 /** Barycentric slack past a triangle's edge: the next triangle takes over beyond it. */
@@ -98,6 +105,16 @@ export function createSelfCollision(input: SelfCollisionInput, mode: SelfCollisi
   const bucketStart = new Int32Array(tableSize + 1)
   const bucketFill = new Int32Array(tableSize)
   const bucketed = new Int32Array(n)
+  // Positions in bucket order, so a cell's particles are read from one run of memory.
+  const sorted = new Float64Array(n * 3)
+  // Triangles in small edge-connected patches: neighbours share most of their cells and particles, so a patch looks them up once.
+  const patches = trianglePatches(triangles, n)
+  const patchCount = patches.start.length - 1
+  const frame = new Float64Array(PATCH_SIZE * FRAME)
+  const found = new Int32Array(n)
+  // A stamp per particle, so a patch's lookup meets each particle once.
+  const particleStamp = new Int32Array(n)
+  let stamp = 0
   let pairP = new Int32Array(1024)
   let pairT = new Int32Array(1024)
   let pairSide = new Int8Array(1024)
@@ -106,30 +123,39 @@ export function createSelfCollision(input: SelfCollisionInput, mode: SelfCollisi
 
   const hash = (ix: number, iy: number, iz: number) => (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791)) & mask
 
-  function rebuild(x: Float64Array) {
-    if (!built) {
-      // Cell size from the first positions: the cloth's own scale.
-      let edgeSum = 0
-
-      for (let t = 0; t < triCount; t += 1) {
-        const a = triangles[t * 3]! * 3
-        const b = triangles[t * 3 + 1]! * 3
-        edgeSum += Math.sqrt((x[a]! - x[b]!) ** 2 + (x[a + 1]! - x[b + 1]!) ** 2 + (x[a + 2]! - x[b + 2]!) ** 2)
-      }
-
-      const edge = edgeSum / triCount
-      cellSize = Math.max(0.01, (edge + reach * 2) * CELL_SCALE)
-      // How far beside a triangle (barycentric) a particle can be and still slide over it before the next rebuild.
-      baryReach = extra / Math.max(0.005, edge * 0.8) + EDGE_SLACK
+  function addPair(p: number, t: number, d: number) {
+    if (pairs === pairP.length) {
+      pairP = grow(pairP)
+      pairT = grow(pairT)
+      pairSide = grow(pairSide)
     }
 
-    const inv = 1 / cellSize
-    rebuilds += 1
-    anchor.set(x)
-    built = true
+    pairP[pairs] = p
+    pairT[pairs] = t
+    pairSide[pairs] = d >= 0 ? 1 : -1
+    pairs += 1
+  }
+
+  /** Cell size and reaches from the first positions: the cloth's own scale. */
+  function measure(x: Float64Array) {
+    let edgeSum = 0
+
+    for (let t = 0; t < triCount; t += 1) {
+      const a = triangles[t * 3]! * 3
+      const b = triangles[t * 3 + 1]! * 3
+      edgeSum += Math.sqrt((x[a]! - x[b]!) ** 2 + (x[a + 1]! - x[b + 1]!) ** 2 + (x[a + 2]! - x[b + 2]!) ** 2)
+    }
+
+    const edge = edgeSum / triCount
+    cellSize = Math.max(0.01, (edge * PATCH_SPAN + reach * 2) * CELL_SCALE)
+    // How far beside a triangle (barycentric) a particle can be and still slide over it before the next rebuild.
+    baryReach = extra / Math.max(0.005, edge * 0.8) + EDGE_SLACK
+  }
+
+  /** Counting sort of the particles into their cells, with their positions in bucket order. */
+  function bucket(x: Float64Array, inv: number) {
     bucketFill.fill(0)
 
-    // Counting sort of the particles into their cells.
     for (let p = 0; p < n; p += 1) {
       const h = hash(Math.floor(x[p * 3]! * inv), Math.floor(x[p * 3 + 1]! * inv), Math.floor(x[p * 3 + 2]! * inv))
       cellOf[p] = h
@@ -145,117 +171,198 @@ export function createSelfCollision(input: SelfCollisionInput, mode: SelfCollisi
 
     for (let p = 0; p < n; p += 1) {
       const h = cellOf[p]!
-      bucketed[bucketFill[h]!] = p
-      bucketFill[h] = bucketFill[h]! + 1
+      const e = bucketFill[h]!
+      bucketed[e] = p
+      sorted[e * 3] = x[p * 3]!
+      sorted[e * 3 + 1] = x[p * 3 + 1]!
+      sorted[e * 3 + 2] = x[p * 3 + 2]!
+      bucketFill[h] = e + 1
     }
+  }
 
-    pairs = 0
+  /**
+   * Writes triangle `t`'s padded box and frame at `f` in `frame`: an empty
+   * box for a degenerate triangle, which catches nothing.
+   */
+  function frameOf(x: Float64Array, t: number, f: number) {
+    const ao = triangles[t * 3]! * 3
+    const bo = triangles[t * 3 + 1]! * 3
+    const co = triangles[t * 3 + 2]! * 3
+    const e1x = x[bo]! - x[ao]!
+    const e1y = x[bo + 1]! - x[ao + 1]!
+    const e1z = x[bo + 2]! - x[ao + 2]!
+    const e2x = x[co]! - x[ao]!
+    const e2y = x[co + 1]! - x[ao + 1]!
+    const e2z = x[co + 2]! - x[ao + 2]!
+    const nx = e1y * e2z - e1z * e2y
+    const ny = e1z * e2x - e1x * e2z
+    const nz = e1x * e2y - e1y * e2x
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz)
+    const live = len >= 1e-12
+    const d11 = e1x * e1x + e1y * e1y + e1z * e1z
+    const d12 = e1x * e2x + e1y * e2y + e1z * e2z
+    const d22 = e2x * e2x + e2y * e2y + e2z * e2z
+    frame[f] = live ? Math.min(x[ao]!, x[bo]!, x[co]!) - reach : Infinity
+    frame[f + 1] = Math.min(x[ao + 1]!, x[bo + 1]!, x[co + 1]!) - reach
+    frame[f + 2] = Math.min(x[ao + 2]!, x[bo + 2]!, x[co + 2]!) - reach
+    frame[f + 3] = live ? Math.max(x[ao]!, x[bo]!, x[co]!) + reach : -Infinity
+    frame[f + 4] = Math.max(x[ao + 1]!, x[bo + 1]!, x[co + 1]!) + reach
+    frame[f + 5] = Math.max(x[ao + 2]!, x[bo + 2]!, x[co + 2]!) + reach
+    frame[f + 6] = live ? nx / len : 0
+    frame[f + 7] = live ? ny / len : 0
+    frame[f + 8] = live ? nz / len : 0
+    frame[f + 9] = e1x
+    frame[f + 10] = e1y
+    frame[f + 11] = e1z
+    frame[f + 12] = e2x
+    frame[f + 13] = e2y
+    frame[f + 14] = e2z
+    frame[f + 15] = d11
+    frame[f + 16] = d12
+    frame[f + 17] = d22
+    frame[f + 18] = 1 / (d11 * d22 - d12 * d12)
+  }
 
-    // Each triangle, in order, against the particles in the cells its padded box covers.
-    for (let t = 0; t < triCount; t += 1) {
-      const a = triangles[t * 3]!
-      const b = triangles[t * 3 + 1]!
-      const c = triangles[t * 3 + 2]!
-      const ao = a * 3
-      const bo = b * 3
-      const co = c * 3
-      const minX = Math.min(x[ao]!, x[bo]!, x[co]!) - reach
-      const minY = Math.min(x[ao + 1]!, x[bo + 1]!, x[co + 1]!) - reach
-      const minZ = Math.min(x[ao + 2]!, x[bo + 2]!, x[co + 2]!) - reach
-      const maxX = Math.max(x[ao]!, x[bo]!, x[co]!) + reach
-      const maxY = Math.max(x[ao + 1]!, x[bo + 1]!, x[co + 1]!) + reach
-      const maxZ = Math.max(x[ao + 2]!, x[bo + 2]!, x[co + 2]!) + reach
-      // The triangle's frame, once: its unit normal and what barycentrics need.
-      const e1x = x[bo]! - x[ao]!
-      const e1y = x[bo + 1]! - x[ao + 1]!
-      const e1z = x[bo + 2]! - x[ao + 2]!
-      const e2x = x[co]! - x[ao]!
-      const e2y = x[co + 1]! - x[ao + 1]!
-      const e2z = x[co + 2]! - x[ao + 2]!
-      let nx = e1y * e2z - e1z * e2y
-      let ny = e1z * e2x - e1x * e2z
-      let nz = e1x * e2y - e1y * e2x
-      const len = Math.sqrt(nx * nx + ny * ny + nz * nz)
+  /**
+   * Triangle `t` (its frame at `f`) against the particles listed in
+   * `found` (bucket entries): each that's near enough becomes a pair.
+   */
+  function catchFound(x: Float64Array, t: number, f: number, count: number) {
+    const tMinX = frame[f]!
+    const tMinY = frame[f + 1]!
+    const tMinZ = frame[f + 2]!
+    const tMaxX = frame[f + 3]!
+    const tMaxY = frame[f + 4]!
+    const tMaxZ = frame[f + 5]!
+    const nx = frame[f + 6]!
+    const ny = frame[f + 7]!
+    const nz = frame[f + 8]!
+    const e1x = frame[f + 9]!
+    const e1y = frame[f + 10]!
+    const e1z = frame[f + 11]!
+    const e2x = frame[f + 12]!
+    const e2y = frame[f + 13]!
+    const e2z = frame[f + 14]!
+    const d11 = frame[f + 15]!
+    const d12 = frame[f + 16]!
+    const d22 = frame[f + 17]!
+    const invDen = frame[f + 18]!
+    const ao = triangles[t * 3]! * 3
+    const ax = x[ao]!
+    const ay = x[ao + 1]!
+    const az = x[ao + 2]!
+    const exFrom = triExcluded.start[t]!
+    const exTo = triExcluded.start[t + 1]!
 
-      if (len < 1e-12) {
+    for (let j = 0; j < count; j += 1) {
+      const e = found[j]!
+      const px = sorted[e * 3]!
+      const py = sorted[e * 3 + 1]!
+      const pz = sorted[e * 3 + 2]!
+
+      if (px < tMinX || px > tMaxX || py < tMinY || py > tMaxY || pz < tMinZ || pz > tMaxZ) {
         continue
       }
 
-      nx /= len
-      ny /= len
-      nz /= len
-      const d11 = e1x * e1x + e1y * e1y + e1z * e1z
-      const d12 = e1x * e2x + e1y * e2y + e1z * e2z
-      const d22 = e2x * e2x + e2y * e2y + e2z * e2z
-      const den = d11 * d22 - d12 * d12
-      const exFrom = triExcluded.start[t]!
-      const exTo = triExcluded.start[t + 1]!
-      const firstPair = pairs
-      const ix1 = Math.floor(maxX * inv)
-      const iy1 = Math.floor(maxY * inv)
-      const iz1 = Math.floor(maxZ * inv)
+      const vx = px - ax
+      const vy = py - ay
+      const vz = pz - az
+      const d = vx * nx + vy * ny + vz * nz
 
-      for (let ix = Math.floor(minX * inv); ix <= ix1; ix += 1) {
-        for (let iy = Math.floor(minY * inv); iy <= iy1; iy += 1) {
-          for (let iz = Math.floor(minZ * inv); iz <= iz1; iz += 1) {
-            const h = hash(ix, iy, iz)
+      if (d > reach || d < -reach) {
+        continue
+      }
 
-            for (let e = bucketStart[h]!; e < bucketStart[h + 1]!; e += 1) {
-              const p = bucketed[e]!
-              const po = p * 3
-              const px = x[po]!
-              const py = x[po + 1]!
-              const pz = x[po + 2]!
+      const q1 = vx * e1x + vy * e1y + vz * e1z
+      const q2 = vx * e2x + vy * e2y + vz * e2z
+      const bb = (d22 * q1 - d12 * q2) * invDen
+      const bc = (d11 * q2 - d12 * q1) * invDen
+      const p = bucketed[e]!
 
-              if (px < minX || px > maxX || py < minY || py > maxY || pz < minZ || pz > maxZ) {
-                continue
-              }
+      if (bb < -baryReach || bc < -baryReach || 1 - bb - bc < -baryReach || has(triExcluded.list, exFrom, exTo, p)) {
+        continue
+      }
 
-              const vx = px - x[ao]!
-              const vy = py - x[ao + 1]!
-              const vz = pz - x[ao + 2]!
-              const d = vx * nx + vy * ny + vz * nz
+      addPair(p, t, d)
+    }
+  }
 
-              if (d > reach || d < -reach) {
-                continue
-              }
+  /** The particles (bucket entries) in the box, each once, into `found`; how many. */
+  function gather(minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number, inv: number) {
+    stamp += 1
+    let count = 0
+    const ix1 = Math.floor(maxX * inv)
+    const iy1 = Math.floor(maxY * inv)
+    const iz1 = Math.floor(maxZ * inv)
 
-              const q1 = vx * e1x + vy * e1y + vz * e1z
-              const q2 = vx * e2x + vy * e2y + vz * e2z
-              const bb = (d22 * q1 - d12 * q2) / den
-              const bc = (d11 * q2 - d12 * q1) / den
+    for (let ix = Math.floor(minX * inv); ix <= ix1; ix += 1) {
+      for (let iy = Math.floor(minY * inv); iy <= iy1; iy += 1) {
+        for (let iz = Math.floor(minZ * inv); iz <= iz1; iz += 1) {
+          const h = hash(ix, iy, iz)
 
-              if (bb < -baryReach || bc < -baryReach || 1 - bb - bc < -baryReach || has(triExcluded.list, exFrom, exTo, p)) {
-                continue
-              }
+          for (let e = bucketStart[h]!; e < bucketStart[h + 1]!; e += 1) {
+            const px = sorted[e * 3]!
+            const py = sorted[e * 3 + 1]!
+            const pz = sorted[e * 3 + 2]!
 
-              // Two cells of one box can hash alike: keep each particle once per triangle.
-              let seen = false
-
-              for (let k = firstPair; k < pairs; k += 1) {
-                if (pairP[k] === p) {
-                  seen = true
-                  break
-                }
-              }
-
-              if (seen) {
-                continue
-              }
-
-              if (pairs === pairP.length) {
-                pairP = grow(pairP)
-                pairT = grow(pairT)
-                pairSide = grow(pairSide)
-              }
-
-              pairP[pairs] = p
-              pairT[pairs] = t
-              pairSide[pairs] = d >= 0 ? 1 : -1
-              pairs += 1
+            // Two cells of one box can hash alike: each particle once.
+            if (px < minX || px > maxX || py < minY || py > maxY || pz < minZ || pz > maxZ || particleStamp[e] === stamp) {
+              continue
             }
+
+            particleStamp[e] = stamp
+            found[count] = e
+            count += 1
           }
         }
+      }
+    }
+
+    return count
+  }
+
+  /** The list afresh: each patch, in order, against the particles in the cells its padded box covers. */
+  function rebuild(x: Float64Array) {
+    if (!built) {
+      measure(x)
+    }
+
+    const inv = 1 / cellSize
+    rebuilds += 1
+    anchor.set(x)
+    built = true
+    bucket(x, inv)
+    pairs = 0
+
+    for (let q = 0; q < patchCount; q += 1) {
+      const from = patches.start[q]!
+      const to = patches.start[q + 1]!
+      let minX = Infinity
+      let minY = Infinity
+      let minZ = Infinity
+      let maxX = -Infinity
+      let maxY = -Infinity
+      let maxZ = -Infinity
+
+      for (let k = from; k < to; k += 1) {
+        const f = (k - from) * FRAME
+        frameOf(x, patches.list[k]!, f)
+        minX = Math.min(minX, frame[f]!)
+        minY = Math.min(minY, frame[f + 1]!)
+        minZ = Math.min(minZ, frame[f + 2]!)
+        maxX = Math.max(maxX, frame[f + 3]!)
+        maxY = Math.max(maxY, frame[f + 4]!)
+        maxZ = Math.max(maxZ, frame[f + 5]!)
+      }
+
+      if (minX > maxX) {
+        continue
+      }
+
+      const count = gather(minX, minY, minZ, maxX, maxY, maxZ, inv)
+
+      for (let k = from; k < to; k += 1) {
+        catchFound(x, patches.list[k]!, (k - from) * FRAME, count)
       }
     }
   }
@@ -357,7 +464,6 @@ export function createSelfCollision(input: SelfCollisionInput, mode: SelfCollisi
       x[co] = x[co]! - sx * bc * wc
       x[co + 1] = x[co + 1]! - sy * bc * wc
       x[co + 2] = x[co + 2]! - sz * bc * wc
-
     }
   }
 
@@ -408,6 +514,65 @@ export function createSelfCollision(input: SelfCollisionInput, mode: SelfCollisi
       return rebuilds
     },
   }
+}
+
+/**
+ * The triangles in patches of up to PATCH_SIZE, each grown from the lowest
+ * unpatched triangle across shared edges (CSR, in a fixed order).
+ */
+function trianglePatches(triangles: Uint32Array, n: number) {
+  const triCount = triangles.length / 3
+  // Triangles by edge, to find each one's neighbours.
+  const byEdge = new Map<number, number[]>()
+
+  for (let t = 0; t < triCount; t += 1) {
+    for (let v = 0; v < 3; v += 1) {
+      const a = triangles[t * 3 + v]!
+      const b = triangles[t * 3 + ((v + 1) % 3)]!
+      const key = Math.min(a, b) * n + Math.max(a, b)
+      const list = byEdge.get(key)
+
+      if (list) {
+        list.push(t)
+      } else {
+        byEdge.set(key, [t])
+      }
+    }
+  }
+
+  const patched = new Uint8Array(triCount)
+  const start: number[] = [0]
+  const list: number[] = []
+
+  for (let seed = 0; seed < triCount; seed += 1) {
+    if (patched[seed]) {
+      continue
+    }
+
+    const first = list.length
+    patched[seed] = 1
+    list.push(seed)
+
+    for (let k = first; k < list.length && list.length - first < PATCH_SIZE; k += 1) {
+      const t = list[k]!
+
+      for (let v = 0; v < 3 && list.length - first < PATCH_SIZE; v += 1) {
+        const a = triangles[t * 3 + v]!
+        const b = triangles[t * 3 + ((v + 1) % 3)]!
+
+        for (const other of byEdge.get(Math.min(a, b) * n + Math.max(a, b))!) {
+          if (!patched[other] && list.length - first < PATCH_SIZE) {
+            patched[other] = 1
+            list.push(other)
+          }
+        }
+      }
+    }
+
+    start.push(list.length)
+  }
+
+  return { start: Int32Array.from(start), list: Int32Array.from(list) }
 }
 
 /** Whether a sorted run of `list` holds `value`. */
