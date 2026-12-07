@@ -28,6 +28,10 @@ export const PATTERN_LIMITS = {
   /** Cut-outs in one piece, and the points around each. */
   holesPerPiece: 4,
   pointsPerHole: { min: 3, max: 32 },
+  /** Ease a seam may gather in, millimetres (`PatternSeam.ease`). */
+  easeMm: { min: 1, max: 400 },
+  /** Further sides one edge may be sewn to (`PatternSeam.chain`): a collar to the back and both fronts. */
+  chainSides: 5,
 } as const
 
 export const PATTERN_POINT_KINDS = ['c', 's'] as const
@@ -158,8 +162,33 @@ export type PatternPiece =
 
 export type PatternSeamSide = { piece: string; from: string; to: string }
 
-/** `a` and `b` each run counter-clockwise on their piece from `from` to `to`; `a.from` meets `b.to`. */
-export type PatternSeam = { id: string; a: PatternSeamSide; b: PatternSeamSide; kind: (typeof PATTERN_SEAM_KINDS)[number] }
+/**
+ * `a` and `b` each run counter-clockwise on their piece from `from` to `to`; `a.from` meets `b.to`.
+ *
+ * Two optional fields (pattern build, behind `VITE_FLP_PATTERN_BUILD`), left
+ * out when unused so every older seam hashes and drapes as before:
+ * - `chain`: more sides sewn after `b`, in order, so one edge (`a`, a collar's
+ *   or a waistband's) is sewn along several (the back neck, then the front's).
+ *   `b` and the chain make one run, each part counter-clockwise on its piece;
+ *   `a` runs against it, so `a.from` meets the last part's `to` and `a.to`
+ *   meets `b.from`.
+ * - `ease`: millimetres the longer side is deliberately longer by, gathered
+ *   in as it's sewn. Only on an `ease` seam. The cloth lets that side bunch
+ *   (`build-cloth.ts`) instead of stretching the shorter one.
+ */
+export type PatternSeam = {
+  id: string
+  a: PatternSeamSide
+  b: PatternSeamSide
+  kind: (typeof PATTERN_SEAM_KINDS)[number]
+  chain?: PatternSeamSide[]
+  ease?: number
+}
+
+/** Every side of a seam with its name: `a`, `b`, then each chained side as `c0`, `c1`, … */
+export function seamSides(seam: PatternSeam): { name: string; side: PatternSeamSide }[] {
+  return [{ name: 'a', side: seam.a }, { name: 'b', side: seam.b }, ...(seam.chain ?? []).map((side, index) => ({ name: `c${index}`, side }))]
+}
 
 export type CanonicalPattern = {
   v: typeof PATTERN_VERSION
@@ -470,7 +499,7 @@ export function checkPattern({
 
   seams?.forEach((value, index) => {
     const seamPath = `${path}.seams[${index}]`
-    const seam = record(report, value, seamPath, ['id', 'a', 'b', 'kind'])
+    const seam = record(report, value, seamPath, ['id', 'a', 'b', 'kind'], ['chain', 'ease'])
 
     if (!seam) {
       return
@@ -479,10 +508,24 @@ export function checkPattern({
     id(report, seam.id, `${seamPath}.id`, seamIds)
     oneOf(report, seam.kind, `${seamPath}.kind`, PATTERN_SEAM_KINDS)
     const sides: string[] = []
+    const named: { path: string; value: unknown }[] = [
+      { path: `${seamPath}.a`, value: seam.a },
+      { path: `${seamPath}.b`, value: seam.b },
+    ]
 
-    for (const sideName of ['a', 'b'] as const) {
-      const sidePath = `${seamPath}.${sideName}`
-      const side = record(report, seam[sideName], sidePath, ['piece', 'from', 'to'])
+    if ('ease' in seam) {
+      if (integer(report, seam.ease, `${seamPath}.ease`, PATTERN_LIMITS.easeMm.min, PATTERN_LIMITS.easeMm.max) && seam.kind !== 'ease') {
+        report(`${seamPath}.ease`, 'only an ease seam gathers')
+      }
+    }
+
+    if ('chain' in seam) {
+      const chain = array(report, seam.chain, `${seamPath}.chain`, 1, PATTERN_LIMITS.chainSides)
+      chain?.forEach((side, sideIndex) => named.push({ path: `${seamPath}.chain[${sideIndex}]`, value: side }))
+    }
+
+    for (const { path: sidePath, value: sideValue } of named) {
+      const side = record(report, sideValue, sidePath, ['piece', 'from', 'to'])
 
       if (!side) {
         continue
@@ -513,7 +556,7 @@ export function checkPattern({
       sides.push(`${String(side.piece)}:${String(side.from)}:${String(side.to)}`)
     }
 
-    if (sides.length === 2 && sides[0] === sides[1]) {
+    if (new Set(sides).size < sides.length) {
       report(seamPath, 'a seam joins two different edges')
     }
   })

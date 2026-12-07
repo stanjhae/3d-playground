@@ -1,6 +1,6 @@
 import { flattenOutline, outlineRun, polylineLength, signedArea } from './bezier.ts'
 import { expandPieces } from './mirror.ts'
-import type { CanonicalPattern, PatternPoint } from './pattern-document.ts'
+import { type CanonicalPattern, type PatternPoint, seamSides } from './pattern-document.ts'
 import type { PanelFrame } from './pattern-uv.ts'
 import { type Point2, distanceToPolygon, pointInPolygon } from './triangulate.ts'
 import { TRIM_EDGE_MM, type TrimIssue, trimIssues } from './trims.ts'
@@ -163,10 +163,12 @@ export function validateGeometry({
     }
 
     const a = length(seam.a)
-    const b = length(seam.b)
+    // A chained seam's other side is its parts end to end.
+    const b = length(seam.b) + (seam.chain ?? []).reduce((sum, side) => sum + length(side), 0)
     const longer = Math.max(a, b)
-    const allowed =
-      seam.kind === 'ease' ? longer * GEOMETRY_LIMITS.easeFraction : Math.max(GEOMETRY_LIMITS.sewMm, longer * GEOMETRY_LIMITS.sewFraction)
+    const sewn = Math.max(GEOMETRY_LIMITS.sewMm, longer * GEOMETRY_LIMITS.sewFraction)
+    // A stated ease is gathered on purpose; a plain ease seam takes a little.
+    const allowed = seam.ease !== undefined ? seam.ease + sewn : seam.kind === 'ease' ? longer * GEOMETRY_LIMITS.easeFraction : sewn
 
     if (Math.abs(a - b) > allowed) {
       issues.push({ code: 'seam-length', seam: seam.id, aMm: Math.round(a), bMm: Math.round(b), allowedMm: Math.round(allowed) })
@@ -253,10 +255,7 @@ function holeIssues({ piece, outline, holes }: { piece: string; outline: readonl
  */
 function seamOverlaps({ pattern, outlineOf }: { pattern: CanonicalPattern; outlineOf: Map<string, PatternPoint[]> }): GeometryIssue[] {
   const issues: GeometryIssue[] = []
-  const sides = pattern.seams.flatMap((seam) => [
-    { seam: seam.id, ...seam.a },
-    { seam: seam.id, ...seam.b },
-  ])
+  const sides = pattern.seams.flatMap((seam) => seamSides(seam).map(({ side }) => ({ seam: seam.id, ...side })))
   const reported = new Set<string>()
 
   for (const side of sides) {
@@ -280,6 +279,7 @@ function seamOverlaps({ pattern, outlineOf }: { pattern: CanonicalPattern; outli
       inside.add(outline[i]!.id)
     }
 
+    // A seam's own chained parts on one piece may meet end to end, but not overlap.
     const other = sides.find(
       (entry) =>
         entry !== side &&
@@ -312,7 +312,7 @@ export function describeGeometryIssue({ issue, labelOf }: { issue: GeometryIssue
       return `${labelOf(issue.piece)} reaches past its print area.`
     case 'seam-length': {
       const diff = Math.abs(issue.aMm - issue.bMm)
-      return `A seam’s two sides differ by ${(diff / 10).toFixed(1)} cm; they can differ by ${(issue.allowedMm / 10).toFixed(1)} cm at most.`
+      return `A seam’s two sides differ by ${(diff / 10).toFixed(1)} cm; they can differ by ${(issue.allowedMm / 10).toFixed(1)} cm at most. Add ease to gather the longer side, or reshape an edge.`
     }
     case 'seams-overlap':
       return `Two seams on ${labelOf(issue.piece)} overlap; each stretch of edge can be sewn only once.`

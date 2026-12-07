@@ -441,6 +441,10 @@ export function slitSeams({ pattern, pieceId }: { pattern: CanonicalPattern; pie
   const candidates: { seam: PatternSeam; slit: boolean; y: number; order: number }[] = []
 
   pattern.seams.forEach((seam, order) => {
+    if (seam.chain) {
+      return
+    }
+
     for (const name of ['a', 'b'] as const) {
       const side = seam[name]
 
@@ -467,7 +471,8 @@ export function slitSeams({ pattern, pieceId }: { pattern: CanonicalPattern; pie
 export function maxSlitMm({ pattern, seamId }: { pattern: CanonicalPattern; seamId: string }) {
   const seam = pattern.seams.find((entry) => entry.id === seamId)
 
-  if (!seam) {
+  // A chained seam (a collar round a neckline) has no hem end to slit from.
+  if (!seam || seam.chain) {
     return 0
   }
 

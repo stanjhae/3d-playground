@@ -83,8 +83,65 @@ export const LAYER_OFFSET_M = 0.008
 
 export type SeamSide = { piece: string; from: string; to: string }
 
-/** Both sides run counter-clockwise on their piece, so `a.from` meets `b.to`. */
-export type ClothSeam = { id: string; a: SeamSide; b: SeamSide }
+/**
+ * Both sides run counter-clockwise on their piece, so `a.from` meets `b.to`.
+ * `chain` continues `b` (one edge sewn along several); `ease` says the
+ * longer side is gathered on purpose (`PatternSeam`).
+ */
+export type ClothSeam = { id: string; a: SeamSide; b: SeamSide; chain?: readonly SeamSide[]; ease?: number }
+
+/**
+ * How far into the cloth an eased edge gathers, in mesh spacings: links
+ * this close to it may shorten freely (they only resist stretch), so the
+ * extra length bunches into folds instead of stretching the other side.
+ */
+export const GATHER_DEPTH_SPACINGS = 2
+
+/** Sides of a chained seam's run (`b`, then the chain), each with its key. */
+function runSides(seam: ClothSeam): { key: string; side: SeamSide }[] {
+  return [{ key: `${seam.id}:b`, side: seam.b }, ...(seam.chain ?? []).map((side, index) => ({ key: `${seam.id}:c${index}`, side }))]
+}
+
+/**
+ * Splits `total` samples over parts by length (largest remainder), at least
+ * one each, so a chain's stitches spread evenly along its whole run.
+ */
+export function shareSamples(lengths: readonly number[], total: number): number[] {
+  const sum = lengths.reduce((acc, length) => acc + length, 0) || 1
+  const exact = lengths.map((length) => (total * length) / sum)
+  const counts = exact.map((value) => Math.max(1, Math.floor(value)))
+  let left = total - counts.reduce((acc, count) => acc + count, 0)
+  const byRest = exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((p, q) => q.rest - p.rest || p.index - q.index)
+
+  for (let k = 0; left > 0; k = (k + 1) % byRest.length, left -= 1) {
+    counts[byRest[k]!.index] = counts[byRest[k]!.index]! + 1
+  }
+
+  // Raised to one, a short part takes its sample from the longest.
+  while (left < 0) {
+    const longest = counts.indexOf(Math.max(...counts))
+    counts[longest] = counts[longest]! - 1
+    left += 1
+  }
+
+  return counts
+}
+
+function distanceToRun(p: Point2, run: readonly Point2[]) {
+  let best = Infinity
+
+  for (let i = 1; i < run.length; i += 1) {
+    const a = run[i - 1]!
+    const b = run[i]!
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const len2 = dx * dx + dy * dy
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0
+    best = Math.min(best, Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t))
+  }
+
+  return best
+}
 
 export type BuiltCloth = {
   input: ClothInput
@@ -183,15 +240,45 @@ export function buildCloth({
     return index
   }
 
-  // One sample count per seam, shared by both sides so stitches pair up.
-  const seamCounts = new Map<string, number>()
+  const sideLength = (side: SeamSide) => {
+    const piece = byId.get(side.piece)!
+    return polylineLength(between(piece.flat, cornerOf(piece, side.from), cornerOf(piece, side.to)))
+  }
+
+  // One sample count per seam, shared by both sides so stitches pair up. A
+  // chain shares its count out over its parts by length. Keyed `seam:side`.
+  const sideCounts = new Map<string, number>()
+  /** `seam:side` keys of the sides an eased seam gathers. */
+  const gathered = new Set<string>()
 
   for (const seam of seams) {
-    const lengths = [seam.a, seam.b].map((side) => {
-      const piece = byId.get(side.piece)!
-      return polylineLength(between(piece.flat, cornerOf(piece, side.from), cornerOf(piece, side.to)))
-    })
-    seamCounts.set(seam.id, Math.max(2, Math.round((lengths[0]! + lengths[1]!) / 2 / spacing)))
+    const a = sideLength(seam.a)
+
+    if (!seam.chain) {
+      const b = sideLength(seam.b)
+      const count = Math.max(2, Math.round((a + b) / 2 / spacing))
+      sideCounts.set(`${seam.id}:a`, count)
+      sideCounts.set(`${seam.id}:b`, count)
+
+      if (seam.ease !== undefined && Math.abs(a - b) > 1) {
+        gathered.add(a > b ? `${seam.id}:a` : `${seam.id}:b`)
+      }
+
+      continue
+    }
+
+    const parts = runSides(seam)
+    const lengths = parts.map(({ side }) => sideLength(side))
+    const b = lengths.reduce((sum, length) => sum + length, 0)
+    const count = Math.max(2, parts.length, Math.round((a + b) / 2 / spacing))
+    sideCounts.set(`${seam.id}:a`, count)
+    shareSamples(lengths, count).forEach((share, index) => sideCounts.set(parts[index]!.key, share))
+
+    if (seam.ease !== undefined && Math.abs(a - b) > 1) {
+      for (const key of a > b ? [`${seam.id}:a`] : parts.map((part) => part.key)) {
+        gathered.add(key)
+      }
+    }
   }
 
   const positions: number[] = []
@@ -204,6 +291,8 @@ export function buildCloth({
   const links: number[] = []
   const rest: number[] = []
   const compliance: number[] = []
+  /** Links (by index) that only resist stretch: the cloth by a gathered edge. */
+  const slack: number[] = []
   /** `seam:side` → particle indices from `from` to `to`. */
   const seamParticles = new Map<string, number[]>()
 
@@ -212,9 +301,7 @@ export function buildCloth({
     const breakSet = new Set<number>()
 
     for (const seam of seams) {
-      for (const sideName of ['a', 'b'] as const) {
-        const side = seam[sideName]
-
+      for (const { key, side } of [{ key: `${seam.id}:a`, side: seam.a }, ...runSides(seam)]) {
         if (side.piece !== piece.id) {
           continue
         }
@@ -224,7 +311,7 @@ export function buildCloth({
         breakSet.add(start)
         breakSet.add(end)
         const list = seamStarts.get(start) ?? []
-        list.push({ key: `${seam.id}:${sideName}`, end, count: seamCounts.get(seam.id)! })
+        list.push({ key, end, count: sideCounts.get(key)! })
         seamStarts.set(start, list)
       }
     }
@@ -327,6 +414,15 @@ export function buildCloth({
     const flatDistance = (i: number, j: number) =>
       Math.hypot(mesh.points[i]![0] - mesh.points[j]![0], mesh.points[i]![1] - mesh.points[j]![1]) / 1000
 
+    // Mesh points near an edge this piece gathers (an eased seam's longer side).
+    const gatherRuns = runs.filter((run) => gathered.has(run.key)).map((run) => mesh.points.slice(run.startAt, run.startAt + run.count))
+    const nearGather = gatherRuns.length > 0 ? mesh.points.map((p) => gatherRuns.some((run) => distanceToRun(p, run) <= spacing * GATHER_DEPTH_SPACINGS)) : null
+    const gatherLink = (i: number, j: number) => {
+      if (nearGather?.[i] && nearGather[j]) {
+        slack.push(links.length / 2 - 1)
+      }
+    }
+
     // Stretch links first, then bending, each in a fixed order.
     const keys = [...edgeTris.keys()].sort()
     const bendPairs = new Set<string>()
@@ -336,6 +432,7 @@ export function buildCloth({
       links.push(base + i, base + j)
       rest.push(flatDistance(i, j))
       compliance.push(piece.stretchCompliance)
+      gatherLink(i, j)
     }
 
     for (const key of keys) {
@@ -357,6 +454,7 @@ export function buildCloth({
       links.push(base + i, base + j)
       rest.push(flatDistance(i, j))
       compliance.push(piece.bendCompliance)
+      gatherLink(i, j)
     }
   })
 
@@ -364,14 +462,40 @@ export function buildCloth({
 
   for (const seam of seams) {
     const a = seamParticles.get(`${seam.id}:a`)
-    const b = seamParticles.get(`${seam.id}:b`)
 
-    if (!a || !b || a.length !== b.length) {
+    if (!seam.chain) {
+      const b = seamParticles.get(`${seam.id}:b`)
+
+      if (!a || !b || a.length !== b.length) {
+        throw new Error(`Seam ${seam.id} didn't pair up`)
+      }
+
+      for (let k = 0; k < a.length; k += 1) {
+        stitches.push(a[k]!, b[b.length - 1 - k]!)
+      }
+
+      continue
+    }
+
+    // A chain: `a` runs against the parts laid end to end. Where two parts
+    // meet, that sample of `a` is stitched to both ends.
+    const parts = runSides(seam).map(({ key }) => seamParticles.get(key))
+    const total = parts.reduce((sum, part) => sum + (part ? part.length - 1 : 0), 0)
+
+    if (!a || parts.some((part) => !part) || a.length - 1 !== total) {
       throw new Error(`Seam ${seam.id} didn't pair up`)
     }
 
     for (let k = 0; k < a.length; k += 1) {
-      stitches.push(a[k]!, b[b.length - 1 - k]!)
+      let at = total - k
+
+      for (const part of parts as number[][]) {
+        if (at >= 0 && at < part.length) {
+          stitches.push(a[k]!, part[at]!)
+        }
+
+        at -= part.length - 1
+      }
     }
   }
 
@@ -387,6 +511,8 @@ export function buildCloth({
       // Only a fabric with its own mass sends weights; the rest drape as before.
       invMass: invMass.some((w) => w !== 1) ? Float64Array.from(invMass) : undefined,
       holdY: holdY.some((y) => Number.isFinite(y)) ? Float64Array.from(holdY) : undefined,
+      // Only an eased seam with a stated ease sends these; the rest drape as before.
+      ...(slack.length > 0 ? { slack: Uint32Array.from(slack) } : {}),
     },
     pieceOf: Uint16Array.from(pieceOf),
     flat: Float64Array.from(flat),
