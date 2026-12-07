@@ -40,6 +40,9 @@ describe('trousers and shorts', () => {
     const added = addButtonSomewhere({ pattern: trousers, pieceId: 'trouserFront' })
     expect(added.ok).toBe(true)
     expect(added.ok && trimIssues({ pattern: added.pattern })).toEqual([])
+    // The first one at the waistband (the top tenth of the piece), not down by the crotch.
+    const button = added.ok ? added.pattern.trims!.buttons![0]! : null
+    expect(button!.y).toBeGreaterThan(900 * 0.9)
   })
 })
 
@@ -58,6 +61,17 @@ describe('the dresses take buttons, not pockets', () => {
       expect(describeGeometryIssue({ issue, labelOf: (id) => id })).toBe('Dresses take buttons but not patch pockets.')
     })
   }
+
+  test('the vest and the crop top get a pocket on the chest, clear of the centre front', () => {
+    // A vest's deep armhole and a crop top's short body leave no room at the usual chest spot;
+    // the pocket must not then fall on the centre front, where the buttons go.
+    for (const templateId of ['vest', 'crop']) {
+      const added = addPocket({ pattern: template(templateId), pieceId: 'front' })
+      expect(added.ok).toBe(true)
+      const pocket = added.ok ? added.pattern.trims!.pockets![0]! : null
+      expect(pocket!.x - pocket!.w / 2).toBeGreaterThanOrEqual(20)
+    }
+  })
 
   test('everything else still takes them', () => {
     for (const templateId of ['hoodie', 'coat', 'suit', 'tailored', 'mixed', 'vest', 'crop', 'trousers']) {

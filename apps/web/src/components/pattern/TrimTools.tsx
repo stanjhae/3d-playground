@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { cn } from '../../lib/cn'
 import { type CanonicalPattern, PATTERN_TRIM_LIMITS, POCKET_EDGES, POCKET_PRINTS, type PocketEdge, type PocketPrint } from '../../lib/pattern/pattern-document'
 import { useTrimView } from '../../lib/pattern/trim-view'
-import { DEFAULT_COLLAR, describeTrim, pocketPrintText, resizePocket, setButtonSize, setCollar, setPocketPrint, setPocketSewn } from '../../lib/pattern/trims'
+import { DEFAULT_COLLAR, DRESS_POCKET_REFUSAL, describeTrim, pocketPrintText, resizePocket, setButtonSize, setCollar, setPocketPrint, setPocketSewn, takesPockets } from '../../lib/pattern/trims'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 
 const buttonClass = cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent disabled:opacity-50', chromeTextClass())
@@ -88,7 +88,9 @@ export function TrimTools({
               ? `${PATTERN_TRIM_LIMITS.pockets} pockets is the most a garment takes.`
               : fullButtons
                 ? `${PATTERN_TRIM_LIMITS.buttons} buttons is the most a garment takes.`
-                : pocketLabel === pieceLabel
+                : !takesPockets({ pattern })
+                  ? `${DRESS_POCKET_REFUSAL} New buttons go on ${pieceLabel}; click another piece to change that.`
+                  : pocketLabel === pieceLabel
                   ? `New pockets and buttons go on ${pieceLabel}; click another piece to change that.`
                   : `New pockets go on ${pocketLabel} and buttons on ${pieceLabel}; click a piece to put both there.`}
       </p>

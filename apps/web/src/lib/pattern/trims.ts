@@ -447,8 +447,15 @@ export function addPocket({ pattern, pieceId }: { pattern: CanonicalPattern; pie
           [0.28, 0.74],
           [0.5, 0.5],
         ]
-      : [
+      : // On the chest, on the wearer's left, moving in from the armhole and down before giving up on the side:
+        // a vest's armhole and a crop top's short body leave no room at the usual spot.
+        [
           [0.72, 0.66],
+          [0.66, 0.62],
+          [0.64, 0.54],
+          [0.62, 0.46],
+          [0.7, 0.4],
+          [0.7, 0.32],
           [0.5, 0.5],
           [0.28, 0.66],
           [0.5, 0.3],
@@ -502,10 +509,13 @@ export function addButtonSomewhere({ pattern, pieceId }: { pattern: CanonicalPat
   const height = Math.max(...points.map((p) => p[1])) - minY
   const x = (Math.min(...points.map((p) => p[0])) + Math.max(...points.map((p) => p[0]))) / 2
 
-  // Down the middle from the chest; then up from there, which is where a
-  // trouser piece (both legs, open between them below the crotch) has cloth
-  // in the middle: its fly, under the waistband.
-  const heights = [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2, 0.15, 0.75, 0.8, 0.85, 0.9, 0.93]
+  // Down the middle from the chest. A trouser front (both legs, open between
+  // them below the crotch) has cloth in the middle only at its fly, so its
+  // buttons start at the waistband and go down the fly.
+  const heights =
+    piece.place.anchor === 'hip-front'
+      ? [0.95, 0.9, 0.85, 0.8, 0.75, 0.7]
+      : [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2, 0.15, 0.75, 0.8, 0.85, 0.9, 0.93]
 
   for (const fy of heights) {
     const added = addButton({ pattern, pieceId, x, y: minY + height * fy })
