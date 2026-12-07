@@ -110,6 +110,7 @@ export default function TrimsPanel() {
   const fullPockets = pockets >= TRIM_LIMITS.pockets
   const fullButtons = buttons >= TRIM_LIMITS.buttons
   const collarStyle: CollarStyle | 'none' = collar?.style ?? 'none'
+  const full = [fullPockets && `${TRIM_LIMITS.pockets} pockets`, fullButtons && `${TRIM_LIMITS.buttons} buttons`].filter(Boolean).join(' and ')
 
   return (
     <section className={railFrameClass()} aria-labelledby={headingId} data-testid="garment-trims">
@@ -136,14 +137,7 @@ export default function TrimsPanel() {
       <p className={chromeMutedClass()} aria-live="polite">
         {placing
           ? `Click or tap where the ${placing} goes, on a side or on the garment. Esc cancels.`
-          : notice ||
-            (fullPockets && fullButtons
-              ? `${TRIM_LIMITS.pockets} pockets and ${TRIM_LIMITS.buttons} buttons is the most a garment takes.`
-              : fullPockets
-                ? `${TRIM_LIMITS.pockets} pockets is the most a garment takes.`
-                : fullButtons
-                  ? `${TRIM_LIMITS.buttons} buttons is the most a garment takes.`
-                  : '')}
+          : notice || (full ? `${full} is the most a garment takes.` : '')}
       </p>
       <fieldset className="flex flex-col gap-2">
         <legend className={chromeMutedClass()}>Collar</legend>
@@ -186,7 +180,7 @@ export default function TrimsPanel() {
                 tabIndex={on ? 0 : -1}
                 className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': on })}
               >
-                {style === 'none' ? 'None' : style === 'rib' ? 'Rib' : style === 'shirt' ? 'Shirt' : 'Polo'}
+                {style[0]!.toUpperCase() + style.slice(1)}
               </button>
             )
           })}

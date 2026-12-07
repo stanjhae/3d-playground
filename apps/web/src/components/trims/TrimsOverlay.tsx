@@ -259,36 +259,20 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
         }
       }}
     >
-      {pockets.map((pocket) => (
-        <PocketShape
-          key={pocket.id}
-          pocket={pocket}
+      {[...pockets, ...buttons].map((entry) => (
+        <TrimShape
+          key={entry.id}
+          entry={entry}
           scale={scale}
-          selected={selected(pocket.id)}
+          selected={selected(entry.id)}
           interactive={interactive}
-          label={label(pocket.id)}
-          onPointerDown={(event, mode) => startDrag(event, pocket, mode)}
+          label={label(entry.id)}
+          onPointerDown={(event, mode) => startDrag(event, entry, mode)}
           onPointerMove={moveDrag}
           onPointerUp={(event) => endDrag(event, false)}
           onPointerCancel={(event) => endDrag(event, true)}
-          onKeyDown={(event) => onKey(event, pocket)}
-          onFocus={() => active && store().selectTrim({ trimId: pocket.id })}
-        />
-      ))}
-      {buttons.map((button) => (
-        <ButtonShape
-          key={button.id}
-          button={button}
-          scale={scale}
-          selected={selected(button.id)}
-          interactive={interactive}
-          label={label(button.id)}
-          onPointerDown={(event, mode) => startDrag(event, button, mode)}
-          onPointerMove={moveDrag}
-          onPointerUp={(event) => endDrag(event, false)}
-          onPointerCancel={(event) => endDrag(event, true)}
-          onKeyDown={(event) => onKey(event, button)}
-          onFocus={() => active && store().selectTrim({ trimId: button.id })}
+          onKeyDown={(event) => onKey(event, entry)}
+          onFocus={() => active && store().selectTrim({ trimId: entry.id })}
         />
       ))}
     </div>
@@ -304,64 +288,26 @@ type ShapeHandlers = {
   onFocus: () => void
 }
 
-function boxStyle({ x, y, hx, hy }: { x: number; y: number; hx: number; hy: number }) {
-  return { left: `${(x - hx) * 100}%`, top: `${(1 - y - hy) * 100}%`, width: `${hx * 200}%`, height: `${hy * 200}%` }
-}
+/** A pocket drawn with its stitch line, or a button as a disc, picked and dragged as one. */
+function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: { entry: GarmentPocket | GarmentButton; scale: PanelScale; selected: boolean; interactive: boolean; label: string } & ShapeHandlers) {
+  const pocket = 'w' in entry ? entry : null
+  const { hx, hy } = pocket ? pocketHalfExtent({ pocket, scale }) : { hx: (entry as GarmentButton).size / 2 / scale.mmX, hy: (entry as GarmentButton).size / 2 / scale.mmY }
+  const resize = (event: ReactPointerEvent<HTMLElement>) => handlers.onPointerDown(event, 'resize')
+  let art = null
 
-function ResizeHandle({ label, onPointerDown, handlers }: { label: string; onPointerDown: ShapeHandlers['onPointerDown']; handlers: Pick<ShapeHandlers, 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'> }) {
-  return (
-    <span
-      aria-hidden
-      data-trim-handle="resize"
-      data-tip={label}
-      onPointerDown={(event) => onPointerDown(event, 'resize')}
-      onPointerMove={handlers.onPointerMove}
-      onPointerUp={handlers.onPointerUp}
-      onPointerCancel={handlers.onPointerCancel}
-      className="absolute -right-2 -bottom-2 size-4 cursor-nwse-resize touch-none rounded-full border-2 border-flv-accent bg-white pointer-coarse:-right-3 pointer-coarse:-bottom-3 pointer-coarse:size-6"
-    />
-  )
-}
-
-function PocketShape({ pocket, scale, selected, interactive, label, ...handlers }: { pocket: GarmentPocket; scale: PanelScale; selected: boolean; interactive: boolean; label: string } & ShapeHandlers) {
-  const { hx, hy } = pocketHalfExtent({ pocket, scale })
-  // Drawn in the pocket's own millimetres, as the pattern's pockets are.
-  const flat = { id: pocket.id, piece: pocket.panel, x: 0, y: 0, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: pocket.sewn }
-  const ring = pocketOutline(flat)
-  const outline = `M ${ring.map(([x, y]) => `${x + pocket.w / 2} ${pocket.h / 2 - y}`).join(' L ')} Z`
-  const stitches = pocketStitchRuns(flat, 5).map((run) => `M ${run.map(([x, y]) => `${x + pocket.w / 2} ${pocket.h / 2 - y}`).join(' L ')}`)
-
-  return (
-    <div
-      role="button"
-      tabIndex={interactive ? 0 : -1}
-      aria-label={label}
-      aria-pressed={selected}
-      data-garment-trim={pocket.id}
-      data-trim-kind="pocket"
-      onPointerDown={(event) => handlers.onPointerDown(event, 'move')}
-      onPointerMove={handlers.onPointerMove}
-      onPointerUp={handlers.onPointerUp}
-      onPointerCancel={handlers.onPointerCancel}
-      onKeyDown={handlers.onKeyDown}
-      onFocus={handlers.onFocus}
-      className={cn('absolute touch-none outline-none focus-visible:ring-2 focus-visible:ring-flv-accent focus-visible:ring-offset-1', interactive ? 'pointer-events-auto cursor-move' : 'pointer-events-none')}
-      style={boxStyle({ x: pocket.x, y: pocket.y, hx, hy })}
-    >
+  if (pocket) {
+    // Drawn in the pocket's own millimetres, as the pattern's pockets are.
+    const flat = { id: pocket.id, piece: pocket.panel, x: 0, y: 0, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: pocket.sewn }
+    const path = (ring: readonly (readonly [number, number])[]) => `M ${ring.map(([x, y]) => `${x + pocket.w / 2} ${pocket.h / 2 - y}`).join(' L ')}`
+    art = (
       <svg viewBox={`0 0 ${pocket.w} ${pocket.h}`} preserveAspectRatio="none" className="block size-full overflow-visible" aria-hidden>
-        <path d={outline} fill="rgb(255 255 255 / 0.35)" stroke={selected ? 'var(--color-flv-accent)' : 'rgb(40 34 30 / 0.7)'} strokeWidth={selected ? 2 : 1.2} vectorEffect="non-scaling-stroke" />
-        {stitches.map((d, index) => (
-          <path key={index} d={d} fill="none" stroke="rgb(40 34 30 / 0.65)" strokeWidth={1} strokeDasharray="3 2.5" vectorEffect="non-scaling-stroke" data-garment-trim-stitch={pocket.id} />
+        <path d={`${path(pocketOutline(flat))} Z`} fill="rgb(255 255 255 / 0.35)" stroke={selected ? 'var(--color-flv-accent)' : 'rgb(40 34 30 / 0.7)'} strokeWidth={selected ? 2 : 1.2} vectorEffect="non-scaling-stroke" />
+        {pocketStitchRuns(flat, 5).map((run, index) => (
+          <path key={index} d={path(run)} fill="none" stroke="rgb(40 34 30 / 0.65)" strokeWidth={1} strokeDasharray="3 2.5" vectorEffect="non-scaling-stroke" data-garment-trim-stitch={pocket.id} />
         ))}
       </svg>
-      {selected && interactive ? <ResizeHandle label="Drag to resize" onPointerDown={handlers.onPointerDown} handlers={handlers} /> : null}
-    </div>
-  )
-}
-
-function ButtonShape({ button, scale, selected, interactive, label, ...handlers }: { button: GarmentButton; scale: PanelScale; selected: boolean; interactive: boolean; label: string } & ShapeHandlers) {
-  const hx = button.size / 2 / scale.mmX
-  const hy = button.size / 2 / scale.mmY
+    )
+  }
 
   return (
     <div
@@ -369,24 +315,42 @@ function ButtonShape({ button, scale, selected, interactive, label, ...handlers 
       tabIndex={interactive ? 0 : -1}
       aria-label={label}
       aria-pressed={selected}
-      data-garment-trim={button.id}
-      data-trim-kind="button"
+      data-garment-trim={entry.id}
+      data-trim-kind={pocket ? 'pocket' : 'button'}
       onPointerDown={(event) => handlers.onPointerDown(event, 'move')}
       onPointerMove={handlers.onPointerMove}
       onPointerUp={handlers.onPointerUp}
       onPointerCancel={handlers.onPointerCancel}
       onKeyDown={handlers.onKeyDown}
       onFocus={handlers.onFocus}
-      // Small on the cloth: a larger invisible target around it for a finger.
+      // A button is small on the cloth: a larger invisible target around it for a finger.
       className={cn(
-        'absolute touch-none rounded-full outline-none before:absolute before:-inset-2 before:content-[""] focus-visible:ring-2 focus-visible:ring-flv-accent focus-visible:ring-offset-1 pointer-coarse:before:-inset-3',
+        'absolute touch-none outline-none focus-visible:ring-2 focus-visible:ring-flv-accent focus-visible:ring-offset-1',
         interactive ? 'pointer-events-auto cursor-move' : 'pointer-events-none',
-        { 'ring-2 ring-flv-accent ring-offset-1': selected },
+        !pocket && 'rounded-full before:absolute before:-inset-2 before:content-[""] pointer-coarse:before:-inset-3',
+        { 'ring-2 ring-flv-accent ring-offset-1': selected && !pocket },
       )}
-      style={{ ...boxStyle({ x: button.x, y: button.y, hx, hy }), background: `radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.35) 0 12%, ${button.color} 13%)`, boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.35)' }}
+      style={{
+        left: `${(entry.x - hx) * 100}%`,
+        top: `${(1 - entry.y - hy) * 100}%`,
+        width: `${hx * 200}%`,
+        height: `${hy * 200}%`,
+        ...(pocket ? {} : { background: `radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.35) 0 12%, ${(entry as GarmentButton).color} 13%)`, boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.35)' }),
+      }}
     >
-      {selected && interactive ? <ResizeHandle label="Drag to resize" onPointerDown={handlers.onPointerDown} handlers={handlers} /> : null}
+      {art}
+      {selected && interactive ? (
+        <span
+          aria-hidden
+          data-trim-handle="resize"
+          data-tip="Drag to resize"
+          onPointerDown={resize}
+          onPointerMove={handlers.onPointerMove}
+          onPointerUp={handlers.onPointerUp}
+          onPointerCancel={handlers.onPointerCancel}
+          className="absolute -right-2 -bottom-2 size-4 cursor-nwse-resize touch-none rounded-full border-2 border-flv-accent bg-white pointer-coarse:-right-3 pointer-coarse:-bottom-3 pointer-coarse:size-6"
+        />
+      ) : null}
     </div>
   )
 }
-

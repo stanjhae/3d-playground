@@ -298,7 +298,7 @@ export function trimName({ trims, id }: { trims: GarmentTrims | undefined; id: s
 }
 
 export function collarName(style: CollarStyle) {
-  return style === 'rib' ? 'Rib collar' : style === 'shirt' ? 'Shirt collar' : 'Polo collar'
+  return `${style[0]!.toUpperCase()}${style.slice(1)} collar`
 }
 
 export function trimKindOf({ trims, id }: { trims: GarmentTrims | undefined; id: string }): TrimKind | 'collar' | null {
