@@ -50,6 +50,13 @@ async function timedDrape({ page, runsBefore }: { page: Page; runsBefore: number
   return Date.now() - started
 }
 
+/** With PATTERN_BUILD_SHOTS set, saves a screenshot for the PR under notes/pattern-build/. */
+async function shot({ page, name }: { page: Page; name: string }) {
+  if (process.env.PATTERN_BUILD_SHOTS) {
+    await page.screenshot({ path: `../../notes/pattern-build/${name}.png`, scale: 'css' })
+  }
+}
+
 const runs = async (page: Page) => Number(await drapeState(page).getAttribute('data-runs'))
 
 /** Where a pen-pad point (millimetres, y up) is on screen. */
@@ -160,6 +167,7 @@ test('draw a piece, sew it to the front with ease, drape it, place it on the bod
   await build.getByRole('button', { name: 'Sew', exact: true }).click()
   await expect(editor.locator('[data-edge="piece1:2"]')).toHaveAttribute('aria-label', /sewn to Front/)
   const sewDrapeMs = await timedDrape({ page, runsBefore: before })
+  await shot({ page, name: 'desktop-sewn' })
   await expectSaved({ page })
 
   saved = await savedPattern({ page })
@@ -195,6 +203,7 @@ test('draw a piece, sew it to the front with ease, drape it, place it on the bod
   await page.keyboard.press(']')
   await expect(page.getByTestId('pattern-place-now')).toHaveText('Left arm, 0.0 across, +3.0 up, +3.2 out (cm), turned 10°')
   const nudgeDrapeMs = await timedDrape({ page, runsBefore: before })
+  await shot({ page, name: 'desktop-placed' })
   expect(await runs(page)).toBe(before + 1)
   await expectSaved({ page })
 
@@ -212,12 +221,52 @@ test('draw a piece, sew it to the front with ease, drape it, place it on the bod
   test.info().annotations.push({ type: 'drape-ms', description: JSON.stringify({ addDrapeMs, sewDrapeMs, placeDrapeMs, nudgeDrapeMs }) })
 })
 
+test('a collar in cloth: rib, then shirt, sewn round the neckline and draped with the tee', async ({ page }) => {
+  test.setTimeout(240_000)
+  await openPattern({ page, label: 'pattern-build-collar' })
+  const collar = page.getByTestId('pattern-cloth-collar')
+  const times: Record<string, number> = {}
+
+  for (const style of ['Rib', 'Shirt'] as const) {
+    await collar.scrollIntoViewIfNeeded()
+    const before = await runs(page)
+    await collar.getByRole('button', { name: `${style} collar` }).click()
+    await expect(collar).toContainText(`${style} collar (cloth)`)
+    times[style.toLowerCase()] = await timedDrape({ page, runsBefore: before })
+    await expect(page.getByTestId('pattern-issues')).toHaveCount(0)
+    await expectSaved({ page })
+
+    const saved = await savedPattern({ page })
+    const seam = saved.seams.find((entry) => entry.a.piece === 'collar')!
+    expect(seam.chain).toHaveLength(2)
+    expect(saved.pieces.find((entry) => entry.id === 'collar')).toMatchObject({ label: `${style} collar`, place: { anchor: 'neck' } })
+    await shot({ page, name: `collar-${style.toLowerCase()}` })
+
+    if (style === 'Rib') {
+      const removing = await runs(page)
+      await collar.getByRole('button', { name: 'Remove collar' }).click()
+      await expect(collar.getByRole('button', { name: 'Shirt collar' })).toBeVisible()
+      await timedDrape({ page, runsBefore: removing })
+    }
+  }
+
+  test.info().annotations.push({ type: 'drape-ms', description: JSON.stringify({ collar: times }) })
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
 
-  test('draw a piece with the pen by touch and add it', async ({ page }) => {
-    test.setTimeout(240_000)
+  test('draw a piece with the pen by touch, add it and sew it on', async ({ page }) => {
+    test.setTimeout(360_000)
     const editor = await openPattern({ page, label: 'pattern-build-phone' })
+    // Drape timings on a slow phone: PATTERN_BUILD_CPU_THROTTLE=4 slows the page 4× (Chromium only).
+    const throttle = Number(process.env.PATTERN_BUILD_CPU_THROTTLE ?? '1')
+
+    if (throttle > 1) {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
+    }
+
     const build = page.getByTestId('pattern-build')
     await build.getByRole('button', { name: 'Draw a piece' }).scrollIntoViewIfNeeded()
     await build.getByRole('button', { name: 'Draw a piece' }).tap()
@@ -238,10 +287,23 @@ test.describe('on a phone', () => {
     }
 
     await expect(pad).toHaveAttribute('data-closed', 'true')
-    const before = await runs(page)
+    let before = await runs(page)
     await build.getByRole('button', { name: 'Add piece' }).tap()
     await expect(editor.locator('[data-piece="piece1"]')).toHaveCount(1)
-    const ms = await timedDrape({ page, runsBefore: before })
-    test.info().annotations.push({ type: 'drape-ms', description: JSON.stringify({ phoneAddDrapeMs: ms }) })
+    const phoneAddDrapeMs = await timedDrape({ page, runsBefore: before })
+
+    // Sew its top (p3 → p4, the 30 cm edge) to the front hem, eased.
+    await build.getByRole('button', { name: 'Sew edges' }).tap()
+    await editor.locator('[data-edge="piece1:2"]').focus()
+    await page.keyboard.press('Enter')
+    await editor.locator('[data-edge="front:0"]').focus()
+    await page.keyboard.press('Enter')
+    await build.getByRole('button', { name: 'Use the difference' }).tap()
+    before = await runs(page)
+    await build.getByRole('button', { name: 'Sew', exact: true }).tap()
+    const phoneSewDrapeMs = await timedDrape({ page, runsBefore: before })
+    await expect(page.getByTestId('pattern-issues')).toHaveCount(0)
+    await shot({ page, name: `phone-sewn${throttle > 1 ? `-${throttle}x` : ''}` })
+    test.info().annotations.push({ type: 'drape-ms', description: JSON.stringify({ throttle, phoneAddDrapeMs, phoneSewDrapeMs }) })
   })
 })
