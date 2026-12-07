@@ -23,6 +23,9 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
+/** Pointer moves per sweep of the drag. */
+const SWEEP_STEPS = 10
+
 function percentile({ values, p }: { values: number[]; p: number }) {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] ?? 0
@@ -36,16 +39,14 @@ test('the editor stays inside its byte and frame budgets', async ({ page, browse
     process.env.E2E_SERVER !== 'preview' && !process.env.E2E_BASE_URL,
     'Needs the production build: E2E_SERVER=preview, or E2E_BASE_URL',
   )
-  // The harness's time, not a budget: on CI's software WebGL the orbit drags
-  // alone take most of a minute, and the whole test ran 1.2–1.9 min across
-  // branches on 12 Nov (locally under one), so two minutes timed out on
-  // slower runners; by Dec it ran 2.3-3 min on CI and three timed out too.
-  // The budgets are the expectations below.
-  test.setTimeout(300_000)
+  // The harness's time, not a budget: the drag is most of it, and it runs
+  // at the runner's software-WebGL frame rate (below). The budgets are the
+  // expectations at the end.
+  test.setTimeout(180_000)
 
-  // Time spent inside each animation frame callback. With software WebGL
-  // the draw calls run on the CPU inside it, so this is the frame's cost
-  // whatever the input pacing.
+  // Time spent inside each animation frame callback: the CPU work three.js
+  // and R3F do per frame, whatever the input pacing. The GPU's work (CI's
+  // software WebGL included) runs after it and isn't counted.
   await page.addInitScript(() => {
     const costs: number[] = []
     const original = window.requestAnimationFrame.bind(window)
@@ -98,8 +99,12 @@ test('the editor stays inside its byte and frame budgets', async ({ page, browse
   const y = box.y + box.height / 2
   await page.mouse.move(box.x + box.width * 0.3, y)
   await page.mouse.down()
+  // Each pointer move waits about three frames, and on CI's software WebGL
+  // a frame takes 200-420 ms by runner CPU (Dec 2026), however cheap its
+  // callback: thirty steps a sweep took 75-155 s. Ten cover the same turns
+  // and still time well over a hundred frames.
   for (let sweep = 0; sweep < 4; sweep += 1) {
-    await page.mouse.move(box.x + box.width * (sweep % 2 === 0 ? 0.7 : 0.3), y, { steps: 30 })
+    await page.mouse.move(box.x + box.width * (sweep % 2 === 0 ? 0.7 : 0.3), y, { steps: SWEEP_STEPS })
   }
   await page.mouse.up()
   await page.waitForTimeout(1_000)
