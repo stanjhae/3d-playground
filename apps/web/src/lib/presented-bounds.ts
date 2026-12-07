@@ -1,4 +1,4 @@
-import { Box3, Mesh, type Object3D, Vector3 } from 'three'
+import { Box3, InstancedMesh, Matrix4, Mesh, type Object3D, Vector3 } from 'three'
 
 import type { Box } from './fit-camera'
 import { figureStillBounds } from './studio-camera'
@@ -41,13 +41,57 @@ function isLitSurface(object: Object3D): object is Mesh {
   return materials.some((material) => Boolean((material as { isMeshStandardMaterial?: boolean } | undefined)?.isMeshStandardMaterial))
 }
 
-/** Every vertex of the lit surfaces under `root`, in world space. */
+/**
+ * Marks an object, and everything under it, as not part of what is framed:
+ * helpers drawn with lit materials that aren't the garment, like the trims'
+ * shader warm-up (`TrimWarmup`), a speck at the scene's origin for a frame
+ * or two.
+ */
+export const UNFRAMED = 'unframed'
+
+/** Shown, not marked `UNFRAMED`, and the same for its children (`traverseVisible`, pruned). */
+function eachFramed(node: Object3D, visit: (node: Object3D) => void) {
+  if (!node.visible || node.userData[UNFRAMED]) {
+    return
+  }
+
+  visit(node)
+
+  for (const child of node.children) {
+    eachFramed(child, visit)
+  }
+}
+
+/**
+ * Every vertex of the lit surfaces under `root`, in world space. An
+ * instanced mesh's vertices are its shared geometry's, drawn once per
+ * instance, so each instance's matrix places them: read bare, the trims'
+ * topstitching (a unit cube drawn as a few hundred millimetre dashes) was a
+ * metre-wide box at the origin, and the stage zoomed out to frame it
+ * (beta, 8 Dec: the tee a fifth of its size once a pocket was added).
+ */
 function surfaceBox({ root }: { root: Object3D }) {
   const box = new Box3()
   const point = new Vector3()
+  const corners = new Box3()
+  const instance = new Matrix4()
 
-  root.traverseVisible((node) => {
+  eachFramed(root, (node) => {
     if (!isLitSurface(node)) {
+      return
+    }
+
+    if (node instanceof InstancedMesh) {
+      // Each instance's copy of the geometry's own box: exact for the trims' boxes, and a few corners each, not every vertex.
+      if (!node.geometry.boundingBox) {
+        node.geometry.computeBoundingBox()
+      }
+
+      for (let index = 0; index < node.count; index += 1) {
+        node.getMatrixAt(index, instance)
+        box.union(corners.copy(node.geometry.boundingBox!).applyMatrix4(instance.premultiply(node.matrixWorld)))
+      }
+
       return
     }
 

@@ -1,9 +1,9 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Scene } from 'three'
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, Scene, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { thumbnailFrontView, DRAFT_STILL } from './draft-thumbnail-capture'
 import { presentationView } from './fit-camera'
-import { presentedBounds } from './presented-bounds'
+import { presentedBounds, UNFRAMED } from './presented-bounds'
 import { FIGURE_STILL_KNEE } from './studio-camera'
 
 /** A garment-shaped box, lit as the garment is. */
@@ -32,6 +32,32 @@ describe('what a presentation frames', () => {
     expect(box.max[0]).toBeCloseTo(0.25)
     expect(box.min[1]).toBeCloseTo(0.4)
     expect(box.max[1]).toBeCloseTo(1.4)
+  })
+
+  it('places an instanced mesh by its instances, not its shared geometry at the origin', () => {
+    // The trims' topstitching: a unit cube drawn as millimetre dashes on the cloth.
+    const scene = new Scene()
+    const dashes = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(), 2)
+    dashes.setMatrixAt(0, new Matrix4().compose(new Vector3(0.1, 1.2, 0.15), new Quaternion(), new Vector3(0.003, 0.001, 0.001)))
+    dashes.setMatrixAt(1, new Matrix4().compose(new Vector3(-0.1, 1.0, 0.15), new Quaternion(), new Vector3(0.003, 0.001, 0.001)))
+    scene.add(garment(), dashes)
+    const box = presentedBounds({ root: scene })!
+    expect(box.min[1]).toBeCloseTo(0.4)
+    expect(box.max[1]).toBeCloseTo(1.4)
+    expect(box.min[0]).toBeCloseTo(-0.25)
+    expect(box.max[0]).toBeCloseTo(0.25)
+    expect(box.max[2]).toBeCloseTo(0.15)
+  })
+
+  it('leaves out helpers marked unframed, and all under them', () => {
+    const scene = new Scene()
+    const helper = new Group()
+    helper.userData[UNFRAMED] = true
+    const speck = garment({ width: 0.0001, height: 0.0001, depth: 0.0001, y: 0 })
+    helper.add(speck)
+    scene.add(garment(), helper)
+    const box = presentedBounds({ root: scene })!
+    expect(box.min[1]).toBeCloseTo(0.4)
   })
 
   it('is nothing before the garment has drawn', () => {

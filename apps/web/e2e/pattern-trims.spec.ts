@@ -34,6 +34,52 @@ async function savedTrims({ page }: { page: Page }): Promise<SavedTrims | null> 
 
 const drapeState = (page: Page) => page.getByTestId('pattern-drape-state')
 
+const STAGE = 'canvas[aria-describedby="studio-scene-description"]'
+
+/**
+ * The garment's box on the 3D stage, as fractions of the stage: the rows
+ * and columns that differ from the backdrop at their row's left edge (the
+ * backdrop is a vertical gradient). Adding a pocket on beta (8 Dec) zoomed
+ * the stage far out, the tee a fifth of its size, while every count above
+ * still read right.
+ */
+async function garmentOnStage({ page }: { page: Page }) {
+  // The camera settles on a new framing over a few of the stage's measures (400 ms apart).
+  await page.waitForTimeout(2_000)
+  const png = await page.locator(STAGE).screenshot()
+  return page.evaluate(async (data) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${data}`
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height)
+    const at = (x: number, y: number) => (y * canvas.width + x) * 4
+    const box = { left: canvas.width, right: -1, top: canvas.height, bottom: -1 }
+    const RIM = 4
+
+    for (let y = RIM; y < canvas.height - RIM; y += 1) {
+      const edge = at(RIM, y)
+
+      for (let x = RIM; x < canvas.width - RIM; x += 1) {
+        const p = at(x, y)
+
+        if (Math.abs(pixels[p]! - pixels[edge]!) + Math.abs(pixels[p + 1]! - pixels[edge + 1]!) + Math.abs(pixels[p + 2]! - pixels[edge + 2]!) > 24) {
+          box.left = Math.min(box.left, x)
+          box.right = Math.max(box.right, x)
+          box.top = Math.min(box.top, y)
+          box.bottom = Math.max(box.bottom, y)
+        }
+      }
+    }
+
+    return { width: (box.right - box.left + 1) / canvas.width, height: (box.bottom - box.top + 1) / canvas.height }
+  }, png.toString('base64'))
+}
+
 test('add a pocket and a button to the tee, see them in 3D, and reload to find them saved', async ({ page }) => {
   test.setTimeout(240_000)
   const email = newEmail({ label: 'trims' })
@@ -55,6 +101,8 @@ test('add a pocket and a button to the tee, see them in 3D, and reload to find t
   const trims = page.getByTestId('pattern-trims')
   const state = page.getByTestId('pattern-trims-state')
   await expect(state).toHaveText('No trims yet.')
+  const bare = await garmentOnStage({ page })
+  expect(bare.height, 'the tee fills the stage before any trim').toBeGreaterThan(0.3)
 
   // A pocket: it goes on the front's left chest, focused, with its stitch line drawn dashed.
   await trims.getByRole('button', { name: 'Add pocket' }).click()
@@ -68,6 +116,14 @@ test('add a pocket and a button to the tee, see them in 3D, and reload to find t
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await expect(state).toHaveAttribute('data-pockets', '1', { timeout: 30_000 })
   expect(Number(await state.getAttribute('data-stitches'))).toBeGreaterThan(20)
+
+  // The stage still frames the tee, not its stitching's shared unit cube at the origin: about the same size.
+  const pocketed = await garmentOnStage({ page })
+  await test.info().attach('stage before and after the pocket', { body: JSON.stringify({ bare, pocketed }), contentType: 'application/json' })
+  expect(pocketed.height / bare.height, 'the tee keeps its size on the stage after a pocket').toBeGreaterThan(0.85)
+  expect(pocketed.height / bare.height).toBeLessThan(1.15)
+  expect(pocketed.width / bare.width).toBeGreaterThan(0.85)
+  expect(pocketed.width / bare.width).toBeLessThan(1.15)
 
   // A button, placed by clicking a point on the back piece.
   await trims.getByRole('button', { name: 'Add button' }).click()
