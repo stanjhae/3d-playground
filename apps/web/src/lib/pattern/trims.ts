@@ -9,6 +9,7 @@ import {
   type PatternPocket,
   type PatternTrims,
   type PocketEdge,
+  type PocketPrint,
 } from './pattern-document.ts'
 import { type Point2, distanceToPolygon, pointInPolygon } from './triangulate.ts'
 
@@ -174,6 +175,20 @@ export type TrimIssue =
   | { code: 'trim-over-hole'; trim: string; name: string; piece: string }
   | { code: 'trims-overlap'; trim: string; name: string; other: string; otherName: string }
   | { code: 'collar-no-neck' }
+  | { code: 'pocket-on-dress'; trim: string; name: string }
+
+/**
+ * The dresses (the slip, overall dress, gown and dress) take buttons but
+ * not patch pockets: a patch pocket on a bodice or a flared skirt reads as
+ * a shirt or an apron, and the owner wants dresses kept clean.
+ */
+const DRESS_TEMPLATES = new Set(['dress', 'slip', 'overall', 'gown'])
+
+export const DRESS_POCKET_REFUSAL = 'Dresses take buttons but not patch pockets.'
+
+export function takesPockets({ pattern }: { pattern: CanonicalPattern }) {
+  return !DRESS_TEMPLATES.has(pattern.basis.templateId)
+}
 
 /** "Pocket 1", "Button 3": a trim as the editor names it, by its place in its list. */
 export function trimName({ trims, id }: { trims: PatternTrims | undefined; id: string }) {
@@ -264,6 +279,11 @@ export function trimIssues({ pattern }: { pattern: CanonicalPattern }): TrimIssu
   const rings = new Map(pockets.map((pocket) => [pocket.id, pocketOutline(pocket)]))
 
   pockets.forEach((pocket, index) => {
+    if (!takesPockets({ pattern })) {
+      issues.push({ code: 'pocket-on-dress', trim: pocket.id, name: name(pocket.id) })
+      return
+    }
+
     const shape = shapeOf(pocket.piece)
     const ring = rings.get(pocket.id)!
 
@@ -377,6 +397,11 @@ export function defaultTrimPiece({ pattern }: { pattern: CanonicalPattern }) {
   return (pattern.pieces.find((piece) => piece.place.anchor === 'front') ?? pattern.pieces.find((piece) => piece.place.anchor === 'hip-front') ?? pattern.pieces[0])?.id ?? null
 }
 
+/** Where a new pocket goes with no piece picked: the front, or on trousers and shorts the back (a back patch pocket). */
+export function defaultPocketPiece({ pattern }: { pattern: CanonicalPattern }) {
+  return (pattern.pieces.find((piece) => piece.place.anchor === 'front') ?? pattern.pieces.find((piece) => piece.place.anchor === 'hip-back') ?? pattern.pieces[0])?.id ?? null
+}
+
 const clampInt = (value: number, { min, max }: { min: number; max: number }) => Math.round(Math.min(max, Math.max(min, value)))
 
 /**
@@ -386,6 +411,10 @@ const clampInt = (value: number, { min, max }: { min: number; max: number }) => 
  */
 export function addPocket({ pattern, pieceId }: { pattern: CanonicalPattern; pieceId: string }): TrimEdit {
   const pockets = pattern.trims?.pockets ?? []
+
+  if (!takesPockets({ pattern })) {
+    return { ok: false, message: DRESS_POCKET_REFUSAL }
+  }
 
   if (pockets.length >= PATTERN_TRIM_LIMITS.pockets) {
     return { ok: false, message: `A garment can have ${PATTERN_TRIM_LIMITS.pockets} pockets at most.` }
@@ -408,14 +437,31 @@ export function addPocket({ pattern, pieceId }: { pattern: CanonicalPattern; pie
   const h = clampInt(Math.min(DEFAULT_POCKET.h, height * 0.25), PATTERN_TRIM_LIMITS.pocketMm)
   const id = freshId(pattern.trims, 'pocket')
   // On the front, +x is the wearer's left.
-  const spots: Point2[] = [
-    [0.72, 0.66],
-    [0.5, 0.5],
-    [0.28, 0.66],
-    [0.5, 0.3],
-    [0.3, 0.3],
-    [0.7, 0.3],
-  ]
+  const spots: Point2[] =
+    piece.place.anchor === 'hip-back'
+      ? // A back patch pocket: on the seat, a hand's width below the waist, either side of the centre back.
+        [
+          [0.72, 0.8],
+          [0.28, 0.8],
+          [0.72, 0.74],
+          [0.28, 0.74],
+          [0.5, 0.5],
+        ]
+      : // On the chest, on the wearer's left, moving in from the armhole and down before giving up on the side:
+        // a vest's armhole and a crop top's short body leave no room at the usual spot.
+        [
+          [0.72, 0.66],
+          [0.66, 0.62],
+          [0.64, 0.54],
+          [0.62, 0.46],
+          [0.7, 0.4],
+          [0.7, 0.32],
+          [0.5, 0.5],
+          [0.28, 0.66],
+          [0.5, 0.3],
+          [0.3, 0.3],
+          [0.7, 0.3],
+        ]
 
   for (const [fx, fy] of spots) {
     const pocket: PatternPocket = { id, piece: pieceId, x: Math.round(minX + width * fx), y: Math.round(minY + height * fy), w, h, r: DEFAULT_POCKET.r, sewn: [...DEFAULT_SEWN] }
@@ -463,7 +509,15 @@ export function addButtonSomewhere({ pattern, pieceId }: { pattern: CanonicalPat
   const height = Math.max(...points.map((p) => p[1])) - minY
   const x = (Math.min(...points.map((p) => p[0])) + Math.max(...points.map((p) => p[0]))) / 2
 
-  for (let fy = 0.7; fy > 0.1; fy -= 0.05) {
+  // Down the middle from the chest. A trouser front (both legs, open between
+  // them below the crotch) has cloth in the middle only at its fly, so its
+  // buttons start at the waistband and go down the fly.
+  const heights =
+    piece.place.anchor === 'hip-front'
+      ? [0.95, 0.9, 0.85, 0.8, 0.75, 0.7]
+      : [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2, 0.15, 0.75, 0.8, 0.85, 0.9, 0.93]
+
+  for (const fy of heights) {
     const added = addButton({ pattern, pieceId, x, y: minY + height * fy })
 
     if (!added.ok) {
@@ -547,6 +601,35 @@ export function setPocketSewn({ pattern, id, sewn }: { pattern: CanonicalPattern
       }
     },
   })
+}
+
+/** A pocket's print (`POCKET_PRINTS`); matched, the default, is left out of the document. */
+export function setPocketPrint({ pattern, id, print }: { pattern: CanonicalPattern; id: string; print: PocketPrint }) {
+  return editTrim({
+    pattern,
+    id,
+    change: (trim) => {
+      if ('sewn' in trim) {
+        if (print === 'matched') {
+          delete trim.print
+        } else {
+          trim.print = print
+        }
+      }
+    },
+  })
+}
+
+/** What a pocket's print is, in words, for its tools and the cutting notes. */
+export function pocketPrintText({ print, host }: { print: PocketPrint | undefined; host: string }) {
+  switch (print ?? 'matched') {
+    case 'own':
+      return `Print of its own: the ${host.toLowerCase()} print, placed on the pocket`
+    case 'plain':
+      return 'Plain: no print'
+    default:
+      return `Print matched to the ${host.toLowerCase()}: cut from the same spot, so the print runs on across it`
+  }
 }
 
 export function setButtonSize({ pattern, id, size }: { pattern: CanonicalPattern; id: string; size: number }) {

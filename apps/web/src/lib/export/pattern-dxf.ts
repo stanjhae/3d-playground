@@ -1,6 +1,6 @@
 import type { Point2 } from '../pattern/triangulate.ts'
 import { SEAM_ALLOWANCE_MM, type ExportPiece } from './pattern-pieces.ts'
-import { sewnEdgesText } from '../pattern/trims.ts'
+import { pocketPrintText, sewnEdgesText } from '../pattern/trims.ts'
 import { SVG_GAP_MM } from './pattern-svg.ts'
 
 /**
@@ -125,7 +125,7 @@ export function patternDxf({
       `Quantity: 1`,
       ...(piece.fabric ? [`Material: ${piece.fabric}`] : []),
       `Seam allowance: ${allowance} mm`,
-      ...(piece.sewnOnto ? [`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`] : []),
+      ...(piece.sewnOnto ? [`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`, pocketPrintText({ print: piece.sewnOnto.print, host: piece.sewnOnto.label })] : []),
       ...piece.marks.buttons.map((button) => `Button at ${button.at[0]}, ${button.at[1]}: ${button.sizeMm} mm`),
       ...piece.seams.map((seam) => `Seam ${seam.label}: ${Math.round(seam.lengthMm * 10) / 10} mm to ${seam.joins}`),
     ]

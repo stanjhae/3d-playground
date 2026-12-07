@@ -3,7 +3,7 @@ import { expandPieces } from './mirror.ts'
 import { type CanonicalPattern, type PatternPoint, seamSides } from './pattern-document.ts'
 import type { PanelFrame } from './pattern-uv.ts'
 import { type Point2, distanceToPolygon, pointInPolygon } from './triangulate.ts'
-import { TRIM_EDGE_MM, type TrimIssue, trimIssues } from './trims.ts'
+import { DRESS_POCKET_REFUSAL, TRIM_EDGE_MM, type TrimIssue, trimIssues } from './trims.ts'
 
 /**
  * Whether a pattern can be sewn: every piece a simple, counter-clockwise
@@ -336,5 +336,7 @@ export function describeGeometryIssue({ issue, labelOf }: { issue: GeometryIssue
       return `${issue.name} overlaps ${issue.otherName}.`
     case 'collar-no-neck':
       return 'A rib collar needs an open neckline on the front and back.'
+    case 'pocket-on-dress':
+      return DRESS_POCKET_REFUSAL
   }
 }

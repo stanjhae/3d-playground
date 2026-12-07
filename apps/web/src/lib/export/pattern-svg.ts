@@ -1,6 +1,6 @@
 import type { Point2 } from '../pattern/triangulate.ts'
 import { SEAM_ALLOWANCE_MM, formatMm, type ExportPiece } from './pattern-pieces.ts'
-import { sewnEdgesText } from '../pattern/trims.ts'
+import { pocketPrintText, sewnEdgesText } from '../pattern/trims.ts'
 
 /**
  * Pattern pieces as one SVG at true size: one user unit is one millimetre
@@ -85,7 +85,8 @@ export function patternSvg({
       }),
     ].join('')
     const sewnOnto = piece.sewnOnto
-      ? `<text class="size" x="${labelX}" y="${round(labelY + 17)}">${escapeXml(`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`)}</text>`
+      ? `<text class="size" x="${labelX}" y="${round(labelY + 17)}">${escapeXml(`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`)}</text>` +
+        `<text class="size" x="${labelX}" y="${round(labelY + 25)}" data-pocket-print="${piece.sewnOnto.print}">${escapeXml(pocketPrintText({ print: piece.sewnOnto.print, host: piece.sewnOnto.label }))}</text>`
       : ''
 
     return [

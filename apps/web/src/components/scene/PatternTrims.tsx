@@ -1,3 +1,4 @@
+import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import {
   BoxGeometry,
@@ -15,6 +16,7 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  PlaneGeometry,
   Quaternion,
   RepeatWrapping,
   RGBAFormat,
@@ -23,6 +25,7 @@ import {
 } from 'three'
 
 import type { DrapedMesh } from '../../lib/cloth/drape-job'
+import { clearStudioTrims, setStudioTrims } from '../../lib/export/studio-garment'
 import type { CanonicalPattern, PatternPocket, PocketEdge } from '../../lib/pattern/pattern-document'
 import { type Bary, baryPoint, locate, locateButton, trimLayout } from '../../lib/pattern/trim-cloth'
 import { pocketStitchRuns } from '../../lib/pattern/trims'
@@ -51,8 +54,47 @@ export function threadColorFor(color: string) {
   return lum > 0.35 ? base.clone().multiplyScalar(0.45) : base.clone().lerp(new Color('#f4efe4'), 0.65)
 }
 
-/** A tangent-space normal map of vertical ribs, one per repeat. */
+/**
+ * The trims' materials, shared by every dressing and kept. Disposing one
+ * frees its shader program once nothing else uses it, so the next dressing
+ * (every re-drape, every pocket added) compiled the thread, lip, button and
+ * rib shaders again on the main thread: about a second on a slow phone.
+ * Colour is a uniform, so one per colour shares the same programs; the
+ * oldest are let go past a few dozen.
+ */
+const SHARED_MATERIALS = 48
+const materials = new Map<string, MeshStandardMaterial>()
+
+function trimMaterial(key: string, make: () => MeshStandardMaterial) {
+  const kept = materials.get(key)
+
+  if (kept) {
+    materials.delete(key)
+    materials.set(key, kept)
+    return kept
+  }
+
+  const made = make()
+  materials.set(key, made)
+
+  if (materials.size > SHARED_MATERIALS) {
+    const [oldest, material] = materials.entries().next().value!
+    materials.delete(oldest)
+    material.dispose()
+  }
+
+  return made
+}
+
+let ribNormals: DataTexture | null = null
+
+/** A tangent-space normal map of vertical ribs, one per repeat (shared, like the materials). */
 function ribNormalMap() {
+  ribNormals ??= ribTexture()
+  return ribNormals
+}
+
+function ribTexture() {
   const width = 32
   const data = new Uint8Array(width * 4)
 
@@ -74,23 +116,29 @@ function ribNormalMap() {
 
 type Surface = { point: Vector3; normal: Vector3 }
 
-export function PatternTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string }) {
+export function PatternTrims({ mesh, pattern, seat, color, studio }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string; studio: boolean }) {
   const group = useMemo(() => dressTrims({ mesh, pattern, seat, color }), [color, mesh, pattern, seat])
+
+  // The studio's trims go into "3D model (GLB)" beside its garment (`export/garment-glb.ts`).
+  useEffect(() => {
+    if (!studio) {
+      return
+    }
+
+    const { root } = group
+    setStudioTrims({ root })
+    return () => clearStudioTrims({ root })
+  }, [group, studio])
 
   useEffect(() => {
     useTrimView.setState(group.view)
     return () => {
       useTrimView.setState(EMPTY_TRIM_VIEW)
-      const materials = new Set<Material>()
+      // Geometry only: the materials are shared and kept (`trimMaterial`).
       group.root.traverse((object) => {
         if (object instanceof Mesh) {
           object.geometry.dispose()
-          ;(Array.isArray(object.material) ? object.material : [object.material]).forEach((material) => materials.add(material))
         }
-      })
-      materials.forEach((material) => {
-        ;(material as MeshStandardMaterial).normalMap?.dispose()
-        material.dispose()
       })
     }
   }, [group])
@@ -98,7 +146,99 @@ export function PatternTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh;
   return <primitive object={group.root} />
 }
 
-function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string }) {
+/**
+ * Compiles the trims' shaders while the garment sits in Pattern mode, so the
+ * first pocket, button or collar doesn't wait on them. A stand-in for each
+ * kind of trim mesh, with the same shared materials, is compiled against the
+ * scene's lights and let go; the programs stay with the materials.
+ */
+export function TrimWarmup({ color }: { color: string }) {
+  const gl = useThree((state) => state.gl)
+  const camera = useThree((state) => state.camera)
+  const scene = useThree((state) => state.scene)
+  const invalidate = useThree((state) => state.invalidate)
+
+  useEffect(() => {
+    const { cloth, thread, rib } = trimMaterials(color)
+    const { button, hole } = buttonMaterials()
+    // A tenth of a millimetre across: drawn, but too small to cover a pixel.
+    const plane = new PlaneGeometry(0.0001, 0.0001)
+    const box = new BoxGeometry(0.0001, 0.0001, 0.0001)
+    const stand = new Group()
+    stand.name = 'trim-warmup'
+    stand.add(new Mesh(plane, cloth), new Mesh(box, thread), new InstancedMesh(box, thread, 1), new Mesh(box, button), new Mesh(box, hole), new Mesh(plane, rib))
+    stand.traverse((object) => {
+      object.frustumCulled = false
+    })
+    let live = true
+    let frame = 0
+    const done = () => {
+      scene.remove(stand)
+      plane.dispose()
+      box.dispose()
+    }
+    // Off the click's path: a while after the first drape has drawn. Compiled
+    // against the scene's lights, then drawn for a few frames, since some
+    // drivers (and software GL) finish a shader only at its first draw.
+    const timer = setTimeout(() => {
+      void gl
+        .compileAsync(stand, camera, scene)
+        .catch(() => {})
+        .then(() => {
+          if (!live) {
+            return
+          }
+
+          scene.add(stand)
+          let frames = 0
+          const step = () => {
+            frames += 1
+            invalidate()
+
+            if (frames < 3 && live) {
+              frame = requestAnimationFrame(step)
+            } else {
+              done()
+            }
+          }
+          frame = requestAnimationFrame(step)
+        })
+    }, 500)
+
+    return () => {
+      live = false
+      clearTimeout(timer)
+      cancelAnimationFrame(frame)
+      done()
+    }
+  }, [camera, color, gl, invalidate, scene])
+
+  return null
+}
+
+/** The buttons' shared materials (the same on any garment). */
+function buttonMaterials() {
+  return {
+    button: trimMaterial('button', () => new MeshStandardMaterial({ color: '#d9cdb4', roughness: 0.35, metalness: 0.05 })),
+    hole: trimMaterial('button-hole', () => new MeshStandardMaterial({ color: '#3a3128', roughness: 0.9 })),
+  }
+}
+
+/** The trims' shared materials for a garment colour. */
+function trimMaterials(color: string) {
+  return {
+    cloth: trimMaterial(`cloth:${color}`, () => new MeshStandardMaterial({ color: new Color(color), roughness: 0.88, metalness: 0, side: DoubleSide })),
+    thread: trimMaterial(`thread:${color}`, () => new MeshStandardMaterial({ color: threadColorFor(color), roughness: 0.6 })),
+    rib: trimMaterial(`rib:${color}`, () => {
+      const made = new MeshStandardMaterial({ color, roughness: 0.92, metalness: 0, side: DoubleSide, normalMap: ribNormalMap() })
+      made.normalScale.set(1.2, 1.2)
+      return made
+    }),
+  }
+}
+
+/** The trims' meshes on a drape, in the scene's frame (`seat` is where the drape sits). */
+export function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string }) {
   const root = new Group()
   root.name = 'pattern-trims'
   const view = { ...EMPTY_TRIM_VIEW }
@@ -141,9 +281,7 @@ function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern:
     return { point: point.add(offset), normal }
   }
 
-  const base = new Color(color)
-  const cloth = new MeshStandardMaterial({ color: base, roughness: 0.88, metalness: 0, side: DoubleSide })
-  const thread = new MeshStandardMaterial({ color: threadColorFor(color), roughness: 0.6 })
+  const { cloth, thread } = trimMaterials(color)
   const dashes: Matrix4[] = []
 
   /** Dashes of thread along a flat polyline on one piece, laid on its drape. */
@@ -207,16 +345,15 @@ function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern:
     }
 
     const { point, normal } = surfaceAt(bary)
-    const made = buttonModel({ sizeMm: button.size, thread })
+    const made = buttonModel({ name: `trim-button-${button.id}`, sizeMm: button.size, thread })
     made.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), normal)
     made.position.copy(point).addScaledVector(normal, 0.0008)
-    made.name = `trim-button-${button.id}`
     root.add(made)
     view.buttons += 1
   }
 
   if (trims.collar && layout.neckLoop.length > 3) {
-    const collar = ribCollar({ loop: layout.neckLoop, at, offset, heightMm: trims.collar.height, color: base })
+    const collar = ribCollar({ loop: layout.neckLoop, at, offset, heightMm: trims.collar.height, color })
 
     if (collar) {
       root.add(collar)
@@ -353,10 +490,11 @@ function lipGeometry({
   return geometry
 }
 
-/** A lathe-turned four-hole button, `sizeMm` across, cross-stitched on. */
-function buttonModel({ sizeMm, thread }: { sizeMm: number; thread: Material }) {
+/** A lathe-turned four-hole button, `sizeMm` across, cross-stitched on; its parts named after it. */
+function buttonModel({ name, sizeMm, thread }: { name: string; sizeMm: number; thread: Material }) {
   const s = sizeMm / 15
   const button = new Group()
+  button.name = name
   const profile = [
     [0, 0.0012],
     [0.0045, 0.0011],
@@ -365,8 +503,11 @@ function buttonModel({ sizeMm, thread }: { sizeMm: number; thread: Material }) {
     [0.0074, 0.0004],
     [0.0068, 0],
   ].map(([r, h]) => new Vector2(r! * s, h!))
-  button.add(new Mesh(new LatheGeometry(profile, 40), new MeshStandardMaterial({ color: '#d9cdb4', roughness: 0.35, metalness: 0.05 })))
-  const holeMaterial = new MeshStandardMaterial({ color: '#3a3128', roughness: 0.9 })
+  // Parts are named so the model download (GLB) reads as a button, not as anonymous meshes.
+  const body = new Mesh(new LatheGeometry(profile, 40), buttonMaterials().button)
+  body.name = `${name}-body`
+  button.add(body)
+  const holeMaterial = buttonMaterials().hole
 
   for (const [hx, hz] of [
     [0.0018, 0.0018],
@@ -375,12 +516,14 @@ function buttonModel({ sizeMm, thread }: { sizeMm: number; thread: Material }) {
     [-0.0018, -0.0018],
   ] as const) {
     const hole = new Mesh(new CylinderGeometry(0.0007 * s, 0.0007 * s, 0.0004, 12), holeMaterial)
+    hole.name = `${name}-hole`
     hole.position.set(hx * s, 0.00125, hz * s)
     button.add(hole)
   }
 
   for (const angle of [Math.PI / 4, -Math.PI / 4]) {
     const bar = new Mesh(new BoxGeometry(0.0052 * s, 0.0005, 0.0006), thread)
+    bar.name = `${name}-thread`
     bar.position.y = 0.0014
     bar.rotation.y = angle
     button.add(bar)
@@ -390,7 +533,7 @@ function buttonModel({ sizeMm, thread }: { sizeMm: number; thread: Material }) {
 }
 
 /** A rib band swept round the draped neckline, standing `heightMm` tall. */
-function ribCollar({ loop, at, offset, heightMm, color }: { loop: Uint32Array; at: (i: number) => Vector3; offset: Vector3; heightMm: number; color: Color }) {
+function ribCollar({ loop, at, offset, heightMm, color }: { loop: Uint32Array; at: (i: number) => Vector3; offset: Vector3; heightMm: number; color: string }) {
   const raw: Vector3[] = []
 
   for (const i of loop) {
@@ -436,8 +579,11 @@ function ribCollar({ loop, at, offset, heightMm, color }: { loop: Uint32Array; a
     const p = points[s % samples]!
     const tangent = curve.getTangentAt(s / samples)
     const out = new Vector3(p.x - centre.x, 0, p.z - centre.z).normalize()
-    // A rib stands up from the neckline, leaning in a little.
-    const up = new Vector3(0, 1, 0).addScaledVector(out, -0.25).normalize()
+    // A rib stands up from the neckline, leaning in a little, and square to
+    // it: down a V's sides (or where the neck climbs to a shoulder) world up
+    // runs nearly along the neckline, and a band stood on it twisted.
+    const lean = new Vector3(0, 1, 0).addScaledVector(out, -0.25)
+    const up = lean.addScaledVector(tangent, -lean.dot(tangent)).normalize()
     const outward = new Vector3().crossVectors(tangent, up).normalize()
 
     if (outward.dot(out) < 0) {
@@ -472,8 +618,7 @@ function ribCollar({ loop, at, offset, heightMm, color }: { loop: Uint32Array; a
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
-  const rib = new MeshStandardMaterial({ color, roughness: 0.92, metalness: 0, side: DoubleSide, normalMap: ribNormalMap() })
-  rib.normalScale.set(1.2, 1.2)
+  const { rib } = trimMaterials(color)
   const collar = new Mesh(geometry, rib)
   collar.name = 'trim-collar'
   collar.castShadow = true

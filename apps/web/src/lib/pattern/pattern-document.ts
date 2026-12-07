@@ -93,15 +93,25 @@ export const PATTERN_TRIM_LIMITS = {
 export const POCKET_EDGES = ['top', 'right', 'bottom', 'left'] as const
 export const COLLAR_STYLES = ['rib'] as const
 
+/**
+ * What a pocket's print is: `matched` (the default, so it is left out)
+ * carries its host's print as if cut from the same spot, so the print runs
+ * on across the pocket; `own` gives the pocket its own placement of the
+ * host panel's print, the whole of it scaled to cover the pocket; `plain` has none.
+ */
+export const POCKET_PRINTS = ['matched', 'own', 'plain'] as const
+export type PocketPrint = (typeof POCKET_PRINTS)[number]
+
 export type PocketEdge = (typeof POCKET_EDGES)[number]
 
 /**
  * A patch pocket: a rectangle with rounded bottom corners, drawn in its
  * host piece's own frame (millimetres, y up, centred on `x`, `y`). Its
  * `sewn` edges are stitched onto the host; the rest stay open (the mouth).
- * Two or three edges, in `POCKET_EDGES` order.
+ * Two or three edges, in `POCKET_EDGES` order. `print` is left out when
+ * it is `matched` (`POCKET_PRINTS`).
  */
-export type PatternPocket = { id: string; piece: string; x: number; y: number; w: number; h: number; r?: number; sewn: PocketEdge[] }
+export type PatternPocket = { id: string; piece: string; x: number; y: number; w: number; h: number; r?: number; sewn: PocketEdge[]; print?: Exclude<PocketPrint, 'matched'> }
 
 /** A button at a point on a piece (its own frame), `size` millimetres across. */
 export type PatternButton = { id: string; piece: string; x: number; y: number; size: number }
@@ -593,7 +603,7 @@ function checkTrims({ report, value, path, pieces }: { report: Report; value: un
     const pockets = array(report, trims.pockets, `${path}.pockets`, 1, PATTERN_TRIM_LIMITS.pockets)
     pockets?.forEach((entry, index) => {
       const pocketPath = `${path}.pockets[${index}]`
-      const pocket = record(report, entry, pocketPath, ['id', 'piece', 'x', 'y', 'w', 'h', 'sewn'], ['r'])
+      const pocket = record(report, entry, pocketPath, ['id', 'piece', 'x', 'y', 'w', 'h', 'sewn'], ['r', 'print'])
 
       if (!pocket) {
         return
@@ -610,6 +620,11 @@ function checkTrims({ report, value, path, pieces }: { report: Report; value: un
         if ((pocket.r as number) * 2 > Math.min(pocket.w as number, pocket.h as number)) {
           report(`${pocketPath}.r`, 'more than half the pocket')
         }
+      }
+
+      // `matched` is the default, so it is never stored.
+      if ('print' in pocket) {
+        oneOf(report, pocket.print, `${pocketPath}.print`, POCKET_PRINTS.filter((print) => print !== 'matched'))
       }
 
       // A pocket is sewn on two or three sides and open on the rest, in order.
