@@ -43,7 +43,67 @@ export function wearsBaseLayer({ build, x, y }: { build: 'male' | 'female'; x: n
     return true
   }
 
-  return Boolean(cut.top && Math.abs(x) < cut.top.halfWidth && y >= cut.top.under && y <= cut.top.over)
+  return wearsBaseTop({ build, x, y })
+}
+
+/** Whether a point of the skin, in the rest frame, is under the base layer's top (the female figure's alone). */
+export function wearsBaseTop({ build, x, y }: { build: 'male' | 'female'; x: number; y: number }) {
+  const top = BASE_LAYER_CUT[build].top
+  return Boolean(top && Math.abs(x) < top.halfWidth && y >= top.under && y <= top.over)
+}
+
+/**
+ * The share of the top's skin a garment must cover to be a bodice over it
+ * (`coverBaseTop`). Measured on the female figure: a vest, dress, slip or
+ * crop top covers 36–56% of it (a tee or coat more); the gown's and the
+ * overall's open fronts 12–17%; trousers none.
+ */
+export const BASE_TOP_BODICE_SHARE = 0.25
+
+/**
+ * Where the top's side starts under a bodice: skin whose rest normal points
+ * this far sideways (|x| of the unit normal) is the side under the arm, not
+ * the bust. Faded across the range, so there is no edge.
+ */
+export const BASE_TOP_SIDE_NORMAL: readonly [number, number] = [0.5, 0.75]
+
+/** What `dressBaseLayer` keeps on its material, for `coverBaseTop`. */
+type BaseLayerState = { build: 'male' | 'female'; sides: { value: number } }
+
+/**
+ * Under a bodice, the base layer's top keeps its front and back but not its
+ * sides. The skin it is painted on goes wherever the cloth wraps it, so what
+ * was left of it was what a neckline shows (meant: in a vest's V, above a
+ * slip) and the strip under the arm seen through the armhole (not meant).
+ * There, in the arm's shade, the graphite read as a black hole in a
+ * sleeveless dress (beta, 7 Dec). The figure's own side shows there now, as
+ * on the male figure, and as in a photo of someone wearing it. With nothing
+ * over the top (trousers alone, or the gown's open front) it stays whole.
+ *
+ * `covered` is per vertex of the skin (1: under the cloth; null with nothing
+ * worn), `rest` the skin's rest positions (x, y, z per vertex: the frame the
+ * base layer is cut in). Returns whether the top's sides are drawn.
+ */
+export function coverBaseTop({ material, rest, covered }: { material: unknown; rest: ArrayLike<number>; covered: ArrayLike<number> | null }) {
+  const state = (material as { userData?: { baseLayer?: BaseLayerState } } | null)?.userData?.baseLayer
+
+  if (!state) {
+    return true
+  }
+
+  let under = 0
+  let hidden = 0
+
+  for (let i = 0; covered && i < covered.length; i += 1) {
+    if (wearsBaseTop({ build: state.build, x: rest[i * 3]!, y: rest[i * 3 + 1]! })) {
+      under += 1
+      hidden += covered[i] ? 1 : 0
+    }
+  }
+
+  const sides = under === 0 || hidden / under < BASE_TOP_BODICE_SHARE
+  state.sides.value = sides ? 1 : 0
+  return sides
 }
 
 const glsl = (value: number) => value.toFixed(4)
@@ -57,23 +117,29 @@ export function dressBaseLayer({ material, build }: { material: MeshStandardMate
   const dressed = material.clone()
   const cut = BASE_LAYER_CUT[build]
   const tone = new Color(BASE_LAYER_COLOR)
+  // 1 while the top's sides are drawn (`coverBaseTop`): a uniform, so the program stays.
+  const topSides = { value: 1 }
+  dressed.userData.baseLayer = { build, sides: topSides } satisfies BaseLayerState
   const band = (low: string, high: string, value: string) =>
     `smoothstep(${low} - aa, ${low} + aa, ${value}) * (1.0 - smoothstep(${high} - aa, ${high} + aa, ${value}))`
   const top = cut.top
-    ? `max(cover, ${band(glsl(cut.top.under), glsl(cut.top.over), 'vRest.y')} * (1.0 - smoothstep(${glsl(cut.top.halfWidth)} - aa, ${glsl(cut.top.halfWidth)} + aa, abs(vRest.x))))`
+    ? `max(cover, topSide * ${band(glsl(cut.top.under), glsl(cut.top.over), 'vRest.y')} * (1.0 - smoothstep(${glsl(cut.top.halfWidth)} - aa, ${glsl(cut.top.halfWidth)} + aa, abs(vRest.x))))`
     : 'cover'
 
   dressed.onBeforeCompile = (shader) => {
     shader.uniforms.baseTone = { value: tone }
+    shader.uniforms.baseTopSides = topSides
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nvarying vec3 vRestNormal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;\nvRestNormal = normal;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec3 baseTone;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nvarying vec3 vRestNormal;\nuniform vec3 baseTone;\nuniform float baseTopSides;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float aa = max(fwidth(vRest.y), 0.002);
+        // Under a bodice the top's side, under the arm, is bare (coverBaseTop).
+        float topSide = mix(1.0 - smoothstep(${glsl(BASE_TOP_SIDE_NORMAL[0])}, ${glsl(BASE_TOP_SIDE_NORMAL[1])}, abs(normalize(vRestNormal).x)), 1.0, baseTopSides);
         float cover = ${band(glsl(cut.hem), glsl(cut.waist), 'vRest.y')} * step(abs(vRest.x), ${glsl(SHORTS_HALF_WIDTH)});
         cover = ${top};
         // A waistband a shade deeper, so the shorts read as made.
