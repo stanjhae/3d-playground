@@ -16,8 +16,8 @@ export type DrapeRequest = {
   pattern: CanonicalPattern
   build?: ColliderBuild
   spacing?: number
-  /** Cloth-to-cloth collision: full unless the device asked for the light mode. */
-  collision?: Exclude<SelfCollisionMode, 'off'>
+  /** Cloth-to-cloth collision: full unless the device asked for the light mode ('off' is for measuring only). */
+  collision?: SelfCollisionMode
 }
 
 export type DrapedMesh = {
