@@ -3,7 +3,7 @@ import { DEFAULT_CLOTH_THICKNESS } from '../cloth/solver.ts'
 import { expandPieces } from './mirror.ts'
 import type { CanonicalPattern, PatternPocket } from './pattern-document.ts'
 import { type Point2, distanceToPolygon, pointInPolygon } from './triangulate.ts'
-import { neckPolyline, neckRuns, pocketOutline, pocketPointSewn } from './trims.ts'
+import { flapButtonAt, flapShape, neckPolyline, neckRuns, pocketOutline, pocketPointSewn } from './trims.ts'
 
 /**
  * Trims as cloth: each patch pocket is one more piece, meshed in its host
@@ -13,6 +13,10 @@ import { neckPolyline, neckRuns, pocketOutline, pocketPointSewn } from './trims.
  * softly, so the pocket can ease off it a little. It drapes in the same
  * solve as the garment.
  *
+ * A pocket's flap is one more piece over it, sewn onto the host along its
+ * top edge only: the rest falls onto the pocket and rests there, held off
+ * it by cloth-to-cloth collision (and, with a button, held to it there).
+ *
  * Everything the renderer needs afterwards (which particles ring each
  * pocket, the neckline a collar follows, where a button lands) is worked
  * out again from any draped mesh and its pattern (`trimLayout`, `locate`),
@@ -21,6 +25,10 @@ import { neckPolyline, neckRuns, pocketOutline, pocketPointSewn } from './trims.
 
 /** The pocket starts this far off its host, metres. */
 const POCKET_LIFT = 0.006
+/** A flap starts this far off the host: clear above its pocket, which it falls onto. */
+const FLAP_LIFT = 0.014
+/** A flap's button holds it to the pocket this firmly (XPBD compliance, m/N). */
+const FLAP_BUTTON_COMPLIANCE = 1e-6
 /** It keeps this much further off the body than its host (no cloth-to-cloth collision). */
 const POCKET_LAYER_M = 0.0025
 /** How loosely the pocket's middle rests on the host (XPBD compliance, m/N). */
@@ -32,8 +40,9 @@ const POCKET_MIN_SPACING = 11
 /** Pockets may add this share of the garment's particles (the brief's budget is 15%, boundary included). */
 export const POCKET_PARTICLE_SHARE = 0.11
 
-/** The mesh piece id of a pocket. */
+/** The mesh piece id of a pocket, and of its flap. */
 export const pocketPieceId = (id: string) => `pocket:${id}`
+export const flapPieceId = (id: string) => `flap:${id}`
 
 export type Bary = { tri: [number, number, number]; weights: [number, number, number] }
 
@@ -149,18 +158,28 @@ export function addTrims({ built, pattern }: { built: BuiltCloth; pattern: Canon
   }
 
   const axis = [cx / base, cz / base] as const
+  // Each pocket, then each flap: one more cloth piece apiece.
+  const parts = [
+    ...pockets.map((pocket) => ({ pocket, kind: 'pocket' as const, shape: pocket })),
+    ...pockets.flatMap((pocket) => {
+      const shape = flapShape(pocket)
+      return shape ? [{ pocket, kind: 'flap' as const, shape }] : []
+    }),
+  ]
   // Fine enough to fold well, coarse enough to stay within the particle budget.
-  const area = pockets.reduce((sum, pocket) => sum + pocket.w * pocket.h, 0)
+  const area = parts.reduce((sum, part) => sum + part.shape.w * part.shape.h, 0)
   const spacing = Math.max(POCKET_MIN_SPACING, Math.sqrt(area / (POCKET_PARTICLE_SHARE * base * 0.866)))
   const hostOf = new Map(pockets.map((pocket) => [pocket.id, built.pieceIds.indexOf(pocket.piece)]))
-  const outlines = new Map(pockets.map((pocket) => [pocket.id, pocketOutline(pocket)]))
-  const pieces: ClothPiece[] = pockets.map((pocket) => {
-    const outline = outlines.get(pocket.id)!
-    const host = hostOf.get(pocket.id)!
-    const fabric = FABRICS[drawn.get(pocket.piece)?.fabric ?? 'jersey']
+  const outlines = parts.map((part) => pocketOutline(part.shape))
+  const pieces: ClothPiece[] = parts.map((part, index) => {
+    const outline = outlines[index]!
+    const host = hostOf.get(part.pocket.id)!
+    const fabricName = drawn.get(part.pocket.piece)?.fabric ?? 'jersey'
+    const fabric = FABRICS[fabricName]
+    const lift = part.kind === 'flap' ? FLAP_LIFT : POCKET_LIFT
 
     return {
-      id: pocketPieceId(pocket.id),
+      id: part.kind === 'flap' ? flapPieceId(part.pocket.id) : pocketPieceId(part.pocket.id),
       flat: { points: outline, corners: outline.map((_, i) => i) },
       pointIds: outline.map((_, i) => `p${i}`),
       place: (point) => {
@@ -172,11 +191,11 @@ export function addTrims({ built, pattern }: { built: BuiltCloth; pattern: Canon
 
         const [x, y, z] = baryPoint(start, at)
         const [nx, ny, nz] = outwardNormal(start, at, axis)
-        return [x + nx * POCKET_LIFT, y + ny * POCKET_LIFT, z + nz * POCKET_LIFT]
+        return [x + nx * lift, y + ny * lift, z + nz * lift]
       },
       stretchCompliance: fabric.stretch,
       bendCompliance: fabric.bend,
-      thickness: FABRIC_THICKNESS_MM[drawn.get(pocket.piece)?.fabric ?? 'jersey'] / 1000,
+      thickness: FABRIC_THICKNESS_MM[fabricName] / 1000,
       ...(fabric.massScale !== undefined && fabric.massScale !== 1 ? { massScale: fabric.massScale } : {}),
     }
   })
@@ -187,14 +206,36 @@ export function addTrims({ built, pattern }: { built: BuiltCloth; pattern: Canon
   const attachWeights: number[] = []
   const attachCompliance: number[] = []
   const layer = new Float64Array(count)
+  const buttonFor = new Map<number, { at: Point2; best: number; distance: number }>()
 
   for (let i = 0; i < count; i += 1) {
-    const pocket = pockets[extra.pieceOf[i]!]!
-    const host = hostOf.get(pocket.id)!
+    const partIndex = extra.pieceOf[i]!
+    const part = parts[partIndex]!
+    const host = hostOf.get(part.pocket.id)!
     const p: Point2 = [extra.flat[i * 2]!, extra.flat[i * 2 + 1]!]
-    const onEdge = distanceToPolygon(p, outlines.get(pocket.id)!) <= 0.5
+    const onEdge = distanceToPolygon(p, outlines[partIndex]!) <= 0.5
+    const hostLayer = built.input.layerOffset?.[built.pieceOf.indexOf(host)] ?? 0
+    layer[i] = hostLayer + (part.kind === 'flap' ? POCKET_LAYER_M * 2 : POCKET_LAYER_M)
+
+    if (part.kind === 'flap') {
+      const button = flapButtonAt(part.pocket)
+
+      if (button) {
+        const distance = Math.hypot(p[0] - button[0], p[1] - button[1])
+        const held = buttonFor.get(partIndex)
+
+        if (!held || distance < held.distance) {
+          buttonFor.set(partIndex, { at: button, best: i, distance })
+        }
+      }
+
+      // Only its top edge is sewn on; the rest hangs free.
+      if (!onEdge || !pocketPointSewn(part.shape, p)) {
+        continue
+      }
+    }
+
     const at = locate(built, host, p)
-    layer[i] = (built.input.layerOffset?.[built.pieceOf.indexOf(host)] ?? 0) + POCKET_LAYER_M
 
     if (!at) {
       continue
@@ -203,7 +244,20 @@ export function addTrims({ built, pattern }: { built: BuiltCloth; pattern: Canon
     attachParticle.push(base + i)
     attachTri.push(...at.tri)
     attachWeights.push(...at.weights)
-    attachCompliance.push(!onEdge ? POCKET_REST_COMPLIANCE : pocketPointSewn(pocket, p) ? 0 : POCKET_LIP_COMPLIANCE)
+    attachCompliance.push(part.kind === 'flap' ? 0 : !onEdge ? POCKET_REST_COMPLIANCE : pocketPointSewn(part.pocket, p) ? 0 : POCKET_LIP_COMPLIANCE)
+  }
+
+  // A flap's button goes through flap and pocket: the flap is held to the pocket there.
+  for (const [partIndex, { at, best }] of buttonFor) {
+    const pocketPart = parts.findIndex((part) => part.kind === 'pocket' && part.pocket.id === parts[partIndex]!.pocket.id)
+    const on = locate({ flat: extra.flat, pieceOf: extra.pieceOf, triangles: extra.triangles }, pocketPart, at)
+
+    if (on) {
+      attachParticle.push(base + best)
+      attachTri.push(...on.tri.map((k) => base + k))
+      attachWeights.push(...on.weights)
+      attachCompliance.push(FLAP_BUTTON_COMPLIANCE)
+    }
   }
 
   const concat = <T extends Float64Array | Uint32Array | Uint16Array>(make: (n: number) => T, a: ArrayLike<number>, b: ArrayLike<number>, shift = 0) => {
@@ -253,7 +307,7 @@ export function addTrims({ built, pattern }: { built: BuiltCloth; pattern: Canon
     pieceOf,
     flat: concat((k) => new Float64Array(k), built.flat, extra.flat),
     triangles: concat((k) => new Uint32Array(k), built.triangles, extra.triangles, base),
-    pieceIds: [...built.pieceIds, ...pockets.map((pocket) => pocketPieceId(pocket.id))],
+    pieceIds: [...built.pieceIds, ...pieces.map((piece) => piece.id)],
   }
 }
 
@@ -375,12 +429,28 @@ export function trimLayout({ mesh, pattern }: { mesh: LayoutMesh; pattern: Canon
 }
 
 /**
- * Where a button lands: on a pocket when one covers that point of its
- * piece (the outer layer), else on the piece itself.
+ * Where a button lands: on the outermost layer at that point of its
+ * piece. A pocket's flap when one covers it, else a pocket, else the
+ * piece itself.
  */
 export function locateButton({ mesh, pattern, button }: { mesh: FlatMesh & { pieceIds: readonly string[] }; pattern: CanonicalPattern; button: { piece: string; x: number; y: number } }): Bary | null {
   const point: Point2 = [button.x, button.y]
-  const over = (pattern.trims?.pockets ?? []).find((pocket) => pocket.piece === button.piece && pointInPolygon(point, pocketOutline(pocket)))
+  const mine = (pattern.trims?.pockets ?? []).filter((pocket) => pocket.piece === button.piece)
+  const underFlap = mine.find((pocket) => {
+    const shape = flapShape(pocket)
+    return shape && pointInPolygon(point, pocketOutline(shape))
+  })
+
+  if (underFlap) {
+    const flapIndex = mesh.pieceIds.indexOf(flapPieceId(underFlap.id))
+    const at = flapIndex >= 0 ? locate(mesh, flapIndex, point) : null
+
+    if (at) {
+      return at
+    }
+  }
+
+  const over = mine.find((pocket) => pointInPolygon(point, pocketOutline(pocket)))
 
   if (over) {
     const at = locate(mesh, mesh.pieceIds.indexOf(pocketPieceId(over.id)), point)
