@@ -387,7 +387,9 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
 
     if (region[i] === 'torso') {
       segment = spine as [Vector3, Vector3] | null
-    } else if (region[i] === 'arm' || region[i] === 'leg') {
+    } else if (region[i] === 'arm' || region[i] === 'leg' || region[i] === 'hand') {
+      // A hand too, along its own bones, to measure how much of it is in its
+      // sleeve (`wholeHands`; Runway's specks, beta 7 Dec).
       if (!segments.has(bone[i])) {
         const child = firstChildBone(bone[i])
         segments.set(bone[i], child ? [bone[i].getWorldPosition(new Vector3()), child.getWorldPosition(new Vector3())] : null)
@@ -410,9 +412,21 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
   // that is an armhole's edge passing under its bare skin. The torso may poke
   // deep (a garment cut for the procedural body, shallower than the figure).
   const pokeLimit = Float32Array.from(region, (entry) => (entry === 'torso' ? Infinity : entry === 'leg' ? LEG_POKE_LIMIT : LIMB_POKE_LIMIT))
-  // Round an arm, a sleeve's width; round the torso, its own.
-  const enclosureReach = Float32Array.from(region, (entry) => (entry === 'arm' || entry === 'leg' ? ARM_ENCLOSURE : entry === 'torso' ? TORSO_ENCLOSURE : 0))
+  // Round an arm (or a hand in its cuff), a sleeve's width; round the torso, its own.
+  const enclosureReach = Float32Array.from(region, (entry) =>
+    entry === 'arm' || entry === 'leg' || entry === 'hand' ? ARM_ENCLOSURE : entry === 'torso' ? TORSO_ENCLOSURE : 0,
+  )
   const { covered, depth } = skinCover({ positions, normals, underReach, pokeLimit, enclosureReach, axes, hideable, cloth })
+  // A hand is only measured (`wholeHands`): sunk where it crosses the cloth,
+  // a hand by a trouser leg would come out in stripes.
+  const inHand = new Uint8Array(count)
+  for (let i = 0; i < count; i += 1) {
+    if (region[i] !== 'hand') continue
+    inHand[i] = covered[i] || depth[i] > 0 ? 1 : 0
+    covered[i] = 0
+    depth[i] = 0
+    hideable[i] = 0
+  }
 
   if (hideLimbs) {
     for (let i = 0; i < count; i += 1) {
@@ -496,6 +510,7 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
     if (around >= neighbours[i].length * CRACK_SHARE) closed[i] = 1
   }
   covered.set(closed)
+  wholeHands({ region, side: bone.map((entry) => (/_l$/.test(entry.name) ? 'l' : 'r')), inside: inHand, covered })
   // A triangle with any corner still poking goes too, so no sliver of it is left at the edge.
   const drawn = uncoveredIndex({ index: fullIndex, covered })
   const kept: number[] = []
@@ -536,6 +551,52 @@ function sleevedSides({ root, cloth }: { root: Object3D; cloth: Float32Array }) 
   }
 
   return result
+}
+
+/**
+ * A hand with at least this share of its skin inside its sleeve goes whole.
+ * Measured (beta, 7 Dec): the mixed outfit's long cuffs hold 49–60% of each
+ * hand; any other sleeve at most 21% (the tailored suit's, the hoodie's).
+ */
+export const HAND_HIDDEN_SHARE = 0.4
+
+/**
+ * A hand is drawn whole or left out whole: a hand in a cuff cut long, over
+ * the knuckles (the mixed outfit's shirt), pokes through the cuff in specks,
+ * and leaving out just the skin that pokes leaves fingertips that read as
+ * specks too. One mostly inside its sleeve (`inside`, `HAND_HIDDEN_SHARE`)
+ * goes; any other stays, all of it, unless it was left out already (a jacket
+ * worn over the shoulders, its sleeves empty). A hand's `side` is its bones'
+ * (`_l`, `_r`).
+ */
+export function wholeHands({
+  region,
+  side,
+  inside,
+  covered,
+}: {
+  region: readonly SkinRegion[]
+  side: readonly ('l' | 'r')[]
+  inside: Uint8Array
+  covered: Uint8Array
+}) {
+  for (const hand of ['l', 'r'] as const) {
+    let total = 0
+    let within = 0
+
+    for (let i = 0; i < region.length; i += 1) {
+      if (region[i] !== 'hand' || side[i] !== hand) continue
+      total += 1
+      if (inside[i] || covered[i]) within += 1
+    }
+
+    if (total === 0) continue
+    const hidden = within >= total * HAND_HIDDEN_SHARE ? 1 : 0
+
+    for (let i = 0; i < region.length; i += 1) {
+      if (region[i] === 'hand' && side[i] === hand) covered[i] = hidden
+    }
+  }
 }
 
 /** The deepest a limb's skin pokes through its sleeve or trouser leg (metres). */
