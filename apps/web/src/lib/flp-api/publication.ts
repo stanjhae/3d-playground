@@ -28,6 +28,7 @@ import {
   colourwayRenderKind,
 } from './render-kinds.mjs'
 import { isPublicationSlug } from '../publication-slug.ts'
+import { STILL_RENDERER_VERSION, isStillVersion, picturesOutdated, stillSupersedes } from '../still-version.ts'
 import {
   type ApiError,
   type PublicationResponse,
@@ -113,6 +114,14 @@ export type OwnerPublication = PublicationResponse & {
   /** Whether signed-in visitors may remix it (chosen when publishing). */
   allowRemix: boolean
   rendersReadyForHead: boolean
+  /** The title it was published under, which its share card must show. */
+  title?: string | null
+  /**
+   * Whether the live publication's pictures were drawn by an older studio
+   * than this one (`still-version.ts`), so its owner is offered a refresh.
+   * Left out by a server from before it was recorded.
+   */
+  picturesOutdated?: boolean
 }
 
 type Respond = (args: { status: number; body?: unknown }) => Response
@@ -142,7 +151,7 @@ export type RenderBuildStamp = {
 }
 
 const STAMP_FIELDS = ['templateVersion', 'compilerVersion'] as const
-const STAMP_KEYS: readonly string[] = [...STAMP_FIELDS, 'templateId']
+const STAMP_KEYS: readonly string[] = [...STAMP_FIELDS, 'templateId', 'stillVersion']
 
 function isStampVersion(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 1000
@@ -154,9 +163,18 @@ function isStampVersion(value: unknown): value is number {
  * publish; its views are stored unstamped. The five views are required; the
  * on-figure and colourway pictures are optional (a tab opened before them
  * sends none), so an upload carries 5 to `MAX_RENDER_UPLOAD` pictures.
+ * `stillVersion` is the studio look that drew them (`still-version.ts`); one
+ * newer than this server knows is refused, so a picture can't claim to be
+ * from a studio that doesn't exist yet and dodge the next refresh.
  */
 export function parseRenderUpload({ value }: { value: unknown }):
-  | { ok: true; seq: number; renders: Array<{ kind: UploadRenderKind; data: string }>; stamp: RenderBuildStamp }
+  | {
+      ok: true
+      seq: number
+      renders: Array<{ kind: UploadRenderKind; data: string }>
+      stamp: RenderBuildStamp
+      stillVersion: number | null
+    }
   | { ok: false; error: ApiError } {
   const invalid = (path: string, message: string) => ({
     ok: false as const,
@@ -179,6 +197,13 @@ export function parseRenderUpload({ value }: { value: unknown }):
     if (record[key] !== undefined && !isStampVersion(record[key])) {
       return invalid(`$.${key}`, 'expected a version number')
     }
+  }
+
+  if (
+    record.stillVersion !== undefined &&
+    !(isStillVersion(record.stillVersion) && record.stillVersion <= STILL_RENDERER_VERSION)
+  ) {
+    return invalid('$.stillVersion', `expected a studio version up to ${STILL_RENDERER_VERSION}`)
   }
 
   if (record.templateId !== undefined && !(typeof record.templateId === 'string' && READABLE_TEMPLATE_IDS.includes(record.templateId))) {
@@ -228,6 +253,7 @@ export function parseRenderUpload({ value }: { value: unknown }):
       templateVersion: (record.templateVersion as number | undefined) ?? null,
       compilerVersion: (record.compilerVersion as number | undefined) ?? null,
     },
+    stillVersion: (record.stillVersion as number | undefined) ?? null,
   }
 }
 
@@ -283,13 +309,14 @@ async function sha256Hex({ bytes }: { bytes: ArrayBuffer }) {
 
 /**
  * The ready views of one version whose stored bytes still hash to the hash
- * recorded at upload. A view whose file is missing or changed isn't intact,
- * so an upload repairs it instead of keeping it (docs/backup-restore.md).
+ * recorded at upload, with where each is stored and the studio that drew
+ * it. A view whose file is missing or changed isn't intact, so an upload
+ * repairs it instead of keeping it (docs/backup-restore.md).
  */
-async function intactRenderKinds({ admin, designId, seq }: { admin: SupabaseClient; designId: string; seq: number }) {
+async function intactRenders({ admin, designId, seq }: { admin: SupabaseClient; designId: string; seq: number }) {
   const { data, error } = await admin
     .from('render_artifacts')
-    .select('kind, storage_path, sha256')
+    .select('kind, storage_path, sha256, still_version')
     .eq('design_id', designId)
     .eq('version_seq', seq)
     .eq('status', 'ready')
@@ -298,13 +325,16 @@ async function intactRenderKinds({ admin, designId, seq }: { admin: SupabaseClie
     throw new Error('render read failed', { cause: error })
   }
 
-  const intact = new Set<string>()
+  const intact = new Map<string, { storagePath: string; stillVersion: number | null }>()
 
   for (const row of data ?? []) {
     const stored = await admin.storage.from(BUCKET).download(row.storage_path as string)
 
     if (!stored.error && stored.data && (await sha256Hex({ bytes: await stored.data.arrayBuffer() })) === row.sha256) {
-      intact.add(row.kind as string)
+      intact.set(row.kind as string, {
+        storagePath: row.storage_path as string,
+        stillVersion: (row.still_version as number | null | undefined) ?? null,
+      })
     }
   }
 
@@ -357,6 +387,12 @@ export function unofferedRender({
  * sleeves of a version published before #179) are still added, and a view
  * whose stored file no longer matches its hash is replaced, so republishing
  * still repairs a broken view.
+ *
+ * One exception, "Refresh pictures": a view drawn by a strictly newer
+ * studio (`stillVersion`, `still-version.ts`) replaces one drawn by an older
+ * one. The new file goes to its own path, the row moves to it (path and
+ * hash in one write, so they never disagree), and only then is the old
+ * file removed, as a republished share card's is.
  */
 export async function uploadRenders({
   value,
@@ -434,14 +470,16 @@ export async function uploadRenders({
     return respond({ status: error.status, body: error.body })
   }
 
-  let kept: Set<string>
+  let intact: Map<string, { storagePath: string; stillVersion: number | null }>
 
   try {
-    kept = await intactRenderKinds({ admin, designId, seq: parsed.seq })
+    intact = await intactRenders({ admin, designId, seq: parsed.seq })
   } catch {
     console.error('flp render read failed')
     return respond({ status: 500, body: { error: { code: 'internal', message: 'Something went wrong' } } })
   }
+
+  const kept = new Set<string>()
 
   for (const render of parsed.renders) {
     const checked = await validateImage({ bytes: decodeBase64({ value: render.data }) })
@@ -455,12 +493,20 @@ export async function uploadRenders({
       return respond({ status: error.status, body: error.body })
     }
 
-    if (kept.has(render.kind)) {
+    const previous = intact.get(render.kind)
+    const refreshing =
+      previous !== undefined && stillSupersedes({ stored: previous.stillVersion, incoming: parsed.stillVersion })
+
+    if (previous && !refreshing) {
+      kept.add(render.kind)
       continue
     }
 
     const extension = checked.image.mimeType === 'image/png' ? 'png' : 'jpg'
-    const storagePath = `${design.owner_id}/${designId}/v${parsed.seq}/${render.kind}.${extension}`
+    // A refreshed picture is stored beside the one it replaces, never over
+    // it: the old file keeps matching its row until the row moves.
+    const fileName = refreshing ? `${render.kind}-s${parsed.stillVersion}` : render.kind
+    const storagePath = `${design.owner_id}/${designId}/v${parsed.seq}/${fileName}.${extension}`
     const stored = await admin.storage.from(BUCKET).upload(storagePath, checked.image.bytes, {
       contentType: checked.image.mimeType,
       upsert: true,
@@ -483,6 +529,7 @@ export async function uploadRenders({
         template_id: parsed.stamp.templateId,
         template_version: parsed.stamp.templateVersion,
         compiler_version: parsed.stamp.compilerVersion,
+        still_version: parsed.stillVersion,
       },
       { onConflict: 'design_id,version_seq,kind' },
     )
@@ -490,6 +537,11 @@ export async function uploadRenders({
     if (error) {
       console.error('flp render row failed', { code: error.code })
       return respond({ status: 500, body: { error: { code: 'internal', message: 'Something went wrong' } } })
+    }
+
+    // The picture it replaced. Best effort: a file left behind is removed with the design.
+    if (previous && previous.storagePath !== storagePath) {
+      await admin.storage.from(BUCKET).remove([previous.storagePath]).catch(() => undefined)
     }
   }
 
@@ -693,12 +745,17 @@ export async function readOwnerPublication({
 
   const { data } = await asUser
     .from('publications')
-    .select('slug, status, version_seq, display_name, allow_remix')
+    .select('slug, status, version_seq, display_name, allow_remix, title')
     .eq('design_id', designId)
     .maybeSingle()
   const ready = design.head_seq
     ? await readyRenderKinds({ client: asUser, designId, seq: design.head_seq }).catch(() => new Map<string, string>())
     : new Map()
+  // A failed read offers no refresh: the panel stays as it was before.
+  const outdated =
+    data?.status === 'published' && typeof data.version_seq === 'number'
+      ? await publishedPicturesOutdated({ client: asUser, designId, seq: data.version_seq }).catch(() => false)
+      : false
 
   const body: OwnerPublication | null = data
     ? {
@@ -708,10 +765,36 @@ export async function readOwnerPublication({
         displayName: (data.display_name as string | null) ?? null,
         allowRemix: data.allow_remix === true,
         rendersReadyForHead: PUBLIC_RENDER_KINDS.every((kind) => ready.has(kind)),
+        title: (data.title as string | null) ?? null,
+        picturesOutdated: outdated,
       }
     : null
 
   return respond({ status: 200, body: { publication: body } })
+}
+
+/**
+ * Whether the pictures of a published version were drawn by an older studio
+ * (`still-version.ts`). Only the pictures pages show: the share card is
+ * re-made from the lead picture after a refresh, and the atlas isn't one.
+ */
+async function publishedPicturesOutdated({ client, designId, seq }: { client: SupabaseClient; designId: string; seq: number }) {
+  const { data, error } = await client
+    .from('render_artifacts')
+    .select('kind, still_version')
+    .eq('design_id', designId)
+    .eq('version_seq', seq)
+    .eq('status', 'ready')
+
+  if (error) {
+    throw new Error('render read failed', { cause: error })
+  }
+
+  return picturesOutdated({
+    stillVersions: (data ?? [])
+      .filter((row) => isRenderKind(row.kind))
+      .map((row) => (row.still_version as number | null | undefined) ?? null),
+  })
 }
 
 /** POST /designs/:id/publication — publish one saved version. */

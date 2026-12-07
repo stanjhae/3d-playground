@@ -26,6 +26,7 @@ import { failureSentence } from '../../lib/flp-api/plain-messages'
 import type { OwnerPublication, PublicRenderKind, UploadRenderKind } from '../../lib/flp-api/publication'
 import { colourwaySwatches } from '../../lib/colourways'
 import { type PicturePlan, publishedPicturePlan } from '../../lib/published-pictures'
+import { STILL_RENDERER_VERSION } from '../../lib/still-version'
 import { isTryOn } from '../../lib/try-on'
 import { publishBlockedReason, useWebglStore } from '../scene/webgl-status'
 import { useCloudSaveStore } from './CloudSave'
@@ -46,6 +47,12 @@ import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } fro
  * both sides without sleeves), uploads them, then moves the public pointer.
  * A design with a figure or colourways adds pictures of those too
  * (`published-pictures.ts`), so the share page shows it as it was designed.
+ *
+ * Refresh pictures: when the live version is the saved one and its pictures
+ * were drawn by an older studio (`still-version.ts`), the owner can re-draw
+ * them. It is the same capture and upload as publishing, of the same
+ * version, without moving the public pointer: the link, votes and published
+ * date stay, and the server swaps only pictures from an older studio.
  */
 
 /** One kind per `PUBLISHED_STILL_PRESETS` entry, in the same order. */
@@ -174,7 +181,9 @@ export function CloudPublish() {
   const [allowRemixChoice, setAllowRemix] = useState<boolean | null>(null)
   // An untitled design is named in the review; blank keeps the starting name.
   const [designName, setDesignName] = useState('')
-  const [busy, setBusy] = useState<'publishing' | 'unpublishing' | null>(null)
+  const [busy, setBusy] = useState<'publishing' | 'refreshing' | 'unpublishing' | null>(null)
+  // Publishing and refreshing both render and upload, and say each step.
+  const rendering = busy === 'publishing' || busy === 'refreshing'
   // What publishing is doing now: it takes several seconds (five views are
   // rendered and uploaded), so each phase is said, not just "Publishing…".
   const [progress, setProgress] = useState<string | null>(null)
@@ -194,7 +203,7 @@ export function CloudPublish() {
   // Renders come from the 3D canvas, so no publish while it is down (#168).
   const renderBlocked = publishBlockedReason({ status: webglStatus })
 
-  const refresh = useCallback(
+  const refreshStatus = useCallback(
     async ({ force }: { force: boolean }) => {
       if (designId) {
         await loadPublicationStatus({ designId, force })
@@ -205,8 +214,8 @@ export function CloudPublish() {
 
   // Usually already read (or reading) since the design opened.
   useEffect(() => {
-    void refresh({ force: false })
-  }, [refresh])
+    void refreshStatus({ force: false })
+  }, [refreshStatus])
 
   // The name this design was last published under, else the account's
   // public name (A06 #150).
@@ -260,8 +269,18 @@ export function CloudPublish() {
     .filter(Boolean)
     .join(' and ')
 
-  async function publish() {
-    if (!designId || !headSeq || !saved || !statusKnown || blankUnconfirmed) {
+  /**
+   * Publish the saved version, or with `refresh`, re-draw the pictures of
+   * the live version (which must be the saved one) and stop before the
+   * public pointer moves.
+   */
+  async function publish({ refresh = false }: { refresh?: boolean } = {}) {
+    if (!designId || !headSeq || !saved || !statusKnown || (!refresh && blankUnconfirmed)) {
+      return
+    }
+
+    // Only the version the studio shows can be re-drawn.
+    if (refresh && !(live && publication?.seq === headSeq)) {
       return
     }
 
@@ -270,7 +289,12 @@ export function CloudPublish() {
       return
     }
 
-    setBusy('publishing')
+    // The words the live link preview shows, for re-making it after a refresh.
+    const liveTitle = publication?.title ?? null
+    const liveName = publication?.displayName ?? null
+    const mode = refresh ? 'refreshing' : 'publishing'
+    const tryAgain = refresh ? 'refresh the pictures again' : 'publish again'
+    setBusy(mode)
     setProgress('Checking the artwork…')
     setMessage(null)
     setNotice(null)
@@ -322,8 +346,8 @@ export function CloudPublish() {
         setBusy(null)
         setMessage(
           !drawnCurrent
-            ? 'Artwork on this design is still loading. Wait a moment, then publish again.'
-            : 'Some artwork on this design could not load, so it wouldn’t publish correctly. Reload the page, then publish again.',
+            ? `Artwork on this design is still loading. Wait a moment, then ${tryAgain}.`
+            : `Some artwork on this design could not load, so it wouldn’t ${refresh ? 'draw' : 'publish'} correctly. Reload the page, then ${tryAgain}.`,
         )
         return
       }
@@ -338,8 +362,8 @@ export function CloudPublish() {
           setBusy(null)
           setMessage(
             drape === 'timeout'
-              ? 'The garment is still draping. Wait a moment, then publish again.'
-              : 'The draped garment couldn’t be made or saved. Check your connection, undo the last change if it persists, then publish again.',
+              ? `The garment is still draping. Wait a moment, then ${tryAgain}.`
+              : `The draped garment couldn’t be made or saved. Check your connection, undo the last change if it persists, then ${tryAgain}.`,
           )
           return
         }
@@ -369,7 +393,7 @@ export function CloudPublish() {
       // The views must belong to the version being published.
       if (useEditorStore.getState().cloud?.headSeq !== headSeq) {
         setBusy(null)
-        setMessage('The design changed while publishing. Wait for Saved, then try again.')
+        setMessage(`The design changed while ${refresh ? 'refreshing its pictures' : 'publishing'}. Wait for Saved, then try again.`)
         return
       }
 
@@ -386,11 +410,49 @@ export function CloudPublish() {
         stamp: drawn
           ? { templateId: drawn.template.id, templateVersion: drawn.template.version, compilerVersion: drawn.compilerVersion }
           : undefined,
+        // Lets these replace pictures an older studio drew (refresh).
+        stillVersion: STILL_RENDERER_VERSION,
       })
 
       if (!uploaded.ok) {
         setBusy(null)
-        setMessage(failureSentence({ lead: 'The views could not be saved', reason: uploaded.message }))
+        setMessage(
+          failureSentence({
+            lead: refresh ? 'The pictures could not be refreshed' : 'The views could not be saved',
+            reason: uploaded.message,
+          }),
+        )
+        return
+      }
+
+      // The lead picture, for the link preview: on the figure when there is one.
+      const leadStill = extras.find((picture) => picture.kind === 'look_front')?.data ?? stills[0]!
+
+      if (refresh) {
+        // The link preview shows the lead picture too, so it is re-made for
+        // the same words; without a title (an older server) the old one stays.
+        if (liveTitle) {
+          setProgress('Preparing the link preview…')
+          await withTimeout({
+            ms: SHARE_CARD_WAIT_MS,
+            work: import('../../lib/share-card-canvas').then(({ publishShareCard }) =>
+              publishShareCard({
+                designId,
+                seq: headSeq,
+                title: liveTitle,
+                displayName: liveName,
+                garmentId: garmentOfTemplate(getCanonicalDocument().template),
+                still: leadStill,
+                swatches: colourwaySwatches({ document: getCanonicalDocument() }).map((swatch) => swatch.cloth),
+              }),
+            ),
+          }).catch(() => false)
+        }
+
+        setBusy(null)
+        setNotice('Pictures refreshed. Its page, Vote and Ranking show them now; its link and votes are unchanged.')
+        setFocusLive(true)
+        await refreshStatus({ force: true })
         return
       }
 
@@ -443,8 +505,7 @@ export function CloudPublish() {
               title: result.data.title,
               displayName: result.data.displayName,
               garmentId: garmentOfTemplate(getCanonicalDocument().template),
-              // The lead picture: on the figure when there is one.
-              still: extras.find((picture) => picture.kind === 'look_front')?.data ?? stills[0]!,
+              still: leadStill,
               swatches: colourwaySwatches({ document: getCanonicalDocument() }).map((swatch) => swatch.cloth),
             }),
           ),
@@ -460,10 +521,10 @@ export function CloudPublish() {
       // The review closes; focus goes to the published state once it shows.
       setFocusLive(true)
       setReviewing(false)
-      await refresh({ force: true })
+      await refreshStatus({ force: true })
     } finally {
       setProgress(null)
-      setBusy((current) => (current === 'publishing' ? null : current))
+      setBusy((current) => (current === mode ? null : current))
 
       useEditorStore.getState().setAvatarHidden({ hidden: wasHidden })
       useAvatarDisplay.getState().setDisplay(wasDisplay)
@@ -489,7 +550,7 @@ export function CloudPublish() {
     }
 
     setNotice('Unpublished. The public link has stopped working.')
-    await refresh({ force: true })
+    await refreshStatus({ force: true })
     // The Unpublish button is gone now; don't drop keyboard users on the page.
     ;(reviewRef.current ?? openRef.current)?.focus()
   }
@@ -503,8 +564,11 @@ export function CloudPublish() {
   // The preview starting is a normal wait, not a problem.
   const quietStatus =
     copyStatus === 'copied' ||
-    (copyStatus === 'idle' && saved && !message && (busy === 'publishing' || Boolean(notice) || webglStatus === 'checking'))
+    (copyStatus === 'idle' && saved && !message && (rendering || Boolean(notice) || webglStatus === 'checking'))
   const publishedHead = live && publication?.seq === headSeq
+  // Pictures from an older studio: the live version can be re-drawn when it
+  // is the saved one; otherwise publishing the newer edits draws new ones.
+  const outdated = live && publication?.picturesOutdated === true
 
   return (
     <section className="flv-panel flex w-full flex-col gap-3 p-3" aria-label="Publish" data-hint-anchor="publishing">
@@ -516,7 +580,7 @@ export function CloudPublish() {
               : 'Checking whether this design is published…'}
           </p>
           {publicationStatus.status === 'failed' ? (
-            <button type="button" className={quietClass} onClick={() => void refresh({ force: true })}>
+            <button type="button" className={quietClass} onClick={() => void refreshStatus({ force: true })}>
               Check again
             </button>
           ) : null}
@@ -538,9 +602,31 @@ export function CloudPublish() {
             ) : (
               <span>
                 Published v{publication.seq}. Your newer edits (v{headSeq}) stay private until you publish them.
+                {outdated ? ' Publishing them also gives its public pictures the studio’s new look.' : null}
               </span>
             )}
           </p>
+          {outdated && publishedHead ? (
+            <div
+              role="group"
+              aria-labelledby="refresh-pictures-note"
+              data-testid="refresh-pictures"
+              className="flex flex-col gap-2 rounded-xl border border-flv-line bg-flv-soft p-3"
+            >
+              <p id="refresh-pictures-note" className="font-body text-sm text-flv-ink">
+                The studio has a new look since you published this. Refresh its public pictures to show the new figures
+                and framing. Its link, votes and published date stay the same.
+              </p>
+              <button
+                type="button"
+                className={primaryClass}
+                disabled={!saved || Boolean(renderBlocked) || busy !== null}
+                onClick={() => void publish({ refresh: true })}
+              >
+                {busy === 'refreshing' ? 'Refreshing pictures…' : 'Refresh pictures'}
+              </button>
+            </div>
+          ) : null}
           <a
             href={shareUrl({ slug: publication.slug })}
             target="_blank"
@@ -621,13 +707,13 @@ export function CloudPublish() {
         className={cn('min-h-5 font-body text-xs', quietStatus ? 'text-flv-muted' : 'text-flv-accent')}
       >
         {copyFeedback ??
-          (busy === 'publishing'
+          (rendering
             ? progress
             : !saved
               ? 'Publishing is available once the design shows Saved.'
               : (message ?? notice ?? renderBlocked))}
       </p>
-      {busy === 'publishing' ? (
+      {rendering ? (
         <div aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-flv-soft">
           <div className="flv-progress-indeterminate h-full w-1/3 rounded-full bg-flv-accent" />
         </div>
