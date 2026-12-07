@@ -9,6 +9,7 @@ import {
   type PatternPocket,
   type PatternTrims,
   type PocketEdge,
+  type PocketFlap,
   type PocketPrint,
 } from './pattern-document.ts'
 import { type Point2, distanceToPolygon, pointInPolygon } from './triangulate.ts'
@@ -32,6 +33,16 @@ export const DEFAULT_POCKET = { w: 120, h: 135, r: 20 } as const
 export const DEFAULT_BUTTON_MM = 15
 export const DEFAULT_COLLAR: PatternCollar = { style: 'rib', height: 20 }
 export const DEFAULT_SEWN: PocketEdge[] = ['right', 'bottom', 'left']
+
+export const DEFAULT_FLAP: PocketFlap = { h: 50 }
+/** A flap is sewn this far above its pocket's mouth… */
+export const FLAP_GAP_MM = 8
+/** …and is this much wider than the pocket on each side, so it covers the mouth. */
+export const FLAP_OVERHANG_MM = 4
+/** A flap's button sits this far up from the flap's bottom edge. */
+export const FLAP_BUTTON_UP_MM = 14
+/** A flap's button, millimetres across. */
+export const FLAP_BUTTON_MM = 15
 
 /** Points per rounded corner (the arc, ends included). */
 const ARC_POINTS = 7
@@ -66,6 +77,38 @@ export function pocketOutline(pocket: Pick<PatternPocket, 'x' | 'y' | 'w' | 'h' 
 
   out.push([x1, top])
   return out
+}
+
+/**
+ * A pocket's flap as a shape of its own, in the host piece's frame: sewn
+ * along its top edge `FLAP_GAP_MM` above the pocket's mouth, a little wider
+ * than the pocket, its bottom corners rounded like the pocket's. Null
+ * without a flap.
+ */
+export function flapShape(pocket: PatternPocket): PatternPocket | null {
+  const flap = pocket.flap
+
+  if (!flap) {
+    return null
+  }
+
+  const top = pocket.y + pocket.h / 2 + FLAP_GAP_MM
+  return {
+    id: pocket.id,
+    piece: pocket.piece,
+    x: pocket.x,
+    y: top - flap.h / 2,
+    w: pocket.w + FLAP_OVERHANG_MM * 2,
+    h: flap.h,
+    r: Math.min(pocket.r ?? 0, Math.floor(flap.h / 3)),
+    sewn: ['top'],
+  }
+}
+
+/** Where a flap's button goes (host frame), or null without one. */
+export function flapButtonAt(pocket: PatternPocket): Point2 | null {
+  const shape = flapShape(pocket)
+  return shape && pocket.flap?.button ? [shape.x, shape.y - shape.h / 2 + FLAP_BUTTON_UP_MM] : null
 }
 
 /** The pocket's edges a point on its outline lies on (two at a corner). */
@@ -291,19 +334,24 @@ export function trimIssues({ pattern }: { pattern: CanonicalPattern }): TrimIssu
       return
     }
 
-    if (ring.some((p) => !pointInPolygon(p, shape.outline)) || ringsCross(ring, shape.outline)) {
+    // A flap reaches above the pocket: it must fit the piece too, half as clear of the edge (it's sewn along one edge only).
+    const flap = flapShape(pocket)
+    const flapRing = flap ? pocketOutline(flap) : null
+
+    if ([ring, flapRing].some((shapeRing) => shapeRing && (shapeRing.some((p) => !pointInPolygon(p, shape.outline)) || ringsCross(shapeRing, shape.outline)))) {
       issues.push({ code: 'trim-outside', trim: pocket.id, name: name(pocket.id), piece: pocket.piece })
       return
     }
 
     const edge = ringDistance(ring, shape.outline)
+    const flapEdge = flapRing ? ringDistance(flapRing, shape.outline) : Infinity
 
-    if (edge < TRIM_EDGE_MM) {
-      issues.push({ code: 'trim-near-edge', trim: pocket.id, name: name(pocket.id), piece: pocket.piece, distanceMm: Math.round(edge) })
+    if (edge < TRIM_EDGE_MM || flapEdge < TRIM_EDGE_MM / 2) {
+      issues.push({ code: 'trim-near-edge', trim: pocket.id, name: name(pocket.id), piece: pocket.piece, distanceMm: Math.round(Math.min(edge, flapEdge)) })
       return
     }
 
-    if (shape.holes.some((hole) => ringsOverlap(ring, hole) || ringDistance(ring, hole) < TRIM_GAP_MM)) {
+    if (shape.holes.some((hole) => [ring, flapRing].some((shapeRing) => shapeRing && (ringsOverlap(shapeRing, hole) || ringDistance(shapeRing, hole) < TRIM_GAP_MM)))) {
       issues.push({ code: 'trim-over-hole', trim: pocket.id, name: name(pocket.id), piece: pocket.piece })
       return
     }
@@ -586,6 +634,11 @@ export function resizePocket({ pattern, id, w, h, anchor }: { pattern: Canonical
       trim.w = nw
       trim.h = nh
       trim.r = Math.min(trim.r ?? 0, Math.floor(Math.min(nw, nh) / 2))
+
+      // A flap is never longer than its pocket.
+      if (trim.flap && trim.flap.h > nh) {
+        trim.flap = { ...trim.flap, h: Math.max(PATTERN_TRIM_LIMITS.flapMm.min, nh) }
+      }
     },
   })
 }
@@ -598,7 +651,41 @@ export function setPocketSewn({ pattern, id, sewn }: { pattern: CanonicalPattern
     change: (trim) => {
       if ('sewn' in trim) {
         trim.sewn = POCKET_EDGES.filter((edge) => sewn.includes(edge))
+
+        // A flap only goes over an open top.
+        if (trim.sewn.includes('top')) {
+          delete trim.flap
+        }
       }
+    },
+  })
+}
+
+/**
+ * A pocket's flap on (`flap`, its height kept within the limits and no
+ * longer than the pocket) or off (null). Refused, as the same pattern,
+ * on a pocket sewn along its top.
+ */
+export function setPocketFlap({ pattern, id, flap }: { pattern: CanonicalPattern; id: string; flap: PocketFlap | null }) {
+  return editTrim({
+    pattern,
+    id,
+    change: (trim) => {
+      if (!('sewn' in trim)) {
+        return
+      }
+
+      if (!flap) {
+        delete trim.flap
+        return
+      }
+
+      if (trim.sewn.includes('top')) {
+        return
+      }
+
+      const h = Math.min(clampInt(flap.h, PATTERN_TRIM_LIMITS.flapMm), trim.h)
+      trim.flap = flap.button ? { h, button: true } : { h }
     },
   })
 }
@@ -671,7 +758,8 @@ export function describeTrim({ pattern, id }: { pattern: CanonicalPattern; id: s
   const pocket = pattern.trims?.pockets?.find((entry) => entry.id === id)
 
   if (pocket) {
-    return `${trimName({ trims: pattern.trims, id })} on ${label(pocket.piece)}, ${cm(pocket.w)} by ${cm(pocket.h)} cm, sewn on the ${sewnEdgesText(pocket.sewn)}`
+    const flap = pocket.flap ? `, with a ${cm(pocket.flap.h)} cm flap${pocket.flap.button ? ' and a button' : ''}` : ''
+    return `${trimName({ trims: pattern.trims, id })} on ${label(pocket.piece)}, ${cm(pocket.w)} by ${cm(pocket.h)} cm, sewn on the ${sewnEdgesText(pocket.sewn)}${flap}`
   }
 
   const button = pattern.trims?.buttons?.find((entry) => entry.id === id)

@@ -213,7 +213,10 @@ describe('a draped slit', () => {
     const hemL = outlineOf(pattern, 'back').find((point) => point.id === 'hemL')!
     const a = nearest('front', hemR.x, hemR.y) * 3
     const b = nearest('back', hemL.x, hemL.y) * 3
-    return { settled, gap: Math.hypot(positions[a]! - positions[b]!, positions[a + 1]! - positions[b + 1]!, positions[a + 2]! - positions[b + 2]!) }
+    return {
+      settled,
+      gap: Math.hypot(positions[a]! - positions[b]!, positions[a + 1]! - positions[b + 1]!, positions[a + 2]! - positions[b + 2]!),
+    }
   }
 
   test('the slit’s edges hang apart at the hem once settled, where a sewn seam stays closed', () => {
@@ -223,7 +226,9 @@ describe('a draped slit', () => {
     expect(closed.settled).toBe(true)
     expect(open.settled).toBe(true)
     expect(closed.gap).toBeLessThan(0.001)
-    // At least 2.5 cm apart, in metres (about 4 cm today).
-    expect(open.gap).toBeGreaterThan(0.025)
+    // At least 1.5 cm apart, in metres (about 2 cm today). Before cloth-to-cloth
+    // collision it was 4 cm, partly because one corner could pass through the
+    // other piece; now the two edges lap.
+    expect(open.gap).toBeGreaterThan(0.015)
   }, 30_000)
 })

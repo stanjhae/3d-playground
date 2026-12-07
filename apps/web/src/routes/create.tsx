@@ -127,6 +127,8 @@ import { cn } from '../lib/cn'
 // Only in a build with it on: `MOOD_BOARD` (studio-flags.ts) written out, since
 // only the literal env read is folded early enough to leave the chunk out.
 const MoodBoard = import.meta.env.VITE_FLP_MOOD_BOARD === 'true' ? lazy(() => import('../components/editor/MoodBoard')) : null
+// Trims anywhere's panel, the same way: only in a build with `VITE_FLP_TRIMS`, and only once the tool is opened.
+const TrimsPanel = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => import('../components/trims/TrimsPanel')) : null
 
 export const Route = createFileRoute('/create')({
   validateSearch: (
@@ -933,8 +935,13 @@ function AtelierHome() {
                   {designTool === 'text' ? <PaintToolbar tools="text" /> : null}
                   {designTool === 'upload' ? <PaintToolbar tools="upload" /> : null}
                   {designTool === 'graphics' ? <GraphicLibrary /> : null}
-                  {/* With Draw on, a mark tapped on the cloth still shows its controls. */}
-                  {designTool === 'draw' && !selectedLayerId ? null : <TechInspector />}
+                  {designTool === 'trims' && TrimsPanel ? (
+                    <Suspense fallback={null}>
+                      <TrimsPanel />
+                    </Suspense>
+                  ) : null}
+                  {/* With Draw on, a mark tapped on the cloth still shows its controls; Trims has its own. */}
+                  {(designTool === 'draw' && !selectedLayerId) || designTool === 'trims' ? null : <TechInspector />}
                   {/* At lg they hold the column's foot instead (`studioLayersDockClass`). */}
                   {lgUp ? null : (
                     <>

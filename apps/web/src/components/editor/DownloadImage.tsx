@@ -11,7 +11,9 @@ import {
   exportFileName,
   studioViewCanvas,
 } from '../../lib/design-export'
-import { useEditorStore } from '../../lib/editor-store'
+import { useEditorStore, usePatternAvailable } from '../../lib/editor-store'
+import { TRIMS } from '../../lib/studio-flags'
+import { hasTrims } from '../../lib/trims/garment-trims'
 import { OUTLINE_COLOR } from '../../lib/outline-view'
 import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
 import { announce } from '../../lib/studio-announcer'
@@ -214,7 +216,11 @@ const fileButtonClass = () =>
 function DownloadFiles() {
   const busy = useFileExport((state) => state.busy)
   const message = useFileExport((state) => state.message)
-  const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
+  const ownPattern = useEditorStore((state) => Boolean(state.document.pattern))
+  // Trims anywhere on a garment that has a pattern: its pieces, with pocket pieces and button marks.
+  const trimmed = useEditorStore((state) => TRIMS && hasTrims(state.document.trims))
+  const patternable = usePatternAvailable()
+  const hasPattern = ownPattern || (trimmed && patternable)
   const buttons: { kind: FileExport; label: string; icon: typeof Box; format: DownloadFormat }[] = [
     { kind: 'model', label: '3D model (GLB)', icon: Box, format: 'glb' },
     { kind: 'tech-pack', label: 'Spec sheet (PDF)', icon: FileText, format: 'pdf' },

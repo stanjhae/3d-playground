@@ -45,6 +45,7 @@ import { ATLAS_COMPILER_VERSION, artworkState, useAtlasBuild } from '../../lib/a
 import { createLiveAtlas } from '../../lib/paint-atlas'
 import { activeOutlineOpacity, ACTIVE_OUTLINE_HOLD_MS, usePanelPointer, watchPanelPointer } from '../../lib/selection-chrome'
 import { LIVE_STROKE_CACHE } from '../../lib/studio-flags'
+import { hasTrims } from '../../lib/trims/garment-trims'
 import { textFacesVersion, useTextFacesVersion } from '../../lib/text-faces'
 import { detailNormalMap, resolveDetail } from '../../lib/fabric-detail'
 import { useFabricTextures } from '../../lib/fabric-textures'
@@ -57,6 +58,9 @@ import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 import { SelectableMesh } from './SelectableMesh'
 
 const PatternGarment = lazy(() => import('./PatternGarment'))
+// Trims anywhere: their own chunk, fetched for a design with trims or while the Trims tool is open.
+// Only in a build with `VITE_FLP_TRIMS` (the literal env read, so the chunk is left out otherwise).
+const GarmentTrims = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => import('./GarmentTrims')) : null
 
 const DRACO_DECODER_PATH = '/draco/'
 const DEFAULT_GARMENT_SRC = garmentSrc({ garmentId: 'gown' })
@@ -526,6 +530,10 @@ export function SeatedForm({
     return { tree, meshes, baseMaterials, shapeRig, toGarment }
   }, [clothDetail, scene, shapeMap])
 
+  // Trims anywhere, on a design that has them, or while the Trims tool is open to add some.
+  const trimsTool = useEditorStore((state) => picking && state.createStep === 'design' && state.designTool === 'trims')
+  const trimsShown = !inkDocument.pattern && (hasTrims(inkDocument.trims) || trimsTool)
+
   // Parametric shape: the studio's slider preview while dragging, else the document's.
   const shapePreview = useEditorStore((state) => state.shapePreview)
   const shape = picking && shapePreview ? shapePreview : inkDocument.shape
@@ -886,5 +894,14 @@ export function SeatedForm({
     }
   })
 
-  return <GarmentNode node={tree} picking={picking} />
+  return (
+    <>
+      <GarmentNode node={tree} picking={picking} />
+      {GarmentTrims && trimsShown ? (
+        <Suspense fallback={null}>
+          <GarmentTrims root={tree.object} meshes={meshes} toGarment={toGarment} inkDocument={inkDocument} picking={picking} />
+        </Suspense>
+      ) : null}
+    </>
+  )
 }

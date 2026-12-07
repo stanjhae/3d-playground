@@ -8,6 +8,7 @@ import {
   resolveGarmentId,
 } from './design-schema.ts'
 import { isSafeLayerSrc, sanitizeArtMap } from './look-thumbnail.ts'
+import type { GarmentTrims } from './trims/garment-trims.ts'
 
 /** The tee's render panels; v1 documents only ever use these. */
 export const PANEL_IDS = ['front', 'back', 'left', 'right'] as const
@@ -274,6 +275,11 @@ export type DesignDocument = {
    * printed through each piece's frame. Absent when the design has no pattern.
    */
   pattern?: PatternRender
+  /**
+   * Trims anywhere (`trims/garment-trims.ts`), on render panels: dressed on
+   * the garment by `GarmentTrims`. Absent when the design has none.
+   */
+  trims?: GarmentTrims
 }
 
 /** What the renderer needs to drape and print a pattern (frames come from its template). */

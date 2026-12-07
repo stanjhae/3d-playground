@@ -10,6 +10,11 @@ import { exportPieces } from './pattern-pieces.ts'
 import { patternSvg } from './pattern-svg.ts'
 import { jpegBytesOf } from './pdf-writer.ts'
 import { getStudioGarment, getStudioTrims } from './studio-garment.ts'
+import { panelLabelOf, panelScaleOf } from '../trims/panel-scale.ts'
+import { hasTrims } from '../trims/garment-trims.ts'
+import { patternWithGarmentTrims } from '../trims/trims-pattern.ts'
+import { patternTemplateFor } from '../pattern/templates.ts'
+import { startPattern } from '../pattern/start-pattern.ts'
 import { techPackPdf, type TechPackPicture } from './tech-pack.ts'
 import { techPackSpec } from './tech-pack-spec.ts'
 import { withoutTrims } from '../pattern/trims.ts'
@@ -43,6 +48,24 @@ function currentPieces() {
   return pattern ? exportPieces({ pattern }) : []
 }
 
+/**
+ * The pieces a pattern download draws: the design's own pattern, or, for a
+ * design with trims anywhere on a garment that has a pattern, the
+ * garment's pattern with each pocket and button on its piece.
+ */
+function downloadPieces() {
+  const own = currentPieces()
+  const document = getCanonicalDocument()
+
+  if (own.length > 0 || !TRIMS || !hasTrims(document.trims)) {
+    return own
+  }
+
+  const template = patternTemplateFor({ templateId: document.template.id, templateVersion: document.template.version })
+  const pattern = startPattern({ document })
+  return template && pattern ? exportPieces({ pattern: patternWithGarmentTrims({ template, pattern, trims: document.trims! }) }) : []
+}
+
 /** The garment as shown, print baked in; in Pattern mode, once the drape has landed. */
 export async function downloadModel() {
   if (useEditorStore.getState().document.pattern) {
@@ -57,14 +80,14 @@ export async function downloadModel() {
 
   const document = useEditorStore.getState().document
   const atlas = await designAtlasCanvas({ document, size: Math.max(SHEET_ATLAS_SIZE, document.atlasSize ?? 0) })
-  // Pattern mode's buttons, topstitching and collar, dressed on the drape beside the garment.
+  // The trims beside the garment: Pattern mode's on the drape, or trims anywhere, as drawn.
   const trims = TRIMS ? getStudioTrims() : null
   return save({ data: await garmentGlb({ meshes, trims, atlas }), type: 'model/gltf-binary', kind: 'model', extension: 'glb' })
 }
 
 /** Every pattern piece at 1:1 in millimetres, as SVG or AAMA DXF. */
 export function downloadPattern({ format }: { format: 'svg' | 'dxf' }) {
-  const pieces = currentPieces()
+  const pieces = downloadPieces()
 
   if (pieces.length === 0) {
     return false
@@ -117,6 +140,10 @@ export async function downloadTechPack({ canvas, overlays, onProgress }: { canva
     garmentLabel: getGarment({ garmentId: state.garmentId }).label,
     pieces,
     collar: currentPattern()?.trims?.collar ?? null,
+    garmentTrims:
+      TRIMS && !state.document.pattern && state.document.trims
+        ? { trims: state.document.trims, panelLabel: (panel) => panelLabelOf({ panel }), scaleOf: (panel) => panelScaleOf({ panel }) }
+        : null,
   })
   const bytes = techPackPdf({ title, date: new Date(), views, sides, sections, pieces })
   return save({ data: bytes as Uint8Array<ArrayBuffer>, type: 'application/pdf', kind: 'spec-sheet', extension: 'pdf' })

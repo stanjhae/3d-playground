@@ -1,4 +1,5 @@
 import type { Capsule } from './colliders.ts'
+import { type SelfCollisionMode, createSelfCollision } from './self-collision.ts'
 
 /**
  * A "small steps" XPBD cloth solver (Macklin et al. 2019): many short
@@ -7,7 +8,15 @@ import type { Capsule } from './colliders.ts'
  * engine. Cross-engine bit equality isn't promised; the stored mesh is the
  * source of truth (docs/decisions.md).
  */
-export const SOLVER_VERSION = 1
+export const SOLVER_VERSION = 2
+
+/**
+ * Version history (a stored mesh is keyed by the version that draped it):
+ * 1. The first solver.
+ * 2. Cloth-to-cloth collision (`self-collision.ts`): drapes changed, so a
+ *    mesh stored at 1 is no longer looked up; the owner's next view drapes
+ *    afresh and stores it at 2.
+ */
 
 export type ClothInput = {
   /** Start positions, metres, xyz per particle. */
@@ -60,7 +69,17 @@ export type ClothInput = {
     /** Per attach, XPBD compliance (m/N); 0 (sewn) when absent. A soft one only rests the cloth on the other. */
     compliance?: Float64Array
   }
+  /**
+   * Cloth triangles, three particles each: with them, cloth collides with
+   * cloth (itself and the other pieces). Absent, it passes through.
+   */
+  triangles?: Uint32Array
+  /** Fabric thickness per particle, metres, for cloth-to-cloth contact (`DEFAULT_CLOTH_THICKNESS` when absent). */
+  clothThickness?: Float64Array
 }
+
+/** Two layers of cloth rest this far apart when the fabric doesn't say, metres. */
+export const DEFAULT_CLOTH_THICKNESS = 0.002
 
 export type ClothOptions = {
   substepsPerSecond?: number
@@ -72,6 +91,8 @@ export type ClothOptions = {
   friction?: number
   /** Velocity damping per second. */
   damping?: number
+  /** Cloth-to-cloth collision: every substep, fewer passes for slow devices, or none. */
+  selfCollision?: SelfCollisionMode
   /** Called about every 1/10 simulated second; return false to stop. */
   onProgress?: (progress: { seconds: number; maxSpeed: number }) => boolean | void
 }
@@ -140,6 +161,19 @@ export function simulateCloth(input: ClothInput, options: ClothOptions = {}): Cl
   const stitches = input.stitches
   const stitchCount = stitches.length / 2
   const colliders = input.colliders.map((c) => prepareCollider(c, thickness))
+  const contact = input.triangles
+    ? createSelfCollision(
+        {
+          n,
+          triangles: input.triangles,
+          thickness: input.clothThickness ?? new Float64Array(n).fill(DEFAULT_CLOTH_THICKNESS),
+          links,
+          stitches,
+          attach: input.attach,
+        },
+        options.selfCollision ?? 'full',
+      )
+    : null
   const maxSteps = Math.round(maxSeconds * hz)
   const reportEvery = Math.round(hz / 10)
   const windowSteps = Math.round(SETTLE_WINDOW_S * hz)
@@ -195,6 +229,11 @@ export function simulateCloth(input: ClothInput, options: ClothOptions = {}): Cl
     if (input.attach) {
       solveAttach(x, w, input.attach, stitchAlpha, 1 / (dt * dt))
     }
+
+    // Cloth off cloth, then the body last: a push off a fold never ends inside
+    // it. From the first substep: loose edges cross each other while the
+    // seams are still pulling in (a side slit's corners did).
+    contact?.step(x, w, step)
 
     for (let i = 0; i < n; i += 1) {
       if (w[i] === 0) {

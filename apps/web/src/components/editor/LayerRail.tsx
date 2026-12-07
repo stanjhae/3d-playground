@@ -45,6 +45,8 @@ import { announce } from '../../lib/studio-announcer'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { IS_APPLE_KEYBOARD } from '../../lib/studio-keys'
 import { StarterPicker } from './StarterPicker'
+import { hasTrims } from '../../lib/trims/garment-trims'
+import { TrimLayers } from '../trims/TrimLayers'
 import { LayerRowMenu } from './LayerRowMenu'
 
 const MOD = IS_APPLE_KEYBOARD ? '⌘' : 'Ctrl+'
@@ -70,6 +72,7 @@ const iconClass =
  */
 export function LayerRail() {
   const layers = useEditorStore((state) => state.document.layers)
+  const trimmed = useEditorStore((state) => !state.document.pattern && hasTrims(state.document.trims))
   const garmentId = useEditorStore((state) => state.garmentId)
   const selectedLayerId = useEditorStore((state) => state.selectedLayerId)
   // Several picked together are all marked; Shift- or ⌘-click adds one (multi-select).
@@ -228,7 +231,7 @@ export function LayerRail() {
           </span>
         ) : null}
       </div>
-      {orderedIds.length === 0 ? (
+      {orderedIds.length === 0 && !trimmed ? (
         <>
           <p className={chromeMutedClass()}>Nothing here yet. What you add shows up here.</p>
           {/* A blank garment is hard to start: a few layouts to begin from (1 Dec). */}
@@ -554,6 +557,7 @@ export function LayerRail() {
             </section>
           )
         })}
+        <TrimLayers headingId={headingId} />
       </div>
     </aside>
   )

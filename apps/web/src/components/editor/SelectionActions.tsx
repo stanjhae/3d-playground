@@ -9,6 +9,7 @@ import { layerVoice } from '../../lib/layer-hit'
 import { layerLockMessage } from '../../lib/layer-list'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
+import { TrimActions } from '../trims/TrimActions'
 import { groupActionFor, runGroupToggle } from './studio-actions'
 
 const NOTHING_PICKED = 'Select an item first'
@@ -40,6 +41,21 @@ export function SelectionActions({ className }: { className?: string }) {
     return isActionable(layer) ? [layer] : []
   })
   const store = useEditorStore.getState
+  // Only while it is still there: an undo can take the picked trim away.
+  const selectedTrimId = useEditorStore((state) => {
+    const id = state.selectedTrimId
+    const trims = state.document.trims
+    return id && [...(trims?.pockets ?? []), ...(trims?.buttons ?? [])].some((entry) => entry.id === id) ? id : null
+  })
+
+  // A pocket or button picked in the Trims tool (marks and trims are never picked together).
+  if (selectedTrimId && picked.length === 0) {
+    return (
+      <Bar className={className} label="Trim actions">
+        <TrimActions trimId={selectedTrimId} actionClass={actionClass} />
+      </Bar>
+    )
+  }
 
   if (picked.length > 1) {
     const ids = picked.map((layer) => layer.id)

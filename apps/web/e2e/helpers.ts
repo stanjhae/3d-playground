@@ -227,7 +227,7 @@ export async function materialsTab({ page, name }: { page: Page; name: 'Colour' 
 }
 
 /** Picks a design tool from the rail. Picking the current one changes nothing. */
-export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' }) {
+export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Trims' }) {
   await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: tool, exact: true }).click()
 }
 

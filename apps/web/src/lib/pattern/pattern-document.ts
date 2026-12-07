@@ -84,6 +84,8 @@ export const PATTERN_TRIM_LIMITS = {
   pocketMm: { min: 60, max: 300 },
   /** The radius of a pocket's bottom corners. */
   pocketRadiusMm: { min: 0, max: 60 },
+  /** How far a pocket's flap hangs down from where it's sewn. */
+  flapMm: { min: 30, max: 100 },
   /** A button's diameter. */
   buttonMm: { min: 10, max: 30 },
   /** How tall the rib collar stands. */
@@ -111,7 +113,15 @@ export type PocketEdge = (typeof POCKET_EDGES)[number]
  * Two or three edges, in `POCKET_EDGES` order. `print` is left out when
  * it is `matched` (`POCKET_PRINTS`).
  */
-export type PatternPocket = { id: string; piece: string; x: number; y: number; w: number; h: number; r?: number; sewn: PocketEdge[]; print?: Exclude<PocketPrint, 'matched'> }
+export type PatternPocket = { id: string; piece: string; x: number; y: number; w: number; h: number; r?: number; sewn: PocketEdge[]; print?: Exclude<PocketPrint, 'matched'>; flap?: PocketFlap }
+
+/**
+ * A flap over a pocket's open top: a piece sewn along its own top edge
+ * just above the pocket's mouth, hanging `h` millimetres down over it.
+ * `button` puts a button through flap and pocket (left out when there's
+ * none). Only on a pocket open at the top.
+ */
+export type PocketFlap = { h: number; button?: true }
 
 /** A button at a point on a piece (its own frame), `size` millimetres across. */
 export type PatternButton = { id: string; piece: string; x: number; y: number; size: number }
@@ -603,7 +613,7 @@ function checkTrims({ report, value, path, pieces }: { report: Report; value: un
     const pockets = array(report, trims.pockets, `${path}.pockets`, 1, PATTERN_TRIM_LIMITS.pockets)
     pockets?.forEach((entry, index) => {
       const pocketPath = `${path}.pockets[${index}]`
-      const pocket = record(report, entry, pocketPath, ['id', 'piece', 'x', 'y', 'w', 'h', 'sewn'], ['r', 'print'])
+      const pocket = record(report, entry, pocketPath, ['id', 'piece', 'x', 'y', 'w', 'h', 'sewn'], ['r', 'print', 'flap'])
 
       if (!pocket) {
         return
@@ -636,6 +646,26 @@ function checkTrims({ report, value, path, pieces }: { report: Report; value: un
 
         if (order.some((at, k) => k > 0 && at <= order[k - 1]!)) {
           report(`${pocketPath}.sewn`, `expected distinct edges in the order ${POCKET_EDGES.join(', ')}`)
+        }
+      }
+
+      if ('flap' in pocket) {
+        const flap = record(report, pocket.flap, `${pocketPath}.flap`, ['h'], ['button'])
+
+        if (flap) {
+          const fh = size(flap.h, `${pocketPath}.flap.h`, PATTERN_TRIM_LIMITS.flapMm)
+
+          if (fh && h && (flap.h as number) > (pocket.h as number)) {
+            report(`${pocketPath}.flap.h`, 'longer than the pocket')
+          }
+
+          if ('button' in flap && flap.button !== true) {
+            report(`${pocketPath}.flap.button`, 'expected true, or leave it out')
+          }
+
+          if (Array.isArray(pocket.sewn) && pocket.sewn.includes('top')) {
+            report(`${pocketPath}.flap`, 'a flap needs the pocket open at the top')
+          }
         }
       }
     })

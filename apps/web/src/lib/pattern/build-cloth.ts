@@ -1,5 +1,5 @@
 import type { Capsule } from '../cloth/colliders.ts'
-import type { ClothInput } from '../cloth/solver.ts'
+import { type ClothInput, DEFAULT_CLOTH_THICKNESS } from '../cloth/solver.ts'
 import { type FlatOutline, flattenOutline, polylineLength, signedArea } from './bezier.ts'
 import { expandPieces } from './mirror.ts'
 import type { CanonicalPattern, PatternFabric } from './pattern-document.ts'
@@ -54,6 +54,30 @@ export const FABRICS: Record<PatternFabric, ClothFabric> = {
   crepe: { stretch: 1.4e-6, bend: 9e-5, massScale: 0.8 },
 }
 
+/**
+ * How far apart two layers of each fabric rest, millimetres: about twice
+ * the cloth's own thickness, since cloth-to-cloth contact is between
+ * particles and triangles a mesh-spacing across. Light fabrics fold
+ * closest; a fleece or tweed keeps its loft.
+ */
+export const FABRIC_THICKNESS_MM: Record<PatternFabric, number> = {
+  jersey: 2,
+  woven: 2,
+  fleece: 4,
+  denim: 3,
+  satin: 1.5,
+  firm: 3,
+  linen: 2,
+  chiffon: 1.5,
+  canvas: 3,
+  wool: 3,
+  velvet: 3.5,
+  corduroy: 3.5,
+  tweed: 4,
+  organza: 1.5,
+  crepe: 1.8,
+}
+
 export const DEFAULT_SPACING_MM = 25
 
 export type ClothPiece = {
@@ -73,6 +97,8 @@ export type ClothPiece = {
   waistband?: readonly [string, string]
   /** Cut-outs, flattened, each clockwise: free edges inside the outline. */
   holes?: readonly FlatOutline[]
+  /** Fabric thickness for cloth-to-cloth contact, metres (`DEFAULT_CLOTH_THICKNESS` when unset). */
+  thickness?: number
 }
 
 /** How far a waistband may sag below where it was placed. */
@@ -287,6 +313,7 @@ export function buildCloth({
   const layerOffset: number[] = []
   const invMass: number[] = []
   const holdY: number[] = []
+  const thickness: number[] = []
   const triangles: number[] = []
   const links: number[] = []
   const rest: number[] = []
@@ -372,6 +399,7 @@ export function buildCloth({
       flat.push(p[0], p[1])
       pieceOf.push(pieceIndex)
       layerOffset.push(piece.layerOffset ?? 0)
+      thickness.push(piece.thickness ?? DEFAULT_CLOTH_THICKNESS)
       invMass.push(1 / (piece.massScale ?? 1))
       // `band` counts the outline then the lattice, as it did before holes:
       // hole points are never on it.
@@ -513,6 +541,9 @@ export function buildCloth({
       holdY: holdY.some((y) => Number.isFinite(y)) ? Float64Array.from(holdY) : undefined,
       // Only an eased seam with a stated ease sends these; the rest drape as before.
       ...(slack.length > 0 ? { slack: Uint32Array.from(slack) } : {}),
+      // Cloth collides with cloth.
+      triangles: Uint32Array.from(triangles),
+      clothThickness: Float64Array.from(thickness),
     },
     pieceOf: Uint16Array.from(pieceOf),
     flat: Float64Array.from(flat),
@@ -598,6 +629,7 @@ export function clothFromPattern({
       layerOffset: layered && !lower(piece.place.anchor) ? LAYER_OFFSET_M : 0,
       waistband: lower(piece.place.anchor) ? waistbandOf(piece) : undefined,
       holes: piece.holes?.map((hole) => flattenOutline({ outline: hole })),
+      thickness: FABRIC_THICKNESS_MM[piece.fabric ?? 'jersey'] / 1000,
     }
   })
 

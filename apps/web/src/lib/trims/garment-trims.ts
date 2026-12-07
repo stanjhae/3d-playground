@@ -1,0 +1,529 @@
+import { POCKET_EDGES, type PocketEdge } from '../pattern/pattern-document.ts'
+
+/**
+ * Trims anywhere (7 Dec): patch pockets, buttons and a collar added at will
+ * to any garment in the studio, not only in Pattern mode (`pattern.trims`,
+ * which sews real cloth). Stored in the design document as `trims`, left
+ * out when there are none, so a design without them reads and hashes as it
+ * always did.
+ *
+ * Pockets and buttons sit on a print panel at a panel point (normalised
+ * [0, 1], origin bottom-left, y up: the layers' frame), so they land on the
+ * garment through the same panel ↔ 3D mapping as a print. Their sizes are
+ * millimetres, so a 15 mm button is 15 mm on a sleeve and on the back; the
+ * studio measures each panel on the model to turn one into the other
+ * (`panel-scale.ts`). This module is the pure side kept in the first load:
+ * the shape, the validator and the edits. The drawing is lazy.
+ */
+
+export const COLLAR_STYLES = ['rib', 'shirt', 'polo'] as const
+
+export type CollarStyle = (typeof COLLAR_STYLES)[number]
+
+export const TRIM_LIMITS = {
+  /** About as many as a garment takes before it is all pockets. */
+  pockets: 6,
+  buttons: 24,
+  /** A pocket's width and height. */
+  pocketMm: { min: 40, max: 300 },
+  /** Its bottom corners' radius; at most half its smaller side. */
+  pocketRadiusMm: { min: 0, max: 60 },
+  /** A button's diameter. */
+  buttonMm: { min: 8, max: 40 },
+  /** How tall a collar stands (rib) or how deep it falls (shirt, polo). */
+  collarMm: { min: 10, max: 90 },
+} as const
+
+export type GarmentPocket = {
+  id: string
+  panel: string
+  /** The pocket's centre: a panel point. */
+  x: number
+  y: number
+  /** Millimetres across and down. */
+  w: number
+  h: number
+  /** The bottom corners' radius, millimetres; left out when square. */
+  r?: number
+  /** Edges sewn down (two or three), in `POCKET_EDGES` order; the rest are its mouth. */
+  sewn: PocketEdge[]
+}
+
+export type GarmentButton = {
+  id: string
+  panel: string
+  x: number
+  y: number
+  /** Diameter, millimetres. */
+  size: number
+  color: `#${string}`
+}
+
+export type GarmentCollar = {
+  style: CollarStyle
+  /** Millimetres: how tall a rib stands, how deep a shirt or polo collar falls. */
+  height: number
+  /** Left out: the garment's own colour. */
+  color?: `#${string}`
+}
+
+/** Each list is left out when empty, and the block when it has nothing. */
+export type GarmentTrims = {
+  pockets?: GarmentPocket[]
+  buttons?: GarmentButton[]
+  collar?: GarmentCollar
+}
+
+export type TrimKind = 'pocket' | 'button'
+
+export const DEFAULT_POCKET_MM = { w: 120, h: 140, r: 15 } as const
+export const DEFAULT_SEWN: PocketEdge[] = ['right', 'bottom', 'left']
+export const DEFAULT_BUTTON = { size: 15, color: '#2b2622' } as const
+export const DEFAULT_COLLAR_MM: Record<CollarStyle, number> = { rib: 22, shirt: 60, polo: 55 }
+/** A button colour picked in a tap: horn, bone, navy, red, brass, white. */
+export const BUTTON_SWATCHES = ['#2b2622', '#d9cdb4', '#1f2a44', '#b3261e', '#b08d3c', '#f6f3ec'] as const
+
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+const COLOR_PATTERN = /^#[0-9a-f]{6}$/
+
+type Report = (path: string, message: string) => void
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * The validator for the stored block (`validateCanonicalDocument` calls it):
+ * strict like the rest, never repairing. Panels must be the template's.
+ */
+export function checkGarmentTrims({ value, path, panels, report }: { value: unknown; path: string; panels: readonly string[]; report: Report }) {
+  const fields = (entry: unknown, at: string, required: readonly string[], optional: readonly string[] = []) => {
+    if (!isRecord(entry)) {
+      report(at, 'expected an object')
+      return null
+    }
+
+    const allowed = new Set([...required, ...optional])
+
+    for (const key of Object.keys(entry)) {
+      if (!allowed.has(key)) report(`${at}.${key}`, 'unknown field')
+    }
+
+    for (const key of required) {
+      if (!(key in entry)) report(`${at}.${key}`, 'required')
+    }
+
+    return entry
+  }
+  const number = (entry: unknown, at: string, min: number, max: number) => {
+    if (typeof entry !== 'number' || !Number.isFinite(entry) || entry < min || entry > max) {
+      report(at, `expected a number from ${min} to ${max}`)
+      return false
+    }
+
+    return true
+  }
+  const list = (entry: unknown, at: string, max: number) => {
+    if (!Array.isArray(entry) || entry.length === 0 || entry.length > max) {
+      report(at, `expected 1 to ${max} entries; leave it out when there are none`)
+      return null
+    }
+
+    return entry as unknown[]
+  }
+  const ids = new Set<string>()
+  const placed = (entry: Record<string, unknown>, at: string) => {
+    if (typeof entry.id !== 'string' || !ID_PATTERN.test(entry.id) || ids.has(entry.id)) {
+      report(`${at}.id`, 'expected a stable id, used once')
+    } else {
+      ids.add(entry.id)
+    }
+
+    if (typeof entry.panel !== 'string' || !panels.includes(entry.panel)) {
+      report(`${at}.panel`, 'not a panel of this template')
+    }
+
+    number(entry.x, `${at}.x`, 0, 1)
+    number(entry.y, `${at}.y`, 0, 1)
+  }
+
+  const trims = fields(value, path, [], ['pockets', 'buttons', 'collar'])
+
+  if (!trims) {
+    return
+  }
+
+  if (Object.keys(trims).length === 0) {
+    report(path, 'no trims; leave it out')
+  }
+
+  if ('pockets' in trims) {
+    list(trims.pockets, `${path}.pockets`, TRIM_LIMITS.pockets)?.forEach((entry, index) => {
+      const at = `${path}.pockets[${index}]`
+      const pocket = fields(entry, at, ['id', 'panel', 'x', 'y', 'w', 'h', 'sewn'], ['r'])
+
+      if (!pocket) {
+        return
+      }
+
+      placed(pocket, at)
+      const sized = number(pocket.w, `${at}.w`, TRIM_LIMITS.pocketMm.min, TRIM_LIMITS.pocketMm.max) && number(pocket.h, `${at}.h`, TRIM_LIMITS.pocketMm.min, TRIM_LIMITS.pocketMm.max)
+
+      if ('r' in pocket && number(pocket.r, `${at}.r`, TRIM_LIMITS.pocketRadiusMm.min, TRIM_LIMITS.pocketRadiusMm.max) && sized) {
+        if ((pocket.r as number) * 2 > Math.min(pocket.w as number, pocket.h as number)) {
+          report(`${at}.r`, 'more than half the pocket')
+        }
+      }
+
+      const sewn = pocket.sewn
+
+      if (!Array.isArray(sewn) || sewn.length < 2 || sewn.length > 3 || sewn.some((edge) => !POCKET_EDGES.includes(edge as PocketEdge))) {
+        report(`${at}.sewn`, 'expected two or three edges')
+      } else if (sewn.some((edge, k) => k > 0 && POCKET_EDGES.indexOf(edge as PocketEdge) <= POCKET_EDGES.indexOf(sewn[k - 1] as PocketEdge))) {
+        report(`${at}.sewn`, `expected distinct edges in the order ${POCKET_EDGES.join(', ')}`)
+      }
+    })
+  }
+
+  if ('buttons' in trims) {
+    list(trims.buttons, `${path}.buttons`, TRIM_LIMITS.buttons)?.forEach((entry, index) => {
+      const at = `${path}.buttons[${index}]`
+      const button = fields(entry, at, ['id', 'panel', 'x', 'y', 'size', 'color'])
+
+      if (!button) {
+        return
+      }
+
+      placed(button, at)
+      number(button.size, `${at}.size`, TRIM_LIMITS.buttonMm.min, TRIM_LIMITS.buttonMm.max)
+
+      if (typeof button.color !== 'string' || !COLOR_PATTERN.test(button.color)) {
+        report(`${at}.color`, 'expected #rrggbb')
+      }
+    })
+  }
+
+  if ('collar' in trims) {
+    const at = `${path}.collar`
+    const collar = fields(trims.collar, at, ['style', 'height'], ['color'])
+
+    if (collar) {
+      if (!COLLAR_STYLES.includes(collar.style as CollarStyle)) {
+        report(`${at}.style`, `expected one of ${COLLAR_STYLES.join(', ')}`)
+      }
+
+      number(collar.height, `${at}.height`, TRIM_LIMITS.collarMm.min, TRIM_LIMITS.collarMm.max)
+
+      if ('color' in collar && (typeof collar.color !== 'string' || !COLOR_PATTERN.test(collar.color))) {
+        report(`${at}.color`, 'expected #rrggbb')
+      }
+    }
+  }
+}
+
+/** The block as stored: empty lists and an empty block left out. */
+export function normalizeTrims(trims: GarmentTrims | null | undefined): GarmentTrims | undefined {
+  if (!trims) {
+    return undefined
+  }
+
+  const out: GarmentTrims = {}
+
+  if (trims.pockets?.length) out.pockets = trims.pockets
+  if (trims.buttons?.length) out.buttons = trims.buttons
+  if (trims.collar) out.collar = trims.collar
+
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+export function hasTrims(trims: GarmentTrims | null | undefined) {
+  return normalizeTrims(trims) !== undefined
+}
+
+const MIRROR_EDGE: Record<PocketEdge, PocketEdge> = { top: 'top', bottom: 'bottom', left: 'right', right: 'left' }
+
+/** A pocket's sewn edges seen left-right reversed, still in `POCKET_EDGES` order. */
+export function mirrorSewn(sewn: readonly PocketEdge[]): PocketEdge[] {
+  const flipped = new Set(sewn.map((edge) => MIRROR_EDGE[edge]))
+  return POCKET_EDGES.filter((edge) => flipped.has(edge))
+}
+
+/** 1 − x, to the stored precision, so going there and back lands where it started. */
+function flipX(x: number) {
+  return Math.round((1 - x) * 1e6) / 1e6
+}
+
+/**
+ * Trims between the stored frame and the studio's render panels: each
+ * panel renamed and, where the template draws it reversed, its x and a
+ * pocket's left and right swapped. Mirroring is its own inverse, so one
+ * call converts either way.
+ */
+export function mapTrimPanels({
+  trims,
+  panelOf,
+  mirrored,
+}: {
+  trims: GarmentTrims
+  /** The panel in the other frame. */
+  panelOf: (panel: string) => string
+  /** Whether `panel` (in this frame) is drawn left-right reversed in the other. */
+  mirrored: (panel: string) => boolean
+}): GarmentTrims {
+  return {
+    ...(trims.pockets
+      ? {
+          pockets: trims.pockets.map((pocket) =>
+            mirrored(pocket.panel) ? { ...pocket, panel: panelOf(pocket.panel), x: flipX(pocket.x), sewn: mirrorSewn(pocket.sewn) } : { ...pocket, panel: panelOf(pocket.panel) },
+          ),
+        }
+      : {}),
+    ...(trims.buttons
+      ? { buttons: trims.buttons.map((button) => ({ ...button, panel: panelOf(button.panel), ...(mirrored(button.panel) ? { x: flipX(button.x) } : {}) })) }
+      : {}),
+    ...(trims.collar ? { collar: { ...trims.collar } } : {}),
+  }
+}
+
+/** "Pocket 2", "Button 5": a trim as the studio names it, by its place in its list. */
+export function trimName({ trims, id }: { trims: GarmentTrims | undefined; id: string }) {
+  const pocket = trims?.pockets?.findIndex((entry) => entry.id === id) ?? -1
+
+  if (pocket >= 0) {
+    return `Pocket ${pocket + 1}`
+  }
+
+  const button = trims?.buttons?.findIndex((entry) => entry.id === id) ?? -1
+  return button >= 0 ? `Button ${button + 1}` : id === 'collar' && trims?.collar ? collarName(trims.collar.style) : 'A trim'
+}
+
+export function collarName(style: CollarStyle) {
+  return `${style[0]!.toUpperCase()}${style.slice(1)} collar`
+}
+
+export function trimKindOf({ trims, id }: { trims: GarmentTrims | undefined; id: string }): TrimKind | 'collar' | null {
+  if (trims?.pockets?.some((entry) => entry.id === id)) return 'pocket'
+  if (trims?.buttons?.some((entry) => entry.id === id)) return 'button'
+  return id === 'collar' && trims?.collar ? 'collar' : null
+}
+
+/** "right side, bottom and left side": a pocket's sewn edges in words. */
+export function sewnEdgesWords(edges: readonly PocketEdge[]) {
+  const words = edges.map((edge) => (edge === 'top' || edge === 'bottom' ? edge : `${edge} side`))
+  return words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
+}
+
+const cm = (mm: number) => (mm / 10).toFixed(1)
+
+/** A trim in words, for its label and the announcer: "Pocket 1 on Front, 12.0 by 14.0 cm, sewn on the …". */
+export function describeGarmentTrim({ trims, id, panelLabel }: { trims: GarmentTrims | undefined; id: string; panelLabel: (panel: string) => string }) {
+  const pocket = trims?.pockets?.find((entry) => entry.id === id)
+
+  if (pocket) {
+    return `${trimName({ trims, id })} on ${panelLabel(pocket.panel)}, ${cm(pocket.w)} by ${cm(pocket.h)} cm, sewn on the ${sewnEdgesWords(pocket.sewn)}`
+  }
+
+  const button = trims?.buttons?.find((entry) => entry.id === id)
+
+  if (button) {
+    return `${trimName({ trims, id })} on ${panelLabel(button.panel)}, ${cm(button.size)} cm across`
+  }
+
+  return trims?.collar && id === 'collar' ? `${collarName(trims.collar.style)}, ${cm(trims.collar.height)} cm` : ''
+}
+
+/**
+ * Millimetres across a panel's full width and height on the model, so a
+ * size in millimetres becomes a share of the panel (`panel-scale.ts`
+ * measures it). Before it's measured, a garment-sized guess.
+ */
+export type PanelScale = { mmX: number; mmY: number }
+
+export function fallbackPanelScale({ aspect }: { aspect: number }): PanelScale {
+  return { mmX: 520, mmY: 520 / Math.max(0.2, aspect) }
+}
+
+/** A pocket's half-size as a share of its panel. */
+export function pocketHalfExtent({ pocket, scale }: { pocket: Pick<GarmentPocket, 'w' | 'h'>; scale: PanelScale }) {
+  return { hx: pocket.w / 2 / scale.mmX, hy: pocket.h / 2 / scale.mmY }
+}
+
+/** A centre kept so the whole pocket (or button) stays on its panel. */
+export function clampOnPanel({ x, y, hx, hy }: { x: number; y: number; hx: number; hy: number }) {
+  const keep = (value: number, half: number) => (half >= 0.5 ? 0.5 : Math.min(1 - half, Math.max(half, value)))
+  return { x: round4(keep(x, hx)), y: round4(keep(y, hy)) }
+}
+
+function round4(value: number) {
+  return Math.round(value * 10000) / 10000
+}
+
+function clampMm(value: number, { min, max }: { min: number; max: number }) {
+  return Math.round(Math.min(max, Math.max(min, value)))
+}
+
+export type TrimEdit =
+  | { type: 'addPocket'; id: string; panel: string; x: number; y: number; scale: PanelScale }
+  | { type: 'addButton'; id: string; panel: string; x: number; y: number; scale: PanelScale; size?: number; color?: `#${string}` }
+  | { type: 'move'; id: string; x: number; y: number; scale: PanelScale }
+  /** A pocket's size and corner, or a button's size and colour. */
+  | { type: 'pocket'; id: string; patch: Partial<Pick<GarmentPocket, 'w' | 'h' | 'r' | 'sewn'>>; scale: PanelScale }
+  | { type: 'button'; id: string; patch: Partial<Pick<GarmentButton, 'size' | 'color'>>; scale: PanelScale }
+  | { type: 'remove'; id: string }
+  /** A copy beside it (`dx`, `dy` a share of the panel), with its own id. */
+  | { type: 'duplicate'; id: string; newId: string; dx: number; dy: number; scale: PanelScale }
+  /**
+   * A copy on the other side of the body: the same panel reversed left to
+   * right (the other chest), or the opposite panel when the panel is a
+   * side of its own (the other sleeve). Null `panel` keeps the panel.
+   */
+  | { type: 'mirror'; id: string; newId: string; panel: string | null; scale: PanelScale }
+  | { type: 'collar'; collar: GarmentCollar | null }
+
+export type TrimEditResult = { ok: true; trims: GarmentTrims | undefined; id: string | null } | { ok: false; reason: string }
+
+/**
+ * One edit of the trims, whole in, whole out (render frame). Sizes are
+ * clamped to their limits and centres kept on the panel, as a drag is; a
+ * new trim past the cap is refused with the reason.
+ */
+export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; edit: TrimEdit }): TrimEditResult {
+  const pockets = [...(trims?.pockets ?? [])]
+  const buttons = [...(trims?.buttons ?? [])]
+  let collar = trims?.collar
+  const done = (id: string | null): TrimEditResult => ({ ok: true, trims: normalizeTrims({ pockets, buttons, ...(collar ? { collar } : {}) }), id })
+  const pocketFits = (pocket: GarmentPocket, scale: PanelScale): GarmentPocket => {
+    const w = clampMm(pocket.w, TRIM_LIMITS.pocketMm)
+    const h = clampMm(pocket.h, TRIM_LIMITS.pocketMm)
+    const r = pocket.r === undefined ? undefined : Math.min(clampMm(pocket.r, TRIM_LIMITS.pocketRadiusMm), Math.floor(Math.min(w, h) / 2))
+    const { hx, hy } = pocketHalfExtent({ pocket: { w, h }, scale })
+    const { r: _r, ...rest } = pocket
+    return { ...rest, w, h, ...(r ? { r } : {}), ...clampOnPanel({ x: pocket.x, y: pocket.y, hx, hy }) }
+  }
+  const buttonFits = (button: GarmentButton, scale: PanelScale): GarmentButton => {
+    const size = clampMm(button.size, TRIM_LIMITS.buttonMm)
+    return { ...button, size, ...clampOnPanel({ x: button.x, y: button.y, hx: size / 2 / scale.mmX, hy: size / 2 / scale.mmY }) }
+  }
+  const pocketAt = (id: string) => pockets.findIndex((entry) => entry.id === id)
+  const buttonAt = (id: string) => buttons.findIndex((entry) => entry.id === id)
+  const fullPockets = () => pockets.length >= TRIM_LIMITS.pockets
+  const fullButtons = () => buttons.length >= TRIM_LIMITS.buttons
+  const POCKETS_FULL = `${TRIM_LIMITS.pockets} pockets is the most a garment takes.`
+  const BUTTONS_FULL = `${TRIM_LIMITS.buttons} buttons is the most a garment takes.`
+
+  switch (edit.type) {
+    case 'addPocket': {
+      if (fullPockets()) return { ok: false, reason: POCKETS_FULL }
+      pockets.push(pocketFits({ id: edit.id, panel: edit.panel, x: edit.x, y: edit.y, ...DEFAULT_POCKET_MM, sewn: [...DEFAULT_SEWN] }, edit.scale))
+      return done(edit.id)
+    }
+    case 'addButton': {
+      if (fullButtons()) return { ok: false, reason: BUTTONS_FULL }
+      buttons.push(buttonFits({ id: edit.id, panel: edit.panel, x: edit.x, y: edit.y, size: edit.size ?? DEFAULT_BUTTON.size, color: edit.color ?? DEFAULT_BUTTON.color }, edit.scale))
+      return done(edit.id)
+    }
+    case 'move': {
+      const p = pocketAt(edit.id)
+      const b = buttonAt(edit.id)
+
+      if (p >= 0) {
+        pockets[p] = pocketFits({ ...pockets[p]!, x: edit.x, y: edit.y }, edit.scale)
+      } else if (b >= 0) {
+        buttons[b] = buttonFits({ ...buttons[b]!, x: edit.x, y: edit.y }, edit.scale)
+      } else {
+        return { ok: false, reason: 'That trim has gone.' }
+      }
+
+      return done(edit.id)
+    }
+    case 'pocket': {
+      const p = pocketAt(edit.id)
+
+      if (p < 0) return { ok: false, reason: 'That pocket has gone.' }
+
+      const sewn = edit.patch.sewn
+
+      if (sewn && (sewn.length < 2 || sewn.length > 3)) {
+        return { ok: false, reason: sewn.length < 2 ? 'A pocket is sewn on at least two edges.' : 'Leave one edge open, or it isn’t a pocket.' }
+      }
+
+      const next = { ...pockets[p]!, ...edit.patch, ...(sewn ? { sewn: POCKET_EDGES.filter((edge) => sewn.includes(edge)) } : {}) }
+
+      if (edit.patch.r === 0) {
+        delete next.r
+      }
+
+      pockets[p] = pocketFits(next, edit.scale)
+      return done(edit.id)
+    }
+    case 'button': {
+      const b = buttonAt(edit.id)
+
+      if (b < 0) return { ok: false, reason: 'That button has gone.' }
+
+      if (edit.patch.color !== undefined && !COLOR_PATTERN.test(edit.patch.color)) {
+        return { ok: false, reason: 'Pick a colour as #rrggbb.' }
+      }
+
+      buttons[b] = buttonFits({ ...buttons[b]!, ...edit.patch }, edit.scale)
+      return done(edit.id)
+    }
+    case 'remove': {
+      const p = pocketAt(edit.id)
+      const b = buttonAt(edit.id)
+
+      if (p >= 0) pockets.splice(p, 1)
+      else if (b >= 0) buttons.splice(b, 1)
+      else if (edit.id === 'collar') collar = undefined
+      else return { ok: false, reason: 'That trim has gone.' }
+
+      return done(null)
+    }
+    case 'duplicate':
+    case 'mirror': {
+      const p = pocketAt(edit.id)
+      const b = buttonAt(edit.id)
+      const place = (entry: { panel: string; x: number; y: number }) =>
+        edit.type === 'duplicate'
+          ? { panel: entry.panel, x: entry.x + edit.dx, y: entry.y + edit.dy }
+          : { panel: edit.panel ?? entry.panel, x: flipX(entry.x), y: entry.y }
+
+      if (p >= 0) {
+        if (fullPockets()) return { ok: false, reason: POCKETS_FULL }
+        const from = pockets[p]!
+        const sewn = edit.type === 'mirror' ? mirrorSewn(from.sewn) : [...from.sewn]
+        pockets.splice(p + 1, 0, pocketFits({ ...from, id: edit.newId, sewn, ...place(from) }, edit.scale))
+      } else if (b >= 0) {
+        if (fullButtons()) return { ok: false, reason: BUTTONS_FULL }
+        const from = buttons[b]!
+        buttons.splice(b + 1, 0, buttonFits({ ...from, id: edit.newId, ...place(from) }, edit.scale))
+      } else {
+        return { ok: false, reason: 'Pick a pocket or a button first.' }
+      }
+
+      return done(edit.newId)
+    }
+    case 'collar': {
+      if (edit.collar) {
+        const height = clampMm(edit.collar.height, TRIM_LIMITS.collarMm)
+        collar = { style: edit.collar.style, height, ...(edit.collar.color ? { color: edit.collar.color } : {}) }
+      } else {
+        collar = undefined
+      }
+
+      return done(edit.collar ? 'collar' : null)
+    }
+  }
+}
+
+/** A fresh id for a new pocket or button, unused in `trims`. */
+export function newTrimId({ trims, kind }: { trims: GarmentTrims | undefined; kind: TrimKind }) {
+  const taken = new Set([...(trims?.pockets ?? []), ...(trims?.buttons ?? [])].map((entry) => entry.id))
+  let n = 1
+
+  while (taken.has(`${kind}-${n}`)) {
+    n += 1
+  }
+
+  return `${kind}-${n}`
+}
