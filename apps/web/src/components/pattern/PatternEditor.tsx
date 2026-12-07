@@ -48,7 +48,8 @@ import { SelectedTrimTools, TrimTools } from './TrimTools'
 
 const AiAssist = lazy(() => import('./AiAssist'))
 // Pattern build (pen, seams, placing) loads only with its flag on.
-const PatternBuild = PATTERN_BUILD ? lazy(() => import('./PatternBuild')) : null
+// Reads the env var directly so a build with the flag off drops the chunk (as matchups do).
+const PatternBuild = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? lazy(() => import('./PatternBuild')) : null
 
 /** Picked edges while sewing: the first side, and what it's sewn to. */
 const PICK_COLOURS = { first: '#dc2626', second: '#2563eb' } as const

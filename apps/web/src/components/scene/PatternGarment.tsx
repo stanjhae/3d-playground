@@ -9,7 +9,7 @@ import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
 import { shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
 import { buildPatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
 import { withoutTrims } from '../../lib/pattern/trims'
-import { PATTERN_BUILD, TRIMS } from '../../lib/studio-flags'
+import { TRIMS } from '../../lib/studio-flags'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
 import { SOLVER_VERSION } from '../../lib/cloth/solver'
 import { useEditorStore } from '../../lib/editor-store'
@@ -19,7 +19,8 @@ import { SeatedForm } from './Garment'
 import { PatternTrims } from './PatternTrims'
 
 // Where a piece being placed starts its drape (pattern build); only with its flag on.
-const PlacementGhost = PATTERN_BUILD ? lazy(() => import('./PlacementGhost')) : null
+// Reads the env var directly so a build with the flag off drops the chunk.
+const PlacementGhost = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? lazy(() => import('./PlacementGhost')) : null
 
 /** A drape left alone this long is stored, so the next visit loads it instead of draping. */
 const STORE_AFTER_MS = 30_000
