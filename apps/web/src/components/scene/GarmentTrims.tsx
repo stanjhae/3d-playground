@@ -20,6 +20,7 @@ import {
 
 import type { DesignDocument } from '../../lib/design-document'
 import { useEditorStore } from '../../lib/editor-store'
+import { clearStudioTrims, setStudioTrims } from '../../lib/export/studio-garment'
 import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { announce } from '../../lib/studio-announcer'
 import { type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, trimName } from '../../lib/trims/garment-trims'
@@ -244,6 +245,7 @@ export default function GarmentTrims({
     [],
   )
   const shapes = useMemo(() => buttonShapes(), [])
+  const buttonLooks = useRef(new Map<string, { body: MeshStandardMaterial; thread: MeshStandardMaterial }>())
   const dash = useMemo(() => new BoxGeometry(1, 1, 1), [])
 
   useEffect(
@@ -252,6 +254,11 @@ export default function GarmentTrims({
       ribs.dispose()
       Object.values(rest).forEach((material) => material.dispose())
       Object.values(shapes).forEach((geometry) => geometry.dispose())
+      buttonLooks.current.forEach((look) => {
+        look.body.dispose()
+        look.thread.dispose()
+      })
+      buttonLooks.current.clear()
       dash.dispose()
     },
     [dash, materials, shapes],
@@ -328,27 +335,34 @@ export default function GarmentTrims({
       }
     }
 
-    if (placed.length) {
-      const bodies = new InstancedMesh(shapes.body, materials.button, placed.length)
-      const holes = new InstancedMesh(shapes.holes, materials.holes, placed.length)
-      const thread = new InstancedMesh(shapes.thread, materials.buttonThread, placed.length)
+    // One set of meshes per button colour, each with its own material, so the GLB carries the colours.
+    const byColor = new Map<string, Matrix4[]>()
+    placed.forEach(({ button, matrix }) => byColor.set(button.color, [...(byColor.get(button.color) ?? []), matrix]))
 
-      placed.forEach(({ button, matrix }, k) => {
-        bodies.setMatrixAt(k, matrix)
-        holes.setMatrixAt(k, matrix)
-        thread.setMatrixAt(k, matrix)
-        bodies.setColorAt(k, new Color(button.color))
-        thread.setColorAt(k, threadColorFor(button.color))
-      })
+    for (const [color, matrices] of byColor) {
+      let look = buttonLooks.current.get(color)
 
-      for (const mesh of [bodies, holes, thread]) {
-        mesh.instanceMatrix.needsUpdate = true
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-        mesh.computeBoundingSphere()
-        mesh.castShadow = mesh === bodies
-        mesh.name = mesh === bodies ? 'trim-buttons' : mesh === holes ? 'trim-button-holes' : 'trim-button-thread'
-        group.add(mesh)
+      if (!look) {
+        look = { body: materials.button.clone(), thread: materials.buttonThread.clone() }
+        look.body.color.set(color)
+        look.thread.color.copy(threadColorFor(color))
+        buttonLooks.current.set(color, look)
       }
+
+      const parts = [
+        new InstancedMesh(shapes.body, look.body, matrices.length),
+        new InstancedMesh(shapes.holes, materials.holes, matrices.length),
+        new InstancedMesh(shapes.thread, look.thread, matrices.length),
+      ]
+
+      parts.forEach((mesh, n) => {
+        matrices.forEach((matrix, k) => mesh.setMatrixAt(k, matrix))
+        mesh.instanceMatrix.needsUpdate = true
+        mesh.computeBoundingSphere()
+        mesh.castShadow = n === 0
+        mesh.name = ['trim-buttons', 'trim-button-holes', 'trim-button-thread'][n]!
+        group.add(mesh)
+      })
     }
 
     let collar: Mesh | null = null
@@ -377,6 +391,15 @@ export default function GarmentTrims({
     materials.collar.normalScale.set(style === 'polo' ? 0.6 : 1.2, style === 'polo' ? 0.6 : 1.2)
     materials.collar.needsUpdate = true
   }, [materials, trims?.collar?.style])
+
+  useLayoutEffect(() => {
+    if (!picking) {
+      return
+    }
+
+    setStudioTrims({ root: built.group })
+    return () => clearStudioTrims({ root: built.group })
+  }, [built, picking])
 
   useLayoutEffect(() => {
     root.add(built.group)
