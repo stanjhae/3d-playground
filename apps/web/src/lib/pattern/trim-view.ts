@@ -9,12 +9,14 @@ import { create } from 'zustand'
 export type TrimView = {
   /** Pockets dressed on the drape (their cloth is in the drape itself). */
   pockets: number
+  /** Pocket flaps dressed (their cloth is in the drape too). */
+  flaps: number
   buttons: number
   collar: boolean
   /** Thread dashes in the one instanced topstitch mesh. */
   stitches: number
 }
 
-export const EMPTY_TRIM_VIEW: TrimView = { pockets: 0, buttons: 0, collar: false, stitches: 0 }
+export const EMPTY_TRIM_VIEW: TrimView = { pockets: 0, flaps: 0, buttons: 0, collar: false, stitches: 0 }
 
 export const useTrimView = create<TrimView>(() => EMPTY_TRIM_VIEW)

@@ -73,3 +73,36 @@ describe('trims in the pattern download', () => {
     expect(rows).toContain('Trims · Collar: Rib knit, 20 mm high, sewn to the neckline')
   })
 })
+
+describe('a pocket flap in the pattern download', () => {
+  const flapped: CanonicalPattern = {
+    ...fixtureTeePattern(),
+    trims: { pockets: [{ id: 'pocket1', piece: 'front', x: 112, y: 452, w: 120, h: 135, r: 20, sewn: ['right', 'bottom', 'left'], flap: { h: 50, button: true } }] },
+  }
+  const pieces = exportPieces({ pattern: flapped })
+  const flap = pieces.find((piece) => piece.id === 'flap-pocket1')!
+  const pocket = pieces.find((piece) => piece.id === 'pocket-pocket1')!
+  const front = pieces.find((piece) => piece.id === 'front')!
+
+  test('the flap is a cut piece after its pocket, sewn on along its top, buttonholed where the pocket has its button', () => {
+    expect(pieces.slice(-2).map((piece) => piece.id)).toEqual(['pocket-pocket1', 'flap-pocket1'])
+    expect(flap).toMatchObject({ label: 'Pocket 1 flap', sewnOnto: { piece: 'front', label: 'Front', edges: ['top'] } })
+    expect(flap.widthMm).toBeCloseTo(128 + 2 * SEAM_ALLOWANCE_MM, 6)
+    expect(flap.heightMm).toBeCloseTo(50 + 2 * SEAM_ALLOWANCE_MM, 6)
+    expect(flap.marks.buttons).toHaveLength(1)
+    expect(pocket.marks.buttons).toEqual(flap.marks.buttons)
+    // The front is marked where both go.
+    expect(front.marks.pockets).toHaveLength(2)
+  })
+
+  test('the SVG, DXF and spec sheet carry it', () => {
+    const svg = patternSvg({ pieces, title: 'Flap tee' })
+    expect(svg).toContain('<g id="piece-flap-pocket1"')
+    expect(svg).toContain('Sew onto Front: top')
+    expect(patternDxf({ pieces, title: 'Flap tee' }).split('\r\n')).toContain('flap-pocket1')
+    const sections = techPackSpec({ document: { ...createEmptyCanonicalDocument(), pattern: flapped }, garmentLabel: 'T-shirt', pieces })
+    const rows = sections.flatMap((section) => section.rows.map((row) => `${section.title} · ${row.label}: ${row.value}`))
+    expect(rows.find((row) => row.startsWith('Pattern pieces · Pocket 1 flap'))).toContain('sewn onto Front along the top')
+    expect(rows.find((row) => row.startsWith('Pattern pieces · Pocket 1 flap'))).toContain('1 button (15 mm)')
+  })
+})
