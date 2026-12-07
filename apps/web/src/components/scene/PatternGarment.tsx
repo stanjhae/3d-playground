@@ -16,7 +16,7 @@ import { useEditorStore } from '../../lib/editor-store'
 import { fetchStoredMesh, storeMesh } from '../../lib/pattern/mesh-sync'
 import { resolveTemplate } from '../../lib/template-manifest'
 import { SeatedForm } from './Garment'
-import { PatternTrims } from './PatternTrims'
+import { PatternTrims, TrimWarmup } from './PatternTrims'
 
 // Where a piece being placed starts its drape (pattern build); only with its flag on.
 // Reads the env var directly so a build with the flag off drops the chunk.
@@ -164,6 +164,7 @@ export default function PatternGarment({
     <>
       <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} /> : null}
+      {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
       {PlacementGhost && picking ? (
         <Suspense fallback={null}>
           <PlacementGhost pattern={render.pattern} seat={seat} />
