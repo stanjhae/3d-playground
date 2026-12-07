@@ -12,7 +12,6 @@ import {
   Vector2,
   Vector3,
 } from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 import type { PatternPocket, PocketEdge } from '../pattern/pattern-document.ts'
 import { pocketOutline, pocketStitchRuns } from '../pattern/trims.ts'
@@ -387,10 +386,31 @@ export function buttonShapes(): ButtonShapes {
   ].map(([r, h]) => new Vector2(r, h))
   const body = new LatheGeometry(profile, 28)
   const hole = (x: number, z: number) => new CylinderGeometry(0.0007, 0.0007, 0.0003, 10).translate(x, 0.00115, z)
-  const holes = mergeGeometries([hole(0.0018, 0.0018), hole(-0.0018, 0.0018), hole(0.0018, -0.0018), hole(-0.0018, -0.0018)])!
+  const holes = merged([hole(0.0018, 0.0018), hole(-0.0018, 0.0018), hole(0.0018, -0.0018), hole(-0.0018, -0.0018)])
   const bar = (angle: number) => new BoxGeometry(0.0052, 0.0005, 0.0006).rotateY(angle).translate(0, 0.0013, 0)
-  const thread = mergeGeometries([bar(Math.PI / 4), bar(-Math.PI / 4)])!
+  const thread = merged([bar(Math.PI / 4), bar(-Math.PI / 4)])
   return { body, holes, thread }
+}
+
+/** Indexed shapes as one (positions and normals), instead of three's BufferGeometryUtils for two calls. */
+function merged(parts: BufferGeometry[]) {
+  const positions: number[] = []
+  const normals: number[] = []
+  const indices: number[] = []
+
+  for (const part of parts) {
+    const base = positions.length / 3
+    positions.push(...Array.from(part.getAttribute('position').array))
+    normals.push(...Array.from(part.getAttribute('normal').array))
+    indices.push(...Array.from(part.index!.array, (i) => i + base))
+    part.dispose()
+  }
+
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  geometry.setIndex(indices)
+  return geometry
 }
 
 /**
