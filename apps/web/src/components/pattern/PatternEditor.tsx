@@ -32,7 +32,7 @@ import {
 } from '../../lib/pattern/editor-model'
 import { keepsOwnFabric } from '../../lib/pattern/fabric-drape'
 import { FabricGrid } from '../editor/FabricChooser'
-import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
+import type { CanonicalPattern, PatternPocket } from '../../lib/pattern/pattern-document'
 import { CUTOUT_SHAPES, type CutoutShape, PATTERN_OP_LIMITS, closeSlit } from '../../lib/pattern/pattern-ops'
 import { PATTERN_LIMITS } from '../../lib/pattern/pattern-document'
 import { patternPresetFor, patternPresetsFor, patternTemplateFor } from '../../lib/pattern/templates'
@@ -42,7 +42,7 @@ import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } 
 import { patternKeyAction, patternKeyList } from '../../lib/studio-keys'
 import { PATTERN_BUILD, TRIMS } from '../../lib/studio-flags'
 import { pickedSide, usePatternBuild } from '../../lib/pattern/build-store'
-import { addButton, addButtonSomewhere, addPocket, defaultTrimPiece, describeTrim, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
+import { addButton, addButtonSomewhere, addPocket, defaultTrimPiece, describeTrim, flapButtonAt, flapShape, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
 import type { Point2 } from '../../lib/pattern/triangulate'
 import { SelectedTrimTools, TrimTools } from './TrimTools'
 
@@ -1251,7 +1251,8 @@ function EdgeTools({
  * A piece's pockets and buttons on the sheet: each pocket filled lightly,
  * its topstitch dashed just inside its sewn edges, and (selected) a corner
  * to resize it by; each button a ringed dot. Both drag to move, and take
- * the arrow keys and Delete when focused, like a cut-out.
+ * the arrow keys and Delete when focused, like a cut-out. A pocket's flap
+ * is drawn over it (outlined, its seam dashed); it moves with its pocket.
  */
 function TrimMarks({
   pattern,
@@ -1277,6 +1278,28 @@ function TrimMarks({
 
   if (pockets.length === 0 && buttons.length === 0) {
     return null
+  }
+
+  /** The flap over a pocket, drawn but not grabbed: dragging the pocket moves both. */
+  const flapMark = (pocket: PatternPocket) => {
+    const flap = flapShape(pocket)
+
+    if (!flap) {
+      return null
+    }
+
+    const button = flapButtonAt(pocket)
+    const at = button ? toSheet(piece, button[0], button[1]) : null
+
+    return (
+      <g pointerEvents="none" data-trim-flap={pocket.id}>
+        <path d={path(pocketOutline(flap), true)} fill={colour} fillOpacity={0.14} stroke={colour} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        {pocketStitchRuns(flap, 5).map((run, index) => (
+          <path key={index} d={path(run, false)} fill="none" stroke={colour} strokeWidth={2} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />
+        ))}
+        {at ? <circle cx={at[0]} cy={at[1]} r={10} fill="white" stroke={colour} strokeWidth={2} vectorEffect="non-scaling-stroke" /> : null}
+      </g>
+    )
   }
 
   return (
@@ -1308,6 +1331,7 @@ function TrimMarks({
             {pocketStitchRuns(pocket, 5).map((run, index) => (
               <path key={index} d={path(run, false)} fill="none" stroke={colour} strokeWidth={2} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" pointerEvents="none" data-trim-stitch={pocket.id} />
             ))}
+            {flapMark(pocket)}
             {isSelected ? (
               <rect
                 x={cx - 14}

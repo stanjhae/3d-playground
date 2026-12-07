@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { cn } from '../../lib/cn'
 import { type CanonicalPattern, PATTERN_TRIM_LIMITS, POCKET_EDGES, type PocketEdge } from '../../lib/pattern/pattern-document'
 import { useTrimView } from '../../lib/pattern/trim-view'
-import { DEFAULT_COLLAR, describeTrim, resizePocket, setButtonSize, setCollar, setPocketSewn } from '../../lib/pattern/trims'
+import { DEFAULT_COLLAR, DEFAULT_FLAP, describeTrim, resizePocket, setButtonSize, setCollar, setPocketFlap, setPocketSewn } from '../../lib/pattern/trims'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 
 const buttonClass = cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent disabled:opacity-50', chromeTextClass())
@@ -48,7 +48,7 @@ export function TrimTools({
   return (
     <fieldset className="flex flex-col gap-2" data-testid="pattern-trims">
       <legend className={chromeKickerClass()}>Trims</legend>
-      <p className={chromeMutedClass()}>Real 3D pockets, buttons and a rib collar, sewn on and draped with the garment.</p>
+      <p className={chromeMutedClass()}>Real 3D pockets (with flaps), buttons and a rib collar, sewn on and draped with the garment.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={fullPockets} onClick={onAddPocket} className={buttonClass}>
           Add pocket
@@ -117,11 +117,12 @@ export function TrimTools({
         className={chromeMutedClass()}
         data-testid="pattern-trims-state"
         data-pockets={view.pockets}
+        data-flaps={view.flaps}
         data-buttons={view.buttons}
         data-collar={view.collar}
         data-stitches={view.stitches}
       >
-        {pockets + buttons === 0 && !collar ? 'No trims yet.' : `In 3D: ${count(view.pockets, 'pocket')}, ${count(view.buttons, 'button')}${view.collar ? ', rib collar' : ''}.`}
+        {pockets + buttons === 0 && !collar ? 'No trims yet.' : `In 3D: ${count(view.pockets, 'pocket')}${view.flaps ? `, ${count(view.flaps, 'flap')}` : ''}, ${count(view.buttons, 'button')}${view.collar ? ', rib collar' : ''}.`}
       </p>
     </fieldset>
   )
@@ -240,6 +241,56 @@ export function SelectedTrimTools({
               {sewnHint}
             </p>
           ) : null}
+          <fieldset className="flex flex-wrap items-end gap-x-3 gap-y-1" data-testid="pattern-flap-tools">
+            <legend className={chromeMutedClass()}>Flap</legend>
+            <label className={cn('flex min-h-11 items-center gap-2 text-flv-ink', chromeTextClass())}>
+              <input
+                type="checkbox"
+                role="switch"
+                name="pocket-flap"
+                checked={Boolean(pocket.flap)}
+                aria-checked={Boolean(pocket.flap)}
+                disabled={!pocket.flap && pocket.sewn.includes('top')}
+                aria-describedby={pocket.sewn.includes('top') ? `flap-hint-${id}` : undefined}
+                onChange={(event) =>
+                  onCommit(setPocketFlap({ pattern, id, flap: event.target.checked ? { ...DEFAULT_FLAP, h: Math.min(DEFAULT_FLAP.h, pocket.h) } : null }), event.target.checked ? 'Flap on' : 'Flap off')
+                }
+                className="accent-flv-accent"
+              />
+              Flap over the opening
+            </label>
+            {pocket.flap ? (
+              <>
+                {sizeField({
+                  name: 'flap-height',
+                  label: 'Flap height, mm',
+                  value: pocket.flap.h,
+                  limits: { min: PATTERN_TRIM_LIMITS.flapMm.min, max: Math.min(PATTERN_TRIM_LIMITS.flapMm.max, pocket.h) },
+                  apply: (h) => onCommit(setPocketFlap({ pattern, id, flap: { ...pocket.flap!, h } }), `Flap ${(h / 10).toFixed(1)} cm deep`),
+                })}
+                <label className={cn('flex min-h-11 items-center gap-2 text-flv-ink', chromeTextClass())}>
+                  <input
+                    type="checkbox"
+                    name="flap-button"
+                    checked={Boolean(pocket.flap.button)}
+                    onChange={(event) =>
+                      onCommit(
+                        setPocketFlap({ pattern, id, flap: event.target.checked ? { h: pocket.flap!.h, button: true } : { h: pocket.flap!.h } }),
+                        event.target.checked ? 'Flap buttoned' : 'Flap button off',
+                      )
+                    }
+                    className="accent-flv-accent"
+                  />
+                  Button it down
+                </label>
+              </>
+            ) : null}
+            {pocket.sewn.includes('top') ? (
+              <p id={`flap-hint-${id}`} className={cn('basis-full', chromeMutedClass())}>
+                A flap goes over an open top: open the top edge first.
+              </p>
+            ) : null}
+          </fieldset>
         </>
       ) : null}
       {button

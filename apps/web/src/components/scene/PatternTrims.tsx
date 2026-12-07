@@ -24,8 +24,8 @@ import {
 
 import type { DrapedMesh } from '../../lib/cloth/drape-job'
 import type { CanonicalPattern, PatternPocket, PocketEdge } from '../../lib/pattern/pattern-document'
-import { type Bary, baryPoint, locate, locateButton, trimLayout } from '../../lib/pattern/trim-cloth'
-import { pocketStitchRuns } from '../../lib/pattern/trims'
+import { type Bary, baryPoint, flapPieceId, locate, locateButton, trimLayout } from '../../lib/pattern/trim-cloth'
+import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketStitchRuns } from '../../lib/pattern/trims'
 import { EMPTY_TRIM_VIEW, useTrimView } from '../../lib/pattern/trim-view'
 import type { Point2 } from '../../lib/pattern/triangulate'
 
@@ -39,6 +39,7 @@ import type { Point2 } from '../../lib/pattern/triangulate'
  */
 const STITCH_INSET_MM = 5
 const HEM_INSET_MM = 12
+const FLAP_EDGE_INSET_MM = 4
 const STITCH_PITCH_MM = 4.2
 const DASH_MM = 2.7
 
@@ -197,6 +198,30 @@ function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; pattern:
     }
 
     view.pockets += 1
+    const flap = flapShape(pocket)
+    const flapPiece = mesh.pieceIds.indexOf(flapPieceId(pocket.id))
+
+    if (flap && flapPiece >= 0) {
+      // The seam it hangs from, and an edge stitch round its free edges.
+      for (const run of [...pocketStitchRuns(flap, STITCH_INSET_MM), ...pocketStitchRuns({ ...flap, sewn: ['right', 'bottom', 'left'] }, FLAP_EDGE_INSET_MM)]) {
+        stitchLine(flapPiece, run)
+      }
+
+      const buttonAt = flapButtonAt(pocket)
+      const bary = buttonAt ? locate(flat, flapPiece, buttonAt) : null
+
+      if (bary) {
+        const { point, normal } = surfaceAt(bary)
+        const made = buttonModel({ sizeMm: FLAP_BUTTON_MM, thread })
+        made.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), normal)
+        made.position.copy(point).addScaledVector(normal, 0.0008)
+        made.name = `trim-flap-button-${pocket.id}`
+        root.add(made)
+        view.buttons += 1
+      }
+
+      view.flaps += 1
+    }
   }
 
   for (const button of trims.buttons ?? []) {

@@ -2,7 +2,7 @@ import { flattenOutline, outlineRun, polylineLength } from '../pattern/bezier.ts
 import { expandPieces } from '../pattern/mirror.ts'
 import type { CanonicalPattern, PatternFabric, PocketEdge } from '../pattern/pattern-document.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
-import { pocketOutline, trimName } from '../pattern/trims.ts'
+import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketOutline, trimName } from '../pattern/trims.ts'
 
 /**
  * Pattern pieces ready to leave the studio (M5): each piece's sew line, its
@@ -62,9 +62,10 @@ export type ExportPiece = {
   seams: SeamEdge[]
   notches: Notch[]
   /**
-   * Trims (`pattern.trims`). On a host piece: where its pockets are sewn
-   * (each pocket's sew line, in this piece's frame) and its buttons go.
-   * A pocket is a cut piece of its own, with `sewnOnto` saying where.
+   * Trims (`pattern.trims`). On a host piece: where its pockets and their
+   * flaps are sewn (each one's sew line, in this piece's frame) and its
+   * buttons go. A pocket is a cut piece of its own, with `sewnOnto` saying
+   * where, and so is a flap; a flap's button is marked on both.
    */
   marks: { pockets: Point2[][]; buttons: { at: Point2; sizeMm: number }[] }
   sewnOnto?: { piece: string; label: string; edges: PocketEdge[] }
@@ -276,7 +277,12 @@ export function exportPieces({
     })
 
     const marks = {
-      pockets: (pattern.trims?.pockets ?? []).filter((pocket) => pocket.piece === piece.id).map((pocket) => pocketOutline(pocket)),
+      pockets: (pattern.trims?.pockets ?? [])
+        .filter((pocket) => pocket.piece === piece.id)
+        .flatMap((pocket) => {
+          const flap = flapShape(pocket)
+          return flap ? [pocketOutline(pocket), pocketOutline(flap)] : [pocketOutline(pocket)]
+        }),
       buttons: (pattern.trims?.buttons ?? []).filter((button) => button.piece === piece.id).map((button): { at: Point2; sizeMm: number } => ({ at: [button.x, button.y], sizeMm: button.size })),
     }
 
@@ -300,7 +306,7 @@ export function exportPieces({
     }
   })
 
-  // Each pocket is a cut piece too, cut from its host's cloth.
+  // Each pocket is a cut piece too, cut from its host's cloth, and so is its flap.
   const pockets = (pattern.trims?.pockets ?? []).flatMap((pocket): ExportPiece[] => {
     const host = pieces.find((piece) => piece.id === pocket.piece)
 
@@ -308,15 +314,19 @@ export function exportPieces({
       return []
     }
 
-    const sewLine = dedupe(pocketOutline(pocket))
-    const cutLine = offsetRing({ ring: sewLine, distance: allowance })
-    const bounds = boundsOf([cutLine])
+    const name = trimName({ trims: pattern.trims, id: pocket.id })
+    const flap = flapShape(pocket)
+    const button = flapButtonAt(pocket)
+    const buttons = button ? [{ at: button, sizeMm: FLAP_BUTTON_MM }] : []
+    const cut = ({ id, label, shape }: { id: string; label: string; shape: typeof pocket }): ExportPiece => {
+      const sewLine = dedupe(pocketOutline(shape))
+      const cutLine = offsetRing({ ring: sewLine, distance: allowance })
+      const bounds = boundsOf([cutLine])
 
-    return [
-      {
+      return {
         ...grainOf(sewLine),
-        id: `pocket-${pocket.id}`,
-        label: trimName({ trims: pattern.trims, id: pocket.id }),
+        id,
+        label,
         panel: host.panel,
         fabric: host.fabric ?? null,
         mirrored: false,
@@ -329,10 +339,12 @@ export function exportPieces({
         areaMm2: Math.abs(ringArea(sewLine)),
         seams: [],
         notches: [],
-        marks: { pockets: [], buttons: [] },
-        sewnOnto: { piece: host.id, label: host.label, edges: [...pocket.sewn] },
-      },
-    ]
+        marks: { pockets: [], buttons },
+        sewnOnto: { piece: host.id, label: host.label, edges: [...shape.sewn] },
+      }
+    }
+
+    return [cut({ id: `pocket-${pocket.id}`, label: name, shape: pocket }), ...(flap ? [cut({ id: `flap-${pocket.id}`, label: `${name} flap`, shape: flap })] : [])]
   })
 
   return [...drawn, ...pockets]
