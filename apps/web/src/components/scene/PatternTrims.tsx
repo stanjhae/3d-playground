@@ -454,8 +454,11 @@ function ribCollar({ loop, at, offset, heightMm, color }: { loop: Uint32Array; a
     const p = points[s % samples]!
     const tangent = curve.getTangentAt(s / samples)
     const out = new Vector3(p.x - centre.x, 0, p.z - centre.z).normalize()
-    // A rib stands up from the neckline, leaning in a little.
-    const up = new Vector3(0, 1, 0).addScaledVector(out, -0.25).normalize()
+    // A rib stands up from the neckline, leaning in a little, and square to
+    // it: down a V's sides (or where the neck climbs to a shoulder) world up
+    // runs nearly along the neckline, and a band stood on it twisted.
+    const lean = new Vector3(0, 1, 0).addScaledVector(out, -0.25)
+    const up = lean.addScaledVector(tangent, -lean.dot(tangent)).normalize()
     const outward = new Vector3().crossVectors(tangent, up).normalize()
 
     if (outward.dot(out) < 0) {
