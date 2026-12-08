@@ -31,6 +31,7 @@ import { type Bary, baryPoint, flapPieceId, locate, locateButton, trimLayout } f
 import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketStitchRuns } from '../../lib/pattern/trims'
 import { EMPTY_TRIM_VIEW, useTrimView } from '../../lib/pattern/trim-view'
 import type { Point2 } from '../../lib/pattern/triangulate'
+import { UNFRAMED } from '../../lib/presented-bounds'
 
 /**
  * Dresses the trims a drape carries. A pocket's cloth is in the drape
@@ -167,6 +168,8 @@ export function TrimWarmup({ color }: { color: string }) {
     const box = new BoxGeometry(0.0001, 0.0001, 0.0001)
     const stand = new Group()
     stand.name = 'trim-warmup'
+    // A speck at the origin, drawn for a few frames: the stage mustn't frame it.
+    stand.userData[UNFRAMED] = true
     stand.add(new Mesh(plane, cloth), new Mesh(box, thread), new InstancedMesh(box, thread, 1), new Mesh(box, button), new Mesh(box, hole), new Mesh(plane, rib))
     stand.traverse((object) => {
       object.frustumCulled = false
@@ -389,6 +392,9 @@ export function dressTrims({ mesh, pattern, seat, color }: { mesh: DrapedMesh; p
     const instanced = new InstancedMesh(new BoxGeometry(1, 1, 1), thread, dashes.length)
     dashes.forEach((matrix, k) => instanced.setMatrixAt(k, matrix))
     instanced.instanceMatrix.needsUpdate = true
+    // Bounds over the placed dashes, not the unit cube they share: culling,
+    // and anything that measures the object (`Box3.setFromObject`), read these.
+    instanced.computeBoundingBox()
     instanced.computeBoundingSphere()
     instanced.name = 'trim-topstitch'
     root.add(instanced)
