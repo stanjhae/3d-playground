@@ -32,7 +32,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Area | Events (properties) |
 | --- | --- |
 | Pages | `$pageview`, `$pageleave` (`route`), `$autocapture` clicks |
-| Create | `sign_in_prompted` (`source`: vote, publish, remix, comment: a signed-out person sent to sign in), `design_created` (`garment`; `source`: new, example, copy, landing, sketch, guest = a signed-out sketch saved to the account at sign-in), `design_limit_reached` (`source`: a create refused at the 20-design cap), `signed_in`, `recovery_offered`, `recovery_used`. A few older callers (command palette, Draw a garment) still send `design_created` with no properties |
+| Create | `sign_in_prompted` (`source`: vote, publish, remix, comment: a signed-out person sent to sign in), `design_created` (`garment`; `source`: new, example, copy, landing, sketch, guest = a signed-out sketch saved to the account at sign-in), `design_limit_reached` (`source`: a create refused at the 20-design cap), `signed_in`, `recovery_offered`, `recovery_used`. |
 | Steps | `step_viewed` (`step`: select, color, design, share), `view_changed` (`view`), `camera_preset` (`preset`; not the turns publishing makes to photograph each angle), `mode_changed` |
 | Garment | `garment_picked` (`garment`), `neck_picked` (`neck`), `shape_edited`, `avatar_picked`, `avatar_measured` |
 | Colour and fabric | `fabric_applied` (`fabric`), `colour_applied`, `pattern_picked` (`pattern`), `finish_picked` (`finish`), `surface_picked` (`surface`), `section_fill_added`, `section_fill_edited` |
