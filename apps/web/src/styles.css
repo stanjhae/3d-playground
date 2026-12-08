@@ -68,6 +68,16 @@
     filter: brightness(0.95);
   }
 
+  /* Pressed reads darker than hover; a disabled one doesn't react at all. */
+  .flv-cta:active {
+    filter: brightness(0.88);
+  }
+
+  .flv-cta:disabled,
+  .flv-cta[aria-disabled="true"] {
+    filter: none;
+  }
+
   .flv-panel {
     background-color: white;
     border: 1px solid var(--color-flv-line);

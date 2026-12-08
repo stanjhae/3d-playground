@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 
-const dialogButton =
-  'inline-flex min-h-9 items-center rounded-full border border-flv-line bg-white px-3 font-body text-xs font-medium hover:border-flv-ink disabled:opacity-50'
+import { buttonClass } from './Button'
 
 /**
  * A modal question before an action that can't be quietly taken back
@@ -62,13 +61,13 @@ export function ConfirmDialog({
             {title}
           </h2>
           <div className="mt-2 font-body text-sm text-flv-muted">{children}</div>
-          <div className="mt-5 flex justify-end gap-2">
-            <button type="button" className={dialogButton} onClick={onCancel} autoFocus>
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
+            <button type="button" className={buttonClass({ variant: 'secondary' })} onClick={onCancel} autoFocus>
               {cancelLabel}
             </button>
             <button
               type="button"
-              className={`${dialogButton} border-flv-accent text-flv-accent`}
+              className={buttonClass({ variant: 'danger' })}
               disabled={busy}
               onClick={onConfirm}
             >
