@@ -39,7 +39,7 @@ Without `SENTRY_DSN` everything still runs and reports are dropped. `GET /api/he
 5. Alerts → Create Alert → Issues: "A new issue is created" → email the named operator. Add a second rule, "Number of events in an issue is more than 20 in 1 hour", for a crash loop.
 6. Check it: `curl -s https://beta.fashionleadervote.com/api/health` shows `"errorTracking":"on"`. To see a report arrive, run in the browser console on beta: `fetch('/api/errors',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:'browser',type:'Error',message:'O1 test report',mechanism:'manual'})})`, then resolve the issue in Sentry.
 
-Stacks point at minified files; source maps aren't uploaded yet (a follow-up: `@sentry/vite-plugin` with a `SENTRY_AUTH_TOKEN` in the build).
+**Source maps.** With `SENTRY_AUTH_TOKEN` set on the Vercel project, `vite build` (`@sentry/bundler-plugins`, last in `vite.config.ts`) makes hidden source maps, uploads them to Sentry for the commit's release, and deletes them from `dist/`, so they are never served. The token is a Sentry **organisation token** (Settings → Developer Settings → Organization Tokens); keep it out of `.env` files in the repo. Without it the build makes no maps and stacks point at minified files. A failed upload logs an error but doesn't fail the build.
 
 ## Health endpoint
 
