@@ -247,7 +247,7 @@ export function FeedbackPanel({
       </label>
       {wouldWear === null && !saved ? (
         // Why Save is greyed out, rather than a button that does nothing.
-        <p className="font-body text-xs text-flv-muted">Answer “Would you wear it?” to save.</p>
+        <p className="font-body text-xs text-flv-muted">Pick Yes or No to save.</p>
       ) : null}
       <button
         type="button"
