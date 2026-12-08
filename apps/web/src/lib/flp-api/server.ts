@@ -82,6 +82,7 @@ import {
 } from '../rate-limit.ts'
 import { TERMS_VERSION } from '../terms.ts'
 import { deleteAccountAndFiles } from './account-deletion.mjs'
+import { isQuotaRefusal, recordRefusal, routeLabel } from './refusals.ts'
 import { handlePatternMeshes } from './pattern-meshes.ts'
 import { handleDesignThumbnail } from './thumbnail.ts'
 import { AI_LIMITS, type AiEnv, type AiUsage, aiEnv, parseAiRequest, sketchToOps } from './ai-sketch.ts'
@@ -2016,14 +2017,17 @@ async function aiSpendRefusal({ admin, userId, ai }: { admin: SupabaseClient; us
 
   if (spend.error || refusals.error) {
     console.error('flp ai spend check failed', { code: spend.error?.code ?? refusals.error?.code })
+    await recordRefusal({ admin, kind: 'ai_check_down', bucket: 'ai', ownerId: userId })
     return json({ status: 503, body: { error: { code: 'unavailable', message: 'The assist isn’t available right now. Try again later.' } } })
   }
 
   if (Number(spend.data) >= ai.monthlyBudgetMicros) {
+    await recordRefusal({ admin, kind: 'ai_budget', bucket: 'ai', ownerId: userId })
     return json({ status: 503, body: { error: { code: 'budget', message: 'The assist has reached its limit for this month. It’s back next month.' } } })
   }
 
   if (Number(refusals.data) >= ai.refusalLimit) {
+    await recordRefusal({ admin, kind: 'ai_paused', bucket: 'ai', ownerId: userId })
     return Response.json(
       { error: { code: 'paused', message: 'The assist is paused for your account until tomorrow. Describe a garment to use it again then.' } },
       { status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': '86400' } },
@@ -2226,6 +2230,8 @@ async function rateLimited({
     return null
   }
 
+  await recordRefusal({ admin, kind: decision.reason === 'unavailable' ? 'limiter_down' : 'rate_limited', bucket: name, ownerId: userId })
+
   if (decision.reason === 'unavailable') {
     return json({
       status: 503,
@@ -2243,16 +2249,34 @@ async function rateLimited({
   })
 }
 
-export async function handleFlpRequest({
-  request,
-  env = flpServerEnv(),
-  limiter = sharedLimiter,
-}: {
+type FlpRequestArgs = {
   request: Request
   env?: FlpServerEnv | null
   /** Limits signed-out reads (P2); the shared Postgres one unless a test passes its own. */
   limiter?: PublicLimiter
-}): Promise<Response> {
+}
+
+/**
+ * The cloud API. A quota refusal (a full account: 20 designs, 100 MB of
+ * uploads, 300 pattern meshes) can come from any of many writes, so it is
+ * counted here, once, by route (`public.ops_refusals`, for the admin).
+ */
+export async function handleFlpRequest({ request, env = flpServerEnv(), limiter = sharedLimiter }: FlpRequestArgs): Promise<Response> {
+  const response = await routeFlpRequest({ request, env, limiter })
+
+  if (env && (await isQuotaRefusal(response))) {
+    const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    await recordRefusal({ admin, kind: 'quota', bucket: routeLabel(flpRoute({ request })) })
+  }
+
+  return response
+}
+
+async function routeFlpRequest({
+  request,
+  env = flpServerEnv(),
+  limiter = sharedLimiter,
+}: FlpRequestArgs): Promise<Response> {
   if (crossOriginMutation({ request })) {
     return json({
       status: 403,

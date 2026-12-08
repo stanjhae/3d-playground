@@ -2,6 +2,12 @@ import { isKvConfigured } from './designs-persist.ts'
 
 export const WAITLIST_KV_KEY = 'flv:waitlist'
 export const EVENTS_KV_KEY = 'flv:assumptions'
+/**
+ * When each address joined: a hash of address to ISO time, written once.
+ * The admin reads only its values (the times), never the addresses.
+ * Addresses that joined before this existed have no time.
+ */
+export const WAITLIST_JOINED_KV_KEY = 'flv:waitlist:joined'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -47,9 +53,11 @@ function memory() {
   const root = globalThis as {
     __flvWaitlist?: string[]
     __flvEvents?: Record<string, number>
+    __flvWaitlistJoined?: Record<string, string>
   }
   root.__flvWaitlist ??= []
   root.__flvEvents ??= {}
+  root.__flvWaitlistJoined ??= {}
   return root
 }
 
@@ -124,6 +132,7 @@ export function resetWaitlistStore() {
   const store = memory()
   store.__flvWaitlist = []
   store.__flvEvents = {}
+  store.__flvWaitlistJoined = {}
   persistTail = Promise.resolve()
 }
 
@@ -166,12 +175,23 @@ export async function addWaitlistEmail({
           token: source.KV_REST_API_TOKEN ?? '',
           command: ['SET', WAITLIST_KV_KEY, JSON.stringify(next)],
         })
+
+        if (next !== current) {
+          // The join time is extra: a failure here never loses the sign-up.
+          await restCommand({
+            url: source.KV_REST_API_URL ?? '',
+            token: source.KV_REST_API_TOKEN ?? '',
+            command: ['HSETNX', WAITLIST_JOINED_KV_KEY, parsed, new Date().toISOString()],
+          }).catch(() => console.error('waitlist join time not recorded'))
+        }
+
         return { ok: true as const, count: next.length }
       }
 
       const store = memory()
       if (!store.__flvWaitlist?.includes(parsed)) {
         store.__flvWaitlist?.push(parsed)
+        store.__flvWaitlistJoined![parsed] = new Date().toISOString()
       }
 
       return { ok: true as const, count: store.__flvWaitlist?.length ?? 0 }
@@ -211,6 +231,7 @@ export async function removeWaitlistEmail({
 
         if (found && !dryRun) {
           await restCommand({ ...kv, command: ['SET', WAITLIST_KV_KEY, JSON.stringify(next)] })
+          await restCommand({ ...kv, command: ['HDEL', WAITLIST_JOINED_KV_KEY, parsed] }).catch(() => console.error('waitlist join time not removed'))
         }
 
         return { ok: true as const, found, count: dryRun ? current.length : next.length }
@@ -222,6 +243,7 @@ export async function removeWaitlistEmail({
 
       if (found && !dryRun) {
         store.__flvWaitlist = current.filter((entry) => entry !== parsed)
+        delete store.__flvWaitlistJoined![parsed]
       }
 
       return { ok: true as const, found, count: store.__flvWaitlist?.length ?? 0 }
@@ -270,4 +292,9 @@ export async function incrementAssumption({
 
 export function listAssumptionCounts() {
   return { ...(memory().__flvEvents ?? {}) }
+}
+
+/** Join times in memory (tests, and a deploy without KV). */
+export function listWaitlistJoinTimes() {
+  return Object.values(memory().__flvWaitlistJoined ?? {})
 }

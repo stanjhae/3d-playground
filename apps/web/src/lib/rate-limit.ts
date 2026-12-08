@@ -1,4 +1,5 @@
 import { type SupabaseClient, createClient } from '@supabase/supabase-js'
+import { recordRefusal } from './flp-api/refusals.ts'
 
 /**
  * Request limits shared by every serverless instance (P2). Counts live in
@@ -231,10 +232,16 @@ export async function takePublicToken({
 
     if (error) {
       console.error('flp request limit check failed', { bucket, code: error.code })
-      return outageDecision({ rule })
     }
 
-    return decisionFromWait({ wait: data })
+    const decision = error ? outageDecision({ rule }) : decisionFromWait({ wait: data })
+
+    if (!decision.allowed) {
+      // Counted for the admin by the limiter's own hash, never the address.
+      await recordRefusal({ admin, kind: decision.reason === 'unavailable' ? 'limiter_down' : 'rate_limited', bucket, subject: `ip:${subject}` })
+    }
+
+    return decision
   } catch (error) {
     console.error('flp request limit check failed', { bucket, error })
     return outageDecision({ rule })

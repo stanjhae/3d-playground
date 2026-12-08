@@ -2,6 +2,8 @@ import { type FormEvent, useState } from 'react'
 
 import type { Overview } from './server/handlers.ts'
 import type { AdminDesign, AdminReport, AdminUser, FlagsPanel, HealthPanel, ReportAction } from './server/panels.ts'
+import { AccountLink, Pager } from './insights.tsx'
+import { SignalsSection, TrendsSection } from './ops.tsx'
 import { adminPost } from './supabase.ts'
 import { Badge, Loaded, PanelTitle, button, card, formatDate, input, muted, quietButton, useAdminGet } from './ui.tsx'
 
@@ -67,26 +69,28 @@ export function OverviewPanel({ links }: { links: Links }) {
           </dl>
         )}
       </Loaded>
+      <TrendsSection />
     </section>
   )
 }
 
 // ---------------------------------------------------------------------------
 
+type Paged = { total: number; page: number; pageSize: number }
+
 export function UsersPanel() {
   const [query, setQuery] = useState('')
-  const { result, reload } = useAdminGet<{ total: number; users: AdminUser[] }>(`/api/users?q=${encodeURIComponent(query)}`)
+  const [page, setPage] = useState(1)
+  const { result, reload } = useAdminGet<Paged & { users: AdminUser[] }>(`/api/users?q=${encodeURIComponent(query)}&page=${page}`)
 
   return (
     <section>
       <PanelTitle>Users</PanelTitle>
-      <Search label="Email, name, handle or id" onSearch={setQuery} />
+      <Search label="Email, name, handle or id" onSearch={(value) => { setQuery(value); setPage(1) }} />
       <Loaded result={result} reload={reload}>
-        {({ total, users }) => (
+        {({ total, pageSize, users }) => (
           <>
-            <p className={`mb-2 text-sm ${muted}`}>
-              {total === users.length ? `${total} ${total === 1 ? 'account' : 'accounts'}` : `Showing ${users.length} of ${total}`}
-            </p>
+            <Pager page={page} pageSize={pageSize} shown={users.length} total={total} noun={['account', 'accounts']} onPage={setPage} />
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className={muted}>
@@ -101,7 +105,9 @@ export function UsersPanel() {
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id} className="border-t border-neutral-200 dark:border-neutral-800">
-                      <td className="py-2 pr-4 [overflow-wrap:anywhere]">{user.email ?? '—'}</td>
+                      <td className="py-2 pr-4 [overflow-wrap:anywhere]">
+                        <AccountLink id={user.id}>{user.email ?? user.id}</AccountLink>
+                      </td>
                       <td className="py-2 pr-4">
                         {user.displayName ?? '—'}
                         {user.handle ? <span className={muted}> @{user.handle}</span> : null}
@@ -126,11 +132,12 @@ export function UsersPanel() {
 export function DesignsPanel({ links }: { links: Links }) {
   const [query, setQuery] = useState('')
   const [published, setPublished] = useState(false)
+  const [page, setPage] = useState(1)
   const [open, setOpen] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const { result, reload } = useAdminGet<{ total: number; designs: AdminDesign[] }>(
-    `/api/designs?q=${encodeURIComponent(query)}${published ? '&published=1' : ''}`,
+  const { result, reload } = useAdminGet<Paged & { designs: AdminDesign[] }>(
+    `/api/designs?q=${encodeURIComponent(query)}${published ? '&published=1' : ''}&page=${page}`,
   )
 
   async function unpublish(design: AdminDesign) {
@@ -145,19 +152,17 @@ export function DesignsPanel({ links }: { links: Links }) {
   return (
     <section>
       <PanelTitle>Designs and publications</PanelTitle>
-      <Search label="Title or design id" onSearch={setQuery}>
+      <Search label="Title or design id" onSearch={(value) => { setQuery(value); setPage(1) }}>
         <label className="flex items-center gap-2 py-2 text-sm">
-          <input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} />
+          <input type="checkbox" checked={published} onChange={(event) => { setPublished(event.target.checked); setPage(1) }} />
           Published only
         </label>
       </Search>
       {message ? <p role="status" className="mb-3 text-sm">{message}</p> : null}
       <Loaded result={result} reload={reload}>
-        {({ total, designs }) => (
+        {({ total, pageSize, designs }) => (
           <>
-            <p className={`mb-2 text-sm ${muted}`}>
-              {total === designs.length ? `${total} ${total === 1 ? 'design' : 'designs'}` : `Showing ${designs.length} of ${total}, last changed first`}
-            </p>
+            <Pager page={page} pageSize={pageSize} shown={designs.length} total={total} noun={['design', 'designs']} onPage={setPage} />
             <ul className="space-y-2">
               {designs.map((design) => {
                 const link = design.publication ? shareLink(links.siteUrl, design.publication.slug) : null
@@ -184,6 +189,10 @@ export function DesignsPanel({ links }: { links: Links }) {
                     </div>
                     {expanded ? (
                       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                        <dt className={muted}>Owner</dt>
+                        <dd className="[overflow-wrap:anywhere]">
+                          <AccountLink id={design.ownerId}>{design.ownerEmail ?? design.ownerId}</AccountLink>
+                        </dd>
                         <dt className={muted}>Design id</dt>
                         <dd className="font-mono text-xs [overflow-wrap:anywhere]">{design.id}</dd>
                         <dt className={muted}>Description</dt>
@@ -355,6 +364,7 @@ export function HealthPanelView() {
           </div>
         )}
       </Loaded>
+      <SignalsSection />
     </section>
   )
 }
@@ -371,14 +381,22 @@ export function FlagsPanelView() {
         {({ flags, message, source }) => (
           <>
             {message ? <p role="alert" className="mb-3 text-sm">{message}</p> : null}
-            <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-              {flags.map((flag) => (
-                <li key={flag.name} className="flex items-center justify-between px-4 py-3 text-sm">
-                  <code>{flag.name}</code>
-                  {flag.on === null ? <Badge tone="neutral">Unknown</Badge> : flag.on ? <Badge tone="good">On</Badge> : <Badge tone="neutral">Off</Badge>}
-                </li>
-              ))}
-            </ul>
+            {(['server', 'browser'] as const).map((side) => {
+              const list = flags.filter((flag) => flag.side === side)
+              return list.length === 0 ? null : (
+                <div key={side} className="mb-4">
+                  <h3 className={`mb-1 text-sm ${muted}`}>{side === 'server' ? 'Server (read at each request)' : 'Browser (baked in at build: redeploy to change)'}</h3>
+                  <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                    {list.map((flag) => (
+                      <li key={flag.name} className="flex items-center justify-between px-4 py-3 text-sm">
+                        <code>{flag.name}</code>
+                        {flag.on === null ? <Badge tone="neutral">Unknown</Badge> : flag.on ? <Badge tone="good">On</Badge> : <Badge tone="neutral">Off</Badge>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            })}
             {source ? <p className={`mt-2 text-xs ${muted}`}>As the site at {source} reports them.</p> : null}
           </>
         )}

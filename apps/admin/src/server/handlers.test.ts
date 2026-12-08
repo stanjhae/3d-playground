@@ -8,12 +8,14 @@ type Rows = {
   counts: Record<string, number>
   users: number
   failAdminCheck?: boolean
+  /** Inserts fail, as if the admin log were unreachable. */
+  failWrites?: boolean
   tables?: Record<string, unknown[]>
   /** What each rpc answers; anything not listed gets the moderation stand-in. */
   rpcs?: Record<string, unknown[]>
 }
 
-type Call = { kind: 'rpc'; fn: string; args: Record<string, unknown> } | { kind: 'read'; table: string }
+type Call = { kind: 'rpc'; fn: string; args: Record<string, unknown> } | { kind: 'read'; table: string } | { kind: 'write'; table: string; row: Record<string, unknown> }
 
 /**
  * A stand-in for the service client: tokens are user ids, `none` is invalid.
@@ -40,7 +42,7 @@ function stub(rows: Rows, calls: Call[] = []) {
     },
     rpc: (fn: string, args: Record<string, unknown>) => {
       calls.push({ kind: 'rpc', fn, args })
-      const result = { data: rows.rpcs?.[fn] ?? { slug: 'a'.repeat(16), reason: 'r', held_by: 'x', held_at: 'now', cleared_by: null, cleared_at: null }, error: null }
+      const result = { data: rows.rpcs && fn in rows.rpcs ? rows.rpcs[fn] : { slug: 'a'.repeat(16), reason: 'r', held_by: 'x', held_at: 'now', cleared_by: null, cleared_at: null }, error: null }
       return { single: async () => result, then: (resolve: (value: typeof result) => unknown) => resolve(result) }
     },
     from: (table: string) => {
@@ -63,8 +65,14 @@ function stub(rows: Rows, calls: Call[] = []) {
         maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
       }
 
-      for (const method of ['select', 'eq', 'in', 'is', 'ilike', 'order', 'limit']) {
+      for (const method of ['select', 'eq', 'in', 'is', 'ilike', 'order', 'limit', 'range']) {
         query[method] = () => query
+      }
+
+      query.insert = (row: Record<string, unknown>) => {
+        calls.push({ kind: 'write', table, row })
+        const written = { data: null, error: rows.failWrites ? { code: '500' } : null }
+        return { then: (resolve: (value: typeof written) => unknown) => resolve(written) }
       }
 
       return query
@@ -76,7 +84,15 @@ const DESIGN = '11111111-1111-4111-8111-111111111111'
 const REPORT = '22222222-2222-4222-8222-222222222222'
 
 const rows: Rows = { admins: ['boss'], counts: { designs: 12, publications: 5, publication_reports: 2 }, users: 40 }
-const config: AdminConfig = { siteUrl: 'https://site.example', posthogUrl: 'https://posthog.example/dashboard/1' }
+const config: AdminConfig = {
+  siteUrl: 'https://site.example',
+  posthogUrl: 'https://posthog.example/dashboard/1',
+  aiBudgetUsd: 50,
+  signals: { sentry: null, posthog: null, kv: null, github: null },
+}
+const SLUG = 'a'.repeat(16)
+const OPEN_REPORT = { publication_reports: [{ slug: SLUG, comment_id: null, reason: 'spam', status: 'open' }], publications: [{ owner_id: 'u1' }] }
+const writes = (calls: Call[]) => calls.filter((entry) => entry.kind === 'write')
 
 function siteHealth(body: unknown, status = 200): typeof fetch {
   return (async () => Response.json(body, { status })) as unknown as typeof fetch
@@ -115,6 +131,16 @@ const EVERY_ROUTE: { path: string; method: string; body?: unknown }[] = [
   { path: '/api/flags', method: 'GET' },
   { path: '/api/validation?section=funnel', method: 'GET' },
   { path: '/api/validation?section=feedback&from=2026-11-01&to=2026-12-06&format=csv', method: 'GET' },
+  { path: '/api/users?q=ann&page=2', method: 'GET' },
+  { path: `/api/user?id=${DESIGN}`, method: 'GET' },
+  { path: '/api/ai?from=2026-11-01', method: 'GET' },
+  { path: '/api/holds', method: 'GET' },
+  { path: '/api/holds', method: 'POST', body: { action: 'clear', slug: SLUG } },
+  { path: '/api/votes', method: 'GET' },
+  { path: '/api/audit', method: 'GET' },
+  { path: '/api/limits?from=2026-12-01', method: 'GET' },
+  { path: '/api/trends', method: 'GET' },
+  { path: '/api/signals', method: 'GET' },
 ]
 
 describe('the admin API gate', () => {
@@ -167,22 +193,113 @@ describe('the admin panels', () => {
     expect(overview.headers.get('cache-control')).toBe('no-store')
   })
 
-  test('users: newest first, searchable, with design counts', async () => {
-    const data = { ...rows, tables: { designs: [{ owner_id: 'u1' }, { owner_id: 'u1' }, { owner_id: 'u2' }], profiles: [{ owner_id: 'u1', display_name: 'Ann', handle: 'ann' }] } }
-    const all = await (await call('/api/users', 'boss', { data })).json()
-    expect(all.users.map((user: { id: string }) => user.id)).toEqual(['u2', 'u1'])
-    expect(all.users[1]).toMatchObject({ email: 'ann@example.com', createdAt: '2026-11-01T00:00:00Z', displayName: 'Ann', designs: 2 })
+  test('users: searched and paged in SQL', async () => {
+    const calls: Call[] = []
+    const userRows = [{ id: 'u1', email: 'ann@example.com', created_at: '2026-11-01T00:00:00Z', last_sign_in_at: null, display_name: 'Ann', handle: 'ann', designs: 2, total: 51 }]
+    const body = await (await call('/api/users?q=%20ANN%20&page=2', 'boss', { data: { ...rows, rpcs: { flp_admin_users: userRows } }, calls })).json()
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_admin_users', args: { p_query: 'ANN', p_limit: 50, p_offset: 50 } })
+    expect(body).toMatchObject({ total: 51, page: 2, pageSize: 50, users: [{ id: 'u1', email: 'ann@example.com', displayName: 'Ann', designs: 2 }] })
 
-    const found = await (await call('/api/users?q=ANN', 'boss', { data })).json()
-    expect(found).toMatchObject({ total: 1, users: [{ id: 'u1' }] })
+    const empty = await (await call('/api/users?page=nope', 'boss', { data: { ...rows, rpcs: { flp_admin_users: [] } } })).json()
+    expect(empty).toMatchObject({ total: 0, page: 1, users: [] })
   })
 
-  test('designs: unpublish revokes as the owner', async () => {
+  test('user: one account in full, 404 when there is none, 400 for a bad id', async () => {
+    const detail = { account: { id: DESIGN }, usage: { designs: 3 } }
+    const found = await call(`/api/user?id=${DESIGN}`, 'boss', { data: { ...rows, rpcs: { flp_admin_user_detail: detail as unknown as unknown[] } } })
+    expect(await found.json()).toEqual(detail)
+    expect((await call(`/api/user?id=${DESIGN}`, 'boss', { data: { ...rows, rpcs: { flp_admin_user_detail: null as unknown as unknown[] } } })).status).toBe(404)
+    expect((await call('/api/user?id=u1', 'boss')).status).toBe(400)
+  })
+
+  test('ai: the range goes to SQL and the budget comes from the admin settings', async () => {
+    const calls: Call[] = []
+    const usage = { totals: { calls: 1 }, days: [], models: [], top: [], monthMicros: 2_000_000 }
+    const body = await (await call('/api/ai?from=2026-12-01&to=2026-12-07', 'boss', { data: { ...rows, rpcs: { flp_admin_ai_usage: usage as unknown as unknown[] } }, calls })).json()
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_admin_ai_usage', args: { p_from: '2026-12-01T00:00:00.000Z', p_to: '2026-12-08T00:00:00.000Z' } })
+    expect(body).toMatchObject({ range: { from: '2026-12-01', to: '2026-12-07' }, monthMicros: 2_000_000, budgetMicros: 50_000_000 })
+    expect((await call('/api/ai?from=2026-13-01', 'boss')).status).toBe(400)
+  })
+
+  test('holds: clearing one lifts it and is logged', async () => {
+    const calls: Call[] = []
+    const data = { ...rows, tables: { publications: [{ owner_id: 'u1' }] } }
+    const response = await call('/api/holds', 'boss', { method: 'POST', body: { action: 'clear', slug: SLUG }, data, calls })
+    expect(response.status).toBe(200)
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_clear_moderation_hold', args: { p_slug: SLUG, p_cleared_by: 'admin: boss@example.com' } })
+    expect(writes(calls)).toEqual([
+      {
+        kind: 'write',
+        table: 'admin_actions',
+        row: { admin_id: 'boss', admin_email: 'boss@example.com', action: 'hold_clear', target_type: 'publication', target_id: SLUG, detail: { ownerId: 'u1' } },
+      },
+    ])
+    expect((await call('/api/holds', 'boss', { method: 'POST', body: { action: 'clear', slug: 'Bad Slug!' } })).status).toBe(400)
+  })
+
+  test('holds and votes: listed with titles and emails', async () => {
+    const data = {
+      ...rows,
+      tables: {
+        moderation_holds: [{ slug: SLUG, reason: 'Report: spam', held_by: 'admin: x', held_at: '2026-12-01T00:00:00Z', cleared_by: null, cleared_at: null }],
+        vote_audit: [{ slug: SLUG, voter_id: 'u2', flag: 'vote-burst', detail: '9 in 10 min', created_at: '2026-12-02T00:00:00Z' }],
+        publications: [{ slug: SLUG, title: 'Red tee', owner_id: 'u1' }],
+      },
+      rpcs: { flp_admin_emails: [{ id: 'u1', email: 'ann@example.com' }, { id: 'u2', email: 'bob@example.com' }] },
+    }
+    const holds = await (await call('/api/holds', 'boss', { data })).json()
+    expect(holds.holds).toEqual([expect.objectContaining({ slug: SLUG, title: 'Red tee', ownerId: 'u1', ownerEmail: 'ann@example.com' })])
+    const votes = await (await call('/api/votes', 'boss', { data })).json()
+    expect(votes.flags).toEqual([expect.objectContaining({ voterId: 'u2', voterEmail: 'bob@example.com', title: 'Red tee', flag: 'vote-burst' })])
+  })
+
+  test('limits: the range goes to SQL', async () => {
+    const calls: Call[] = []
+    const answer = { total: 3, byDay: [], byBucket: [], topAccounts: [], topAddresses: [], atQuota: [], deletions: { accounts: 0, designs: 1, recent: [] } }
+    const body = await (await call('/api/limits?from=2026-12-01&to=2026-12-07', 'boss', { data: { ...rows, rpcs: { flp_admin_refusals: answer as unknown as unknown[] } }, calls })).json()
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_admin_refusals', args: { p_from: '2026-12-01T00:00:00.000Z', p_to: '2026-12-08T00:00:00.000Z' } })
+    expect(body).toMatchObject({ total: 3, deletions: { designs: 1 } })
+  })
+
+  test('trends: the last 30 UTC days, with numbers as numbers', async () => {
+    const calls: Call[] = []
+    const day = { day: '2026-12-08', signups: 1, designs_created: 0, saves: 0, publishes: 0, votes: 0, comments: 0, matchup_picks: 0, uploads: 0, upload_bytes: '2048', ai_calls: 0, ai_cost_micros: '15', refusals: 0, deletions: 0 }
+    const body = await (await call('/api/trends', 'boss', { data: { ...rows, rpcs: { flp_admin_daily: [day] } }, calls })).json()
+    const args = (calls.find((entry) => entry.kind === 'rpc') as unknown as { args: { p_from: string; p_to: string } }).args
+    expect((Date.parse(args.p_to) - Date.parse(args.p_from)) / 86_400_000).toBe(29)
+    expect(body.days[0]).toMatchObject({ upload_bytes: 2048, ai_cost_micros: 15 })
+  })
+
+  test('signals: every source says what to set when it is off', async () => {
+    const body = await (await call('/api/signals', 'boss')).json()
+    expect(body.sentry).toEqual({ state: 'off', needs: ['SENTRY_API_TOKEN', 'SENTRY_ORG', 'SENTRY_PROJECT'] })
+    expect(body.counters.state).toBe('off')
+    expect(body.ci).toEqual({ state: 'off', needs: ['FLV_GITHUB_TOKEN', 'FLV_GITHUB_REPO'] })
+  })
+
+  test('audit: the admin log, newest first, paged', async () => {
+    const data = {
+      ...rows,
+      tables: { admin_actions: [{ id: 1, admin_email: 'boss@example.com', action: 'unpublish', target_type: 'design', target_id: DESIGN, detail: {}, created_at: '2026-12-08T00:00:00Z' }] },
+    }
+    const body = await (await call('/api/audit?page=1', 'boss', { data })).json()
+    expect(body).toMatchObject({ page: 1, actions: [{ id: 1, adminEmail: 'boss@example.com', action: 'unpublish', targetId: DESIGN }] })
+  })
+
+  test('designs: unpublish names the admin on the publication and in the log', async () => {
     const calls: Call[] = []
     const data = { ...rows, tables: { designs: [{ owner_id: 'u1', visibility: 'published' }] } }
     const response = await call('/api/designs', 'boss', { method: 'POST', body: { action: 'unpublish', designId: DESIGN }, data, calls })
     expect(response.status).toBe(200)
-    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_revoke_publication', args: { p_owner_id: 'u1', p_design_id: DESIGN } })
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_revoke_publication_operator', args: { p_design_id: DESIGN, p_operator: 'admin: boss@example.com' } })
+    expect(writes(calls)).toEqual([
+      { kind: 'write', table: 'admin_actions', row: expect.objectContaining({ action: 'unpublish', target_type: 'design', target_id: DESIGN, detail: { ownerId: 'u1' } }) },
+    ])
+  })
+
+  test('designs: paged', async () => {
+    const body = await (await call('/api/designs?page=3', 'boss')).json()
+    expect(body).toMatchObject({ page: 3, pageSize: 50 })
   })
 
   test('designs: unpublishing a private design is a 409, and a bad body a 400', async () => {
@@ -193,25 +310,42 @@ describe('the admin panels', () => {
 
   test('reports: hide on a design report takes it down, then closes the report as actioned', async () => {
     const calls: Call[] = []
-    const data = { ...rows, tables: { publication_reports: [{ slug: 'a'.repeat(16), comment_id: null, reason: 'spam', status: 'open' }] } }
+    const data = { ...rows, tables: OPEN_REPORT }
     const response = await call('/api/reports', 'boss', { method: 'POST', body: { id: REPORT, action: 'hide' }, data, calls })
     expect(response.status).toBe(200)
     const rpcs = calls.filter((entry) => entry.kind === 'rpc').map((entry) => (entry as { fn: string }).fn)
     expect(rpcs).toEqual(['flp_take_down_publication', 'flp_resolve_report'])
     expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_resolve_report', args: { p_id: REPORT, p_status: 'actioned', p_operator: 'admin: boss@example.com' } })
+    expect(writes(calls)).toEqual([
+      {
+        kind: 'write',
+        table: 'admin_actions',
+        row: expect.objectContaining({ action: 'report_hide', target_type: 'report', target_id: REPORT, detail: { slug: SLUG, commentId: null, reason: 'spam', ownerId: 'u1' } }),
+      },
+    ])
   })
 
   test('reports: hide on a comment report hides the comment', async () => {
     const calls: Call[] = []
-    const data = { ...rows, tables: { publication_reports: [{ slug: 'a'.repeat(16), comment_id: 'c1', reason: 'offensive', status: 'open' }] } }
+    const data = { ...rows, tables: { ...OPEN_REPORT, publication_reports: [{ slug: SLUG, comment_id: 'c1', reason: 'offensive', status: 'open' }] } }
     await call('/api/reports', 'boss', { method: 'POST', body: { id: REPORT, action: 'hide' }, data, calls })
     expect(calls.filter((entry) => entry.kind === 'rpc').map((entry) => (entry as { fn: string }).fn)).toEqual(['flp_hide_comment_operator', 'flp_resolve_report'])
   })
 
   test('reports: dismiss closes it without hiding anything', async () => {
     const calls: Call[] = []
-    await call('/api/reports', 'boss', { method: 'POST', body: { id: REPORT, action: 'dismiss' }, calls })
-    expect(calls).toEqual([{ kind: 'rpc', fn: 'flp_resolve_report', args: { p_id: REPORT, p_status: 'dismissed', p_operator: 'admin: boss@example.com' } }])
+    await call('/api/reports', 'boss', { method: 'POST', body: { id: REPORT, action: 'dismiss' }, data: { ...rows, tables: OPEN_REPORT }, calls })
+    expect(calls.filter((entry) => entry.kind === 'rpc')).toEqual([
+      { kind: 'rpc', fn: 'flp_resolve_report', args: { p_id: REPORT, p_status: 'dismissed', p_operator: 'admin: boss@example.com' } },
+    ])
+    expect(writes(calls).map((entry) => (entry as unknown as { row: { action: string } }).row.action)).toEqual(['report_dismiss'])
+  })
+
+  test('reports: a closed or missing report is a 404 and nothing is logged', async () => {
+    const calls: Call[] = []
+    const response = await call('/api/reports', 'boss', { method: 'POST', body: { id: REPORT, action: 'dismiss' }, calls })
+    expect(response.status).toBe(404)
+    expect(writes(calls)).toEqual([])
   })
 
   test('health: the site answer and the hosted-check record', async () => {
@@ -223,9 +357,12 @@ describe('the admin panels', () => {
   test('flags: as the site reports them, unknown when it doesn’t', async () => {
     const on = await (await call('/api/flags', 'boss')).json()
     expect(on.flags).toEqual([
-      { name: 'VITE_AI_ASSIST', on: true },
-      { name: 'FLP_AI_ASSIST', on: false },
+      { name: 'VITE_AI_ASSIST', on: true, side: 'browser' },
+      { name: 'FLP_AI_ASSIST', on: false, side: 'server' },
     ])
+
+    const many = await (await call('/api/flags', 'boss', { fetchImpl: siteHealth({ ok: true, flags: { VITE_FLP_TRIMS: false, FLP_COMMUNITY: true, 'bad name': true } }) })).json()
+    expect(many.flags.map((flag: { name: string }) => flag.name)).toEqual(['VITE_FLP_TRIMS', 'FLP_COMMUNITY'])
 
     const old = await (await call('/api/flags', 'boss', { fetchImpl: siteHealth({ ok: true }) })).json()
     expect(old.flags.every((flag: { on: unknown }) => flag.on === null)).toBe(true)
@@ -328,8 +465,49 @@ describe('the Validation view', () => {
   })
 })
 
+describe('the admin log', () => {
+  const funnel = [{ step: 'signed_up', label: 'Signed up', accounts: 1, main: true, ord: 1 }]
+
+  test('a CSV export is recorded before the file is sent', async () => {
+    const calls: Call[] = []
+    const response = await call('/api/validation?section=funnel&from=2026-11-01&format=csv', 'boss', { data: { ...rows, rpcs: { flp_admin_funnel: funnel } }, calls })
+    expect(response.status).toBe(200)
+    expect(writes(calls)).toEqual([
+      {
+        kind: 'write',
+        table: 'admin_actions',
+        row: { admin_id: 'boss', admin_email: 'boss@example.com', action: 'export', target_type: 'export', target_id: 'funnel', detail: { section: 'funnel', from: '2026-11-01', to: null } },
+      },
+    ])
+  })
+
+  test('no record, no export', async () => {
+    const response = await call('/api/validation?section=funnel&format=csv', 'boss', { data: { ...rows, failWrites: true, rpcs: { flp_admin_funnel: funnel } } })
+    expect(response.status).toBe(502)
+    expect(response.headers.get('content-type')).not.toMatch(/csv/)
+  })
+
+  test('a write that happened still answers ok when the record fails', async () => {
+    const data = { ...rows, failWrites: true, tables: { designs: [{ owner_id: 'u1', visibility: 'published' }] } }
+    const response = await call('/api/designs', 'boss', { method: 'POST', body: { action: 'unpublish', designId: DESIGN }, data })
+    expect(response.status).toBe(200)
+  })
+
+  test('reading the JSON view is not an export', async () => {
+    const calls: Call[] = []
+    await call('/api/validation?section=funnel', 'boss', { data: { ...rows, rpcs: { flp_admin_funnel: funnel } }, calls })
+    expect(writes(calls)).toEqual([])
+  })
+})
+
 describe('adminConfig', () => {
   test('keeps only http(s) URLs, without a trailing slash', () => {
-    expect(adminConfig({ FLV_SITE_URL: 'https://site.example/', FLV_POSTHOG_URL: 'javascript:alert(1)' })).toEqual({ siteUrl: 'https://site.example', posthogUrl: null })
+    expect(adminConfig({ FLV_SITE_URL: 'https://site.example/', FLV_POSTHOG_URL: 'javascript:alert(1)' })).toMatchObject({ siteUrl: 'https://site.example', posthogUrl: null, aiBudgetUsd: null })
+  })
+
+  test('reads the AI budget only when it is a number', () => {
+    expect(adminConfig({ FLP_AI_MONTHLY_BUDGET_USD: '25.5' }).aiBudgetUsd).toBe(25.5)
+    expect(adminConfig({ FLP_AI_MONTHLY_BUDGET_USD: 'lots' }).aiBudgetUsd).toBeNull()
+    expect(adminConfig({ FLP_AI_MONTHLY_BUDGET_USD: '-1' }).aiBudgetUsd).toBeNull()
   })
 })

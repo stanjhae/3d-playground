@@ -8,4 +8,9 @@ export class AccountDeletionError extends Error {
 }
 
 /** Removes the account's files, then the account; its rows go by cascade. */
-export function deleteAccountAndFiles(options: { admin: SupabaseClient; userId: string }): Promise<{ files: number }>
+export function deleteAccountAndFiles(options: {
+  admin: SupabaseClient
+  userId: string
+  /** Who asked: the person themself (default) or an operator. */
+  by?: 'self' | 'operator'
+}): Promise<{ files: number }>

@@ -9,7 +9,7 @@ insert into auth.users (id, email) values
 
 insert into public.admins (user_id, note) values ('d4d4d4d4-1111-4111-8111-111111111111', 'test');
 
-select is((select count(*)::int from public.admins), 1, 'the service role reads admins');
+select is((select count(*)::int from public.admins where user_id in ('d4d4d4d4-1111-4111-8111-111111111111', 'e5e5e5e5-2222-4222-8222-222222222222')), 1, 'the service role reads admins');
 
 -- No browser role can read the list or add itself.
 select ok(not has_table_privilege('anon', 'public.admins', 'select'), 'anon cannot read admins');
@@ -34,7 +34,7 @@ select throws_ok(
 );
 
 delete from auth.users where id = 'd4d4d4d4-1111-4111-8111-111111111111';
-select is((select count(*)::int from public.admins), 0, 'deleting the account removes its admin row');
+select is((select count(*)::int from public.admins where user_id = 'd4d4d4d4-1111-4111-8111-111111111111'), 0, 'deleting the account removes its admin row');
 
 select * from finish();
 rollback;

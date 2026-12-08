@@ -107,3 +107,29 @@ export async function resolveReport({ admin, id, status, resolvedBy }) {
     throw moderationFailure({ error, notFound: new ModerationError(`No open report has the id ${id}`, 'not_found') })
   }
 }
+
+/** Holds still in force, newest first. */
+export async function activeHolds({ admin }) {
+  const { data, error } = await admin.from('moderation_holds').select('*').is('cleared_at', null).order('held_at', { ascending: false })
+
+  if (error) {
+    throw new ModerationError('Holds could not be listed', 'failed')
+  }
+
+  return data.map(holdFromRow)
+}
+
+/** Recent vote-integrity signs (`public.vote_audit`), newest first. Operators only. */
+export async function listVoteAudit({ admin, limit = 50 }) {
+  const { data, error } = await admin
+    .from('vote_audit')
+    .select('slug, voter_id, flag, detail, created_at')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  if (error) {
+    throw new ModerationError('The vote audit could not be read', 'failed')
+  }
+
+  return data.map((row) => ({ slug: row.slug, voterId: row.voter_id, flag: row.flag, detail: row.detail, createdAt: row.created_at }))
+}
