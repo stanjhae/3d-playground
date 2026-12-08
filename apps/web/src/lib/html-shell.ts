@@ -37,6 +37,18 @@ export function replaceSiteHead({ shell, head }: { shell: string; head: string }
   return stripped.replace(/<\/head>/i, `${head}\n  </head>`)
 }
 
+/**
+ * Makes the shell's share-card image URLs absolute. Link previews (Slack,
+ * WhatsApp, X) ignore a relative `og:image`, and the plain shell is what
+ * /vote, /ranking, /sign-in and the other app routes are served with.
+ */
+export function absoluteShellImages({ shell, origin }: { shell: string; origin: string }) {
+  return shell.replace(
+    /(<meta\b[^>]*\b(?:property="og:image"|name="twitter:image")[^>]*\bcontent=")(\/[^"]*)"/gi,
+    (_match, before: string, path: string) => `${before}${origin}${path}"`,
+  )
+}
+
 /** Puts `html` immediately before the empty app root. */
 export function injectBeforeRoot({ shell, html }: { shell: string; html: string }) {
   if (!/<div id="root"><\/div>/.test(shell)) {

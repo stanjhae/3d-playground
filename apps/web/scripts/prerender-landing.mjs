@@ -78,10 +78,11 @@ if (failures.length > 0) {
   process.exit(1)
 }
 
-writeFileSync(new URL('app.html', dist), shell)
+const appShell = landing.absoluteShellImages({ shell, origin })
+writeFileSync(new URL('app.html', dist), appShell)
 // Paths that aren't app routes (vercel.json lists them) get this, with a
 // real 404 status: the app shell, which shows its own not-found page.
-writeFileSync(new URL('404.html', dist), shell)
+writeFileSync(new URL('404.html', dist), appShell)
 writeFileSync(new URL('index.html', dist), html)
 writeFileSync(new URL('robots.txt', dist), landing.robotsTxt({ origin, indexable }))
 writeFileSync(new URL('sitemap.xml', dist), landing.sitemapXml({ origin }))
