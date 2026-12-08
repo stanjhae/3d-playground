@@ -279,26 +279,20 @@ export function PaintToolbar({
               </button>
             </div>
           ) : null}
-          <ul className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Brush colour" className="flex flex-wrap gap-2">
             {INK_COLORS.map((color) => (
-              <li key={color.id}>
-                <button
-                  type="button"
-                  aria-label={color.name}
-                  aria-pressed={paintColor === color.value}
-                  onClick={() => {
-                    setPaintColor({ paintColor: color.value })
-                    setPaintTool({ paintTool: 'brush' })
-                  }}
-                  className={cn('size-11 border', {
-                    'border-flv-accent': paintColor === color.value,
-                    'border-flv-line': paintColor !== color.value,
-                  })}
-                  style={{ backgroundColor: color.value }}
-                />
-              </li>
+              <Swatch
+                key={color.id}
+                name={color.name}
+                color={color.value}
+                selected={paintColor.toLowerCase() === color.value.toLowerCase()}
+                onClick={() => {
+                  setPaintColor({ paintColor: color.value })
+                  setPaintTool({ paintTool: 'brush' })
+                }}
+              />
             ))}
-          </ul>
+          </div>
           {/* Any colour, an eyedropper and recent colours, for everyone (Pro folded in, 1 Dec). */}
           <ProColour
             label="Brush colour"
@@ -309,7 +303,10 @@ export function PaintToolbar({
             }}
           />
           <label className="flex flex-col gap-1">
-            <span className={chromeMutedClass()}>{FLV_COPY.brushSize}</span>
+            <span className={cn('flex justify-between', chromeMutedClass())}>
+              <span>{FLV_COPY.brushSize}</span>
+              <span aria-hidden className="tabular-nums">{Math.round(paintWidth * 1000)}</span>
+            </span>
             <input
               type="range"
               min={0.01}
@@ -325,7 +322,10 @@ export function PaintToolbar({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className={chromeMutedClass()}>{FLV_COPY.brushOpacity}</span>
+            <span className={cn('flex justify-between', chromeMutedClass())}>
+              <span>{FLV_COPY.brushOpacity}</span>
+              <span aria-hidden className="tabular-nums">{Math.round(paintOpacity * 100)}%</span>
+            </span>
             <input
               type="range"
               min={0}
@@ -341,7 +341,10 @@ export function PaintToolbar({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className={chromeMutedClass()}>{FLV_COPY.brushHardness}</span>
+            <span className={cn('flex justify-between', chromeMutedClass())}>
+              <span>{FLV_COPY.brushHardness}</span>
+              <span aria-hidden className="tabular-nums">{Math.round(paintHardness * 100)}%</span>
+            </span>
             <input
               type="range"
               min={0}

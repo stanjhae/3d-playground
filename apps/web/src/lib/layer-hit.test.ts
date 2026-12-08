@@ -537,7 +537,7 @@ describe('touch reach on handles (8 Dec)', () => {
     kind: 'text' as const,
     panel: 'front' as const,
     content: 'HELLO',
-    face: 'serif' as const,
+    face: 'sans' as const,
     color: '#000',
     x: 0.5,
     y: 0.5,
