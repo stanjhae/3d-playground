@@ -109,12 +109,13 @@ export function PaintToolbar({
       const drawn = await uploadablePng({ file })
 
       if (!drawn.ok) {
-        setArtworkError(drawn.message)
+        setArtworkError(cloudDesign ? `Upload failed: ${drawn.message}` : drawn.message)
         return
       }
 
       const prepared = await prepareUpload({
-        file: drawn.file === file ? file : Object.assign(drawn.file, { name: file.name }),
+        file: drawn.file,
+        name: file.name,
         limits: cloudDesign ? CLOUD_UPLOAD_LIMITS : GUEST_UPLOAD_LIMITS,
       })
 

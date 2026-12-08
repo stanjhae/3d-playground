@@ -109,11 +109,20 @@ async function encode({
  * `file` as something within `limits`: as picked when it already is,
  * otherwise redrawn. An SVG must be drawn to a PNG first (`uploadablePng`).
  */
-export async function prepareUpload({ file, limits }: { file: Blob & { name?: string }; limits: UploadLimits }): Promise<PreparedUpload> {
+export async function prepareUpload({
+  file,
+  name,
+  limits,
+}: {
+  file: Blob
+  /** The picked file's name: a HEIC photo is known by it when its type is blank. */
+  name?: string
+  limits: UploadLimits
+}): Promise<PreparedUpload> {
   const image = await decode({ file })
 
   if (!image) {
-    return { ok: false, message: isHeic({ file: { type: file.type, name: file.name } }) ? UPLOAD_MESSAGES.heic : UPLOAD_MESSAGES.unreadable }
+    return { ok: false, message: isHeic({ file: { type: file.type, name } }) ? UPLOAD_MESSAGES.heic : UPLOAD_MESSAGES.unreadable }
   }
 
   try {
