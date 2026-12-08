@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 
+import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { acceptTerms, reportDesign } from '../../lib/flp-api/client'
 import type { DesignComment } from '../../lib/flp-api/contract'
@@ -193,7 +194,7 @@ export default function Comments({ slug }: { slug: string }) {
         </form>
       ) : status === 'signed-out' ? (
         // A button like Sign in to vote and Sign in to follow, not a stray underlined line (MVP pass, 8 Dec).
-        <Link to="/sign-in" search={{ returnTo: `/s/${slug}` }} className={cn(buttonClass({ variant: 'secondary' }), 'w-fit')}>
+        <Link to="/sign-in" search={{ returnTo: `/s/${slug}` }} className={cn(buttonClass({ variant: 'secondary' }), 'w-fit')} onClick={() => void track({ name: 'sign_in_prompted', properties: { source: 'comment' } })}>
           Sign in to comment
         </Link>
       ) : null}

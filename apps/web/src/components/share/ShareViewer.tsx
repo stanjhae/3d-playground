@@ -512,7 +512,7 @@ export default function ShareViewer({
   return (
     <ViewerBoundary onError={() => handlers.current.onFail()}>
       <Canvas
-        shadows
+        shadows="percentage"
         frameloop="demand"
         dpr={[1, 2]}
         camera={{ fov: 36, near: 0.1, far: 2000 }}

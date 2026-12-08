@@ -6,7 +6,6 @@ import { CameraPresetBar } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
 import { ColourwaySwitch } from '../components/editor/ColourwaysPanel'
 import { StudioRail } from '../components/editor/StudioRail'
-import { TooltipLayer } from '../components/ui/TooltipLayer'
 import { CommandPalette, useCommandPalette } from '../components/editor/CommandPalette'
 import { IS_APPLE_KEYBOARD, STUDIO_SHORTCUT } from '../lib/studio-keys'
 import { ChevronDown, Search } from 'lucide-react'
@@ -116,7 +115,7 @@ import {
   studioPhoneStageClass,
   studioPhoneToolsClass,
 } from '../lib/studio-chrome'
-import { trackAssumptionOnce } from '../lib/assumption-events'
+import { track, trackAssumptionOnce } from '../lib/assumption-events'
 import { useStudioMode } from '../lib/studio-mode'
 import { useMoodBoard } from '../lib/mood-board-shared'
 import { layersDockCollapsed, useStudioChromePrefs } from '../lib/studio-chrome-prefs'
@@ -1040,7 +1039,12 @@ function AtelierHome() {
                   <p className="font-body text-sm text-flv-ink">
                     Sign in to publish this design and collect votes. It saves to your account as you work.
                   </p>
-                  <Link to="/sign-in" search={{ returnTo: location.href }} className={buttonClass({ wide: true })}>
+                  <Link
+                    to="/sign-in"
+                    search={{ returnTo: location.href }}
+                    className={buttonClass({ wide: true })}
+                    onClick={() => void track({ name: 'sign_in_prompted', properties: { source: 'publish' } })}
+                  >
                     Sign in to publish
                   </Link>
                   <p className="font-body text-xs text-flv-muted">
@@ -1095,7 +1099,6 @@ function AtelierHome() {
         </DualStudio>
       )}
       <StudioAnnouncer />
-      <TooltipLayer />
       {mode === 'design' ? <CommandPalette /> : null}
     </section>
   )

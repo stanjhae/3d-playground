@@ -52,7 +52,7 @@ export function TextStyleControls({
             className={cn(
               'min-h-9 rounded-full border px-3 disabled:opacity-50',
               chromeTextClass(),
-              outline ? 'border-flv-accent text-flv-accent' : 'border-flv-line text-flv-muted hover:text-flv-ink',
+              outline ? 'border-flv-ink bg-flv-ink text-white' : 'border-flv-line text-flv-muted hover:text-flv-ink',
             )}
           >
             {outline ? 'On' : 'Off'}

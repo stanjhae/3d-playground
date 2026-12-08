@@ -180,7 +180,7 @@ export default function LandingCloth({
 
   return (
     <Canvas
-      shadows={!coarsePointer}
+      shadows={coarsePointer ? false : "percentage"}
       dpr={[1, 1.75]}
       frameloop={active ? 'demand' : 'never'}
       camera={{

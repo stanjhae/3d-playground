@@ -1,6 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
+import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { remixPublishedDesign } from '../../lib/flp-api/client'
 import type { RemixInfo } from '../../lib/flp-api/contract'
@@ -100,7 +101,7 @@ export function RemixButton({ slug, seq, info }: { slug: string; seq: number; in
           {busy ? REMIX_COPY.busy : REMIX_COPY.button}
         </button>
       ) : (
-        <Link to="/sign-in" search={{ returnTo: remixReturnPath({ slug }) }} className={secondaryClass} aria-describedby="remix-hint">
+        <Link to="/sign-in" search={{ returnTo: remixReturnPath({ slug }) }} className={secondaryClass} aria-describedby="remix-hint" onClick={() => void track({ name: 'sign_in_prompted', properties: { source: 'remix' } })}>
           {REMIX_COPY.signIn}
         </Link>
       )}

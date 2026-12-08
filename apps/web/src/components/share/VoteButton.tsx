@@ -138,6 +138,8 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
           to="/sign-in"
           search={{ returnTo: `/s/${slug}` }}
           className={primaryClass}
+          // Where signed-out voters stop: the vote funnel's missing step (docs/analytics.md).
+          onClick={() => void track({ name: 'sign_in_prompted', properties: { source: 'vote' } })}
         >
           Sign in to vote
         </Link>

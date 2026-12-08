@@ -1,6 +1,7 @@
 import { useThree } from '@react-three/fiber'
 import { Component, useEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { buttonClass } from '../ui/Button'
 import { clothColorOf } from '../../lib/cloth-color'
 import { colourWords } from '../../lib/colour-words'
 import { useEditorStore } from '../../lib/editor-store'
@@ -159,7 +160,7 @@ function PreviewNotice({
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-11 px-3 font-body text-xs tracking-[0.1em] text-flv-ink uppercase underline underline-offset-4 hover:text-flv-accent"
+          className={buttonClass({ variant: 'secondary' })}
         >
           Try again
         </button>
