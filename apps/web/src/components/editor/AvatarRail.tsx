@@ -3,6 +3,7 @@ import { lazy, Suspense, useMemo, useState } from 'react'
 import { type AvatarDisplay, useAvatarDisplay } from '../../lib/avatar-display'
 import { avatarFigure, FIGURE_BOX } from '../../lib/avatar-figure'
 import { cn } from '../../lib/cn'
+import { chipClass } from '../ui/Button'
 import {
   getAvatarById,
   listAvatars,
@@ -135,11 +136,7 @@ export function AvatarRail() {
             onClick={() => {
               setFilter(entry.id)
             }}
-            className={cn('min-h-9 rounded-full border px-3', chromeTextClass(), {
-              'border-flv-accent text-flv-accent': filter === entry.id,
-              'border-flv-line text-flv-muted hover:text-flv-accent':
-                filter !== entry.id,
-            })}
+            className={chipClass({ selected: filter === entry.id })}
           >
             {entry.label}
           </button>
@@ -199,6 +196,8 @@ export function AvatarRail() {
           <FitPanel />
         </Suspense>
       ) : null}
+      {/* Figure or Ghost only means something once a figure is chosen (MVP pass, 8 Dec). */}
+      {avatarId ? (
       <div className="flex flex-col gap-2">
         {/* A viewing choice on this device: published pictures always show the figure. */}
         <p className={chromeKickerClass()}>Mannequin</p>
@@ -213,16 +212,14 @@ export function AvatarRail() {
               onClick={() => {
                 setDisplay(entry.id)
               }}
-              className={cn('min-h-9 rounded-full border px-3', chromeTextClass(), {
-                'border-flv-accent text-flv-accent': display === entry.id,
-                'border-flv-line text-flv-muted hover:text-flv-accent': display !== entry.id,
-              })}
+              className={chipClass({ selected: display === entry.id })}
             >
               {entry.label}
             </button>
           ))}
         </RadioGroup>
       </div>
+      ) : null}
       <div className="flex flex-col gap-2">
         {/* It lights the stage and is the backdrop of the published pictures,
             so it is a real setting, not a concept preview (UX review 26 Nov). */}
@@ -241,15 +238,7 @@ export function AvatarRail() {
               onClick={() => {
                 setStudioEnv({ studioEnv: entry.id })
               }}
-              className={cn(
-                'min-h-9 rounded-full border px-3',
-                chromeTextClass(),
-                {
-                  'border-flv-accent text-flv-accent': studioEnv === entry.id,
-                  'border-flv-line text-flv-muted hover:text-flv-accent':
-                    studioEnv !== entry.id,
-                },
-              )}
+              className={chipClass({ selected: studioEnv === entry.id })}
             >
               {entry.label}
             </button>

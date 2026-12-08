@@ -1,10 +1,8 @@
 import { useState } from 'react'
 
 import { useEditorStore, usePatternFit } from '../../lib/editor-store'
-import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
-
-const SIMPLIFIED_CONFIRM =
-  'Turn Pattern on? This garment is rebuilt from simplified pieces, so its shape changes (the cut, the hem, the neckline). You can undo this.'
+import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 
 /**
  * Pattern on the Garment step: draw the garment's real pieces in 2D
@@ -12,6 +10,9 @@ const SIMPLIFIED_CONFIRM =
  * it off asks first, since pattern edits are dropped. On a garment whose
  * pieces are simpler than its model, turning it on asks first too, since
  * the garment is rebuilt from them and its shape changes.
+ *
+ * It sits in a card like the rest of the panel, and asks in the studio's
+ * own dialog rather than the browser's (MVP pass, 8 Dec).
  */
 export function PatternSwitch() {
   const on = useEditorStore((state) => Boolean(state.document.pattern))
@@ -19,11 +20,18 @@ export function PatternSwitch() {
   const disablePattern = useEditorStore((state) => state.disablePattern)
   const simplified = usePatternFit() === 'simplified'
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState<'on' | 'off' | null>(null)
+
+  async function turnOn() {
+    setBusy(true)
+    await enablePattern()
+    setBusy(false)
+  }
 
   return (
-    <section className="flex flex-col gap-1 border-b border-flv-line pb-3" data-testid="pattern-switch">
-      <label className={`flex min-h-11 items-center justify-between gap-3 ${chromeTextClass()}`}>
-        <span className="flex flex-col">
+    <section className={railFrameClass()} data-testid="pattern-switch">
+      <label className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 ${chromeTextClass()}`}>
+        <span className="flex flex-col gap-1">
           <span className={chromeKickerClass()}>Pattern</span>
           <span className={chromeMutedClass()}>Reshape the garment’s real pieces; the 3D garment is sewn from them.</span>
           {simplified && !on ? (
@@ -38,25 +46,50 @@ export function PatternSwitch() {
           aria-label="Pattern"
           checked={on}
           disabled={busy}
-          onChange={async (event) => {
+          onChange={(event) => {
             if (event.target.checked) {
-              if (simplified && !window.confirm(SIMPLIFIED_CONFIRM)) {
+              if (simplified) {
+                setAsking('on')
                 return
               }
 
-              setBusy(true)
-              await enablePattern()
-              setBusy(false)
+              void turnOn()
               return
             }
 
-            if (window.confirm('Leave Pattern mode? Your pattern edits go, and the garment goes back to its usual shape. You can undo this.')) {
-              disablePattern()
-            }
+            setAsking('off')
           }}
-          className="size-5 accent-flv-accent"
+          className="size-5 shrink-0 accent-flv-accent"
         />
       </label>
+      <ConfirmDialog
+        open={asking === 'on'}
+        title="Turn Pattern on?"
+        confirmLabel="Turn it on"
+        onCancel={() => setAsking(null)}
+        onConfirm={() => {
+          setAsking(null)
+          void turnOn()
+        }}
+      >
+        <p>
+          This garment is rebuilt from simplified pieces, so its shape changes (the cut, the hem, the neckline). You
+          can undo this.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={asking === 'off'}
+        title="Leave Pattern mode?"
+        confirmLabel="Leave Pattern"
+        cancelLabel="Keep Pattern"
+        onCancel={() => setAsking(null)}
+        onConfirm={() => {
+          setAsking(null)
+          disablePattern()
+        }}
+      >
+        <p>Your pattern edits go, and the garment goes back to its usual shape. You can undo this.</p>
+      </ConfirmDialog>
     </section>
   )
 }

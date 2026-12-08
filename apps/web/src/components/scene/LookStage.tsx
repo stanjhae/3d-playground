@@ -21,7 +21,8 @@ export function LookStage({
   return (
     <div className="relative h-full min-h-80 w-full">
       <Canvas
-        shadows
+        // PCF, as StudioStage sets: plain `shadows` asks three for the deprecated soft map, which warns.
+        shadows="percentage"
         frameloop="demand"
         camera={{
           position: [...STUDIO_CAMERA.position],

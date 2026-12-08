@@ -111,7 +111,8 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
       ) : null}
       <WebglGuard>
         <Canvas
-          shadows
+          // PCF, as StudioStage sets: plain `shadows` asks three for the deprecated soft map, which warns.
+          shadows="percentage"
           frameloop="demand"
           camera={{
             position: [...STUDIO_CAMERA.position],

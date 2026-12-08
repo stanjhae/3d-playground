@@ -314,19 +314,17 @@ test('the gown has no Pattern switch, and the coat says it is simplified before 
   // The coat's pieces are simpler than its model: it says so, and asks first.
   await open({ label: /^Coat/, button: 'Create a coat' })
   await expect(page.getByTestId('pattern-simplified')).toContainText('simplified')
-  const asked: string[] = []
-  page.once('dialog', async (dialog) => {
-    asked.push(dialog.message())
-    await dialog.dismiss()
-  })
+  // It asks in the studio's own dialog (MVP pass, 8 Dec), not the browser's.
+  const ask = page.getByRole('dialog', { name: 'Turn Pattern on?' })
   await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  await expect.poll(() => asked.length).toBe(1)
-  expect(asked[0]).toContain('simplified pieces')
+  await expect(ask).toContainText('simplified pieces')
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(ask).toHaveCount(0)
   await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).not.toBeChecked()
   await expect(page.getByTestId('pattern-editor')).toHaveCount(0)
 
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await ask.getByRole('button', { name: 'Turn it on' }).click()
   await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('pattern-simplified')).toHaveCount(0)
   expectNoCspViolations({ violations })

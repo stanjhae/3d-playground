@@ -6,6 +6,7 @@ import { Lock } from 'lucide-react'
 import { ComingSoonBadge } from '../ui/ComingSoonBadge'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { cn } from '../../lib/cn'
+import { chipClass } from '../ui/Button'
 import type { GarmentId } from '../../lib/design-schema'
 import { resolveGarmentId } from '../../lib/design-schema'
 import { useEditorStore } from '../../lib/editor-store'
@@ -110,15 +111,7 @@ export function SilhouetteSwitch({
                 setGarmentId({ garmentId: first.id })
               }
             }}
-            className={cn(
-              'min-h-9 rounded-full border px-3',
-              chromeTextClass(),
-              {
-                'border-flv-accent text-flv-accent': category === entry.id,
-                'border-flv-line text-flv-muted hover:text-flv-accent':
-                  category !== entry.id,
-              },
-            )}
+            className={chipClass({ selected: category === entry.id })}
           >
             {FLV_COPY[entry.labelKey]}
           </button>
@@ -158,7 +151,7 @@ export function SilhouetteSwitch({
                 )}
               >
                 {isCurrent ? (
-                  <span className="absolute top-2 right-2 text-flv-accent">
+                  <span aria-hidden className="absolute top-2 right-2 text-flv-accent">
                     ✓
                   </span>
                 ) : null}
