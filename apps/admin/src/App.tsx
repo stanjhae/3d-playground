@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 
 import { AiPanel, ActivityLogPanel, ModerationPanel, UserDetailPanel } from './insights.tsx'
 import { LimitsPanelView } from './ops.tsx'
@@ -142,6 +142,12 @@ function Gate() {
     return () => window.removeEventListener('hashchange', follow)
   }, [])
 
+  // On a narrow screen the tab row scrolls: keep the current tab in view.
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [tab, access.state])
+
   const signOut = () => supabase!.auth.signOut()
 
   if (access.state === 'checking') {
@@ -165,10 +171,12 @@ function Gate() {
         <p className="text-sm text-neutral-500">Signed in as {access.email}</p>
         <button className="text-sm underline" onClick={signOut}>Sign out</button>
       </div>
-      {/* One row: it scrolls sideways on a narrow screen instead of wrapping into a block of links. */}
+      {/* One row: it scrolls sideways on a narrow screen instead of wrapping into a block of links,
+          with a thin scrollbar left visible so a mouse can reach the last tabs. */}
       <nav
+        ref={nav}
         aria-label="Panels"
-        className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-neutral-200 bg-neutral-50/95 px-4 backdrop-blur [scrollbar-width:none] print:hidden sm:-mx-6 sm:px-6 dark:border-neutral-800 dark:bg-neutral-950/95"
+        className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-neutral-200 bg-neutral-50/95 px-4 backdrop-blur [scrollbar-width:thin] print:hidden sm:-mx-6 sm:px-6 dark:border-neutral-800 dark:bg-neutral-950/95"
       >
         {TABS.map((item) => {
           const current = tab === item.id || (tab === 'user' && item.id === 'users')

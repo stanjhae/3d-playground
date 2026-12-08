@@ -62,7 +62,7 @@ function Sparkline({ series, format, label }: { series: TrendSummary['series']; 
       ) : null}
       </div>
       <p className={`mt-1 text-xs tabular-nums ${muted}`} aria-live="polite">
-        {last ? (hover === null ? `Today so far: ${format(last.value)}` : `${last.day}: ${format(last.value)}`) : '—'}
+        {last ? (hover === null ? `Today so far (${last.day} UTC): ${format(last.value)}` : `${last.day}: ${format(last.value)}`) : '—'}
       </p>
     </div>
   )
