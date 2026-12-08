@@ -3,7 +3,7 @@ import { Pencil, Search } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 
-import { trackAssumption } from '../../lib/assumption-events'
+import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { cn } from '../../lib/cn'
 import type { CreateStepId } from '../../lib/create-steps'
@@ -593,7 +593,8 @@ async function duplicateOpenDesign({ navigate }: { navigate: Navigate }) {
     return
   }
 
-  void trackAssumption({ name: 'design_created' })
+  // Which garment, and that it began as a copy (analytics session, 8 Dec).
+  void track({ name: 'design_created', properties: { garment: documentGarment({ document }), source: 'copy' } })
   await navigate({ to: '/create', search: { cloud: result.data.designId, step: 'design' } })
   flashNotice({ message: `Copied as ${title}. You're working on the copy now.` })
 }
