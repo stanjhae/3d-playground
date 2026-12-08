@@ -48,6 +48,7 @@ import {
   wordEditorWidth,
   type LayerHandle,
   type PlaceableLayer,
+  TOUCH_HANDLE_REACH_PX,
 } from '../../lib/layer-hit'
 import { paintSurfacePanels } from '../../lib/paint-layout'
 import { createLiveAtlas } from '../../lib/paint-atlas'
@@ -1121,6 +1122,9 @@ function PaintSurface({
         x: point.x,
         y: point.y,
         zoom: view.zoom,
+        // A finger needs more than a cursor: the handles drawn a few pixels
+        // wide on a phone's panel were all but impossible to press (8 Dec).
+        ...(event.pointerType === 'touch' ? { minReach: TOUCH_HANDLE_REACH_PX / Math.max(1, node.getBoundingClientRect().height) } : {}),
       })
 
       if (handle) {

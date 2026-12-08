@@ -49,6 +49,9 @@ export type LayerEdit = {
 
 export const LAYER_ROTATE_GAP = 0.04
 
+/** How far from a handle a finger may land and still take it, in CSS pixels (half a 44px target). */
+export const TOUCH_HANDLE_REACH_PX = 22
+
 /** Width / height of the layer's panel on the cloth; 1 on older templates. */
 export function panelTrueAspect({ layer }: { layer: PlaceableLayer }) {
   return layer.kind === 'pattern' ? 1 : (layer.surface?.panelAspect ?? 1)
@@ -493,20 +496,28 @@ export function hitLayerHandle({
   x,
   y,
   zoom = 1,
+  minReach = 0,
 }: {
   layer: PlaceableLayer
   x: number
   y: number
   /** The panel's zoom (`panel-zoom.ts`): the least reach stays the same on screen. */
   zoom?: number
+  /**
+   * The least reach of a handle, in panel heights: a touch asks for a
+   * finger's width (`TOUCH_HANDLE_REACH_PX`). It never takes the middle of
+   * the mark, which always moves it.
+   */
+  minReach?: number
 }): LayerHandle | null {
   const local = toLocal({ layer, x, y })
   const half = layerHalf({ layer })
   const handles = layerHandleLocal({ layer })
   const near = 1 / Math.max(1, zoom)
-  const pad = Math.max(0.03 * near, Math.min(half.width, half.height) * 0.45)
+  const finger = Math.min(minReach, Math.hypot(half.width, half.height) * 0.6)
+  const pad = Math.max(0.03 * near, finger, Math.min(half.width, half.height) * 0.45)
   // Edge handles sit between the corner and the rotate handle, so they reach less far.
-  const edgePad = Math.max(0.025 * near, Math.min(half.width, half.height) * 0.3)
+  const edgePad = Math.max(0.025 * near, finger * 0.8, Math.min(half.width, half.height) * 0.3)
   // The nearest handle within reach wins, so the top edge and the rotate
   // handle just above it can each be grabbed.
   let nearest: { handle: LayerHandle; distance: number } | null = null

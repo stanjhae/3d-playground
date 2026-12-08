@@ -530,3 +530,34 @@ describe('drag readout', () => {
     expect(dragReadout({ layer: { ...base, rotation: -0.0001 }, handle: 'rotate' })).toBe('0°')
   })
 })
+
+describe('touch reach on handles (8 Dec)', () => {
+  const word = {
+    id: 'w',
+    kind: 'text' as const,
+    panel: 'front' as const,
+    content: 'HELLO',
+    face: 'serif' as const,
+    color: '#000',
+    x: 0.5,
+    y: 0.5,
+    scale: 0.1,
+    rotation: 0,
+    opacity: 1,
+    visible: true,
+  }
+
+  test('lets a finger take a corner it would miss with a cursor', async () => {
+    const { hitLayerHandle, layerHandleLocal } = await import('./layer-hit')
+    const corner = layerHandleLocal({ layer: word }).scale!
+    // 0.06 of the panel out from the corner, beyond a cursor's reach.
+    const at = { x: word.x + corner.x + Math.sign(corner.x) * 0.04, y: word.y + corner.y + Math.sign(corner.y) * 0.04 }
+    expect(hitLayerHandle({ layer: word, ...at })).toBeNull()
+    expect(hitLayerHandle({ layer: word, ...at, minReach: 0.08 })).toBe('scale')
+  })
+
+  test('still moves the mark from its middle', async () => {
+    const { hitLayerHandle } = await import('./layer-hit')
+    expect(hitLayerHandle({ layer: word, x: 0.5, y: 0.5, minReach: 0.5 })).toBe('move')
+  })
+})
