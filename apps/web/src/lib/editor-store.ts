@@ -440,8 +440,11 @@ type EditorState = {
     panel,
     x,
     y,
+    aspect,
   }: {
     src: string
+    /** A guest's uploaded image: its width / height, so it isn't drawn square. */
+    aspect?: number
     panel?: PanelId
     /** Where it was dropped; a tapped tile lands mid-panel. */
     x?: number
@@ -2467,10 +2470,12 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       }),
     )
   },
-  addGraphic: ({ src, panel, x, y }) => {
+  addGraphic: ({ src, panel, x, y, aspect }) => {
     if (!isSafeLayerSrc({ src })) {
       return
     }
+
+    const shape = aspect !== undefined && Number.isFinite(aspect) && aspect > 0 && Math.abs(aspect - 1) > 0.01 ? aspect : undefined
 
     set((state) => {
       const layerId = createObjectId({ prefix: 'mark' })
@@ -2479,12 +2484,13 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         kind: 'graphic',
         panel: panel ?? state.paintPanel,
         src,
+        ...(shape === undefined ? {} : { aspect: shape }),
         x: x ?? 0.5,
         y: y ?? 0.48,
         scale: placementScale({
           panel: panel ?? state.paintPanel,
           scale: 0.28,
-          aspect: 1,
+          aspect: shape ?? 1,
           surface: panelSurface({ template: tee.stack.document.template, panel: panel ?? state.paintPanel }),
         }),
         rotation: 0,

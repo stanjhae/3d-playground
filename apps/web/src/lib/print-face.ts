@@ -62,7 +62,7 @@ export function acrossFace({ x, face }: { x: number; face?: PrintFace }) {
 
 /** How wide a layer reaches across its panel, in panel shares, turned as drawn. */
 export function layerReach({ layer }: { layer: GraphicLayer | TextLayer }) {
-  const box = layerBox({ layer })
+  const box = layerBox({ layer, measure: false })
   // The box turns on the cloth, where a panel share up is 1 / aspect of one across.
   return Math.abs(box.width * Math.cos(layer.rotation)) + Math.abs((box.height * Math.sin(layer.rotation)) / panelTrueAspect({ layer }))
 }
