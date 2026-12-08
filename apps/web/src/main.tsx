@@ -19,6 +19,7 @@ import { analyticsConfig, prefersNoTracking, startAnalytics } from './lib/analyt
 import { track } from './lib/assumption-events'
 import { whenEditorStoreLoads } from './lib/editor-store-handle'
 import { createErrorReporter, installWindowHandlers, sendToTunnel } from './lib/error-reporter'
+import { sentryDsn } from './lib/sentry-config'
 import { installStudioAnalytics, watchErrorMessages } from './lib/studio-analytics'
 import { startWebVitals } from './lib/web-vitals'
 import { routeTree } from './routeTree.gen'
@@ -39,9 +40,26 @@ declare module '@tanstack/react-router' {
 }
 
 // Error reports (O1, docs/alerts.md). Production builds only, so local
-// work and dev servers never send anything.
-const report = createErrorReporter({ send: import.meta.env.PROD ? sendToTunnel : () => {} })
+// work and dev servers never send anything. With VITE_SENTRY_DSN the
+// Sentry SDK takes over once it has loaded (in its own chunk, after the
+// page), adding tracing and replays around errors; until then, and
+// without it, the small reporter sends to the same /api/errors.
+type SentryHandle = Awaited<ReturnType<typeof import('./lib/sentry')['startSentry']>>
+let sentry: SentryHandle | null = null
+const report = createErrorReporter({
+  send: (body) => {
+    if (import.meta.env.PROD && !sentry) sendToTunnel(body)
+  },
+})
 installWindowHandlers({ target: window, report })
+
+const dsn = sentryDsn({ env: import.meta.env })
+
+if (dsn) {
+  void import('./lib/sentry').then(({ startSentry }) => {
+    sentry = startSentry({ dsn, env: import.meta.env, router, replay: !prefersNoTracking() })
+  })
+}
 
 // Web Vitals ratings (P4, docs/operations.md), also production only.
 if (import.meta.env.PROD) {
@@ -62,8 +80,14 @@ if (analyticsConfig({ env: import.meta.env }) && !prefersNoTracking()) {
 }
 
 /** Router control flow (a redirect or a not-found) is thrown, but isn't a fault. */
-function reportReactError({ error, mechanism }: { error: unknown; mechanism: string }) {
-  if (!isRedirect(error) && !isNotFound(error)) {
+function reportReactError({ error, info, mechanism }: { error: unknown; info: { componentStack?: string }; mechanism: string }) {
+  if (isRedirect(error) || isNotFound(error)) {
+    return
+  }
+
+  if (sentry) {
+    sentry.reactErrorHandler(error, info)
+  } else {
     report({ error, mechanism })
   }
 }
@@ -78,12 +102,12 @@ createRoot(rootElement, {
   // A route's error boundary caught it and showed "Something went wrong".
   onCaughtError(error, info) {
     console.error(error, info.componentStack)
-    reportReactError({ error, mechanism: 'react-boundary' })
+    reportReactError({ error, info, mechanism: 'react-boundary' })
   },
   // Nothing caught it: React unmounted the app.
   onUncaughtError(error, info) {
     console.error(error, info.componentStack)
-    reportReactError({ error, mechanism: 'react-uncaught' })
+    reportReactError({ error, info, mechanism: 'react-uncaught' })
   },
 }).render(
   <StrictMode>

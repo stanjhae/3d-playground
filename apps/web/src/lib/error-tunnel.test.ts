@@ -107,6 +107,60 @@ describe('POST /api/errors', () => {
   })
 })
 
+describe('POST /api/errors with a Sentry envelope (the SDK tunnel)', () => {
+  function envelopeRequest({ dsn = DSN, extra = '' }: { dsn?: string; extra?: string } = {}) {
+    return new Request('https://flp.example/api/errors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8', origin: 'https://flp.example', 'x-forwarded-for': '203.0.113.9' },
+      body: `${JSON.stringify({ dsn, sent_at: '2026-12-08T12:00:00Z' })}\n{"type":"event"}\n{"message":"boom"}${extra}`,
+    })
+  }
+
+  test('passes an envelope for this site’s project on to Sentry, unchanged', async () => {
+    const fetchImpl = sentryFetch()
+    const request = envelopeRequest()
+    const sent = await request.clone().text()
+    const response = await handleErrorsRequest({ request, env: { SENTRY_DSN: DSN }, fetchImpl, limiter: countingLimiter() })
+
+    expect(response.status).toBe(202)
+    const [url, init] = fetchImpl.mock.calls[0]!
+    expect(url).toBe(ENVELOPE)
+    expect(new TextDecoder().decode(init?.body as Uint8Array)).toBe(sent)
+  })
+
+  test('refuses an envelope for any other Sentry project', async () => {
+    const fetchImpl = sentryFetch()
+    for (const dsn of ['https://pub@o1.ingest.sentry.io/78', 'https://other@o1.ingest.sentry.io/77', 'https://pub@evil.example/77', 'not a dsn']) {
+      const response = await handleErrorsRequest({ request: envelopeRequest({ dsn }), env: { SENTRY_DSN: DSN }, fetchImpl, limiter: countingLimiter() })
+      expect(response.status).toBe(400)
+    }
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  test('drops envelopes without a DSN, and refuses huge ones', async () => {
+    const fetchImpl = sentryFetch()
+    expect((await handleErrorsRequest({ request: envelopeRequest(), env: {}, fetchImpl, limiter: countingLimiter() })).status).toBe(202)
+    const huge = await handleErrorsRequest({ request: envelopeRequest({ extra: 'x'.repeat(1_100_000) }), env: { SENTRY_DSN: DSN }, fetchImpl, limiter: countingLimiter() })
+    expect(huge.status).toBe(413)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  test('passes Sentry’s rate limit back so the SDK backs off', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '60', 'X-Sentry-Rate-Limits': '60:error:organization' } }))
+    const response = await handleErrorsRequest({ request: envelopeRequest(), env: { SENTRY_DSN: DSN }, fetchImpl, limiter: countingLimiter() })
+
+    expect(response.status).toBe(429)
+    expect(response.headers.get('x-sentry-rate-limits')).toBe('60:error:organization')
+  })
+
+  test('envelopes count in their own, larger bucket', async () => {
+    const limiter = vi.fn(countingLimiter())
+    await handleErrorsRequest({ request: envelopeRequest(), env: {}, limiter })
+    await handleErrorsRequest({ request: errorsRequest({ body: browserReport }), env: {}, limiter })
+    expect(limiter.mock.calls.map(([args]) => args.bucket)).toEqual(['sentry', 'errors'])
+  })
+})
+
 describe('withErrorReporting', () => {
   const request = new Request('https://flp.example/api/flp/designs/0b6f2f6e-3a9f-4c1d-9a0e-2f7c1b5d8e4a')
 

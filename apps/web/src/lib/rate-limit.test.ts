@@ -185,6 +185,7 @@ describe('outage policies', () => {
       waitlist: 'refuse',
       events: 'refuse',
       errors: 'allow',
+      sentry: 'allow',
       share_page: 'allow',
       public_read: 'allow',
     })

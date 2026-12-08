@@ -124,6 +124,12 @@ function Privacy() {
           account, your designs or your device’s address. Reports go to this site, which passes them on to Sentry, our
           error tracking service, where they are kept for up to 90 days.
         </p>
+        <p className={textClass}>
+          Sentry also times a tenth of page loads, so slow pages can be found. When a page breaks it keeps a short
+          recording of the moments before: where things were on the page and what was clicked, with every word, input
+          and picture hidden, so it never shows what you typed or designed. No recording is kept if your browser asks
+          sites not to track you.
+        </p>
       </div>
 
       {AI_ASSIST ? (
