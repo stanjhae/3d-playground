@@ -79,7 +79,14 @@ export const STUDIO_ACTION_EVENTS: Record<string, Spec> = {
   // Steps and views
   setCreateStep: { name: 'step_viewed', properties: pick('createStep', 'step'), dedupe: true },
   setStudioView: { name: 'view_changed', properties: pick('studioView', 'view'), dedupe: true },
-  setCameraPreset: { name: 'camera_preset', properties: pick('cameraPreset', 'preset'), throttleMs: 1000, dedupe: true },
+  // Not while publishing photographs each angle: those turns are the studio's, not the person's.
+  setCameraPreset: {
+    name: 'camera_preset',
+    properties: pick('cameraPreset', 'preset'),
+    throttleMs: 1000,
+    dedupe: true,
+    when: (state) => !state.capturingAngles,
+  },
   setMode: { name: 'mode_changed', properties: pick('mode', 'view'), dedupe: true },
   // Pattern
   enablePattern: { name: 'pattern_beta_enabled' },
@@ -189,7 +196,11 @@ export function installStudioAnalytics({
       }
     },
     setCreateStep: (args) => {
-      closeTool()
+      // Tools live on the design step: picking one from another step moves
+      // there just after, which mustn't end the tool's watch before it starts.
+      if (args?.createStep !== 'design') {
+        closeTool()
+      }
 
       if (args?.createStep !== step()) {
         idleSentFor = null

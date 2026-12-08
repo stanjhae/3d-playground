@@ -5,8 +5,11 @@ import {
   GROWTH_EVENTS,
   MATCHUP_EVENTS,
   analyticsActive,
+  type RecordedEvent,
   analyticsConfig,
+  analyticsDebug,
   capture,
+  memoryClient,
   cleanProperties,
   posthogOptions,
   prefersNoTracking,
@@ -44,9 +47,31 @@ describe('analyticsConfig', () => {
   })
 
   test('EU cloud unless a host is set', () => {
-    expect(analyticsConfig({ env: { VITE_POSTHOG_KEY: 'phc_test' } })).toEqual({ key: 'phc_test', host: DEFAULT_POSTHOG_HOST })
+    expect(analyticsConfig({ env: { VITE_POSTHOG_KEY: 'phc_test' } })).toEqual({ key: 'phc_test', host: DEFAULT_POSTHOG_HOST, debug: false })
     expect(DEFAULT_POSTHOG_HOST).toBe('https://eu.i.posthog.com')
     expect(analyticsConfig({ env: { VITE_POSTHOG_KEY: 'k', VITE_POSTHOG_HOST: 'https://x.example' } })?.host).toBe('https://x.example')
+  })
+})
+
+describe('debug recorder (dev server only)', () => {
+  test('only on the dev server with the flag, never in a build', () => {
+    expect(analyticsDebug({ env: { DEV: true, VITE_ANALYTICS_DEBUG: 'true' } })).toBe(true)
+    expect(analyticsDebug({ env: { DEV: false, VITE_ANALYTICS_DEBUG: 'true' } })).toBe(false)
+    expect(analyticsDebug({ env: { DEV: true } })).toBe(false)
+    expect(analyticsConfig({ env: { DEV: false, VITE_ANALYTICS_DEBUG: 'true' } })).toBeNull()
+  })
+
+  test('records cleaned, scrubbed events in the page and loads nothing', async () => {
+    const { load } = fakeLoad()
+    const target: { __flvAnalytics?: RecordedEvent[] } = {}
+    vi.stubGlobal('location', { pathname: '/s/secret-slug' })
+    vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const client = memoryClient({ target })
+    client.capture('vote_cast', { step: 'share' })
+    expect(target.__flvAnalytics?.[0]).toMatchObject({ name: 'vote_cast', properties: { step: 'share', route: '/s/:slug' } })
+    expect(JSON.stringify(target.__flvAnalytics)).not.toContain('secret-slug')
+    expect(await startAnalytics({ env: { DEV: true, VITE_ANALYTICS_DEBUG: 'true' }, load })).toBe(true)
+    expect(load).not.toHaveBeenCalled()
   })
 })
 
@@ -150,7 +175,22 @@ describe('no PII', () => {
           seconds: Number.NaN,
         },
       }),
-    ).toEqual({ tool: 'text', garment: 'tee', count: 3, sketch: true })
+    ).toEqual({ tool: 'text', garment: 'tee', count: 3, sketch: true, route: '/s/:slug' })
+  })
+
+  test('a route property is sent as its route, never the slug, handle or query in it', () => {
+    const route = (value: string) => cleanProperties({ properties: { route: value } }).route
+    expect(route('/s/crop-top-b1ct')).toBe('/s/:slug')
+    expect(route('/u/sam-smith')).toBe('/u/:handle')
+    expect(route('/look/abc?email=a@b.co#x')).toBe('/look/:lookId')
+    expect(route('/studio')).toBe('/studio')
+    expect(route('/somewhere/else/entirely')).toBe('/:other')
+    expect(route('studio')).toBeUndefined()
+    expect(route('a@b.co')).toBeUndefined()
+  })
+
+  test('feedback keeps where it was opened from', () => {
+    expect(cleanProperties({ properties: { entry: 'menu' } })).toEqual({ entry: 'menu' })
   })
 
   test('the growth-loop events keep their properties, and a share keeps which network', () => {
