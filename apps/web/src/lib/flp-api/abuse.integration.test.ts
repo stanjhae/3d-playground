@@ -188,7 +188,7 @@ describe.skipIf(!env)('abuse and moderation against local Supabase', () => {
         ),
       )
 
-      expect(decisions).toEqual({ waitlist: false, events: false, errors: true, share_page: true, public_read: true })
+      expect(decisions).toEqual({ waitlist: false, events: false, errors: true, sentry: true, share_page: true, public_read: true })
       vi.mocked(console.error).mockRestore()
     })
   })

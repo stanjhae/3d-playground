@@ -55,7 +55,9 @@ installWindowHandlers({ target: window, report })
 
 const dsn = sentryDsn({ env: import.meta.env })
 
-if (dsn) {
+// The literal env read lets a build without a DSN leave the SDK's chunk out
+// altogether (as for the mood board in create.tsx).
+if (import.meta.env.VITE_SENTRY_DSN && dsn) {
   void import('./lib/sentry').then(({ startSentry }) => {
     sentry = startSentry({ dsn, env: import.meta.env, router, replay: !prefersNoTracking() })
   })
