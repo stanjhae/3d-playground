@@ -240,7 +240,7 @@ describe('shareCardHtml', () => {
     }
 
     expect(shareCardHead({ origin: 'https://house.test', shared: null })).toContain('<title>Fashion Leader Vote</title>')
-    expect(shareCardHead({ origin: 'https://house.test', shared: published })).toContain('<title>Tee — Fashion Leader Vote</title>')
+    expect(shareCardHead({ origin: 'https://house.test', shared: published })).toContain('<title>Tee · Fashion Leader Vote</title>')
   })
 
   test('an unknown or unpublished design gets the site card only', () => {

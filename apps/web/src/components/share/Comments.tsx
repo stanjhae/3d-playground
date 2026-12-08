@@ -6,6 +6,7 @@ import { acceptTerms, reportDesign } from '../../lib/flp-api/client'
 import type { DesignComment } from '../../lib/flp-api/contract'
 import { addComment, getComments, hideComment } from '../../lib/community'
 import { TERMS_VERSION } from '../../lib/terms'
+import { cn } from '../../lib/cn'
 import { buttonClass } from '../ui/Button'
 
 const MAX = 500
@@ -119,15 +120,15 @@ export default function Comments({ slug }: { slug: string }) {
                   {comment.canHide && confirming === comment.id ? (
                     <span className="flex items-center gap-3" role="group" aria-label={comment.mine ? 'Delete this comment?' : 'Hide this comment?'}>
                       <span className="text-flv-ink">{comment.mine ? 'Delete this comment?' : 'Hide this comment?'}</span>
-                      <button type="button" className="font-medium text-flv-accent underline" onClick={() => void hide(comment)}>
+                      <button type="button" className="inline-flex min-h-6 items-center font-medium text-flv-accent underline" onClick={() => void hide(comment)}>
                         {comment.mine ? 'Yes, delete' : 'Yes, hide'}
                       </button>
-                      <button type="button" className="underline hover:text-flv-ink" onClick={() => setConfirming(null)}>
+                      <button type="button" className="inline-flex min-h-6 items-center underline hover:text-flv-ink" onClick={() => setConfirming(null)}>
                         Cancel
                       </button>
                     </span>
                   ) : comment.canHide ? (
-                    <button type="button" className="underline hover:text-flv-accent" onClick={() => setConfirming(comment.id)}>
+                    <button type="button" className="inline-flex min-h-6 items-center underline hover:text-flv-accent" onClick={() => setConfirming(comment.id)}>
                       {comment.mine ? 'Delete' : 'Hide'}
                     </button>
                   ) : null}
@@ -156,7 +157,7 @@ export default function Comments({ slug }: { slug: string }) {
             maxLength={MAX}
             rows={3}
             onChange={(event) => setDraft(event.target.value)}
-            className="rounded-lg border border-flv-line bg-white px-2 py-1 font-body text-sm"
+            className="w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm text-flv-ink focus:border-flv-ink focus:outline-none"
           />
           <div className="flex items-center gap-3">
             <button
@@ -191,7 +192,8 @@ export default function Comments({ slug }: { slug: string }) {
           ) : null}
         </form>
       ) : status === 'signed-out' ? (
-        <Link to="/sign-in" search={{ returnTo: `/s/${slug}` }} className="font-body text-sm underline">
+        // A button like Sign in to vote and Sign in to follow, not a stray underlined line (MVP pass, 8 Dec).
+        <Link to="/sign-in" search={{ returnTo: `/s/${slug}` }} className={cn(buttonClass({ variant: 'secondary' }), 'w-fit')}>
           Sign in to comment
         </Link>
       ) : null}
@@ -209,7 +211,7 @@ function ReportComment({ slug, commentId, onDone }: { slug: string; commentId: s
 
   if (!open) {
     return (
-      <button type="button" className="underline hover:text-flv-accent" onClick={() => setOpen(true)}>
+      <button type="button" className="inline-flex min-h-6 items-center underline hover:text-flv-accent" onClick={() => setOpen(true)}>
         Report
       </button>
     )
@@ -234,7 +236,7 @@ function ReportComment({ slug, commentId, onDone }: { slug: string; commentId: s
         <option value="spam">Spam</option>
         <option value="other">Something else</option>
       </select>
-      <button type="submit" className="underline">
+      <button type="submit" className="inline-flex min-h-6 items-center underline">
         Send report
       </button>
     </form>

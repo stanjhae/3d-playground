@@ -36,10 +36,10 @@ export const STATIC_SHARE_ELEMENT_ID = 'flp-static-share'
  * wider screens two-thirds wide, so each sleeve matches a main view's size.
  * `s.$slug.tsx` uses the same classes.
  */
-export const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-4 sm:mx-auto sm:w-2/3'
+export const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-3 sm:mx-auto sm:w-2/3 sm:gap-4'
 /** Must match `SHARE_STAGE_CLASS` in `components/share/ShareStage.tsx`: the 3D view's poster box. */
 export const SHARE_STAGE_CLASS =
-  'relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_27rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
+  'relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_27rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
 
 type ShellLoader = (origin: string) => Promise<string | null>
 
@@ -126,11 +126,12 @@ function staticShareMarkup({ payload }: { payload: PublicDesign }) {
   const credit = garmentCredit({ garmentId: payload.garmentId })
   const garment = `${escapeHtml({ value: getGarment({ garmentId: payload.garmentId }).label })}${
     credit ? ` (${escapeHtml({ value: `${credit.label}, ${credit.license}` })})` : ''
-  } · `
-  const byline = `${payload.displayName ? `By ${escapeHtml({ value: payload.displayName })} · ` : ''}${garment}version ${payload.seq}`
+  }`
+  // No version number, as on the page itself: `seq` counts every autosave.
+  const byline = `${payload.displayName ? `By ${escapeHtml({ value: payload.displayName })} · ` : ''}${garment}`
   // Sleeves sit below the fold: lazy, so they never slow the front view.
   const item = (view: StaticView, src: string, lazy = false) =>
-    `<li class="flex min-w-0 flex-col gap-2"><img src="${escapeHtml({ value: src })}"${lazy ? ' loading="lazy"' : ''} alt="${title}, ${escapeHtml({ value: view.alt })}" class="aspect-[4/5] w-full border border-flv-line bg-flv-paper object-contain" /><span class="font-body text-xs tracking-[0.08em] text-flv-muted uppercase">${escapeHtml({ value: view.label })}</span></li>`
+    `<li class="flex min-w-0 flex-col gap-2"><img src="${escapeHtml({ value: src })}"${lazy ? ' loading="lazy"' : ''} alt="${title}, ${escapeHtml({ value: view.alt })}" class="aspect-[4/5] w-full rounded-xl border border-flv-line bg-flv-paper object-contain" /><span class="font-body text-[11px] tracking-[0.08em] text-flv-muted uppercase sm:text-xs">${escapeHtml({ value: view.label })}</span></li>`
   const views = STATIC_VIEWS.map((view) => item(view, payload.renders[view.kind]!)).join('')
   // Older publications have no sleeve views; show only what exists.
   const sleeves = STATIC_SLEEVE_VIEWS.flatMap((view) => {
@@ -152,7 +153,7 @@ function staticShareMarkup({ payload }: { payload: PublicDesign }) {
   // The 3D view's poster: the lead picture, where the 3D view will draw.
   const stage = `<div class="${SHARE_STAGE_CLASS}"><img src="${escapeHtml({ value: leadPicture({ renders: payload.renders }) })}" alt="" class="absolute inset-0 h-full w-full object-contain" /></div>`
 
-  return `<div id="${STATIC_SHARE_ELEMENT_ID}" class="fixed inset-0 z-50 overflow-auto bg-flv-paper text-flv-ink"><main class="relative min-h-dvh bg-flv-paper text-flv-ink"><section class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16"><header class="flex flex-col gap-1"><p class="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p><h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">${title}</h1><p class="font-body text-sm text-flv-muted">${byline}</p></header>${stage}${lookList}<ul class="grid gap-4 sm:grid-cols-3">${views}</ul>${sleeveList}</section></main></div>`
+  return `<div id="${STATIC_SHARE_ELEMENT_ID}" class="fixed inset-0 z-50 overflow-auto bg-flv-paper text-flv-ink"><main class="relative min-h-dvh bg-flv-paper text-flv-ink"><section class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16"><header class="flex flex-col gap-1"><p class="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p><h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">${title}</h1><p class="font-body text-sm text-flv-muted">${byline}</p></header>${stage}${lookList}<ul class="grid grid-cols-3 gap-3 sm:gap-4">${views}</ul>${sleeveList}</section></main></div>`
 }
 
 /**

@@ -131,7 +131,7 @@ describe('share page head (#182, #184)', () => {
     expect(root).toContain(`src="${PAYLOAD.renders.view_front}"`)
     expect(root).toContain('&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;')
     expect(root).not.toContain('<script')
-    expect(root).toContain('By Ada &amp; co · Hoodie (Hoodie by Style3D CG, CC BY 4.0) · version 4')
+    expect(root).toContain('By Ada &amp; co · Hoodie (Hoodie by Style3D CG, CC BY 4.0)</p>')
     expect(html).toContain('<div id="root"></div>')
   })
 
@@ -141,7 +141,7 @@ describe('share page head (#182, #184)', () => {
 
     expect(SHARE_STAGE_CLASS).toBe(APP_STAGE_CLASS)
     expect(root).toContain(`<div class="${SHARE_STAGE_CLASS}"><img src="${PAYLOAD.renders.view_front}" alt=""`)
-    expect(root.indexOf(SHARE_STAGE_CLASS)).toBeLessThan(root.indexOf('grid gap-4 sm:grid-cols-3'))
+    expect(root.indexOf(SHARE_STAGE_CLASS)).toBeLessThan(root.indexOf('grid grid-cols-3 gap-3 sm:gap-4'))
   })
 
   test('a three-view publication (before #179) shows no sleeve row', () => {

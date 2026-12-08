@@ -94,7 +94,7 @@ export function RemixButton({ slug, seq, info }: { slug: string; seq: number; in
   }
 
   return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
+    <div className="flex flex-col items-start gap-1 lg:items-end">
       {status === 'signed-in' ? (
         <button type="button" className={secondaryClass} disabled={busy} aria-describedby="remix-hint" onClick={() => void remix({ replace: false })}>
           {busy ? REMIX_COPY.busy : REMIX_COPY.button}
@@ -107,7 +107,7 @@ export function RemixButton({ slug, seq, info }: { slug: string; seq: number; in
       <p id="remix-hint" className="sr-only">
         {REMIX_COPY.hint}
       </p>
-      <p role="status" aria-live="polite" className={message ? 'max-w-xs font-body text-xs text-flv-accent sm:text-right' : 'sr-only'}>
+      <p role="status" aria-live="polite" className={message ? 'max-w-xs font-body text-xs text-flv-accent lg:text-right' : 'sr-only'}>
         {message}
       </p>
     </div>

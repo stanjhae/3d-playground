@@ -67,7 +67,7 @@ const LOOK_VIEWS: View[] = [
 ]
 
 /** Must match `SLEEVE_GRID_CLASS` in `flp-api/share-page.ts`. */
-const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-4 sm:mx-auto sm:w-2/3'
+const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-3 sm:mx-auto sm:w-2/3 sm:gap-4'
 
 function ViewTile({ view, src, title, lazy = false }: { view: View; src: string; title: string; lazy?: boolean }) {
   return (
@@ -77,9 +77,9 @@ function ViewTile({ view, src, title, lazy = false }: { view: View; src: string;
         // Sleeves sit below the fold: lazy, so they never slow the front view.
         loading={lazy ? 'lazy' : undefined}
         alt={`${title}, ${view.alt}`}
-        className="aspect-[4/5] w-full border border-flv-line bg-flv-paper object-contain"
+        className="aspect-[4/5] w-full rounded-xl border border-flv-line bg-flv-paper object-contain"
       />
-      <span className="font-body text-xs tracking-[0.08em] text-flv-muted uppercase">{view.label}</span>
+      <span className="font-body text-[11px] tracking-[0.08em] text-flv-muted uppercase sm:text-xs">{view.label}</span>
     </li>
   )
 }
@@ -210,6 +210,10 @@ function SharedDesign() {
             </button>
           )}
           <MakeYourOwn />
+          {/* A voter sent a dead link still has somewhere to go (MVP pass, 8 Dec). */}
+          <Link to="/vote" className={linkClass}>
+            See designs to vote on
+          </Link>
         </div>
       </section>
     )
@@ -254,14 +258,41 @@ function SharedDesign() {
           they are read and tabbed in on every screen. Wider, a grid puts the
           buttons back beside the title, above the picture, without moving
           them in the source. */}
-      <div className="flex flex-col gap-6 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:gap-x-4">
-        <header className="flex flex-col gap-1 sm:col-start-1 sm:row-start-1">
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-x-8">
+        <header className="flex flex-col gap-1 lg:col-start-1 lg:row-start-1">
           <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p>
           <h1 ref={heading} tabIndex={-1} data-focus-target className="font-display text-4xl leading-tight [overflow-wrap:anywhere]">
             {design.title}
           </h1>
           <p className="font-body text-sm text-flv-muted">
-            {design.displayName ? `By ${design.displayName} · ` : ''}
+            {design.displayName ? (
+              <>
+                By{' '}
+                {design.ownerHandle ? (
+                  // The designer's lookbook, while their profile is public.
+                  <Link
+                    to="/u/$handle"
+                    params={{ handle: design.ownerHandle }}
+                    className="text-flv-ink underline underline-offset-2 hover:text-flv-accent"
+                  >
+                    {design.displayName}
+                  </Link>
+                ) : (
+                  design.displayName
+                )}
+                {' · '}
+              </>
+            ) : design.ownerHandle ? (
+              <>
+                By{' '}
+                <Link to="/u/$handle" params={{ handle: design.ownerHandle }} className="text-flv-ink underline underline-offset-2 hover:text-flv-accent">
+                  @{design.ownerHandle}
+                </Link>
+                {' · '}
+              </>
+            ) : (
+              ''
+            )}
             {/* No version number: `seq` counts every autosave ("version 6" on a new design), and publications keep no history to number them by. */}
             {getGarment({ garmentId: design.garmentId }).label} · published{' '}
             {new Date(design.publishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
@@ -273,7 +304,7 @@ function SharedDesign() {
           </div>
         </header>
 
-        <div className="flex flex-col gap-6 sm:col-span-2 sm:row-start-2" data-testid="share-picture">
+        <div className="flex flex-col gap-6 lg:col-span-2 lg:row-start-2" data-testid="share-picture">
           {/* The design in 3D, over its front still; the views below stay the fallback. */}
           <ShareStage
             slug={design.slug}
@@ -293,25 +324,28 @@ function SharedDesign() {
           ) : null}
         </div>
 
-        <div className="flex flex-col items-start gap-2 sm:col-start-2 sm:row-start-1 sm:items-end">
+        <div className="flex flex-col items-start gap-2 lg:col-start-2 lg:row-start-1 lg:items-end">
           <ShareButtons
             url={`${window.location.origin}/s/${design.slug}`}
             title={design.title}
             image={shareCardUrl({ origin: window.location.origin, slug: design.slug })}
             source="share_page"
-            className="sm:items-end"
+            className="lg:items-end"
           >
             <MakeYourOwn />
           </ShareButtons>
-          <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
-          {MatchupMaker ? (
-            <Suspense fallback={null}>
-              <MatchupMaker
-                source="share_page"
-                fixed={{ slug: design.slug, title: design.title, image: design.renders.view_front!, garmentId: design.garmentId }}
-              />
-            </Suspense>
-          ) : null}
+          {/* Remix and This or that share one row, rather than a ragged stack of single buttons. */}
+          <div className="flex flex-wrap items-start gap-2 lg:justify-end">
+            <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
+            {MatchupMaker ? (
+              <Suspense fallback={null}>
+                <MatchupMaker
+                  source="share_page"
+                  fixed={{ slug: design.slug, title: design.title, image: design.renders.view_front!, garmentId: design.garmentId }}
+                />
+              </Suspense>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -324,7 +358,7 @@ function SharedDesign() {
         </ul>
       ) : null}
 
-      <ul className="grid gap-4 sm:grid-cols-3">
+      <ul className="grid grid-cols-3 gap-3 sm:gap-4">
         {VIEWS.map(tile).map((view) => (
           <ViewTile key={view.kind} view={view} src={view.src} title={design.title} />
         ))}
