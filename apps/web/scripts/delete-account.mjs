@@ -54,7 +54,7 @@ if (!confirm) {
 let result
 
 try {
-  result = await deleteAccountAndFiles({ admin, userId: user.id })
+  result = await deleteAccountAndFiles({ admin, userId: user.id, by: 'operator' })
 } catch (failure) {
   if (failure instanceof AccountDeletionError && failure.stage === 'account') {
     console.error(`Files removed, but the account was not deleted (${failure.message}). Rerun to finish.`)

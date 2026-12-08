@@ -8,6 +8,7 @@ import {
   addWaitlistEmail,
   incrementAssumption,
   listAssumptionCounts,
+  listWaitlistJoinTimes,
   parseStoredCounts,
   parseStoredList,
   parseWaitlistEmail,
@@ -34,6 +35,7 @@ describe('waitlist', () => {
 
   test('keeps prior Redis emails when GET returns a string', async () => {
     const store = { value: JSON.stringify(['a@house.test']) }
+    const other: unknown[][] = []
 
     vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
       const command = JSON.parse(String(init?.body ?? '[]')) as unknown[]
@@ -43,6 +45,11 @@ describe('waitlist', () => {
           ok: true,
           json: async () => ({ result: store.value }),
         }
+      }
+
+      if (command[0] !== 'SET') {
+        other.push(command)
+        return { ok: true, json: async () => ({ result: 1 }) }
       }
 
       store.value = String(command[2] ?? '[]')
@@ -61,18 +68,26 @@ describe('waitlist', () => {
     })
 
     expect(JSON.parse(store.value)).toEqual(['a@house.test', 'b@house.test'])
+    // The join time, once, under the address; the admin reads only the times.
+    expect(other).toEqual([['HSETNX', 'flv:waitlist:joined', 'b@house.test', expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/)]])
     vi.unstubAllGlobals()
   })
 
   test('removes one address from Redis on request, and a dry run changes nothing', async () => {
     const store = { value: JSON.stringify(['a@house.test', 'b@house.test']), sets: 0 }
     const env = { KV_REST_API_URL: 'https://kv.test', KV_REST_API_TOKEN: 'token' }
+    const other: unknown[][] = []
 
     vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
       const command = JSON.parse(String(init?.body ?? '[]')) as unknown[]
 
       if (command[0] === 'GET') {
         return { ok: true, json: async () => ({ result: store.value }) }
+      }
+
+      if (command[0] !== 'SET') {
+        other.push(command)
+        return { ok: true, json: async () => ({ result: 1 }) }
       }
 
       store.sets += 1
@@ -88,16 +103,19 @@ describe('waitlist', () => {
 
     expect(await removeWaitlistEmail({ email: 'a@house.test', env })).toEqual({ ok: true, found: false, count: 1 })
     expect(store.sets).toBe(1)
+    expect(other).toEqual([['HDEL', 'flv:waitlist:joined', 'a@house.test']])
     expect(await removeWaitlistEmail({ email: 'not an email', env })).toEqual({ ok: false })
     vi.unstubAllGlobals()
   })
 
-  test('removes an address kept in memory', async () => {
+  test('removes an address kept in memory, with its join time', async () => {
     await addWaitlistEmail({ email: 'max@house.test' })
     await addWaitlistEmail({ email: 'ann@house.test' })
+    expect(listWaitlistJoinTimes()).toHaveLength(2)
 
     expect(await removeWaitlistEmail({ email: 'max@house.test' })).toEqual({ ok: true, found: true, count: 1 })
     expect(await removeWaitlistEmail({ email: 'max@house.test' })).toEqual({ ok: true, found: false, count: 1 })
+    expect(listWaitlistJoinTimes()).toHaveLength(1)
   })
 
   test('accepts a real address and rejects a fake one', () => {

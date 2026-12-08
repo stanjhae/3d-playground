@@ -28,6 +28,9 @@ function fakeClient(result: { data?: unknown; error?: { code: string } | null } 
   return { client: { rpc } as unknown as SupabaseClient, rpc }
 }
 
+/** The limiter's own calls, leaving out the refusal record that follows a refusal. */
+const limiterCalls = (rpc: ReturnType<typeof vi.fn>) => rpc.mock.calls.filter((args) => (args as unknown[])[0] === 'flp_take_request_token')
+
 describe('who is counted', () => {
   test('the first forwarded address is the client', () => {
     expect(clientAddress({ request: request() })).toBe('203.0.113.9')
@@ -153,7 +156,7 @@ describe('one slow answer is retried before the outage policy', () => {
       allowed: false,
       reason: 'unavailable',
     })
-    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(limiterCalls(rpc)).toHaveLength(2)
   })
 
   test('an error Postgres answered with is not retried', async () => {
@@ -164,7 +167,17 @@ describe('one slow answer is retried before the outage policy', () => {
       allowed: false,
       reason: 'unavailable',
     })
-    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(limiterCalls(rpc)).toHaveLength(1)
+  })
+
+  test('a refusal is counted for the admin by the hashed caller, never the address', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { client, rpc } = sequencedClient([{ error: { code: 'PGRST301' } }])
+
+    await takePublicToken({ request: request(), bucket: 'waitlist', env: DEPLOYED, client })
+    const record = rpc.mock.calls.find((args) => (args as unknown[])[0] === 'flp_record_refusal') as unknown as [string, Record<string, unknown>]
+    expect(record[1]).toMatchObject({ p_kind: 'limiter_down', p_bucket: 'waitlist', p_owner_id: null })
+    expect(record[1].p_subject).toMatch(/^ip:[0-9a-f]{32}$/)
   })
 
   test('limiterCall returns the first real answer', async () => {
