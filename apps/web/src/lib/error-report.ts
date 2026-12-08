@@ -31,6 +31,8 @@ export const ERROR_REPORT_LIMITS = {
   mechanism: 40,
   /** Largest `/api/errors` body accepted. */
   bodyBytes: 10_000,
+  /** A Sentry envelope; replay segments are compressed and well under this. */
+  envelopeBytes: 1_000_000,
 }
 
 const EMAIL = /[^\s@<>()"']+@[^\s@<>()"']+\.[A-Za-z]{2,}/g

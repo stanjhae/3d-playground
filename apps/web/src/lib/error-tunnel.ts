@@ -74,8 +74,75 @@ export async function forwardErrorReport({
 }
 
 /**
- * `POST /api/errors`: one browser report. Answers 202 whether or not it
- * was forwarded, so the page learns nothing about the tracker.
+ * The DSN in a Sentry envelope's first line, when it is this site's own
+ * project; null for anything else, so the tunnel can't be used to send to
+ * someone else's Sentry.
+ */
+export function envelopeTarget({ body, env }: { body: Uint8Array; env: Env }) {
+  const own = parseDsn({ dsn: env.SENTRY_DSN })
+  const end = body.indexOf(10)
+  let header: unknown
+
+  try {
+    header = JSON.parse(new TextDecoder().decode(end === -1 ? body : body.subarray(0, end)))
+  } catch {
+    return null
+  }
+
+  const dsn = parseDsn({ dsn: (header as { dsn?: unknown } | null)?.dsn as string | undefined })
+  return own && dsn && dsn.envelopeUrl === own.envelopeUrl && dsn.publicKey === own.publicKey ? own : null
+}
+
+/**
+ * One envelope from the Sentry SDK, passed on as it is. The SDK scrubbed
+ * it before sending (src/lib/sentry.ts). Sentry's own rate limit answer is
+ * passed back so the SDK backs off.
+ */
+async function forwardEnvelope({ request, env, fetchImpl }: { request: Request; env: Env; fetchImpl: Fetch }) {
+  const noStore = { 'Cache-Control': 'no-store' }
+  const body = new Uint8Array(await request.arrayBuffer())
+
+  if (body.byteLength > ERROR_REPORT_LIMITS.envelopeBytes) {
+    return Response.json({ error: 'Report is too large' }, { status: 413, headers: noStore })
+  }
+
+  if (!parseDsn({ dsn: env.SENTRY_DSN })) {
+    return new Response(null, { status: 202, headers: noStore })
+  }
+
+  const target = envelopeTarget({ body, env })
+
+  if (!target) {
+    return Response.json({ error: 'Report could not be read' }, { status: 400, headers: noStore })
+  }
+
+  try {
+    const response = await fetchImpl(target.envelopeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-sentry-envelope' },
+      body,
+      signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
+    })
+
+    if (response.status === 429) {
+      const headers = new Headers(noStore)
+      for (const name of ['Retry-After', 'X-Sentry-Rate-Limits']) {
+        const value = response.headers.get(name)
+        if (value) headers.set(name, value)
+      }
+      return new Response(null, { status: 429, headers })
+    }
+  } catch {
+    // A broken tracker must not show up as a broken page.
+  }
+
+  return new Response(null, { status: 202, headers: noStore })
+}
+
+/**
+ * `POST /api/errors`: one browser report (JSON, from the small reporter),
+ * or one Sentry envelope (from the SDK's `tunnel`). Answers 202 whether
+ * or not it was forwarded, so the page learns nothing about the tracker.
  */
 export async function handleErrorsRequest({
   request,
@@ -100,7 +167,9 @@ export async function handleErrorsRequest({
     return Response.json({ error: 'Cross-origin reports are not accepted' }, { status: 403, headers: noStore })
   }
 
-  const decision = await limiter({ request, bucket: 'errors' })
+  // The small reporter sends JSON; the SDK sends an envelope as text/plain.
+  const isReport = (request.headers.get('content-type') ?? '').startsWith('application/json')
+  const decision = await limiter({ request, bucket: isReport ? 'errors' : 'sentry' })
 
   if (!decision.allowed) {
     return refusal({
@@ -108,6 +177,10 @@ export async function handleErrorsRequest({
       limitedBody: { error: 'Too many reports' },
       unavailableBody: { error: 'Reports are not being accepted right now' },
     })
+  }
+
+  if (!isReport) {
+    return forwardEnvelope({ request, env, fetchImpl })
   }
 
   const body = await request.text()

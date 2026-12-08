@@ -45,6 +45,12 @@ export const PUBLIC_LIMITS = {
    */
   errors: { limit: 10, windowSeconds: 60, onOutage: 'allow' },
   /**
+   * The Sentry SDK's envelopes (errors, a tenth of page loads as traces,
+   * replay segments around an error). Allow, as for reports; more, since
+   * a replay sends a segment every few seconds.
+   */
+  sentry: { limit: 60, windowSeconds: 60, onOutage: 'allow' },
+  /**
    * The shared-design page (`/s/:slug`). Allow: a shared link must keep
    * working through a limiter outage. Generous, because people behind one
    * address (an office, a phone network) share the count.

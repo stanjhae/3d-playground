@@ -1,3 +1,4 @@
+import { sentryVitePlugin } from '@sentry/bundler-plugins/vite'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
@@ -431,6 +432,11 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     envDir: ENV_DIR,
+    // The build's release and environment for Sentry, named as the server's reports name them (error-tunnel.ts).
+    define: {
+      'import.meta.env.VITE_SENTRY_RELEASE': JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || 'local'),
+      'import.meta.env.VITE_SENTRY_ENVIRONMENT': JSON.stringify(process.env.VERCEL_ENV || 'development'),
+    },
     html: devNonce ? { cspNonce: devNonce } : {},
     server: { headers },
     preview: { headers: previewHeaders },
@@ -447,6 +453,22 @@ export default defineConfig(({ command, mode }) => {
       noMeshoptDecoder(),
       browserAuthOnly(),
       firstLoad.plugin,
+      // Last, as Sentry asks. Uploads hidden source maps for this commit and
+      // deletes them from dist/, so they are never served. Only with
+      // SENTRY_AUTH_TOKEN (a Vercel build); otherwise it does nothing.
+      ...(command === 'build' && process.env.SENTRY_AUTH_TOKEN
+        ? [
+            sentryVitePlugin({
+              org: 'flv-w3',
+              project: 'fashion-leader-vote-web',
+              url: 'https://de.sentry.io',
+              authToken: process.env.SENTRY_AUTH_TOKEN,
+              telemetry: false,
+              release: { name: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || 'local', inject: false },
+              sourcemaps: { delete: true },
+            }),
+          ]
+        : []),
     ],
     optimizeDeps: {
       rolldownOptions: { plugins: [r3fCatalogue(), noMeshoptDecoder(), browserAuthOnly()] },
