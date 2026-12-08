@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react'
 import type { Overview } from './server/handlers.ts'
 import type { AdminDesign, AdminReport, AdminUser, FlagsPanel, HealthPanel, ReportAction } from './server/panels.ts'
 import { AccountLink, Pager } from './insights.tsx'
+import { SignalsSection, TrendsSection } from './ops.tsx'
 import { adminPost } from './supabase.ts'
 import { Badge, Loaded, PanelTitle, button, card, formatDate, input, muted, quietButton, useAdminGet } from './ui.tsx'
 
@@ -68,6 +69,7 @@ export function OverviewPanel({ links }: { links: Links }) {
           </dl>
         )}
       </Loaded>
+      <TrendsSection />
     </section>
   )
 }
@@ -362,6 +364,7 @@ export function HealthPanelView() {
           </div>
         )}
       </Loaded>
+      <SignalsSection />
     </section>
   )
 }
@@ -378,14 +381,22 @@ export function FlagsPanelView() {
         {({ flags, message, source }) => (
           <>
             {message ? <p role="alert" className="mb-3 text-sm">{message}</p> : null}
-            <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-              {flags.map((flag) => (
-                <li key={flag.name} className="flex items-center justify-between px-4 py-3 text-sm">
-                  <code>{flag.name}</code>
-                  {flag.on === null ? <Badge tone="neutral">Unknown</Badge> : flag.on ? <Badge tone="good">On</Badge> : <Badge tone="neutral">Off</Badge>}
-                </li>
-              ))}
-            </ul>
+            {(['server', 'browser'] as const).map((side) => {
+              const list = flags.filter((flag) => flag.side === side)
+              return list.length === 0 ? null : (
+                <div key={side} className="mb-4">
+                  <h3 className={`mb-1 text-sm ${muted}`}>{side === 'server' ? 'Server (read at each request)' : 'Browser (baked in at build: redeploy to change)'}</h3>
+                  <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                    {list.map((flag) => (
+                      <li key={flag.name} className="flex items-center justify-between px-4 py-3 text-sm">
+                        <code>{flag.name}</code>
+                        {flag.on === null ? <Badge tone="neutral">Unknown</Badge> : flag.on ? <Badge tone="good">On</Badge> : <Badge tone="neutral">Off</Badge>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            })}
             {source ? <p className={`mt-2 text-xs ${muted}`}>As the site at {source} reports them.</p> : null}
           </>
         )}

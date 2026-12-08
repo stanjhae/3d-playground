@@ -84,7 +84,12 @@ const DESIGN = '11111111-1111-4111-8111-111111111111'
 const REPORT = '22222222-2222-4222-8222-222222222222'
 
 const rows: Rows = { admins: ['boss'], counts: { designs: 12, publications: 5, publication_reports: 2 }, users: 40 }
-const config: AdminConfig = { siteUrl: 'https://site.example', posthogUrl: 'https://posthog.example/dashboard/1', aiBudgetUsd: 50 }
+const config: AdminConfig = {
+  siteUrl: 'https://site.example',
+  posthogUrl: 'https://posthog.example/dashboard/1',
+  aiBudgetUsd: 50,
+  signals: { sentry: null, posthog: null, kv: null, github: null },
+}
 const SLUG = 'a'.repeat(16)
 const OPEN_REPORT = { publication_reports: [{ slug: SLUG, comment_id: null, reason: 'spam', status: 'open' }], publications: [{ owner_id: 'u1' }] }
 const writes = (calls: Call[]) => calls.filter((entry) => entry.kind === 'write')
@@ -133,6 +138,9 @@ const EVERY_ROUTE: { path: string; method: string; body?: unknown }[] = [
   { path: '/api/holds', method: 'POST', body: { action: 'clear', slug: SLUG } },
   { path: '/api/votes', method: 'GET' },
   { path: '/api/audit', method: 'GET' },
+  { path: '/api/limits?from=2026-12-01', method: 'GET' },
+  { path: '/api/trends', method: 'GET' },
+  { path: '/api/signals', method: 'GET' },
 ]
 
 describe('the admin API gate', () => {
@@ -245,6 +253,30 @@ describe('the admin panels', () => {
     expect(votes.flags).toEqual([expect.objectContaining({ voterId: 'u2', voterEmail: 'bob@example.com', title: 'Red tee', flag: 'vote-burst' })])
   })
 
+  test('limits: the range goes to SQL', async () => {
+    const calls: Call[] = []
+    const answer = { total: 3, byDay: [], byBucket: [], topAccounts: [], topAddresses: [], atQuota: [], deletions: { accounts: 0, designs: 1, recent: [] } }
+    const body = await (await call('/api/limits?from=2026-12-01&to=2026-12-07', 'boss', { data: { ...rows, rpcs: { flp_admin_refusals: answer as unknown as unknown[] } }, calls })).json()
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_admin_refusals', args: { p_from: '2026-12-01T00:00:00.000Z', p_to: '2026-12-08T00:00:00.000Z' } })
+    expect(body).toMatchObject({ total: 3, deletions: { designs: 1 } })
+  })
+
+  test('trends: the last 30 UTC days, with numbers as numbers', async () => {
+    const calls: Call[] = []
+    const day = { day: '2026-12-08', signups: 1, designs_created: 0, saves: 0, publishes: 0, votes: 0, comments: 0, matchup_picks: 0, uploads: 0, upload_bytes: '2048', ai_calls: 0, ai_cost_micros: '15', refusals: 0, deletions: 0 }
+    const body = await (await call('/api/trends', 'boss', { data: { ...rows, rpcs: { flp_admin_daily: [day] } }, calls })).json()
+    const args = (calls.find((entry) => entry.kind === 'rpc') as unknown as { args: { p_from: string; p_to: string } }).args
+    expect((Date.parse(args.p_to) - Date.parse(args.p_from)) / 86_400_000).toBe(29)
+    expect(body.days[0]).toMatchObject({ upload_bytes: 2048, ai_cost_micros: 15 })
+  })
+
+  test('signals: every source says what to set when it is off', async () => {
+    const body = await (await call('/api/signals', 'boss')).json()
+    expect(body.sentry).toEqual({ state: 'off', needs: ['SENTRY_API_TOKEN', 'SENTRY_ORG', 'SENTRY_PROJECT'] })
+    expect(body.counters.state).toBe('off')
+    expect(body.ci).toEqual({ state: 'off', needs: ['FLV_GITHUB_TOKEN', 'FLV_GITHUB_REPO'] })
+  })
+
   test('audit: the admin log, newest first, paged', async () => {
     const data = {
       ...rows,
@@ -325,9 +357,12 @@ describe('the admin panels', () => {
   test('flags: as the site reports them, unknown when it doesn’t', async () => {
     const on = await (await call('/api/flags', 'boss')).json()
     expect(on.flags).toEqual([
-      { name: 'VITE_AI_ASSIST', on: true },
-      { name: 'FLP_AI_ASSIST', on: false },
+      { name: 'VITE_AI_ASSIST', on: true, side: 'browser' },
+      { name: 'FLP_AI_ASSIST', on: false, side: 'server' },
     ])
+
+    const many = await (await call('/api/flags', 'boss', { fetchImpl: siteHealth({ ok: true, flags: { VITE_FLP_TRIMS: false, FLP_COMMUNITY: true, 'bad name': true } }) })).json()
+    expect(many.flags.map((flag: { name: string }) => flag.name)).toEqual(['VITE_FLP_TRIMS', 'FLP_COMMUNITY'])
 
     const old = await (await call('/api/flags', 'boss', { fetchImpl: siteHealth({ ok: true }) })).json()
     expect(old.flags.every((flag: { on: unknown }) => flag.on === null)).toBe(true)
@@ -467,7 +502,7 @@ describe('the admin log', () => {
 
 describe('adminConfig', () => {
   test('keeps only http(s) URLs, without a trailing slash', () => {
-    expect(adminConfig({ FLV_SITE_URL: 'https://site.example/', FLV_POSTHOG_URL: 'javascript:alert(1)' })).toEqual({ siteUrl: 'https://site.example', posthogUrl: null, aiBudgetUsd: null })
+    expect(adminConfig({ FLV_SITE_URL: 'https://site.example/', FLV_POSTHOG_URL: 'javascript:alert(1)' })).toMatchObject({ siteUrl: 'https://site.example', posthogUrl: null, aiBudgetUsd: null })
   })
 
   test('reads the AI budget only when it is a number', () => {

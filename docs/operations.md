@@ -33,7 +33,7 @@ Each page load reports the rating of its Largest Contentful Paint, Interaction t
 
 ## Reading the counts
 
-Read the totals with the KV REST API (the token is the server-only one; don't paste it anywhere shared):
+The admin's Health tab shows these counts against the thresholds below, as the change since the previous UTC day, once `KV_REST_API_URL` and `KV_REST_API_READ_ONLY_TOKEN` are set on the admin ([admin.md](admin.md)). By hand, read the totals with the KV REST API (the token is the server-only one; don't paste it anywhere shared):
 
 ```bash
 curl -s -H "Authorization: Bearer $KV_REST_API_TOKEN" "$KV_REST_API_URL/get/flv:assumptions"

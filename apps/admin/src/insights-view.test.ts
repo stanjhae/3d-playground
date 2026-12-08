@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { actionLabel, aiPath, formatBytes, formatUsd, hasNextPage, pageLabel, share, userFromHash, userHash } from './insights-view.ts'
+import { actionLabel, aiPath, changeLabel, compact, formatBytes, formatUsd, hasNextPage, pageLabel, share, summarize, userFromHash, userHash } from './insights-view.ts'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 
@@ -47,5 +47,37 @@ describe('insights view helpers', () => {
   test('action labels', () => {
     expect(actionLabel('hold_clear')).toBe('Cleared a hold')
     expect(actionLabel('something_new')).toBe('something_new')
+  })
+})
+
+describe('trend tiles', () => {
+  const days = (values: number[]) => values.map((value, index) => ({ day: `2026-12-${String(index + 1).padStart(2, '0')}`, value }))
+
+  test('compact numbers', () => {
+    expect(compact(1284)).toBe('1,284')
+    expect(compact(12_900)).toBe('12.9K')
+    expect(compact(4_200_000)).toBe('4.2M')
+    expect(compact(20_000)).toBe('20K')
+  })
+
+  test('yesterday against the 7 days before it; today is left out', () => {
+    const summary = summarize(days([9, 10, 10, 10, 10, 10, 10, 10, 15, 999]), (day) => day.value, true)
+    expect(summary).toMatchObject({ yesterday: 15, average: 10, change: 0.5, direction: 'up', tone: 'good' })
+    expect(summary.series).toHaveLength(10)
+    expect(changeLabel(summary)).toBe('+50% vs 7-day average')
+  })
+
+  test('up is bad for refusals, and small moves are level', () => {
+    expect(summarize(days([4, 4, 4, 4, 4, 4, 4, 4, 8, 0]), (day) => day.value, false).tone).toBe('bad')
+    const level = summarize(days([100, 100, 100, 100, 100, 100, 100, 100, 102, 0]), (day) => day.value, true)
+    expect(level).toMatchObject({ direction: 'flat', tone: 'neutral' })
+    expect(changeLabel(level)).toBe('level with the 7-day average')
+  })
+
+  test('a quiet week has no percentage', () => {
+    const first = summarize(days([0, 0, 0, 0, 0, 0, 0, 0, 3, 1]), (day) => day.value, true)
+    expect(first.change).toBeNull()
+    expect(changeLabel(first)).toBe('new against a quiet week')
+    expect(changeLabel(summarize(days([0, 0, 0]), (day) => day.value, true))).toBe('none this week')
   })
 })

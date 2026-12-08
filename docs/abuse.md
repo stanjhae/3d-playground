@@ -36,6 +36,8 @@ Signed-out limits apply on Vercel deployments (`VERCEL_ENV` set) or where `FLP_R
 
 The shared limits are generous on purpose: people behind one address (an office, a phone network's NAT) share a count. Over the limit, the share page comes back as a 429 with the plain app and no design embedded; the app then asks the public API itself and shows "This design can't load right now" if that is limited too, which never reads as the design being taken down.
 
+**What was refused is counted.** Every 429 or 503 from a limit, every quota refusal (a 409 `quota_exceeded`) and every AI budget, pause or failed spend check adds one to a daily count in `public.ops_refusals` (`src/lib/flp-api/refusals.ts`): by account when signed in, by the limiter's keyed hash when not (never the address), and by route for quotas. The count never changes the answer and gives up after 0.8 s. Rows go with the account and after 90 days. The admin's Abuse and limits tab reads them ([admin.md](admin.md)).
+
 A new bucket must choose its policy: `RATE_OUTAGE_POLICY` is typed over every account bucket, and `src/lib/rate-limit.test.ts` pins every choice, so changing one is a visible decision. Update this table with it.
 
 ## Vote rules

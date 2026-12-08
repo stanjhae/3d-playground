@@ -10,7 +10,19 @@ describe('GET /api/health', () => {
     })
     const body = await response.json()
 
-    expect(body.flags).toEqual({ VITE_AI_ASSIST: true, FLP_AI_ASSIST: false })
+    expect(body.flags).toMatchObject({ VITE_AI_ASSIST: true, FLP_AI_ASSIST: false })
+    expect(Object.values(body.flags).every((value) => typeof value === 'boolean')).toBe(true)
     expect(JSON.stringify(body)).not.toContain('sk-secret')
+  })
+
+  test('reads each flag the way the code that uses it does', async () => {
+    const flagsFor = async (env: Record<string, string>) =>
+      (await (await handleHealthRequest({ request: new Request('http://localhost/api/health'), env })).json()).flags
+
+    const unset = await flagsFor({})
+    expect(unset).toMatchObject({ VITE_FLP_REQUIRE_AUTH: true, VITE_FLP_LIVE_STROKE_CACHE: true, VITE_FLP_TRIMS: false, FLP_REQUEST_LIMITS: false })
+
+    const set = await flagsFor({ VITE_FLP_REQUIRE_AUTH: 'false', VITE_FLP_TRIMS: 'true', VERCEL_ENV: 'production' })
+    expect(set).toMatchObject({ VITE_FLP_REQUIRE_AUTH: false, VITE_FLP_TRIMS: true, FLP_REQUEST_LIMITS: true })
   })
 })

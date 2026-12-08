@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useState } from 'react'
 
 import { AiPanel, ActivityLogPanel, ModerationPanel, UserDetailPanel } from './insights.tsx'
+import { LimitsPanelView } from './ops.tsx'
 import { userFromHash } from './insights-view.ts'
 import { DesignsPanel, FlagsPanelView, HealthPanelView, type Links, OverviewPanel, ReportsPanel, UsersPanel } from './panels.tsx'
 import { adminGet, supabase } from './supabase.ts'
@@ -20,6 +21,7 @@ const TABS = [
   { id: 'reports', label: 'Reports' },
   { id: 'moderation', label: 'Holds and votes' },
   { id: 'ai', label: 'AI spend' },
+  { id: 'limits', label: 'Abuse and limits' },
   { id: 'log', label: 'Activity log' },
   { id: 'health', label: 'Health' },
   { id: 'flags', label: 'Flags' },
@@ -186,6 +188,7 @@ function Gate() {
       {tab === 'reports' && <ReportsPanel links={links} />}
       {tab === 'moderation' && <ModerationPanel links={links} />}
       {tab === 'ai' && <AiPanel />}
+      {tab === 'limits' && <LimitsPanelView />}
       {tab === 'log' && <ActivityLogPanel />}
       {tab === 'user' && userId && <UserDetailPanel key={userId} id={userId} links={links} />}
       {tab === 'health' && <HealthPanelView />}

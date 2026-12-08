@@ -9,6 +9,7 @@ import {
   clearHold,
   flagsPanel,
   healthPanel,
+  limitsPanel,
   listActions,
   listDesigns,
   listHolds,
@@ -17,9 +18,11 @@ import {
   listVoteFlags,
   parsePage,
   recordAction,
+  trends,
   unpublishDesign,
   userDetail,
 } from './panels.ts'
+import { type SignalsConfig, signalsConfig, signalsPanel } from './signals.ts'
 import { csvFilename, parseRange, parseSection, rangeArgs, readSection, sectionTable, toCsv } from './validation.ts'
 
 /**
@@ -44,6 +47,8 @@ export type AdminConfig = {
   posthogUrl: string | null
   /** The site's FLP_AI_MONTHLY_BUDGET_USD, set on the admin too, to show spend against it. */
   aiBudgetUsd: number | null
+  /** Sentry, PostHog, KV and GitHub, each optional (`signals.ts`). */
+  signals: SignalsConfig
 }
 
 export function adminConfig(source: Record<string, string | undefined> = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}): AdminConfig {
@@ -53,6 +58,7 @@ export function adminConfig(source: Record<string, string | undefined> = (global
     siteUrl: url(source.FLV_SITE_URL),
     posthogUrl: url(source.FLV_POSTHOG_URL),
     aiBudgetUsd: source.FLP_AI_MONTHLY_BUDGET_USD && Number.isFinite(budget) && budget >= 0 ? budget : null,
+    signals: signalsConfig(source),
   }
 }
 
@@ -80,6 +86,9 @@ const ROUTES: Record<string, readonly string[]> = {
   '/api/holds': ['GET', 'POST'],
   '/api/votes': ['GET'],
   '/api/audit': ['GET'],
+  '/api/limits': ['GET'],
+  '/api/trends': ['GET'],
+  '/api/signals': ['GET'],
 }
 
 const MAX_BODY_BYTES = 4096
@@ -227,6 +236,19 @@ async function route({
   if (pathname === '/api/ai') {
     const range = parseRange(search)
     return json(200, { range, ...(await aiUsage({ client, args: rangeArgs(range), budgetUsd: config.aiBudgetUsd })) })
+  }
+
+  if (pathname === '/api/limits') {
+    const range = parseRange(search)
+    return json(200, { range, ...(await limitsPanel({ client, args: rangeArgs(range) })) })
+  }
+
+  if (pathname === '/api/trends') {
+    return json(200, await trends({ client }))
+  }
+
+  if (pathname === '/api/signals') {
+    return json(200, await signalsPanel({ config: config.signals, client, fetchImpl }))
   }
 
   if (pathname === '/api/votes') {

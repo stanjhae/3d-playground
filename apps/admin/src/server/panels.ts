@@ -592,6 +592,74 @@ export async function aiUsage({
 }
 
 // ---------------------------------------------------------------------------
+// Abuse and limits
+// ---------------------------------------------------------------------------
+
+export type RefusalKind = 'rate_limited' | 'limiter_down' | 'quota' | 'ai_budget' | 'ai_paused' | 'ai_check_down'
+
+export type LimitsPanel = {
+  total: number
+  byDay: { day: string; kind: RefusalKind; count: number }[]
+  byBucket: { kind: RefusalKind; bucket: string; count: number; subjects: number }[]
+  topAccounts: { accountId: string; email: string | null; count: number; buckets: string[] }[]
+  /** Hashed signed-out callers, shortened: enough to tell them apart, never an address. */
+  topAddresses: { subject: string; count: number; buckets: string[] }[]
+  atQuota: { accountId: string; email: string | null; designs: number; storageBytes: number }[]
+  deletions: {
+    accounts: number
+    designs: number
+    recent: { kind: 'account' | 'design'; by: 'self' | 'operator'; detail: Record<string, unknown>; createdAt: string; ownerId: string | null }[]
+  }
+}
+
+/** What the site turned away and what was deleted, over UTC days (`flp_admin_refusals`). */
+export async function limitsPanel({ client, args }: { client: SupabaseClient; args: { p_from: string | null; p_to: string | null } }): Promise<LimitsPanel> {
+  const { data, error } = await client.rpc('flp_admin_refusals', args)
+
+  if (error) {
+    throw failed('refusals', error)
+  }
+
+  return data as LimitsPanel
+}
+
+// ---------------------------------------------------------------------------
+// Trends
+// ---------------------------------------------------------------------------
+
+export const TREND_DAYS = 30
+
+export type TrendDay = {
+  day: string
+  signups: number
+  designs_created: number
+  saves: number
+  publishes: number
+  votes: number
+  comments: number
+  matchup_picks: number
+  uploads: number
+  upload_bytes: number
+  ai_calls: number
+  ai_cost_micros: number
+  refusals: number
+  deletions: number
+}
+
+/** The last 30 UTC days, today included, one row a day (`flp_admin_daily`). */
+export async function trends({ client, now = new Date() }: { client: SupabaseClient; now?: Date }) {
+  const to = now.toISOString().slice(0, 10)
+  const from = new Date(now.getTime() - (TREND_DAYS - 1) * 86_400_000).toISOString().slice(0, 10)
+  const { data, error } = await client.rpc('flp_admin_daily', { p_from: from, p_to: to })
+
+  if (error) {
+    throw failed('trends', error)
+  }
+
+  return { from, to, days: (data as TrendDay[]).map((row) => ({ ...row, upload_bytes: Number(row.upload_bytes), ai_cost_micros: Number(row.ai_cost_micros) })) }
+}
+
+// ---------------------------------------------------------------------------
 // Health and flags
 // ---------------------------------------------------------------------------
 
@@ -640,22 +708,32 @@ export async function healthPanel({ siteUrl, fetchImpl }: { siteUrl: string | nu
   return { siteUrl, site: await readSiteHealth({ siteUrl, fetchImpl }), hosted: hostedSummary as HostedSummary }
 }
 
-/** The flags the admin shows, read-only. Anything the site didn't report is null (unknown). */
+/**
+ * The flags the admin shows, read-only: every flag the site's health route
+ * reports. A site too old to report them shows these two as unknown.
+ */
 export const FLAG_NAMES = ['VITE_AI_ASSIST', 'FLP_AI_ASSIST'] as const
 
 export type FlagsPanel = {
   source: string | null
-  flags: { name: (typeof FLAG_NAMES)[number]; on: boolean | null }[]
+  flags: { name: string; on: boolean | null; side: 'server' | 'browser' }[]
   message: string | null
 }
 
 export async function flagsPanel({ siteUrl, fetchImpl }: { siteUrl: string | null; fetchImpl?: typeof fetch }): Promise<FlagsPanel> {
   const site = await readSiteHealth({ siteUrl, fetchImpl })
   const reported = site.reached ? site.body.flags : undefined
+  const names = reported ? Object.keys(reported).filter((name) => /^[A-Z0-9_]{1,60}$/.test(name)) : [...FLAG_NAMES]
 
   return {
     source: siteUrl,
-    flags: FLAG_NAMES.map((name) => ({ name, on: typeof reported?.[name] === 'boolean' ? reported[name] : null })),
+    flags: names
+      .map((name) => ({
+        name,
+        on: typeof reported?.[name] === 'boolean' ? reported[name] : null,
+        side: name.startsWith('VITE_') ? ('browser' as const) : ('server' as const),
+      }))
+      .sort((a, b) => a.side.localeCompare(b.side) || a.name.localeCompare(b.name)),
     message: !site.reached ? site.message : reported ? null : 'The site’s health route doesn’t report flags yet (deploy the site first)',
   }
 }
