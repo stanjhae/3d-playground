@@ -23,6 +23,7 @@ import { HOUSE_COPY } from '../../lib/house-copy'
 import { LANDING_COPY } from '../../lib/landing-copy'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
 import { GownCredit } from '../editor/GownCredit'
+import { buttonClass } from '../ui/Button'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { HeroPoster, HERO_POSTER } from './HeroPoster'
 import { HeroToolDock } from './HeroToolDock'
@@ -365,7 +366,9 @@ export function LandingVote({ mode }: { mode: LandingMode }) {
   const [voted, setVoted] = useState(false)
 
   return (
-    <section id="vote" aria-labelledby="vote-title" className="flv-section scroll-mt-24 px-4 py-24 sm:px-8 lg:px-10 lg:py-32">
+    // Clipped sideways: the card's halo reaches 2rem past it, which pushed a
+    // phone page 16px wider than the screen.
+    <section id="vote" aria-labelledby="vote-title" className="flv-section scroll-mt-24 overflow-x-clip px-4 py-24 sm:px-8 lg:px-10 lg:py-32">
       <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
           <SectionHeading id="vote-title" eyebrow={vote.eyebrow} title={vote.title} accent={vote.titleAccent} />
@@ -402,7 +405,8 @@ export function LandingVote({ mode }: { mode: LandingMode }) {
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 bg-flv-soft/60 p-4">
-              {['Front', 'Three-quarter', 'Back'].map((label, index) => (
+              {/* Only the front is baked: a mirrored "back" showed the lettering backwards, so the third card is a close-up. */}
+              {['Front', 'Three-quarter', 'Close-up'].map((label, index) => (
                 <div key={label} className="flex flex-col gap-1.5">
                   <div className="relative aspect-[3/4] overflow-hidden rounded-lg border border-flv-line bg-white">
                     <img
@@ -415,7 +419,7 @@ export function LandingVote({ mode }: { mode: LandingMode }) {
                       // has room round it for the hero, which left a small tee in each card.
                       className={cn('absolute inset-0 size-full object-cover', {
                         'scale-[1.45]': index !== 2,
-                        'scale-x-[-1.45] scale-y-[1.45] opacity-80': index === 2,
+                        'origin-[50%_42%] scale-[2.4]': index === 2,
                         'opacity-90': index === 1,
                       })}
                     />
@@ -434,16 +438,13 @@ export function LandingVote({ mode }: { mode: LandingMode }) {
                   type="button"
                   aria-pressed={voted}
                   onClick={() => setVoted((current) => !current)}
-                  className={cn('inline-flex min-h-11 items-center gap-2 rounded-full px-5 font-body text-sm font-medium transition', {
-                    'flv-cta': !voted,
-                    'border border-flv-accent bg-white text-flv-accent': voted,
-                  })}
+                  className={buttonClass({ variant: voted ? 'danger' : 'primary' })}
                 >
                   <Vote aria-hidden className="size-4" />
                   {voted ? 'Voted' : vote.cardVote}
                 </button>
               ) : (
-                <span className="flv-cta inline-flex min-h-11 items-center gap-2 px-5 font-body text-sm font-medium">
+                <span className={buttonClass()}>
                   <Vote aria-hidden className="size-4" />
                   {vote.cardVote}
                 </span>
@@ -569,19 +570,20 @@ function WaitlistForm({ mode }: { mode: LandingMode }) {
               placeholder={final.waitlistPlaceholder}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="min-h-12 w-full rounded-full border border-white/20 bg-white/10 px-5 font-body text-base text-white placeholder:text-white/50 focus:border-white focus:outline-none"
+              className="min-h-12 w-full rounded-full border border-white/20 bg-white/10 px-5 font-body text-base text-white placeholder:text-white/50 focus:border-white"
             />
           </label>
           <button
             type="submit"
             disabled={!live || status === 'joining'}
-            className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/30 px-5 font-body text-sm font-medium text-white hover:bg-white hover:text-flv-ink disabled:opacity-60"
+            className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/30 px-5 font-body text-sm font-medium text-white transition-colors hover:bg-white hover:text-flv-ink active:bg-white/90 active:text-flv-ink disabled:cursor-not-allowed disabled:opacity-60"
           >
             {status === 'joining' ? HOUSE_COPY.joining : final.waitlistButton}
           </button>
         </form>
       )}
-      <p role="status" className="font-body text-sm text-white/80 empty:hidden">
+      {/* In the accessibility tree while empty, so its first message is read out. */}
+      <p role="status" className="font-body text-sm text-white/80 empty:sr-only">
         {message}
       </p>
     </div>

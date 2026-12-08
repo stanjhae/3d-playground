@@ -7,6 +7,7 @@ import { loadedEditorStore } from '../../lib/editor-store-handle'
 import { acceptTerms, getProfile } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
 import { TERMS_VERSION, termsAccepted } from '../../lib/terms'
+import { buttonClass } from '../ui/Button'
 
 /**
  * Asks a signed-in account to accept the terms of use once (P1), before
@@ -26,8 +27,7 @@ type GateState =
   | { status: 'failed'; message: string }
   | { status: 'accepted' }
 
-const buttonClass =
-  'flv-cta inline-flex min-h-11 items-center justify-center px-5 font-body text-sm font-medium disabled:opacity-50'
+const primaryButton = buttonClass()
 
 export function TermsGate({ children }: { children: ReactNode }) {
   const userId = useSessionStore((state) => state.account?.userId ?? null)
@@ -84,7 +84,7 @@ export function TermsGate({ children }: { children: ReactNode }) {
         <p role="alert" className="font-body text-sm text-flv-accent">
           {failureSentence({ lead: 'Your account could not load', reason: state.message })}
         </p>
-        <button type="button" className={buttonClass} onClick={() => void check()}>
+        <button type="button" className={primaryButton} onClick={() => void check()}>
           Try again
         </button>
       </section>
@@ -137,7 +137,7 @@ export function TermsGate({ children }: { children: ReactNode }) {
         By selecting Accept and continue, you agree to the terms of use. Not now signs you out.
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className={buttonClass} disabled={state.busy} onClick={() => void accept()}>
+        <button type="button" className={primaryButton} disabled={state.busy} onClick={() => void accept()}>
           {state.busy ? 'Accepting…' : 'Accept and continue'}
         </button>
         <button

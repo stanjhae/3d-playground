@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
+import appShell from '../../index.html?raw'
+
 import { HERO_GRAPHICS, HERO_INKS, INK_SWATCH_CLASS } from '../components/landing/HeroToolDock'
 import { LANDING_LINKS } from '../components/site/LandingHeader'
 import { renderLanding } from '../prerender/landing'
 import { findForbiddenClaim } from './claims-patterns'
 import { GRAPHIC_ASSETS } from './graphics-library'
 import { heroSceneTrigger } from './hero-scene-gate'
-import { injectBeforeRoot, replaceSiteHead } from './html-shell'
+import { absoluteShellImages, injectBeforeRoot, replaceSiteHead } from './html-shell'
 import { listRailGarments } from './garments'
 import { allLandingStrings, LANDING_COPY, LANDING_SEO } from './landing-copy'
 import { landingHead, landingJsonLd } from './landing-seo'
@@ -46,6 +48,14 @@ describe('landing SEO', () => {
     expect(faq.mainEntity.map((entry) => [entry.name, entry.acceptedAnswer.text])).toEqual(
       LANDING_COPY.faq.items.map((item) => [item.question, item.answer]),
     )
+  })
+
+  it('gives the plain app shell absolute share-card images', () => {
+    const fixed = absoluteShellImages({ shell: appShell, origin: 'https://a.example' })
+
+    expect(fixed).toContain('<meta property="og:image" content="https://a.example/og-default.png" />')
+    expect(fixed).toContain('<meta name="twitter:image" content="https://a.example/og-default.png" />')
+    expect(fixed).not.toMatch(/content="\/og-default/)
   })
 
   it('uses absolute URLs and keeps the JSON-LD block safe to embed', () => {

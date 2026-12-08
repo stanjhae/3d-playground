@@ -3,21 +3,43 @@ import type { ButtonHTMLAttributes } from 'react'
 
 import { cn } from '../../lib/cn'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet'
+/**
+ * The site's one button style (docs/ux-review-2026-11-26.md, #4): a rounded
+ * pill in sentence case, at least 44px tall. Don't hand-roll `flv-cta`,
+ * square outlines or uppercase tracked labels for an action.
+ *
+ * - `primary`: the one main action on a screen (red gradient).
+ * - `secondary`: every other action (white, outlined).
+ * - `danger`: an action that destroys or takes something down (unpublish,
+ *   delete); outlined in red, so the red fill stays for the main action.
+ * - `quiet`: a low-key text action (Cancel, Use a different email).
+ *
+ * The class works on links too, so a link that looks like a button stays a
+ * link: `<Link to="/" className={buttonClass()}>`.
+ */
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
+
+/** `md` (44px) everywhere; `lg` (56px) for a page's headline call to action. */
+export type ButtonSize = 'md' | 'lg'
 
 export function buttonClass({
   variant = 'primary',
   wide = false,
+  size = 'md',
 }: {
   variant?: ButtonVariant
   wide?: boolean
+  size?: ButtonSize
 } = {}) {
   return cn(
-    'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-body text-sm font-medium disabled:opacity-50',
+    'inline-flex items-center justify-center gap-2 rounded-full font-body font-medium transition-[filter,border-color,color,background-color,transform] duration-150 select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0',
     {
+      'min-h-11 px-5 text-sm': size === 'md',
+      'min-h-14 px-7 text-base': size === 'lg',
       'flv-cta': variant === 'primary',
-      'border border-flv-line bg-white text-flv-ink hover:border-flv-ink': variant === 'secondary',
-      'text-flv-muted underline-offset-2 hover:text-flv-ink hover:underline': variant === 'quiet',
+      'border border-flv-line bg-white text-flv-ink hover:border-flv-ink active:bg-flv-soft': variant === 'secondary',
+      'border border-flv-accent/50 bg-white text-flv-accent hover:border-flv-accent active:bg-flv-soft': variant === 'danger',
+      'text-flv-muted underline-offset-4 hover:text-flv-ink hover:underline': variant === 'quiet',
       'w-full': wide,
     },
   )
@@ -30,7 +52,7 @@ export function buttonClass({
  */
 export function chipClass({ selected = false }: { selected?: boolean } = {}) {
   return cn(
-    'inline-flex min-h-11 items-center justify-center rounded-full border px-4 font-body text-sm disabled:opacity-50',
+    'inline-flex min-h-11 items-center justify-center rounded-full border px-4 font-body text-sm transition-[border-color,color,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-50',
     {
       'border-flv-ink bg-flv-ink text-white': selected,
       'border-flv-line bg-white text-flv-ink hover:border-flv-ink': !selected,
@@ -41,6 +63,7 @@ export function chipClass({ selected = false }: { selected?: boolean } = {}) {
 export function Button({
   variant,
   wide,
+  size,
   arrow = false,
   className,
   children,
@@ -48,10 +71,11 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant
   wide?: boolean
+  size?: ButtonSize
   arrow?: boolean
 }) {
   return (
-    <button type="button" {...props} className={cn(buttonClass({ variant, wide }), className)}>
+    <button type="button" {...props} className={cn(buttonClass({ variant, wide, size }), className)}>
       {children}
       {arrow ? <ArrowRight aria-hidden className="size-4" /> : null}
     </button>
