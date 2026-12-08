@@ -1,6 +1,8 @@
 import type { Session } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useState } from 'react'
 
+import { AiPanel, ActivityLogPanel, ModerationPanel, UserDetailPanel } from './insights.tsx'
+import { userFromHash } from './insights-view.ts'
 import { DesignsPanel, FlagsPanelView, HealthPanelView, type Links, OverviewPanel, ReportsPanel, UsersPanel } from './panels.tsx'
 import { adminGet, supabase } from './supabase.ts'
 import { TestingKitPanel } from './testing-kit.tsx'
@@ -16,14 +18,18 @@ const TABS = [
   { id: 'users', label: 'Users' },
   { id: 'designs', label: 'Designs' },
   { id: 'reports', label: 'Reports' },
+  { id: 'moderation', label: 'Holds and votes' },
+  { id: 'ai', label: 'AI spend' },
+  { id: 'log', label: 'Activity log' },
   { id: 'health', label: 'Health' },
   { id: 'flags', label: 'Flags' },
 ] as const
 
-type Tab = (typeof TABS)[number]['id']
+type Tab = (typeof TABS)[number]['id'] | 'user'
 
-/** The tab in the URL hash, so a reload or a shared link keeps it. */
+/** The tab in the URL hash, so a reload or a shared link keeps it. `#user/<id>` is one account's page, under Users. */
 function tabFromHash(): Tab {
+  if (userFromHash(window.location.hash)) return 'user'
   const id = window.location.hash.slice(1)
   return TABS.some((tab) => tab.id === id) ? (id as Tab) : 'overview'
 }
@@ -123,9 +129,13 @@ function Gate() {
   }, [])
 
   const [tab, setTab] = useState<Tab>(tabFromHash)
+  const [userId, setUserId] = useState(() => userFromHash(window.location.hash))
 
   useEffect(() => {
-    const follow = () => setTab(tabFromHash())
+    const follow = () => {
+      setTab(tabFromHash())
+      setUserId(userFromHash(window.location.hash))
+    }
     window.addEventListener('hashchange', follow)
     return () => window.removeEventListener('hashchange', follow)
   }, [])
@@ -154,16 +164,19 @@ function Gate() {
         <button className="text-sm underline" onClick={signOut}>Sign out</button>
       </div>
       <nav aria-label="Panels" className="flex print:hidden flex-wrap gap-1 border-b border-neutral-200 dark:border-neutral-800">
-        {TABS.map((item) => (
+        {TABS.map((item) => {
+          const current = tab === item.id || (tab === 'user' && item.id === 'users')
+          return (
           <a
             key={item.id}
             href={`#${item.id}`}
-            aria-current={tab === item.id ? 'page' : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === item.id ? 'border-neutral-900 font-medium dark:border-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+            aria-current={current ? 'page' : undefined}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${current ? 'border-neutral-900 font-medium dark:border-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
           >
             {item.label}
           </a>
-        ))}
+          )
+        })}
       </nav>
       {tab === 'overview' && <OverviewPanel links={links} />}
       {tab === 'validation' && <ValidationPanel links={links} />}
@@ -171,6 +184,10 @@ function Gate() {
       {tab === 'users' && <UsersPanel />}
       {tab === 'designs' && <DesignsPanel links={links} />}
       {tab === 'reports' && <ReportsPanel links={links} />}
+      {tab === 'moderation' && <ModerationPanel links={links} />}
+      {tab === 'ai' && <AiPanel />}
+      {tab === 'log' && <ActivityLogPanel />}
+      {tab === 'user' && userId && <UserDetailPanel key={userId} id={userId} links={links} />}
       {tab === 'health' && <HealthPanelView />}
       {tab === 'flags' && <FlagsPanelView />}
     </section>

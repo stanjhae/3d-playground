@@ -55,3 +55,15 @@ export function resolveReport(options: {
   status: 'dismissed' | 'actioned'
   resolvedBy: string
 }): Promise<void>
+
+export function activeHolds(options: { admin: SupabaseClient }): Promise<ModerationHold[]>
+
+export type VoteAuditRow = {
+  slug: string
+  voterId: string
+  flag: string
+  detail: string | null
+  createdAt: string
+}
+
+export function listVoteAudit(options: { admin: SupabaseClient; limit?: number }): Promise<VoteAuditRow[]>

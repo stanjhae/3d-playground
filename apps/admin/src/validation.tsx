@@ -19,7 +19,7 @@ const TAG_LABELS: Record<string, string> = { fit: 'Fit', colour: 'Colour', graph
 const tagLabel = (tag: string) => TAG_LABELS[tag] ?? tag
 
 /** A horizontal bar, `value` out of 100. Width is set through the DOM, which the admin's CSP allows. */
-function Bar({ value, tone = 'ink' }: { value: number | null; tone?: 'ink' | 'good' | 'bad' }) {
+export function Bar({ value, tone = 'ink' }: { value: number | null; tone?: 'ink' | 'good' | 'bad' }) {
   const colours = { ink: 'bg-neutral-800 dark:bg-neutral-200', good: 'bg-green-600 dark:bg-green-500', bad: 'bg-red-500 dark:bg-red-400' }
   return (
     <div className="h-2.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800" aria-hidden>
@@ -28,7 +28,7 @@ function Bar({ value, tone = 'ink' }: { value: number | null; tone?: 'ink' | 'go
   )
 }
 
-function RangePicker({ range, onChange }: { range: DateRange; onChange: (next: DateRange) => void }) {
+export function RangePicker({ range, onChange }: { range: DateRange; onChange: (next: DateRange) => void }) {
   const id = useId()
   const preset = presetOf({ range })
 

@@ -8,9 +8,12 @@ import { isPublicationSlug, slugFromSharePath } from '../publication-slug.ts'
 export {
   type ModerationHold,
   type OpenReport,
+  type VoteAuditRow,
   ModerationError,
+  activeHolds,
   clearModerationHold,
   hideCommentAsOperator,
+  listVoteAudit,
   openReports,
   resolveReport,
   takeDownPublication,
@@ -79,22 +82,6 @@ export async function moderationStatus({
   }
 }
 
-/** Holds still in force, newest first. */
-export async function activeHolds({ admin }: { admin: SupabaseClient }): Promise<ModerationHold[]> {
-  const { data, error } = await admin
-    .from('moderation_holds')
-    .select('*')
-    .is('cleared_at', null)
-    .order('held_at', { ascending: false })
-    .returns<HoldRow[]>()
-
-  if (error) {
-    throw new ModerationError('Holds could not be listed', 'failed')
-  }
-
-  return data.map(holdFromRow)
-}
-
 // ---------------------------------------------------------------------------
 // Reports (`public.publication_reports`, 20261122090000)
 // ---------------------------------------------------------------------------
@@ -142,36 +129,6 @@ export function reviewVotes({ ownerId, voters }: { ownerId: string; voters: read
     total: voters.length,
     flagged: flagged.map((voter) => ({ ...voter, flags: [...flags.get(voter.voterId)!].sort() })),
   }
-}
-
-export type VoteAuditRow = {
-  slug: string
-  voterId: string
-  flag: string
-  detail: string | null
-  createdAt: string
-}
-
-/** Recent vote-integrity signs, newest first. Operators only. */
-export async function listVoteAudit({ admin, limit = 50 }: { admin: SupabaseClient; limit?: number }) {
-  const rows = await admin
-    .from('vote_audit')
-    .select('slug, voter_id, flag, detail, created_at')
-    .order('created_at', { ascending: false })
-    .limit(limit)
-    .returns<Array<{ slug: string; voter_id: string; flag: string; detail: string | null; created_at: string }>>()
-
-  if (rows.error) {
-    throw new ModerationError('The vote audit could not be read', 'failed')
-  }
-
-  return rows.data.map((row) => ({
-    slug: row.slug,
-    voterId: row.voter_id,
-    flag: row.flag,
-    detail: row.detail,
-    createdAt: row.created_at,
-  }))
 }
 
 /** Reads a design's voters for `reviewVotes`. Operators only. */

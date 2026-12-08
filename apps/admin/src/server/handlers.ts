@@ -5,14 +5,22 @@ import {
   PanelError,
   type ReportAction,
   actOnReport,
+  aiUsage,
+  clearHold,
   flagsPanel,
   healthPanel,
+  listActions,
   listDesigns,
+  listHolds,
   listReports,
   listUsers,
+  listVoteFlags,
+  parsePage,
+  recordAction,
   unpublishDesign,
+  userDetail,
 } from './panels.ts'
-import { csvFilename, parseRange, parseSection, readSection, sectionTable, toCsv } from './validation.ts'
+import { csvFilename, parseRange, parseSection, rangeArgs, readSection, sectionTable, toCsv } from './validation.ts'
 
 /**
  * The admin app's server side. Every route needs a signed-in account that is
@@ -34,11 +42,18 @@ export type AdminConfig = {
   siteUrl: string | null
   /** A PostHog dashboard to link to. */
   posthogUrl: string | null
+  /** The site's FLP_AI_MONTHLY_BUDGET_USD, set on the admin too, to show spend against it. */
+  aiBudgetUsd: number | null
 }
 
 export function adminConfig(source: Record<string, string | undefined> = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}): AdminConfig {
   const url = (value: string | undefined) => (value && /^https?:\/\//.test(value) ? value.replace(/\/+$/, '') : null)
-  return { siteUrl: url(source.FLV_SITE_URL), posthogUrl: url(source.FLV_POSTHOG_URL) }
+  const budget = Number(source.FLP_AI_MONTHLY_BUDGET_USD)
+  return {
+    siteUrl: url(source.FLV_SITE_URL),
+    posthogUrl: url(source.FLV_POSTHOG_URL),
+    aiBudgetUsd: source.FLP_AI_MONTHLY_BUDGET_USD && Number.isFinite(budget) && budget >= 0 ? budget : null,
+  }
 }
 
 type Deps = {
@@ -60,11 +75,17 @@ const ROUTES: Record<string, readonly string[]> = {
   '/api/health': ['GET'],
   '/api/flags': ['GET'],
   '/api/validation': ['GET'],
+  '/api/user': ['GET'],
+  '/api/ai': ['GET'],
+  '/api/holds': ['GET', 'POST'],
+  '/api/votes': ['GET'],
+  '/api/audit': ['GET'],
 }
 
 const MAX_BODY_BYTES = 4096
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const REPORT_ACTIONS: readonly ReportAction[] = ['dismiss', 'action', 'hide']
+const SLUG = /^[a-z0-9-]{1,80}$/
 
 function json(status: number, body: unknown) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -152,6 +173,18 @@ function operatorName(caller: Caller) {
   return `admin: ${caller.email ?? caller.id}`.slice(0, 80)
 }
 
+/**
+ * Records a write that has already happened. The action stands either way,
+ * so a failed record is logged loudly rather than turned into an error.
+ */
+async function logDone(client: SupabaseClient, caller: Caller, entry: Omit<Parameters<typeof recordAction>[0], 'client' | 'admin'>) {
+  try {
+    await recordAction({ client, admin: { id: caller.id, email: caller.email ?? null }, ...entry })
+  } catch (failure) {
+    console.error('admin log write failed', { action: entry.action, message: failure instanceof Error ? failure.message : 'unknown' })
+  }
+}
+
 async function route({
   pathname,
   request,
@@ -178,7 +211,34 @@ async function route({
   }
 
   if (pathname === '/api/users') {
-    return json(200, await listUsers({ client, query: search.get('q') ?? '' }))
+    return json(200, await listUsers({ client, query: search.get('q') ?? '', page: parsePage(search.get('page')) }))
+  }
+
+  if (pathname === '/api/user') {
+    const id = search.get('id') ?? ''
+
+    if (!UUID.test(id)) {
+      return error(400, 'invalid', 'Send ?id=<account id>')
+    }
+
+    return json(200, await userDetail({ client, id }))
+  }
+
+  if (pathname === '/api/ai') {
+    const range = parseRange(search)
+    return json(200, { range, ...(await aiUsage({ client, args: rangeArgs(range), budgetUsd: config.aiBudgetUsd })) })
+  }
+
+  if (pathname === '/api/votes') {
+    return json(200, { flags: await listVoteFlags({ client }) })
+  }
+
+  if (pathname === '/api/audit') {
+    return json(200, await listActions({ client, page: parsePage(search.get('page')) }))
+  }
+
+  if (pathname === '/api/holds' && request.method === 'GET') {
+    return json(200, { holds: await listHolds({ client }) })
   }
 
   if (pathname === '/api/health') {
@@ -195,6 +255,16 @@ async function route({
     const body = await readSection({ client, section, range })
 
     if (search.get('format') === 'csv') {
+      // Exports can carry emails: no record, no file.
+      await recordAction({
+        client,
+        admin: { id: caller.id, email: caller.email ?? null },
+        action: 'export',
+        targetType: 'export',
+        targetId: section,
+        detail: { section, from: range.from, to: range.to },
+      })
+
       return new Response(toCsv(sectionTable(section, body)), {
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
@@ -208,7 +278,7 @@ async function route({
   }
 
   if (pathname === '/api/designs' && request.method === 'GET') {
-    return json(200, await listDesigns({ client, query: search.get('q') ?? '', published: search.get('published') === '1' }))
+    return json(200, await listDesigns({ client, query: search.get('q') ?? '', published: search.get('published') === '1', page: parsePage(search.get('page')) }))
   }
 
   if (pathname === '/api/reports' && request.method === 'GET') {
@@ -222,7 +292,18 @@ async function route({
       return error(400, 'invalid', 'Send { action: "unpublish", designId }')
     }
 
-    await unpublishDesign({ client, designId: body.designId })
+    const { ownerId } = await unpublishDesign({ client, designId: body.designId, operator: operatorName(caller) })
+    await logDone(client, caller, { action: 'unpublish', targetType: 'design', targetId: body.designId, detail: { ownerId } })
+    return json(200, { ok: true })
+  }
+
+  if (pathname === '/api/holds') {
+    if (body?.action !== 'clear' || typeof body.slug !== 'string' || !SLUG.test(body.slug)) {
+      return error(400, 'invalid', 'Send { action: "clear", slug }')
+    }
+
+    const { ownerId } = await clearHold({ client, slug: body.slug, operator: operatorName(caller) })
+    await logDone(client, caller, { action: 'hold_clear', targetType: 'publication', targetId: body.slug, detail: { ownerId } })
     return json(200, { ok: true })
   }
 
@@ -232,7 +313,8 @@ async function route({
     return error(400, 'invalid', 'Send { id, action: "dismiss" | "action" | "hide" }')
   }
 
-  await actOnReport({ client, id: body.id, action, operator: operatorName(caller) })
+  const report = await actOnReport({ client, id: body.id, action, operator: operatorName(caller) })
+  await logDone(client, caller, { action: `report_${action}` as const, targetType: 'report', targetId: body.id, detail: report })
   return json(200, { ok: true })
 }
 
