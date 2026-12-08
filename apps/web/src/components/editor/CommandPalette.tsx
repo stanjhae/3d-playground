@@ -649,6 +649,11 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const [renaming, setRenaming] = useState<string | null>(null)
   // Built once per opening, from what the studio can do at that moment.
   const commands = useMemo(() => studioCommands({ navigate }), [navigate])
+  // Item commands (flip, lock, outline…) are only listed while one is picked.
+  const [nothingPicked] = useState(() => {
+    const context = studioActionContext()
+    return context.placeable === null && !context.multi
+  })
   const shown = useMemo(() => matchCommands({ commands, query }), [commands, query])
   const current = shown[Math.min(active, shown.length - 1)]
 
@@ -897,6 +902,9 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
           {shown.length === 0 ? (
             <p role="status" className="px-3 py-6 text-center font-body text-sm text-flv-muted">
               Nothing matches “{query.trim()}”.
+              {nothingPicked ? (
+                <span className="mt-1 block">Commands for a word or graphic, such as flip or lock, show once one is selected.</span>
+              ) : null}
             </p>
           ) : null}
         </div>
