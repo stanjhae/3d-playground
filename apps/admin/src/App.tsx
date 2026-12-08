@@ -60,10 +60,10 @@ export function App() {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
-      <header className="flex items-center print:hidden justify-between border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
-        <h1 className="text-sm font-semibold tracking-wide">Fashion Leader Vote · Admin</h1>
+      <header className="border-b border-neutral-200 px-4 py-4 print:hidden sm:px-6 dark:border-neutral-800">
+        <h1 className="mx-auto max-w-7xl text-sm font-semibold tracking-wide">Fashion Leader Vote · Admin</h1>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
     </div>
   )
 }
@@ -165,7 +165,11 @@ function Gate() {
         <p className="text-sm text-neutral-500">Signed in as {access.email}</p>
         <button className="text-sm underline" onClick={signOut}>Sign out</button>
       </div>
-      <nav aria-label="Panels" className="flex print:hidden flex-wrap gap-1 border-b border-neutral-200 dark:border-neutral-800">
+      {/* One row: it scrolls sideways on a narrow screen instead of wrapping into a block of links. */}
+      <nav
+        aria-label="Panels"
+        className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-neutral-200 bg-neutral-50/95 px-4 backdrop-blur [scrollbar-width:none] print:hidden sm:-mx-6 sm:px-6 dark:border-neutral-800 dark:bg-neutral-950/95"
+      >
         {TABS.map((item) => {
           const current = tab === item.id || (tab === 'user' && item.id === 'users')
           return (
@@ -173,7 +177,7 @@ function Gate() {
             key={item.id}
             href={`#${item.id}`}
             aria-current={current ? 'page' : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${current ? 'border-neutral-900 font-medium dark:border-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${current ? 'border-neutral-900 font-medium dark:border-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
           >
             {item.label}
           </a>
