@@ -111,8 +111,13 @@ for (const viewport of A11Y_VIEWPORTS) {
         await scan(`studio, ${tool}`)
       }
 
-      await expect(bar).toBeVisible()
-      await scan('selection bar, nothing selected')
+      // Below lg the bar waits for a pick instead of sitting greyed over the garment (8 Dec).
+      if (viewport.width >= 1024) {
+        await expect(bar).toBeVisible()
+        await scan('selection bar, nothing selected')
+      } else {
+        await expect(bar).toBeHidden()
+      }
 
       await chooseTool({ page, tool: 'Text' })
       const type = page.getByPlaceholder('Your text')
