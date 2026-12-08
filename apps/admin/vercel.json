@@ -7,6 +7,9 @@
       "master": true
     }
   },
+  "functions": {
+    "api/*.ts": { "includeFiles": "{src/server/**,src/percent.ts}" }
+  },
   "headers": [
     {
       "source": "/(.*)",
