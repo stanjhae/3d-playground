@@ -150,10 +150,12 @@ function staticShareMarkup({ payload }: { payload: PublicDesign }) {
     return src ? [item(view, src)] : []
   }).join('')
   const lookList = looks ? `<ul class="${SLEEVE_GRID_CLASS}">${looks}</ul>` : ''
+  // The overlay scrolls and holds nothing focusable, so it takes focus itself:
+  // a keyboard can scroll it (axe scrollable-region-focusable).
   // The 3D view's poster: the lead picture, where the 3D view will draw.
   const stage = `<div class="${SHARE_STAGE_CLASS}"><img src="${escapeHtml({ value: leadPicture({ renders: payload.renders }) })}" alt="" class="absolute inset-0 h-full w-full object-contain" /></div>`
 
-  return `<div id="${STATIC_SHARE_ELEMENT_ID}" class="fixed inset-0 z-50 overflow-auto bg-flv-paper text-flv-ink"><main class="relative min-h-dvh bg-flv-paper text-flv-ink"><section class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16"><header class="flex flex-col gap-1"><p class="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p><h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">${title}</h1><p class="font-body text-sm text-flv-muted">${byline}</p></header>${stage}${lookList}<ul class="grid grid-cols-3 gap-3 sm:gap-4">${views}</ul>${sleeveList}</section></main></div>`
+  return `<div id="${STATIC_SHARE_ELEMENT_ID}" tabindex="0" class="fixed inset-0 z-50 overflow-auto bg-flv-paper text-flv-ink"><main class="relative min-h-dvh bg-flv-paper text-flv-ink"><section class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16"><header class="flex flex-col gap-1"><p class="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p><h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">${title}</h1><p class="font-body text-sm text-flv-muted">${byline}</p></header>${stage}${lookList}<ul class="grid grid-cols-3 gap-3 sm:gap-4">${views}</ul>${sleeveList}</section></main></div>`
 }
 
 /**
