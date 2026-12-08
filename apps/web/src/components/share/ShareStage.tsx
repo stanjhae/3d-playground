@@ -10,6 +10,7 @@ import {
   type Share3dMode,
   type ShareViewPreset,
 } from '../../lib/share-3d'
+import { cn } from '../../lib/cn'
 import { buttonClass, chipClass } from '../ui/Button'
 
 /**
@@ -38,7 +39,7 @@ const ShareViewer = lazy(() => import('./ShareViewer'))
  * the site's sticky header (`scroll-mt-24`).
  */
 export const SHARE_STAGE_CLASS =
-  'relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_27rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
+  'relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_27rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
 
 type StageState = 'poster' | 'ask' | 'loading' | 'ready' | 'failed'
 
@@ -188,14 +189,19 @@ export function ShareStage({
       {stage === 'ready' ? (
         // One row under the stage, centred, wider than it if it needs to be: two rows pushed it below the fold.
         <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-center">
-          <div role="group" aria-label="Turn to a view" className="flex flex-wrap gap-2">
+          {/* One scrolling row on a phone, where five chips wrapped to three rows (MVP pass, 8 Dec). */}
+          <div
+            role="group"
+            aria-label="Turn to a view"
+            className="-mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0"
+          >
             {shareViews({ sleeves }).map((view) => (
               <button
                 key={view.preset}
                 type="button"
                 aria-pressed={preset === view.preset}
                 // House chips (#436): a pick from a small set, chosen in ink.
-                className={chipClass({ selected: preset === view.preset })}
+                className={cn(chipClass({ selected: preset === view.preset }), 'shrink-0')}
                 onClick={() => goTo(view.preset)}
               >
                 {view.label}

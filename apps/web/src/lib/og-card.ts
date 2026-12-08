@@ -172,7 +172,7 @@ function cardHeadTags({
     <meta name="twitter:image:alt" content="${safeAlt}" />`
     : ''
 
-  return `    <title>${safeTitle === SITE_NAME ? SITE_NAME : `${safeTitle} — ${SITE_NAME}`}</title>
+  return `    <title>${safeTitle === SITE_NAME ? SITE_NAME : `${safeTitle} · ${SITE_NAME}`}</title>
     <meta name="description" content="${safeDescription}" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="${safeTitle}" />

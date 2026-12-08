@@ -14,6 +14,7 @@ import { useEditorStore } from '../lib/editor-store'
 import { resolveFetchedLook } from '../lib/fetched-look'
 import { HOUSE_COPY } from '../lib/house-copy'
 import { lookRecipe } from '../lib/look-recipe'
+import { pageTitle } from '../lib/page-title'
 import { lookRenderDocument } from '../lib/render-projection'
 import { lookSheetBodyClass, lookSheetFrameClass } from '../lib/studio-chrome'
 
@@ -53,7 +54,7 @@ function LookPage() {
         setStatus(resolved.status)
 
         if (resolved.design) {
-          document.title = `${resolved.design.title} — Fashion Leader Vote`
+          document.title = pageTitle({ label: resolved.design.title })
           useEditorStore.getState().rememberEnteredLook({
             title: resolved.design.title,
             document: documentFromDesign({ design: resolved.design }),

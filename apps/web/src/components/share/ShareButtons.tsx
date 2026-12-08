@@ -24,6 +24,7 @@ export function ShareButtons({
   source,
   copy: withCopy = true,
   compact = false,
+  lead = true,
   className,
   children,
   onShared,
@@ -36,6 +37,11 @@ export function ShareButtons({
   source: 'share_page' | 'studio' | 'profile' | 'matchup'
   copy?: boolean
   compact?: boolean
+  /**
+   * Whether sharing is the page's main action, in the red. A profile's
+   * visitor is there to look and follow, so it passes false (MVP pass, 8 Dec).
+   */
+  lead?: boolean
   className?: string
   /** More actions for the first row (the share page's Make your own); the first of them leads. */
   children?: ReactNode
@@ -53,10 +59,11 @@ export function ShareButtons({
 
   // Share… leads; Copy link sits beside it. Compact (the studio, a profile) is a size smaller, still buttons.
   // A caller's own action in the first row (the share page's Make your own) leads instead, so one red button shows.
-  const primaryClass = cn(buttonClass({ variant: children ? 'secondary' : 'primary' }), { 'px-4': compact })
+  const primaryClass = cn(buttonClass({ variant: children || !lead ? 'secondary' : 'primary' }), { 'px-4': compact })
   const secondaryClass = cn(buttonClass({ variant: 'secondary' }), { 'px-4': compact })
+  // A phone shows the networks as round icons (named for screen readers), so they fit one row.
   const networkClass =
-    'inline-flex min-h-11 items-center gap-2 rounded-full border border-flv-ink/40 bg-white px-4 font-body text-sm text-flv-ink transition-colors hover:border-flv-ink hover:bg-flv-ink hover:text-white focus-visible:border-flv-ink focus-visible:bg-flv-ink focus-visible:text-white'
+    'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-flv-ink/40 bg-white px-3 sm:px-4 font-body text-sm text-flv-ink transition-colors hover:border-flv-ink hover:bg-flv-ink hover:text-white focus-visible:border-flv-ink focus-visible:bg-flv-ink focus-visible:text-white'
   const copied = copyStatus === 'copied'
 
   const status = nativeFailed
@@ -127,7 +134,7 @@ export function ShareButtons({
               }}
             >
               <BrandGlyph id={target.id} className="size-4 shrink-0" />
-              {target.label}
+              <span className="max-sm:sr-only">{target.label}</span>
             </a>
           </li>
         ))}

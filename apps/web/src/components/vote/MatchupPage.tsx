@@ -178,7 +178,7 @@ function Side({
               pickable ? 'cursor-pointer hover:border-flv-accent motion-safe:transition-transform motion-safe:active:scale-[0.98]' : 'cursor-default',
             )}
           >
-            <img src={picture} alt={`${design.title}, front view`} className="block aspect-[4/5] max-h-[42vh] w-auto max-w-full object-cover sm:max-h-[56vh]" />
+            <img src={picture} alt={`${design.title}, front view`} className="block aspect-[4/5] h-[42vh] w-auto max-w-full object-contain sm:h-[56vh]" />
           </button>
         )}
         {chosen ? (
