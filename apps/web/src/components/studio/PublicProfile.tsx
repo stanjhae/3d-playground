@@ -19,21 +19,33 @@ export function PublicProfile() {
   const [status, setStatus] = useState<string | null>(null)
   const hintId = useId()
 
+  // A failed read leaves the form disabled (saving blind could overwrite
+  // what's there), and says so with a way to try again.
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     let cancelled = false
+    setLoadFailed(false)
 
     void getProfile().then((result) => {
-      if (!cancelled && result.ok) {
-        setSaved({ handle: result.data.handle, profilePublic: result.data.profilePublic })
-        setHandle(result.data.handle ?? '')
-        setShown(result.data.profilePublic)
+      if (cancelled) {
+        return
+      }
+
+      if (result.ok) {
+          setSaved({ handle: result.data.handle, profilePublic: result.data.profilePublic })
+          setHandle(result.data.handle ?? '')
+          setShown(result.data.profilePublic)
+      } else if (result.code !== 'account-changed') {
+        setLoadFailed(true)
       }
     })
 
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [attempt])
 
   // Shown, disabled, while the profile loads, so the page below doesn't jump.
   const loading = saved === undefined
@@ -122,6 +134,14 @@ export function PublicProfile() {
       <span id={hintId} role="status" aria-live="polite" className="min-h-5 basis-full font-body text-xs text-flv-muted">
         {status ?? (valid ? 'Your published designs, listed on one page with their votes.' : 'Use 3 to 24 letters, digits or single hyphens')}
       </span>
+      {loadFailed ? (
+        <span className="flex basis-full flex-wrap items-center gap-2 font-body text-xs text-flv-accent">
+          Your profile settings couldn’t load.
+          <button type="button" className="min-h-9 underline underline-offset-2 hover:text-flv-ink" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </button>
+        </span>
+      ) : null}
     </form>
   )
 }

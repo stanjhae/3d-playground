@@ -10,12 +10,14 @@ To learn which features people use and where they struggle, the site sends anony
 | Off when the browser sends Do Not Track or Global Privacy Control | `prefersNoTracking`, and `respect_dnt: true` |
 | Cookieless: `persistence: 'memory'`. Each page load is a new visitor with a random ID held in memory only | `posthogOptions` |
 | Anonymous: `person_profiles: 'never'`, `identify` is never called, `$set` / `$set_once` are stripped | `posthogOptions`, `scrubEvent` |
-| Properties are an allowlist of names (`tool`, `step`, `garment`, `fabric`, …) with short id-like values only. An email, a title, a word, a colour or anything with a space or `@` is dropped | `cleanProperties` |
+| Properties are an allowlist of names (`tool`, `step`, `garment`, `fabric`, …) with short id-like values only. An email, a title, a word, a colour or anything with a space or `@` is dropped. A `route` property is reduced to its route (`/s/:slug`), never the path itself | `cleanProperties` |
 | URLs are reduced to their route: `/s/:slug`, `/look/:lookId`, `/u/:handle`; no query or hash. Referrers and IP are dropped | `routeOfPath`, `scrubEvent` (`before_send`) |
 | Autocapture keeps the clicked element's path, with no text and no attributes (`mask_all_text`, `mask_all_element_attributes`) | `posthogOptions` |
 | Replay masks every input and all text (`maskAllInputs`, `maskTextSelector: '*'`); canvas (the 3D view and drawing) isn't recorded; no network headers or bodies | `posthogOptions` |
 | No external scripts: the recorder is bundled, `disable_external_dependency_loading` | `loadPosthog` |
 | Only `https://eu.i.posthog.com` and `https://eu-assets.i.posthog.com` are allowed by the CSP | `POSTHOG_SOURCES` in `security-headers.ts` |
+
+**Checking events locally.** Start the dev server with `VITE_ANALYTICS_DEBUG=true` (dev server only; a build ignores it). Nothing is sent and PostHog isn't loaded: each event is cleaned and scrubbed exactly as for PostHog, then kept in the page as `window.__flvAnalytics` and logged with `console.debug('[analytics]', …)`. That is how the tester funnel below was checked on 8 Dec. Web Vitals are production-only (`main.tsx`), so they don't show there.
 
 Unit tests: `analytics.test.ts` (the no-key no-op, the `track()` fan-out, the PII filters and options) and `studio-analytics.test.ts`.
 
@@ -30,14 +32,16 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Area | Events (properties) |
 | --- | --- |
 | Pages | `$pageview`, `$pageleave` (`route`), `$autocapture` clicks |
-| Create | `design_created`, `signed_in`, `recovery_offered`, `recovery_used` |
-| Steps | `step_viewed` (`step`: select, color, design, share), `view_changed` (`view`), `camera_preset` (`preset`), `mode_changed` |
+| Create | `design_created` (`garment`; `source`: new, example, copy, landing, sketch, guest = a signed-out sketch saved to the account at sign-in), `design_limit_reached` (`source`: a create refused at the 20-design cap), `signed_in`, `recovery_offered`, `recovery_used`. A few older callers (command palette, Draw a garment) still send `design_created` with no properties |
+| Steps | `step_viewed` (`step`: select, color, design, share), `view_changed` (`view`), `camera_preset` (`preset`; not the turns publishing makes to photograph each angle), `mode_changed` |
 | Garment | `garment_picked` (`garment`), `neck_picked` (`neck`), `shape_edited`, `avatar_picked`, `avatar_measured` |
 | Colour and fabric | `fabric_applied` (`fabric`), `colour_applied`, `pattern_picked` (`pattern`), `finish_picked` (`finish`), `surface_picked` (`surface`), `section_fill_added`, `section_fill_edited` |
 | Design tools | `tool_opened` (`tool`: draw, text, graphics, upload), `paint_tool_picked` (`tool`), `paint_colour_changed`, `stroke_drawn`, `ink_cleared`, `text_added`, `text_face_picked` (`face`), `graphic_added`, `image_uploaded`, `print_added` |
 | Layers | `layer_edited`, `layer_transformed`, `layer_removed`, `layer_duplicated`, `layer_mirrored`, `layer_copied`, `layer_pasted`, `layer_reordered`, `layer_moved_panel` (`panel`), `layer_visibility` |
 | History | `undo`, `redo`, `version_restored`, `template_upgraded` |
 | Pattern | `pattern_beta_enabled`, `pattern_beta_disabled`, `pattern_edit` (`action`: point_added, point_moved, cutout_added, slit_opened, preset, reset, quick_edit, …), `pattern_edit_refused` (`action`) |
+| Start from a sketch (`VITE_AI_ASSIST`) | `ai_start_opened`, `ai_start_requested` (`sketch`, `words`), `ai_start_result` (`result`), `ai_start_closed` |
+| Feedback | `feedback_opened` (`route`, `entry`: tab, menu), `feedback_sent` (`rating`, `route`, `garment`, `kind`: words, rating_only) |
 | AI suggestion | `ai_assist_opened`, `ai_assist_requested` (`sketch`, `words`: booleans), `ai_assist_result` (`result`: suggested, no_changes, unsewable, failed, unreadable), `ai_assist_applied`, `ai_assist_discarded`, `ai_assist_closed` |
 | Save | `design_saved` (once per design per load), `save_failed`, `save_retried`, `timing_save_ack` |
 | Publish and share | `published`, `publish_succeeded`, `publish_failed`, `share_link_copied` (`source`: studio, share_page, look), `image_downloaded` (`kind`) |
@@ -50,25 +54,30 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Event | Meaning |
 | --- | --- |
 | `undo_burst` (`count`) | 3 or more undos within 4 s: something didn't do what the person expected |
-| `tool_abandoned` (`tool`) | A design tool (or `ai_assist`) opened for at least 1.5 s and left with nothing changed |
+| `tool_abandoned` (`tool`) | A design tool opened for at least 1.5 s and left with nothing changed (another tool picked, or a step other than design). Picking a tool from another step moves to the design step just after; that doesn't end the watch |
 | `step_idle` (`step`, `seconds`) | 60 s with no input or change on a step, once per step visit |
 | `error_shown` (`route`) | An error message (`role="alert"`) appeared; the message itself isn't sent |
 | `$rageclick`, `$dead_click` | PostHog's own: repeated clicks on one spot, clicks that changed nothing |
 | `pattern_edit_refused` | A pattern edit that couldn't be sewn |
+| `design_limit_reached` (`source`) | A create refused because the account has 20 designs |
 
 ## Suggested funnels and insights
 
 Build these in PostHog (the admin links to them). Each visitor is one page load, so funnels are best read **within a session** (conversion window: 1 hour).
 
-1. **Core loop:** `design_created` → `design_saved` → `publish_succeeded` → `share_link_copied`.
-1. **Growth loop (MVP validation):** `shared` or `share_link_copied` → `$pageview` where `route = /s/:slug` → `make_your_own_clicked` → `design_created`. Each visitor is a new anonymous page load, so read the steps as counts side by side rather than one person's funnel.
-2. **Voting:** `$pageview` where `route = /s/:slug` → `vote_cast`.
-3. **Studio steps:** `step_viewed` step = select → color → design → share. The drop-off between steps is where people get lost.
-4. **Tool success:** `tool_opened` broken down by `tool`, against `tool_abandoned` by `tool`. A high abandon ratio is a confusing tool.
-5. **Pattern:** `pattern_beta_enabled` (the name predates Pattern leaving beta) → `pattern_edit` → `design_saved`; plus `pattern_edit_refused` by `action`.
-6. **AI suggestion:** `ai_assist_opened` → `ai_assist_requested` → `ai_assist_result` = suggested → `ai_assist_applied`.
-7. **Friction board:** trends of `undo_burst`, `step_idle` by `step`, `error_shown` by `route`, `$rageclick` by `route`, `save_failed`. Open the replays of sessions with these events.
+1. **Tester funnel (9 Dec MVP test):** `$pageview` where `route = /` (or `viewed_demo`) → `$pageview` where `route = /create` → `garment_picked` → `colour_applied` or `fabric_applied` → `tool_opened` → `design_saved` → `publish_succeeded` → `share_link_copied` or `shared` → `vote_cast`. A signed-out tester designs first and signs in to save: `signed_in`, then `design_created` with `source = guest`, sit between `tool_opened` and `design_saved`. Someone who starts from My Studio picks the garment there instead: `design_created` carries it (`garment`, `source = new`), and `garment_picked` comes only if they change it in the studio. Votes usually come from someone else's page load, so read `vote_cast` as a count beside the rest, not as one visitor's last step.
+2. **Core loop:** `design_created` → `design_saved` → `publish_succeeded` → `share_link_copied`.
+3. **Growth loop (MVP validation):** `shared` or `share_link_copied` → `$pageview` where `route = /s/:slug` → `make_your_own_clicked` → `design_created`. Each visitor is a new anonymous page load, so read the steps as counts side by side rather than one person's funnel.
+4. **Voting:** `$pageview` where `route = /s/:slug` → `vote_cast`.
+5. **Studio steps:** `step_viewed` step = select → color → design → share. The drop-off between steps is where people get lost.
+6. **Tool success:** `tool_opened` broken down by `tool`, against `tool_abandoned` by `tool`. A high abandon ratio is a confusing tool.
+7. **Pattern:** `pattern_beta_enabled` (the name predates Pattern leaving beta) → `pattern_edit` → `design_saved`; plus `pattern_edit_refused` by `action`.
+8. **AI suggestion:** `ai_assist_opened` → `ai_assist_requested` → `ai_assist_result` = suggested → `ai_assist_applied`.
+9. **Friction board:** trends of `undo_burst`, `tool_abandoned` by `tool`, `step_idle` by `step`, `error_shown` by `route`, `$rageclick` by `route`, `save_failed`, `publish_failed`, `design_limit_reached`. Open the replays of sessions with these events.
+10. **Web Vitals:** `vital_lcp`, `vital_inp`, `vital_cls` broken down by `rating`, and by `route`.
 
 ## Setting it up
 
 The owner creates the PostHog project (EU cloud) and sets the key in Vercel; see [deploy.md](deploy.md) section 3. In the PostHog project settings also turn on **Discard client IP data**, and turn on **Record user sessions** for replay. No other setting is needed.
+
+**Beta, checked 8 Dec 2026:** `VITE_POSTHOG_KEY` is set for the Vercel Production environment (which is beta), and the live bundle at `beta.fashionleadervote.com` carries a `phc_` key and the Web Vitals wiring; its CSP allows `eu.i.posthog.com`. Whether the PostHog project's own settings (Discard client IP data, Record user sessions) are on can only be seen in PostHog.

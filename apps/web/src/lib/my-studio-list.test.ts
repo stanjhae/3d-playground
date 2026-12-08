@@ -5,7 +5,9 @@ import { FRONT_OUTLINES } from './front-outlines.gen'
 import type { DesignSummary } from './flp-api/client'
 import {
   DEFAULT_STUDIO_VIEW,
+  DESIGN_LIMIT,
   copyTitle,
+  designLimitNote,
   emptyListMessage,
   garmentsInList,
   isUntitled,
@@ -80,6 +82,21 @@ describe('My Studio list', () => {
         },
       }),
     ).toBe('recent')
+  })
+})
+
+describe('the design limit note', () => {
+  test('silent well below the limit, counts down near it, and says what to do at it', () => {
+    expect(DESIGN_LIMIT).toBe(20)
+    expect(designLimitNote({ count: 0 })).toBeNull()
+    expect(designLimitNote({ count: 16 })).toBeNull()
+    expect(designLimitNote({ count: 17 })).toEqual({ full: false, text: '17 of 20 designs: room for 3 more.' })
+    expect(designLimitNote({ count: 19 })?.text).toBe('19 of 20 designs: room for 1 more.')
+    expect(designLimitNote({ count: 20 })).toEqual({
+      full: true,
+      // The server's own refusal, word for word (limits.spec.ts).
+      text: 'You have 20 designs, the most an account can keep. Delete one to create another.',
+    })
   })
 })
 

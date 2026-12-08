@@ -235,3 +235,33 @@ export function writeStudioView({ storage, view }: { storage: Pick<Storage, 'set
 
   writeStudioSort({ storage, sort: view.sort })
 }
+
+/**
+ * The most designs an account keeps (the database's quota,
+ * `supabase/migrations/20261104090000_flp_quotas.sql`). The server decides;
+ * My Studio only says so before a create is refused.
+ */
+export const DESIGN_LIMIT = 20
+
+/** How close to the limit My Studio starts to say how many are left. */
+const LIMIT_WARN_FROM = DESIGN_LIMIT - 3
+
+/**
+ * The line above the list near or at the limit, or null well below it. At
+ * the limit it says what to do, in the server's own words.
+ */
+export function designLimitNote({ count }: { count: number }) {
+  if (count >= DESIGN_LIMIT) {
+    return {
+      full: true,
+      text: `You have ${DESIGN_LIMIT} designs, the most an account can keep. Delete one to create another.`,
+    }
+  }
+
+  if (count >= LIMIT_WARN_FROM) {
+    const left = DESIGN_LIMIT - count
+    return { full: false, text: `${count} of ${DESIGN_LIMIT} designs: room for ${left} more.` }
+  }
+
+  return null
+}
