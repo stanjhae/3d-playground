@@ -288,6 +288,8 @@ function AtelierHome() {
     'idle' | 'loading' | 'loaded' | 'missing' | 'error'
   >('idle')
   useCloudAutosave()
+  const draftLoad = useRef<'idle' | 'loading' | 'settled'>('idle')
+  const landingHandoffApplied = useRef(false)
   const [openAttempt, setOpenAttempt] = useState(0)
   const [cloudStatus, setCloudStatus] = useState<
     'idle' | 'loading' | 'loaded' | 'missing' | 'unsupported' | 'error'
@@ -446,6 +448,8 @@ function AtelierHome() {
       return
     }
 
+    landingHandoffApplied.current = true
+
     useEditorStore.getState().hydrateDocument({
       document: handoff.document,
       garmentId: handoff.garmentId,
@@ -528,46 +532,50 @@ function AtelierHome() {
     })
   }, [createStep, navigate, search.step])
 
+  // The guest draft opens once per visit, before anything saves over it.
+  // `?step=` alone is not a fresh start: the URL carries it while designing,
+  // so a reload skipped the draft and the autosave below then wrote the blank
+  // garment over it (MVP pass, 8 Dec: reported by the design-tools pass).
   useEffect(() => {
-    let cancelled = false
-
-    void loadDraft().then((draft) => {
-      if (
-        cancelled ||
-        // The guest draft is shared by the browser; never into an account.
-        useSessionStore.getState().status === 'signed-in' ||
-        !draft ||
-        remixId ||
-        cloudId ||
-        entryGarment ||
-        entryStep ||
-        entryColor ||
-        entryNeck ||
-        entryHem ||
-        entrySleeve
-      ) {
-        return
-      }
-
-      useEditorStore.getState().hydrateDocument({
-        document: draft.document,
-        garmentId: draft.garmentId,
-      })
-    })
-
-    return () => {
-      cancelled = true
+    if (draftLoad.current !== 'idle') {
+      return
     }
-  }, [
-    entryColor,
-    entryGarment,
-    entryHem,
-    entryNeck,
-    entrySleeve,
-    entryStep,
-    cloudId,
-    remixId,
-  ])
+
+    draftLoad.current = 'loading'
+
+    void loadDraft()
+      .then((draft) => {
+        if (
+          // The guest draft is shared by the browser; never into an account.
+          useSessionStore.getState().status === 'signed-in' ||
+          !draft ||
+          // A design opened or asked for by the link, or the landing's
+          // hand-off, is what this visit is about, not the old draft.
+          landingHandoffApplied.current ||
+          remixId ||
+          cloudId ||
+          entryGarment ||
+          entryColor ||
+          entryNeck ||
+          entryHem ||
+          entrySleeve
+        ) {
+          return
+        }
+
+        const step = useEditorStore.getState().createStep
+        useEditorStore.getState().hydrateDocument({
+          document: draft.document,
+          garmentId: draft.garmentId,
+        })
+        // Opening the draft keeps the step the link asked for.
+        useEditorStore.getState().setCreateStep({ createStep: step })
+      })
+      .catch(() => {})
+      .finally(() => {
+        draftLoad.current = 'settled'
+      })
+  }, [cloudId, entryColor, entryGarment, entryHem, entryNeck, entrySleeve, remixId])
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -575,7 +583,9 @@ function AtelierHome() {
 
       // Cloud designs autosave to the account (S04 #173) with owner-scoped
       // recovery (S05 #174); the shared guest draft is for signed-out work.
-      if (state.cloud || useSessionStore.getState().status === 'signed-in') {
+      // Nothing is written until the draft has been read: a blank garment
+      // saved first would replace it.
+      if (state.cloud || useSessionStore.getState().status === 'signed-in' || draftLoad.current !== 'settled') {
         return
       }
 
