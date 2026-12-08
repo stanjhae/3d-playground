@@ -58,7 +58,8 @@ export function CloudTitle({ compact = false }: { compact?: boolean } = {}) {
   }
 
   return (
-    <div className={cn('flex flex-col gap-1', { 'min-w-0': compact })}>
+    // A floor in the bar: on a phone's Design view it shrank to nothing beside the save state (MVP pass, 8 Dec).
+    <div className={cn('flex flex-col gap-1', { 'min-w-[5.5rem] shrink': compact })}>
       <label className="sr-only" htmlFor="cloud-title">
         Design name
       </label>

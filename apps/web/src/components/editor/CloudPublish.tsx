@@ -13,7 +13,8 @@ import { cn } from '../../lib/cn'
 import { garmentOfTemplate } from '../../lib/template-manifest'
 import { useCopyStatus } from '../../lib/copy-text'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
-import { publishedViewsPhrase } from '../../lib/garments'
+import { getGarment, publishedViewsPhrase } from '../../lib/garments'
+import { publishTitleLead } from '../../lib/publish-suggestions'
 import { countUnavailableImages } from '../../lib/layer-images'
 import {
   getProfile,
@@ -181,6 +182,20 @@ export function CloudPublish() {
   const [allowRemixChoice, setAllowRemix] = useState<boolean | null>(null)
   // An untitled design is named in the review; blank keeps the starting name.
   const [designName, setDesignName] = useState('')
+  // What a blank name publishes as: the colour and cloth ("Oxblood Linen"),
+  // as the guest publish suggests (UX review 26 Nov, item 2), rather than
+  // "Untitled tee". Only the garment's own name adds nothing, so that keeps the title.
+  const suggestedName = useEditorStore((state) => {
+    const lead = publishTitleLead({
+      facts: {
+        garmentId: state.garmentId,
+        fabricId: state.baseFabricId,
+        bodyColor: state.overrides.find((entry) => entry.meshName === 'body')?.color,
+        layers: state.document.layers,
+      },
+    })
+    return lead === getGarment({ garmentId: state.garmentId }).label ? null : lead
+  })
   const [busy, setBusy] = useState<'publishing' | 'refreshing' | 'unpublishing' | null>(null)
   // Publishing and refreshing both render and upload, and say each step.
   const rendering = busy === 'publishing' || busy === 'refreshing'
@@ -457,7 +472,7 @@ export function CloudPublish() {
       }
 
       // Named in the review: a rename is metadata and adds no version.
-      const name = designName.trim()
+      const name = designName.trim() || (untitled ? (suggestedName ?? '') : '')
 
       if (untitled && name && name !== cloud?.title) {
         setProgress('Saving the name…')
@@ -749,13 +764,13 @@ export function CloudPublish() {
                 aria-describedby="publish-design-name-hint"
                 value={designName}
                 maxLength={80}
-                placeholder={cloud.title}
+                placeholder={suggestedName ?? cloud.title}
                 disabled={busy !== null}
                 onChange={(event) => setDesignName(event.target.value)}
                 className="min-h-11 rounded-xl border border-flv-line bg-white px-3 text-base"
               />
               <span id="publish-design-name-hint" className="text-xs text-flv-muted">
-                Shown on its public page. Leave it blank to publish as “{cloud.title}”.
+                Shown on its public page. Leave it blank to publish as “{suggestedName ?? cloud.title}”.
               </span>
             </div>
           ) : null}

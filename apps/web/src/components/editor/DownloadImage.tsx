@@ -4,7 +4,6 @@ import { create } from 'zustand'
 
 import { track } from '../../lib/assumption-events'
 import { isLiveStudioCanvas } from '../../lib/capture-still'
-import { cn } from '../../lib/cn'
 import {
   designSheetCanvas,
   downloadCanvas,
@@ -17,7 +16,8 @@ import { hasTrims } from '../../lib/trims/garment-trims'
 import { OUTLINE_COLOR } from '../../lib/outline-view'
 import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
 import { announce } from '../../lib/studio-announcer'
-import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
+import { buttonClass } from '../ui/Button'
 import { getStudioCanvas } from './PublishBar'
 import { ToolbarPopover } from './SelectionToolbar'
 
@@ -206,11 +206,8 @@ export function DownloadInfo({ format }: { format: DownloadFormat }) {
   )
 }
 
-const fileButtonClass = () =>
-  cn(
-    'inline-flex min-h-11 items-center gap-2 border border-flv-line px-4 py-2 text-flv-ink hover:text-flv-accent disabled:opacity-50',
-    chromeTextClass(),
-  )
+// The shared secondary button, as Download PNG (MVP pass, 8 Dec): these were square one-offs.
+const fileButtonClass = () => buttonClass({ variant: 'secondary' })
 
 /** "Download files": beside Download image in Preview & Publish. */
 function DownloadFiles() {
@@ -319,7 +316,8 @@ export function DownloadImage() {
   const setWithSides = useDownloadImage((state) => state.setWithSides)
 
   return (
-    <section aria-labelledby="download-image-title" className="flex w-full flex-col gap-2" data-testid="download-image">
+    // A card like the panels above it, not loose under them (MVP pass, 8 Dec).
+    <section aria-labelledby="download-image-title" className={railFrameClass()} data-testid="download-image">
       <p id="download-image-title" className={chromeKickerClass()}>
         Download image
       </p>
@@ -332,10 +330,7 @@ export function DownloadImage() {
             onClick={() => {
               void downloadDesignImage()
             }}
-            className={cn(
-              'inline-flex min-h-11 items-center gap-2 border border-flv-line px-4 py-2 text-flv-ink hover:text-flv-accent disabled:opacity-50',
-              chromeTextClass(),
-            )}
+            className={buttonClass({ variant: 'secondary' })}
           >
             <Download aria-hidden className="size-4" />
             {busy ? 'Preparing…' : 'Download PNG'}

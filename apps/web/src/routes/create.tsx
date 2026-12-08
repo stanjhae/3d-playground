@@ -21,7 +21,7 @@ import { StudioAnnouncer } from '../components/editor/StudioAnnouncer'
 import { PaintToolbar } from '../components/editor/PaintToolbar'
 import { StructureRail } from '../components/editor/StructureRail'
 import { TemplateUpgradeBanner } from '../components/editor/TemplateUpgradeBanner'
-import { Button } from '../components/ui/Button'
+import { Button, buttonClass } from '../components/ui/Button'
 import { Splitter } from '../components/ui/Splitter'
 import { StudioViewToggle } from '../components/editor/StudioViewToggle'
 import { TechInspector } from '../components/editor/TechInspector'
@@ -1024,12 +1024,19 @@ function AtelierHome() {
               {showsShareRail({ step: createStep }) && cloudStatus === 'loaded' ? (
                 <CloudPublish />
               ) : showsShareRail({ step: createStep }) && AUTH_REQUIRED && !signedIn ? (
-                <p className="font-body text-sm text-flv-muted">
-                  Sign in to save this design to your account and publish it. The sketch stays on this device.{' '}
-                  <Link to="/sign-in" search={{ returnTo: location.href }} className="underline">
-                    Sign in
+                // A real call to action: on beta every guest ends up here, and a
+                // trailing text link was easy to miss (MVP pass, 8 Dec).
+                <section aria-label="Publish" className="flv-panel flex w-full flex-col gap-3 p-3" data-testid="guest-publish">
+                  <p className="font-body text-sm text-flv-ink">
+                    Sign in to publish this design and collect votes. It saves to your account as you work.
+                  </p>
+                  <Link to="/sign-in" search={{ returnTo: location.href }} className={buttonClass({ wide: true })}>
+                    Sign in to publish
                   </Link>
-                </p>
+                  <p className="font-body text-xs text-flv-muted">
+                    No password: we email you a code. Your design comes with you.
+                  </p>
+                </section>
               ) : showsShareRail({ step: createStep }) ? (
                 <PublishBar
                   publishing={publishing}

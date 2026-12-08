@@ -4,6 +4,7 @@ import { MOTIF_IDS, MOTIF_LABELS, type MotifId, isMotifId, motifInk } from '../.
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { Swatch } from '../ui/Swatch'
 import { cn } from '../../lib/cn'
+import { buttonClass } from '../ui/Button'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import {
   BASE_FINISH_PRESETS,
@@ -363,12 +364,10 @@ export function ColorPatternPanel() {
 
                 applyFabric({ fabricId: clothFabricId, colorId: clothFabricId })
               }}
-              className={cn(
-                'min-h-11 text-flv-muted hover:text-flv-accent',
-                chromeTextClass(),
-              )}
+              // Said in full: a lone "Cloth" didn't say it puts the fabric's own colour back (MVP pass, 8 Dec).
+              className={buttonClass({ variant: 'secondary' })}
             >
-              {HOUSE_COPY.cloth}
+              Use {activeFabric?.name ?? 'the fabric'}’s own colour
             </button>
           </div>
         ) : null}

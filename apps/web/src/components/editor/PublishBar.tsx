@@ -7,6 +7,7 @@ import { useCloudSaveStore } from './CloudSave'
 import { AUTH_REQUIRED } from '../../lib/auth/supabase-client'
 import { listChallenges } from '../../lib/challenges'
 import { cn } from '../../lib/cn'
+import { chipClass } from '../ui/Button'
 import {
   captureAngleStills,
   captureFramedStill,
@@ -429,15 +430,7 @@ export function PublishBar({
                       : [...publishTags, tag],
                   })
                 }}
-                className={cn(
-                  'min-h-9 rounded-full border px-3',
-                  chromeTextClass(),
-                  {
-                    'border-flv-accent text-flv-accent': active,
-                    'border-flv-line text-flv-muted hover:text-flv-accent':
-                      !active,
-                  },
-                )}
+                className={chipClass({ selected: active })}
               >
                 {tag}
               </button>
@@ -519,16 +512,7 @@ export function PublishBar({
               onClick={() => {
                 setVisibility(option.id)
               }}
-              className={cn(
-                'min-h-9 rounded-full border px-3',
-                chromeTextClass(),
-                {
-                  'border-flv-accent text-flv-accent':
-                    visibility === option.id,
-                  'border-flv-line text-flv-muted hover:text-flv-accent':
-                    visibility !== option.id,
-                },
-              )}
+              className={chipClass({ selected: visibility === option.id })}
             >
               {option.label}
             </button>
@@ -549,15 +533,7 @@ export function PublishBar({
             onClick={() => {
               setChallengeId({ challengeId: null })
             }}
-            className={cn(
-              'min-h-9 rounded-full border px-3',
-              chromeTextClass(),
-              {
-                'border-flv-accent text-flv-accent': !challengeId,
-                'border-flv-line text-flv-muted hover:text-flv-accent':
-                  Boolean(challengeId),
-              },
-            )}
+            className={chipClass({ selected: !challengeId })}
           >
             {HOUSE_COPY.allChallenges}
           </button>
@@ -571,16 +547,7 @@ export function PublishBar({
               onClick={() => {
                 setChallengeId({ challengeId: challenge.id })
               }}
-              className={cn(
-                'min-h-9 rounded-full border px-3',
-                chromeTextClass(),
-                {
-                  'border-flv-accent text-flv-accent':
-                    challengeId === challenge.id,
-                  'border-flv-line text-flv-muted hover:text-flv-accent':
-                    challengeId !== challenge.id,
-                },
-              )}
+              className={chipClass({ selected: challengeId === challenge.id })}
             >
               {challenge.title}
             </button>

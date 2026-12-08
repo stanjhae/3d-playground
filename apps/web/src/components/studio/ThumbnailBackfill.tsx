@@ -169,7 +169,8 @@ export default function ThumbnailBackfill({ queue, whenIdle, prepare, upload }: 
       {shown ? (
         <Quiet>
           <Canvas
-            shadows
+            // PCF, as StudioStage sets: plain `shadows` asks three for the deprecated soft map, which warns.
+            shadows="percentage"
             frameloop="demand"
             dpr={[1, 2]}
             // The studio's lens (`STUDIO_CAMERA`), which `presentationView` frames for.
