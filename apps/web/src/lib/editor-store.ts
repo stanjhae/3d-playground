@@ -696,6 +696,7 @@ function placedForYou<T extends GraphicLayer | TextLayer>({ layer }: { layer: T 
   const [placed] = fitToPrintFace({
     layers: [{ ...layer, x: faceMiddle({ face }), surface: renderPanelSurface({ panel: layer.panel, template }) }],
     face,
+    measure: true,
   })
   return { ...layer, x: placed!.x, y: placed!.y, scale: placed!.scale }
 }

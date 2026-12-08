@@ -61,8 +61,9 @@ export function acrossFace({ x, face }: { x: number; face?: PrintFace }) {
 }
 
 /** How wide a layer reaches across its panel, in panel shares, turned as drawn. */
-export function layerReach({ layer }: { layer: GraphicLayer | TextLayer }) {
-  const box = layerBox({ layer, measure: false })
+export function layerReach({ layer, measure = false }: { layer: GraphicLayer | TextLayer; measure?: boolean }) {
+  // Estimated by default, so a look already published never refits; a new placement measures (`fitToPrintFace`).
+  const box = layerBox({ layer, measure })
   // The box turns on the cloth, where a panel share up is 1 / aspect of one across.
   return Math.abs(box.width * Math.cos(layer.rotation)) + Math.abs((box.height * Math.sin(layer.rotation)) / panelTrueAspect({ layer }))
 }
@@ -70,8 +71,8 @@ export function layerReach({ layer }: { layer: GraphicLayer | TextLayer }) {
 type Placed = GraphicLayer | TextLayer
 
 /** Where a set of layers reaches across their panel, and the middle of their positions up it. */
-function extentOf({ layers }: { layers: readonly Placed[] }) {
-  const reaches = layers.map((layer) => ({ layer, half: layerReach({ layer }) / 2 }))
+function extentOf({ layers, measure = false }: { layers: readonly Placed[]; measure?: boolean }) {
+  const reaches = layers.map((layer) => ({ layer, half: layerReach({ layer, measure }) / 2 }))
   return {
     left: Math.min(...reaches.map(({ layer, half }) => layer.x - half)),
     right: Math.max(...reaches.map(({ layer, half }) => layer.x + half)),
@@ -101,13 +102,22 @@ function shrunk<T extends Placed>({ layers, fit, x, y }: { layers: readonly T[];
  * face is fitted; one placed out on a side is meant to be there and is left
  * alone, as is one already inside (the same layers come back).
  */
-export function fitToPrintFace<T extends Placed>({ layers, face }: { layers: readonly T[]; face?: PrintFace }): readonly T[] {
+export function fitToPrintFace<T extends Placed>({
+  layers,
+  face,
+  measure = false,
+}: {
+  layers: readonly T[]
+  face?: PrintFace
+  /** Measure words' glyphs: true for a word being placed now (8 Dec: "MAGNIFICENT" ran off a gown's front). */
+  measure?: boolean
+}): readonly T[] {
   // Older templates draw in atlas proportions: no surface, no face.
   if (!face || layers.length === 0 || layers.some((layer) => !layer.surface)) {
     return layers
   }
 
-  const start = extentOf({ layers })
+  const start = extentOf({ layers, measure })
   const middle = (start.left + start.right) / 2
 
   if (middle < face.x0 || middle > face.x1) {
@@ -119,7 +129,7 @@ export function fitToPrintFace<T extends Placed>({ layers, face }: { layers: rea
 
   // Reach is near-linear in scale; a second pass settles the minimum sizes.
   for (let pass = 0; pass < 2; pass += 1) {
-    const { left, right } = extentOf({ layers: shrunk({ layers, fit, x: middle, y: start.middleY }) })
+    const { left, right } = extentOf({ layers: shrunk({ layers, fit, x: middle, y: start.middleY }), measure })
 
     if (right - left <= span + 1e-9) {
       break
@@ -129,7 +139,7 @@ export function fitToPrintFace<T extends Placed>({ layers, face }: { layers: rea
   }
 
   const fitted = shrunk({ layers, fit, x: middle, y: start.middleY })
-  const { left, right } = extentOf({ layers: fitted })
+  const { left, right } = extentOf({ layers: fitted, measure })
   const shift =
     right - left >= span ? (face.x0 + face.x1) / 2 - (left + right) / 2 : left < face.x0 ? face.x0 - left : right > face.x1 ? face.x1 - right : 0
 
