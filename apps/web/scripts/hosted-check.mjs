@@ -454,9 +454,12 @@ function setUp() {
 async function createWorld() {
   const admin = createClient(SUPABASE_URL, SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
   const accountEnv = { url: SUPABASE_URL, publishableKey: PUBLISHABLE_KEY }
-  const a = await createAccount({ admin, env: accountEnv, label: 'hosted-a' })
+  // New accounts (`young`): ageing one runs SQL in the local database
+  // container, which can't reach a hosted project. The vote check below
+  // allows for a new account's vote being held.
+  const a = await createAccount({ admin, env: accountEnv, label: 'hosted-a', young: true })
   emails.push(a.email)
-  const b = await createAccount({ admin, env: accountEnv, label: 'hosted-b' })
+  const b = await createAccount({ admin, env: accountEnv, label: 'hosted-b', young: true })
   emails.push(b.email)
 
   async function asOwner({ path, method = 'GET', body }) {
