@@ -11,13 +11,15 @@ export const Route = createFileRoute('/privacy')({
   component: Privacy,
 })
 
-const sectionClass = 'flex flex-col gap-2'
+const sectionClass = 'flex flex-col gap-3'
 const headingClass = 'font-display text-2xl'
-const textClass = 'font-body text-sm leading-relaxed text-flv-muted'
+// Long reading: body size, not the small print size it was.
+const textClass = 'font-body text-base leading-relaxed text-flv-muted'
+const linkClass = 'text-flv-ink underline underline-offset-4 hover:text-flv-accent'
 
 function Privacy() {
   const contact = CONTACT_EMAIL ? (
-    <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>
+    <a className={linkClass} href={`mailto:${CONTACT_EMAIL}`}>
       {CONTACT_EMAIL}
     </a>
   ) : (
@@ -146,7 +148,7 @@ function Privacy() {
       <div className={sectionClass}>
         <h2 className={headingClass}>Removing your data</h2>
         <p className={textClass}>
-          Delete any design from <Link to="/studio" className="underline">My Studio</Link>; its history, pictures and
+          Delete any design from <Link to="/studio" className={linkClass}>My Studio</Link>; its history, pictures and
           public link go with it. To delete your whole account, choose Delete account at the bottom of My Studio and
           type your email to confirm: your designs, history, pictures, uploads, public links and votes are removed
           straight away, and you are signed out. Copies in encrypted backups are deleted within 30 days. To leave the waitlist,
@@ -169,7 +171,7 @@ function Privacy() {
         <h2 className={headingClass}>Credits</h2>
         <p className={textClass}>
           This site uses open-source fonts and software. See the{' '}
-          <a className="underline" href="/third-party-notices.txt">
+          <a className={linkClass} href="/third-party-notices.txt">
             third-party notices
           </a>
           .

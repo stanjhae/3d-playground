@@ -12,6 +12,7 @@ import { navLinkClass } from '../lib/nav-link-class'
 import { AccountControl } from '../components/auth/AccountControl'
 import { BrandMark, LandingHeader, MENU_LINK_CLASS } from '../components/site/LandingHeader'
 import { SiteFooter } from '../components/site/SiteFooter'
+import { TooltipLayer } from '../components/ui/TooltipLayer'
 import { SiteMenu, menuLinkClass } from '../components/site/SiteMenu'
 import { onAccountChange, startSession, useSessionStore } from '../lib/auth/session-store'
 import { authConfigured, getSupabaseClient } from '../lib/auth/supabase-client'
@@ -195,6 +196,8 @@ function RootShell() {
         <Outlet />
       </main>
       {showsSiteFooter({ pathname: location.pathname }) ? <SiteFooter /> : null}
+      {/* Every page's `data-tip` controls, not only the studio's (MVP pass, 8 Dec). */}
+      <TooltipLayer />
     </div>
   )
 }

@@ -14,20 +14,32 @@ export function PublicName() {
   const [draft, setDraft] = useState('')
   const [status, setStatus] = useState<string | null>(null)
 
+  // A failed read leaves the form disabled (saving blind could overwrite
+  // what's there), and says so with a way to try again.
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     let cancelled = false
+    setLoadFailed(false)
 
     void getProfile().then((result) => {
-      if (!cancelled && result.ok) {
-        setSaved(result.data.displayName)
-        setDraft(result.data.displayName ?? '')
+      if (cancelled) {
+        return
+      }
+
+      if (result.ok) {
+          setSaved(result.data.displayName)
+          setDraft(result.data.displayName ?? '')
+      } else if (result.code !== 'account-changed') {
+        setLoadFailed(true)
       }
     })
 
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [attempt])
 
   // Shown, disabled, while the name loads, so the page below doesn't jump.
   const loading = saved === undefined
@@ -74,6 +86,14 @@ export function PublicName() {
       <span role="status" aria-live="polite" className="min-h-5 font-body text-xs text-flv-muted">
         {status}
       </span>
+      {loadFailed ? (
+        <span className="flex basis-full flex-wrap items-center gap-2 font-body text-xs text-flv-accent">
+          Your public name couldn’t load.
+          <button type="button" className="min-h-9 underline underline-offset-2 hover:text-flv-ink" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </button>
+        </span>
+      ) : null}
     </form>
   )
 }

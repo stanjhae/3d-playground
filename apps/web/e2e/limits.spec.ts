@@ -109,42 +109,50 @@ test('PNG and JPEG at exactly 10 MB and 4096×4096 are accepted through the file
   }
 })
 
-test('files over a limit, malformed, animated or of another type are refused with their reason', async ({ page }) => {
+test('an image over the size limits is made smaller and placed, not refused', async ({ page }) => {
+  test.setTimeout(180_000)
+  await openNewDesign({ page, label: 'uploadbig' })
+  // The Upload tool redraws what the browser can open to the server's limits (`prepare-upload.ts`, 8 Dec).
+  const big = [
+    { name: 'heavy.png', mimeType: 'image/png', bytes: await pngOfSize({ size: IMAGE_LIMITS.maxBytes + 1 }) },
+    { name: 'tall.png', mimeType: 'image/png', bytes: await rgbaPng({ width: 1, height: IMAGE_LIMITS.maxDimension + 1 }) },
+  ]
+
+  for (const [index, file] of big.entries()) {
+    await chooseFile({ page, ...file })
+    await expect.poll(async () => frontLayers(await savedHead({ page }), 'image').length, { message: file.name, timeout: 30_000 }).toBe(index + 1)
+  }
+
+  await expect(page.locator('p[role="alert"]')).toHaveCount(0)
+})
+
+test('files malformed, animated or of another type are refused with their reason', async ({ page }) => {
   test.setTimeout(180_000)
   await openNewDesign({ page, label: 'uploadbad' })
   const actl = pngChunk({ type: 'acTL', data: new Uint8Array([0, 0, 0, 2, 0, 0, 0, 0]) })
 
   const refused = [
     {
-      name: 'heavy.png',
-      mimeType: 'image/png',
-      bytes: await pngOfSize({ size: IMAGE_LIMITS.maxBytes + 1 }),
-      message: 'Upload failed: Images must be 10 MB or smaller',
-    },
-    {
-      name: 'tall.png',
-      mimeType: 'image/png',
-      bytes: await rgbaPng({ width: 1, height: IMAGE_LIMITS.maxDimension + 1 }),
-      message: 'Upload failed: Images must be at most 4096×4096 pixels',
-    },
-    {
       name: 'broken.png',
       mimeType: 'image/png',
       bytes: (await rgbaPng({ width: 2, height: 2 })).slice(0, 30),
-      message: 'Upload failed: This file is damaged or not a complete image',
+      // Caught in the browser before upload now (`prepare-upload.ts`).
+      message: "Upload failed: That file couldn't be opened as an image. Upload a PNG, JPEG, WebP or SVG.",
     },
     {
       name: 'moving.png',
       mimeType: 'image/png',
       bytes: await rgbaPng({ width: 2, height: 2, extra: [actl] }),
-      message: 'Upload failed: Animated images are not supported',
+      // This test file's animation chunk has no frames, so the browser can't open it at all now.
+      message: "Upload failed: That file couldn't be opened as an image. Upload a PNG, JPEG, WebP or SVG.",
     },
     {
-      // SVGs are drawn to PNG in the browser now (uploads.spec.ts); another type still reaches the server's check.
+      // A GIF the browser can open is redrawn as PNG now; this header-only one can't be opened.
+      // The server's own type, animation and size checks are unit-tested (`image-validate.test.ts`).
       name: 'drawing.gif',
       mimeType: 'image/gif',
       bytes: ascii('GIF89a\u0001\u0000\u0001\u0000\u0000\u0000\u0000;'),
-      message: 'Upload failed: Only PNG and JPEG images are supported',
+      message: "Upload failed: That file couldn't be opened as an image. Upload a PNG, JPEG, WebP or SVG.",
     },
     {
       name: 'drawing.svg',

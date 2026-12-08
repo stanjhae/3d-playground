@@ -29,6 +29,7 @@ import {
   type StudioSort,
   type StudioView,
   copyTitle,
+  designLimitNote,
   documentGarment,
   emptyListMessage,
   garmentsInList,
@@ -46,9 +47,10 @@ import { initialStudioDocument } from '../lib/studio-create'
 import { EXAMPLE_DESIGN_TITLE, createExampleDocument } from '../lib/example-design'
 import { getGarment, listRailGarments, printAreas } from '../lib/garments'
 import { resolveTemplate, templateForGarment } from '../lib/template-manifest'
-import { trackAssumption } from '../lib/assumption-events'
+import { track } from '../lib/assumption-events'
 import { PLANNED_GARMENTS, groupByCategory, inPickerOrder } from '../lib/landing-demo'
 import { FLV_COPY } from '../lib/flv-copy'
+import { buttonClass } from '../components/ui/Button'
 import { ComingSoonBadge } from '../components/ui/ComingSoonBadge'
 import { FormGlyph, PlannedGlyph } from '../components/ui/GarmentGlyph'
 
@@ -111,9 +113,41 @@ function withArticle({ noun }: { noun: string }) {
   return `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`
 }
 
+type CreateSource = 'new' | 'landing' | 'sketch' | 'example' | 'copy'
+
+/**
+ * A design made from My Studio or Create, with the garment it starts on and
+ * how it was made (docs/analytics.md): the Create picker is page state, not
+ * a store action, so `garment_picked` never sees it.
+ */
+function trackCreated({ garment, source }: { garment: string; source: CreateSource }) {
+  void track({ name: 'design_created', properties: { garment, source } })
+}
+
+/** A create refused at the design limit: a friction signal for the 20-design cap. */
+function trackLimit({ source }: { source: CreateSource }) {
+  void track({ name: 'design_limit_reached', properties: { source } })
+}
+
 /** Garments a new design can start from: every one with a template, in the picker's order. */
 function designableGarments() {
   return inPickerOrder({ garments: listRailGarments().filter((garment) => templateForGarment({ garmentId: garment.id })) })
+}
+
+/** The radio an arrow key, Home or End moves to, or null for any other key. */
+function nextRadio({ ids, current, key }: { ids: string[]; current: string; key: string }) {
+  const at = Math.max(0, ids.indexOf(current))
+  const step: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+
+  if (key === 'Home') {
+    return ids[0] ?? null
+  }
+
+  if (key === 'End') {
+    return ids.at(-1) ?? null
+  }
+
+  return key in step ? (ids[(at + step[key]! + ids.length) % ids.length] ?? null) : null
 }
 
 function sortStorage() {
@@ -124,8 +158,8 @@ function sortStorage() {
   }
 }
 
-const buttonClass =
-  'flv-cta inline-flex min-h-11 items-center justify-center px-5 font-body text-sm font-medium disabled:opacity-50'
+// The one button style (components/ui/Button.tsx): the primary call to action.
+const primaryButton = buttonClass()
 
 function GuardedStudio() {
   if (!authConfigured()) {
@@ -293,6 +327,7 @@ function MyStudio() {
         // Retrying cannot help; the message says what to delete.
         createKey.current = null
         setCreateError(result.message)
+        trackLimit({ source: fromLanding ? 'landing' : 'new' })
       } else if (result.code !== 'account-changed') {
         setCreateError(
           `${failureSentence({ lead: 'Your design was not created', reason: result.message })} Nothing was saved to the cloud; try again.`,
@@ -302,7 +337,7 @@ function MyStudio() {
     }
 
     createKey.current = null
-    void trackAssumption({ name: 'design_created' })
+    trackCreated({ garment: documentGarment({ document }), source: fromLanding ? 'landing' : 'new' })
 
     if (landing) {
       consumeLandingHandoff()
@@ -334,6 +369,10 @@ function MyStudio() {
     setCreating(false)
 
     if (!result.ok) {
+      if (result.code === 'quota_exceeded') {
+        trackLimit({ source: 'sketch' })
+      }
+
       if (result.code !== 'account-changed') {
         setCreateError(
           result.code === 'quota_exceeded' ? result.message : failureSentence({ lead: 'Your design was not created', reason: result.message }),
@@ -342,7 +381,7 @@ function MyStudio() {
       return false
     }
 
-    void trackAssumption({ name: 'design_created' })
+    trackCreated({ garment: garmentId, source: 'sketch' })
     void navigate({ to: '/create', search: { cloud: result.data.designId, step: 'select' } })
     return true
   }
@@ -352,6 +391,7 @@ function MyStudio() {
     setCreating(true)
     setCreateError(null)
     exampleAttempt.current ??= { key: crypto.randomUUID(), content: createExampleDocument() }
+    const exampleContent = exampleAttempt.current.content
     const result = await createOwnedDesign({
       request: {
         mutationKey: exampleAttempt.current.key,
@@ -366,8 +406,12 @@ function MyStudio() {
       exampleAttempt.current = null
     }
 
+    if (!result.ok && result.code === 'quota_exceeded') {
+      trackLimit({ source: 'example' })
+    }
+
     if (result.ok) {
-      void trackAssumption({ name: 'design_created' })
+      trackCreated({ garment: documentGarment({ document: exampleContent }), source: 'example' })
       void navigate({ to: '/create', search: { cloud: result.data.designId, step: 'design' } })
     } else if (result.code !== 'account-changed') {
       setCreateError(result.code === 'quota_exceeded' ? result.message : failureSentence({ lead: 'The example could not open', reason: result.message }))
@@ -406,6 +450,10 @@ function MyStudio() {
     }
 
     if (!result.ok) {
+      if (result.code === 'quota_exceeded') {
+        trackLimit({ source: 'copy' })
+      }
+
       if (result.code !== 'account-changed') {
         setCreateError(
           result.code === 'quota_exceeded'
@@ -416,7 +464,7 @@ function MyStudio() {
       return
     }
 
-    void trackAssumption({ name: 'design_created' })
+    trackCreated({ garment: documentGarment({ document: attempt.content }), source: 'copy' })
     const copy: DesignSummary = {
       id: result.data.designId,
       title,
@@ -465,6 +513,7 @@ function MyStudio() {
   }
 
   const filtered = query.trim() !== '' || view.garment !== 'all' || view.status !== 'all'
+  const limitNote = list.status === 'ready' ? designLimitNote({ count: list.designs.length }) : null
 
   // Create: choosing what to make, apart from the library of what's made.
   if (startNew) {
@@ -484,19 +533,38 @@ function MyStudio() {
         {conversion?.fromLanding ? (
           <div className="flv-panel flex flex-col items-start gap-3 p-4">
             <p className="font-body text-sm text-flv-ink">You sketched on the landing page. Carry that sketch on?</p>
-            <button type="button" className={buttonClass} disabled={creating || !TEE.ok} onClick={() => setPreviewing(true)}>
+            <button type="button" className={primaryButton} disabled={creating || !TEE.ok} onClick={() => setPreviewing(true)}>
               {creating ? 'Creating…' : 'Create from your landing design'}
             </button>
             {startFreshButton}
           </div>
         ) : (
-          <div role="radiogroup" aria-label="Garment" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div
+            role="radiogroup"
+            aria-label="Garment"
+            className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+            onKeyDown={(event) => {
+              // One tab stop; arrows move the choice, as radio buttons do.
+              const ids = designableGarments().map((garment) => garment.id)
+              const next = nextRadio({ ids, current: newGarment, key: event.key })
+
+              if (next) {
+                event.preventDefault()
+                setNewGarment(next)
+                event.currentTarget.querySelector<HTMLElement>(`[data-garment="${next}"]`)?.focus()
+              }
+            }}
+          >
             {designableGarments().map((garment) => (
               <button
                 key={garment.id}
                 type="button"
                 role="radio"
+                data-garment={garment.id}
                 aria-checked={newGarment === garment.id}
+                tabIndex={newGarment === garment.id ? 0 : -1}
+                aria-label={garment.label}
+                aria-describedby={`garment-prints-${garment.id}`}
                 onClick={() => setNewGarment(garment.id)}
                 className={cn('flv-panel flex min-h-24 flex-col items-start justify-between gap-2 p-4 text-left transition-colors hover:border-flv-ink', {
                   'border-flv-accent ring-2 ring-flv-accent hover:border-flv-accent': newGarment === garment.id,
@@ -511,7 +579,9 @@ function MyStudio() {
                   <FormGlyph garmentId={garment.id} />
                 </span>
                 <span className="font-display text-lg text-flv-ink">{garment.label}</span>
-                <span className="font-body text-xs text-flv-muted">Prints on: {printAreas({ garmentId: garment.id })}</span>
+                <span id={`garment-prints-${garment.id}`} className="font-body text-xs text-flv-muted">
+                  Prints on: {printAreas({ garmentId: garment.id })}
+                </span>
               </button>
             ))}
             {/* Planned pieces: shown so nobody wonders where they are, never pickable. */}
@@ -521,6 +591,7 @@ function MyStudio() {
                 type="button"
                 role="radio"
                 aria-checked="false"
+                tabIndex={-1}
                 disabled
                 aria-label={`${piece.label}, coming soon`}
                 data-planned-garment={piece.id}
@@ -552,7 +623,7 @@ function MyStudio() {
 
         <div className="flex flex-wrap items-center gap-4">
           {conversion?.fromLanding ? null : (
-            <button type="button" className={buttonClass} disabled={creating || !newTemplate} onClick={() => void create()}>
+            <button type="button" className={primaryButton} disabled={creating || !newTemplate} onClick={() => void create()}>
               {creating
                 ? 'Creating…'
                 : newGarment === 'tee'
@@ -576,9 +647,15 @@ function MyStudio() {
           {DrawGarment ? <Suspense fallback={null}><DrawGarment disabled={creating || !TEE.ok} /></Suspense> : null}
         </div>
 
-        <p role="status" aria-live="polite" className="min-h-5 font-body text-sm text-flv-accent">
+        <p role="status" aria-live="polite" className="font-body text-sm text-flv-accent empty:-mt-8">
           {createError}
         </p>
+
+        {limitNote?.full && createError !== limitNote.text ? (
+          <p data-design-limit="full" className="-mt-4 font-body text-sm font-medium text-flv-ink">
+            {limitNote.text}
+          </p>
+        ) : null}
 
         <p className="font-body text-sm text-flv-muted">
           Want to keep working on something?{' '}
@@ -608,7 +685,7 @@ function MyStudio() {
             </p>
           ) : null}
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
           {conversion?.fromLanding ? null : (
             <label className="flex items-center gap-2 font-body text-sm text-flv-muted">
               Garment
@@ -632,7 +709,7 @@ function MyStudio() {
           )}
           <button
             type="button"
-            className={buttonClass}
+            className={primaryButton}
             disabled={creating || (conversion?.fromLanding ? !TEE.ok : !newTemplate)}
             onClick={() => (conversion?.fromLanding ? setPreviewing(true) : void create())}
           >
@@ -683,9 +760,19 @@ function MyStudio() {
         {listNotice}
       </p>
 
-      <p role="status" aria-live="polite" className="min-h-5 font-body text-sm text-flv-accent">
+      <p role="status" aria-live="polite" className="font-body text-sm text-flv-accent empty:-mt-8">
         {createError}
       </p>
+
+      {/* Not twice: a refused create already says it, in the same words. */}
+      {limitNote && createError !== limitNote.text ? (
+        <p
+          data-design-limit={limitNote.full ? 'full' : 'near'}
+          className={cn('-mt-4 font-body text-sm', limitNote.full ? 'font-medium text-flv-ink' : 'text-flv-muted')}
+        >
+          {limitNote.text}
+        </p>
+      ) : null}
 
       {list.status === 'loading' ? (
         <CardSkeletons layout={view.layout} />
@@ -694,7 +781,7 @@ function MyStudio() {
           <p role="alert" className="font-body text-sm text-flv-accent">
             {failureSentence({ lead: 'Your designs could not load', reason: list.message })}
           </p>
-          <button type="button" className={buttonClass} onClick={() => void load()}>
+          <button type="button" className={primaryButton} onClick={() => void load()}>
             Try again
           </button>
         </div>
@@ -702,11 +789,13 @@ function MyStudio() {
         <div className="flv-panel flex flex-col items-center gap-3 px-6 py-12 text-center">
           <h2 className="font-display text-2xl text-flv-ink">No designs yet.</h2>
           <p className="max-w-md font-body text-sm text-flv-muted">
-            Create a T-shirt to start. It saves privately as you work, and you publish it when you want votes.
+            {newGarment === 'tee' ? 'Create a T-shirt' : `Create ${withArticle({ noun: getGarment({ garmentId: newGarment }).label.toLowerCase() })}`}{' '}
+            to start, or open a finished example to see what you can do. Designs save privately as you work, and you
+            publish one when you want votes.
           </p>
           <button
             type="button"
-            className={buttonClass}
+            className={primaryButton}
             disabled={creating || (conversion?.fromLanding ? !TEE.ok : !newTemplate)}
             onClick={() => (conversion?.fromLanding ? setPreviewing(true) : void create())}
           >
@@ -716,9 +805,18 @@ function MyStudio() {
                 ? 'Create your first T-shirt'
                 : `Create your first ${getGarment({ garmentId: newGarment }).label.toLowerCase()}`}
           </button>
+          <button
+            type="button"
+            className="min-h-11 font-body text-sm text-flv-muted underline underline-offset-2 hover:text-flv-ink disabled:opacity-50"
+            disabled={creating || !TEE.ok}
+            onClick={() => void openExample()}
+          >
+            Open the example design
+          </button>
         </div>
       ) : (
         <>
+        {list.designs.length > 1 || filtered ? (
         <div role="search" aria-label="Find a design" className="flex flex-wrap items-end gap-3">
           <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
             <label htmlFor="studio-search" className="font-body text-xs text-flv-muted">
@@ -817,6 +915,7 @@ function MyStudio() {
             </div>
           </div>
         </div>
+        ) : null}
         {shown.length === 0 ? (
           (() => {
             const empty = emptyListMessage({

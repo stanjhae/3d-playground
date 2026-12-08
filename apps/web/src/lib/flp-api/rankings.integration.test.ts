@@ -5,7 +5,7 @@ import { GOLDEN_DOCUMENT } from '../canonical-fixtures'
 import { TINY_JPEG } from '../image-fixtures'
 import type { ProfileResponse } from './contract'
 import { type Account, acceptTermsFor, createAccount, setAccountAge, withImageAsset } from './integration-harness'
-import { type BoardEntry, PUBLIC_RENDER_KINDS, type PublicProfile } from './publication'
+import { type BoardEntry, PUBLIC_RENDER_KINDS, type PublicDesign, type PublicProfile } from './publication'
 import { flpServerEnv, handleFlpRequest } from './server'
 
 /**
@@ -125,12 +125,15 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
     })
     expect(saved).toMatchObject({ handle, profilePublic: false })
     expect((await api({ path: `public/u/${handle}` })).status).toBe(404)
+    // The share page's byline links to the profile only while it is public.
+    expect(await ok<PublicDesign>({ path: `public/${slug}` })).not.toHaveProperty('ownerHandle')
 
     await ok({ path: 'profile', method: 'POST', token: owner.token, body: { handle, profilePublic: true } })
     const profile = await ok<PublicProfile>({ path: `public/u/${handle}` })
     expect(profile.handle).toBe(handle)
     expect(profile.designs.map((design) => [design.slug, design.votes])).toEqual([[slug, 1]])
     expect((await board()).find((design) => design.slug === slug)?.ownerHandle).toBe(handle)
+    expect((await ok<PublicDesign>({ path: `public/${slug}` })).ownerHandle).toBe(handle)
 
     // Setting the name alone leaves the profile as it was.
     const named = await ok<ProfileResponse>({ path: 'profile', method: 'POST', token: owner.token, body: { displayName: 'Atelier' } })

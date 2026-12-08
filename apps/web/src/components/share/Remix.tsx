@@ -1,6 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
+import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { remixPublishedDesign } from '../../lib/flp-api/client'
 import type { RemixInfo } from '../../lib/flp-api/contract'
@@ -94,20 +95,20 @@ export function RemixButton({ slug, seq, info }: { slug: string; seq: number; in
   }
 
   return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
+    <div className="flex flex-col items-start gap-1 lg:items-end">
       {status === 'signed-in' ? (
         <button type="button" className={secondaryClass} disabled={busy} aria-describedby="remix-hint" onClick={() => void remix({ replace: false })}>
           {busy ? REMIX_COPY.busy : REMIX_COPY.button}
         </button>
       ) : (
-        <Link to="/sign-in" search={{ returnTo: remixReturnPath({ slug }) }} className={secondaryClass} aria-describedby="remix-hint">
+        <Link to="/sign-in" search={{ returnTo: remixReturnPath({ slug }) }} className={secondaryClass} aria-describedby="remix-hint" onClick={() => void track({ name: 'sign_in_prompted', properties: { source: 'remix' } })}>
           {REMIX_COPY.signIn}
         </Link>
       )}
       <p id="remix-hint" className="sr-only">
         {REMIX_COPY.hint}
       </p>
-      <p role="status" aria-live="polite" className={message ? 'max-w-xs font-body text-xs text-flv-accent sm:text-right' : 'sr-only'}>
+      <p role="status" aria-live="polite" className={message ? 'max-w-xs font-body text-xs text-flv-accent lg:text-right' : 'sr-only'}>
         {message}
       </p>
     </div>

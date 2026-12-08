@@ -27,9 +27,8 @@ export function CreateCta({
   size?: 'md' | 'lg'
 }) {
   const classes = cn(
-    buttonClass(),
+    buttonClass({ size }),
     'flv-cta-sheen group relative overflow-hidden',
-    { 'min-h-14 px-7 text-base': size === 'lg' },
     className,
   )
 

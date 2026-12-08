@@ -107,6 +107,8 @@ export type PublicDesign = {
   renders: Record<BasePublicRenderKind, string> & Partial<Record<SleeveRenderKind | ExtraRenderKind, string>>
   /** The colourways the version offers, first the design as drawn; left out when it has none. */
   colourways?: PublicColourway[]
+  /** The designer's handle while their profile is public (`/u/:handle`); left out otherwise. */
+  ownerHandle?: string
 }
 
 export type OwnerPublication = PublicationResponse & {
@@ -944,6 +946,8 @@ export async function unpublish({
 /** A live publication, as the image route needs it: no garment. */
 export type Publication = {
   designId: string
+  /** Internal: never sent to a public reader (`publicDesignPayload` picks its fields). */
+  ownerId?: string
   slug: string
   title: string
   displayName: string | null
@@ -953,7 +957,12 @@ export type Publication = {
 }
 
 /** A live publication with its garment, for the pages that show it. */
-export type PublishedDesign = Publication & { garmentId: string; colourways?: PublicColourway[] | null }
+export type PublishedDesign = Publication & {
+  garmentId: string
+  colourways?: PublicColourway[] | null
+  /** The owner's handle while their profile is public, so the byline can link to it. */
+  ownerHandle?: string | null
+}
 
 /**
  * The live publication behind `slug`, or null when it is unknown, revoked
@@ -975,7 +984,7 @@ export async function findPublication({
 
   const { data: publication, error } = await admin
     .from('publications')
-    .select('slug, design_id, version_seq, display_name, title, published_at, status')
+    .select('slug, design_id, owner_id, version_seq, display_name, title, published_at, status')
     .eq('slug', slug)
     .maybeSingle()
 
@@ -1001,6 +1010,7 @@ export async function findPublication({
 
   return {
     designId: publication.design_id as string,
+    ...(typeof publication.owner_id === 'string' ? { ownerId: publication.owner_id } : {}),
     slug,
     title: publication.title as string,
     displayName: (publication.display_name as string | null) ?? null,
@@ -1028,12 +1038,17 @@ export async function findPublishedDesign({
     return null
   }
 
-  const { data: version, error } = await admin
-    .from('design_versions')
-    .select('template_id:content->template->>id, template_version:content->template->>version, base:content->base, colourways:content->colourways')
-    .eq('design_id', publication.designId)
-    .eq('seq', publication.seq)
-    .maybeSingle()
+  // The owner's public handle is read beside the version, so the byline's
+  // profile link costs no extra round trip. Only a public profile's handle.
+  const [{ data: version, error }, ownerHandle] = await Promise.all([
+    admin
+      .from('design_versions')
+      .select('template_id:content->template->>id, template_version:content->template->>version, base:content->base, colourways:content->colourways')
+      .eq('design_id', publication.designId)
+      .eq('seq', publication.seq)
+      .maybeSingle(),
+    publicHandleOf({ admin, ownerId: publication.ownerId }),
+  ])
 
   if (error) {
     throw new Error('version read failed', { cause: error })
@@ -1045,6 +1060,29 @@ export async function findPublishedDesign({
     ...publication,
     garmentId: garmentOfTemplate({ id: pinned?.template_id, version: pinned?.template_version }),
     colourways: publicColourways({ base: pinned?.base, colourways: pinned?.colourways }),
+    ownerHandle,
+  }
+}
+
+/**
+ * The owner's handle when their profile is public, else null. A failed read
+ * is only a byline without a link, never a failed page.
+ */
+async function publicHandleOf({ admin, ownerId }: { admin: SupabaseClient; ownerId: string | undefined }) {
+  if (!ownerId) {
+    return null
+  }
+
+  try {
+    const { data, error } = await admin
+      .from('profiles')
+      .select('handle, profile_public')
+      .eq('owner_id', ownerId)
+      .maybeSingle<{ handle: string | null; profile_public: boolean }>()
+
+    return !error && data?.profile_public && data.handle ? data.handle : null
+  } catch {
+    return null
   }
 }
 
@@ -1115,6 +1153,7 @@ export function publicDesignPayload({ published }: { published: PublishedDesign 
     garmentId: published.garmentId,
     renders,
     ...(published.colourways ? { colourways: published.colourways } : {}),
+    ...(published.ownerHandle ? { ownerHandle: published.ownerHandle } : {}),
   }
 }
 

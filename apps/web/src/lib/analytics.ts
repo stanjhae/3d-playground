@@ -17,6 +17,9 @@
 export type AnalyticsEnv = {
   VITE_POSTHOG_KEY?: string
   VITE_POSTHOG_HOST?: string
+  /** Dev server only: record events in the page instead of sending them. */
+  VITE_ANALYTICS_DEBUG?: string
+  DEV?: boolean
   [name: string]: unknown
 }
 
@@ -34,6 +37,7 @@ export const ALLOWED_PROPERTIES = [
   'action',
   'bucket',
   'count',
+  'entry',
   'face',
   'fabric',
   'finish',
@@ -99,6 +103,9 @@ export type MatchupEvent = (typeof MATCHUP_EVENTS)[number]
 /** A catalogue id or enum value: no spaces, no `@`, nothing long. */
 const ID_LIKE = /^[a-z0-9][a-z0-9_.:-]{0,39}$/i
 
+/** The values `routeOfPath` gives: `/`, `/studio`, `/s/:slug`, `/:other`. */
+const ROUTE_LIKE = /^\/[a-z0-9_:/-]{0,40}$/i
+
 /**
  * Keeps known names with id-like or numeric values and drops the rest, so
  * a caller's slip can't send an email, a design title or a word.
@@ -108,6 +115,19 @@ export function cleanProperties({ properties }: { properties?: AnalyticsProperti
 
   for (const [key, value] of Object.entries(properties ?? {})) {
     if (!ALLOWED.has(key)) {
+      continue
+    }
+
+    // A path is sent as its route, so a slug, look id or handle never is.
+    if (key === 'route') {
+      if (typeof value === 'string' && value.startsWith('/')) {
+        const route = routeOfPath({ pathname: value })
+
+        if (ROUTE_LIKE.test(route)) {
+          clean.route = route
+        }
+      }
+
       continue
     }
 
@@ -225,15 +245,47 @@ export function prefersNoTracking({
   return dnt === '1' || dnt === 'yes' || nav?.globalPrivacyControl === true
 }
 
+/**
+ * True on the dev server with `VITE_ANALYTICS_DEBUG=true`: events are
+ * cleaned exactly as for PostHog, then kept in the page
+ * (`window.__flvAnalytics`) and logged, and nothing is sent. Never in a
+ * build, so a deployment can't end up recording instead of sending.
+ */
+export function analyticsDebug({ env }: { env: AnalyticsEnv }) {
+  return env.DEV === true && env.VITE_ANALYTICS_DEBUG === 'true'
+}
+
 /** The key and host, or null when analytics is off. */
 export function analyticsConfig({ env }: { env: AnalyticsEnv }) {
+  if (analyticsDebug({ env })) {
+    return { key: 'debug', host: 'memory', debug: true as const }
+  }
+
   const key = env.VITE_POSTHOG_KEY?.trim()
 
   if (!key) {
     return null
   }
 
-  return { key, host: env.VITE_POSTHOG_HOST?.trim() || DEFAULT_POSTHOG_HOST }
+  return { key, host: env.VITE_POSTHOG_HOST?.trim() || DEFAULT_POSTHOG_HOST, debug: false as const }
+}
+
+export type RecordedEvent = { name: string; properties: Record<string, AnalyticsValue>; at: number }
+
+/** The debug client: what PostHog would have been given, kept in the page. */
+export function memoryClient({ target = globalThis as { __flvAnalytics?: RecordedEvent[] } } = {}): Client {
+  const events = (target.__flvAnalytics ??= [])
+
+  return {
+    capture: (name, properties = {}) => {
+      const event = scrubEvent({ event: name, properties: { ...properties, $pathname: globalThis.location?.pathname ?? '/' } })
+
+      if (event) {
+        events.push({ name, properties: event.properties as Record<string, AnalyticsValue>, at: Date.now() })
+        console.debug('[analytics]', name, event.properties)
+      }
+    },
+  }
 }
 
 /** The init options; exported so the privacy settings are tested. */
@@ -321,7 +373,7 @@ export async function startAnalytics({
   starting = true
 
   try {
-    client = await load({ key: config.key, host: config.host })
+    client = config.debug ? memoryClient() : await load({ key: config.key, host: config.host })
   } catch {
     client = null
   } finally {

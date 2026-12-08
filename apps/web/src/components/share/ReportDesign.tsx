@@ -47,7 +47,7 @@ export function ReportDesign({ slug }: { slug: string }) {
 
   if (stage === 'closed') {
     return (
-      <button type="button" className="underline hover:text-flv-accent" onClick={() => setStage('open')}>
+      <button type="button" className="inline-flex min-h-6 items-center underline hover:text-flv-accent" onClick={() => setStage('open')}>
         Report this design
       </button>
     )
@@ -103,7 +103,7 @@ export function ReportDesign({ slug }: { slug: string }) {
           maxLength={500}
           rows={3}
           onChange={(event) => setNote(event.target.value)}
-          className="rounded-lg border border-flv-line px-2 py-1 font-body text-sm"
+          className="rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm focus:border-flv-ink focus:outline-none"
         />
       </label>
       <div className="flex flex-wrap items-center gap-2">

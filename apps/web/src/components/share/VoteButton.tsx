@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { track } from '../../lib/assumption-events'
@@ -137,6 +138,8 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
           to="/sign-in"
           search={{ returnTo: `/s/${slug}` }}
           className={primaryClass}
+          // Where signed-out voters stop: the vote funnel's missing step (docs/analytics.md).
+          onClick={() => void track({ name: 'sign_in_prompted', properties: { source: 'vote' } })}
         >
           Sign in to vote
         </Link>
@@ -165,6 +168,7 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
           </button>
           {count}
         </div>
+        {/* The rule on new accounts' votes is for voters; the owner can't vote here. */}
         <p className="max-w-xs font-body text-xs text-flv-muted">
           You can’t vote for your own design.{' '}
           {/* The owner's way back to editing it. */}
@@ -172,7 +176,6 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
             Edit it in My Studio
           </Link>
         </p>
-        {rule}
         <FeedbackPanel slug={slug} voted={false} own />
       </div>
     )
@@ -187,7 +190,10 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
           disabled={pending}
           onClick={() => void toggle()}
           className={vote.voted ? secondaryClass : primaryClass}
+          // Pressing Voted again takes the vote back: say so where a pointer can hover (MVP pass, 8 Dec).
+          title={vote.voted ? 'Press again to take your vote back' : undefined}
         >
+          {vote.voted ? <Check aria-hidden className="size-4 text-flv-accent" /> : null}
           {vote.voted ? 'Voted' : 'Vote'}
         </button>
         {count}

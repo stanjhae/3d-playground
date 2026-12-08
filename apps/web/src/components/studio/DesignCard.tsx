@@ -203,15 +203,28 @@ export function DesignCard({
             Edit
           </Link>
           {design.visibility === 'published' ? (
-            <button
-              type="button"
-              className={smallButton}
-              disabled={busy}
-              aria-label={`Unpublish ${design.title}`}
-              onClick={() => setConfirmUnpublish(true)}
-            >
-              {busy ? 'Unpublishing…' : 'Unpublish'}
-            </button>
+            <>
+              {/* Where its votes come from: the public page, to check or share (MVP pass, 8 Dec). */}
+              {design.publicationSlug ? (
+                <Link
+                  to="/s/$slug"
+                  params={{ slug: design.publicationSlug }}
+                  aria-describedby={`card-title-${design.id}`}
+                  className={buttonClass({ variant: 'secondary' })}
+                >
+                  View page
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                className={buttonClass({ variant: 'quiet' })}
+                disabled={busy}
+                aria-label={`Unpublish ${design.title}`}
+                onClick={() => setConfirmUnpublish(true)}
+              >
+                {busy ? 'Unpublishing…' : 'Unpublish'}
+              </button>
+            </>
           ) : (
             <Link
               to="/create"
@@ -407,6 +420,8 @@ function CardThumbnail({ design }: { design: DesignSummary }) {
   // A 3D still (published or the draft's own) has the studio's backdrop behind
   // the garment: the card's sides match it, so the still reads as the card.
   const studioStill = shown?.kind === 'render' || shown?.kind === 'draft'
+  // Nothing saved yet means no picture is coming: a still shirt, not a pulse.
+  const waiting = !shown && design.headSeq !== null
 
   return (
     <div
@@ -416,7 +431,7 @@ function CardThumbnail({ design }: { design: DesignSummary }) {
       // Until a picture is ready (`designThumbnail` waits for it to load), a
       // soft pulse, not an empty box.
       className={`grid aspect-[4/3] grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-xl text-flv-muted ${
-        studioStill ? STUDIO_BACKDROP_CLASS : `bg-flv-soft ${shown ? '' : 'animate-pulse'}`
+        studioStill ? STUDIO_BACKDROP_CLASS : `bg-flv-soft ${waiting ? 'animate-pulse' : ''}`
       }`}
     >
       {shown ? (

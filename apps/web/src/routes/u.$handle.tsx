@@ -61,7 +61,7 @@ function Look({ design, eager }: { design: ProfileDesign; eager: boolean }) {
         onBlur={() => show(false)}
       >
         {/* 4:5, the published still's own shape, so it fills the card with no bars. */}
-        <div className="relative aspect-[4/5] w-full overflow-hidden border border-flv-line bg-flv-paper">
+        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-flv-line bg-flv-paper">
           <img
             src={design.image}
             alt={`${design.title}, front view`}
@@ -189,20 +189,28 @@ function ProfilePage() {
 
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16">
-      <header className="flex flex-col gap-1">
-        <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Designer</p>
-        <h1 className="font-display text-4xl [overflow-wrap:anywhere]">{name}</h1>
-        <p className="font-body text-sm text-flv-muted">
-          @{profile.handle} · {profile.designs.length} {profile.designs.length === 1 ? 'design' : 'designs'} published ·{' '}
-          {voteCountLabel({ count: total })}
-        </p>
-        {COMMUNITY ? <FollowButton handle={profile.handle} /> : null}
+      {/* Who and Follow on the left; sharing beside them on a wide screen, under them on a phone (MVP pass, 8 Dec). */}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Designer</p>
+          <h1 className="font-display text-4xl [overflow-wrap:anywhere]">{name}</h1>
+          <p className="font-body text-sm text-flv-muted">
+            @{profile.handle} · {profile.designs.length} {profile.designs.length === 1 ? 'design' : 'designs'} published ·{' '}
+            {voteCountLabel({ count: total })}
+          </p>
+          {COMMUNITY ? (
+            <div className="mt-2">
+              <FollowButton handle={profile.handle} />
+            </div>
+          ) : null}
+        </div>
         <ShareButtons
           url={`${window.location.origin}/u/${profile.handle}`}
           title={`${name} on Fashion Leader Vote`}
           source="profile"
           compact
-          className="mt-2"
+          lead={false}
+          className="lg:items-end"
         />
       </header>
 

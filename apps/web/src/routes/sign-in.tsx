@@ -21,6 +21,7 @@ import {
 import { safeReturnPath } from '../lib/auth/return-path'
 import { useSessionStore } from '../lib/auth/session-store'
 import { getSupabaseClient } from '../lib/auth/supabase-client'
+import { buttonClass } from '../components/ui/Button'
 import { cn } from '../lib/cn'
 import { trackAssumption } from '../lib/assumption-events'
 
@@ -37,10 +38,8 @@ export const Route = createFileRoute('/sign-in')({
 const fieldClass =
   'flv-field min-h-11 w-full rounded-xl border border-flv-line bg-white px-3 font-body text-base text-flv-ink hover:border-flv-muted/60'
 const errorFieldClass = 'border-flv-accent'
-const buttonClass =
-  'flv-cta inline-flex min-h-11 items-center justify-center px-5 font-body text-sm font-medium disabled:opacity-50'
-const quietButtonClass =
-  'inline-flex min-h-11 items-center px-1 font-body text-xs tracking-[0.08em] text-flv-muted uppercase underline-offset-4 hover:text-flv-accent hover:underline disabled:no-underline disabled:opacity-60'
+const primaryButton = buttonClass({ wide: true })
+const quietButton = buttonClass({ variant: 'quiet' })
 
 /** Null where the browser refuses storage, as some private modes do. */
 function tabStorage() {
@@ -219,13 +218,17 @@ function SignIn() {
               [errorFieldClass]: Boolean(state.error),
             })}
           />
-          <button type="submit" className={buttonClass} disabled={state.busy}>
+          {/* Under the field it is about, where the eye already is. */}
+          <p id="sign-in-error" role="status" aria-live="polite" className="-mt-1 font-body text-sm text-flv-accent empty:-mt-3">
+            {errorMessage}
+          </p>
+          <button type="submit" className={primaryButton} disabled={state.busy}>
             {state.busy ? 'Checking…' : 'Sign in'}
           </button>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="-mx-5 flex flex-wrap items-center justify-between gap-x-2">
             <button
               type="button"
-              className={quietButtonClass}
+              className={quietButton}
               disabled={state.busy || secondsLeft > 0}
               onClick={() => void requestCode({ email: state.email })}
             >
@@ -233,7 +236,7 @@ function SignIn() {
             </button>
             <button
               type="button"
-              className={quietButtonClass}
+              className={quietButton}
               disabled={state.busy}
               onClick={() => {
                 setEmailDraft(state.email)
@@ -276,9 +279,13 @@ function SignIn() {
             aria-describedby={[errorMessage ? 'sign-in-error' : null, sessionExpired ? 'sign-in-session' : null].filter(Boolean).join(' ') || undefined}
             className={cn(fieldClass, { [errorFieldClass]: Boolean(state.error) })}
           />
+          {/* Under the field it is about, where the eye already is. */}
+          <p id="sign-in-error" role="status" aria-live="polite" className="-mt-1 font-body text-sm text-flv-accent empty:-mt-3">
+            {errorMessage}
+          </p>
           <button
             type="submit"
-            className={buttonClass}
+            className={primaryButton}
             disabled={state.busy || secondsLeft > 0}
           >
             {state.busy ? (sendingLong ? 'Still sending…' : 'Sending…') : secondsLeft > 0 ? `Try again in ${secondsLeft}s` : 'Email me a code'}
@@ -288,15 +295,6 @@ function SignIn() {
           ) : null}
         </form>
       )}
-
-      <p
-        id="sign-in-error"
-        role="status"
-        aria-live="polite"
-        className="min-h-5 font-body text-sm text-flv-accent"
-      >
-        {errorMessage}
-      </p>
     </section>
   )
 }

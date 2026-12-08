@@ -139,8 +139,14 @@ export function FeedbackPanel({
   }
 
   return (
-    <section className="mt-3 flex max-w-sm flex-col gap-3 border-t border-flv-line pt-3" aria-label="Tell the designer more">
-      <p className="font-body text-xs text-flv-muted">{saved && answer ? 'Your feedback is saved. Change it any time.' : 'A few taps. Optional.'}</p>
+    <section className="mt-3 flex w-full max-w-sm flex-col gap-3 border-t border-flv-line pt-3" aria-labelledby={`${slug}-feedback-heading`}>
+      {/* A heading says what this is for; "A few taps. Optional." alone read as a stray line (MVP pass, 8 Dec). */}
+      <div className="flex flex-col gap-0.5">
+        <h2 id={`${slug}-feedback-heading`} className="font-body text-sm font-medium text-flv-ink">
+          Tell the designer more <span className="font-normal text-flv-muted">(optional)</span>
+        </h2>
+        <p className="font-body text-xs text-flv-muted">{saved && answer ? 'Your feedback is saved. Change it any time.' : 'A few taps.'}</p>
+      </div>
       <div className="flex flex-col gap-1">
         <p className="font-body text-xs text-flv-ink">Would you wear it?</p>
         <div className="flex gap-2">
@@ -236,9 +242,13 @@ export function FeedbackPanel({
             setSaved(false)
             setNote(event.target.value)
           }}
-          className="min-h-16 border border-flv-line bg-flv-paper px-3 py-2 text-sm text-flv-ink focus:border-flv-accent focus:outline-none"
+          className="min-h-16 w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 text-sm text-flv-ink focus:border-flv-ink focus:outline-none"
         />
       </label>
+      {wouldWear === null && !saved ? (
+        // Why Save is greyed out, rather than a button that does nothing.
+        <p className="font-body text-xs text-flv-muted">Pick Yes or No to save.</p>
+      ) : null}
       <button
         type="button"
         className={buttonClass({ variant: 'secondary' })}

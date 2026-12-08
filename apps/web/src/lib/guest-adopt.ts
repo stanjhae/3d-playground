@@ -5,6 +5,7 @@ import type { CreateStepId } from './create-steps'
 import { getCanonicalDocument, useEditorStore } from './editor-store'
 import { createOwnedDesign } from './flp-api/client'
 import { documentGarment, untitledTitle } from './my-studio-list'
+import { track } from './assumption-events'
 
 const ADOPT_KEY = 'flv:guest-adopt-key'
 
@@ -123,5 +124,8 @@ export async function adoptGuestSketch({
 
   storage?.removeItem(ADOPT_KEY)
   await clearDraft()
+  // The signed-out sketch is now a design in the account: the core funnel's
+  // `design_created`, like every other way one is made (docs/analytics.md).
+  void track({ name: 'design_created', properties: { garment: documentGarment({ document }), source: 'guest' } })
   return { action: 'cloud', designId: created.data.designId, step }
 }

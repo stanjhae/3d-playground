@@ -100,7 +100,8 @@ export function studioSectionClass({ drawInFlow = false }: { drawInFlow?: boolea
  * pass), so the header never grows or reflows when a save starts or ends.
  */
 export function saveIndicatorClass() {
-  return 'flex h-9 w-[11rem] max-w-full shrink-0 max-sm:w-auto items-center gap-1 overflow-hidden font-body text-xs'
+  // On a phone it may shorten ("Saved at 4…") so the design's name keeps room beside it (MVP pass, 8 Dec).
+  return 'flex h-9 w-[11rem] max-w-full shrink-0 max-sm:w-auto max-sm:min-w-12 max-sm:shrink items-center gap-1 overflow-hidden font-body text-xs'
 }
 
 /**

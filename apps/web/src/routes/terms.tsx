@@ -14,13 +14,15 @@ export const Route = createFileRoute('/terms')({
   component: Terms,
 })
 
-const sectionClass = 'flex flex-col gap-2'
+const sectionClass = 'flex flex-col gap-3'
 const headingClass = 'font-display text-2xl'
-const textClass = 'font-body text-sm leading-relaxed text-flv-muted'
+// Long reading: body size, not the small print size it was.
+const textClass = 'font-body text-base leading-relaxed text-flv-muted'
+const linkClass = 'text-flv-ink underline underline-offset-4 hover:text-flv-accent'
 
 function Terms() {
   const contact = CONTACT_EMAIL ? (
-    <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>
+    <a className={linkClass} href={`mailto:${CONTACT_EMAIL}`}>
       {CONTACT_EMAIL}
     </a>
   ) : (
@@ -34,7 +36,7 @@ function Terms() {
         <h1 className="font-display text-4xl leading-tight">Terms of use</h1>
         <p className={textClass}>
           Last updated {TERMS_UPDATED} (version {TERMS_VERSION}). By creating an account or using Fashion Leader Vote you
-          agree to these terms. The <Link to="/privacy" className="underline">privacy page</Link> says what is stored
+          agree to these terms. The <Link to="/privacy" className={linkClass}>privacy page</Link> says what is stored
           and how to remove it.
         </p>
       </header>
@@ -42,7 +44,7 @@ function Terms() {
       <div className={sectionClass}>
         <h2 className={headingClass}>An early alpha</h2>
         <p className={textClass}>
-          Fashion Leader Vote is an early alpha for designing T-shirts in 3D and sharing them. Features can change or
+          Fashion Leader Vote is an early alpha for designing T‑shirts in 3D and sharing them. Features can change or
           be removed, and the service can be paused or stop. It is provided as it is, without promises that it will
           always be available or free of mistakes. Your work is backed up, but keep your own copy of anything you can’t
           afford to lose.
@@ -85,7 +87,7 @@ function Terms() {
       <div className={sectionClass}>
         <h2 className={headingClass}>Leaving</h2>
         <p className={textClass}>
-          You can delete your account at any time from <Link to="/studio" className="underline">My Studio</Link>. It
+          You can delete your account at any time from <Link to="/studio" className={linkClass}>My Studio</Link>. It
           removes your designs, their history and pictures, your uploads and your public links straight away, and signs
           you out.
         </p>

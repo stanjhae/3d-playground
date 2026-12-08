@@ -1,8 +1,8 @@
-import { cn } from '../../lib/cn'
+import { chipClass } from '../ui/Button'
 import { DETAIL_LABELS, SURFACE_CHOICES, type SurfaceChoice } from '../../lib/fabric-detail'
 import { useEditorStore } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
-import { chromeKickerClass, chromeTextClass } from '../../lib/studio-chrome'
+import { chromeKickerClass } from '../../lib/studio-chrome'
 
 function surfaceLabel({ surface }: { surface: SurfaceChoice }) {
   if (surface === 'preset') {
@@ -42,10 +42,7 @@ export function SurfaceChooser() {
             onClick={() => {
               setSurface({ surface: choice })
             }}
-            className={cn('min-h-11 rounded-xl border px-3 py-1.5', chromeTextClass(), {
-              'border-flv-accent text-flv-accent': surface === choice,
-              'border-flv-line text-flv-muted hover:text-flv-accent': surface !== choice,
-            })}
+            className={chipClass({ selected: surface === choice })}
           >
             {surfaceLabel({ surface: choice })}
           </button>

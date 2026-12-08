@@ -10,13 +10,14 @@ import { layerLockMessage } from '../../lib/layer-list'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { TrimActions } from '../trims/TrimActions'
+import { useLgUp } from '../../lib/viewport'
 import { groupActionFor, runGroupToggle } from './studio-actions'
 
 const NOTHING_PICKED = 'Select an item first'
 
 function actionClass({ on = false }: { on?: boolean } = {}) {
   return cn(
-    'inline-flex size-10 shrink-0 items-center justify-center rounded-full text-flv-ink transition-colors hover:bg-flv-soft hover:text-flv-accent disabled:text-flv-muted disabled:opacity-50 disabled:hover:bg-transparent',
+    'inline-flex size-11 shrink-0 lg:size-10 items-center justify-center rounded-full text-flv-ink transition-colors hover:bg-flv-soft hover:text-flv-accent disabled:text-flv-muted disabled:opacity-50 disabled:hover:bg-transparent',
     on && 'bg-flv-soft text-flv-accent',
   )
 }
@@ -31,7 +32,9 @@ function isActionable(layer: DesignLayer | undefined): layer is Extract<DesignLa
  * the stage (collaborator, 5 Dec): above the garment in every tool, so it
  * is never hunted for below whichever panel the tool opens. Remove and
  * Duplicate always hold the first two places; with nothing picked the bar
- * stays, greyed, so the corner never jumps.
+ * stays, greyed, so the corner never jumps. On a phone it waits for a pick
+ * instead: there it sits on the garment itself, four dead buttons over the
+ * shoulder (MVP pass, 8 Dec), and its buttons take a 44px finger.
  */
 export function SelectionActions({ className }: { className?: string }) {
   const layers = useEditorStore((state) => state.document.layers)
@@ -41,6 +44,7 @@ export function SelectionActions({ className }: { className?: string }) {
     return isActionable(layer) ? [layer] : []
   })
   const store = useEditorStore.getState
+  const lgUp = useLgUp()
   // Only while it is still there: an undo can take the picked trim away.
   const selectedTrimId = useEditorStore((state) => {
     const id = state.selectedTrimId
@@ -132,6 +136,11 @@ export function SelectionActions({ className }: { className?: string }) {
   }
 
   const layer = picked[0] ?? null
+
+  if (!layer && !lgUp) {
+    return null
+  }
+
   const fill = layer?.kind === 'fill'
   const locked = layer !== null && !fill && layer.kind !== 'pattern' && layer.locked === true
   // A print and a whole-side fill are one per side: nothing to duplicate or lock.

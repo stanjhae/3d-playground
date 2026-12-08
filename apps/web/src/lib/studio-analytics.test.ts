@@ -66,6 +66,7 @@ function setup() {
     applyBaseColor: action('applyBaseColor', true),
     setPaintColor: action('setPaintColor'),
     endLayerEdit: action('endLayerEdit'),
+    setCameraPreset: action('setCameraPreset'),
   })
   ref.store = store
   const uninstall = installStudioAnalytics({ store, track: (event) => void sent.push(event), clock })
@@ -155,6 +156,29 @@ describe('friction signals', () => {
     clock.advance(FRICTION.abandonMinMs)
     run('setCreateStep', { createStep: 'share' })
     expect(sent.filter(({ name }) => name === 'tool_abandoned')).toEqual([{ name: 'tool_abandoned', properties: { tool: 'graphics' } }])
+  })
+
+  test('a tool picked from another step is watched: the move to the design step comes just after', () => {
+    // Seen in the browser (MVP pass, 8 Dec): Text from the Materials step
+    // calls setDesignTool, then setCreateStep('design').
+    const { sent, clock, run } = setup()
+    run('setCreateStep', { createStep: 'color' })
+    run('setDesignTool', { designTool: 'text' })
+    run('setCreateStep', { createStep: 'design' })
+    clock.advance(FRICTION.abandonMinMs)
+    run('setCreateStep', { createStep: 'share' })
+    expect(sent.filter(({ name }) => name === 'tool_abandoned')).toEqual([{ name: 'tool_abandoned', properties: { tool: 'text' } }])
+  })
+
+  test('the turns publishing makes to photograph each angle are not camera_preset', () => {
+    const { sent, run, store } = setup()
+    store.setState({ capturingAngles: true })
+    run('setCameraPreset', { cameraPreset: 'front' })
+    run('setCameraPreset', { cameraPreset: 'back' })
+    store.setState({ capturingAngles: false })
+    expect(sent.filter(({ name }) => name === 'camera_preset')).toEqual([])
+    run('setCameraPreset', { cameraPreset: 'left' })
+    expect(sent.filter(({ name }) => name === 'camera_preset')).toEqual([{ name: 'camera_preset', properties: { preset: 'left' } }])
   })
 
   test('a long idle on a step is sent once per step', () => {

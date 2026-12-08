@@ -62,7 +62,7 @@ function Sparkline({ series, format, label }: { series: TrendSummary['series']; 
       ) : null}
       </div>
       <p className={`mt-1 text-xs tabular-nums ${muted}`} aria-live="polite">
-        {last ? `${last.day}${hover === null ? ' (today so far)' : ''}: ${format(last.value)}` : '—'}
+        {last ? (hover === null ? `Today so far (${last.day} UTC): ${format(last.value)}` : `${last.day}: ${format(last.value)}`) : '—'}
       </p>
     </div>
   )
@@ -76,10 +76,13 @@ function TrendTile({ label, summary, format = compact }: { label: string; summar
     <div className={card}>
       <dt className={`text-sm ${muted}`}>{label}</dt>
       <dd>
-        <span className="mt-1 block text-2xl font-semibold tabular-nums">{format(summary.yesterday)}</span>
+        <span className="mt-1 flex items-baseline gap-1.5">
+          <span className="text-2xl font-semibold tabular-nums">{format(summary.yesterday)}</span>
+          <span className={`text-xs ${muted}`}>yesterday</span>
+        </span>
         <span className={`block text-xs ${TONES[summary.tone]}`}>
           <span aria-hidden>{ARROWS[summary.direction]} </span>
-          yesterday, {changeLabel(summary)}
+          {changeLabel(summary)}
         </span>
         <Sparkline series={summary.series} format={format} label={label} />
       </dd>

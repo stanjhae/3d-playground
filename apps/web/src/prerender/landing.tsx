@@ -55,6 +55,6 @@ export function renderLanding({ origin }: { origin: string }) {
 // The build script is plain Node: it reads these from the same bundle.
 export { allLandingStrings } from '../lib/landing-copy'
 export { findForbiddenClaim } from '../lib/claims-patterns'
-export { injectBeforeRoot, replaceSiteHead } from '../lib/html-shell'
+export { absoluteShellImages, injectBeforeRoot, replaceSiteHead } from '../lib/html-shell'
 export { robotsTxt, siteIndexable, siteOrigin, sitemapXml } from '../lib/site-origin'
 export { heroPosterSrcSet, HERO_POSTER } from '../components/landing/HeroPoster'

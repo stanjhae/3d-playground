@@ -48,6 +48,7 @@ import {
   wordEditorWidth,
   type LayerHandle,
   type PlaceableLayer,
+  TOUCH_HANDLE_REACH_PX,
 } from '../../lib/layer-hit'
 import { paintSurfacePanels } from '../../lib/paint-layout'
 import { createLiveAtlas } from '../../lib/paint-atlas'
@@ -525,7 +526,7 @@ function ZoomControl({ panel, label }: { panel: PanelId; label: string }) {
   const setView = usePanelViews((state) => state.setView)
   const fit = usePanelViews((state) => state.fit)
   const button =
-    'inline-flex size-8 items-center justify-center rounded-full text-flv-ink hover:bg-flv-soft hover:text-flv-accent disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-flv-ink'
+    'inline-flex size-8 items-center justify-center rounded-full text-flv-ink pointer-coarse:size-11 hover:bg-flv-soft hover:text-flv-accent disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-flv-ink'
 
   return (
     <div
@@ -549,7 +550,13 @@ function ZoomControl({ panel, label }: { panel: PanelId; label: string }) {
       >
         <Minus aria-hidden className="size-3.5" />
       </button>
-      <span data-testid="panel-zoom" aria-live="polite" className="min-w-10 text-center tabular-nums">
+      {/* Zoomed in, the readout says how to get about: nothing else did (MVP pass, 8 Dec). */}
+      <span
+        data-testid="panel-zoom"
+        aria-live="polite"
+        data-tip={view.zoom > 1 ? 'Scroll, or hold Space and drag, to move around. Two fingers on touch.' : undefined}
+        className="min-w-10 text-center tabular-nums"
+      >
         {zoomLabel({ zoom: view.zoom })}
       </span>
       <button
@@ -568,7 +575,7 @@ function ZoomControl({ panel, label }: { panel: PanelId; label: string }) {
         aria-label={`Fit ${label}`}
         data-tip="Fit"
         data-shortcut={STUDIO_SHORTCUT.fit}
-        className="inline-flex h-8 items-center rounded-full px-2 hover:bg-flv-soft hover:text-flv-accent"
+        className="inline-flex h-8 items-center rounded-full px-2 pointer-coarse:h-11 pointer-coarse:px-3 hover:bg-flv-soft hover:text-flv-accent"
         onClick={() => fit({ panel })}
       >
         Fit
@@ -1121,6 +1128,9 @@ function PaintSurface({
         x: point.x,
         y: point.y,
         zoom: view.zoom,
+        // A finger needs more than a cursor: the handles drawn a few pixels
+        // wide on a phone's panel were all but impossible to press (8 Dec).
+        ...(event.pointerType === 'touch' ? { minReach: TOUCH_HANDLE_REACH_PX / Math.max(1, node.getBoundingClientRect().height) } : {}),
       })
 
       if (handle) {

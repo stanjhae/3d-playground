@@ -7,6 +7,7 @@ import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, droppedGrap
 import { LANDING_COPY } from '../../lib/landing-copy'
 import { LANDING_VIEW_PANEL, landingClothOverrides, stampLandingGraphic } from '../../lib/landing-demo'
 import { LANDING_TEE_COLOR, landingDemoDocument, useLandingDemoStore } from '../../lib/landing-demo-store'
+import { buttonClass } from '../ui/Button'
 import { HeroPoster } from './HeroPoster'
 import { addLandingGraphic } from './HeroToolDock'
 
@@ -171,8 +172,9 @@ export function HeroStage() {
         <button
           type="button"
           onClick={requestScene}
-          // The way into the live demo on a phone, so it reads as the button it is.
-          className="absolute bottom-4 left-1/2 inline-flex min-h-12 -translate-x-1/2 items-center gap-2 rounded-full bg-flv-accent px-5 font-body text-base font-medium text-white shadow-md hover:brightness-110"
+          // The way into the live demo on a phone, so it reads as the button it
+          // is; white, so the red stays for Start creating just above it.
+          className={cn(buttonClass({ variant: 'secondary' }), 'absolute bottom-4 left-1/2 -translate-x-1/2 shadow-md')}
         >
           {COPY.spin}
         </button>

@@ -78,10 +78,10 @@ export function CameraPresetBar({
       <RadioGroup
         as="nav"
         aria-label="Camera"
-        className={cn('flex max-w-full rounded-xl border border-flv-line bg-flv-paper/92 py-2 whitespace-nowrap', {
-          [`justify-center justify-items-center gap-x-3 px-3 ${narrow.bar}`]: !compact,
+        className={cn('flex max-w-full rounded-xl border border-flv-line bg-flv-paper/92 py-1 whitespace-nowrap', {
+          [`justify-center justify-items-center gap-x-1 px-1.5 ${narrow.bar}`]: !compact,
           // A phone: one line that scrolls sideways at its narrowest.
-          'gap-x-2.5 overflow-x-auto px-2.5': compact,
+          'gap-x-0.5 overflow-x-auto px-1': compact,
         })}
       >
         {presets.map((preset) => (
@@ -94,11 +94,17 @@ export function CameraPresetBar({
             onClick={() => {
               setCameraPreset({ cameraPreset: preset.id })
             }}
-            className={cn('min-h-11', compact ? '' : narrow.button, chromeTextClass(), {
-              'text-flv-accent': cameraPreset === preset.id,
-              'text-flv-muted hover:text-flv-accent': cameraPreset !== preset.id,
-            })}
+            // The chosen view is a filled pill, as a chosen chip is, and each
+            // view is at least 24px wide: "3/4" was 22px, and only its weight
+            // said it was the one shown (MVP pass, 8 Dec).
+            className={cn('group inline-flex min-h-11 min-w-8 items-center justify-center', compact ? '' : narrow.button, chromeTextClass())}
           >
+            <span
+              className={cn('rounded-full py-1', compact ? 'px-1.5' : 'px-2', {
+                'bg-flv-ink text-white': cameraPreset === preset.id,
+                'text-flv-muted group-hover:text-flv-ink': cameraPreset !== preset.id,
+              })}
+            >
             {compact ? (
               (COMPACT_LABELS[preset.label] ?? preset.label)
             ) : COMPACT_LABELS[preset.label] ? (
@@ -109,6 +115,7 @@ export function CameraPresetBar({
             ) : (
               preset.label
             )}
+            </span>
           </button>
         ))}
       </RadioGroup>

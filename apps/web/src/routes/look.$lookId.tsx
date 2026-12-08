@@ -1,5 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
+import { buttonClass } from '../components/ui/Button'
+import { cn } from '../lib/cn'
 import { NotInAlpha } from '../components/ui/NotInAlpha'
 import { AUTH_REQUIRED } from '../lib/auth/supabase-client'
 import { useEffect, useMemo, useState } from 'react'
@@ -14,6 +16,7 @@ import { useEditorStore } from '../lib/editor-store'
 import { resolveFetchedLook } from '../lib/fetched-look'
 import { HOUSE_COPY } from '../lib/house-copy'
 import { lookRecipe } from '../lib/look-recipe'
+import { pageTitle } from '../lib/page-title'
 import { lookRenderDocument } from '../lib/render-projection'
 import { lookSheetBodyClass, lookSheetFrameClass } from '../lib/studio-chrome'
 
@@ -53,7 +56,7 @@ function LookPage() {
         setStatus(resolved.status)
 
         if (resolved.design) {
-          document.title = `${resolved.design.title} — Fashion Leader Vote`
+          document.title = pageTitle({ label: resolved.design.title })
           useEditorStore.getState().rememberEnteredLook({
             title: resolved.design.title,
             document: documentFromDesign({ design: resolved.design }),
@@ -146,7 +149,7 @@ function LookPage() {
                 {look.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="border border-flv-line px-2 py-1 font-body text-xs tracking-[0.08em] text-flv-muted uppercase"
+                    className="rounded-full border border-flv-line px-3 py-1 font-body text-xs text-flv-muted"
                   >
                     {tag}
                   </span>
@@ -175,7 +178,7 @@ function LookPage() {
               <Link
                 to="/create"
                 search={{ design: look.id }}
-                className="min-h-11 min-w-[10rem] flex-1 border border-flv-line px-5 py-2 text-center font-body text-xs tracking-[0.08em] text-flv-ink uppercase hover:text-flv-accent"
+                className={cn(buttonClass(), 'min-w-[10rem] flex-1')}
               >
                 {HOUSE_COPY.remix}
               </Link>
@@ -184,7 +187,7 @@ function LookPage() {
                 onClick={() => {
                   void handleCopy()
                 }}
-                className="min-h-11 min-w-[10rem] flex-1 border border-flv-line px-5 py-2 font-body text-xs tracking-[0.08em] text-flv-muted uppercase hover:text-flv-accent"
+                className={cn(buttonClass({ variant: 'secondary' }), 'min-w-[10rem] flex-1')}
               >
                 {copyStatus === 'copied'
                   ? HOUSE_COPY.linkCopied
@@ -193,7 +196,7 @@ function LookPage() {
               <Link
                 to="/vote"
                 search={{}}
-                className="min-h-11 min-w-[10rem] flex-1 border border-flv-line px-5 py-2 text-center font-body text-xs tracking-[0.08em] text-flv-ink uppercase hover:text-flv-accent"
+                className={cn(buttonClass({ variant: 'secondary' }), 'min-w-[10rem] flex-1')}
               >
                 {HOUSE_COPY.backToBoard}
               </Link>
