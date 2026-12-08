@@ -120,7 +120,8 @@ export function PaintToolbar({
       })
 
       if (!prepared.ok) {
-        setArtworkError(prepared.message)
+        // Worded like every other refusal on a cloud design.
+        setArtworkError(cloudDesign ? `Upload failed: ${prepared.message}` : prepared.message)
         return
       }
 

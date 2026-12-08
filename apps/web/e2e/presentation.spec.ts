@@ -69,15 +69,23 @@ function extentOf({ page, png }: { page: Page; png: Buffer }) {
     const at = (x: number, y: number) => (y * canvas.width + x) * 4
     // The backdrop is a soft vertical gradient: compare each pixel with its
     // row's edge pixels, so the gradient itself never counts as garment.
+    // The stage has rounded corners (8 Dec): the page shows through them, so
+    // the edge is read just inside the corner radius and the corners skipped.
+    const inset = 16
+    const corner = (x: number, y: number) => (x < inset || x >= canvas.width - inset) && (y < inset || y >= canvas.height - inset)
     let top = canvas.height
     let bottom = -1
     let left = canvas.width
     let right = -1
 
     for (let y = 0; y < canvas.height; y += 1) {
-      const edge = at(2, y)
+      const edge = at(inset, y)
 
       for (let x = 0; x < canvas.width; x += 1) {
+        if (corner(x, y)) {
+          continue
+        }
+
         const index = at(x, y)
         const differs =
           Math.abs(pixels[index]! - pixels[edge]!) + Math.abs(pixels[index + 1]! - pixels[edge + 1]!) + Math.abs(pixels[index + 2]! - pixels[edge + 2]!) > 60
