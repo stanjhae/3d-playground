@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { textInkFor } from '../../lib/cloth-color'
-import { Brush, Eraser, PaintBucket, Rotate3d, Trash2 } from 'lucide-react'
+import { Brush, Eraser, ImagePlus, PaintBucket, Rotate3d, Trash2 } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
@@ -22,11 +22,20 @@ import {
 } from '../../lib/studio-chrome'
 import { uploadForStudio } from '../../lib/uploaded-images'
 import { uploadablePng } from '../../lib/uploadable-png'
+import {
+  CLOUD_UPLOAD_LIMITS,
+  GUEST_UPLOAD_LIMITS,
+  UPLOAD_ACCEPT,
+  UPLOAD_MESSAGES,
+  blobDataUrl,
+  prepareUpload,
+} from '../../lib/prepare-upload'
 import { UploadsTray } from './UploadsTray'
 import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ProColour } from './ProColour'
 import { Swatch } from '../ui/Swatch'
+import { Button } from '../ui/Button'
 
 function toolButtonClass({ selected }: { selected: boolean }) {
   return cn('min-h-11 border px-3', chromeTextClass(), {
@@ -82,6 +91,69 @@ export function PaintToolbar({
   const [uploading, setUploading] = useState(false)
   // Counts this session's uploads, so the tray lists the newest first.
   const [uploadsSeen, setUploadsSeen] = useState(0)
+  const [uploadNote, setUploadNote] = useState<string | null>(null)
+  const [dropping, setDropping] = useState(false)
+  const uploadHelpId = useId()
+
+  /**
+   * One path for every picked or dropped image: SVGs drawn to PNG, anything
+   * too big or of a type the store won't keep redrawn to fit (prepare-upload),
+   * then a cloud design uploads it and a guest's draft keeps it inline.
+   */
+  async function placeFile({ file }: { file: File }) {
+    setArtworkError(null)
+    setUploadNote(null)
+    setUploading(true)
+
+    try {
+      const drawn = await uploadablePng({ file })
+
+      if (!drawn.ok) {
+        setArtworkError(cloudDesign ? `Upload failed: ${drawn.message}` : drawn.message)
+        return
+      }
+
+      const prepared = await prepareUpload({
+        file: drawn.file,
+        name: file.name,
+        limits: cloudDesign ? CLOUD_UPLOAD_LIMITS : GUEST_UPLOAD_LIMITS,
+      })
+
+      if (!prepared.ok) {
+        setArtworkError(prepared.message)
+        return
+      }
+
+      const note = prepared.resized ? `Made smaller to fit: ${prepared.width} × ${prepared.height} px.` : null
+
+      // A cloud design stores only finalized uploads (S01 #170):
+      // upload first, then place the ready asset.
+      if (cloudDesign) {
+        const result = await uploadForStudio({ file: prepared.file })
+
+        if (result.ok) {
+          addUploadedImage(result.data)
+          setUploadsSeen((count) => count + 1)
+          setUploadNote(note)
+        } else if (result.code !== 'account-changed') {
+          setArtworkError(`Upload failed: ${result.message}`)
+        }
+        return
+      }
+
+      const src = await blobDataUrl({ blob: prepared.file })
+
+      if (!src || !isSafeLayerSrc({ src })) {
+        setArtworkError(UPLOAD_MESSAGES.tooBig)
+        return
+      }
+
+      addGraphic({ src, aspect: prepared.width / Math.max(1, prepared.height) })
+      setUploadNote(note)
+    } finally {
+      setUploading(false)
+    }
+  }
   const selectedWord = selectedTextLayer({
     document: documentState,
     selectedLayerId,
@@ -208,26 +280,20 @@ export function PaintToolbar({
               </button>
             </div>
           ) : null}
-          <ul className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Brush colour" className="flex flex-wrap gap-2">
             {INK_COLORS.map((color) => (
-              <li key={color.id}>
-                <button
-                  type="button"
-                  aria-label={color.name}
-                  aria-pressed={paintColor === color.value}
-                  onClick={() => {
-                    setPaintColor({ paintColor: color.value })
-                    setPaintTool({ paintTool: 'brush' })
-                  }}
-                  className={cn('size-11 border', {
-                    'border-flv-accent': paintColor === color.value,
-                    'border-flv-line': paintColor !== color.value,
-                  })}
-                  style={{ backgroundColor: color.value }}
-                />
-              </li>
+              <Swatch
+                key={color.id}
+                name={color.name}
+                color={color.value}
+                selected={paintColor.toLowerCase() === color.value.toLowerCase()}
+                onClick={() => {
+                  setPaintColor({ paintColor: color.value })
+                  setPaintTool({ paintTool: 'brush' })
+                }}
+              />
             ))}
-          </ul>
+          </div>
           {/* Any colour, an eyedropper and recent colours, for everyone (Pro folded in, 1 Dec). */}
           <ProColour
             label="Brush colour"
@@ -238,7 +304,10 @@ export function PaintToolbar({
             }}
           />
           <label className="flex flex-col gap-1">
-            <span className={chromeMutedClass()}>{FLV_COPY.brushSize}</span>
+            <span className={cn('flex justify-between', chromeMutedClass())}>
+              <span>{FLV_COPY.brushSize}</span>
+              <span aria-hidden className="tabular-nums">{Math.round(paintWidth * 1000)}</span>
+            </span>
             <input
               type="range"
               min={0.01}
@@ -254,7 +323,10 @@ export function PaintToolbar({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className={chromeMutedClass()}>{FLV_COPY.brushOpacity}</span>
+            <span className={cn('flex justify-between', chromeMutedClass())}>
+              <span>{FLV_COPY.brushOpacity}</span>
+              <span aria-hidden className="tabular-nums">{Math.round(paintOpacity * 100)}%</span>
+            </span>
             <input
               type="range"
               min={0}
@@ -270,7 +342,10 @@ export function PaintToolbar({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className={chromeMutedClass()}>{FLV_COPY.brushHardness}</span>
+            <span className={cn('flex justify-between', chromeMutedClass())}>
+              <span>{FLV_COPY.brushHardness}</span>
+              <span aria-hidden className="tabular-nums">{Math.round(paintHardness * 100)}%</span>
+            </span>
             <input
               type="range"
               min={0}
@@ -289,81 +364,70 @@ export function PaintToolbar({
       ) : null}
       {showUpload ? (
         <>
-          <div className="flex flex-wrap gap-2">
-            <input
-              ref={fileRef}
-              type="file"
-              accept={
-                cloudDesign
-                  ? 'image/png,image/jpeg,image/svg+xml,.svg'
-                  : 'image/png,image/jpeg,image/webp,image/gif'
+          <input
+            ref={fileRef}
+            type="file"
+            accept={UPLOAD_ACCEPT}
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+
+              if (file) {
+                void placeFile({ file })
               }
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
+            }}
+          />
+          {/* The whole box takes a dropped file, as most editors' upload areas do (8 Dec). */}
+          <div
+            data-testid="upload-drop-zone"
+            onDragOver={(event) => {
+              if (!uploading && event.dataTransfer.types.includes('Files')) {
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'copy'
+                setDropping(true)
+              }
+            }}
+            onDragLeave={() => setDropping(false)}
+            onDrop={(event) => {
+              const file = event.dataTransfer.files[0]
+              setDropping(false)
 
-                if (!file) {
-                  return
-                }
+              if (!file || uploading) {
+                return
+              }
 
-                // A cloud design stores only finalized uploads (S01 #170):
-                // upload first, then place the ready asset.
-                if (cloudDesign) {
-                  setArtworkError(null)
-                  setUploading(true)
-                  void uploadablePng({ file })
-                    .then((prepared) => (prepared.ok ? uploadForStudio({ file: prepared.file }) : prepared))
-                    .then((result) => {
-                      setUploading(false)
-
-                      if (result.ok) {
-                        addUploadedImage(result.data)
-                        setUploadsSeen((count) => count + 1)
-                      } else if (result.code !== 'account-changed') {
-                        setArtworkError(`Upload failed: ${result.message}`)
-                      }
-                    })
-                  return
-                }
-
-                if (file.size > 1_200_000) {
-                  setArtworkError(HOUSE_COPY.artworkHeavy)
-                  return
-                }
-
-                const reader = new FileReader()
-                reader.onload = () => {
-                  if (typeof reader.result !== 'string') {
-                    return
-                  }
-
-                  if (!isSafeLayerSrc({ src: reader.result })) {
-                    setArtworkError(HOUSE_COPY.artworkHeavy)
-                    return
-                  }
-
-                  setArtworkError(null)
-                  addGraphic({ src: reader.result })
-                }
-                reader.readAsDataURL(file)
-              }}
-            />
-            <button
-              type="button"
+              event.preventDefault()
+              void placeFile({ file })
+            }}
+            className={cn(
+              'flex flex-col items-center gap-2 rounded-xl border border-dashed px-3 py-4 text-center transition-colors',
+              dropping ? 'border-flv-accent bg-flv-soft' : 'border-flv-line bg-white',
+            )}
+          >
+            <ImagePlus aria-hidden className="size-6 text-flv-muted" />
+            <Button
+              variant="secondary"
               disabled={uploading}
+              aria-describedby={uploadHelpId}
               onClick={() => {
                 fileRef.current?.click()
               }}
-              className={cn(
-                'min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent',
-                chromeTextClass(),
-              )}
             >
               {uploading ? 'Uploading…' : HOUSE_COPY.artwork}
-            </button>
-            {v2Tee ? null : (
-            <>
+            </Button>
+            {/* What the upload takes, said before the picker opens rather than after a refusal. */}
+            <p id={uploadHelpId} className="font-body text-xs text-flv-muted">
+              Or drop an image here. PNG, JPEG, WebP or SVG; a big photo is made smaller to fit. A PNG with a transparent background sits cleanest on the cloth.
+            </p>
+          </div>
+          {uploadNote ? (
+            <p role="status" className="font-body text-xs text-flv-muted">
+              {uploadNote}
+            </p>
+          ) : null}
+          {v2Tee ? null : (
+            <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => {
@@ -388,15 +452,8 @@ export function PaintToolbar({
             >
               {HOUSE_COPY.check}
             </button>
-            </>
-            )}
-          </div>
-          {/* What the upload takes, said before the picker opens rather than after a refusal. */}
-          <p className="font-body text-xs text-flv-muted">
-            {cloudDesign
-              ? 'PNG, JPEG or SVG, up to 10 MB. A PNG with a transparent background sits cleanest on the cloth.'
-              : 'PNG, JPEG, WebP or GIF, up to 1.2 MB.'}
-          </p>
+            </div>
+          )}
           {cloudDesign ? (
             <UploadsTray refreshKey={uploadsSeen} onError={setArtworkError} />
           ) : null}
@@ -530,7 +587,7 @@ export function PaintToolbar({
       ) : null}
       {uploading ? (
         <p className="font-body text-sm text-flv-muted" role="status">
-          Uploading your image. It is placed once the upload is checked.
+          {cloudDesign ? 'Uploading your image. It is placed once the upload is checked.' : 'Preparing your image…'}
         </p>
       ) : null}
       {artworkError ? (

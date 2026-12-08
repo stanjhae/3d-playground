@@ -13,6 +13,7 @@ import type {
 import { imageBox } from './canonical-document'
 import { GRAPHIC_ROWS } from './graphics-catalogue.gen'
 import { DEFAULT_PANEL_UV } from './panel-uv'
+import { textCanvasFont, textFaceState } from './text-faces'
 
 export type PlaceableLayer = GraphicLayer | TextLayer | PatternLayer
 
@@ -48,6 +49,9 @@ export type LayerEdit = {
 
 export const LAYER_ROTATE_GAP = 0.04
 
+/** How far from a handle a finger may land and still take it, in CSS pixels (half a 44px target). */
+export const TOUCH_HANDLE_REACH_PX = 22
+
 /** Width / height of the layer's panel on the cloth; 1 on older templates. */
 export function panelTrueAspect({ layer }: { layer: PlaceableLayer }) {
   return layer.kind === 'pattern' ? 1 : (layer.surface?.panelAspect ?? 1)
@@ -80,10 +84,17 @@ export function placementScale({
 
 export function layerBox({
   layer,
+  measure = true,
 }: {
   layer: PlaceableLayer
+  /**
+   * Measure a word's real glyphs (the default, in a browser) rather than
+   * estimate them from its letter count. Fitting to a print face keeps the
+   * estimate, so looks already published don't refit (8 Dec).
+   */
+  measure?: boolean
 }) {
-  const atlas = atlasBox({ layer })
+  const atlas = atlasBox({ layer, measure })
   const surface = layer.kind === 'pattern' ? undefined : layer.surface
 
   if (!surface) {
@@ -123,18 +134,66 @@ export function fittedTextScale({ layer, share = NEW_WORD_PANEL_SHARE }: { layer
   return clampLayerScale(Math.min(scale, layer.scale))
 }
 
+/** Widths of words in ems, by face, load state and text: measuring on every pointer move would cost. */
+const measuredEms = new Map<string, number>()
+let measureContext: OffscreenCanvasRenderingContext2D | null | undefined
+
+/**
+ * How wide `text` draws in `face`, in ems, as the atlas draws it (the same
+ * font, the same 32-letter cut); null where nothing can measure (tests, the server).
+ */
+export function measuredTextEm({ face, text }: { face: TextLayer['face']; text: string }) {
+  if (measureContext === undefined) {
+    try {
+      measureContext = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('2d')
+    } catch {
+      measureContext = null
+    }
+  }
+
+  if (!measureContext) {
+    return null
+  }
+
+  const shown = text.slice(0, 32)
+  const state = textFaceState({ face, text: shown })
+  const key = `${face}\u0000${state}\u0000${shown}`
+  const known = measuredEms.get(key)
+
+  if (known !== undefined) {
+    return known
+  }
+
+  measureContext.font = textCanvasFont({ face, size: 100, state })
+  const em = measureContext.measureText(shown).width / 100
+
+  if (measuredEms.size > 500) {
+    measuredEms.clear()
+  }
+
+  measuredEms.set(key, em)
+  return em
+}
+
 function atlasBox({
   layer,
+  measure,
 }: {
   layer: PlaceableLayer
+  measure: boolean
 }) {
   if (layer.kind === 'text') {
     const letters = Math.max(1, layer.content.trim().length)
     // Spacing adds (or takes) an em-share between letters; an outline grows every edge.
     const spacing = (letters - 1) * (layer.tracking ?? 0)
     const outline = 2 * (layer.outline?.width ?? 0)
+    // The estimate ran short on capitals and wide faces: "BOLD MOVES" in
+    // Serif drew past both sides of its frame (8 Dec). Measured, the frame
+    // keeps a little margin either side, as the estimate's 0.7 em did.
+    const em = measure ? measuredTextEm({ face: layer.face, text: layer.content }) : null
+    const glyphs = em === null ? 0.7 + letters * 0.36 : em + 0.3
     const straight = {
-      width: Math.max(0.1, layer.scale * (0.7 + letters * 0.36 + spacing + outline)),
+      width: Math.max(0.1, layer.scale * (glyphs + spacing + outline)),
       // A stretched word (reader R2) is taller or shorter, never wider.
       height: Math.max(0.06, (layer.scaleY ?? layer.scale) * (0.9 + outline)),
     }
@@ -437,20 +496,28 @@ export function hitLayerHandle({
   x,
   y,
   zoom = 1,
+  minReach = 0,
 }: {
   layer: PlaceableLayer
   x: number
   y: number
   /** The panel's zoom (`panel-zoom.ts`): the least reach stays the same on screen. */
   zoom?: number
+  /**
+   * The least reach of a handle, in panel heights: a touch asks for a
+   * finger's width (`TOUCH_HANDLE_REACH_PX`). It never takes the middle of
+   * the mark, which always moves it.
+   */
+  minReach?: number
 }): LayerHandle | null {
   const local = toLocal({ layer, x, y })
   const half = layerHalf({ layer })
   const handles = layerHandleLocal({ layer })
   const near = 1 / Math.max(1, zoom)
-  const pad = Math.max(0.03 * near, Math.min(half.width, half.height) * 0.45)
+  const finger = Math.min(minReach, Math.hypot(half.width, half.height) * 0.6)
+  const pad = Math.max(0.03 * near, finger, Math.min(half.width, half.height) * 0.45)
   // Edge handles sit between the corner and the rotate handle, so they reach less far.
-  const edgePad = Math.max(0.025 * near, Math.min(half.width, half.height) * 0.3)
+  const edgePad = Math.max(0.025 * near, finger * 0.8, Math.min(half.width, half.height) * 0.3)
   // The nearest handle within reach wins, so the top edge and the rotate
   // handle just above it can each be grabbed.
   let nearest: { handle: LayerHandle; distance: number } | null = null

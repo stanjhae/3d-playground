@@ -3,7 +3,7 @@ import { Pencil, Search } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 
-import { trackAssumption } from '../../lib/assumption-events'
+import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { cn } from '../../lib/cn'
 import type { CreateStepId } from '../../lib/create-steps'
@@ -593,7 +593,8 @@ async function duplicateOpenDesign({ navigate }: { navigate: Navigate }) {
     return
   }
 
-  void trackAssumption({ name: 'design_created' })
+  // Which garment, and that it began as a copy (analytics session, 8 Dec).
+  void track({ name: 'design_created', properties: { garment: documentGarment({ document }), source: 'copy' } })
   await navigate({ to: '/create', search: { cloud: result.data.designId, step: 'design' } })
   flashNotice({ message: `Copied as ${title}. You're working on the copy now.` })
 }
@@ -649,6 +650,11 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const [renaming, setRenaming] = useState<string | null>(null)
   // Built once per opening, from what the studio can do at that moment.
   const commands = useMemo(() => studioCommands({ navigate }), [navigate])
+  // Item commands (flip, lock, outline…) are only listed while one is picked.
+  const [nothingPicked] = useState(() => {
+    const context = studioActionContext()
+    return context.placeable === null && !context.multi
+  })
   const shown = useMemo(() => matchCommands({ commands, query }), [commands, query])
   const current = shown[Math.min(active, shown.length - 1)]
 
@@ -897,6 +903,9 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
           {shown.length === 0 ? (
             <p role="status" className="px-3 py-6 text-center font-body text-sm text-flv-muted">
               Nothing matches “{query.trim()}”.
+              {nothingPicked ? (
+                <span className="mt-1 block">Commands for a word or graphic, such as flip or lock, show once one is selected.</span>
+              ) : null}
             </p>
           ) : null}
         </div>

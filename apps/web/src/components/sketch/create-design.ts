@@ -1,4 +1,4 @@
-import { trackAssumption } from '../../lib/assumption-events'
+import { track } from '../../lib/assumption-events'
 import { createEmptyCanonicalDocument } from '../../lib/canonical-document'
 import { createOwnedDesign } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
@@ -26,6 +26,6 @@ export async function createSketchedDesign({ made }: { made: MadeSketch }): Prom
   }
 
   saveSketch({ designId: created.data.designId, sketch })
-  void trackAssumption({ name: 'design_created' })
+  void track({ name: 'design_created', properties: { garment: result.garmentId, source: 'sketch' } })
   return { ok: true, designId: created.data.designId }
 }
