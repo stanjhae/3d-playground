@@ -106,12 +106,11 @@ describe('the vote button', () => {
     expect(VOTE_RULE).toMatch(/count once the account is a day old/)
   })
 
-  test('says when a new account\'s vote starts counting', () => {
-    const now = new Date('2026-11-16T12:00:00.000Z')
-    expect(voteCountsLater({ countsFrom: '2026-11-17T09:30:00.000Z', now })).toBe(
-      'Your vote is saved. It counts once your account is a day old, in about 22 hours.',
-    )
-    expect(voteCountsLater({ countsFrom: '2026-11-16T12:10:00.000Z', now })).toMatch(/about 1 hour\.$/)
+  test('says when a new account\'s vote starts counting, in one short line', () => {
+    // Local times, as the voter's day is their own.
+    const now = new Date(2026, 10, 16, 12, 0)
+    expect(voteCountsLater({ countsFrom: new Date(2026, 10, 17, 9, 30).toISOString(), now })).toBe('Counts on the ranking from tomorrow.')
+    expect(voteCountsLater({ countsFrom: new Date(2026, 10, 16, 23, 10).toISOString(), now })).toBe('Counts on the ranking later today.')
   })
 
   test('names the count', () => {

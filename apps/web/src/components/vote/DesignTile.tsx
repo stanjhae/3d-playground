@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import type { BoardEntry } from '../../lib/flp-api/publication'
-import { getGarment } from '../../lib/garments'
+import { garmentCredit, getGarment } from '../../lib/garments'
 import { GownCredit } from '../editor/GownCredit'
 
 /**
@@ -79,8 +79,32 @@ export function DesignTile({
       <div className="relative z-10 w-fit font-body text-sm text-flv-muted">{votes}</div>
       {/* Always there, so the rows line up whether a garment has a credit or not. */}
       <div className="relative z-10 w-fit">
-        <GownCredit garmentId={design.garmentId} />
+        <CardCredit garmentId={design.garmentId} />
       </div>
     </li>
+  )
+}
+
+/**
+ * The model's credit on a card, folded to one small "Credits" (beginner and
+ * benchmark audits, 10 Dec: "T-SHIRT BY … · CC BY 4.0" in capitals on every
+ * card, as loud as the votes). Opened, it is the same credit as the share
+ * page's, with the model's page and the licence linked, so the attribution
+ * the licence asks for is still one tap away on every card.
+ */
+function CardCredit({ garmentId }: { garmentId: string }) {
+  if (!garmentCredit({ garmentId })) {
+    return null
+  }
+
+  return (
+    <details className="font-body text-xs text-flv-muted">
+      <summary className="inline-flex min-h-6 cursor-pointer list-none items-center underline-offset-2 hover:text-flv-ink hover:underline [&::-webkit-details-marker]:hidden">
+        Credits
+      </summary>
+      <div className="pt-1">
+        <GownCredit garmentId={garmentId} />
+      </div>
+    </details>
   )
 }
