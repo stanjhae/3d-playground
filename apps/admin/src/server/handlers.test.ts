@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, test } from 'vitest'
 
-import { type AdminConfig, adminConfig, handleAdminRequest } from './handlers.ts'
+import { type AdminConfig, ROUTES, adminConfig, handleAdminRequest } from './handlers.ts'
 
 type Rows = {
   admins: string[]
@@ -13,6 +13,10 @@ type Rows = {
   tables?: Record<string, unknown[]>
   /** What each rpc answers; anything not listed gets the moderation stand-in. */
   rpcs?: Record<string, unknown[]>
+  /** Rpcs that fail, with the database's code. */
+  rpcErrors?: Record<string, string>
+  /** Tables whose reads fail. */
+  failTables?: string[]
 }
 
 type Call = { kind: 'rpc'; fn: string; args: Record<string, unknown> } | { kind: 'read'; table: string } | { kind: 'write'; table: string; row: Record<string, unknown> }
@@ -42,7 +46,10 @@ function stub(rows: Rows, calls: Call[] = []) {
     },
     rpc: (fn: string, args: Record<string, unknown>) => {
       calls.push({ kind: 'rpc', fn, args })
-      const result = { data: rows.rpcs && fn in rows.rpcs ? rows.rpcs[fn] : { slug: 'a'.repeat(16), reason: 'r', held_by: 'x', held_at: 'now', cleared_by: null, cleared_at: null }, error: null }
+      const failure = rows.rpcErrors?.[fn]
+      const result = failure
+        ? { data: null, error: { code: failure, message: failure } }
+        : { data: rows.rpcs && fn in rows.rpcs ? rows.rpcs[fn] : { slug: 'a'.repeat(16), reason: 'r', held_by: 'x', held_at: 'now', cleared_by: null, cleared_at: null }, error: null }
       return { single: async () => result, then: (resolve: (value: typeof result) => unknown) => resolve(result) }
     },
     from: (table: string) => {
@@ -59,7 +66,9 @@ function stub(rows: Rows, calls: Call[] = []) {
 
       calls.push({ kind: 'read', table })
       const data = rows.tables?.[table] ?? []
-      const result = { data, count: rows.counts[table] ?? data.length, error: null }
+      const result = rows.failTables?.includes(table)
+        ? { data: null, count: null, error: { code: '500' } }
+        : { data, count: rows.counts[table] ?? data.length, error: null }
       const query: Record<string, unknown> = {
         then: (resolve: (value: typeof result) => unknown) => resolve(result),
         maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
@@ -82,6 +91,7 @@ function stub(rows: Rows, calls: Call[] = []) {
 
 const DESIGN = '11111111-1111-4111-8111-111111111111'
 const REPORT = '22222222-2222-4222-8222-222222222222'
+const COMMENT = '33333333-3333-4333-8333-333333333333'
 
 const rows: Rows = { admins: ['boss'], counts: { designs: 12, publications: 5, publication_reports: 2 }, users: 40 }
 const config: AdminConfig = {
@@ -141,6 +151,17 @@ const EVERY_ROUTE: { path: string; method: string; body?: unknown }[] = [
   { path: '/api/limits?from=2026-12-01', method: 'GET' },
   { path: '/api/trends', method: 'GET' },
   { path: '/api/signals', method: 'GET' },
+  { path: '/api/search?q=ann', method: 'GET' },
+  { path: `/api/design?id=${DESIGN}`, method: 'GET' },
+  { path: `/api/design?slug=${SLUG}`, method: 'GET' },
+  { path: '/api/designs', method: 'POST', body: { action: 'hold', designId: DESIGN, reason: 'Copyright' } },
+  { path: '/api/comments?state=hidden&q=rude&page=2', method: 'GET' },
+  { path: '/api/comments', method: 'POST', body: { id: COMMENT, action: 'hide' } },
+  { path: '/api/comments', method: 'POST', body: { id: COMMENT, action: 'unhide' } },
+  { path: '/api/feed?kinds=vote,comment&before=2026-12-10T00:00:00Z', method: 'GET' },
+  { path: '/api/matchups?page=2', method: 'GET' },
+  { path: '/api/storage', method: 'GET' },
+  { path: `/api/user-activity?id=${DESIGN}`, method: 'GET' },
 ]
 
 describe('the admin API gate', () => {
@@ -156,6 +177,17 @@ describe('the admin API gate', () => {
     expect(response.status).toBe(403)
     expect(await response.json()).toEqual({ error: { code: 'forbidden', message: 'This account is not an admin' } })
     expect(calls).toEqual([])
+  })
+
+  test('EVERY_ROUTE names every route and method the admin answers', () => {
+    const covered = new Set(EVERY_ROUTE.map(({ path, method }) => `${method} ${path.split('?')[0]}`))
+    const answered = Object.entries(ROUTES).flatMap(([path, methods]) => methods.map((method) => `${method} ${path}`))
+    expect(answered.filter((route) => !covered.has(route))).toEqual([])
+  })
+
+  test('every route has a Vercel function', () => {
+    const files = new Set(Object.keys(import.meta.glob('../../api/*.ts')).map((name) => name.replace(/^\.\.\/\.\.(\/api\/.+)\.ts$/, '$1')))
+    expect(Object.keys(ROUTES).filter((path) => !files.has(path))).toEqual([])
   })
 
   test.each(EVERY_ROUTE)('$method $path: signed out gets 401', async ({ path, method, body }) => {
@@ -191,6 +223,21 @@ describe('the admin panels', () => {
     const overview = await call('/api/overview', 'boss')
     expect(await overview.json()).toEqual({ users: 40, designs: 12, publications: 5, openReports: 2 })
     expect(overview.headers.get('cache-control')).toBe('no-store')
+  })
+
+  test('overview: a count that fails is null, and the others still show', async () => {
+    const overview = await call('/api/overview', 'boss', { data: { ...rows, failTables: ['publication_reports'] } })
+    expect(overview.status).toBe(200)
+    expect(await overview.json()).toEqual({ users: 40, designs: 12, publications: 5, openReports: null })
+  })
+
+  test('a search longer than 200 characters is a 400, and nothing is read', async () => {
+    for (const path of ['/api/users', '/api/designs', '/api/search', '/api/comments']) {
+      const calls: Call[] = []
+      const response = await call(`${path}?q=${'x'.repeat(201)}`, 'boss', { calls })
+      expect(response.status, path).toBe(400)
+      expect(calls, path).toEqual([])
+    }
   })
 
   test('users: searched and paged in SQL', async () => {
@@ -367,6 +414,142 @@ describe('the admin panels', () => {
     const old = await (await call('/api/flags', 'boss', { fetchImpl: siteHealth({ ok: true }) })).json()
     expect(old.flags.every((flag: { on: unknown }) => flag.on === null)).toBe(true)
     expect(old.message).toMatch(/doesn’t report flags/)
+  })
+})
+
+describe('the 360° views', () => {
+  test('search: needs text, and sends it trimmed to SQL', async () => {
+    const calls: Call[] = []
+    const found = { users: [{ id: 'u1' }], designs: [], publications: [], comments: [], matchups: [], reports: [] }
+    const body = await (await call('/api/search?q=%20Ann%20', 'boss', { data: { ...rows, rpcs: { flp_admin_search: found as unknown as unknown[] } }, calls })).json()
+    expect(calls).toEqual([{ kind: 'rpc', fn: 'flp_admin_search', args: { p_query: 'Ann', p_limit: 8 } }])
+    expect(body).toEqual(found)
+    expect((await call('/api/search?q=%20', 'boss')).status).toBe(400)
+  })
+
+  test('design: by id, or by its link through the publication', async () => {
+    const detail = { design: { id: DESIGN, title: 'Red tee' } }
+    const calls: Call[] = []
+    const data = { ...rows, tables: { publications: [{ design_id: DESIGN }] }, rpcs: { flp_admin_design_detail: detail as unknown as unknown[] } }
+    expect(await (await call(`/api/design?id=${DESIGN}`, 'boss', { data })).json()).toEqual(detail)
+    expect(await (await call(`/api/design?slug=${SLUG}`, 'boss', { data, calls })).json()).toEqual(detail)
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_admin_design_detail', args: { p_design_id: DESIGN } })
+  })
+
+  test('design: 404 when there is none, 400 for a bad id or link', async () => {
+    const none = { ...rows, rpcs: { flp_admin_design_detail: null as unknown as unknown[] } }
+    expect((await call(`/api/design?id=${DESIGN}`, 'boss', { data: none })).status).toBe(404)
+    expect((await call(`/api/design?slug=${SLUG}`, 'boss', { data: none })).status).toBe(404)
+    expect((await call('/api/design?id=nope', 'boss')).status).toBe(400)
+    expect((await call('/api/design?slug=Bad%20Slug', 'boss')).status).toBe(400)
+    expect((await call('/api/design', 'boss')).status).toBe(400)
+  })
+
+  test('designs: hold takes the design down with the reason, and is logged', async () => {
+    const calls: Call[] = []
+    const data = { ...rows, tables: { publications: [{ slug: SLUG, owner_id: 'u1' }] } }
+    const response = await call('/api/designs', 'boss', { method: 'POST', body: { action: 'hold', designId: DESIGN, reason: '  Copyright claim  ' }, data, calls })
+    expect(response.status).toBe(200)
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_take_down_publication', args: { p_slug: SLUG, p_reason: 'Copyright claim', p_held_by: 'admin: boss@example.com' } })
+    expect(writes(calls)).toEqual([
+      { kind: 'write', table: 'admin_actions', row: expect.objectContaining({ action: 'hold', target_type: 'design', target_id: DESIGN, detail: { ownerId: 'u1', slug: SLUG, reason: 'Copyright claim' } }) },
+    ])
+  })
+
+  test('designs: hold needs a reason, and a design that was never published is a 409', async () => {
+    for (const reason of [undefined, '   ', 'x'.repeat(501)]) {
+      const calls: Call[] = []
+      expect((await call('/api/designs', 'boss', { method: 'POST', body: { action: 'hold', designId: DESIGN, reason }, calls })).status).toBe(400)
+      expect(calls).toEqual([])
+    }
+    const calls: Call[] = []
+    expect((await call('/api/designs', 'boss', { method: 'POST', body: { action: 'hold', designId: DESIGN, reason: 'Spam' }, calls })).status).toBe(409)
+    expect(writes(calls)).toEqual([])
+  })
+
+  test('comments: the filter, the text and the page reach SQL', async () => {
+    const calls: Call[] = []
+    const row = { id: COMMENT, slug: SLUG, title: 'Red tee', design_id: DESIGN, author_id: 'u2', author_email: 'bob@example.com', author_handle: 'bob', body: 'Nice', created_at: '2026-12-08T00:00:00Z', hidden_at: null, hidden_by: null, open_reports: 1, total: 51 }
+    const body = await (await call('/api/comments?state=reported&q=nice&page=2', 'boss', { data: { ...rows, rpcs: { flp_admin_comments: [row] } }, calls })).json()
+    expect(calls).toEqual([{ kind: 'rpc', fn: 'flp_admin_comments', args: { p_state: 'reported', p_query: 'nice', p_limit: 50, p_offset: 50 } }])
+    expect(body).toMatchObject({ total: 51, page: 2, comments: [{ id: COMMENT, designId: DESIGN, authorEmail: 'bob@example.com', openReports: 1 }] })
+    expect((await call('/api/comments?state=deleted', 'boss')).status).toBe(400)
+  })
+
+  test('comments: hide and unhide, each logged against the author', async () => {
+    const data = { ...rows, tables: { publication_comments: [{ slug: SLUG, author_id: 'u2' }] } }
+
+    const hid: Call[] = []
+    expect((await call('/api/comments', 'boss', { method: 'POST', body: { id: COMMENT, action: 'hide' }, data, calls: hid })).status).toBe(200)
+    expect(hid).toContainEqual({ kind: 'rpc', fn: 'flp_hide_comment_operator', args: { p_comment_id: COMMENT, p_operator: 'admin: boss@example.com' } })
+    expect(writes(hid)).toEqual([
+      { kind: 'write', table: 'admin_actions', row: expect.objectContaining({ action: 'comment_hide', target_type: 'comment', target_id: COMMENT, detail: { slug: SLUG, ownerId: 'u2' } }) },
+    ])
+
+    const shown: Call[] = []
+    expect((await call('/api/comments', 'boss', { method: 'POST', body: { id: COMMENT, action: 'unhide' }, data, calls: shown })).status).toBe(200)
+    expect(shown).toContainEqual({ kind: 'rpc', fn: 'flp_unhide_comment_operator', args: { p_comment_id: COMMENT } })
+    expect(writes(shown).map((entry) => (entry as unknown as { row: { action: string } }).row.action)).toEqual(['comment_unhide'])
+  })
+
+  test('comments: one its author took down stays down (409), a missing one is 404, and neither is logged', async () => {
+    const authorHid: Call[] = []
+    const data = { ...rows, tables: { publication_comments: [{ slug: SLUG, author_id: 'u2' }] }, rpcErrors: { flp_unhide_comment_operator: 'FL409' } }
+    expect((await call('/api/comments', 'boss', { method: 'POST', body: { id: COMMENT, action: 'unhide' }, data, calls: authorHid })).status).toBe(409)
+    expect(writes(authorHid)).toEqual([])
+
+    const missing: Call[] = []
+    expect((await call('/api/comments', 'boss', { method: 'POST', body: { id: COMMENT, action: 'hide' }, calls: missing })).status).toBe(404)
+    expect(writes(missing)).toEqual([])
+
+    expect((await call('/api/comments', 'boss', { method: 'POST', body: { id: COMMENT, action: 'delete' } })).status).toBe(400)
+  })
+
+  test('feed: kinds and the cursor reach SQL; the next cursor is the last time of a full page', async () => {
+    const calls: Call[] = []
+    const event = (at: string) => ({ kind: 'vote', at, actor_id: 'u1', actor_email: 'ann@example.com', design_id: DESIGN, slug: SLUG, title: 'Red tee', detail: {} })
+    const full = Array.from({ length: 100 }, (_, index) => event(`2026-12-0${1 + (index % 9)}T00:00:00Z`))
+    const body = await (await call('/api/feed?kinds=vote,comment,vote&before=2026-12-10T12:00:00Z', 'boss', { data: { ...rows, rpcs: { flp_admin_feed: full } }, calls })).json()
+    expect(calls).toEqual([{ kind: 'rpc', fn: 'flp_admin_feed', args: { p_before: '2026-12-10T12:00:00.000Z', p_limit: 100, p_kinds: ['vote', 'comment'] } }])
+    expect(body.events[0]).toEqual({ kind: 'vote', at: full[0]!.at, actorId: 'u1', actorEmail: 'ann@example.com', designId: DESIGN, slug: SLUG, title: 'Red tee', detail: {} })
+    expect(body.next).toBe(full.at(-1)!.at)
+
+    const short = await (await call('/api/feed', 'boss', { data: { ...rows, rpcs: { flp_admin_feed: [event('2026-12-01T00:00:00Z')] } } })).json()
+    expect(short.next).toBeNull()
+  })
+
+  test('feed: an unknown kind or a bad cursor is a 400, and nothing is read', async () => {
+    for (const path of ['/api/feed?kinds=vote,passwords', '/api/feed?before=yesterday', '/api/feed?before=2026-12-10', "/api/feed?before=2026-12-10T00:00:00Z';--"]) {
+      const calls: Call[] = []
+      expect((await call(path, 'boss', { calls })).status, path).toBe(400)
+      expect(calls, path).toEqual([])
+    }
+  })
+
+  test('matchups: paged, each side with its picks', async () => {
+    const calls: Call[] = []
+    const matchup = { slug: 'abcdefgh', slug_a: SLUG, title_a: 'Red', design_a: DESIGN, picks_a: 3, slug_b: 'b'.repeat(16), title_b: null, design_b: null, picks_b: 1, creator_id: 'u1', creator_email: 'ann@example.com', created_at: '2026-12-08T00:00:00Z', total: 1 }
+    const body = await (await call('/api/matchups?page=2', 'boss', { data: { ...rows, rpcs: { flp_admin_matchups: [matchup] } }, calls })).json()
+    expect(calls).toEqual([{ kind: 'rpc', fn: 'flp_admin_matchups', args: { p_limit: 50, p_offset: 50 } }])
+    expect(body.matchups[0]).toMatchObject({ slug: 'abcdefgh', a: { slug: SLUG, picks: 3, designId: DESIGN }, b: { title: null, picks: 1 }, creatorEmail: 'ann@example.com' })
+  })
+
+  test('storage and one account’s activity', async () => {
+    const storage = { buckets: null, uploads: [], patternMeshes: { count: 0, ready: 0, bytes: 0 }, versions: { count: 1, bytes: 9 }, renders: { count: 0, ready: 0 }, thumbnails: 0, topAccounts: [] }
+    expect(await (await call('/api/storage', 'boss', { data: { ...rows, rpcs: { flp_admin_storage: storage as unknown as unknown[] } } })).json()).toEqual(storage)
+
+    const activity = { profilePublic: true, comments: [] }
+    const calls: Call[] = []
+    expect(await (await call(`/api/user-activity?id=${DESIGN}`, 'boss', { data: { ...rows, rpcs: { flp_admin_user_activity: activity as unknown as unknown[] } }, calls })).json()).toEqual(activity)
+    expect(calls).toEqual([{ kind: 'rpc', fn: 'flp_admin_user_activity', args: { p_user_id: DESIGN } }])
+    expect((await call(`/api/user-activity?id=${DESIGN}`, 'boss', { data: { ...rows, rpcs: { flp_admin_user_activity: null as unknown as unknown[] } } })).status).toBe(404)
+    expect((await call('/api/user-activity?id=u1', 'boss')).status).toBe(400)
+  })
+
+  test('a read that fails in the database is a 502, never data', async () => {
+    const response = await call('/api/storage', 'boss', { data: { ...rows, rpcErrors: { flp_admin_storage: '57014' } } })
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: { code: 'upstream', message: 'Couldn’t read that. Try again.' } })
   })
 })
 

@@ -2,7 +2,8 @@ import { type FormEvent, useState } from 'react'
 
 import type { Overview } from './server/handlers.ts'
 import type { AdminDesign, AdminReport, AdminUser, FlagsPanel, HealthPanel, ReportAction } from './server/panels.ts'
-import { AccountLink, Pager } from './insights.tsx'
+import { StorageSection } from './explore.tsx'
+import { AccountLink, DesignLink, Pager } from './insights.tsx'
 import { SignalsSection, TrendsSection } from './ops.tsx'
 import { adminPost } from './supabase.ts'
 import { Badge, Loaded, PanelTitle, button, card, formatDate, input, muted, quietButton, useAdminGet } from './ui.tsx'
@@ -63,13 +64,16 @@ export function OverviewPanel({ links }: { links: Links }) {
             ).map(([label, value]) => (
               <div key={label} className={card}>
                 <dt className={`text-sm ${muted}`}>{label}</dt>
-                <dd className="mt-1 text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
+                <dd className="mt-1 text-2xl font-semibold tabular-nums">
+                  {value === null ? <span title="Couldn’t read this count. Reload to try again.">—</span> : value.toLocaleString()}
+                </dd>
               </div>
             ))}
           </dl>
         )}
       </Loaded>
       <TrendsSection />
+      <StorageSection />
     </section>
   )
 }
@@ -172,6 +176,7 @@ export function DesignsPanel({ links }: { links: Links }) {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <button type="button" className="text-left" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : design.id)}>
                         <span className="font-medium [overflow-wrap:anywhere]">{design.title}</span>
+                        <span className="sr-only"> (show details)</span>
                         <span className={`block text-sm ${muted}`}>
                           {design.ownerEmail ?? design.ownerId} · changed {formatDate(design.updatedAt)}
                         </span>
@@ -179,6 +184,7 @@ export function DesignsPanel({ links }: { links: Links }) {
                       <div className="flex flex-wrap items-center gap-2">
                         {design.visibility === 'published' ? <Badge tone="good">Published</Badge> : design.visibility === 'unlisted' ? <Badge tone="good">Link only</Badge> : <Badge tone="neutral">Private</Badge>}
                         {design.publication?.held ? <Badge tone="bad">Held</Badge> : null}
+                        <DesignLink target={design.id}>Open</DesignLink>
                         {link ? <ExternalLink href={link}>View</ExternalLink> : null}
                         {design.visibility !== 'private' ? (
                           <button type="button" className={quietButton} disabled={busy === design.id} onClick={() => unpublish(design)}>
@@ -259,7 +265,9 @@ export function ReportsPanel({ links }: { links: Links }) {
                       <div className="min-w-0 space-y-1">
                         <p className="font-medium">
                           <Badge tone="bad">{report.reason}</Badge> {report.commentId ? 'A comment on ' : ''}
-                          <span className="[overflow-wrap:anywhere]">{report.title ?? report.slug}</span>
+                          <span className="[overflow-wrap:anywhere]">
+                            <DesignLink target={report.slug}>{report.title ?? report.slug}</DesignLink>
+                          </span>
                           {report.publication === 'revoked' ? <span className={muted}> (unpublished)</span> : null}
                         </p>
                         {report.comment ? (

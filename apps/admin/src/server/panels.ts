@@ -485,13 +485,22 @@ async function publicationInfo({ client, slugs }: { client: SupabaseClient; slug
 // The admin log
 // ---------------------------------------------------------------------------
 
-export type AdminActionName = 'unpublish' | 'report_dismiss' | 'report_action' | 'report_hide' | 'hold_clear' | 'export'
+export type AdminActionName =
+  | 'unpublish'
+  | 'report_dismiss'
+  | 'report_action'
+  | 'report_hide'
+  | 'hold_clear'
+  | 'export'
+  | 'hold'
+  | 'comment_hide'
+  | 'comment_unhide'
 
 export type AdminAction = {
   id: number
   adminEmail: string | null
   action: AdminActionName
-  targetType: 'design' | 'report' | 'publication' | 'export'
+  targetType: 'design' | 'report' | 'publication' | 'export' | 'comment'
   targetId: string | null
   detail: Record<string, unknown>
   createdAt: string
