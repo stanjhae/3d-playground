@@ -3,6 +3,16 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: a virtual model shoot, as a pilot
+
+**Decided by:** developer, from the founder's Phase 2 report (FLV2-09 pilot). For the founder to confirm.
+
+- **What:** a "Virtual shoot" panel on Preview, behind `VITE_FLP_SHOOT` (off unless `true`; `docs/deploy.md`). The shots use the design's own figure, as set in the Avatar panel (the shoot has no figure picker: "Go to Avatar" sends the designer there). The designer picks one of four drawn backdrops (studio white, warm grey, soft gradient, sky), each with its own light, and the angles: front, three-quarter, side, back and a close detail on the front print. "Take shots" renders each at 1280 × 1600 from the studio's own scene and shows a contact sheet beside the design's flat sides, so fidelity can be judged side by side. Each shot downloads as a PNG; "Download all" saves one tall PNG with the flats under the shots. Every shot and the sheet carry a caption bar in the picture: "Virtual shoot. A render of the design, not a photo of a made garment". The panel wears the Concept preview badge.
+- **Why:** designers asked for photoshoot-style output (D Q10). The report's acceptance test is "Designer compares garment fidelity and usefulness of sample output", and it asks for a mock shoot to test value before automating it. So this is the smallest thing that can be judged, not a product.
+- **Measured by `shoot_rated`:** one question under the contact sheet, one tap: "Useful for my work" / "Needs more realism" / "Not useful". `shoot_taken` counts shoots (`shots`, `backdrop`, `figure`). Both in `docs/analytics.md`. The pilot passes if designers mostly answer "Useful for my work"; a lot of "Needs more realism" says the renderer, not the idea, is the gap.
+- **How, cheaply:** the shots are drawn from the live 3D scene, as the published stills are (`lib/shoot/render-shot.ts`): the renderer's own lights are re-aimed and re-coloured for each shot (new lights would recompile every material), its drawing buffer is set to the shot's size for one task and put back, and the backdrop is drawn in 2D under the see-through render. No new image assets, no new dependency, nothing stored on the server; nothing renders until "Take shots". The shots live only while the panel is open.
+- **Not in it:** fit, sizes or measurements, any claim of realism, phones (desktop width only, like Download image), poses, and garments the figure can't wear (they're shot on their own). Any change to the design: the shoot reads the figure and the artwork and writes nothing, so it adds no undo step and no save.
+
 ## 9 Dec 2026: Draw a garment and This or that on for beta
 
 **Decided by:** owner ("Switch on whatever doesn't need AI API key for now").

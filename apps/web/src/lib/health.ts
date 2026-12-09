@@ -44,6 +44,7 @@ export const HEALTH_FLAG_RULES = {
   VITE_FLP_BUY_INTENT: (env: Env) => onWhenTrue(env.VITE_FLP_BUY_INTENT),
   VITE_FLP_MATCHUPS: (env: Env) => onWhenTrue(env.VITE_FLP_MATCHUPS),
   VITE_FLP_SKETCH: (env: Env) => onWhenTrue(env.VITE_FLP_SKETCH),
+  VITE_FLP_SHOOT: (env: Env) => onWhenTrue(env.VITE_FLP_SHOOT),
   VITE_SHAPE_ALL_GARMENTS: (env: Env) => onWhenTrue(env.VITE_SHAPE_ALL_GARMENTS),
   VITE_FABRIC_IMPORT: (env: Env) => onWhenTrue(env.VITE_FABRIC_IMPORT),
 } as const
