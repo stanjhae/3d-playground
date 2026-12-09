@@ -332,7 +332,7 @@ export function measurePattern({ pattern }: { pattern: CanonicalPattern }): Meas
 }
 
 export type GradedPom = Measure & {
-  /** A, B, …: the row's code on the sheet. */
+  /** P1, P2, …: the row's code on the sheet; seams have the letters. */
   code: string
   toleranceMm: number
   /** Each size's value, smallest first; null where a size lost the point. */
@@ -350,7 +350,7 @@ export function gradedPoms({ pattern, sizes = FIT_SIZES, base = DEFAULT_FIT_SIZE
 
   return sample.map((measure, index) => ({
     ...measure,
-    code: seamLabel(index),
+    code: `P${index + 1}`,
     toleranceMm: toleranceFor(measure),
     sizes: bySize.map(({ size, values }) => ({ size, mm: values.get(measure.id) ?? null })),
   }))

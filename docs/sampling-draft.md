@@ -25,7 +25,7 @@ The code is `apps/web/src/lib/export/sampling-draft.ts` (the measures, tolerance
 
 Measured flat on the pattern's **sew lines** (the outline, before the 10 mm allowance), in millimetres. Where a garment measurement spans front and back, the front's width and the back's are added and halved: a ½ measure, as the sewn garment measures laid flat. Points are found by the ids the pattern families draw (`lib/pattern/families.ts`) and the side each piece hangs on (`place.anchor`). If an edit removed a point a measure needs, that measure is left out, never guessed.
 
-Codes (A, B, …) follow this order, counting only the measures a garment has.
+Codes (P1, P2, …; the letters belong to seams) follow this order, counting only the measures a garment has.
 
 | Point of measure | How to measure | Points used | Kind |
 | --- | --- | --- | --- |

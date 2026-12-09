@@ -134,8 +134,8 @@ describe('graded points of measure', () => {
   const row = (id: string) => poms.find((pom) => pom.id === id)!
   const at = (id: string, size: (typeof FIT_SIZES)[number]) => row(id).sizes.find((entry) => entry.size === size)!.mm!
 
-  test('coded A, B, … in order, with every size, the sample size as measured', () => {
-    expect(poms.map((pom) => pom.code)).toEqual('ABCDEFGHIJKL'.split(''))
+  test('coded P1, P2, … in order (seams keep the letters), with every size, the sample size as measured', () => {
+    expect(poms.map((pom) => pom.code)).toEqual(Array.from({ length: 12 }, (_, index) => `P${index + 1}`))
     poms.forEach((pom) => {
       expect(pom.sizes.map(({ size }) => size)).toEqual([...FIT_SIZES])
       expect(pom.sizes.find(({ size }) => size === DEFAULT_FIT_SIZE)!.mm).toBe(pom.mm)
@@ -281,7 +281,7 @@ describe('the spec sheet as a sampling draft', () => {
     const pom = find('Points of measure')!
     expect(pom.note).toContain('draft tolerances, to agree with the factory')
     expect(pom.table!.columns.map((column) => column.title)).toEqual(['Code', 'Point of measure', 'How to measure', 'Tol. ±', 'XS', 'S', 'M (sample)', 'L', 'XL', 'XXL'])
-    expect(pom.table!.rows.find((row) => row[1] === 'Hood height')).toEqual(['M', 'Hood height', expect.any(String), '4', '350', '355', '360', '365', '370', '375'])
+    expect(pom.table!.rows.find((row) => row[1] === 'Hood height')).toEqual(['P13', 'Hood height', expect.any(String), '4', '350', '355', '360', '365', '370', '375'])
     find('Seams and stitches')!.table!.rows.forEach((row) => expect(row[6]!.startsWith(SUGGESTED)).toBe(true))
     expect(find('Graded seam check')!.table!.rows.every((row) => row[6] === 'Yes' || row[6] === 'Eased on purpose')).toBe(true)
   })
