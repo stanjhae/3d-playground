@@ -29,6 +29,15 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - Behind `VITE_FABRIC_IMPORT`, off unless set to `true` (`docs/deploy.md`), and listed in `/api/health`. The owner turned it on for beta the same day (`VITE_FABRIC_IMPORT=true`), with no reader-first wait (below); the rollback floor is in `docs/release.md`.
 - Measured by `fabric_imported` with `result` (`docs/analytics.md`).
 
+## 9 Dec 2026: Exports are sampling drafts; production approval is a physical sign-off we record, not claim
+
+**Decided by:** developer, overnight, from the founder's validation report (FLV2-12): no export may be called ready for production without an independent construction expert's sign-off. For the founder to confirm.
+
+- The PDF spec sheet is a **sampling draft**, said in every page's footer: "Sampling draft. Not approved for production. Needs a fit sample and an independent construction review before bulk."
+- With a pattern it carries what a factory samples from: points of measure graded across all six sizes with draft tolerances, suggested seams and stitches (ISO 4916 and 4915, each "Suggested, confirm with the factory"), the graded seam check, a bill of materials with label placeholders, and colourways. Care symbols (ISO 3758) are the designer's to choose; the sheet never picks them.
+- Approval is a physical sign-off on a sample (proto, fit, size set, pre-production, top of production). The sheet has those five rows with empty "Approved by" and "Date" fields; FLV records a sign-off, never claims one.
+- Details and tables: [sampling-draft.md](sampling-draft.md).
+
 ## 4 Dec 2026: Pattern is a regular feature, no longer a beta
 
 **Decided by:** owner ("Pattern is no longer a beta only").

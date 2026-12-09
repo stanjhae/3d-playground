@@ -70,7 +70,8 @@ describe('trims in the pattern download', () => {
     const rows = sections.flatMap((section) => section.rows.map((row) => `${section.title} · ${row.label}: ${row.value}`))
     expect(rows.find((row) => row.startsWith('Pattern pieces · Pocket 1'))).toContain('sewn onto Front along the right side, bottom and left side')
     expect(rows.find((row) => row.startsWith('Pattern pieces · Front'))).toContain('2 buttons (15 mm)')
-    expect(rows).toContain('Trims · Collar: Rib knit, 20 mm high, sewn to the neckline')
+    // Trims are materials: in the bill.
+    expect(rows).toContain('Bill of materials · Collar: Rib knit, 20 mm high, sewn to the neckline')
   })
 })
 

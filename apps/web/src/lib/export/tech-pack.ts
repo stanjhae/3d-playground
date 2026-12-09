@@ -2,12 +2,14 @@ import type { Point2 } from '../pattern/triangulate.ts'
 import { SEAM_ALLOWANCE_MM, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import { A4_LANDSCAPE, PT_PER_MM, PdfDocument, type PdfPage, fitText } from './pdf-writer.ts'
 import { PIECE_CAPTION_PT, choosePatternScale, packPieces, wrapText } from './tech-pack-layout.ts'
-import type { SpecSection } from './tech-pack-spec.ts'
+import { SAMPLING_STATUS } from './sampling-draft.ts'
+import type { SpecSection, SpecTable } from './tech-pack-spec.ts'
 
 /**
  * The spec sheet (M5): an A4 landscape PDF with the garment's 3D views, its
  * flat sides, a page of specifications, and, for a Pattern-mode design,
- * every piece drawn to a stated scale with its seams measured in mm.
+ * every piece drawn to a stated scale with its seams measured in mm. A
+ * sampling draft: every page's footer says it isn't approved for bulk.
  */
 
 const MARGIN = 36
@@ -30,11 +32,16 @@ function header(page: PdfPage, { title, heading, pageNumber, date }: { title: st
   page.text(MARGIN, MARGIN + 14, fitText({ text: title || 'Untitled design', size: 16, width: 460, bold: true }), { size: 16, bold: true })
   page.text(page.width - MARGIN, MARGIN + 14, heading, { size: 11, color: MUTED, align: 'right' })
   page.line(MARGIN, MARGIN + 24, page.width - MARGIN, MARGIN + 24, { color: LINE, width: 0.75 })
-  page.text(MARGIN, page.height - MARGIN + 14, `Fashion Leader Vote · spec sheet · ${date}`, { size: 8, color: MUTED })
+  // The status on every page, so a page printed on its own still says what it is.
+  page.text(MARGIN, page.height - MARGIN + 3, SAMPLING_STATUS, { size: 8, bold: true, color: ACCENT })
+  page.text(MARGIN, page.height - MARGIN + 14, `Fashion Leader Vote · spec sheet · sampling draft · ${date}`, { size: 8, color: MUTED })
   page.text(page.width - MARGIN, page.height - MARGIN + 14, `Page ${pageNumber}`, { size: 8, color: MUTED, align: 'right' })
 }
 
 const CONTENT_TOP = MARGIN + 40
+
+/** A table no taller than this, points, starts on a new page rather than split. */
+const SHORT_TABLE_PT = 220
 
 function picturesPage(
   pdf: PdfDocument,
@@ -78,9 +85,77 @@ function specPages(pdf: PdfDocument, sections: readonly SpecSection[], frame: { 
     return page!
   }
 
+  const contentWidth = A4_LANDSCAPE.width - 2 * MARGIN
+
+  const cellSize = 8
+  const cellLine = 10
+  const pad = 3
+
+  /** A table's columns across the page and each row's wrapped cells and height, points. */
+  const tableLayout = (table: SpecTable) => {
+    const total = table.columns.reduce((sum, column) => sum + column.width, 0)
+    const widths = table.columns.map((column) => (column.width / total) * contentWidth)
+    const lefts = widths.map((_, index) => MARGIN + widths.slice(0, index).reduce((sum, width) => sum + width, 0))
+    const wrap = (text: string, index: number, bold = false) => wrapText({ text, size: cellSize, width: widths[index]! - 2 * pad, bold })
+    const headerLines = table.columns.map((column, index) => wrap(column.title, index, true))
+    const rows = table.rows.map((row) => {
+      const lines = row.map((cell, index) => wrap(cell, index))
+      return { lines, tall: Math.max(table.minRowHeight ?? 0, Math.max(...lines.map((cell) => cell.length)) * cellLine + 2 * pad) }
+    })
+    const headerHeight = Math.max(...headerLines.map((lines) => lines.length)) * cellLine + 2 * pad
+    return { widths, lefts, headerLines, headerHeight, rows, height: headerHeight + rows.reduce((sum, row) => sum + row.tall, 0) }
+  }
+
+  /** A table across the page, its header again at the top of each page it runs onto. */
+  const drawTable = (table: SpecTable) => {
+    const { widths, lefts, headerLines, headerHeight, rows } = tableLayout(table)
+    const cells = (at: PdfPage, texts: string[][], { bold, color }: { bold: boolean; color: string }) =>
+      texts.forEach((lines, index) => {
+        const right = table.columns[index]!.align === 'right'
+        const x = right ? lefts[index]! + widths[index]! - pad : lefts[index]! + pad
+        lines.forEach((text, line) => at.text(x, y + pad + 7 + line * cellLine, text, { size: cellSize, bold, color, align: right ? 'right' : 'left' }))
+      })
+    const columnLines = (at: PdfPage, from: number, to: number) =>
+      lefts.slice(1).forEach((x) => at.line(x, from, x, to, { color: '#ece8e1', width: 0.5 }))
+    const header = (at: PdfPage) => {
+      at.rect(MARGIN, y, contentWidth, headerHeight, { fill: '#f3f0ea' })
+      cells(at, headerLines, { bold: true, color: MUTED })
+      y += headerHeight
+    }
+
+    header(room(headerHeight + (rows[0]?.tall ?? 0)))
+
+    for (const { lines, tall } of rows) {
+      const before = page
+      let at = room(tall)
+
+      if (at !== before) {
+        header(at)
+        at = room(tall)
+      }
+
+      cells(at, lines, { bold: false, color: INK })
+      columnLines(at, y, y + tall)
+      y += tall
+      at.line(MARGIN, y, MARGIN + contentWidth, y, { color: '#ece8e1', width: 0.5 })
+    }
+  }
+
   for (const section of sections) {
-    room(40).text(MARGIN, y + 12, section.title, { size: 11, bold: true })
+    const noteLines = section.note ? wrapText({ text: section.note, size: 8, width: contentWidth }) : []
+    const layout = section.table ? tableLayout(section.table) : null
+    // A title keeps its note and first rows with it; a short table (the approvals) stays whole on one page.
+    const keep = layout ? (layout.height <= SHORT_TABLE_PT ? layout.height : layout.headerHeight + (layout.rows[0]?.tall ?? 0)) : 18
+    room(26 + noteLines.length * 10 + keep).text(MARGIN, y + 12, section.title, { size: 11, bold: true })
     y += 22
+    noteLines.forEach((line, index) => page!.text(MARGIN, y + 6 + index * 10, line, { size: 8, color: MUTED }))
+    y += noteLines.length ? noteLines.length * 10 + 4 : 0
+
+    if (section.table) {
+      drawTable(section.table)
+      y += 14
+      continue
+    }
 
     for (const row of section.rows) {
       const valueX = MARGIN + labelWidth

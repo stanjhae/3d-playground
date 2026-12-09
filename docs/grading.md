@@ -54,4 +54,6 @@ Front and back of a bodice (and of a skirt, and trousers) take the same rules, s
 
 The one-size download is unchanged apart from a `Size: M` note in each block, `Sample Size: M`, turn and curve points, and notches drawn as lines.
 
+The PDF spec sheet measures every graded size the same way for its points of measure table, and reports `seamCheck` per seam: [sampling-draft.md](sampling-draft.md).
+
 Analytics: `pattern_exported` (`format`: svg, dxf; `sizes`: one, all), [analytics.md](analytics.md).
