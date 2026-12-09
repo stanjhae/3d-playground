@@ -27,18 +27,20 @@ select has_column('public', 'publications', 'licence', 'publications record a li
 select col_default_is('public', 'publications', 'licence', 'all_rights_reserved', 'publications grant nothing by default');
 select col_not_null('public', 'publications', 'licence', 'every publication has a licence');
 
-select throws_ok(
-  $$ update public.publications set licence = 'cc0' $$ ,
-  '23514', null,
-  'only the three licences can be stored'
-);
-
 -- A first publish with no licence: all rights reserved, remixing as chosen.
 select is(
   (select row(licence, allow_remix)::text from public.flp_publish_version(
     'ffffffff-1111-4111-8111-111111111111', (select value::uuid from t where name = 'design'), 1, 'Ana', false, 'public')),
   '(all_rights_reserved,f)',
   'a first publish with no licence sent is all rights reserved, and keeps the remix choice'
+);
+
+-- On a real row: an update that matches nothing would never meet the check.
+select throws_ok(
+  $$ update public.publications set licence = 'cc0'
+     where design_id = (select value::uuid from t where name = 'design') $$ ,
+  '23514', null,
+  'only the three licences can be stored'
 );
 
 select throws_ok(

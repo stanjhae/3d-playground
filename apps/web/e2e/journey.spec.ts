@@ -144,7 +144,7 @@ test('create → edit → save → publish → view signed out → unpublish →
   const image = await anonymous.request.get(payload.renders.view_front)
   expect(image.headers()['cache-control']).toBe('no-store')
   expect(payload.garmentId).toBe('tee')
-  expect(Object.keys(payload).sort()).toEqual(['displayName', 'garmentId', 'publishedAt', 'renders', 'seq', 'slug', 'title'])
+  expect(Object.keys(payload).sort()).toEqual(['displayName', 'garmentId', 'licence', 'publishedAt', 'renders', 'seq', 'slug', 'title'])
 
   // Both browsers are on the same source version, and it's the one saved.
   const headSeq = await page.evaluate(async (id) => {
