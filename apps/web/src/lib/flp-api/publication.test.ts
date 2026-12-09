@@ -13,7 +13,9 @@ import {
   parseRenderUpload,
   publicDesignPayload,
   publicImagePath,
+  readOwnerPublication,
   readPublicDesign,
+  readPublicImage,
   unofferedRender,
   uploadRenders,
 } from './publication'
@@ -568,5 +570,72 @@ describe('uploadRenders (C2)', () => {
     expect(response.status).toBe(422)
     expect(JSON.stringify(await response.json())).toContain('this version has no figure')
     expect(store.uploads).toEqual([])
+  })
+})
+
+describe('a failed read is not "missing" (tech pass, Dec 2026)', () => {
+  const DESIGN = '00000000-0000-4000-8000-000000000001'
+  const respond = ({ status, body }: { status: number; body?: unknown }) => Response.json(body ?? null, { status })
+
+  /** Answers each table with its rows, or fails the tables in `failing`; counts reads per table. */
+  function client({ rows, failing = [] }: { rows: Record<string, Record<string, unknown>[]>; failing?: string[] }) {
+    const reads: string[] = []
+    const answer = (table: string) =>
+      failing.includes(table) ? { data: null, error: { code: '57014', message: 'timeout' } } : { data: rows[table] ?? [], error: null }
+    const from = (table: string) => {
+      reads.push(table)
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        maybeSingle: async () => {
+          const { data, error } = answer(table)
+          return { data: data?.[0] ?? null, error }
+        },
+        then: (resolve: (value: unknown) => void) => resolve(answer(table)),
+      }
+      return builder
+    }
+    const files = new Map<string, Blob>()
+    return {
+      reads,
+      files,
+      client: {
+        from,
+        storage: { from: () => ({ download: async (path: string) => ({ data: files.get(path) ?? null, error: files.has(path) ? null : { message: 'missing' } }) }) },
+      } as unknown as SupabaseClient & { from: typeof from },
+    }
+  }
+
+  test.each(['designs', 'publications'])('the owner’s publication panel: a failed %s read is a 500', async (table) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { client: asUser } = client({ rows: { designs: [{ id: DESIGN, owner_id: 'o', head_seq: 2, title: 'Tee' }] }, failing: [table] })
+    const response = await readOwnerPublication({ asUser, designId: DESIGN, respond })
+
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({ error: { code: 'internal', message: 'Something went wrong' } })
+  })
+
+  test('a public view is checked against the hash read with its path: one read of the renders', async () => {
+    const slug = '0123456789abcdef'
+    const path = `o/${DESIGN}/v2/view_front.jpg`
+    const bytes = new Uint8Array(TINY_JPEG)
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
+    const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    const renderRows = (front: string) =>
+      BASE_PUBLIC_RENDER_KINDS.map((kind) => ({ kind, storage_path: kind === 'view_front' ? path : `${kind}.jpg`, sha256: kind === 'view_front' ? front : 'x' }))
+    const publication = { slug, design_id: DESIGN, owner_id: 'o', version_seq: 2, title: 'Tee', display_name: null, published_at: '2026-12-01T00:00:00Z', status: 'published' }
+
+    const intact = client({ rows: { publications: [publication], render_artifacts: renderRows(hash) } })
+    intact.files.set(path, new Blob([bytes], { type: 'image/jpeg' }))
+    const served = await readPublicImage({ admin: intact.client, slug, search: new URLSearchParams() })
+
+    expect(served.status).toBe(200)
+    expect(intact.reads.filter((table) => table === 'render_artifacts')).toHaveLength(1)
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const changed = client({ rows: { publications: [publication], render_artifacts: renderRows('0'.repeat(64)) } })
+    changed.files.set(path, new Blob([bytes], { type: 'image/jpeg' }))
+
+    expect((await readPublicImage({ admin: changed.client, slug, search: new URLSearchParams() })).status).toBe(404)
   })
 })

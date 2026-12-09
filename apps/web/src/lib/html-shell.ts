@@ -34,7 +34,9 @@ export function replaceSiteHead({ shell, head }: { shell: string; head: string }
     .replace(/<meta\b[^>]*\b(?:property="og:[^"]*"|name="(?:twitter:[^"]*|description)")[^>]*>/gi, '')
     .replace(/<link\b[^>]*\brel="canonical"[^>]*>/gi, '')
 
-  return stripped.replace(/<\/head>/i, `${head}\n  </head>`)
+  // A replacer function: a string would expand `$&`, `$'` and `$`` in a
+  // title or public name into pieces of the shell.
+  return stripped.replace(/<\/head>/i, () => `${head}\n  </head>`)
 }
 
 /**
@@ -55,5 +57,5 @@ export function injectBeforeRoot({ shell, html }: { shell: string; html: string 
     throw new Error('The app shell has no empty #root')
   }
 
-  return shell.replace(/<div id="root"><\/div>/, `${html}<div id="root"></div>`)
+  return shell.replace(/<div id="root"><\/div>/, () => `${html}<div id="root"></div>`)
 }

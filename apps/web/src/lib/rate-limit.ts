@@ -105,10 +105,78 @@ export function clientAddress({ request }: { request: Request }) {
   return forwarded || request.headers.get('x-real-ip')?.trim() || 'local'
 }
 
+/** The eight 16-bit groups of an IPv6 address, or null when it isn't one. */
+function ipv6Groups({ address }: { address: string }) {
+  let text = address.toLowerCase()
+
+  // A trailing dotted IPv4 (`::ffff:1.2.3.4`) is the last two groups.
+  const dotted = text.match(/^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+
+  if (dotted) {
+    const octets = dotted.slice(2).map(Number)
+
+    if (octets.some((octet) => octet > 255)) {
+      return null
+    }
+
+    text = `${dotted[1]}${((octets[0]! << 8) | octets[1]!).toString(16)}:${((octets[2]! << 8) | octets[3]!).toString(16)}`
+  }
+
+  const halves = text.split('::')
+
+  if (halves.length > 2) {
+    return null
+  }
+
+  const part = (value: string | undefined) => (value ? value.split(':') : [])
+  const head = part(halves[0])
+  const tail = part(halves[1])
+  const missing = 8 - head.length - tail.length
+
+  if (halves.length === 2 ? missing < 1 : missing !== 0) {
+    return null
+  }
+
+  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail]
+  return groups.every((group) => /^[0-9a-f]{1,4}$/.test(group)) ? groups.map((group) => parseInt(group, 16)) : null
+}
+
 /**
- * HMAC-SHA-256 of the address, keyed with the server's secret, first 32
- * hex characters. The address never reaches the database, and without the
- * secret the hash can't be reversed by trying every IPv4 address.
+ * What a caller is counted by. One IPv6 subscriber is usually given a whole
+ * /64, so an IPv6 address counts by its /64: otherwise a client could step
+ * through its own range and never meet a limit. An IPv4-mapped address
+ * (`::ffff:1.2.3.4`) counts as the IPv4 address. Anything else (IPv4,
+ * `local`, a value that isn't an address) is used as it is.
+ */
+export function limitAddress({ address }: { address: string }) {
+  // `[::1]`, and a zone (`fe80::1%eth0`), aren't part of the address.
+  const bare = address.trim().replace(/^\[(.*)\]$/, '$1').replace(/%.*$/, '')
+
+  if (!bare.includes(':')) {
+    return address
+  }
+
+  const groups = ipv6Groups({ address: bare })
+
+  if (!groups) {
+    return address
+  }
+
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return [groups[6]! >> 8, groups[6]! & 0xff, groups[7]! >> 8, groups[7]! & 0xff].join('.')
+  }
+
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(':')}::/64`
+}
+
+/**
+ * HMAC-SHA-256 of the address ({@link limitAddress}: an IPv6 address by its
+ * /64), keyed with the server's secret, first 32 hex characters. The
+ * address never reaches the database, and without the secret the hash
+ * can't be reversed by trying every IPv4 address.
  */
 export async function callerSubject({ address, secret }: { address: string; secret: string }) {
   const key = await crypto.subtle.importKey(
@@ -118,7 +186,7 @@ export async function callerSubject({ address, secret }: { address: string; secr
     false,
     ['sign'],
   )
-  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`flp-limit:${address}`))
+  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`flp-limit:${limitAddress({ address })}`))
 
   return [...new Uint8Array(signature)]
     .slice(0, 16)
