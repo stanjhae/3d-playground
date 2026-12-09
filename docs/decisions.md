@@ -3,6 +3,18 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: a licence on each publication, and credit in every download
+
+**Decided by:** developer, from the founder's Phase 2 report (FLV2-05, FLV2-11). For the founder to confirm.
+
+- **Three licences, nothing granted by default.** A public publish asks "Reuse": **All rights reserved** (preselected: "People can look, not copy. Remixing only if you allow it."), **CC BY 4.0** ("Anyone may reuse and adapt it, with credit to you.") or **CC BY-NC 4.0** ("Reuse and adapt with credit, not for commercial use."), each CC option linking to Creative Commons' own deed. Why: the report asks for component permissions and says publishing must not grant reuse rights by default.
+- **Rules, enforced in the database** (`20261209130000_flp_publication_licence.sql`, `publications.licence`): link-only is always all rights reserved and never remixable, so switching a CC design to link-only resets it, and switching back to public does not restore the CC licence. A CC licence grants adaptation (BY-NC too, for non-commercial use), so a public CC publication always allows remixing; the remix checkbox decides only under all rights reserved, and under CC reads "included with the licence". A publish that sends no licence keeps the current one; every publication from before this is all rights reserved.
+- **Changing the licence later** applies from then on. Someone who copied or remixed under a CC licence keeps what it granted: CC licences can't be withdrawn for copies already made. The review doesn't say this yet; worth a line if designers ask.
+- **Credit on the share page:** under the design, "By <public name> · All rights reserved" or "By <public name> · CC BY 4.0", the licence linked to its deed. A remix is already credited in the header ("Remix of <title> by <name>"), so that is not repeated.
+- **Credit in downloads:** the GLB's `asset.copyright` ("© 2026 <name>, CC BY 4.0") and `asset.extras` (`creator`, `licence`, `licenceUrl`, `source`: the share link), a DXF style `Annotation: (c) …` (ASCII), SVG `<metadata>` and the end of its `<desc>`, and a "Designer: <name>" line in the spec sheet's header. Only a live publication names anyone, by the public name chosen when publishing; an unpublished design is "© <year> the designer, all rights reserved" and its spec sheet names nobody.
+- **Remixes and credit (checked, not changed).** A remix records its source (`designs.remixed_from_slug`, `remixed_from_seq`) but reads the original's title and name live, by design (`docs/data-model.md`, Remixing): a name the designer clears is not shown, and the slug link is cleared if the original's account is deleted. So a remix holds no frozen copy of its creator. Storing one would keep a name its designer removed; if attribution must survive that, it needs the founder's call, and probably the licence the copy was taken under beside it.
+- Measured by `publish_succeeded` with `licence` (`docs/analytics.md`). `audience` was missing from the analytics allowlist and is now sent too.
+
 ## 9 Dec 2026: link-only sharing, and what publishing grants
 
 **Decided by:** developer, from the founder's Phase 2 validation report (8 Dec). For the founder to confirm.

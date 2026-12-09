@@ -18,6 +18,7 @@ import type {
   ReportRequest,
   RestoreVersionRequest,
   PublicationAudience,
+  PublicationLicence,
   PublishResponse,
   SaveVersionRequest,
   UpdateDesignRequest,
@@ -441,6 +442,7 @@ export function publishDesign({
   displayName,
   allowRemix,
   audience,
+  licence,
   fetchImpl,
 }: {
   designId: string
@@ -450,6 +452,8 @@ export function publishDesign({
   allowRemix?: boolean
   /** `link`: only people with the link; left out keeps the current audience. */
   audience?: PublicationAudience
+  /** Left out keeps the current licence (the live panel's audience switch). */
+  licence?: PublicationLicence
   fetchImpl?: typeof fetch
 }) {
   return call<PublishResponse>({
@@ -460,6 +464,7 @@ export function publishDesign({
       ...(displayName ? { displayName } : {}),
       ...(allowRemix === undefined ? {} : { allowRemix }),
       ...(audience === undefined ? {} : { audience }),
+      ...(licence === undefined ? {} : { licence }),
     },
     fetchImpl,
   })

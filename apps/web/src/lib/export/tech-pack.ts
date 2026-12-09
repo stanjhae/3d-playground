@@ -28,8 +28,15 @@ function fit(picture: { width: number; height: number }, box: { x: number; y: nu
   return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height }
 }
 
-function header(page: PdfPage, { title, heading, pageNumber, date }: { title: string; heading: string; pageNumber: number; date: string }) {
+function header(
+  page: PdfPage,
+  { title, heading, pageNumber, date, designer }: { title: string; heading: string; pageNumber: number; date: string; designer?: string | null },
+) {
   page.text(MARGIN, MARGIN + 14, fitText({ text: title || 'Untitled design', size: 16, width: 460, bold: true }), { size: 16, bold: true })
+  // Only a published design names its designer, by the public name they chose (`exportCredit`).
+  if (designer) {
+    page.text(MARGIN, MARGIN + 35, fitText({ text: `Designer: ${designer}`, size: 8, width: 460 }), { size: 8, color: MUTED })
+  }
   page.text(page.width - MARGIN, MARGIN + 14, heading, { size: 11, color: MUTED, align: 'right' })
   page.line(MARGIN, MARGIN + 24, page.width - MARGIN, MARGIN + 24, { color: LINE, width: 0.75 })
   // The status on every page, so a page printed on its own still says what it is.
@@ -40,6 +47,9 @@ function header(page: PdfPage, { title, heading, pageNumber, date }: { title: st
 
 const CONTENT_TOP = MARGIN + 40
 
+/** What every page's header and footer say. */
+type Frame = { title: string; date: string; designer?: string | null }
+
 /** A table no taller than this, points, starts on a new page rather than split. */
 const SHORT_TABLE_PT = 220
 
@@ -47,7 +57,7 @@ function picturesPage(
   pdf: PdfDocument,
   pictures: readonly TechPackPicture[],
   heading: string,
-  frame: { title: string; date: string },
+  frame: Frame,
 ) {
   const page = pdf.addPage()
   header(page, { ...frame, heading, pageNumber: pdf.pages.length })
@@ -65,7 +75,7 @@ function picturesPage(
   })
 }
 
-function specPages(pdf: PdfDocument, sections: readonly SpecSection[], frame: { title: string; date: string }) {
+function specPages(pdf: PdfDocument, sections: readonly SpecSection[], frame: Frame) {
   const labelWidth = 190
   const size = 9
   const lineHeight = 12
@@ -178,7 +188,7 @@ function specPages(pdf: PdfDocument, sections: readonly SpecSection[], frame: { 
 }
 
 /** Pieces at 1 : n, on as many pages as they need, each with a scale bar. */
-function patternPages(pdf: PdfDocument, pieces: readonly ExportPiece[], frame: { title: string; date: string }) {
+function patternPages(pdf: PdfDocument, pieces: readonly ExportPiece[], frame: Frame) {
   const area = { x: MARGIN, y: CONTENT_TOP + 8, width: A4_LANDSCAPE.width - 2 * MARGIN, height: A4_LANDSCAPE.height - CONTENT_TOP - MARGIN - 48 }
   const denominator = choosePatternScale({ pieces, area })
   const k = PT_PER_MM / denominator
@@ -252,8 +262,11 @@ export function techPackPdf({
   sides,
   sections,
   pieces,
+  designer,
 }: {
   title: string
+  /** The public name it was published under; left out when unpublished. */
+  designer?: string | null
   date: Date
   /** The 3D views, each with its angle as a caption. */
   views: readonly TechPackPicture[]
@@ -263,7 +276,7 @@ export function techPackPdf({
   pieces: readonly ExportPiece[]
 }) {
   const pdf = new PdfDocument({ title: `${title || 'Untitled design'}: spec sheet`, date })
-  const frame = { title, date: date.toISOString().slice(0, 10) }
+  const frame = { title, date: date.toISOString().slice(0, 10), designer }
 
   if (views.length > 0) {
     picturesPage(pdf, views, '3D views', frame)

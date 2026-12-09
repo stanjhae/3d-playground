@@ -25,8 +25,9 @@ import {
 } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
 import type { OwnerPublication, PublicRenderKind, UploadRenderKind } from '../../lib/flp-api/publication'
-import { type PublicationAudience, audienceOfStatus, isLivePublication } from '../../lib/flp-api/contract'
+import { type PublicationAudience, type PublicationLicence, audienceOfStatus, isLivePublication, isPublicationLicence } from '../../lib/flp-api/contract'
 import { AUDIENCE_COPY, initialAudience, otherAudience } from '../../lib/publish-audience'
+import { LICENCE_COPY, LICENCE_ORDER, licenceAllowsRemix, licenceDeed } from '../../lib/licence-credit'
 import { colourwaySwatches } from '../../lib/colourways'
 import { type PicturePlan, publishedPicturePlan } from '../../lib/published-pictures'
 import { STILL_RENDERER_VERSION } from '../../lib/still-version'
@@ -184,6 +185,8 @@ export function CloudPublish() {
   const [allowRemixChoice, setAllowRemix] = useState<boolean | null>(null)
   // Who can find it: link-only for a first publish, else what it has now.
   const [audienceChoice, setAudience] = useState<PublicationAudience | null>(null)
+  // What others may do with it (FLV2-05, FLV2-11): a republish starts at its current licence.
+  const [licenceChoice, setLicence] = useState<PublicationLicence | null>(null)
   // An untitled design is named in the review; blank keeps the starting name.
   const [designName, setDesignName] = useState('')
   // What a blank name publishes as: the colour and cloth ("Oxblood Linen"),
@@ -266,8 +269,13 @@ export function CloudPublish() {
   const liveNow = isLivePublication({ status: publication?.status })
   const audience = audienceChoice ?? initialAudience({ status: publication?.status })
   const liveAudience = publication && liveNow ? audienceOfStatus({ status: publication.status }) : null
-  // A link-only design can't be remixed (the server enforces it too).
-  const allowRemix = audience === 'link' ? false : (allowRemixChoice ?? publication?.allowRemix ?? true)
+  // Link-only grants nothing; a public one keeps its licence until another is picked.
+  const licence: PublicationLicence = audience === 'link' ? 'all_rights_reserved' : (licenceChoice ?? publication?.licence ?? 'all_rights_reserved')
+  const licenceIncludesRemix = licenceAllowsRemix({ licence })
+  const licenceDeedUrl = licenceDeed({ licence })
+  // A link-only design can't be remixed, and a CC licence always allows it (the server enforces both too).
+  const allowRemix =
+    audience === 'link' ? false : licenceIncludesRemix || (allowRemixChoice ?? publication?.allowRemix ?? true)
 
   // Just published: focus moves to the published state (link, Copy link, View
   // page, Unpublish) once the server's answer has drawn it.
@@ -505,6 +513,7 @@ export function CloudPublish() {
         ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
         allowRemix,
         audience,
+        licence,
       })
 
       setBusy(null)
@@ -516,7 +525,7 @@ export function CloudPublish() {
       }
 
       // Counted as before; the audience goes to analytics only (Gate D: link vs public).
-      void track({ name: 'publish_succeeded', properties: { audience } })
+      void track({ name: 'publish_succeeded', properties: { audience, licence } })
 
       // The link preview (1200×630) for the words just published. Awaited, so
       // a link copied straight away already has it; without it the page
@@ -547,6 +556,7 @@ export function CloudPublish() {
           : AUDIENCE_COPY[audience].published,
       )
       setAudience(null)
+      setLicence(null)
       // The review closes; focus goes to the published state once it shows.
       setFocusLive(true)
       setReviewing(false)
@@ -849,7 +859,11 @@ export function CloudPublish() {
                   disabled={busy !== null}
                   aria-labelledby={`publish-audience-${option}-label`}
                   aria-describedby={`publish-audience-${option}-hint`}
-                  onChange={() => setAudience(option)}
+                  onChange={() => {
+                    setAudience(option)
+                    // Link-only reserves all rights: a CC pick doesn't survive going there and back.
+                    if (option === 'link') setLicence(null)
+                  }}
                   className="mt-1 accent-[var(--color-flv-accent)]"
                 />
                 <span className="flex flex-col">
@@ -871,25 +885,65 @@ export function CloudPublish() {
               className="min-h-11 rounded-xl border border-flv-line bg-white px-3 text-base"
             />
           </label>
+          {/*
+            Only for a public publish: link-only grants nothing. A select with
+            one hint line, not three radios, so the review stays short.
+          */}
+          {audience === 'public' ? (
+            <div className="flex flex-col gap-1 font-body text-sm" data-testid="publish-licence">
+              <label htmlFor="publish-licence">{LICENCE_COPY.legend}</label>
+              <select
+                id="publish-licence"
+                value={licence}
+                disabled={busy !== null}
+                aria-describedby="publish-licence-hint"
+                onChange={(event) => {
+                  if (isPublicationLicence(event.target.value)) setLicence(event.target.value)
+                }}
+                className="min-h-11 rounded-xl border border-flv-line bg-white px-3 text-base"
+              >
+                {LICENCE_ORDER.map((option) => (
+                  <option key={option} value={option}>
+                    {LICENCE_COPY.options[option].label}
+                  </option>
+                ))}
+              </select>
+              <span id="publish-licence-hint" className="text-xs text-flv-muted">
+                {LICENCE_COPY.options[licence].hint}
+                {licenceDeedUrl ? (
+                  <>
+                    {' '}
+                    <a href={licenceDeedUrl} target="_blank" rel="noreferrer" className="text-flv-ink underline hover:text-flv-accent">
+                      {LICENCE_COPY.deedLink}
+                    </a>
+                  </>
+                ) : null}
+              </span>
+            </div>
+          ) : null}
           {/* One line: the review sits in the sticky publish panel, and a taller one covers the tools. */}
           {audience === 'public' ? (
             <label className="inline-flex min-h-11 items-center gap-2 font-body text-sm">
               <input
                 type="checkbox"
                 checked={allowRemix}
-                disabled={busy !== null}
+                // A CC licence already grants adaptation, so remixing comes with it.
+                disabled={busy !== null || licenceIncludesRemix}
                 aria-describedby="publish-allow-remix-hint"
                 onChange={(event) => setAllowRemix(event.target.checked)}
                 className="accent-[var(--color-flv-accent)]"
               />
-              <span>{REMIX_COPY.allowLabel}</span>
+              <span>
+                {REMIX_COPY.allowLabel}
+                {licenceIncludesRemix ? <span className="text-flv-muted">, {LICENCE_COPY.remixIncluded}</span> : null}
+              </span>
               <span id="publish-allow-remix-hint" className="sr-only">
                 {REMIX_COPY.allowHint}
               </span>
             </label>
           ) : null}
           <p className="font-body text-xs text-flv-muted" data-testid="publish-no-reuse">
-            {audience === 'link' ? AUDIENCE_COPY.noReuseLinkOnly : AUDIENCE_COPY.noReuse}
+            {audience === 'link' ? AUDIENCE_COPY.noReuseLinkOnly : licenceIncludesRemix ? LICENCE_COPY.noReuseCc : AUDIENCE_COPY.noReuse}
           </p>
           {blank ? (
             <BlankPublishWarning

@@ -20,6 +20,7 @@ import { getPublicDesign } from '../lib/flp-api/public-read'
 import type { PublicDesign } from '../lib/flp-api/publication'
 import { STATIC_SHARE_ELEMENT_ID, takeEmbeddedPublicDesign } from '../lib/public-embed'
 import { colourwayHasPicture, leadPicture, tilePicture } from '../lib/published-pictures'
+import { creditLine } from '../lib/licence-credit'
 
 /**
  * Public, read-only page for a published design (P04 #182). No sign-in to
@@ -121,6 +122,31 @@ function MakeYourOwn() {
       <Sparkles aria-hidden className="size-4" />
       Make your own
     </Link>
+  )
+}
+
+/**
+ * Under the design: who made it and what it allows (FLV2-05, FLV2-11),
+ * "By Ana · CC BY 4.0", a CC licence linked to its deed. A remix's
+ * original is credited in the header already (`RemixOfCredit`).
+ */
+function LicenceCredit({ design }: { design: PublicDesign }) {
+  const credit = creditLine({
+    creator: design.displayName ?? (design.ownerHandle ? `@${design.ownerHandle}` : null),
+    licence: design.licence,
+  })
+
+  return (
+    <p className="font-body text-xs text-flv-muted" data-testid="licence-credit">
+      {credit.by ? `${credit.by} · ` : null}
+      {credit.deed ? (
+        <a href={credit.deed} target="_blank" rel="license noreferrer" className="underline underline-offset-2 hover:text-flv-accent">
+          {credit.label}
+        </a>
+      ) : (
+        credit.label
+      )}
+    </p>
   )
 }
 
@@ -331,6 +357,7 @@ function SharedDesign() {
               onShow={setColourwayShown}
             />
           ) : null}
+          <LicenceCredit design={design} />
         </div>
 
         <div className="flex flex-col items-start gap-2 lg:col-start-2 lg:row-start-1 lg:items-end">

@@ -31,12 +31,14 @@ import { isPublicationSlug } from '../publication-slug.ts'
 import { STILL_RENDERER_VERSION, isStillVersion, picturesOutdated, stillSupersedes } from '../still-version.ts'
 import {
   type ApiError,
+  type PublicationLicence,
   type PublicationResponse,
   type PublicationStatus,
   type PublishResponse,
   apiError,
   apiErrorFromDatabase,
   isLivePublication,
+  isPublicationLicence,
   parsePublishVersionRequest,
 } from './contract.ts'
 
@@ -116,12 +118,16 @@ export type PublicDesign = {
   ownerHandle?: string
   /** Shared by link only: listed nowhere, so no voting, comments or remix. Left out when public. */
   linkOnly?: true
+  /** What the designer lets others do with it; the page credits them with it (`licence-credit.ts`). */
+  licence: PublicationLicence
 }
 
 export type OwnerPublication = PublicationResponse & {
   displayName: string | null
   /** Whether signed-in visitors may remix it (chosen when publishing). */
   allowRemix: boolean
+  /** What others may do with it (chosen when publishing); exports credit it. */
+  licence: PublicationLicence
   rendersReadyForHead: boolean
   /** The title it was published under, which its share card must show. */
   title?: string | null
@@ -754,7 +760,7 @@ export async function readOwnerPublication({
 
   const { data } = await asUser
     .from('publications')
-    .select('slug, status, version_seq, display_name, allow_remix, title')
+    .select('slug, status, version_seq, display_name, allow_remix, licence, title')
     .eq('design_id', designId)
     .maybeSingle()
   const ready = design.head_seq
@@ -773,6 +779,7 @@ export async function readOwnerPublication({
         seq: (data.version_seq as number | null) ?? null,
         displayName: (data.display_name as string | null) ?? null,
         allowRemix: data.allow_remix === true,
+        licence: licenceOf({ value: data.licence }),
         rendersReadyForHead: PUBLIC_RENDER_KINDS.every((kind) => ready.has(kind)),
         title: (data.title as string | null) ?? null,
         picturesOutdated: outdated,
@@ -863,6 +870,10 @@ export async function publishVersion({
       p_display_name: parsed.request.displayName ?? null,
       p_allow_remix: parsed.request.allowRemix ?? null,
       p_audience: parsed.request.audience ?? null,
+      // Only when sent: a request without one (the live panel's audience
+      // switch, an older client) then works against a database from before
+      // `20261209130000_flp_publication_licence` too.
+      ...(parsed.request.licence ? { p_licence: parsed.request.licence } : {}),
     })
     .single<{ slug: string; status: PublicationStatus; version_seq: number | null; title: string; display_name: string | null }>()
 
@@ -964,6 +975,8 @@ export type Publication = {
   renderPaths: Map<string, string>
   /** False for a link-only publication: live at its link, listed nowhere. */
   listed: boolean
+  /** The designer's licence; left out reads as all rights reserved (`licenceOf`). */
+  licence?: PublicationLicence
 }
 
 /** A live publication with its garment, for the pages that show it. */
@@ -994,7 +1007,7 @@ export async function findPublication({
 
   const { data: publication, error } = await admin
     .from('publications')
-    .select('slug, design_id, owner_id, version_seq, display_name, title, published_at, status')
+    .select('slug, design_id, owner_id, version_seq, display_name, title, published_at, status, licence')
     .eq('slug', slug)
     .maybeSingle()
 
@@ -1028,7 +1041,16 @@ export async function findPublication({
     publishedAt: publication.published_at as string,
     renderPaths,
     listed: publication.status === 'published',
+    licence: licenceOf({ value: publication.licence }),
   }
+}
+
+/**
+ * A stored licence, or all rights reserved for anything else: a missing or
+ * unknown value must never read as a grant the designer didn't make.
+ */
+export function licenceOf({ value }: { value: unknown }): PublicationLicence {
+  return isPublicationLicence(value) ? value : 'all_rights_reserved'
 }
 
 /**
@@ -1166,6 +1188,8 @@ export function publicDesignPayload({ published }: { published: PublishedDesign 
     ...(published.colourways ? { colourways: published.colourways } : {}),
     ...(published.ownerHandle ? { ownerHandle: published.ownerHandle } : {}),
     ...(published.listed ? {} : { linkOnly: true as const }),
+    // Link-only is reserved in the database too; said again here so a page never offers more.
+    licence: published.listed ? licenceOf({ value: published.licence }) : 'all_rights_reserved',
   }
 }
 

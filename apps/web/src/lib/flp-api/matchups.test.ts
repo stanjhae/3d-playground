@@ -26,6 +26,7 @@ const design = (slug: string): PublicDesign => ({
   publishedAt: '2026-12-01T00:00:00.000Z',
   garmentId: 'tee',
   renders: { view_front: `/api/flp/public/${slug}/image?seq=2` } as PublicDesign['renders'],
+  licence: 'all_rights_reserved',
 })
 
 const row = (overrides: Partial<MatchupStateRow> = {}): MatchupStateRow => ({
