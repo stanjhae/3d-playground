@@ -30,6 +30,12 @@ describe('exportCredit', () => {
     })
   })
 
+  test('a link-only design is credited, but its private link is never written into the file', () => {
+    const credit = exportCredit({ publication: { ...PUBLISHED, status: 'unlisted', licence: 'all_rights_reserved' }, year: 2026, origin: ORIGIN })
+    expect(credit).toEqual({ copyright: '© 2026 Mina Okafor, all rights reserved', creator: 'Mina Okafor', licence: 'all_rights_reserved' })
+    expect(JSON.stringify(credit)).not.toContain(PUBLISHED.slug)
+  })
+
   test('all rights reserved has no deed', () => {
     const credit = exportCredit({ publication: { ...PUBLISHED, licence: 'all_rights_reserved' }, year: 2026, origin: ORIGIN })
     expect(credit.copyright).toBe('© 2026 Mina Okafor, all rights reserved')
@@ -100,6 +106,13 @@ describe('downloads carry the credit', () => {
     })
     // The exporter's own fields stay.
     expect(asset.version).toBe('2.0')
+  })
+
+  test('GLB of a link-only design: no source in asset.extras', async () => {
+    const unlisted = exportCredit({ publication: { ...PUBLISHED, status: 'unlisted', licence: 'all_rights_reserved' }, year: 2026, origin: ORIGIN })
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial())
+    const { asset } = glbJson(await garmentGlb({ meshes: [mesh], atlas: { width: 1, height: 1 } as HTMLCanvasElement, credit: unlisted }))
+    expect(asset.extras).toEqual({ creator: 'Mina Okafor', licence: 'all_rights_reserved' })
   })
 
   test('GLB without a credit is as before', async () => {

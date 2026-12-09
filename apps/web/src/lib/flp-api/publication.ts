@@ -870,10 +870,9 @@ export async function publishVersion({
       p_display_name: parsed.request.displayName ?? null,
       p_allow_remix: parsed.request.allowRemix ?? null,
       p_audience: parsed.request.audience ?? null,
-      // Only when sent: a request without one (the live panel's audience
-      // switch, an older client) then works against a database from before
-      // `20261209130000_flp_publication_licence` too.
-      ...(parsed.request.licence ? { p_licence: parsed.request.licence } : {}),
+      // Null keeps the current licence. Needs `20261209130000_flp_publication_licence`
+      // (docs/release.md): this app reads `publications.licence` everywhere.
+      p_licence: parsed.request.licence ?? null,
     })
     .single<{ slug: string; status: PublicationStatus; version_seq: number | null; title: string; display_name: string | null }>()
 

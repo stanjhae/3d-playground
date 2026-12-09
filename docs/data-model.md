@@ -244,6 +244,8 @@ Code: `src/lib/flp-api/publication.ts`, the studio panel `src/components/editor/
 - `publications.licence`: `all_rights_reserved` (the default, and every publication from before it), `cc_by_4` or `cc_by_nc_4`, checked by the table.
 - `POST /api/flp/designs/:id/publication` takes `licence`; left out keeps the current one (a first publish: all rights reserved). An unknown value is `422` (the API checks it, and `flp_publish_version` raises `FL422`).
 - `flp_publish_version(..., p_licence text default null)` applies the rules whatever is sent: link-only (`unlisted`) stores `all_rights_reserved` and `allow_remix = false`; a public CC publication stores `allow_remix = true`; under all rights reserved `allow_remix` is the checkbox's choice, as before.
+- A remix is capped by its source (`flp_remix_licence_cap`): no freer than the source's current licence, and all rights reserved once the source is unpublished or gone. A freer request is `422` with "A remix can’t be shared more freely than the design it came from." `GET /api/flp/designs/:id` gives a remix `remix.licenceCap`, so the review greys out what isn't allowed; `remix` is now set whenever `remixed_from_seq` is, so a remix whose original's account was deleted shows "Remix of a design that's no longer public" too.
+- A download's GLB `asset.extras.source` (the share link) is written only for a public design, never a link-only one.
 - Words, deeds and the download credit live in `src/lib/licence-credit.ts`. Downloads (`run-export.ts`) read the studio's last answer for the open design's publication: only a live one names its public name and licence.
 
 ## Remixing

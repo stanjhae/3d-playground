@@ -30,6 +30,8 @@ export const LICENCE_COPY = {
   /** The review's line on what publishing grants, under a CC licence. */
   noReuseCc: 'People see pictures of it, never your design files. Anyone may remix it and reuse what they see, under the licence you chose.',
   deedLink: 'Read the licence',
+  /** Under the select when a remix's source limits the choice. */
+  remixCapped: 'A remix can’t be shared more freely than the design it came from.',
 } as const
 
 /** The order the review offers them in: the one that grants nothing first. */
@@ -59,6 +61,18 @@ export function licenceAllowsRemix({ licence }: { licence: PublicationLicence })
   return licence !== 'all_rights_reserved'
 }
 
+/** How freely each licence lets a design be shared; `flp_licence_rank` in SQL. */
+const RANK: Record<PublicationLicence, number> = { all_rights_reserved: 0, cc_by_nc_4: 1, cc_by_4: 2 }
+
+/**
+ * Whether `licence` is within a remix's `cap` (its source's licence): CC BY
+ * allows all three, CC BY-NC allows itself and all rights reserved, all
+ * rights reserved only itself. No cap (not a remix) allows every licence.
+ */
+export function licenceWithin({ licence, cap }: { licence: PublicationLicence; cap: PublicationLicence | null }) {
+  return cap === null || RANK[licence] <= RANK[cap]
+}
+
 /**
  * The share page's credit under the design: "By Ana · CC BY 4.0". Without a
  * public name there is nobody to name, so only the licence.
@@ -82,7 +96,7 @@ export type ExportCredit = {
   creator: string | null
   licence: PublicationLicence
   licenceUrl?: string
-  /** The share page, while it is live. */
+  /** The share page, only while it is public: a link-only link is for the people it was sent to. */
   source?: string
 }
 
@@ -113,6 +127,7 @@ export function exportCredit({
     creator,
     licence,
     ...(deed ? { licenceUrl: deed } : {}),
-    ...(live ? { source: `${origin}/s/${live.slug}` } : {}),
+    // A file is passed on; a link-only design's link must not travel with it.
+    ...(live?.status === 'published' ? { source: `${origin}/s/${live.slug}` } : {}),
   }
 }

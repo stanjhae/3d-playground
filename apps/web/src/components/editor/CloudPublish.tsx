@@ -25,9 +25,10 @@ import {
 } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
 import type { OwnerPublication, PublicRenderKind, UploadRenderKind } from '../../lib/flp-api/publication'
-import { type PublicationAudience, type PublicationLicence, audienceOfStatus, isLivePublication, isPublicationLicence } from '../../lib/flp-api/contract'
-import { AUDIENCE_COPY, initialAudience, otherAudience } from '../../lib/publish-audience'
-import { LICENCE_COPY, LICENCE_ORDER, licenceAllowsRemix, licenceDeed } from '../../lib/licence-credit'
+import { audienceOfStatus, isLivePublication, isPublicationLicence } from '../../lib/flp-api/contract'
+import { AUDIENCE_COPY, otherAudience } from '../../lib/publish-audience'
+import { LICENCE_COPY, licenceDeed } from '../../lib/licence-credit'
+import { NO_CHOICES, type ReviewChoices, reviewState, withAudience } from '../../lib/publish-review'
 import { colourwaySwatches } from '../../lib/colourways'
 import { type PicturePlan, publishedPicturePlan } from '../../lib/published-pictures'
 import { STILL_RENDERER_VERSION } from '../../lib/still-version'
@@ -181,12 +182,15 @@ export function CloudPublish() {
     ;(reviewing ? reviewRef.current : openRef.current)?.focus()
   }, [reviewing])
   const [displayName, setDisplayName] = useState('')
-  // Remixing: a new publication starts on; a republish starts at its current choice.
-  const [allowRemixChoice, setAllowRemix] = useState<boolean | null>(null)
-  // Who can find it: link-only for a first publish, else what it has now.
-  const [audienceChoice, setAudience] = useState<PublicationAudience | null>(null)
-  // What others may do with it (FLV2-05, FLV2-11): a republish starts at its current licence.
-  const [licenceChoice, setLicence] = useState<PublicationLicence | null>(null)
+  // The review's audience, licence and remix picks (`publish-review.ts`), kept
+  // per design: opening another design starts from that one's publication.
+  const [picked, setPicked] = useState<{ designId: string | null; choices: ReviewChoices }>({ designId: null, choices: NO_CHOICES })
+  const choices = picked.designId === designId ? picked.choices : NO_CHOICES
+  const setChoices = (next: ReviewChoices) => setPicked({ designId, choices: next })
+  // A remix can't be shared more freely than its source (null: not a remix).
+  const licenceCap = useEditorStore((state) =>
+    state.cloud?.remix ? (state.cloud.remix.licenceCap ?? 'all_rights_reserved') : null,
+  )
   // An untitled design is named in the review; blank keeps the starting name.
   const [designName, setDesignName] = useState('')
   // What a blank name publishes as: the colour and cloth ("Oxblood Linen"),
@@ -267,15 +271,15 @@ export function CloudPublish() {
   }, [publishedName, statusKnown])
 
   const liveNow = isLivePublication({ status: publication?.status })
-  const audience = audienceChoice ?? initialAudience({ status: publication?.status })
   const liveAudience = publication && liveNow ? audienceOfStatus({ status: publication.status }) : null
-  // Link-only grants nothing; a public one keeps its licence until another is picked.
-  const licence: PublicationLicence = audience === 'link' ? 'all_rights_reserved' : (licenceChoice ?? publication?.licence ?? 'all_rights_reserved')
-  const licenceIncludesRemix = licenceAllowsRemix({ licence })
+  // Link-only grants nothing; a public one keeps its licence until another is picked,
+  // within a remix's cap; a CC licence implies remixing.
+  const { audience, licence, licenceIncludesRemix, allowRemix, licenceOptions, capped } = reviewState({
+    choices,
+    publication,
+    licenceCap,
+  })
   const licenceDeedUrl = licenceDeed({ licence })
-  // A link-only design can't be remixed, and a CC licence always allows it (the server enforces both too).
-  const allowRemix =
-    audience === 'link' ? false : licenceIncludesRemix || (allowRemixChoice ?? publication?.allowRemix ?? true)
 
   // Just published: focus moves to the published state (link, Copy link, View
   // page, Unpublish) once the server's answer has drawn it.
@@ -555,8 +559,7 @@ export function CloudPublish() {
           ? `Published your latest edits (v${headSeq}). Anyone with the link sees them now.`
           : AUDIENCE_COPY[audience].published,
       )
-      setAudience(null)
-      setLicence(null)
+      setChoices(NO_CHOICES)
       // The review closes; focus goes to the published state once it shows.
       setFocusLive(true)
       setReviewing(false)
@@ -859,11 +862,8 @@ export function CloudPublish() {
                   disabled={busy !== null}
                   aria-labelledby={`publish-audience-${option}-label`}
                   aria-describedby={`publish-audience-${option}-hint`}
-                  onChange={() => {
-                    setAudience(option)
-                    // Link-only reserves all rights: a CC pick doesn't survive going there and back.
-                    if (option === 'link') setLicence(null)
-                  }}
+                  // Link-only reserves all rights: a CC pick doesn't survive going there and back.
+                  onChange={() => setChoices(withAudience({ choices, audience: option }))}
                   className="mt-1 accent-[var(--color-flv-accent)]"
                 />
                 <span className="flex flex-col">
@@ -898,13 +898,13 @@ export function CloudPublish() {
                 disabled={busy !== null}
                 aria-describedby="publish-licence-hint"
                 onChange={(event) => {
-                  if (isPublicationLicence(event.target.value)) setLicence(event.target.value)
+                  if (isPublicationLicence(event.target.value)) setChoices({ ...choices, licence: event.target.value })
                 }}
                 className="min-h-11 rounded-xl border border-flv-line bg-white px-3 text-base"
               >
-                {LICENCE_ORDER.map((option) => (
-                  <option key={option} value={option}>
-                    {LICENCE_COPY.options[option].label}
+                {licenceOptions.map((option) => (
+                  <option key={option.licence} value={option.licence} disabled={!option.allowed}>
+                    {LICENCE_COPY.options[option.licence].label}
                   </option>
                 ))}
               </select>
@@ -918,6 +918,7 @@ export function CloudPublish() {
                     </a>
                   </>
                 ) : null}
+                {capped ? ` ${LICENCE_COPY.remixCapped}` : null}
               </span>
             </div>
           ) : null}
@@ -930,7 +931,7 @@ export function CloudPublish() {
                 // A CC licence already grants adaptation, so remixing comes with it.
                 disabled={busy !== null || licenceIncludesRemix}
                 aria-describedby="publish-allow-remix-hint"
-                onChange={(event) => setAllowRemix(event.target.checked)}
+                onChange={(event) => setChoices({ ...choices, allowRemix: event.target.checked })}
                 className="accent-[var(--color-flv-accent)]"
               />
               <span>
@@ -969,6 +970,8 @@ export function CloudPublish() {
                 reviewToggled.current = true
                 setReviewing(false)
                 setBlankConfirmed(false)
+                // Cancel forgets the picks: the next review starts from the publication.
+                setChoices(NO_CHOICES)
               }}
             >
               Cancel

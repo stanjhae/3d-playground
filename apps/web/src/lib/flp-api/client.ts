@@ -53,8 +53,12 @@ export type DesignSummary = {
 
 export type DesignWithHead = DesignSummary & {
   description: string
-  /** Set on a remix: the original while it is still public, else null. */
-  remix?: { from: RemixLink | null }
+  /**
+   * Set on a remix: the original while it is still public, else null, and
+   * the freest licence it may be published under (its source's; left out
+   * by a server from before licences).
+   */
+  remix?: { from: RemixLink | null; licenceCap?: PublicationLicence }
   head: {
     seq: number
     kind: VersionResponse['kind']

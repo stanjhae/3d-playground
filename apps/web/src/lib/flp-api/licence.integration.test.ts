@@ -24,12 +24,13 @@ const env = baseEnv ? { ...baseEnv, rateLimits: { publish: 1000, save: 1000 } } 
 const DOCUMENT = withImageAsset({ document: GOLDEN_DOCUMENT, assetId: 'asset_lib_cross-simple' })
 const RENDERS = PUBLIC_RENDER_KINDS.map((kind) => ({ kind, data: btoa(String.fromCharCode(...TINY_JPEG)) }))
 
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'DELETE'
 
 describe.skipIf(!env)('publication licences against local Supabase', () => {
   const serverEnv = env as FlpServerEnv
   let admin: SupabaseClient
   let owner: Account
+  let remixer: Account
 
   function api({ path, method = 'GET', token, body }: { path: string; method?: Method; token?: string; body?: unknown }) {
     return handleFlpRequest({
@@ -62,6 +63,27 @@ describe.skipIf(!env)('publication licences against local Supabase', () => {
     return created.designId
   }
 
+  /** The remixer's copy of `slug`, with its views uploaded so it can be published. */
+  async function remixOf({ slug }: { slug: string }) {
+    const { designId } = await ok<{ designId: string }>({
+      path: `public/${slug}/remix`,
+      method: 'POST',
+      token: remixer.token,
+      body: { mutationKey: crypto.randomUUID(), seq: 1 },
+    })
+    await ok({ path: `designs/${designId}/renders`, method: 'POST', token: remixer.token, body: { seq: 1, renders: RENDERS } })
+    return designId
+  }
+
+  function publishRemix({ designId, licence }: { designId: string; licence?: PublicationLicence }) {
+    return api({
+      path: `designs/${designId}/publication`,
+      method: 'POST',
+      token: remixer.token,
+      body: { seq: 1, audience: 'public', ...(licence ? { licence } : {}) },
+    })
+  }
+
   function publish({
     designId,
     ...choices
@@ -90,11 +112,15 @@ describe.skipIf(!env)('publication licences against local Supabase', () => {
   beforeAll(async () => {
     admin = createClient(serverEnv.url, serverEnv.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
     owner = await createAccount({ admin, env: serverEnv, label: 'licence-owner' })
+    remixer = await createAccount({ admin, env: serverEnv, label: 'licence-remixer' })
     await acceptTermsFor({ admin, account: owner })
+    await acceptTermsFor({ admin, account: remixer })
   })
 
   afterAll(async () => {
-    if (owner) await admin.auth.admin.deleteUser(owner.id)
+    for (const account of [owner, remixer]) {
+      if (account) await admin.auth.admin.deleteUser(account.id)
+    }
   })
 
   test('a CC BY publish is stored, turns remixing on, and the public page credits it', async () => {
@@ -145,5 +171,34 @@ describe.skipIf(!env)('publication licences against local Supabase', () => {
     expect(response.status).toBe(422)
     const { count } = await admin.from('publications').select('*', { count: 'exact', head: true }).eq('design_id', designId)
     expect(count).toBe(0)
+  })
+
+  test('a remix of a CC BY-NC design is offered no freer licence, and refused one with a reason', async () => {
+    const sourceId = await design({ title: 'Source tee' })
+    const source = await publish({ designId: sourceId, audience: 'public', licence: 'cc_by_nc_4' })
+    const remixId = await remixOf({ slug: source.slug })
+
+    const opened = await ok<{ remix?: { licenceCap?: string } }>({ path: `designs/${remixId}`, token: remixer.token })
+    expect(opened.remix?.licenceCap).toBe('cc_by_nc_4')
+
+    const refused = await publishRemix({ designId: remixId, licence: 'cc_by_4' })
+    expect(refused.status).toBe(422)
+    expect(((await refused.json()) as { error: { message: string } }).error.message).toBe(
+      'A remix can’t be shared more freely than the design it came from.',
+    )
+
+    expect((await publishRemix({ designId: remixId, licence: 'cc_by_nc_4' })).status).toBe(200)
+  })
+
+  test('once its source is unpublished, a remix is capped at all rights reserved', async () => {
+    const sourceId = await design({ title: 'Withdrawn tee' })
+    const source = await publish({ designId: sourceId, audience: 'public', licence: 'cc_by_4' })
+    const remixId = await remixOf({ slug: source.slug })
+    expect((await api({ path: `designs/${sourceId}/publication`, method: 'DELETE', token: owner.token })).status).toBe(204)
+
+    const opened = await ok<{ remix?: { licenceCap?: string } }>({ path: `designs/${remixId}`, token: remixer.token })
+    expect(opened.remix?.licenceCap).toBe('all_rights_reserved')
+    expect((await publishRemix({ designId: remixId, licence: 'cc_by_nc_4' })).status).toBe(422)
+    expect((await publishRemix({ designId: remixId, licence: 'all_rights_reserved' })).status).toBe(200)
   })
 })
