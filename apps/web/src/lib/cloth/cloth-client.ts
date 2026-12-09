@@ -3,7 +3,7 @@ import { hashPattern } from '../pattern/pattern-hash.ts'
 import type { ColliderBuild } from './colliders.ts'
 import { deviceCollisionMode } from './collision-mode.ts'
 import type { DrapeMessage, DrapeRequest, DrapedMesh } from './drape-job.ts'
-import { SOLVER_VERSION } from './solver.ts'
+import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from './solver.ts'
 
 /**
  * Drapes patterns in the cloth worker for the studio. Only the newest
@@ -51,7 +51,7 @@ export function createDrapeClient({
 
   async function keyFor(pattern: CanonicalPattern, build: ColliderBuild) {
     // A light-mode drape is a little different from a full one: keep them apart.
-    return `${await hashPattern({ pattern })}|${build}|${SOLVER_VERSION}${collision === 'light' ? '|light' : ''}`
+    return `${await hashPattern({ pattern })}|${build}|${SOLVER_VERSION}|e${DRAPE_ENGINE_VERSION}${collision === 'light' ? '|light' : ''}`
   }
 
   return {

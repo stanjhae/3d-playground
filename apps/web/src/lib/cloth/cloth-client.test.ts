@@ -13,6 +13,7 @@ function cannedMesh(): DrapedMesh {
     pieceOf: new Uint16Array(3),
     pieceIds: ['front'],
     solverVersion: 1,
+    engineVersion: 2,
     settled: true,
     seconds: 1,
   }

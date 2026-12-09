@@ -285,18 +285,18 @@ While designing, the owner opens **Mood board** from the studio rail (on a phone
 
 ## Draped pattern meshes (Workflow 1, pattern v1)
 
-A design in Pattern mode is its sewing pattern draped by the studio's cloth solver (`docs/canonical-document.md`). The settled mesh is stored once per owner, pattern hash and solver version in `pattern_meshes` (migration `20261120090000_flp_pattern_meshes`):
+A design in Pattern mode is its sewing pattern draped by the studio's cloth solver (`docs/canonical-document.md`). The settled mesh is stored once per owner, pattern hash, solver version and drape-engine version in `pattern_meshes` (migrations `20261120090000_flp_pattern_meshes`, `20261210090000_flp_pattern_mesh_engine`):
 
-- **Columns:** `owner_id`, `pattern_hash` (`hashPattern`), `solver_version`, `status` (`pending` or `ready`), `storage_path`, and `sha256` and `byte_size` once ready. Owners read their own rows; only the service role writes.
-- **The file** is FLPM v1 (`src/lib/pattern/mesh-codec.ts`, about 40 KB for a tee, 1 MiB at most) at `<owner>/meshes/<hash>-s<solver>.flpm` in the private `design-assets` bucket. The bucket now also takes `application/octet-stream`. Image assets are still checked byte by byte on finalize. Meshes are removed with the account, like every upload.
+- **Columns:** `owner_id`, `pattern_hash` (`hashPattern`), `solver_version`, `engine_version` (`DRAPE_ENGINE_VERSION`: how the pieces were meshed; 1 for every mesh stored before 10 Dec 2026, 2 since the constrained triangulation), `status` (`pending` or `ready`), `storage_path`, and `sha256` and `byte_size` once ready. Owners read their own rows; only the service role writes.
+- **The file** is FLPM v2 (`src/lib/pattern/mesh-codec.ts`, about 40 KB for a tee, 1 MiB at most; v1 files, which have no engine field, still read as engine 1) at `<owner>/meshes/<hash>-s<solver>.flpm` for engine 1 and `<hash>-s<solver>-e<engine>.flpm` from engine 2 on, in the private `design-assets` bucket. The bucket now also takes `application/octet-stream`. Image assets are still checked byte by byte on finalize. Meshes are removed with the account, like every upload.
 - **API:**
-  - `POST /pattern-meshes { patternHash, solverVersion }` returns the ready mesh, or reserves an upload.
-  - `POST /pattern-meshes/finalize` checks the upload is an FLPM file naming this pattern and solver, within size, and marks it ready. Otherwise it removes the file and returns 422.
-  - `GET /pattern-meshes?hash=&solver=` returns a signed read URL.
+  - `POST /pattern-meshes { patternHash, solverVersion, engineVersion }` returns the ready mesh for exactly that key, or reserves an upload. A missing `engineVersion` is 1, as older clients only draped with engine 1.
+  - `POST /pattern-meshes/finalize` checks the upload is an FLPM file naming this pattern, solver and engine, within size, and marks it ready. Otherwise it removes the file and returns 422.
+  - `GET /pattern-meshes?hash=&solver=&engine=` returns a signed read URL for the newest ready mesh of that pattern and solver whose engine is at most `engine`. So a design draped before an engine change keeps loading its stored mesh (decision rule 2), and only a pattern edit drapes it afresh with the new engine.
   - Writes count against the `upload` rate limit.
 - **Quota:** 300 meshes per account (`FL429`).
 - **When the studio stores one:** when a drape has been left unchanged for 30 s, and always before publishing. Loading a saved design fetches its stored mesh before draping.
-- **Publishing:** a version whose content has a pattern publishes only once its mesh is stored. Otherwise the request gets 422 with `$.pattern: no draped mesh`. The public page shows the published views, which are captured from the drape, so it never simulates.
+- **Publishing:** a version whose content has a pattern publishes only once its mesh is stored (by the current solver, and the current engine or an older one). Otherwise the request gets 422 with `$.pattern: no draped mesh`. The public page shows the published views, which are captured from the drape, so it never simulates.
 
 ## History, checkpoints and restore (S07 #176, S08 #177)
 

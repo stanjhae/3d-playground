@@ -3,7 +3,7 @@ import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { addTrims } from '../pattern/trim-cloth.ts'
 import { type ColliderBuild, bodyColliders } from './colliders.ts'
 import type { SelfCollisionMode } from './self-collision.ts'
-import { SOLVER_VERSION, simulateCloth } from './solver.ts'
+import { DRAPE_ENGINE_VERSION, SOLVER_VERSION, simulateCloth } from './solver.ts'
 
 /**
  * One drape, start to finish, as the cloth worker runs it: build the cloth
@@ -31,6 +31,8 @@ export type DrapedMesh = {
   pieceOf: Uint16Array
   pieceIds: string[]
   solverVersion: number
+  /** `DRAPE_ENGINE_VERSION` that meshed it; 1 for meshes stored before engine versions. */
+  engineVersion: number
   settled: boolean
   /** Simulated seconds. */
   seconds: number
@@ -107,6 +109,7 @@ export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage,
       pieceOf: built.pieceOf,
       pieceIds: built.pieceIds,
       solverVersion: SOLVER_VERSION,
+      engineVersion: DRAPE_ENGINE_VERSION,
       settled: result.settled,
       seconds: result.seconds,
     }

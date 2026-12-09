@@ -11,7 +11,7 @@ import { buildPatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
 import { withoutTrims } from '../../lib/pattern/trims'
 import { TRIMS } from '../../lib/studio-flags'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
-import { SOLVER_VERSION } from '../../lib/cloth/solver'
+import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from '../../lib/cloth/solver'
 import { useEditorStore } from '../../lib/editor-store'
 import { fetchStoredMesh, storeMesh } from '../../lib/pattern/mesh-sync'
 import { resolveTemplate } from '../../lib/template-manifest'
@@ -80,7 +80,7 @@ export default function PatternGarment({
 
       if (cloudDesign) {
         usePatternDrape.setState({ state: 'draping', progress: 0 })
-        const stored = await fetchStoredMesh({ pattern, solverVersion: SOLVER_VERSION })
+        const stored = await fetchStoredMesh({ pattern, solverVersion: SOLVER_VERSION, engineVersion: DRAPE_ENGINE_VERSION })
 
         if (!live) {
           return

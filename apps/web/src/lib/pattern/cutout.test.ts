@@ -139,27 +139,29 @@ describe('meshing a piece with holes', () => {
 })
 
 describe('patterns without holes are untouched', () => {
-  // Pinned from master before cut-outs: every template's cloth, bit for bit.
+  // Every template's cloth, bit for bit: pinned on master before cut-outs,
+  // and again for drape engine 2 (constrained triangulation). A change here
+  // changes drapes, so it needs a new DRAPE_ENGINE_VERSION.
   const PINNED: Record<string, string> = {
-    'coat@1': '156e72f1',
-    'crop@1': 'fbd83537',
-    'dress@1': 'dfebff18',
-    'gown@1': '610e8be8',
-    'hoodie@1': 'a9a4bf38',
-    'mixed@1': '62713b0d',
-    'overall@1': '9d3f47fc',
-    'slip@1': 'b4c5c172',
-    'suit@1': 'ced51649',
-    'tailored@1': '466447b9',
-    'tee-crew-short@4': '0ad31dd6',
-    'tee-crew-short@5': '0ad31dd6',
-    'tee-crew-short@6': '0ad31dd6',
-    'tee-crew-short@7': '0ad31dd6',
-    'trousers@1': '3c48fa2c',
-    'vest@1': '8d98e9da',
+    'coat@1': 'a97343e5',
+    'crop@1': '71e7ebd7',
+    'dress@1': '381012a0',
+    'gown@1': '5d68d3f8',
+    'hoodie@1': '0b4c333c',
+    'mixed@1': '2c7cdeb1',
+    'overall@1': '493a3534',
+    'slip@1': 'bdfa5afa',
+    'suit@1': '0bc1b56d',
+    'tailored@1': '4ff8da19',
+    'tee-crew-short@4': '69fc21de',
+    'tee-crew-short@5': '69fc21de',
+    'tee-crew-short@6': '69fc21de',
+    'tee-crew-short@7': '69fc21de',
+    'trousers@1': '7c759604',
+    'vest@1': 'f64f48a2',
   }
 
-  test('every template builds the same cloth as before cut-outs', () => {
+  test('every template builds the same cloth as before cut-outs (engine 2)', () => {
     const now: Record<string, string> = {}
 
     for (const key of PATTERN_TEMPLATE_KEYS) {
