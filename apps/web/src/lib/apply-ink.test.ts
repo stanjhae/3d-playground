@@ -1,7 +1,7 @@
-import { BoxGeometry, Mesh, MeshStandardMaterial, Texture, type WebGLProgramParametersWithUniforms } from 'three'
+import { BoxGeometry, BufferAttribute, Mesh, MeshStandardMaterial, Texture, type WebGLProgramParametersWithUniforms } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { ALBEDO_CEILING, ALBEDO_HOLD, ALBEDO_KNEE, INK_OVER, bindInkMap, fillUnprintedUv, heldAlbedo } from './apply-ink'
+import { ALBEDO_CEILING, ALBEDO_HOLD, ALBEDO_KNEE, CLOTH_AO_ATTRIBUTE, INK_OVER, bindInkMap, fillUnprintedUv, heldAlbedo } from './apply-ink'
 
 /** What three hands `onBeforeCompile` when it builds the material's program. */
 function compile({ material }: { material: MeshStandardMaterial }) {
@@ -117,5 +117,45 @@ describe('mending stray unprinted triangles', () => {
     // One corner in five unprinted is more than a stray fold by default.
     expect(fillUnprintedUv({ uv, positions })).toBeNull()
     expect(fillUnprintedUv({ uv: uv.slice(0, 8), positions: positions.slice(0, 12) })).toBeNull()
+  })
+})
+
+describe("a drape's baked occlusion", () => {
+  const fullShader = () =>
+    ({
+      uniforms: {},
+      vertexShader: '#include <common>\n#include <uv_vertex>\n#include <begin_vertex>',
+      fragmentShader: '#include <common>\n#include <map_fragment>\n#include <aomap_fragment>',
+    }) as unknown as WebGLProgramParametersWithUniforms
+
+  function occluded() {
+    const geometry = new BoxGeometry()
+    geometry.setAttribute(CLOTH_AO_ATTRIBUTE, new BufferAttribute(new Uint8Array(geometry.getAttribute('position').count).fill(128), 1, true))
+    return geometry
+  }
+
+  test('shades the cloth from its vertex attribute, printed or plain, in programs of its own', () => {
+    for (const inkMap of [null, new Texture()]) {
+      const material = new MeshStandardMaterial()
+      bindInkMap({ meshes: [new Mesh(occluded(), material)], inkMap })
+      const shader = fullShader()
+      material.onBeforeCompile(shader, undefined as never)
+
+      expect(material.customProgramCacheKey()).toMatch(/-ao$/)
+      expect(shader.vertexShader).toContain(`attribute float ${CLOTH_AO_ATTRIBUTE};`)
+      expect(shader.vertexShader).toContain(`vClothAo = ${CLOTH_AO_ATTRIBUTE};`)
+      expect(shader.fragmentShader).toContain('reflectedLight.indirectDiffuse *= vClothAo;')
+      // The albedo hold is still there.
+      expect(shader.fragmentShader).toContain(ALBEDO_HOLD)
+    }
+  })
+
+  test('a mesh without it keeps the shaders it had', () => {
+    const material = new MeshStandardMaterial()
+    bindInkMap({ meshes: [new Mesh(new BoxGeometry(), material)], inkMap: new Texture() })
+    const shader = fullShader()
+    material.onBeforeCompile(shader, undefined as never)
+    expect(material.customProgramCacheKey()).toBe('cloth-ink')
+    expect(shader.vertexShader).not.toContain(CLOTH_AO_ATTRIBUTE)
   })
 })

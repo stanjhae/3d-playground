@@ -44,6 +44,8 @@ import { pickedSide, usePatternBuild } from '../../lib/pattern/build-store'
 import { addButton, addButtonSomewhere, addPocket, defaultPocketPiece, defaultTrimPiece, describeTrim, flapButtonAt, flapShape, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
 import type { Point2 } from '../../lib/pattern/triangulate'
 import { SelectedTrimTools, TrimTools } from './TrimTools'
+import { type PatternLink, linkKey, usePatternLink } from '../../lib/pattern/pattern-link'
+import { StrainMapControls } from './StrainMapControls'
 
 // The AI suggestion loads only with `VITE_AI_ASSIST`; the literal env read drops its chunk otherwise.
 const AiAssist = import.meta.env.VITE_AI_ASSIST === 'true' ? lazy(() => import('./AiAssist')) : null
@@ -121,6 +123,24 @@ export default function PatternEditor() {
 
   // A stored change (undo, another tab) drops any stale preview.
   useEffect(() => setPreview(null), [stored])
+
+  // A tap on the draped cloth picks its piece here (pattern-link.ts).
+  const tapped = usePatternLink((state) => state.tapped)
+  const lit = usePatternLink((state) => state.lit)
+  const setHover = usePatternLink((state) => state.setHover)
+
+  useEffect(() => {
+    if (!tapped) {
+      return
+    }
+
+    setSelected(null)
+    setEdge(null)
+    setHole(null)
+    setPieceFocus(tapped.pieceId)
+    const label = useEditorStore.getState().document.pattern?.pattern.pieces.find((piece) => piece.id === tapped.pieceId)?.label ?? 'A piece'
+    setAnnounce(`${label} picked on the garment`)
+  }, [tapped])
 
   useEffect(() => {
     const selector = pendingFocus.current
@@ -640,7 +660,10 @@ export default function PatternEditor() {
                 fillRule="evenodd"
                 stroke="none"
                 data-piece-fill={piece.id}
+                data-focused={pieceFocus === piece.id}
                 className={placing ? 'cursor-crosshair' : undefined}
+                onPointerEnter={() => setHover({ kind: 'piece', pieceId: piece.id })}
+                onPointerLeave={() => setHover(null)}
                 onClick={(event) => {
                   if (placing) {
                     const at = sheetPoint(event)
@@ -707,6 +730,8 @@ export default function PatternEditor() {
                       aria-pressed={sewing ? picked !== null : isSelected}
                       className="cursor-pointer outline-none focus-visible:stroke-flv-ink/30"
                       data-edge={`${piece.id}:${entry.index}`}
+                      onPointerEnter={() => setHover(edgeLink(piece.id, entry))}
+                      onPointerLeave={() => setHover(null)}
                       onClick={() => (sewing ? pickEdge(piece, entry) : selectEdge(piece, entry))}
                       onFocus={() => (sewing ? setAnnounce(describeEdge({ piece, edge: entry })) : selectEdge(piece, entry))}
                       onKeyDown={(event) => onEdgeKey(event, piece, entry)}
@@ -809,6 +834,18 @@ export default function PatternEditor() {
           )
         })}
       </svg>
+
+      {/* The 3D cloth lights what's selected here; this says what it lit. */}
+      <LinkSync link={drawnEdge && edgePiece ? edgeLink(edgePiece.id, drawnEdge) : toolPieceId ? { kind: 'piece', pieceId: toolPieceId } : null} />
+      <span
+        hidden
+        data-testid="pattern-3d-link"
+        data-link={linkKey(lit?.link ?? null)}
+        data-pieces={lit?.pieces.join(',') ?? ''}
+        data-triangles={lit?.triangles ?? 0}
+      />
+
+      <StrainMapControls />
 
       {toolEdge && storedPiece && !sewing ? (
         <EdgeTools
@@ -1383,4 +1420,29 @@ function TrimMarks({
       })}
     </g>
   )
+}
+
+/** An edge's link to the cloth: its seam (both sides), or the edge alone when it's open. */
+function edgeLink(pieceId: string, edge: SheetEdge): PatternLink {
+  return edge.seam ? { kind: 'seam', seamId: edge.seam.id } : { kind: 'edge', pieceId, index: edge.index }
+}
+
+/** Hands the editor's selection to the 3D cloth, and lets it go when the editor closes. */
+function LinkSync({ link }: { link: PatternLink | null }) {
+  const key = linkKey(link)
+
+  useEffect(() => {
+    usePatternLink.getState().setSelected(link)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  useEffect(
+    () => () => {
+      usePatternLink.getState().setSelected(null)
+      usePatternLink.getState().setHover(null)
+    },
+    [],
+  )
+
+  return null
 }

@@ -1,5 +1,6 @@
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Uint32BufferAttribute } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Uint32BufferAttribute } from 'three'
 
+import { CLOTH_AO_ATTRIBUTE } from '../apply-ink.ts'
 import { disposeObjectTree } from '../dispose-object.ts'
 
 import { BODY_LANDMARKS } from '../cloth/colliders.ts'
@@ -138,6 +139,12 @@ export function buildPatternScene({
   geometry.setAttribute('uv', new Float32BufferAttribute(fabricUv, 2))
   geometry.setAttribute('uv1', new Float32BufferAttribute(patternPrintUv({ mesh, render, panelUv }), 2))
   geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1))
+
+  // Baked ambient occlusion, read by the cloth shader (`apply-ink.ts`): 0–1 from a byte.
+  if (mesh.occlusion) {
+    geometry.setAttribute(CLOTH_AO_ATTRIBUTE, new BufferAttribute(mesh.occlusion, 1, true))
+  }
+
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()
 

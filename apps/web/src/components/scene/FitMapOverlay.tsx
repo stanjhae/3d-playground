@@ -1,32 +1,13 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  DoubleSide,
-  type Group,
-  type InterleavedBufferAttribute,
-  Mesh,
-  MeshLambertMaterial,
-  SRGBColorSpace,
-  Vector3,
-} from 'three'
+import { Color, DoubleSide, type Group, Mesh, MeshLambertMaterial, SRGBColorSpace, Vector3 } from 'three'
 
 import { ARM_LENGTH, ARM_START, armFrame, type ArmPose, type AvatarMeasurements } from '../../lib/avatar-geometry'
+import { addSkin, isSkin, removeSkin, type Skin, skinStale } from '../../lib/cloth-skin'
 import { easeAtHeight, easeColor, estimateFit, type FitSize } from '../../lib/fit-estimate'
 
 /** Within this of an arm's axis (metres, base frame), cloth is sleeve. */
 const SLEEVE_REACH = 0.09
-
-/** A new attribute over the same data, so it gets its own GPU buffer. */
-function ownAttribute(attribute: BufferAttribute | InterleavedBufferAttribute) {
-  return attribute instanceof BufferAttribute
-    ? new BufferAttribute(attribute.array, attribute.itemSize, attribute.normalized)
-    : attribute.clone()
-}
-
-type Overlay = { source: Mesh; geometry: BufferGeometry; position: unknown; mesh: Mesh }
 
 /**
  * The fit map: a coloured skin over every mesh of the worn garment, tight
@@ -53,7 +34,7 @@ export default function FitMapOverlay({
 }) {
   const fits = useMemo(() => estimateFit({ garmentId, size, measurements }), [garmentId, measurements, size])
   const invalidate = useThree((state) => state.invalidate)
-  const overlays = useRef<Overlay[]>([])
+  const overlays = useRef<Skin[]>([])
   const material = useRef<MeshLambertMaterial | null>(null)
 
   if (!material.current) {
@@ -69,10 +50,7 @@ export default function FitMapOverlay({
   }
 
   const clear = () => {
-    for (const overlay of overlays.current) {
-      overlay.source.remove(overlay.mesh)
-      overlay.geometry.dispose()
-    }
+    overlays.current.forEach(removeSkin)
     overlays.current = []
   }
 
@@ -95,13 +73,11 @@ export default function FitMapOverlay({
 
     const sources: Mesh[] = []
     root.traverse((object) => {
-      if (object instanceof Mesh && !object.userData.fitMap && object.geometry.getAttribute('position')) sources.push(object)
+      if (object instanceof Mesh && !isSkin(object) && object.geometry.getAttribute('position')) sources.push(object)
     })
 
     // A mesh re-fitted or reshaped since gets a new skin.
-    const stale = overlays.current.some(
-      (overlay) => !sources.includes(overlay.source) || overlay.position !== overlay.source.geometry.getAttribute('position'),
-    )
+    const stale = overlays.current.some((overlay) => skinStale(overlay, sources))
     if (!stale && overlays.current.length === sources.length) return
 
     clear()
@@ -141,21 +117,7 @@ export default function FitMapOverlay({
         colors[index * 3 + 2] = color.b
       }
 
-      // Its own attributes over the garment's arrays: disposing the overlay
-      // must not delete the GPU buffers the garment is drawn from.
-      const geometry = new BufferGeometry()
-      geometry.setAttribute('position', ownAttribute(position))
-      const normal = source.geometry.getAttribute('normal')
-      if (normal) geometry.setAttribute('normal', ownAttribute(normal))
-      if (source.geometry.index) geometry.setIndex(ownAttribute(source.geometry.index))
-      geometry.setAttribute('color', new BufferAttribute(colors, 3))
-      const mesh = new Mesh(geometry, material.current!)
-      mesh.name = 'fit-map'
-      mesh.userData.fitMap = true
-      // Never picked: taps go to the garment underneath.
-      mesh.raycast = () => {}
-      source.add(mesh)
-      overlays.current.push({ source, geometry, position, mesh })
+      overlays.current.push(addSkin({ source, material: material.current!, name: 'fit-map', color: colors }))
     }
 
     invalidate()

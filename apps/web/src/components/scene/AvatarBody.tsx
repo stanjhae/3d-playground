@@ -187,7 +187,9 @@ export function AvatarBody({
   // And the legs stand as the model's trouser legs fall, so they stay inside them.
   const legPose = useMemo(() => modelLegPose({ modelSrc }), [modelSrc])
   // The fit map is the studio's (the share page passes its own figure and shows none).
-  const fitSize = useFitViewStore((state) => (measurementsProp ? null : state.fitMap ? state.size : null))
+  // A design with a pattern shows its strain map instead (PatternGarment).
+  const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
+  const fitSize = useFitViewStore((state) => (measurementsProp || hasPattern ? null : state.fitMap ? state.size : null))
   const garmentRef = useRef<Group>(null)
   // Which styled figure is up: a new build keeps the old one's until it loads.
   const [readyBuild, setReadyBuild] = useState<'male' | 'female' | null>(null)

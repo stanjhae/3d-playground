@@ -173,8 +173,8 @@ The gap is getting work that already exists outside the studio in:
 | DXF-AAMA/ASTM pattern import, with scale, notches and grain lines ([CLO](https://support.clo3d.com/hc/en-us/articles/115012380628-Import-DXF), [Style3D](https://help.style3d.com/studio/en/c2c8/6cc0/60d0/a589)) | Export only |
 | Paper digitising: a digitiser table, or a phone photo corrected for perspective and scale ([DartSide](https://apps.apple.com/app/id6468904118), [PatternScan Pro](https://www.emborado.de/en/blog/posts/patternscan-pro)) | None |
 | Pieces arranged on the avatar and seams suggested | Our own families only; seams paired by hand |
-| Strain and fit maps from the simulation ([CLO](https://support.clo3d.com/hc/articles/115012227287-Strain-Map)) | `fit-estimate.ts`, an estimate |
-| Linked 2D and 3D windows | Separate views |
+| Strain and fit maps from the simulation ([CLO](https://support.clo3d.com/hc/articles/115012227287-Strain-Map)) | `fit-estimate.ts`, an estimate. Since Phase D, a strain map measured from the drape (Global and Fabric scales) for designs with a pattern |
+| Linked 2D and 3D windows | Separate views. Since Phase D, linked: a piece or seam picked in 2D lights on the cloth, and a tap on the cloth picks its piece |
 | 3D pen on the avatar, flattened to pieces ([CLO](https://support.clo3d.com/hc/en-us/articles/115008890627-Flatten)) | None |
 
 How we beat them is by taking the designer's natural artefact: a photo of a paper flat sketch, drawn on a printed marker sheet, traced into "Draw a garment" and draped, on a phone, with no install and no pattern maker. A pro who brings a DXF should get it sewn, draped and strain-mapped.
@@ -188,7 +188,7 @@ The phases:
   - BVH picking on the garment.
 - **B.** Paper capture: ArUco marker sheet, rectify, trace in a worker, a photo underlay in Draw a garment, a wider interpreter.
 - **C.** Pattern import (DXF-AAMA/ASTM and SVG), piece roles and auto-sew suggestions, and a constrained triangulation with a drape-engine version.
-- **D.** A real strain map from the stored drape against the flat pieces; linked 2D/3D selection; baked per-vertex ambient occlusion; weave detail maps in mm.
+- **D.** A real strain map from the stored drape against the flat pieces; linked 2D/3D selection; baked per-vertex ambient occlusion; weave detail maps in mm. All but the weave maps were built on 9 Dec (`docs/decisions.md`).
 - **E.** Later:
   - AR on the share page (`USDZExporter` and Scene Viewer);
   - 3D pen and flatten (LSCM/ARAP);

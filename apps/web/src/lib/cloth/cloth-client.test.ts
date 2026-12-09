@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { fixtureTeePattern } from '../pattern/pattern-fixtures'
 import { DrapeCancelled, createDrapeClient } from './cloth-client'
-import { type DrapeMessage, type DrapeRequest, type DrapedMesh, runDrapeJob } from './drape-job'
+import { type DrapeMessage, type DrapeRequest, type DrapedMesh, type OcclusionRequest, runDrapeJob } from './drape-job'
 
 function cannedMesh(): DrapedMesh {
   return {
@@ -32,7 +32,14 @@ function fakeWorkers({ hold = false } = {}) {
       terminate: () => {
         record.terminated = true
       },
-      postMessage: (request: DrapeRequest) => {
+      postMessage: (request: DrapeRequest | OcclusionRequest) => {
+        // A bake answers at once: every vertex open.
+        if (request.type === 'occlusion') {
+          const occlusion = new Uint8Array(request.positions.length / 3).fill(200)
+          setTimeout(() => worker.onmessage?.({ data: { type: 'occluded', job: request.job, occlusion } } as MessageEvent<DrapeMessage>))
+          return
+        }
+
         record.requests.push(request)
 
         const answer = () => {
@@ -71,6 +78,10 @@ describe('the drape job', () => {
       expect(mesh.pieceOf.length).toBe(vertices)
       expect(Math.max(...mesh.indices)).toBeLessThan(vertices)
       expect(mesh.pieceIds).toEqual(['front', 'back', 'sleeveR', 'sleeveL'])
+      // Baked once settled: every vertex has its occlusion, some of it shaded (folds, under the arm).
+      expect(mesh.occlusion).toHaveLength(vertices)
+      expect(Math.min(...mesh.occlusion!)).toBeLessThan(255)
+      expect(Math.max(...mesh.occlusion!)).toBe(255)
       expect(Math.hypot(mesh.normals[0]!, mesh.normals[1]!, mesh.normals[2]!)).toBeCloseTo(1, 5)
     }
   }, 20_000)
@@ -154,5 +165,28 @@ describe('the drape client', () => {
     expect(await client.drape({ pattern: fixtureTeePattern() })).toBe(stored)
     expect(spawned).toHaveLength(0)
     expect(client.runs).toBe(0)
+  })
+
+  test('a stored mesh has its occlusion baked in a worker of its own, once', async () => {
+    const { spawn, spawned } = fakeWorkers()
+    const client = createDrapeClient({ spawn })
+    const stored = cannedMesh()
+    const baked = await client.withOcclusion({ mesh: stored })
+    expect(Array.from(baked.occlusion!)).toEqual([200, 200, 200])
+    // Not a drape: none counted, and a second ask is answered from the mesh.
+    expect(client.runs).toBe(0)
+    expect(spawned).toHaveLength(1)
+    await client.withOcclusion({ mesh: baked })
+    expect(spawned).toHaveLength(1)
+  })
+
+  test('without workers, the bake runs here', async () => {
+    const client = createDrapeClient({
+      spawn: () => {
+        throw new Error('No workers here')
+      },
+    })
+    const baked = await client.withOcclusion({ mesh: cannedMesh() })
+    expect(Array.from(baked.occlusion!)).toEqual([255, 255, 255])
   })
 })

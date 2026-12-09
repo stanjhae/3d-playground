@@ -2,7 +2,8 @@ import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { hashPattern } from '../pattern/pattern-hash.ts'
 import type { ColliderBuild } from './colliders.ts'
 import { deviceCollisionMode } from './collision-mode.ts'
-import type { DrapeMessage, DrapeRequest, DrapedMesh } from './drape-job.ts'
+import type { DrapeMessage, DrapeRequest, DrapedMesh, OcclusionRequest } from './drape-job.ts'
+import { bakeOcclusion } from './occlusion.ts'
 import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from './solver.ts'
 
 /**
@@ -20,7 +21,7 @@ export class DrapeCancelled extends Error {
 }
 
 type WorkerLike = {
-  postMessage: (message: DrapeRequest) => void
+  postMessage: (message: DrapeRequest | OcclusionRequest) => void
   terminate: () => void
   onmessage: ((event: MessageEvent<DrapeMessage>) => void) | null
   onerror: ((event: ErrorEvent) => void) | null
@@ -133,6 +134,10 @@ export function createDrapeClient({
             return
           }
 
+          if (message.type !== 'done') {
+            return
+          }
+
           cache.set(key, message.mesh)
 
           while (cache.size > CACHE_LIMIT) {
@@ -163,6 +168,56 @@ export function createDrapeClient({
         },
       )
       return promise
+    },
+
+    /**
+     * The mesh with its ambient occlusion baked (`occlusion.ts`): a fresh
+     * drape has it already; a stored one is baked in a worker of its own,
+     * so a drape running meanwhile carries on. Off the main thread where
+     * workers run; on it where they don't.
+     */
+    async withOcclusion({ mesh }: { mesh: DrapedMesh }): Promise<DrapedMesh> {
+      if (mesh.occlusion) {
+        return mesh
+      }
+
+      const occlusion = await new Promise<Uint8Array>((resolve) => {
+        let baker: WorkerLike | null = null
+        const inline = () => {
+          baker?.terminate()
+          resolve(bakeOcclusion(mesh))
+        }
+
+        try {
+          baker = spawn()
+        } catch {
+          inline()
+          return
+        }
+
+        const worker = baker
+        worker.onmessage = (event) => {
+          worker.terminate()
+
+          if (event.data.type === 'occluded') {
+            resolve(event.data.occlusion)
+          } else {
+            inline()
+          }
+        }
+        worker.onerror = inline
+        worker.postMessage({
+          type: 'occlusion',
+          job: 0,
+          positions: mesh.positions.slice(),
+          normals: mesh.normals.slice(),
+          indices: mesh.indices.slice(),
+        })
+      })
+
+      // The cache keeps the baked mesh, so undo and redo don't bake again.
+      mesh.occlusion = occlusion
+      return mesh
     },
 
     /** Ends any drape, including one still being prepared. */

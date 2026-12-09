@@ -2,6 +2,7 @@ import { clothFromPattern } from '../pattern/build-cloth.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { addTrims } from '../pattern/trim-cloth.ts'
 import { type ColliderBuild, bodyColliders } from './colliders.ts'
+import { bakeOcclusion } from './occlusion.ts'
 import type { SelfCollisionMode } from './self-collision.ts'
 import { DRAPE_ENGINE_VERSION, SOLVER_VERSION, simulateCloth } from './solver.ts'
 
@@ -36,12 +37,21 @@ export type DrapedMesh = {
   settled: boolean
   /** Simulated seconds. */
   seconds: number
+  /**
+   * Baked ambient occlusion per vertex, 255 open (`occlusion.ts`). Not
+   * stored: a stored mesh is baked again when it loads (`withOcclusion`).
+   */
+  occlusion?: Uint8Array
 }
+
+/** Bake a mesh's ambient occlusion in the cloth worker (a stored drape, on load). */
+export type OcclusionRequest = { type: 'occlusion'; job: number; positions: Float32Array; normals: Float32Array; indices: Uint32Array }
 
 export type DrapeMessage =
   | { type: 'progress'; job: number; fraction: number }
   | { type: 'done'; job: number; mesh: DrapedMesh }
   | { type: 'failed'; job: number; message: string }
+  | { type: 'occluded'; job: number; occlusion: Uint8Array }
 
 export const MAX_DRAPE_SECONDS = 10
 
@@ -113,14 +123,26 @@ export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage,
       settled: result.settled,
       seconds: result.seconds,
     }
+    // Once the drape has settled: folds read darker, at no cost per frame.
+    mesh.occlusion = bakeOcclusion(mesh)
     post({ type: 'done', job: request.job, mesh }, [
       mesh.positions.buffer,
       mesh.normals.buffer,
       mesh.indices.buffer,
       mesh.flat.buffer,
       mesh.pieceOf.buffer,
+      mesh.occlusion.buffer,
     ])
   } catch (error) {
     post({ type: 'failed', job: request.job, message: error instanceof Error ? error.message : 'The drape failed' })
+  }
+}
+
+export function runOcclusionJob(request: OcclusionRequest, post: (message: DrapeMessage, transfer?: Transferable[]) => void) {
+  try {
+    const occlusion = bakeOcclusion(request)
+    post({ type: 'occluded', job: request.job, occlusion }, [occlusion.buffer])
+  } catch (error) {
+    post({ type: 'failed', job: request.job, message: error instanceof Error ? error.message : 'The bake failed' })
   }
 }
