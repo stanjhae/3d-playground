@@ -35,10 +35,10 @@ describe('parseU3m: a .u3ma', () => {
     expect(fabric.notes).toEqual([])
   })
 
-  test('takes Browzwear stretch and bend from the FAB physics file', () => {
+  test('leaves a vendor\'s own physics section unread (U3M 1.1: only with its agreement)', () => {
     const { drape } = parsed(u3maArchive())
 
-    expect(drape).toEqual({ source: 'browzwear', weightGsm: 410, thicknessMm: 0.8, bend: 240, stretch: 390, knit: false })
+    expect(drape).toEqual({ source: 'u3m', weightGsm: 410, thicknessMm: 0.8, knit: false })
   })
 
   test('ignores an encrypted vendor section and keeps the declared weight', () => {
@@ -106,7 +106,7 @@ describe('parseU3m: loose files', () => {
     const result = parseU3m({ source: { kind: 'files', files } })
 
     expect(result.ok && result.fabric.maps.normal?.path).toBe('textures/normal.png')
-    expect(result.ok && result.fabric.drape.source).toBe('browzwear')
+    expect(result.ok && result.fabric.drape.source).toBe('u3m')
   })
 
   test('refuses a dropped .u3m without its maps', () => {

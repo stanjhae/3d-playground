@@ -7,7 +7,7 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 
 **Decided by:** owner (fabric import brief: default on for beta).
 
-- The Fabric tab offers "Import fabric (U3M)…" for a `.u3ma`, or a `.u3m` with its maps, from CLO, Browzwear, Vizoo or Swatchbook. The look (colour, normal and roughness maps at the file's real size) replaces the preset's; the drape is the closest preset's, from the file's weight, thickness and, where Browzwear's physics are present, bend and stretch (`src/lib/fabric-import/drape-map.ts`). The copy says it plainly: a look and an approximate drape; check the real cloth before sampling.
+- The Fabric tab offers "Import fabric (U3M)…" for a `.u3ma`, or a `.u3m` with its maps, from CLO, Browzwear, Vizoo or Swatchbook. The look (colour, normal and roughness maps at the file's real size) replaces the preset's; the drape is the closest preset's, from the file's open fields: weight, thickness and construction (`src/lib/fabric-import/drape-map.ts`). Vendor `custom` sections, such as Browzwear's stretch and bend, are not read: U3M 1.1 allows reading another company's section only with its agreement, and none has agreed with FLV. The copy says it plainly: a look and an approximate drape; check the real cloth before sampling.
 - It needs a saved (cloud) design, because the maps are uploads. Guests are asked to sign in.
 - Behind `VITE_FABRIC_IMPORT`, on unless set to `false` (`docs/deploy.md`), and listed in `/api/health`. Rollback floor in `docs/release.md`.
 - Measured by `fabric_imported` with `result` (`docs/analytics.md`).

@@ -16,7 +16,9 @@ import type { DrapeHints } from './u3m.ts'
  * Browzwear's bend (≈ dyn·cm) and stretch (≈ g/cm) are banded by the
  * thresholds in `BEND_BANDS` and `KNIT_STRETCH_BELOW`, from Browzwear's
  * own library ranges (a chiffon bends at a few units, a canvas at
- * hundreds); they sort, they don't measure.
+ * hundreds); they sort, they don't measure. The importer doesn't read
+ * vendor sections today (U3M 1.1 allows it only with the vendor's
+ * agreement), so this measured path waits for one.
  */
 type Profile = { weightGsm: number; thicknessMm: number; bendBand: number; knit: boolean }
 

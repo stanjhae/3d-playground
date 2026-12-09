@@ -339,46 +339,6 @@ function compositionOf(physics: Json | null): string | undefined {
   return words.length > 0 ? cleanText({ value: words.join(', '), max: U3M_LIMITS.maxCompositionLength }) : undefined
 }
 
-/**
- * Browzwear's physics, from a vendor `custom` section, when it is plain
- * JSON. Vendors may encrypt their sections (a base64 string); those are
- * left alone. Only the numbers the drape mapping needs are read.
- */
-function browzwearPhysics(custom: unknown): Pick<DrapeHints, 'bend' | 'stretch' | 'weightGsm' | 'knit'> | null {
-  if (!isRecord(custom)) {
-    return null
-  }
-
-  const key = Object.keys(custom).find((name) => name.toLowerCase() === 'browzwear')
-  const section = key ? custom[key] : undefined
-
-  if (!isRecord(section)) {
-    return null
-  }
-
-  const mean = (pair: unknown) => {
-    const length = isRecord(pair) ? finite(pair.length) : undefined
-    const width = isRecord(pair) ? finite(pair.width) : undefined
-    return length !== undefined && width !== undefined && length >= 0 && width >= 0 ? (length + width) / 2 : undefined
-  }
-
-  const bend = mean(section.bend)
-  const stretch = mean(section.stretch)
-  const mass = finite(section.mass)
-  const category = typeof section.category === 'string' ? section.category : ''
-
-  if (bend === undefined && stretch === undefined && mass === undefined) {
-    return null
-  }
-
-  return {
-    ...(bend !== undefined ? { bend } : {}),
-    ...(stretch !== undefined ? { stretch } : {}),
-    ...(mass !== undefined && mass > 0 && mass <= 3000 ? { weightGsm: mass } : {}),
-    ...(/knit|jersey/i.test(category) ? { knit: true } : /woven/i.test(category) ? { knit: false } : {}),
-  }
-}
-
 /** Whether U3M 1.1's construction says knitted or woven. */
 function knitOf(physics: Json | null): boolean | undefined {
   const construction = isRecord(physics?.construction) ? physics.construction : null
@@ -479,23 +439,18 @@ export function parseU3m({ source }: { source: U3mSource }): U3mResult {
   const physics = isRecord(material.physics) ? material.physics : null
   const weight = finite(physics?.weight)
   const thickness = finite(physics?.thickness)
-  const devices = isRecord(physics?.devices) ? physics.devices : null
-  // The FAB physics file (U3M 1.1 `physics.devices.fab`); its raw samples
-  // need Browzwear's own fit, so only a plain Browzwear section in it is read.
-  const fabPath = typeof devices?.fab === 'string' && devices.fab && devices.fab !== 'null' ? devices.fab : null
-  const fabJson = fabPath && isSafeRelativePath(fabPath) ? findFile({ files, from, path: fabPath, loose }) : undefined
-  const fab = fabJson ? readJson({ bytes: fabJson }) : undefined
-  const browzwear = browzwearPhysics(isRecord(fab) ? fab.custom : undefined) ?? browzwearPhysics(root.custom)
-  const weightGsm = weight !== undefined && weight > 0 && weight <= 3000 ? weight : browzwear?.weightGsm
+  // Vendor `custom` sections (Browzwear's stretch and bend, say) are not read:
+  // U3M 1.1 allows reading another company's section only if it agreed
+  // (u3m1.1/changes.txt), and none has agreed with FLV. The drape comes from
+  // the open fields alone: weight, thickness and construction.
+  const weightGsm = weight !== undefined && weight > 0 && weight <= 3000 ? weight : undefined
   const thicknessMm = thickness !== undefined && thickness > 0 && thickness <= 50 ? thickness : undefined
-  const knit = knitOf(physics) ?? browzwear?.knit
+  const knit = knitOf(physics)
 
   const drape: DrapeHints = {
-    source: browzwear && (browzwear.bend !== undefined || browzwear.stretch !== undefined) ? 'browzwear' : weightGsm !== undefined || thicknessMm !== undefined ? 'u3m' : 'none',
+    source: weightGsm !== undefined || thicknessMm !== undefined ? 'u3m' : 'none',
     ...(weightGsm !== undefined ? { weightGsm } : {}),
     ...(thicknessMm !== undefined ? { thicknessMm } : {}),
-    ...(browzwear?.bend !== undefined ? { bend: browzwear.bend } : {}),
-    ...(browzwear?.stretch !== undefined ? { stretch: browzwear.stretch } : {}),
     ...(knit !== undefined ? { knit } : {}),
   }
 
