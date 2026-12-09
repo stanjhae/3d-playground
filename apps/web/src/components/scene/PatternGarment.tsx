@@ -1,4 +1,6 @@
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { ThreeEvent } from '@react-three/fiber'
+import type { Group } from 'three'
 
 import { DrapeCancelled } from '../../lib/cloth/cloth-client'
 import { sharedDrapeClient } from '../../lib/cloth/shared-drape'
@@ -16,7 +18,10 @@ import { useEditorStore } from '../../lib/editor-store'
 import { fetchStoredMesh, storeMesh } from '../../lib/pattern/mesh-sync'
 import { resolveTemplate } from '../../lib/template-manifest'
 import { SeatedForm } from './Garment'
+import { PatternOverlays } from './PatternOverlays'
 import { PatternTrims, TrimWarmup } from './PatternTrims'
+import { usePatternLink } from '../../lib/pattern/pattern-link'
+import { pieceAtVertex } from '../../lib/pattern/pattern-link-mesh'
 
 // Where a piece being placed starts its drape (pattern build); only with its flag on.
 // Reads the env var directly so a build with the flag off drops the chunk.
@@ -87,8 +92,15 @@ export default function PatternGarment({
         }
 
         if (stored) {
-          await drapes.remember({ pattern, mesh: stored })
-          show(stored)
+          // Its folds' shading is baked again on load, off the main thread (it isn't stored).
+          const baked = await drapes.withOcclusion({ mesh: stored })
+
+          if (!live) {
+            return
+          }
+
+          await drapes.remember({ pattern, mesh: baked })
+          show(baked)
           return
         }
       }
@@ -167,13 +179,37 @@ export default function PatternGarment({
     return body ?? (resolved.ok ? resolved.manifest.material.color : '#ffffff')
   }, [overrides, render.pattern])
 
+  // Pattern mode's own views (strain map, the editor's link), in the studio only and never in a still.
+  const clothRef = useRef<Group>(null)
+  const capturing = useEditorStore((state) => state.capturingAngles)
+  const editing = useEditorStore((state) => picking && !capturing && state.createStep === 'select')
+  const studioView = picking && !capturing
+
+  // A tap on the cloth while the pattern editor is up picks its piece there.
+  const onTap = (event: ThreeEvent<MouseEvent>) => {
+    // A drag that orbits the camera isn't a tap.
+    if (!editing || !shown || event.delta > 6 || event.object.name !== 'body-pattern' || !event.face) {
+      return
+    }
+
+    const pieceId = pieceAtVertex({ mesh: shown.mesh, pattern: shown.pattern, vertex: event.face.a })
+
+    if (pieceId) {
+      event.stopPropagation()
+      usePatternLink.getState().tap(pieceId)
+    }
+  }
+
   if (!scene) {
     return <>{fallback}</>
   }
 
   return (
     <>
-      <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
+      <group ref={clothRef} onClick={editing ? onTap : undefined}>
+        <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
+      </group>
+      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain linked={editing} /> : null}
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} /> : null}
       {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
       {PlacementGhost && picking ? (

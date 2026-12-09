@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
@@ -7,9 +7,13 @@ import { useFitViewStore } from '../../lib/fit-view-store'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
 
+// A design with a pattern shows its strain map in place of the estimate.
+const StrainMapControls = lazy(() => import('../pattern/StrainMapControls').then((module) => ({ default: module.StrainMapControls })))
+
 /**
  * Size and fit, under the figures: pick a size and see how it would sit on
- * the figure, in words and (Fit map) in colour on the garment. A view
+ * the figure, in words and (Fit map) in colour on the garment. A design
+ * with a pattern has its drape to go by instead: its strain map. A view
  * setting: nothing here is saved with the design.
  */
 export default function FitPanel() {
@@ -24,6 +28,18 @@ export default function FitPanel() {
     [garmentId, measurements, size],
   )
   const legend = useMemo(() => easeLegend(), [])
+  const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
+
+  if (hasPattern) {
+    return (
+      <div className="flex flex-col gap-2" data-testid="fit-panel">
+        <p className={chromeKickerClass()}>Fit</p>
+        <Suspense fallback={null}>
+          <StrainMapControls />
+        </Suspense>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-2" data-testid="fit-panel">

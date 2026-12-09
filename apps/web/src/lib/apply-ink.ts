@@ -196,6 +196,43 @@ function holdAlbedo(shader: { fragmentShader: string }) {
 ${ALBEDO_HOLD}`)
 }
 
+/**
+ * A drape's baked ambient occlusion (`cloth/occlusion.ts`), one byte per
+ * vertex. Read by the cloth shader as a plain vertex attribute, so the
+ * folds' shading costs nothing per frame.
+ */
+export const CLOTH_AO_ATTRIBUTE = 'clothAo'
+
+/**
+ * How much of the direct light the baked occlusion also takes: ambient
+ * occlusion strictly shades only the ambient and environment light, but
+ * the studio's key light reaches into folds a shadow map is too coarse to
+ * see, so half of it is shaded too, for a fold that reads.
+ */
+export const CLOTH_AO_DIRECT = 0.5
+
+/** Shade the cloth by its baked occlusion: the ambient and environment light, and part of the direct. */
+export function shadeClothAo(shader: { vertexShader: string; fragmentShader: string }) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>
+attribute float ${CLOTH_AO_ATTRIBUTE};
+varying float vClothAo;`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+vClothAo = ${CLOTH_AO_ATTRIBUTE};`)
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+varying float vClothAo;`)
+    .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+reflectedLight.indirectDiffuse *= vClothAo;
+reflectedLight.indirectSpecular *= vClothAo;
+reflectedLight.directDiffuse *= mix(1.0, vClothAo, ${CLOTH_AO_DIRECT.toFixed(2)});`)
+}
+
+/** Whether a mesh carries baked occlusion for the cloth shader. */
+function hasClothAo({ mesh }: { mesh: Mesh }) {
+  return Boolean(mesh.geometry?.getAttribute?.(CLOTH_AO_ATTRIBUTE))
+}
+
 export function bindInkMap({
   meshes,
   inkMap,
@@ -211,6 +248,8 @@ export function bindInkMap({
     // on a template-built garment, only meshes with print UVs take ink.
     const meshInk =
       mesh.userData.printable === false || (printUv && !hasPrintUv({ mesh })) ? null : inkMap
+    // A drape's folds, baked: its own programs, since the attribute must be there to read.
+    const ao = hasClothAo({ mesh })
 
     for (const material of meshMaterials({ mesh })) {
       if (!(material instanceof MeshStandardMaterial)) {
@@ -218,7 +257,7 @@ export function bindInkMap({
       }
 
       material.userData.inkMap = meshInk
-      const key = printUv ? 'cloth-ink-print' : 'cloth-ink'
+      const key = `${printUv ? 'cloth-ink-print' : 'cloth-ink'}${ao ? '-ao' : ''}`
       const uniform = material.userData.inkUniform as InkUniform | undefined
 
       // A material that has had a print keeps its ink shader, and the print
@@ -233,8 +272,13 @@ export function bindInkMap({
       }
 
       if (!meshInk) {
-        material.customProgramCacheKey = () => 'cloth'
-        material.onBeforeCompile = holdAlbedo
+        material.customProgramCacheKey = () => (ao ? 'cloth-ao' : 'cloth')
+        material.onBeforeCompile = ao
+          ? (shader) => {
+              holdAlbedo(shader)
+              shadeClothAo(shader)
+            }
+          : holdAlbedo
         material.needsUpdate = true
         continue
       }
@@ -279,6 +323,10 @@ vec4 inkTexel = texture2D(inkMap, vInkUv);
 ${INK_OVER}
 ${ALBEDO_HOLD}`,
         )
+
+        if (ao) {
+          shadeClothAo(shader)
+        }
       }
       material.needsUpdate = true
     }

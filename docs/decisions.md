@@ -3,6 +3,19 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: Pattern mode reads its own drape (Phase D: strain map, linked 2D and 3D, fold shading)
+
+**Decided by:** owner, approving the 2D-to-3D plan's Phase D (`docs/research/2d-to-3d.md`, "Against industry, and the next phases").
+
+- **The strain map replaces the fit estimate for a design with a pattern.** It is measured, not estimated: the stored drape and the flat pieces share their mesh, so each triangle's deformation gradient (draped against flat) gives its principal stretch, shown as a percentage and averaged to the vertices by flat area (`src/lib/pattern/strain.ts`). Nothing is simulated again. The fit map's switch turns it on, in the pattern editor and on the Size & fit panel, which then shows the strain map's controls instead of the size chart and the estimate. Designs without a pattern keep the estimate.
+- **Two scales, as CLO has.**
+  - *Global* is one fixed scale, 0 to 10% and over. A tee's drape reads about 2% at the median and 8% at the 90th percentile, so 10% puts its stretched parts in the warm colours.
+  - *Fabric* reads each piece against its own fabric's stretch limit, taken from its drape parameters: stretch compliance × mass scale, at 10% per 1e-6. That gives jersey 20%, woven 10%, denim 6% and canvas 5%. A pocket or flap takes its host piece's fabric.
+- **The legend is the ramp.** Colours are defined in sRGB, converted to linear for the cloth, and drawn without tone mapping, as #539 does for the fit map. A test checks the legend's stops against the colours the cloth gets.
+- **Linked 2D and 3D, as view state only.** Hovering or selecting a piece, seam or open edge in the pattern editor lights it on the draped cloth: a piece's whole island, or a band fading out about 30 mm from a seam (both of its sides) or edge. Tapping the cloth in the Garment step picks that piece in the editor, using the BVH picking from #539. Nothing is saved, and the highlight is never in a still or a publish.
+- **Fold shading is baked once, not stored.** The cloth worker bakes per-vertex ambient occlusion when a drape settles: 24 fixed hemisphere rays per vertex within 6 cm, no three.js, about 40 ms for a tee (`src/lib/cloth/occlusion.ts`). The cloth shader reads it as a vertex attribute, so it costs nothing per frame. It shades the ambient and environment light, and half of the direct light, which the shadow map is too coarse to resolve in a fold. A stored drape is baked again on load, in a worker of its own, because the bake is deterministic. The stored mesh format (FLPM v1), its hash and the 16 Nov rules 2 and 3 are unchanged.
+- **Not in this:** weave detail normal maps in millimetres (the optional part of Phase D) wait for a later change.
+
 ## 9 Dec 2026: a virtual model shoot, as a pilot
 
 **Decided by:** developer, from the founder's Phase 2 report (FLV2-09 pilot). For the founder to confirm.
