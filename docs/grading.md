@@ -56,4 +56,6 @@ The one-size download is unchanged apart from a `Size: M` note in each block, `S
 
 The PDF spec sheet measures every graded size the same way for its points of measure table, and reports `seamCheck` per seam: [sampling-draft.md](sampling-draft.md).
 
+The files are checked by independent open-source validators in CI (ezdxf for the DXF, expat and xmllint for the SVG), and the imports still to try in CLO 3D, Browzwear and Valentina are listed: [format-validation.md](format-validation.md).
+
 Analytics: `pattern_exported` (`format`: svg, dxf; `sizes`: one, all), [analytics.md](analytics.md).
