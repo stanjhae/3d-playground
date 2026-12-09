@@ -17,6 +17,7 @@ import type {
   RemixLink,
   ReportRequest,
   RestoreVersionRequest,
+  PublicationAudience,
   PublishResponse,
   SaveVersionRequest,
   UpdateDesignRequest,
@@ -37,7 +38,8 @@ import { plainApiMessage } from './plain-messages.ts'
 export type DesignSummary = {
   id: string
   title: string
-  visibility: 'private' | 'published'
+  /** `unlisted`: live at its share link only (link-only). */
+  visibility: 'private' | 'published' | 'unlisted'
   headSeq: number | null
   updatedAt: string
   /** When it was first made; older servers leave it out. */
@@ -438,6 +440,7 @@ export function publishDesign({
   seq,
   displayName,
   allowRemix,
+  audience,
   fetchImpl,
 }: {
   designId: string
@@ -445,6 +448,8 @@ export function publishDesign({
   displayName?: string
   /** Left out keeps the publication's current choice. */
   allowRemix?: boolean
+  /** `link`: only people with the link; left out keeps the current audience. */
+  audience?: PublicationAudience
   fetchImpl?: typeof fetch
 }) {
   return call<PublishResponse>({
@@ -454,6 +459,7 @@ export function publishDesign({
       seq,
       ...(displayName ? { displayName } : {}),
       ...(allowRemix === undefined ? {} : { allowRemix }),
+      ...(audience === undefined ? {} : { audience }),
     },
     fetchImpl,
   })

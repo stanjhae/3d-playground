@@ -315,6 +315,12 @@ describe('shareDescription', () => {
     expect(shareDescription({ title: 'Hood up', displayName: 'Ada' })).toMatch(/^Hood up by Ada\. Vote for it on Fashion Leader Vote\. /)
   })
 
+  test('a link-only design is not asked to be voted for', () => {
+    const line = shareDescription({ title: 'Hood up', displayName: 'Ada', listed: false })
+    expect(line).toMatch(/^Hood up by Ada\. Shared on Fashion Leader Vote\. /)
+    expect(line).not.toContain('Vote for it')
+  })
+
   test('without a name the title alone leads, and its own full stop is not doubled', () => {
     expect(shareDescription({ title: 'Wow!', displayName: null })).toMatch(/^Wow! Vote for it on Fashion Leader Vote\. /)
   })

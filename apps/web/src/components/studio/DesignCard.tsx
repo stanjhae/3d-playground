@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Globe, Lock, Shirt } from 'lucide-react'
+import { Globe, Link2, Lock, Shirt } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -202,7 +202,7 @@ export function DesignCard({
           >
             Edit
           </Link>
-          {design.visibility === 'published' ? (
+          {design.visibility !== 'private' ? (
             <>
               {/* Where its votes come from: the public page, to check or share (MVP pass, 8 Dec). */}
               {design.publicationSlug ? (
@@ -242,10 +242,12 @@ export function DesignCard({
         <span className="flex items-center gap-1.5 font-body text-xs text-flv-muted">
           {design.visibility === 'published' ? (
             <Globe aria-hidden className="size-3.5 text-flv-accent" />
+          ) : design.visibility === 'unlisted' ? (
+            <Link2 aria-hidden className="size-3.5 text-flv-accent" />
           ) : (
             <Lock aria-hidden className="size-3.5" />
           )}
-          {design.visibility === 'published' ? 'Published · ' : 'Private · '}
+          {design.visibility === 'published' ? 'Published · ' : design.visibility === 'unlisted' ? 'Link only · ' : 'Private · '}
           edited {new Date(design.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
         </span>
         {design.visibility === 'published' && standing ? (
@@ -327,7 +329,7 @@ export function DesignCard({
       >
         <p>
           This deletes the design and all of its history. It cannot be undone.
-          {design.visibility === 'published' ? ' Its public link stops working straight away.' : ''}
+          {design.visibility !== 'private' ? ' Its link stops working straight away.' : ''}
         </p>
       </ConfirmDialog>
     </div>

@@ -72,9 +72,14 @@ test.beforeAll(async ({ browser }) => {
   await expect.poll(async () => (await frontImages({ page, designId })).length, { timeout: 30_000 }).toBe(1)
   originalAssetId = (await frontImages({ page, designId }))[0]!.assetId!
 
-  // The publish review offers the choice, on by default for a new publication.
+  // The publish review offers the choice for a public design, on by default for
+  // a new publication. A link-only design (the first choice) can't be remixed.
   await openPanel({ page, name: 'Publish' })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
+  await expect(page.getByRole('radio', { name: 'Only people with the link' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Let others remix this design' })).toHaveCount(0)
+  await expect(page.getByTestId('publish-no-reuse')).toHaveText('People see pictures of it, never your design files. Link-only designs can’t be remixed.')
+  await page.getByRole('radio', { name: 'Everyone' }).check()
   await expect(page.getByRole('checkbox', { name: 'Let others remix this design' })).toBeChecked()
   await page.getByRole('group', { name: 'Publish review' }).getByRole('button', { name: 'Cancel' }).click()
 

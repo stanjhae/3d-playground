@@ -33,8 +33,8 @@ export {
 
 export type ModerationStatus = {
   slug: string
-  /** `published` or `revoked`; null when the slug was never a publication. */
-  publication: 'published' | 'revoked' | null
+  /** `published`, `unlisted` (link-only) or `revoked`; null when the slug was never a publication. */
+  publication: 'published' | 'unlisted' | 'revoked' | null
   title: string | null
   hold: ModerationHold | null
 }

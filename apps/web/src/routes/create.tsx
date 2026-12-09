@@ -697,7 +697,9 @@ function AtelierHome() {
     }
 
     const pad = () => {
-      column.style.scrollPaddingBottom = `${publish.offsetHeight + 8}px`
+      // The open review sits in the flow (not pinned), so nothing to keep clear of.
+      const pinned = getComputedStyle(publish).position === 'sticky'
+      column.style.scrollPaddingBottom = pinned ? `${publish.offsetHeight + 8}px` : ''
     }
     pad()
     const observer = new ResizeObserver(pad)

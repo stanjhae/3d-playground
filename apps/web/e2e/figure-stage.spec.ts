@@ -86,7 +86,7 @@ test('a tee worn on the figure: base layer, stage above the fold, Runway whole',
 
   await expect(figure).toHaveAttribute('aria-pressed', 'true')
   await expectSaved({ page })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })

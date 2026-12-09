@@ -158,11 +158,11 @@ export type AdminDesign = {
   description: string
   ownerId: string
   ownerEmail: string | null
-  visibility: 'private' | 'published'
+  visibility: 'private' | 'published' | 'unlisted'
   versions: number | null
   createdAt: string
   updatedAt: string
-  publication: { slug: string; status: 'published' | 'revoked'; publishedAt: string | null; held: boolean } | null
+  publication: { slug: string; status: 'published' | 'unlisted' | 'revoked'; publishedAt: string | null; held: boolean } | null
 }
 
 type DesignRow = {
@@ -170,13 +170,13 @@ type DesignRow = {
   owner_id: string
   title: string
   description: string
-  visibility: 'private' | 'published'
+  visibility: 'private' | 'published' | 'unlisted'
   head_seq: number | null
   created_at: string
   updated_at: string
 }
 
-type PublicationRow = { slug: string; design_id: string; status: 'published' | 'revoked'; published_at: string | null }
+type PublicationRow = { slug: string; design_id: string; status: 'published' | 'unlisted' | 'revoked'; published_at: string | null }
 
 /**
  * Designs, last changed first. `query` matches the title or the design id;
@@ -199,7 +199,7 @@ export async function listDesigns({ client, query, published, page = 1 }: { clie
   }
 
   if (published) {
-    read = read.eq('visibility', 'published')
+    read = read.in('visibility', ['published', 'unlisted'])
   }
 
   const { data, error, count } = await read
@@ -306,7 +306,7 @@ export async function unpublishDesign({ client, designId, operator }: { client: 
     throw new PanelError(404, 'not_found', 'No design has that id')
   }
 
-  if (data.visibility !== 'published') {
+  if (data.visibility === 'private') {
     throw new PanelError(409, 'not_published', 'That design is not published')
   }
 
@@ -325,13 +325,13 @@ export async function unpublishDesign({ client, designId, operator }: { client: 
 // Reports
 // ---------------------------------------------------------------------------
 
-export type AdminReport = OpenReport & { title: string | null; publication: 'published' | 'revoked' | null }
+export type AdminReport = OpenReport & { title: string | null; publication: 'published' | 'unlisted' | 'revoked' | null }
 
 /** The open reports queue, oldest first, with each design's title and state. */
 export async function listReports({ client }: { client: SupabaseClient }): Promise<AdminReport[]> {
   const reports = await openReports({ admin: client })
   const slugs = [...new Set(reports.map((report) => report.slug))]
-  const info = new Map<string, { title: string | null; status: 'published' | 'revoked' }>()
+  const info = new Map<string, { title: string | null; status: 'published' | 'unlisted' | 'revoked' }>()
 
   if (slugs.length > 0) {
     const { data, error } = await client.from('publications').select('slug, title, status').in('slug', slugs)
@@ -340,7 +340,7 @@ export async function listReports({ client }: { client: SupabaseClient }): Promi
       throw failed('report designs', error)
     }
 
-    for (const row of data as { slug: string; title: string | null; status: 'published' | 'revoked' }[]) {
+    for (const row of data as { slug: string; title: string | null; status: 'published' | 'unlisted' | 'revoked' }[]) {
       info.set(row.slug, row)
     }
   }

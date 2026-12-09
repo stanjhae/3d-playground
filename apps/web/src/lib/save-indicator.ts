@@ -15,7 +15,7 @@ import { SERVER_FAILED_MESSAGE, type SaveState } from './save-controller'
  * buttons around it.
  */
 /** Who can see the open design, for the line under Saved. */
-export type SaveAudience = 'only-you' | 'link' | 'edits-private'
+export type SaveAudience = 'only-you' | 'link' | 'link-only' | 'edits-private'
 
 export type SaveIndicator = {
   label: string
@@ -45,6 +45,10 @@ export function savedAtLabel({ at }: { at: Date }) {
 function savedDetail({ audience }: { audience: SaveAudience }) {
   if (audience === 'link') {
     return 'Public via its link'
+  }
+
+  if (audience === 'link-only') {
+    return 'Shared by link only'
   }
 
   if (audience === 'edits-private') {

@@ -12,6 +12,8 @@ import {
   parseNameVersionRequest,
   parseProfileRequest,
   parseReportRequest,
+  audienceOfStatus,
+  isLivePublication,
   parsePublishVersionRequest,
   parseUpdateDesignRequest,
   parseRestoreVersionRequest,
@@ -92,6 +94,22 @@ describe('request parsing', () => {
       }).ok,
     ).toBe(true)
     expect(parsePublishVersionRequest({ value: { seq: 4 } }).ok).toBe(true)
+  })
+
+  test('a publish may name its audience: public or only people with the link', () => {
+    expect(parsePublishVersionRequest({ value: { seq: 4, audience: 'link' } }).ok).toBe(true)
+    expect(parsePublishVersionRequest({ value: { seq: 4, audience: 'public' } }).ok).toBe(true)
+    expect(parsePublishVersionRequest({ value: { seq: 4, audience: 'friends' } }).ok).toBe(false)
+    expect(parsePublishVersionRequest({ value: { seq: 4, audience: null } }).ok).toBe(false)
+  })
+
+  test('a link-only publication is live at its link; a revoked one is not', () => {
+    expect(isLivePublication({ status: 'published' })).toBe(true)
+    expect(isLivePublication({ status: 'unlisted' })).toBe(true)
+    expect(isLivePublication({ status: 'revoked' })).toBe(false)
+    expect(isLivePublication({ status: null })).toBe(false)
+    expect(audienceOfStatus({ status: 'unlisted' })).toBe('link')
+    expect(audienceOfStatus({ status: 'published' })).toBe('public')
   })
 
   test('a version name is plain text up to 60 characters, or null to take it off', () => {

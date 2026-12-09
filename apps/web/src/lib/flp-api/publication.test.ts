@@ -185,6 +185,17 @@ describe('publicDesignPayload', () => {
     seq: 2,
     publishedAt: '2026-10-31T10:00:00.000Z',
     renderPaths: new Map(kinds.map((kind) => [kind, `owner/design/v2/${kind}.jpg`])),
+    listed: true,
+  })
+
+  test('a public publication says nothing about its audience', () => {
+    expect(publicDesignPayload({ published: published(PUBLIC_RENDER_KINDS) })).not.toHaveProperty('linkOnly')
+  })
+
+  test('a link-only publication tells the page to offer no voting, comments or remix', () => {
+    const payload = publicDesignPayload({ published: { ...published(PUBLIC_RENDER_KINDS), listed: false } })
+
+    expect(payload.linkOnly).toBe(true)
   })
 
   test('a three-view publication (before #179) lists only its three views', () => {
