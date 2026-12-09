@@ -4,6 +4,7 @@ import {
   DEFAULT_POSTHOG_HOST,
   GROWTH_EVENTS,
   MATCHUP_EVENTS,
+  SHOOT_EVENTS,
   analyticsActive,
   type RecordedEvent,
   analyticsConfig,
@@ -230,6 +231,17 @@ describe('no PII', () => {
     expect(cleanProperties({ properties: { via: 'after_sign_in' } })).toEqual({ via: 'after_sign_in' })
     expect(cleanProperties({ properties: { slug: 'k3f9mn2p' } })).toEqual({})
     expect(MATCHUP_EVENTS).toEqual(['matchup_created', 'matchup_viewed', 'matchup_picked', 'matchup_shared', 'matchup_make_your_own'])
+  })
+
+  test('the virtual shoot keeps its counts and ids, never the design', () => {
+    expect(cleanProperties({ properties: { shots: 5, backdrop: 'warm-grey', figure: 'atelier-tall-female' } })).toEqual({
+      shots: 5,
+      backdrop: 'warm-grey',
+      figure: 'atelier-tall-female',
+    })
+    expect(cleanProperties({ properties: { rating: 'needs_realism' } })).toEqual({ rating: 'needs_realism' })
+    expect(cleanProperties({ properties: { figure: 'Tall · Female' } })).toEqual({})
+    expect(SHOOT_EVENTS).toEqual(['shoot_taken', 'shoot_rated'])
   })
 
   test('routes, never ids', () => {

@@ -25,6 +25,9 @@ import { RadioGroup } from '../ui/RadioGroup'
 // Size & fit loads with the first figure tried on: the studio's first load doesn't carry it.
 const FitPanel = lazy(() => import('./FitPanel'))
 
+/** The panel's id, so the virtual shoot can send the designer here to pick the figure it shoots. */
+export const AVATAR_RAIL_ID = 'studio-avatar'
+
 const DISPLAY_OPTIONS: { id: AvatarDisplay; label: string }[] = [
   { id: 'figure', label: 'Figure' },
   { id: 'ghost', label: 'Ghost' },
@@ -116,7 +119,7 @@ export function AvatarRail() {
     !listAvatars({ filter }).some((avatar) => avatar.id === avatarId)
 
   return (
-    <aside className={railFrameClass()}>
+    <aside id={AVATAR_RAIL_ID} className={railFrameClass()}>
       {/* The figure is saved with the design (`CanonicalDocument.avatar`): the
           published pictures and the share page's 3D view wear it. */}
       <p className={chromeKickerClass()}>{HOUSE_COPY.avatar}</p>

@@ -37,11 +37,13 @@ export const ALLOWED_PROPERTIES = [
   'action',
   // Who can find a publish (link, public); was sent but dropped until 9 Dec.
   'audience',
+  'backdrop',
   'bucket',
   'count',
   'entry',
   'face',
   'fabric',
+  'figure',
   'finish',
   'format',
   'garment',
@@ -57,6 +59,7 @@ export const ALLOWED_PROPERTIES = [
   'result',
   'route',
   'seconds',
+  'shots',
   'sizes',
   'source',
   'step',
@@ -105,6 +108,16 @@ export const MATCHUP_EVENTS = [
 ] as const
 
 export type MatchupEvent = (typeof MATCHUP_EVENTS)[number]
+
+/**
+ * The virtual shoot pilot (FLV2-09, `VITE_FLP_SHOOT`): whether a render set
+ * beside the flat artwork is useful to a designer. Never the design.
+ * - `shoot_taken` (`shots`: how many; `backdrop`: its id; `figure`: a body preset id, or none)
+ * - `shoot_rated` (`rating`: useful, needs_realism, not_useful)
+ */
+export const SHOOT_EVENTS = ['shoot_taken', 'shoot_rated'] as const
+
+export type ShootEvent = (typeof SHOOT_EVENTS)[number]
 
 /** A catalogue id or enum value: no spaces, no `@`, nothing long. */
 const ID_LIKE = /^[a-z0-9][a-z0-9_.:-]{0,39}$/i

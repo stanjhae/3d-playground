@@ -285,7 +285,7 @@ export async function renderFromView({
 }
 
 /** drei's `<Outlines>` (hover and selection): a mesh drawn with its own outline shader. */
-function isSelectionOutline(object: Object3D) {
+export function isSelectionOutline(object: Object3D) {
   const material = (object as { isMesh?: boolean; material?: { uniforms?: Record<string, unknown> } }).material
   return Boolean((object as { isMesh?: boolean }).isMesh && material?.uniforms && 'thickness' in material.uniforms && 'screenspace' in material.uniforms)
 }
