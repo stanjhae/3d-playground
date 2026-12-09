@@ -48,7 +48,7 @@ export function reviewState({
     licence,
     licenceIncludesRemix,
     // Link-only can't be remixed, and a CC licence always allows it (the server enforces both).
-    allowRemix: audience === 'link' ? false : licenceIncludesRemix || (choices.allowRemix ?? publication?.allowRemix ?? true),
+    allowRemix: audience === 'link' ? false : licenceIncludesRemix || (choices.allowRemix ?? publication?.allowRemix ?? false),
     licenceOptions: LICENCE_ORDER.map((option) => ({ licence: option, allowed: licenceWithin({ licence: option, cap: licenceCap }) })),
     /** Whether a remix's source limits the choice, so the review says why. */
     capped: licenceCap !== null && licenceCap !== 'cc_by_4',

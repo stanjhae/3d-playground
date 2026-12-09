@@ -42,6 +42,12 @@ describe('the publish review’s choices', () => {
     expect(reviewState({ choices, publication: null, licenceCap: null })).toMatchObject({ allowRemix: true, licenceIncludesRemix: true })
     expect(reviewState({ choices: { ...choices, licence: 'all_rights_reserved' }, publication: null, licenceCap: null }).allowRemix).toBe(false)
   })
+
+  test('a first public publish leaves remixing off until the designer ticks it', () => {
+    const choices = { ...NO_CHOICES, audience: 'public' } as const
+    expect(reviewState({ choices, publication: null, licenceCap: null }).allowRemix).toBe(false)
+    expect(reviewState({ choices: { ...choices, allowRemix: true }, publication: null, licenceCap: null }).allowRemix).toBe(true)
+  })
 })
 
 describe('a remix’s licence cap', () => {

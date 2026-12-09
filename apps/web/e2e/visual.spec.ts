@@ -39,7 +39,7 @@ test('studio chrome and share page match their baselines', async ({ page, browse
   const account = page.getByText(email, { exact: true })
   await expect(page).toHaveScreenshot('studio-chrome.png', { ...shot, mask: [...(await visualMasks({ page })), account] })
 
-  const slug = await publishWithPlaceholders({ page })
+  const slug = await publishWithPlaceholders({ page, allowRemix: true })
   const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   // A capable device, so the 3D view loads by itself on any runner (share-3d.spec.ts).
   await visitor.addInitScript(() => {
@@ -52,7 +52,7 @@ test('studio chrome and share page match their baselines', async ({ page, browse
   await expect(share.getByRole('img')).toHaveCount(5)
   // The vote count loads after the page (V1); wait so the picture is stable.
   await expect(share.getByTestId('vote-count')).toHaveText('0 votes')
-  // So is whether it may be remixed: new publications allow it.
+  // So is whether it may be remixed: this one allows it.
   await expect(share.getByRole('link', { name: 'Sign in to remix' })).toBeVisible()
   // The 3D view (masked, as every canvas) and its view buttons are up.
   await expect(share.getByTestId('share-stage')).toHaveAttribute('data-stage', 'ready', { timeout: 60_000 })
