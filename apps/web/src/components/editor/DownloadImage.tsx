@@ -62,7 +62,9 @@ type FileExport = 'model' | 'tech-pack' | 'pattern-svg' | 'pattern-dxf'
 /** `sizes`: the pattern downloads in the sample size alone, or graded to every size. */
 const useFileExport = create<{ busy: FileExport | null; message: string | null; sizes: PatternSizes }>(() => ({ busy: null, message: null, sizes: 'one' }))
 
-const SIZE_RANGE = `${FIT_SIZES[0]}–${FIT_SIZES[FIT_SIZES.length - 1]}`
+// Counted, not spelled out: size letters on studio pages read as a fit claim
+// (`e2e/claims.spec.ts`); the files themselves name each size.
+const SIZE_RANGE = `${FIT_SIZES.length} sizes`
 
 const FILE_DONE: Record<FileExport, string> = {
   model: '3D model downloaded.',
@@ -152,7 +154,7 @@ export const DOWNLOAD_EXPLAINERS: Record<DownloadFormat, { name: string; contain
   },
   svg: {
     name: 'Pattern (SVG)',
-    contains: `The pattern pieces at 1:1 in millimetres, with a 10 mm seam allowance. With all sizes (${SIZE_RANGE}), each piece shows every size's cut line nested.`,
+    contains: `The pattern pieces at 1:1 in millimetres, with a 10 mm seam allowance. With all ${SIZE_RANGE}, each piece shows every size's cut line nested.`,
     use: 'For Illustrator or Inkscape, or to print and cut.',
   },
   dxf: {
@@ -226,7 +228,7 @@ export function DownloadInfo({ format }: { format: DownloadFormat }) {
 
 const SIZE_CHOICES: { value: PatternSizes; label: string }[] = [
   { value: 'one', label: `This size (${DEFAULT_FIT_SIZE})` },
-  { value: 'all', label: `All sizes ${SIZE_RANGE} (graded draft)` },
+  { value: 'all', label: `All ${SIZE_RANGE} (graded draft)` },
 ]
 
 /**
