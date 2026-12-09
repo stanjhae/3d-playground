@@ -99,10 +99,25 @@ export type PublishVersionRequest = {
    * audience (new: public).
    */
   audience?: PublicationAudience
+  /**
+   * What others may do with it (FLV2-05, FLV2-11). Left out keeps the
+   * current licence (new: all rights reserved). Link-only is always all
+   * rights reserved, and a CC licence always allows remixing: the server
+   * applies both, whatever else is sent.
+   */
+  licence?: PublicationLicence
 }
 
 export const PUBLICATION_AUDIENCES = ['public', 'link'] as const
 export type PublicationAudience = (typeof PUBLICATION_AUDIENCES)[number]
+
+/** A publication's licence, as `publications.licence` stores it. */
+export const PUBLICATION_LICENCES = ['all_rights_reserved', 'cc_by_4', 'cc_by_nc_4'] as const
+export type PublicationLicence = (typeof PUBLICATION_LICENCES)[number]
+
+export function isPublicationLicence(value: unknown): value is PublicationLicence {
+  return (PUBLICATION_LICENCES as readonly unknown[]).includes(value)
+}
 
 /** `POST /public/:slug/remix`: copy the published version `seq` into a new draft. */
 export type RemixRequest = {
@@ -764,7 +779,7 @@ export function parsePublishVersionRequest({ value }: { value: unknown }) {
   return parseFields<PublishVersionRequest>({
     value,
     required: ['seq'],
-    optional: ['displayName', 'allowRemix', 'audience'],
+    optional: ['displayName', 'allowRemix', 'audience', 'licence'],
     check: (record) => [
       ...seqIssue({ value: record.seq, path: '$.seq' }),
       ...textIssue({ value: record.displayName, path: '$.displayName', max: 40 }),
@@ -774,6 +789,9 @@ export function parsePublishVersionRequest({ value }: { value: unknown }) {
       ...(record.audience === undefined || (PUBLICATION_AUDIENCES as readonly unknown[]).includes(record.audience)
         ? []
         : [{ path: '$.audience', message: 'expected public or link' }]),
+      ...(record.licence === undefined || isPublicationLicence(record.licence)
+        ? []
+        : [{ path: '$.licence', message: `expected one of ${PUBLICATION_LICENCES.join(', ')}` }]),
     ],
   })
 }

@@ -20,6 +20,8 @@ import { techPackPdf, type TechPackPicture } from './tech-pack.ts'
 import { techPackSpec } from './tech-pack-spec.ts'
 import { withoutTrims } from '../pattern/trims.ts'
 import { TRIMS } from '../studio-flags.ts'
+import { exportCredit } from '../licence-credit.ts'
+import { publicationStatusFor, usePublicationStatus } from '../publication-status.ts'
 
 /**
  * The studio's downloads beyond the PNG (M5), run in the browser: nothing
@@ -36,6 +38,21 @@ function designTitle() {
 
 function save({ data, type, kind, extension }: { data: BlobPart; type: string; kind: 'model' | 'spec-sheet' | 'pattern' | 'graded-pattern'; extension: 'glb' | 'pdf' | 'svg' | 'dxf' }) {
   return downloadBlob({ blob: new Blob([data], { type }), fileName: exportFileName({ title: designTitle(), kind, date: new Date(), extension }) })
+}
+
+/**
+ * Who a download credits and what it allows: the open design's live
+ * publication, as the studio last read it. Unpublished, or not yet known,
+ * it is "the designer", all rights reserved.
+ */
+function credit() {
+  const designId = useEditorStore.getState().cloud?.designId ?? null
+  const status = publicationStatusFor({ current: usePublicationStatus.getState().current, designId })
+  return exportCredit({
+    publication: status.status === 'known' ? status.publication : null,
+    year: new Date().getFullYear(),
+    origin: window.location.origin,
+  })
 }
 
 /** The pattern as the studio drapes it: its trims only while they're on (`VITE_FLP_TRIMS`). */
@@ -81,7 +98,7 @@ export async function downloadModel() {
   const atlas = await designAtlasCanvas({ document, size: Math.max(SHEET_ATLAS_SIZE, document.atlasSize ?? 0) })
   // The trims beside the garment: Pattern mode's on the drape, or trims anywhere, as drawn.
   const trims = TRIMS ? getStudioTrims() : null
-  return save({ data: await garmentGlb({ meshes, trims, atlas }), type: 'model/gltf-binary', kind: 'model', extension: 'glb' })
+  return save({ data: await garmentGlb({ meshes, trims, atlas, credit: credit() }), type: 'model/gltf-binary', kind: 'model', extension: 'glb' })
 }
 
 /** What a graded download couldn't keep true, in words for the panel (no sizes named): seams by the pieces they join, pieces by name. */
@@ -101,20 +118,21 @@ export function downloadPattern({ format, sizes = 'one' }: { format: 'svg' | 'dx
   }
 
   const title = designTitle()
+  const { copyright } = credit()
 
   if (sizes === 'all') {
     const { sizes: graded, check } = gradedExport({ pattern })
     const saved =
       format === 'svg'
-        ? save({ data: patternNestSvg({ sizes: graded, title, check }), type: 'image/svg+xml', kind: 'graded-pattern', extension: 'svg' })
-        : save({ data: patternDxf({ sizes: graded, title, check }), type: 'application/dxf', kind: 'graded-pattern', extension: 'dxf' })
+        ? save({ data: patternNestSvg({ sizes: graded, title, check, copyright }), type: 'image/svg+xml', kind: 'graded-pattern', extension: 'svg' })
+        : save({ data: patternDxf({ sizes: graded, title, check, copyright }), type: 'application/dxf', kind: 'graded-pattern', extension: 'dxf' })
     return saved && { seams: [...new Set(check.seams.map((seam) => seam.between))], pieces: [...new Set(check.pieces.map((piece) => piece.name))] }
   }
 
   const pieces = exportPieces({ pattern })
   return format === 'svg'
-    ? save({ data: patternSvg({ pieces, title }), type: 'image/svg+xml', kind: 'pattern', extension: 'svg' })
-    : save({ data: patternDxf({ pieces, title }), type: 'application/dxf', kind: 'pattern', extension: 'dxf' })
+    ? save({ data: patternSvg({ pieces, title, copyright }), type: 'image/svg+xml', kind: 'pattern', extension: 'svg' })
+    : save({ data: patternDxf({ pieces, title, copyright }), type: 'application/dxf', kind: 'pattern', extension: 'dxf' })
 }
 
 const VIEWS: { preset: AngleCameraPreset; caption: string }[] = [
@@ -166,6 +184,7 @@ export async function downloadTechPack({ canvas, overlays, onProgress }: { canva
         ? { trims: state.document.trims, panelLabel: (panel) => panelLabelOf({ panel }), scaleOf: (panel) => panelScaleOf({ panel }) }
         : null,
   })
-  const bytes = techPackPdf({ title, date: new Date(), views, sides, sections, pieces })
+  // A published design's sheet names its designer; an unpublished one names nobody.
+  const bytes = techPackPdf({ title, date: new Date(), views, sides, sections, pieces, designer: credit().creator })
   return save({ data: bytes as Uint8Array<ArrayBuffer>, type: 'application/pdf', kind: 'spec-sheet', extension: 'pdf' })
 }

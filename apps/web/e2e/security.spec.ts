@@ -77,7 +77,10 @@ test('a published title and public name show as text', async ({ page, context })
   await page.goto(`/s/${slug}`)
 
   await expect(page.getByRole('heading', { name: XSS_TITLE })).toBeVisible()
-  await expect(page.getByText(`By ${XSS_NAME}`)).toBeVisible()
+  // The header and the credit under the design both name the creator.
+  const credits = page.getByText(`By ${XSS_NAME}`)
+  await expect(credits).toHaveCount(2)
+  for (const credit of await credits.all()) await expect(credit).toBeVisible()
   await expect(page.locator('img[src="x"]')).toHaveCount(0)
   expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined()
   expectNoCspViolations({ violations })

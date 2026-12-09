@@ -9,6 +9,7 @@ import {
   PUBLIC_RENDER_KINDS,
   type PublishedDesign,
   colourwayRenderKind,
+  licenceOf,
   parseRenderUpload,
   publicDesignPayload,
   publicImagePath,
@@ -196,6 +197,26 @@ describe('publicDesignPayload', () => {
     const payload = publicDesignPayload({ published: { ...published(PUBLIC_RENDER_KINDS), listed: false } })
 
     expect(payload.linkOnly).toBe(true)
+  })
+
+  test('carries the licence and the designer’s public name, for the page’s credit', () => {
+    const payload = publicDesignPayload({ published: { ...published(PUBLIC_RENDER_KINDS), displayName: 'Mina', licence: 'cc_by_nc_4' } })
+
+    expect(payload).toMatchObject({ displayName: 'Mina', licence: 'cc_by_nc_4' })
+  })
+
+  test('a publication from before licences, or with an unknown one, reads as all rights reserved', () => {
+    expect(publicDesignPayload({ published: published(PUBLIC_RENDER_KINDS) }).licence).toBe('all_rights_reserved')
+    expect(
+      publicDesignPayload({ published: { ...published(PUBLIC_RENDER_KINDS), licence: 'cc0' as unknown as PublishedDesign['licence'] } }).licence,
+    ).toBe('all_rights_reserved')
+    expect(licenceOf({ value: undefined })).toBe('all_rights_reserved')
+  })
+
+  test('a link-only publication never offers a CC licence, whatever is stored', () => {
+    const payload = publicDesignPayload({ published: { ...published(PUBLIC_RENDER_KINDS), listed: false, licence: 'cc_by_4' } })
+
+    expect(payload.licence).toBe('all_rights_reserved')
   })
 
   test('a three-view publication (before #179) lists only its three views', () => {

@@ -179,7 +179,8 @@ describe.skipIf(!env)('FLP remixing against local Supabase', () => {
     expect((await api({ path: `designs/${originalId}/publication`, method: 'DELETE', token: designer.token })).status).toBe(204)
     expect(((await (await api({ path: `public/${remixSlug}/remix` })).json()) as RemixInfo).remixOf).toBeNull()
     const credit = (await (await api({ path: `designs/${remix.designId}`, token: remixer.token })).json()) as { remix?: { from: unknown } }
-    expect(credit.remix).toEqual({ from: null })
+    // And it may now be published under all rights reserved only.
+    expect(credit.remix).toEqual({ from: null, licenceCap: 'all_rights_reserved' })
     expect((await api({ path: `public/${slug}/remix`, method: 'POST', token: remixer.token, body: { mutationKey: crypto.randomUUID(), seq: 1 } })).status).toBe(404)
   })
 
