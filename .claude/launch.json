@@ -111,6 +111,21 @@
       "port": 5188
     },
     {
+      "name": "flp-sketch-photo",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_FLP_SKETCH=true",
+        "VITE_FLP_PAPER_CAPTURE=true",
+        "VITE_FLP_REQUIRE_AUTH=false",
+        "pnpm",
+        "dev",
+        "--port",
+        "5191",
+        "--strictPort"
+      ],
+      "port": 5191
+    },
+    {
       "name": "flp-pattern-import",
       "runtimeExecutable": "env",
       "runtimeArgs": [

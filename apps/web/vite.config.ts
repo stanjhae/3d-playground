@@ -476,6 +476,9 @@ export default defineConfig(({ command, mode }) => {
         : []),
     ],
     optimizeDeps: {
+      // Only the trace worker imports js-aruco2 (paper capture), so the dev
+      // server would find it on the first photo and reload the page.
+      include: ['js-aruco2'],
       rolldownOptions: { plugins: [r3fCatalogue(), noMeshoptDecoder(), browserAuthOnly()] },
     },
     build: {
