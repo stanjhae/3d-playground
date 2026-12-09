@@ -29,6 +29,13 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
   - Undo after moving a handle reverts the sketch but not the handle's position.
   - The JS budget went from 900 to 940 KiB (`docs/baseline.md`). The capture code is about 23.6 KiB of lazy chunks, built only with the flag on.
 
+## 9 Dec 2026: remixing is off until the designer turns it on
+
+**Decided by:** owner ("Yes, untick it").
+
+- "Let others remix this design" starts unticked on a public publish, and the server's default for a first publication with no choice sent is no remixes (`20261209150000_flp_remix_off_by_default.sql`). Publishing grants nothing by default, as the Phase 2 report asks and the "Reuse" hint says ("Remixing only if you allow it").
+- Unchanged: a CC licence still allows remixing, link-only still forbids it, a republish with no choice keeps the current one, and existing publications keep what they have.
+
 ## 9 Dec 2026: a licence on each publication, and credit in every download
 
 **Decided by:** developer, from the founder's Phase 2 report (FLV2-05, FLV2-11). For the founder to confirm.
