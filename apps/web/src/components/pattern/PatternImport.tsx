@@ -153,7 +153,7 @@ export default function PatternImport({
           ))}
           <ul className="flex flex-col gap-2">
             {step.imported.pieces.map((piece) => (
-              <li key={piece.key} className="flex items-center gap-2" data-import-piece={piece.key}>
+              <li key={piece.key} className="flex flex-wrap items-center gap-2" data-import-piece={piece.key}>
                 <Thumbnail piece={piece} />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className={cn('truncate', chromeTextClass())}>{piece.name}</span>
@@ -167,7 +167,7 @@ export default function PatternImport({
                 <select
                   aria-label={`What ${piece.name} is`}
                   name={`role-${piece.key}`}
-                  className={fieldClass}
+                  className={cn(fieldClass, 'w-full')}
                   value={step.roles[piece.key] ?? 'other'}
                   onChange={(event) => setStep({ ...step, roles: { ...step.roles, [piece.key]: event.target.value as PieceRole } })}
                 >

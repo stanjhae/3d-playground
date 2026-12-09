@@ -72,7 +72,8 @@ test('import a DXF, confirm roles and seams, and drape it', async ({ page }) => 
   const seams = page.getByTestId('pattern-import-seams')
   await expect(seams.getByRole('checkbox')).toHaveCount(2)
   await expect(seams.getByRole('checkbox', { checked: true })).toHaveCount(2)
-  await expect(seams).toContainText('Skirt front to Skirt back')
+  await expect(seams).toContainText('Skirt front (left edge) to Skirt back (right edge)')
+  await expect(seams).toContainText('Skirt front (right edge) to Skirt back (left edge)')
 
   // 3. Use it: the pieces replace the tee's, drape and save.
   const runsBefore = Number(await drapeState(page).getAttribute('data-runs'))

@@ -158,6 +158,14 @@ function runsOf({ piece, role, notched }: { piece: DrawnPiece; role: PieceRole; 
   return runs
 }
 
+/** Where a run is on its piece as drawn: "top", "bottom", "left edge", "upper right edge"… */
+function edgeWords(run: Run) {
+  if (run.facing === 'up') return 'top'
+  if (run.facing === 'down') return 'bottom'
+  const side = run.across < 0 ? 'left edge' : 'right edge'
+  return run.reachesBottom ? side : `upper ${side}`
+}
+
 const isBody = (role: PieceRole) => BODY_ROLES.includes(role)
 /** A body's neckline or waist (or half of one): along its top, up to or across the middle. */
 const isNeck = (run: Run) => isBody(run.role) && run.rise > 0.3 && run.centred && run.spansMiddle && run.height > 0.7
@@ -283,7 +291,7 @@ export function suggestSeams({ assembled }: { assembled: Assembled }): SeamSugge
     used.add(key(a))
     used.add(key(b))
     const seam: PatternSeam = { id: `seam${out.length + 1}`, kind, a: { piece: a.piece.id, from: a.from, to: a.to }, b: { piece: b.piece.id, from: b.from, to: b.to } }
-    out.push({ seam, lengthsMm: [Math.round(a.lengthMm), Math.round(b.lengthMm)], label: a.piece.id === b.piece.id ? `${a.piece.label}, closed` : `${a.piece.label} to ${b.piece.label}` })
+    out.push({ seam, lengthsMm: [Math.round(a.lengthMm), Math.round(b.lengthMm)], label: a.piece.id === b.piece.id ? `${a.piece.label}, closed` : `${a.piece.label} (${edgeWords(a)}) to ${b.piece.label} (${edgeWords(b)})` })
   }
 
   return out

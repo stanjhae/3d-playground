@@ -45,7 +45,7 @@ export default function PatternBuild({
   useEffect(() => () => usePatternBuild.getState().setTool(null), [])
 
   return (
-    <fieldset className="flex flex-col gap-2 border border-flv-line px-3 py-2" data-testid="pattern-build">
+    <fieldset className="flex min-w-0 flex-col gap-2 border border-flv-line px-3 py-2" data-testid="pattern-build">
       <legend className={chromeKickerClass()}>Build</legend>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Build tools">
         {tools.map((entry) => (
