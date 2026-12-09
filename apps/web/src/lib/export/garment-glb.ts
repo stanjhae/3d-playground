@@ -339,7 +339,10 @@ export function garmentExportScene({ meshes, trims, atlas }: { meshes: readonly 
     const inked = materials.some((material) => material.userData.inkMap)
 
     for (const name of ['position', 'normal', 'uv', 'uv1'] as const) {
-      const attribute = source.getAttribute(name)
+      // glTF numbers UV sets from 0 with no gap: a mesh with print UVs and no
+      // others (the coat's, suit's and mixed outfit's hardware) takes them as
+      // its first set too, or the file is invalid (glTF Validator).
+      const attribute = source.getAttribute(name) ?? (name === 'uv' ? source.getAttribute('uv1') : undefined)
 
       if (!attribute) {
         continue

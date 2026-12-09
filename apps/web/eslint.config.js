@@ -14,6 +14,8 @@ export default tseslint.config(
       'public',
       'playwright-report',
       'test-results',
+      // The format validators' Python venv (docs/format-validation.md).
+      '.venv-dxf',
       // Local agent worktrees and settings, never part of the app.
       '.claude',
       // Generated.
