@@ -66,8 +66,8 @@ export const M6_FABRIC_IDS = ['velvet', 'corduroy', 'tweed', 'organza', 'crepe',
 /**
  * Whether the studio offers the M6 cloths. Every build reads and renders a
  * design that names one; the pickers write one only when the build sets
- * `VITE_MORE_FABRICS=true`. The owner turns it on once a release carrying
- * the reader has been deployed for 24 h (reader first, `docs/release.md`).
+ * `VITE_MORE_FABRICS=true`, which the owner turns on for beta
+ * (`docs/release.md` has the rollback floor).
  */
 export const MORE_FABRICS = import.meta.env?.VITE_MORE_FABRICS === 'true'
 
