@@ -1,20 +1,55 @@
-import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { SKETCH_EXAMPLES, type SketchExample } from '../../lib/sketch/examples'
 import { FIGURE } from '../../lib/sketch/figure'
 import { type HistoryAction, sketchHistory, startHistory } from '../../lib/sketch/history'
 import { FAMILY_LABELS, type Interpretation, interpretSketch } from '../../lib/sketch/interpret'
-import { pathData } from '../../lib/sketch/path'
+import { type Pt, pathData } from '../../lib/sketch/path'
 import { type Sketch, emptySketch, sketchHalves, toggleMirror } from '../../lib/sketch/sketch'
+import {
+  type Anchors,
+  type GarmentTop,
+  type Similarity,
+  TOP_AT,
+  composeSimilarity,
+  defaultHandles,
+  invertSimilarity,
+  looksLikeLegs,
+  moveSketch,
+  outlineAnchors,
+  placeOutline,
+  placement,
+  svgTransform,
+} from '../../lib/sketch/underlay'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { PAPER_CAPTURE } from '../../lib/studio-flags'
 import { PatternPreview } from './PatternPreview'
-import { type SketchTool, SketchSurface } from './SketchSurface'
+import type { Traced } from './PhotoCapture'
+import { type HandleName, type HandlePhase, type SketchTool, SketchSurface } from './SketchSurface'
+
+// Paper capture's code (the photo panel, the trace worker's client) loads only when a photo is picked.
+// The flag (`PAPER_CAPTURE`, lib/studio-flags.ts) is written out here so the build drops the chunks when it's off.
+const PhotoCapture = import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true' ? lazy(() => import('./PhotoCapture')) : null
+
+/** A traced photo under the figure, and where its two handles are. */
+type Underlay = { href: string; width: number; height: number; anchors: Anchors; handles: Anchors; start: GarmentTop; visible: boolean }
+
+/** The hem handle stays at least this far below the top one, mm. */
+const MIN_HANDLE_GAP = 150
+/** A handle this close to the centre line snaps onto it, mm. */
+const CENTRE_SNAP = 15
 
 export type MadeSketch = { sketch: Sketch; result: Extract<Interpretation, { ok: true }> }
 
 const quietButton =
   'inline-flex min-h-11 items-center justify-center border border-flv-line bg-white px-3 font-body text-sm font-medium text-flv-ink hover:border-flv-ink disabled:opacity-40'
+
+function downloadSheet(paper: 'a4' | 'letter') {
+  if (import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true') {
+    void import('../../lib/capture/client').then((client) => client.downloadSheet(paper))
+  }
+}
 
 function ExampleThumb({ example }: { example: SketchExample }) {
   const half = example.sketch.points
@@ -58,6 +93,9 @@ export default function SketchStudio({
   const [selected, setSelected] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [underlay, setUnderlay] = useState<Underlay | null>(null)
+  const handleDrag = useRef<{ sketch: Sketch; transform: Similarity } | null>(null)
   const sketch = history.present
   const currentId = current?.id
   const currentVersion = current?.version
@@ -85,6 +123,72 @@ export default function SketchStudio({
   useEffect(() => {
     onDraft?.(sketch)
   }, [onDraft, sketch])
+
+  // The traced picture is an object URL: let it go with the underlay.
+  const underlayHref = underlay?.href
+  useEffect(() => (underlayHref ? () => URL.revokeObjectURL(underlayHref) : undefined), [underlayHref])
+
+  const traced = (result: Traced) => {
+    setPhoto(null)
+    const start: GarmentTop = looksLikeLegs(result.outline) ? 'waist' : 'neck'
+    const anchors = outlineAnchors(result.outline)
+    const handles = defaultHandles({ points: result.outline, start })
+    act({ type: 'replace', sketch: placeOutline({ points: result.outline, transform: placement({ anchors, handles }) }) })
+    setSelected(null)
+    setUnderlay({ href: result.href, width: result.width, height: result.height, anchors, handles, start, visible: true })
+  }
+
+  /** The handles moved: the photo and the sketch move with them, as one undo step per drag. */
+  const moveHandles = (handles: Anchors, phase: HandlePhase) => {
+    if (!underlay) {
+      return
+    }
+
+    if (phase === 'start' || !handleDrag.current) {
+      handleDrag.current = { sketch, transform: placement(underlay) }
+      dispatch({ type: 'begin' })
+      setFailure(null)
+    }
+
+    const base = handleDrag.current
+    const next = placement({ anchors: underlay.anchors, handles })
+    dispatch({ type: 'live', sketch: moveSketch({ sketch: base.sketch, delta: composeSimilarity(next, invertSimilarity(base.transform)) }) })
+    setUnderlay({ ...underlay, handles })
+
+    if (phase === 'end') {
+      dispatch({ type: 'settle' })
+      handleDrag.current = null
+    }
+  }
+
+  const onHandle = (name: HandleName, at: Pt, phase: HandlePhase) => {
+    if (!underlay) {
+      return
+    }
+
+    const snapped: Pt = [Math.abs(at[0]) < CENTRE_SNAP ? 0 : Math.round(at[0]), Math.round(at[1])]
+    const handles = { ...underlay.handles, [name]: snapped }
+
+    if (handles.top[1] - handles.bottom[1] < MIN_HANDLE_GAP) {
+      handles[name] = name === 'top' ? [snapped[0], handles.bottom[1] + MIN_HANDLE_GAP] : [snapped[0], handles.top[1] - MIN_HANDLE_GAP]
+    }
+
+    moveHandles(handles, phase)
+  }
+
+  /** "Starts at the neck / waist": the top handle to that place on the figure, the length kept. */
+  const startAt = (start: GarmentTop) => {
+    if (!underlay || underlay.start === start) {
+      return
+    }
+
+    const [x, y] = TOP_AT[start]
+    const length = underlay.handles.top[1] - underlay.handles.bottom[1]
+    const handles: Anchors = { top: [x, y], bottom: [x + underlay.handles.bottom[0] - underlay.handles.top[0], y - length] }
+    moveHandles(handles, 'start')
+    moveHandles(handles, 'end')
+    setUnderlay((current) => (current ? { ...current, handles, start } : current))
+  }
 
   const newDesign = reading?.ok && current && (reading.template.id !== current.id || reading.template.version !== current.version)
 
@@ -131,8 +235,27 @@ export default function SketchStudio({
             onLive={(next) => dispatch({ type: 'live', sketch: next })}
             onReplace={(next) => act({ type: 'replace', sketch: next })}
             onSettle={() => dispatch({ type: 'settle' })}
+            underlay={
+              underlay
+                ? {
+                    href: underlay.href,
+                    width: underlay.width,
+                    height: underlay.height,
+                    transform: svgTransform(placement(underlay)),
+                    visible: underlay.visible,
+                    handles: underlay.handles,
+                    topLabel: underlay.start === 'neck' ? 'Neck' : 'Waist',
+                  }
+                : null
+            }
+            onHandle={onHandle}
           />
-          {sketch.points.length === 0 ? (
+          {PhotoCapture && photo ? (
+            <Suspense fallback={null}>
+              <PhotoCapture file={photo} onTraced={traced} onCancel={() => setPhoto(null)} />
+            </Suspense>
+          ) : null}
+          {sketch.points.length === 0 && !photo ? (
             <p className="pointer-events-none absolute inset-x-3 bottom-3 mx-auto max-w-md bg-white/90 p-3 text-center font-body text-sm text-flv-ink shadow-sm">
               {tool === 'draw'
                 ? sketch.mirror
@@ -175,6 +298,77 @@ export default function SketchStudio({
               ))}
             </div>
           </section>
+
+          {PAPER_CAPTURE ? (
+            <section className="flex flex-col gap-2" aria-label="From paper" data-testid="sketch-from-paper">
+              <p className={chromeKickerClass()}>From a drawing on paper</p>
+              <p className={chromeMutedClass()}>
+                Draw the front on the sketch sheet in dark pen, photograph it from above and use the photo: we trace the outline onto the figure. Any paper
+                works too; you’ll place its corners.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className={cn(quietButton, 'cursor-pointer focus-within:border-flv-accent')}>
+                  Use a photo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    data-testid="sketch-photo-input"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      event.target.value = ''
+
+                      if (file) {
+                        setFailure(null)
+                        setPhoto(file)
+                      }
+                    }}
+                  />
+                </label>
+                <button type="button" className={quietButton} onClick={() => downloadSheet('a4')}>
+                  Sheet (A4)
+                </button>
+                <button type="button" className={quietButton} onClick={() => downloadSheet('letter')}>
+                  Sheet (US Letter)
+                </button>
+              </div>
+              {underlay ? (
+                <div className="flex flex-col gap-2" data-testid="sketch-underlay-controls">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div role="radiogroup" aria-label="The drawing starts at" className="flex">
+                      {(
+                        [
+                          ['neck', 'Neck'],
+                          ['waist', 'Waist'],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          role="radio"
+                          aria-checked={underlay.start === id}
+                          className={cn(quietButton, underlay.start === id && 'border-flv-accent text-flv-accent')}
+                          onClick={() => startAt(id)}
+                        >
+                          Starts at the {label.toLowerCase()}
+                        </button>
+                      ))}
+                    </div>
+                    <button type="button" className={quietButton} onClick={() => setUnderlay({ ...underlay, visible: !underlay.visible })}>
+                      {underlay.visible ? 'Hide photo' : 'Show photo'}
+                    </button>
+                    <button type="button" className={quietButton} onClick={() => setUnderlay(null)}>
+                      Remove photo
+                    </button>
+                  </div>
+                  <p className={chromeMutedClass()}>
+                    Drag the blue handles to line the drawing up on the figure: the top on the neck (or waist), the hem where it should fall. The outline’s
+                    points edit as usual.
+                  </p>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
 
           <section className="flex flex-col gap-2" aria-label="Drawing tools">
             <div className="flex flex-wrap items-center gap-2">
