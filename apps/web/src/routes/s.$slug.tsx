@@ -260,7 +260,9 @@ function SharedDesign() {
           them in the source. */}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-x-8">
         <header className="flex flex-col gap-1 lg:col-start-1 lg:row-start-1">
-          <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p>
+          <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">
+            {design.linkOnly ? 'Shared by link' : 'Shared design'}
+          </p>
           <h1 ref={heading} tabIndex={-1} data-focus-target className="font-display text-4xl leading-tight [overflow-wrap:anywhere]">
             {design.title}
           </h1>
@@ -299,9 +301,16 @@ function SharedDesign() {
           </p>
           <RemixOfCredit info={remixInfo} />
           <GownCredit garmentId={design.garmentId} />
-          <div className="mt-2">
-            <VoteButton slug={design.slug} explain />
-          </div>
+          {/* Link-only: listed nowhere, so no vote to cast (Vote and Ranking would never show it). */}
+          {design.linkOnly ? (
+            <p className="mt-2 font-body text-sm text-flv-muted" data-testid="link-only-note">
+              Only people with this link can see this design.
+            </p>
+          ) : (
+            <div className="mt-2">
+              <VoteButton slug={design.slug} explain />
+            </div>
+          )}
         </header>
 
         <div className="flex flex-col gap-6 lg:col-span-2 lg:row-start-2" data-testid="share-picture">
@@ -335,17 +344,19 @@ function SharedDesign() {
             <MakeYourOwn />
           </ShareButtons>
           {/* Remix and This or that share one row, rather than a ragged stack of single buttons. */}
-          <div className="flex flex-wrap items-start gap-2 lg:justify-end">
-            <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
-            {MatchupMaker ? (
-              <Suspense fallback={null}>
-                <MatchupMaker
-                  source="share_page"
-                  fixed={{ slug: design.slug, title: design.title, image: design.renders.view_front!, garmentId: design.garmentId }}
-                />
-              </Suspense>
-            ) : null}
-          </div>
+          {design.linkOnly ? null : (
+            <div className="flex flex-wrap items-start gap-2 lg:justify-end">
+              <RemixButton slug={design.slug} seq={design.seq} info={remixInfo} />
+              {MatchupMaker ? (
+                <Suspense fallback={null}>
+                  <MatchupMaker
+                    source="share_page"
+                    fixed={{ slug: design.slug, title: design.title, image: design.renders.view_front!, garmentId: design.garmentId }}
+                  />
+                </Suspense>
+              ) : null}
+            </div>
+          )}
         </div>
       </div>
 
@@ -373,9 +384,9 @@ function SharedDesign() {
         </ul>
       ) : null}
 
-      <RemixList info={remixInfo} />
+      {design.linkOnly ? null : <RemixList info={remixInfo} />}
 
-      {Comments ? (
+      {Comments && !design.linkOnly ? (
         <Suspense fallback={null}>
           <Comments slug={design.slug} />
         </Suspense>

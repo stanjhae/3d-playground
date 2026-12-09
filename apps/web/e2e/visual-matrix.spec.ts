@@ -96,7 +96,7 @@ async function createDesigns({ page }: { page: Page }) {
 async function publish({ page, designId }: { page: Page; designId: string }) {
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   // One account publishes all four tees, quickly enough to meet the publish
   // rate limit: a limited try is told how long to wait, then goes again.

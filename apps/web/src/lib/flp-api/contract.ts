@@ -92,7 +92,16 @@ export type PublishVersionRequest = {
   displayName?: string
   /** Whether signed-in visitors may remix it; left out keeps the current choice (new: on). */
   allowRemix?: boolean
+  /**
+   * Who finds it: `public` lists it in Vote, Ranking and the profile; `link`
+   * shows it only to people with its share link. Left out keeps the current
+   * audience (new: public).
+   */
+  audience?: PublicationAudience
 }
+
+export const PUBLICATION_AUDIENCES = ['public', 'link'] as const
+export type PublicationAudience = (typeof PUBLICATION_AUDIENCES)[number]
 
 /** `POST /public/:slug/remix`: copy the published version `seq` into a new draft. */
 export type RemixRequest = {
@@ -308,9 +317,21 @@ export const VERSION_PAGE_LIMITS = { default: 20, max: 50 } as const
 /** Must match the label bound in the schema migration. */
 export const MAX_CHECKPOINT_LABEL = 60
 
+/** `unlisted`: live at its share link only, listed nowhere (link-only). */
+export type PublicationStatus = 'published' | 'unlisted' | 'revoked'
+
+/** Whether a publication's share link works, listed or not. */
+export function isLivePublication({ status }: { status: string | null | undefined }) {
+  return status === 'published' || status === 'unlisted'
+}
+
+export function audienceOfStatus({ status }: { status: PublicationStatus }): PublicationAudience {
+  return status === 'unlisted' ? 'link' : 'public'
+}
+
 export type PublicationResponse = {
   slug: string
-  status: 'published' | 'revoked'
+  status: PublicationStatus
   seq: number | null
 }
 
@@ -742,13 +763,16 @@ export function parsePublishVersionRequest({ value }: { value: unknown }) {
   return parseFields<PublishVersionRequest>({
     value,
     required: ['seq'],
-    optional: ['displayName', 'allowRemix'],
+    optional: ['displayName', 'allowRemix', 'audience'],
     check: (record) => [
       ...seqIssue({ value: record.seq, path: '$.seq' }),
       ...textIssue({ value: record.displayName, path: '$.displayName', max: 40 }),
       ...(record.allowRemix === undefined || typeof record.allowRemix === 'boolean'
         ? []
         : [{ path: '$.allowRemix', message: 'expected true or false' }]),
+      ...(record.audience === undefined || (PUBLICATION_AUDIENCES as readonly unknown[]).includes(record.audience)
+        ? []
+        : [{ path: '$.audience', message: 'expected public or link' }]),
     ],
   })
 }

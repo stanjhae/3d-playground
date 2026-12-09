@@ -81,7 +81,7 @@ export type CohortsSection = { weeks: CohortWeek[] }
 export type WearDesign = {
   slug: string
   title: string | null
-  status: 'published' | 'revoked'
+  status: 'published' | 'unlisted' | 'revoked'
   answers: number
   wouldWear: number
   topTags: string[]

@@ -3,9 +3,18 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: link-only sharing, and what publishing grants
+
+**Decided by:** developer, from the founder's Phase 2 validation report (8 Dec). For the founder to confirm.
+
+- **Link-only by default.** Publishing now asks who can find a design. "Only people with the link" is preselected for a first publish; "Everyone" lists it in Vote, Ranking and the profile as before. A republish keeps the current choice, and the live panel switches between them without new pictures. Why: 6 of 12 general respondents would share privately only, and 6 of 11 designers would share selected designs only (FLV2-05).
+- **How:** a third publication status, `unlisted` (`20261209090000_flp_unlisted_links.sql`), rather than a flag beside `published`. Every feed, vote, ranking, profile, comment, matchup and remix query reads only `published`, so a link-only design stays out of all of them without changing them. The share page, its pictures, share card and colourway picks accept both. A link-only design takes no votes, comments, remixes or matchups (and so no voter feedback), and can't allow remixing. Admin and ops counts of "published" still count listed designs only. Its link preview doesn't ask for votes: the description reads "… Shared on Fashion Leader Vote." and the image is the front view, not the 1200×630 card with its call to vote. The studio header says "Shared by link only". A publish request with no audience (an older client, or the API) keeps the current one, and a first one is public as before.
+- **Publishing grants pictures, not files.** The publish review says: "People see pictures of it, never your design files. Nobody can open, edit or reuse it unless you allow remixing." (Twinz studio: publishing must not authorise reuse.)
+- **Artwork rights, asked once.** The first upload in a browser for an account asks the person to confirm the artwork is theirs to use. The answer is kept in that browser only (`flv:artwork-rights:v1:<account>`), cleared when the account is deleted, and counted as `artwork_rights_confirmed`. No server record yet: if a takedown ever needs proof of the confirmation, add a column on `assets` then.
+
 ## 9 Dec 2026: Exports are sampling drafts; production approval is a physical sign-off we record, not claim
 
-**Decided by:** owner, after the founder's validation report (FLV2-12): no export may be called ready for production without an independent construction expert's sign-off.
+**Decided by:** developer, overnight, from the founder's validation report (FLV2-12): no export may be called ready for production without an independent construction expert's sign-off. For the founder to confirm.
 
 - The PDF spec sheet is a **sampling draft**, said in every page's footer: "Sampling draft. Not approved for production. Needs a fit sample and an independent construction review before bulk."
 - With a pattern it carries what a factory samples from: points of measure graded across all six sizes with draft tolerances, suggested seams and stitches (ISO 4916 and 4915, each "Suggested, confirm with the factory"), the graded seam check, a bill of materials with label placeholders, and colourways. Care symbols (ISO 3758) are the designer's to choose; the sheet never picks them.

@@ -207,6 +207,8 @@ type SharedCard = {
   isCard?: boolean
   /** The garment's CC BY credit, e.g. "Hoodie by Style3D CG, CC BY 4.0". */
   credit?: string
+  /** False for a link-only design: no call to vote. */
+  listed?: boolean
 } | null
 
 export function shareCardHtml({ origin, shared }: { origin: string; shared: SharedCard }) {
@@ -227,16 +229,19 @@ export function shareDescription({
   title,
   displayName,
   credit,
+  listed = true,
   max = SHARE_DESCRIPTION_MAX,
 }: {
   title: string
   displayName: string | null
   credit?: string
+  /** False for a link-only design, which takes no votes. */
+  listed?: boolean
   max?: number
 }) {
   const name = displayName?.slice(0, 40)
   const lead = `${title.slice(0, 80).trim() || SITE_NAME}${name ? ` by ${name}` : ''}.`.replace(/([.!?])\.$/, '$1')
-  let line = `${lead} Vote for it on ${SITE_NAME}.`
+  let line = listed ? `${lead} Vote for it on ${SITE_NAME}.` : `${lead} Shared on ${SITE_NAME}.`
 
   for (const part of [...(credit ? [`${credit}.`] : []), PUBLIC_PREVIEW_DISCLAIMER]) {
     if (`${line} ${part}`.length <= max) {
@@ -266,7 +271,7 @@ function shareCard({ origin, shared }: { origin: string; shared: SharedCard }): 
   return {
     title: shared.title,
     author: shared.displayName ?? '',
-    description: shareDescription({ title: shared.title, displayName: shared.displayName, credit: shared.credit }),
+    description: shareDescription({ title: shared.title, displayName: shared.displayName, credit: shared.credit, listed: shared.listed }),
     descriptionMax: SHARE_DESCRIPTION_MAX,
     imageUrl: shared.imageUrl,
     imageType: shared.imageType,

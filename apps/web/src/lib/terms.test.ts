@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { forgetAccountLocally } from './account-local-data'
 import { memoryRecoveryStorage, recoveryPrefix } from './cloud-recovery'
+import { artworkRightsKey } from './artwork-rights'
 import { snapshotStorageKey } from './design-snapshots'
 import { parseAcceptTermsRequest, parseDeleteAccountRequest, sameEmail } from './flp-api/contract'
 import { TERMS_VERSION, termsAccepted } from './terms'
@@ -52,7 +53,7 @@ describe('account deletion confirmation', () => {
 
     await forgetAccountLocally({ ownerId: 'gone', storage, recovery })
 
-    expect(removed).toEqual([snapshotStorageKey({ ownerId: 'gone' })])
+    expect(removed).toEqual([snapshotStorageKey({ ownerId: 'gone' }), artworkRightsKey({ ownerId: 'gone' })])
     expect(await recovery.keys(recoveryPrefix({ ownerId: 'gone' }))).toEqual([])
     expect(await recovery.keys(recoveryPrefix({ ownerId: 'kept' }))).toEqual([theirs])
   })

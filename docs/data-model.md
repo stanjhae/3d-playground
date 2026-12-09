@@ -229,7 +229,7 @@ Code: `src/lib/flp-api/publication.ts`, the studio panel `src/components/editor/
 | `GET /api/flp/public/:slug/asset/:assetId?seq=` | Anyone | One uploaded image (the normalized bytes, sha256-checked like the views) that a visible layer of the published version draws, and only that design owner's settled asset. `no-store`, `noindex`; `404` for anything else, including a hidden layer's upload, another version, and after unpublishing. |
 
 **Studio flow:**
-- **Publish publicly…** is available only when the design shows **Saved privately**.
+- **Publish…** is available only when the design shows **Saved privately**.
 - The review names the exact version and explains that anyone with the link can view it and copy its images.
 - **Confirm** captures the five views of that exact version (front, three-quarter, back, wearer's right, wearer's left), refusing if the design changed meanwhile, then uploads them and publishes. A design with a figure also gets the figure wearing it (front and back), and one with colourways gets the lead picture in each later colourway (`published-pictures.ts`); the share page and share card lead with the figure, and the share page's pictures follow the swatch picked. Thumbnails keep the garment's front view.
 - After publishing, it draws the 1200×630 share card (front view, title, public name, "Vote on Fashion Leader Vote", the garment's credit) on a canvas and stores it, waiting up to 8 s; if that fails the link still works and previews with the front view.
