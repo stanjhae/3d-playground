@@ -8,6 +8,7 @@ import {
   EMPTY_HISTORY,
   checkCheckpointName,
   checkVersionName,
+  compareVersions,
   formatVersionTime,
   mergeHistoryPage,
   previewVersion,
@@ -223,5 +224,150 @@ describe('restore flow (S08 #177)', () => {
 
     expect(calls).toEqual([])
     expect(outcome.ok).toBe(false)
+  })
+})
+
+describe('version comparison (FLV2-05)', () => {
+  function pair() {
+    return { older: structuredClone(GOLDEN_DOCUMENT), newer: structuredClone(GOLDEN_DOCUMENT) }
+  }
+
+  test('identical versions have no changes', () => {
+    const { older, newer } = pair()
+    expect(compareVersions({ older, newer })).toEqual({ changes: [], same: true })
+  })
+
+  test('ignores key order and unrounded numbers, as a stored version and the draft differ', () => {
+    const { older, newer } = pair()
+    const image = newer.panels.front!.layers[1]!
+    newer.panels.front!.layers[1] = Object.fromEntries(Object.entries(image).reverse()) as typeof image
+
+    if (image.kind === 'image') {
+      newer.panels.front!.layers[1] = { ...newer.panels.front!.layers[1]!, x: image.x + 1e-9 } as typeof image
+    }
+
+    expect(compareVersions({ older, newer }).same).toBe(true)
+  })
+
+  test('never changes either document', () => {
+    const { older, newer } = pair()
+    newer.base = { kind: 'solid', color: '#ffffff' }
+    newer.panels.front!.layers.pop()
+    const before = JSON.stringify([older, newer])
+
+    compareVersions({ older, newer })
+
+    expect(JSON.stringify([older, newer])).toBe(before)
+  })
+
+  test('lists base kind and colour changes with swatches', () => {
+    const { older, newer } = pair()
+    newer.base = { kind: 'solid', color: '#ffffff' }
+
+    const { changes } = compareVersions({ older, newer })
+
+    expect(changes.map((change) => change.label)).toEqual([
+      'Base: Stripes → Solid',
+      'Base colours: #111318, #f4ead4 → #ffffff',
+    ])
+    expect(changes[1]?.colors).toEqual({ from: ['#111318', '#f4ead4'], to: ['#ffffff'] })
+    expect(changes.every((change) => change.group === 'base')).toBe(true)
+  })
+
+  test('lists pattern size and angle on the same kind of base', () => {
+    const { older, newer } = pair()
+    newer.base = { kind: 'stripes', colors: ['#111318', '#f4ead4'], period: 0.1, angle: 1.570796 }
+
+    expect(compareVersions({ older, newer }).changes.map((change) => change.label)).toEqual([
+      'Pattern size 8% → 10%',
+      'Pattern angle 45° → 90°',
+    ])
+  })
+
+  test('lists layers added, removed, hidden and edited per panel', () => {
+    const { older, newer } = pair()
+    newer.panels.front!.layers = newer.panels.front!.layers.filter((layer) => layer.id !== 'image-front')
+    newer.panels.front!.layers.push({
+      id: 'text-hello',
+      kind: 'text',
+      visible: true,
+      opacity: 1,
+      content: 'Hello',
+      face: 'display',
+      color: '#000000',
+      x: 0.5,
+      y: 0.5,
+      scale: 0.2,
+      rotation: 0,
+    })
+    newer.panels.front!.layers[0]!.visible = false
+    const back = newer.panels.back!.layers[0]!
+
+    if (back.kind === 'text') {
+      back.content = 'Café 27'
+    }
+
+    const { changes } = compareVersions({ older, newer })
+
+    expect(changes.map((change) => change.label)).toEqual([
+      'Front: added text “Hello”',
+      'Front: hid paint',
+      'Front: removed graphic “Crest”',
+      'Back: edited text “Café 26” → “Café 27”',
+    ])
+    expect(changes.every((change) => change.group === 'layers')).toBe(true)
+  })
+
+  test('notices a reorder without other changes', () => {
+    const { older, newer } = pair()
+    newer.panels.front!.layers.reverse()
+
+    expect(compareVersions({ older, newer }).changes.map((change) => change.label)).toEqual([
+      'Front: reordered layers',
+    ])
+  })
+
+  test('lists shape slider changes with their studio labels', () => {
+    const { older, newer } = pair()
+    older.template = { id: 'tee-crew-short', version: 7 }
+    newer.template = { id: 'tee-crew-short', version: 7 }
+    older.shape = { leftSleeveLength: 0, rightSleeveLength: 0.1, bodyLength: 0, bodyWidth: 0, necklineDepth: 0 }
+    newer.shape = { leftSleeveLength: 0, rightSleeveLength: 0.2, bodyLength: 0, bodyWidth: 0, necklineDepth: 0.25 }
+
+    const { changes } = compareVersions({ older, newer })
+
+    expect(changes.map((change) => change.label)).toEqual([
+      "Right sleeve (wearer's) +10% → +20%",
+      'Neckline depth 0% → 25%',
+    ])
+    expect(changes.every((change) => change.group === 'shape')).toBe(true)
+  })
+
+  test('lists fabric, garment and trims as structure', () => {
+    const { older, newer } = pair()
+    newer.base = { ...newer.base, fabric: 'silk' } as typeof newer.base
+    newer.trims = {
+      collar: { style: 'rib', height: 22 },
+      pockets: [{ id: 'p1', panel: 'front', x: 0.5, y: 0.5, w: 120, h: 140, sewn: ['right', 'bottom', 'left'] }],
+    }
+
+    const { changes } = compareVersions({ older, newer })
+
+    expect(changes.map((change) => change.label)).toEqual([
+      'Fabric: Default → Silk',
+      'Added rib collar',
+      'Added pocket on Front',
+    ])
+    expect(changes.every((change) => change.group === 'structure')).toBe(true)
+  })
+
+  test('reads neck and sleeve from the template, and names a garment change', () => {
+    const { older, newer } = pair()
+    newer.template = { id: 'tee-v-short', version: 1 }
+
+    expect(compareVersions({ older, newer }).changes.map((change) => change.label)).toContain('Neck: Crew → V')
+
+    newer.template = { id: 'hoodie', version: 1 }
+    expect(compareVersions({ older, newer }).changes.map((change) => change.label)).toContain('Garment: Tee → Hoodie')
   })
 })
