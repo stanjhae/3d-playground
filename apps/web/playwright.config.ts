@@ -74,10 +74,18 @@ function flagsOn(on: readonly FlagKey[]) {
 
 /**
  * What beta runs with today (docs/decisions.md): shape sliders beyond
- * the tee and community on, the AI suggestion off. Update this
+ * the tee, community, fabric import, Draw a garment and This or that on;
+ * the AI suggestion off. Update this
  * when the owner changes a flag in Vercel Production, and record it there too.
  */
-const BETA_FLAGS_ON: readonly FlagKey[] = ['VITE_SHAPE_ALL_GARMENTS', 'VITE_COMMUNITY', 'FLP_COMMUNITY']
+const BETA_FLAGS_ON: readonly FlagKey[] = [
+  'VITE_SHAPE_ALL_GARMENTS',
+  'VITE_COMMUNITY',
+  'FLP_COMMUNITY',
+  'VITE_FABRIC_IMPORT',
+  'VITE_FLP_SKETCH',
+  'VITE_FLP_MATCHUPS',
+]
 
 /**
  * `E2E_FLAGS` picks the flags the app under test is built with: `all` (the
@@ -95,6 +103,10 @@ const flagProfile = process.env.E2E_FLAGS ?? 'all'
 if (!FLAG_PROFILES[flagProfile]) {
   throw new Error(`E2E_FLAGS must be one of ${Object.keys(FLAG_PROFILES).join(', ')}`)
 }
+
+// Specs gate on these too (e.g. `sketch.spec.ts` skips when Draw a garment
+// is off), so they see what the app under test was built with, not the shell.
+Object.assign(process.env, FLAG_PROFILES[flagProfile])
 
 const appEnv = {
   VITE_FLP_REQUIRE_AUTH: 'true',

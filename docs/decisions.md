@@ -13,6 +13,14 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **How, cheaply:** the shots are drawn from the live 3D scene, as the published stills are (`lib/shoot/render-shot.ts`): the renderer's own lights are re-aimed and re-coloured for each shot (new lights would recompile every material), its drawing buffer is set to the shot's size for one task and put back, and the backdrop is drawn in 2D under the see-through render. No new image assets, no new dependency, nothing stored on the server; nothing renders until "Take shots". The shots live only while the panel is open.
 - **Not in it:** fit, sizes or measurements, any claim of realism, phones (desktop width only, like Download image), poses, and garments the figure can't wear (they're shot on their own). Any change to the design: the shoot reads the figure and the artwork and writes nothing, so it adds no undo step and no save.
 
+## 9 Dec 2026: Draw a garment and This or that on for beta
+
+**Decided by:** owner ("Switch on whatever doesn't need AI API key for now").
+
+- `VITE_FLP_SKETCH=true`: "Draw a garment (beta)" (FLV2-07 without the AI). The AI sketch reading stays off (`VITE_AI_ASSIST`) until there is an Anthropic API key.
+- `VITE_FLP_MATCHUPS=true`: This or that, the head-to-head "challenge" of FLV2-10. Picks already count toward Ranking.
+- Set in Vercel Production (beta.fashionleadervote.com) and redeployed on 9 Dec; `/api/health` reports both. The beta flags journey in CI now builds with them (`BETA_FLAGS_ON`).
+
 ## 9 Dec 2026: no 24 h reader-first wait
 
 **Decided by:** owner ("I don't want this 24hr wait rule anymore").
