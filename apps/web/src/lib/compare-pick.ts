@@ -5,7 +5,9 @@
  * whether it counts (an account, a pair it would show them).
  */
 
-export type ComparePick = { left: string; right: string; chosen: string }
+import { matchedPairs } from './flp-api/compare'
+
+export type ComparePick ={ left: string; right: string; chosen: string }
 
 /** A published design's slug: what the share page's URL carries. */
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,79}$/i
@@ -33,18 +35,24 @@ export function pickReturnPath({ pick }: { pick: ComparePick }) {
 }
 
 /**
- * Signed out there is no account to have seen designs, so the pair is the
- * first two of the public feed: designs that need votes, newest first.
- * `round` steps on to the next two, for "Show two others".
+ * Signed out there is no account to have seen designs, so the pairs come
+ * from the public feed in its order (designs that need votes, newest
+ * first), each within one garment where it can be, else one family
+ * (`matchedPairs`, as the signed-in pair). `round` steps on to the next
+ * pair, for "Show two others", and comes round again after the last.
  */
-export function guestPair<T extends { slug: string }>({ designs, round = 0 }: { designs: readonly T[]; round?: number }) {
-  if (designs.length < 2) {
+export function guestPair<T extends { slug: string; garmentId: string }>({ designs, round = 0 }: { designs: readonly T[]; round?: number }) {
+  const pairs = matchedPairs({ designs })
+
+  if (pairs.length === 0) {
     return null
   }
 
-  const start = (round * 2) % designs.length
-  const left = designs[start]!
-  const right = designs[(start + 1) % designs.length]!
+  const [left, right] = pairs[round % pairs.length]!
+  return { left, right }
+}
 
-  return left.slug === right.slug ? null : { left, right }
+/** How many different pairs "Show two others" steps through. */
+export function guestPairCount({ designs }: { designs: readonly { slug: string; garmentId: string }[] }) {
+  return matchedPairs({ designs }).length
 }
