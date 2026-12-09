@@ -3,6 +3,14 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: Draw a garment and This or that on for beta
+
+**Decided by:** owner ("Switch on whatever doesn't need AI API key for now").
+
+- `VITE_FLP_SKETCH=true`: "Draw a garment (beta)" (FLV2-07 without the AI). The AI sketch reading stays off (`VITE_AI_ASSIST`) until there is an Anthropic API key.
+- `VITE_FLP_MATCHUPS=true`: This or that, the head-to-head "challenge" of FLV2-10. Picks already count toward Ranking.
+- Set in Vercel Production (beta.fashionleadervote.com) and redeployed on 9 Dec; `/api/health` reports both. The beta flags journey in CI now builds with them (`BETA_FLAGS_ON`).
+
 ## 9 Dec 2026: no 24 h reader-first wait
 
 **Decided by:** owner ("I don't want this 24hr wait rule anymore").
