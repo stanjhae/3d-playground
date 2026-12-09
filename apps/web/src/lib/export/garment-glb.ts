@@ -208,7 +208,10 @@ function exportMaterial({ material, atlas, channel, cache }: { material: Materia
   }
 
   if (material instanceof MeshStandardMaterial && out instanceof MeshStandardMaterial && material.userData.inkMap) {
-    out.map = bakedTexture({ color: `#${material.color.getHexString()}`, atlas, channel, cache })
+    // An imported fabric's colour is its map, dyed by a near-white tint; the
+    // bake is flat, so it takes the garment colour the map averages to.
+    const clothColor = typeof material.userData.clothColor === 'string' ? material.userData.clothColor : `#${material.color.getHexString()}`
+    out.map = bakedTexture({ color: clothColor, atlas, channel, cache })
     out.color.set('#ffffff')
   }
 

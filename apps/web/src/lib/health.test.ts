@@ -20,9 +20,9 @@ describe('GET /api/health', () => {
       (await (await handleHealthRequest({ request: new Request('http://localhost/api/health'), env })).json()).flags
 
     const unset = await flagsFor({})
-    expect(unset).toMatchObject({ VITE_FLP_REQUIRE_AUTH: true, VITE_FLP_LIVE_STROKE_CACHE: true, VITE_FLP_TRIMS: false, FLP_REQUEST_LIMITS: false })
+    expect(unset).toMatchObject({ VITE_FLP_REQUIRE_AUTH: true, VITE_FLP_LIVE_STROKE_CACHE: true, VITE_FABRIC_IMPORT: true, VITE_FLP_TRIMS: false, FLP_REQUEST_LIMITS: false })
 
-    const set = await flagsFor({ VITE_FLP_REQUIRE_AUTH: 'false', VITE_FLP_TRIMS: 'true', VERCEL_ENV: 'production' })
-    expect(set).toMatchObject({ VITE_FLP_REQUIRE_AUTH: false, VITE_FLP_TRIMS: true, FLP_REQUEST_LIMITS: true })
+    const set = await flagsFor({ VITE_FLP_REQUIRE_AUTH: 'false', VITE_FABRIC_IMPORT: 'false', VITE_FLP_TRIMS: 'true', VERCEL_ENV: 'production' })
+    expect(set).toMatchObject({ VITE_FLP_REQUIRE_AUTH: false, VITE_FABRIC_IMPORT: false, VITE_FLP_TRIMS: true, FLP_REQUEST_LIMITS: true })
   })
 })

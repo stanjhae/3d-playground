@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NoColorSpace, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader } from 'three'
 
-import { type FabricMapId, fabricMapFiles, isFabricMapId, surfaceMapKey } from './fabric-maps'
+import type { MaterialOverride } from './design-schema'
+import { type FabricMapId, customMapKey, fabricMapFiles, isFabricMapId, surfaceMapKey } from './fabric-maps'
 
 /**
  * The fabric maps a garment needs, loaded when a fabric is first worn rather
@@ -84,13 +85,81 @@ export function preloadFabricMaps({ mapId }: { mapId: FabricMapId }) {
   ])
 }
 
+/** An imported fabric's maps as `load` takes them: colour maps in sRGB, the rest as data. */
+function customFiles({ custom }: { custom: readonly (MaterialOverride['custom'] | undefined)[] }) {
+  const files = new Map<string, boolean>()
+
+  for (const entry of custom) {
+    if (entry?.maps.color) files.set(entry.maps.color, true)
+    if (entry?.maps.normal) files.set(entry.maps.normal, false)
+    if (entry?.maps.roughness) files.set(entry.maps.roughness, false)
+  }
+
+  return files
+}
+
+/**
+ * Imported fabrics' maps that have loaded, keyed by `customMapKey`. Each is
+ * its own upload, so they come and go with the design; a failed one leaves
+ * the closest preset drawn (`apply-overrides.ts` waits for all of a
+ * fabric's maps).
+ */
+function useCustomTextures({ custom }: { custom: readonly (MaterialOverride['custom'] | undefined)[] }) {
+  const files = customFiles({ custom })
+  const key = [...files].map(([url, color]) => `${color ? 'c' : 'd'}${url}`).sort().join('\n')
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    let live = true
+
+    for (const entry of key ? key.split('\n') : []) {
+      const url = entry.slice(1)
+
+      if (!settled.has(url)) {
+        void load({ url, color: entry.startsWith('c') }).then(() => {
+          if (live) {
+            setVersion((value) => value + 1)
+          }
+        })
+      }
+    }
+
+    return () => {
+      live = false
+    }
+  }, [key])
+
+  return useMemo(() => {
+    const record: Record<string, Texture> = {}
+
+    for (const entry of key ? key.split('\n') : []) {
+      const texture = loaded.get(entry.slice(1))
+
+      if (texture) {
+        record[customMapKey({ url: entry.slice(1) })] = texture
+      }
+    }
+
+    return record
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` marks a load landing
+  }, [key, version])
+}
+
 /**
  * The maps of the fabrics named in `mapIds` that have loaded so far. Each
  * fabric's three files arrive together: the record gains them in one
  * re-render once all have loaded, so a cloth never shows a colour map
- * without its finish.
+ * without its finish. An imported fabric's own maps (`custom`) are added
+ * by `customMapKey`.
  */
-export function useFabricTextures({ mapIds }: { mapIds: readonly (string | undefined)[] }) {
+export function useFabricTextures({
+  mapIds,
+  custom = [],
+}: {
+  mapIds: readonly (string | undefined)[]
+  custom?: readonly (MaterialOverride['custom'] | undefined)[]
+}) {
+  const imported = useCustomTextures({ custom })
   const wanted = [...new Set(mapIds.filter(isFabricMapId))].sort()
   const key = wanted.join(',')
   const [version, setVersion] = useState(0)
@@ -119,5 +188,6 @@ export function useFabricTextures({ mapIds }: { mapIds: readonly (string | undef
   }, [key])
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` marks a load landing
-  return useMemo(() => recordFor({ mapIds: key ? (key.split(',') as FabricMapId[]) : [] }), [key, version])
+  const presets = useMemo(() => recordFor({ mapIds: key ? (key.split(',') as FabricMapId[]) : [] }), [key, version])
+  return useMemo(() => (Object.keys(imported).length > 0 ? { ...presets, ...imported } : presets), [presets, imported])
 }

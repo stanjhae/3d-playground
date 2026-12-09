@@ -10,6 +10,7 @@ import {
   normalizeCanonicalDocument,
   serializeCanonicalDocument,
 } from '../canonical-hash.ts'
+import { customFabricAssetReferences } from '../fabric-import/custom-fabric.ts'
 import type { ImageMimeType, ImageRejectReason } from '../image-validate.ts'
 import { isLibraryAssetId } from '../library-assets.ts'
 import { PLAIN_ERROR_MESSAGES } from './plain-messages.ts'
@@ -861,9 +862,13 @@ export function sameEmail({ typed, account }: { typed: string; account: string |
  */
 export const LIBRARY_ASSET_PREFIX = 'asset_lib_'
 
-/** Every asset a document draws (image layers and image fills), with the path of each use. */
+/**
+ * Every asset a document draws (image layers, image fills and an imported
+ * fabric's maps), with the path of each use.
+ */
 function assetReferences({ document }: { document: CanonicalDocument }) {
-  const references: Array<{ assetId: string; path: string }> = []
+  // An imported fabric's maps are the owner's uploads too, checked the same way.
+  const references: Array<{ assetId: string; path: string }> = customFabricAssetReferences({ customFabric: document.base.customFabric })
 
   for (const [panelId, panel] of Object.entries(document.panels)) {
     panel.layers.forEach((layer, index) => {

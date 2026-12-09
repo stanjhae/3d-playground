@@ -11,8 +11,8 @@ import { pocketPieceId } from './trim-cloth.ts'
 
 type UvRect = { u0: number; v0: number; u1: number; v1: number }
 
-/** How many millimetres one repeat of a fabric map covers. */
-const FABRIC_REPEAT_MM = 400
+/** How many millimetres one unit of fabric UV covers (an imported fabric scales its repeat by it, `custom-fabric.ts`). */
+export const FABRIC_REPEAT_MM = 400
 
 /**
  * Where the drape (made on the mannequin, shoulders at 1.44 m) stands in

@@ -1,5 +1,6 @@
 import { accountGuard } from './auth/session-store.ts'
 import { type CanonicalDocument, layerAssetId, panelIdsOf } from './canonical-document.ts'
+import { customFabricAssetReferences } from './fabric-import/custom-fabric.ts'
 import { assetReadUrl, uploadAsset } from './flp-api/assets.ts'
 import type { FlpResult } from './flp-api/client.ts'
 import { isLibraryAssetId } from './library-assets.ts'
@@ -98,9 +99,13 @@ export async function reuseUpload({
     : { ok: false, code: 'network', message: 'That upload could not be loaded. Try again.' }
 }
 
-/** Uploaded (non-library) asset ids a document draws. */
-export function uploadedAssetIds({ document }: { document: CanonicalDocument }) {
-  const ids = new Set<string>()
+/**
+ * Uploaded (non-library) asset ids a document draws: its images and, unless
+ * `fabric` is false (a flat thumbnail never draws cloth), an imported
+ * fabric's maps.
+ */
+export function uploadedAssetIds({ document, fabric = true }: { document: CanonicalDocument; fabric?: boolean }) {
+  const ids = new Set<string>(fabric ? customFabricAssetReferences({ customFabric: document.base.customFabric }).map(({ assetId }) => assetId) : [])
 
   for (const panel of panelIdsOf({ document: document })) {
     for (const layer of document.panels[panel].layers) {
@@ -119,18 +124,21 @@ export function uploadedAssetIds({ document }: { document: CanonicalDocument }) 
 export async function resolveUploadedSources({
   document,
   known = {},
+  fabric = true,
   fetchImpl = fetch,
   createUrl = (blob) => URL.createObjectURL(blob),
 }: {
   document: CanonicalDocument
   known?: Record<string, string>
+  /** Whether an imported fabric's maps are wanted too (`uploadedAssetIds`). */
+  fabric?: boolean
   fetchImpl?: typeof fetch
   createUrl?: (blob: Blob) => string
 }) {
   const sources: Record<string, string> = {}
 
   await Promise.all(
-    uploadedAssetIds({ document })
+    uploadedAssetIds({ document, fabric })
       .filter((assetId) => !known[assetId])
       .map(async (assetId) => {
         const ready = await assetReadUrl({ assetId, fetchImpl })

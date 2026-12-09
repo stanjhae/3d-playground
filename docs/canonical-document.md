@@ -146,6 +146,18 @@ A design may carry an optional root **`trims`** block: patch pockets, buttons an
 - **Editor command.** `setTrims` replaces the block whole (one undo step); `null` removes it.
 - **Migration.** None. `schemaVersion` stays 2, and the block follows the optional-field route that `shape` took.
 
+### Imported fabric (9 Dec)
+
+A base may carry an optional **`base.customFabric`**: a fabric imported from a U3M/U3MA file (CLO, Browzwear, Vizoo, Swatchbook) in the studio's Fabric tab. It is checked by `checkCustomFabric` (`src/lib/fabric-import/custom-fabric.ts`) and allowed on the solid, motif, stripes and check bases. A base without it serializes and hashes exactly as before (`optional-fields.test.ts` pins it).
+
+- **`base.fabric` is required beside it**: the closest preset, chosen from the import's weight, thickness, bend and stretch by the calibration table in `src/lib/fabric-import/drape-map.ts`. Every path that can't draw the import (flat thumbnails, older builds) falls back to that preset, so the garment still reads as the right kind of cloth.
+- **`name`** (1–80 characters, trimmed), **`maps`** `{ color?, normal?, roughness? }`, each `{ assetId }` (the owner's uploads: checked on save like an image layer's, copied on remix, listed for the share page and seen by the orphan sweep), **`repeatMm`** `[w, h]` (1–10000: one tile's size on the cloth), **`drape`** (a pattern-piece fabric, for Pattern mode's drape).
+- **`tone`** `#rrggbb`: the colour map's average, required exactly when there is a colour map. The garment's base colour tints the map (`colour ÷ tone` per channel), so the import shows as scanned until someone picks another colour.
+- Optional finish and facts: **`roughness`**, **`metalness`** (0–1), **`sheen`** (above 0, at most 1), **`weightGsm`** (above 0), **`thicknessMm`** (above 0, at most 50), **`composition`** (at most 120 characters). They label the swatch and tune the material; none changes the drape beyond `drape`.
+- **Render projection.** `toRenderDocument` gives the body a `custom` override (map URLs and repeat) once the map sources are known; `applyLiveOverrides` swaps the preset's maps for them. The flat still projects without them (colour only).
+- **Editor command.** `setCustomFabric` sets it with its preset in one step, or removes it (`customFabric: null`), keeping the preset. `setFabric` clears it; `setBase` keeps it unless the new base names a fabric.
+- **Migration.** None. `schemaVersion` stays 2; older builds refuse such a design predictably (`$.base.customFabric: unknown field`) and never drop it (`docs/release.md`).
+
 ## Content hashing
 
 `hashCanonicalDocument` returns `sha256:<hex>` over the UTF-8 bytes of `serializeCanonicalDocument`. The serialization:

@@ -3,6 +3,15 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: fabric import (U3M) is on for beta
+
+**Decided by:** owner (fabric import brief: default on for beta).
+
+- The Fabric tab offers "Import fabric (U3M)…" for a `.u3ma`, or a `.u3m` with its maps, from CLO, Browzwear, Vizoo or Swatchbook. The look (colour, normal and roughness maps at the file's real size) replaces the preset's; the drape is the closest preset's, from the file's weight, thickness and, where Browzwear's physics are present, bend and stretch (`src/lib/fabric-import/drape-map.ts`). The copy says it plainly: a look and an approximate drape; check the real cloth before sampling.
+- It needs a saved (cloud) design, because the maps are uploads. Guests are asked to sign in.
+- Behind `VITE_FABRIC_IMPORT`, on unless set to `false` (`docs/deploy.md`), and listed in `/api/health`. Rollback floor in `docs/release.md`.
+- Measured by `fabric_imported` with `result` (`docs/analytics.md`).
+
 ## 4 Dec 2026: Pattern is a regular feature, no longer a beta
 
 **Decided by:** owner ("Pattern is no longer a beta only").

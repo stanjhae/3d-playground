@@ -61,3 +61,12 @@ export function fabricMapFiles({ mapId }: { mapId: FabricMapId }) {
 export function surfaceMapKey({ mapId, kind }: { mapId: string; kind: 'rough' | 'normal' }) {
   return `${mapId}:${kind}`
 }
+
+/**
+ * The key of an imported fabric's map (`MaterialOverride.custom`) in a
+ * loaded-maps record: its URL, which names its bytes (an object URL, or the
+ * share page's asset route).
+ */
+export function customMapKey({ url }: { url: string }) {
+  return `custom:${url}`
+}

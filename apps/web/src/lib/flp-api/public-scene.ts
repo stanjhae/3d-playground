@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+import { storedCustomFabricAssetIds } from '../fabric-import/custom-fabric.ts'
 import { LIBRARY_ASSET_PREFIX } from './contract.ts'
 import { PUBLIC_CACHE_CONTROL, PUBLIC_ROBOTS, findPublication, type Publication } from './publication.ts'
 
@@ -15,7 +16,7 @@ import { PUBLIC_CACHE_CONTROL, PUBLIC_ROBOTS, findPublication, type Publication 
  *   the owner's working notes, not the print). Never the owner, history,
  *   other versions or storage paths.
  * - `GET /public/:slug/asset/:assetId?seq=` — one uploaded image a visible
- *   layer of that version draws, streamed by us (a signed storage URL
+ *   layer (or the imported fabric) of that version draws, streamed by us (a signed storage URL
  *   would carry the owner ID). Only the exact bytes validated at upload
  *   (sha256), only while published, and only the published version.
  *
@@ -85,6 +86,13 @@ export function publicSceneDocument({ content }: { content: unknown }): { docume
     })
 
     panels[panelId] = { ...panel, layers }
+  }
+
+  // An imported fabric's maps are what the garment is made of: always drawn.
+  for (const assetId of storedCustomFabricAssetIds({ base: content.base })) {
+    if (!assetId.startsWith(LIBRARY_ASSET_PREFIX)) {
+      assetIds.add(assetId)
+    }
   }
 
   return { document: { ...content, panels }, assetIds: [...assetIds] }

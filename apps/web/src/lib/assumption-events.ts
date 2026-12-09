@@ -135,6 +135,23 @@ export async function track({ name, properties }: { name: string; properties?: A
   }
 }
 
+/**
+ * How a fabric import ended (`fabric_imported`, docs/analytics.md): never the
+ * fabric's name or file, only the outcome.
+ * - `imported`: the garment is made of it.
+ * - `rejected`: the file was refused (size, paths, image types, not U3M).
+ * - `upload_failed`: a map couldn't be uploaded.
+ * - `refused`: the design wouldn't take it (the validator, or the account changed).
+ * - `sign_in`: tried on a design that isn't saved to an account.
+ */
+export const FABRIC_IMPORT_RESULTS = ['imported', 'rejected', 'upload_failed', 'refused', 'sign_in'] as const
+
+export type FabricImportResult = (typeof FABRIC_IMPORT_RESULTS)[number]
+
+export function trackFabricImported({ result }: { result: FabricImportResult }) {
+  return track({ name: 'fabric_imported', properties: { result } })
+}
+
 export async function trackAssumption({
   name,
 }: {
