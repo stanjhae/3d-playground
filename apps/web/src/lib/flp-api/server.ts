@@ -69,7 +69,7 @@ import {
   uploadShareCard,
 } from './publication.ts'
 import { readPublicAsset, readPublicScene } from './public-scene.ts'
-import { readRemixInfo, remixCredit, remixPublication } from './remix.ts'
+import { readRemixInfo, remixCredit, remixLicenceCap, remixPublication } from './remix.ts'
 import { EMPTY_MOOD_BOARD, type MoodBoardContent, type MoodBoardResponse, parseMoodBoard } from '../mood-board.ts'
 import {
   type OutagePolicy,
@@ -2671,7 +2671,7 @@ async function routeFlpRequest({
   if (request.method === 'GET' && designId && !action) {
     const { data: design, error: designError } = await asUser
       .from('designs')
-      .select('id, title, description, visibility, head_seq, updated_at, remixed_from_slug')
+      .select('id, title, description, visibility, head_seq, updated_at, remixed_from_slug, remixed_from_seq')
       .eq('id', designId)
       .maybeSingle()
 
@@ -2707,9 +2707,16 @@ async function routeFlpRequest({
         visibility: design.visibility,
         headSeq: design.head_seq,
         updatedAt: design.updated_at,
-        // A remix's credit: the original while it is public, else just that it was one.
-        ...(design.remixed_from_slug
-          ? { remix: { from: await remixCredit({ admin, slug: design.remixed_from_slug as string }) } }
+        // A remix's credit: the original while it is public, else just that it
+        // was one; and the freest licence it may be published under. Known by
+        // the seq, which outlives the slug when the original's account goes.
+        ...(design.remixed_from_seq !== null && design.remixed_from_seq !== undefined
+          ? {
+              remix: {
+                from: await remixCredit({ admin, slug: (design.remixed_from_slug as string | null) ?? null }),
+                licenceCap: await remixLicenceCap({ admin, designId }),
+              },
+            }
           : {}),
         head: head
           ? {
