@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 
-import { AI_ASSIST } from '../../lib/ai-assist'
 import { track } from '../../lib/assumption-events'
 import { cn } from '../../lib/cn'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
@@ -46,7 +45,8 @@ import { addButton, addButtonSomewhere, addPocket, defaultPocketPiece, defaultTr
 import type { Point2 } from '../../lib/pattern/triangulate'
 import { SelectedTrimTools, TrimTools } from './TrimTools'
 
-const AiAssist = lazy(() => import('./AiAssist'))
+// The AI suggestion loads only with `VITE_AI_ASSIST`; the literal env read drops its chunk otherwise.
+const AiAssist = import.meta.env.VITE_AI_ASSIST === 'true' ? lazy(() => import('./AiAssist')) : null
 // Pattern build (pen, seams, placing) loads only with its flag on.
 // Reads the env var directly so a build with the flag off drops the chunk (as matchups do).
 const PatternBuild = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? lazy(() => import('./PatternBuild')) : null
@@ -898,7 +898,7 @@ export default function PatternEditor() {
 
       <QuickEdits pattern={stored} onPreview={setPreview} onCommit={commit} />
 
-      {AI_ASSIST ? (
+      {AiAssist ? (
         <Suspense fallback={null}>
           <AiAssist pattern={stored} onPreview={setPreview} onApply={commit} />
         </Suspense>
