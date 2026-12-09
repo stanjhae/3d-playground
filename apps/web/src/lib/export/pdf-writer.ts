@@ -284,3 +284,22 @@ export function jpegBytesOf(dataUrl: string): Uint8Array | null {
 
   return bytes
 }
+
+/** A baseline or progressive JPEG's own size, from its frame header; null when there is none. */
+export function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  let at = 2
+
+  while (at + 9 < bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1]!
+    const length = (bytes[at + 2]! << 8) | bytes[at + 3]!
+
+    // SOF0 to SOF15, but not DHT (C4), JPG (C8) or DAC (CC).
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: (bytes[at + 5]! << 8) | bytes[at + 6]!, width: (bytes[at + 7]! << 8) | bytes[at + 8]! }
+    }
+
+    at += 2 + length
+  }
+
+  return null
+}

@@ -7,6 +7,7 @@ import {
   captureFramedStill,
   isLiveStudioCanvas,
   lumaSpread,
+  sharpenBoost,
   shouldEnterLook,
   type StudioCanvasProbe,
 } from './capture-still'
@@ -129,4 +130,15 @@ describe('still presets (#179)', () => {
   test('the local look keeps its three angles', () => {
     expect(LOOK_STILL_PRESETS).toEqual(['front', 'threeQuarter', 'back'])
   })
+})
+
+test('a large still raises the pixel ratio just enough for one frame, within limits', () => {
+  // A 1200 × 1500 view from a 1440 × 800 canvas: its 4:5 middle is 640 × 800.
+  expect(sharpenBoost({ canvas: { width: 1440, height: 800 }, width: 1200, height: 1500 })).toBeCloseTo(1.875, 5)
+  // Already enough pixels: as it is.
+  expect(sharpenBoost({ canvas: { width: 2880, height: 1800 }, width: 1200, height: 1500 })).toBe(1)
+  // Never past 3×, nor past a 4096 px drawing buffer.
+  expect(sharpenBoost({ canvas: { width: 400, height: 300 }, width: 1200, height: 1500 })).toBe(3)
+  expect(sharpenBoost({ canvas: { width: 2000, height: 1000 }, width: 1200, height: 1500 })).toBeCloseTo(1.5, 5)
+  expect(sharpenBoost({ canvas: { width: 3000, height: 1000 }, width: 1200, height: 1500 })).toBeCloseTo(4096 / 3000, 5)
 })

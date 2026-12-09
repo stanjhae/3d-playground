@@ -1,6 +1,8 @@
 import { CANONICAL_LIMITS } from '../../lib/canonical-document'
 import { cn } from '../../lib/cn'
-import { useEditorStore } from '../../lib/editor-store'
+import { activeTemplate, useEditorStore } from '../../lib/editor-store'
+import { repeatCm } from '../../lib/print-resolution'
+import { formatLength, usePrintUnit } from '../../lib/print-units'
 import { chromeKickerClass } from '../../lib/studio-chrome'
 import { CommitSlider } from './CommitSlider'
 import { FillColours } from './FillColours'
@@ -20,11 +22,19 @@ function degreesOf({ angle }: { angle: number }) {
 export function BasePatternControls() {
   const base = useEditorStore((state) => state.garmentBase)
   const setBaseStyle = useEditorStore((state) => state.setBaseStyle)
+  const patternMode = useEditorStore((state) => Boolean(state.document.pattern))
+  const unit = usePrintUnit((state) => state.unit)
 
   if (!base || base.kind === 'solid') {
     return null
   }
 
+  // One repeat on the cloth, the same on every side (expert audit P1-4); the share stays for where it is unmeasured.
+  const repeatText = (value: number) => {
+    const share = `${Math.round(value * 100)}% of the side`
+    const repeat = repeatCm({ template: activeTemplate(), period: value, patternMode })
+    return repeat ? `${repeat.measured ? '' : 'about '}${formatLength({ cm: repeat.cm, unit })} repeat (${share})` : share
+  }
   const inkLabel = base.kind === 'stripes' ? 'Stripes' : base.kind === 'check' ? 'Squares' : 'Pattern'
 
   return (
@@ -38,7 +48,7 @@ export function BasePatternControls() {
         min={CANONICAL_LIMITS.minPatternPeriod}
         max={CANONICAL_LIMITS.maxPatternPeriod}
         step={0.01}
-        shown={(value) => `${Math.round(value * 100)}% of the side`}
+        shown={repeatText}
         onCommit={({ value }) => setBaseStyle({ period: value })}
       />
       <CommitSlider

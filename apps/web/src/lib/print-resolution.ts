@@ -1,5 +1,6 @@
 import type { GraphicLayer, PanelId } from './design-document'
-import { layerBox } from './layer-hit'
+import { type PlaceableLayer, layerBox } from './layer-hit'
+import { PRINT_SPACES } from './print-space.gen'
 import { resolveTemplate } from './template-manifest'
 
 /**
@@ -14,7 +15,7 @@ export const SHARP_DPI = 150
 /** Below this it will look visibly pixelated. */
 export const BLURRY_DPI = 75
 
-const CM_PER_INCH = 2.54
+export const CM_PER_INCH = 2.54
 
 export type PanelPrintSize = {
   widthCm: number
@@ -62,6 +63,73 @@ export function panelPrintSize({
   const widthCm = panel === 'front' || panel === 'back' ? ESTIMATED_WIDTH_CM.body : ESTIMATED_WIDTH_CM.other
   const aspect = panelAspect ?? region?.surface?.panelAspect ?? 1
   return { widthCm, heightCm: widthCm / Math.max(0.1, aspect), measured: false }
+}
+
+/**
+ * Where a placed print sits on its side and how big it prints, in
+ * centimetres, as you look at the side (the 2D panel's frame): what a
+ * factory or print shop is told ("28 cm wide, 7.5 cm below the top,
+ * centred"). Measured on the print's own box, before any turn.
+ */
+export type PrintPlacement = {
+  widthCm: number
+  heightCm: number
+  /** From the top of the side down to the print's top edge. */
+  belowTopCm: number
+  /** From the side's centre line to the print's centre: positive to the right as you look. */
+  fromCentreCm: number
+  measured: boolean
+}
+
+export function printPlacement({ layer, panelSize }: { layer: PlaceableLayer; panelSize: PanelPrintSize }): PrintPlacement {
+  const box = layerBox({ layer })
+  return {
+    widthCm: box.width * panelSize.widthCm,
+    heightCm: box.height * panelSize.heightCm,
+    // Panel y runs up from the hem: 1 is the top.
+    belowTopCm: (1 - layer.y - box.height / 2) * panelSize.heightCm,
+    fromCentreCm: (layer.x - 0.5) * panelSize.widthCm,
+    measured: panelSize.measured,
+  }
+}
+
+/**
+ * Centimetres of cloth one atlas width spans on a template's garment, so a
+ * base stripe's or check's repeat (`period`, in atlas widths) can be told in
+ * cm. A model with a measured print space says it outright; otherwise the
+ * front's height on the cloth over its height in the atlas (the scale the
+ * garment-phased pattern is drawn at). Null in Pattern mode, where the
+ * pieces carry their own print UVs, and where nothing measures it.
+ */
+export function atlasWidthCm({ template, patternMode = false }: { template: { id: string; version: number } | null; patternMode?: boolean }) {
+  const resolved = template && !patternMode ? resolveTemplate(template) : null
+
+  if (!resolved?.ok) {
+    return null
+  }
+
+  const { manifest } = resolved
+  const space = manifest.geometry.kind === 'glb' ? PRINT_SPACES[manifest.geometry.file] : undefined
+
+  if (space) {
+    return { cm: space.metresPerUv * 100, measured: true }
+  }
+
+  const front = Object.values(manifest.regions).find((region) => region.renderPanel === 'front')
+
+  if (!front) {
+    return null
+  }
+
+  const size = panelPrintSize({ template, panel: 'front' })
+  const atlasHeights = Math.max(0.01, front.uv.v1 - front.uv.v0)
+  return { cm: (size.heightCm / atlasHeights) * (manifest.atlas.height / manifest.atlas.width), measured: size.measured }
+}
+
+/** A base pattern's repeat (`period`, atlas widths) in cm on the cloth, or null where unknown. */
+export function repeatCm({ template, period, patternMode = false }: { template: { id: string; version: number } | null; period: number; patternMode?: boolean }) {
+  const scale = atlasWidthCm({ template, patternMode })
+  return scale ? { cm: period * scale.cm, measured: scale.measured } : null
 }
 
 export type PrintQuality = 'sharp' | 'soft' | 'blurry'

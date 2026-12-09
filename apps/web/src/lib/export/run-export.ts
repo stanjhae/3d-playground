@@ -1,15 +1,16 @@
 import { captureAngleStills } from '../capture-still.ts'
 import { designAtlasCanvas, designSheetCanvas, downloadBlob, exportFileName, SHEET_ATLAS_SIZE } from '../design-export.ts'
-import { getCanonicalDocument, useEditorStore, type AngleCameraPreset } from '../editor-store.ts'
+import { activeTemplate, getCanonicalDocument, uploadedAssetOf, useEditorStore, type AngleCameraPreset } from '../editor-store.ts'
 import { getGarment } from '../garments.ts'
 import { waitForDrape } from '../pattern-drape-status.ts'
-import { STILL_FRAME } from '../studio-camera.ts'
+import { naturalSize } from '../image-size.ts'
+import { artworkPlacements } from './artwork-placement.ts'
 import { garmentGlb } from './garment-glb.ts'
 import { patternDxf } from './pattern-dxf.ts'
 import { exportPieces, gradedExport } from './pattern-pieces.ts'
 import { patternNestSvg, patternSvg } from './pattern-svg.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
-import { jpegBytesOf } from './pdf-writer.ts'
+import { jpegBytesOf, jpegSize } from './pdf-writer.ts'
 import { getStudioGarment, getStudioTrims } from './studio-garment.ts'
 import { panelLabelOf, panelScaleOf } from '../trims/panel-scale.ts'
 import { hasTrims } from '../trims/garment-trims.ts'
@@ -141,6 +142,34 @@ const VIEWS: { preset: AngleCameraPreset; caption: string }[] = [
   { preset: 'back', caption: 'Back' },
 ]
 
+/**
+ * The spec sheet's 3D views: 4:5 like the published stills, but large
+ * enough to print sharp across a third of an A4 page (expert audit P1-3:
+ * the 480 px stills printed soft).
+ */
+export const TECH_PACK_VIEW = { width: 1200, height: 1500 } as const
+
+/** Each placed image and word measured on the cloth, an upload with its pixels (for its ppi); null off the canonical garments. */
+async function placementsNow() {
+  const { document } = useEditorStore.getState()
+  const template = activeTemplate()
+
+  // Only a canonical design says which pictures are uploads; others leave the table out.
+  if (!template) {
+    return null
+  }
+
+  const uploads = new Map<string, { width: number; height: number } | null>()
+
+  for (const layer of document.layers) {
+    if (layer.kind === 'graphic' && uploadedAssetOf({ layerId: layer.id })) {
+      uploads.set(layer.id, layer.src ? await naturalSize({ src: layer.src }) : null)
+    }
+  }
+
+  return artworkPlacements({ document, template, uploads })
+}
+
 function canvasPicture(canvas: HTMLCanvasElement): TechPackPicture | null {
   const jpeg = jpegBytesOf(canvas.toDataURL('image/jpeg', 0.9))
   return jpeg ? { jpeg, width: canvas.width, height: canvas.height } : null
@@ -158,12 +187,15 @@ export async function downloadTechPack({ canvas, overlays, onProgress }: { canva
         setCapturingAngles: editor.setCapturingAngles,
         restorePreset: editor.cameraPreset,
         presets: VIEWS.map((view) => view.preset),
+        frame: TECH_PACK_VIEW,
       })
     : []
   // A view that couldn't be read is left out, so captions follow the views kept only when all came back.
   const views = stills.flatMap((still, index) => {
     const jpeg = jpegBytesOf(still)
-    return jpeg ? [{ jpeg, width: STILL_FRAME.width, height: STILL_FRAME.height, caption: stills.length === VIEWS.length ? VIEWS[index]!.caption : undefined }] : []
+    // A view that fell back to the studio's own seat is the published stills' size.
+    const size = jpeg ? jpegSize(jpeg) : null
+    return jpeg && size ? [{ jpeg, ...size, caption: stills.length === VIEWS.length ? VIEWS[index]!.caption : undefined }] : []
   })
   onProgress?.('Drawing the flat sides…')
   const state = useEditorStore.getState()
@@ -179,6 +211,7 @@ export async function downloadTechPack({ canvas, overlays, onProgress }: { canva
     pieces,
     pattern,
     collar: pattern?.trims?.collar ?? null,
+    placements: await placementsNow(),
     garmentTrims:
       TRIMS && !state.document.pattern && state.document.trims
         ? { trims: state.document.trims, panelLabel: (panel) => panelLabelOf({ panel }), scaleOf: (panel) => panelScaleOf({ panel }) }

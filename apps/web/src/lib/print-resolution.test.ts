@@ -4,7 +4,9 @@ import { useSessionStore } from './auth/session-store'
 import { createEmptyCanonicalDocument } from './canonical-document'
 import type { GraphicLayer } from './design-document'
 import { activeTemplate, useEditorStore } from './editor-store'
-import { SHARP_DPI, panelPrintSize, printQuality, printResolution, printWarning } from './print-resolution'
+import { SHARP_DPI, atlasWidthCm, panelPrintSize, printPlacement, printQuality, printResolution, printWarning, repeatCm } from './print-resolution'
+import { PRINT_SPACES } from './print-space.gen'
+import { formatLength, parseLength, parsePrintUnit } from './print-units'
 
 const ASSET = 'asset_0123456789abcdef'
 const store = () => useEditorStore.getState()
@@ -78,5 +80,47 @@ describe('an uploaded image on the tee', () => {
 
     expect(resolution.sharpWidthCm).toBeCloseTo((300 / SHARP_DPI) * 2.54, 1)
     expect(printWarning({ resolution })?.detail).toContain(`${resolution.sharpWidthCm.toFixed(0)} × ${resolution.sharpHeightCm.toFixed(0)} cm`)
+  })
+})
+
+describe('real sizes for the inspector and the spec sheet (expert audit P1-4)', () => {
+  const panelSize = { widthCm: 50, heightCm: 70, measured: true }
+  const graphic: GraphicLayer = { id: 'g', kind: 'graphic', panel: 'front', src: 'blob:x', x: 0.5, y: 0.8, scale: 0.4, rotation: 0, opacity: 1, visible: true }
+
+  test('a print’s size, its top edge below the side’s top and its centre from the centre line, in cm', () => {
+    const placement = printPlacement({ layer: graphic, panelSize })
+    expect(placement.widthCm).toBeCloseTo(20, 5)
+    expect(placement.heightCm).toBeCloseTo(28, 5)
+    // The centre is 0.2 of 70 cm (14 cm) below the top, and the top edge half its 28 cm above that: at the top.
+    expect(placement.belowTopCm).toBeCloseTo(0, 5)
+    expect(placement.fromCentreCm).toBeCloseTo(0, 5)
+    const right = printPlacement({ layer: { ...graphic, x: 0.6, y: 0.5, scale: 0.2 }, panelSize })
+    expect(right.fromCentreCm).toBeCloseTo(5, 5)
+    expect(right.belowTopCm).toBeCloseTo(35 - 7, 5)
+  })
+
+  test('a repeat in cm: the model’s measured print space, the same on every side', () => {
+    const v7 = { id: 'tee-crew-short', version: 7 }
+    expect(atlasWidthCm({ template: v7 })).toEqual({ cm: PRINT_SPACES['/models/tee-real-v7.glb']!.metresPerUv * 100, measured: true })
+    expect(repeatCm({ template: v7, period: 0.08 })!.cm).toBeCloseTo(9.26, 2)
+    // Pattern mode drapes its own print UVs: no claim.
+    expect(repeatCm({ template: v7, period: 0.08, patternMode: true })).toBeNull()
+    expect(repeatCm({ template: null, period: 0.08 })).toBeNull()
+    // The procedural tee measures nothing: an estimate from its front.
+    expect(repeatCm({ template: { id: 'tee-crew-short', version: 3 }, period: 0.1 })).toMatchObject({ measured: false })
+  })
+
+  test('lengths read in cm or inches, one decimal, and typed back in either', () => {
+    expect(formatLength({ cm: 28, unit: 'cm' })).toBe('28.0 cm')
+    expect(formatLength({ cm: 2.54 * 11, unit: 'in' })).toBe('11.0 in')
+    expect(formatLength({ cm: -0.01, unit: 'cm' })).toBe('0.0 cm')
+    expect(parseLength({ text: '28', unit: 'cm' })).toBe(28)
+    expect(parseLength({ text: '11', unit: 'in' })).toBeCloseTo(27.94, 5)
+    expect(parseLength({ text: '10 cm', unit: 'in' })).toBe(10)
+    expect(parseLength({ text: '4,5in', unit: 'cm' })).toBeCloseTo(11.43, 5)
+    expect(parseLength({ text: 'wide', unit: 'cm' })).toBeNull()
+    expect(parseLength({ text: '0', unit: 'cm' })).toBeNull()
+    expect(parsePrintUnit({ value: 'in' })).toBe('in')
+    expect(parsePrintUnit({ value: null })).toBe('cm')
   })
 })
