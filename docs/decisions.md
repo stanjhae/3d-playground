@@ -3,6 +3,17 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 10 Dec 2026: drawing on paper, Pattern build and pattern import on for beta
+
+**Decided by:** owner ("Yes, turn them on"), after the 2D-to-3D phases A–D merged (#539–#542).
+
+- `VITE_FLP_PAPER_CAPTURE`, `VITE_FLP_PATTERN_BUILD` and `VITE_FLP_PATTERN_IMPORT` are `true` in Vercel Production (beta.fashionleadervote.com) from 10 Dec. "Use a photo" and the printable sketch sheet appear in Draw a garment. **Build** (pen tool, sewing, placement) and **Import pattern** (DXF-AAMA/ASTM and SVG) appear in the pattern editor.
+- None needs a server value or an AI key, and none costs anything per use. Patterns and sketches made with them are ordinary ones, so turning any of them off again changes no saved design.
+- All JS with beta's flags goes from 992.5 to 1064.3 KiB. The limit went from 1015 to 1080 KiB with the owner's approval, and the Beta flags journey now checks it against beta's own build (`docs/baseline.md`, 10 Dec).
+- The Beta flags journey in CI builds with them and runs `sketch-photo.spec.ts`, `pattern-build.spec.ts` and `pattern-import.spec.ts`.
+- The beta test profile (`BETA_FLAGS_ON` in `playwright.config.ts`) now includes `VITE_FLP_TRIMS`, on for beta since 8 Dec but missing from the profile, and the journey runs `pattern-trims.spec.ts`.
+- Still off on beta: the AI suggestion (needs a key, spending caps and a claims-audit entry), the mood board, the concept features and buy intent.
+
 ## 9 Dec 2026: Pattern mode reads its own drape (Phase D: strain map, linked 2D and 3D, fold shading)
 
 **Decided by:** owner, approving the 2D-to-3D plan's Phase D (`docs/research/2d-to-3d.md`, "Against industry, and the next phases").

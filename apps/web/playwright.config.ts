@@ -76,7 +76,8 @@ function flagsOn(on: readonly FlagKey[]) {
 
 /**
  * What beta runs with today (docs/decisions.md): shape sliders beyond
- * the tee, community, fabric import, Draw a garment, This or that and the virtual shoot on;
+ * the tee, community, fabric import, Draw a garment with paper capture, This or that, the
+ * virtual shoot, trims, and Pattern build with pattern import on;
  * the AI suggestion off. Update this
  * when the owner changes a flag in Vercel Production, and record it there too.
  */
@@ -88,6 +89,10 @@ const BETA_FLAGS_ON: readonly FlagKey[] = [
   'VITE_FLP_SKETCH',
   'VITE_FLP_MATCHUPS',
   'VITE_FLP_SHOOT',
+  'VITE_FLP_TRIMS',
+  'VITE_FLP_PAPER_CAPTURE',
+  'VITE_FLP_PATTERN_BUILD',
+  'VITE_FLP_PATTERN_IMPORT',
 ]
 
 /**
