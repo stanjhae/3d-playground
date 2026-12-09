@@ -16,6 +16,14 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Remixes and credit (checked, not changed).** A remix records its source (`designs.remixed_from_slug`, `remixed_from_seq`) but reads the original's title and name live, by design (`docs/data-model.md`, Remixing): a name the designer clears is not shown, and the slug link is cleared if the original's account is deleted. So a remix holds no frozen copy of its creator. Storing one would keep a name its designer removed; if attribution must survive that, it needs the founder's call, and probably the licence the copy was taken under beside it.
 - Measured by `publish_succeeded` with `licence` (`docs/analytics.md`). `audience` was missing from the analytics allowlist and is now sent too.
 
+## 9 Dec 2026: Draw a garment and This or that on for beta
+
+**Decided by:** owner ("Switch on whatever doesn't need AI API key for now").
+
+- `VITE_FLP_SKETCH=true`: "Draw a garment (beta)" (FLV2-07 without the AI). The AI sketch reading stays off (`VITE_AI_ASSIST`) until there is an Anthropic API key.
+- `VITE_FLP_MATCHUPS=true`: This or that, the head-to-head "challenge" of FLV2-10. Picks already count toward Ranking.
+- Set in Vercel Production (beta.fashionleadervote.com) and redeployed on 9 Dec; `/api/health` reports both. The beta flags journey in CI now builds with them (`BETA_FLAGS_ON`).
+
 ## 9 Dec 2026: no 24 h reader-first wait
 
 **Decided by:** owner ("I don't want this 24hr wait rule anymore").
