@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { validateCanonicalDocument } from './canonical-document'
 import type { GraphicLayer, TextLayer } from './design-document'
 import { getCanonicalDocument, groupMemberIds, selectionIds, useEditorStore } from './editor-store'
-import { faceMiddle, layerReach, printFace } from './print-face'
+import { faceMiddle, layerExtent, layerReach, printFace, printSpot } from './print-face'
+import { renderPanelSurface } from './render-projection'
 import { STARTER_DESIGNS } from './starter-designs'
 
 /** Starter layouts (1 Dec) on the tee's canonical stack. */
@@ -101,5 +102,75 @@ describe('applyStarter', () => {
     const steps = store().undoCount
     store().applyStarter({ starterId: 'nope' })
     expect(store().undoCount).toBe(steps)
+  })
+})
+
+describe('placed for you: the chest, the next free slot, a readable word (beginner audit, 10 Dec)', () => {
+  beforeEach(() => {
+    store().reset()
+    store().setPaintPanel({ paintPanel: 'front' })
+  })
+
+  const template = () => getCanonicalDocument().template
+  /** A placed layer's box, measured on its panel's surface as drawn. */
+  const box = (layer: TextLayer | GraphicLayer) => layerExtent({ layer: { ...layer, surface: renderPanelSurface({ panel: layer.panel, template: template() }) } })
+
+  test('a graphic and a word each land on the chest, not the belly', () => {
+    const spot = printSpot({ template: template(), panel: 'front' })!
+    store().addGraphic({ src: '/graphics/crown.svg', panel: 'front' })
+    const crown = placed()[0] as GraphicLayer
+    // As near the chest as its size lets it be without starting across the collar.
+    expect(crown.y).toBeCloseTo(Math.min(spot.y, spot.top - (box(crown).top - box(crown).bottom) / 2), 6)
+    expect(crown.y).toBeGreaterThan(0.6)
+
+    store().reset()
+    store().setPaintPanel({ paintPanel: 'front' })
+    store().addText({ content: 'QUEEN', panel: 'front' })
+    expect((placed()[0] as TextLayer).y).toBeCloseTo(spot.y, 6)
+  })
+
+  test('the back takes the upper back, a sleeve its middle', () => {
+    store().addGraphic({ src: '/graphics/crown.svg', panel: 'back' })
+    store().addText({ content: 'HI', panel: 'left' })
+    const [mark, word] = placed() as [GraphicLayer, TextLayer]
+    expect(mark.y).toBeCloseTo(printSpot({ template: template(), panel: 'back' })!.y, 6)
+    expect(word.y).toBeCloseTo(0.5, 6)
+  })
+
+  test('a word added after a crown goes under it, clear of it, instead of on top of it', () => {
+    store().addGraphic({ src: '/graphics/crown.svg', panel: 'front' })
+    store().addText({ content: 'QUEEN', panel: 'front' })
+    const [crown, queen] = placed() as [GraphicLayer, TextLayer]
+    expect(box(queen).top).toBeLessThan(box(crown).bottom)
+    expect(queen.x).toBeCloseTo(crown.x, 6)
+
+    // A third goes under both.
+    store().addText({ content: 'ERA', panel: 'front' })
+    expect(box(placed().at(-1) as TextLayer).top).toBeLessThan(box(queen).bottom)
+  })
+
+  test('new words are set in the bold sans, not the thin Serif', () => {
+    expect(store().textFace).toBe('condensed')
+  })
+
+  test('a phrase that would only fit as a hairline wraps onto two lines, grouped, in one undo step', () => {
+    const steps = store().undoCount
+    store().addText({ content: 'MAIN CHARACTER', panel: 'front' })
+    const lines = placed() as TextLayer[]
+
+    expect(lines.map((line) => line.content)).toEqual(['MAIN', 'CHARACTER'])
+    expect(lines[0]!.group).toBeDefined()
+    expect(lines[0]!.group).toBe(lines[1]!.group)
+    expect(lines[0]!.scale).toBe(lines[1]!.scale)
+    expect(lines[0]!.y).toBeGreaterThan(lines[1]!.y)
+    expect(box(lines[0]!).bottom).toBeGreaterThanOrEqual(box(lines[1]!).top - 1e-9)
+    expect(store().undoCount).toBe(steps + 1)
+    expect(new Set(selectionIds(store()))).toEqual(new Set(lines.map((line) => line.id)))
+    expect(validateCanonicalDocument({ value: getCanonicalDocument() }).ok).toBe(true)
+
+    // One line, it would have been far smaller.
+    store().undoLast()
+    store().addText({ content: 'MAINCHARACTER', panel: 'front' })
+    expect((placed()[0] as TextLayer).scale).toBeLessThan(lines[0]!.scale / 1.15)
   })
 })

@@ -48,10 +48,13 @@ import {
   type TextLayer,
 } from './design-document'
 import {
+  READABLE_WORD_SCALE,
   fittedTextScale,
+  layerBox,
   placeablePoseMatches,
   type LayerEdit,
   placementScale,
+  twoLines,
 } from './layer-hit'
 import { isCanonicalGarment } from './concept-flags'
 import { panelSurface, resolveTemplate, templateForGarment } from './template-manifest'
@@ -114,7 +117,7 @@ import {
 import { upgradeToCurrentTemplate } from './template-upgrade'
 import { canonicalPanel, renderPanel, renderPanelSurface, rendersMirrored } from './render-projection'
 import { editTrims, mapTrimPanels, type TrimEdit, type TrimEditResult } from './trims/garment-trims'
-import { acrossFace, faceMiddle, fitDocumentToPrintFaces, fitPanelToPrintFace, fitToPrintFace, printFace } from './print-face'
+import { acrossFace, faceMiddle, fitDocumentToPrintFaces, fitPanelToPrintFace, fitToPrintFace, freeSlotShift, printFace, printSpot } from './print-face'
 import { NUDGE_MERGE_MS } from './studio-keys'
 import { clampShape, type GarmentShape, type ShapeSpec } from './garment-shape-params'
 import { writableShapeSpec } from './shape-beta'
@@ -707,24 +710,80 @@ function teeActive() {
 }
 
 /**
- * A mark placed for you (no point given) on a wrapped side: it starts in the
+ * A mark placed for you (no point given): on a wrapped side it starts in the
  * middle of what a picture shows of it, on the body's centre line, and is
- * kept to it (`print-face.ts`), as a word placed for you is.
+ * kept to it (`print-face.ts`), as a word placed for you is. Up the side it
+ * goes to the chest, the upper back or a sleeve's middle (`printSpot`), or
+ * the next free slot there when something already sits on it.
  */
-function placedForYou<T extends GraphicLayer | TextLayer>({ layer }: { layer: T }): T {
-  const template = tee.stack.document.template
-  const face = teeActive() ? printFace({ template, panel: layer.panel }) : undefined
+function placedForYou<T extends GraphicLayer | TextLayer>({ layer, document }: { layer: T; document?: DesignDocument }): T {
+  return piecePlacedForYou({ layers: [layer], document })[0]!
+}
 
-  if (!face) {
-    return layer
+/**
+ * A phrase placed for you on two lines, one under the other at one size, as
+ * a group (`twoLines`); null for a single word. The first line keeps the
+ * layer's id.
+ */
+function wrappedForYou({
+  layer,
+  surface,
+  document,
+}: {
+  layer: TextLayer
+  surface?: TextLayer['surface']
+  document: DesignDocument
+}): TextLayer[] | null {
+  const split = twoLines({ content: layer.content })
+
+  if (!split) {
+    return null
   }
 
-  const [placed] = fitToPrintFace({
-    layers: [{ ...layer, x: faceMiddle({ face }), surface: renderPanelSurface({ panel: layer.panel, template }) }],
-    face,
-    measure: true,
+  const group = createObjectId({ prefix: 'group' })
+  const lines = split.map((content, index): TextLayer => ({ ...layer, id: index === 0 ? layer.id : createObjectId({ prefix: 'word' }), content, group }))
+  // One above the other, a line's height apart at `scale`.
+  const stacked = ({ scale }: { scale: number }) => {
+    const height = layerBox({ layer: { ...lines[0]!, scale, surface } }).height
+    return lines.map((line, index) => ({ ...line, scale, y: layer.y + (index === 0 ? height / 2 : -height / 2) }))
+  }
+  // Kept to the face it may shrink, and a line's height has a least, so stack again at the size it fits.
+  const [fitted] = piecePlacedForYou({ layers: stacked({ scale: Math.min(...lines.map((line) => fittedTextScale({ layer: { ...line, surface } }))) }), document })
+  return piecePlacedForYou({ layers: stacked({ scale: fitted!.scale }), document })
+}
+
+/** Layers placed for you as one piece (a word wrapped onto two lines), all on one panel. */
+function piecePlacedForYou<T extends GraphicLayer | TextLayer>({
+  layers,
+  document = useEditorStore.getState().document,
+}: {
+  layers: readonly T[]
+  /** The design as it stands, for what already sits on the panel. */
+  document?: DesignDocument
+}): T[] {
+  const panel = layers[0]?.panel
+
+  if (!panel || !teeActive()) {
+    return [...layers]
+  }
+
+  const template = tee.stack.document.template
+  const face = printFace({ template, panel })
+  const spot = printSpot({ template, panel })
+  const surface = renderPanelSurface({ panel, template })
+  const centred = layers.map((layer) => ({ ...layer, ...(face ? { x: faceMiddle({ face }) } : {}), surface }))
+  const fitted = fitToPrintFace({ layers: centred, face, measure: true })
+  const ids = new Set(layers.map((layer) => layer.id))
+  const others = document.layers.filter(
+    (other): other is GraphicLayer | TextLayer =>
+      (other.kind === 'graphic' || other.kind === 'text') && other.panel === panel && other.visible && !ids.has(other.id),
+  )
+  const lift = spot ? freeSlotShift({ piece: fitted, others, spot, measure: true }) : 0
+
+  return layers.map((layer, index) => {
+    const placed = fitted[index]!
+    return { ...layer, x: placed.x, y: placed.y + lift, scale: placed.scale }
   })
-  return { ...layer, x: placed!.x, y: placed!.y, scale: placed!.scale }
 }
 
 /**
@@ -1214,7 +1273,8 @@ const INITIAL_EDITOR_STATE = {
   selectedTrimId: null as string | null,
   multiSelection: [] as string[],
   activeLayerEdit: null as LayerEdit | null,
-  textFace: 'display' as TextFace,
+  // A bold sans reads at any size; the thin Serif made a long phrase a grey hairline (audit, 10 Dec).
+  textFace: 'condensed' as TextFace,
   textScale: TYPE_SIZES[1]?.scale ?? 0.12,
   textColor: null as string | null,
   typeDraft: '',
@@ -2598,7 +2658,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       }
 
       return runCommand({
-        command: { type: 'addGraphic', layer: x === undefined ? placedForYou({ layer }) : layer },
+        command: { type: 'addGraphic', layer: x === undefined ? placedForYou({ layer, document: state.document }) : layer },
         extra: { selectedLayerId: layerId },
       })
     })
@@ -2632,8 +2692,27 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         ? renderPanelSurface({ panel: target, template: tee.stack.document.template })
         : undefined
       const sized = { ...layer, scale: fittedTextScale({ layer: { ...layer, surface } }) }
+
+      // Placed for you, a phrase that would only fit as a hairline goes on two lines, as one group.
+      if (x === undefined) {
+        const [placed] = piecePlacedForYou({ layers: [sized], document: state.document })
+        const wrapped = placed!.scale < READABLE_WORD_SCALE ? wrappedForYou({ layer, surface, document: state.document }) : null
+
+        if (wrapped && wrapped[0]!.scale > placed!.scale * 1.15) {
+          return runCommand({
+            command: { type: 'batch', commands: wrapped.map((line) => ({ type: 'addText', layer: line }) as DesignCommand) },
+            extra: { selectedLayerId: wrapped[1]!.id, multiSelection: wrapped.map((line) => line.id), typeDraft: '' },
+          })
+        }
+
+        return runCommand({
+          command: { type: 'addText', layer: placed! },
+          extra: { selectedLayerId: layerId, typeDraft: '' },
+        })
+      }
+
       // Placed at a point, it stays where it was put.
-      const placed = x === undefined ? placedForYou({ layer: sized }) : sized
+      const placed = sized
 
       return runCommand({
         command: {

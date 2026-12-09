@@ -134,6 +134,38 @@ export function fittedTextScale({ layer, share = NEW_WORD_PANEL_SHARE }: { layer
   return clampLayerScale(Math.min(scale, layer.scale))
 }
 
+/**
+ * The smallest a word placed for you is fitted to on one line before it is
+ * wrapped onto two: the Size control's own least. "MAIN CHARACTER" fitted
+ * across a tee's front in one line came out at 2.4%, a grey hairline across
+ * the belly (beginner audit, 10 Dec).
+ */
+export const READABLE_WORD_SCALE = LAYER_SCALE_RANGE.min
+
+/**
+ * A phrase broken at the space that keeps its two lines closest in length,
+ * so the longer is as short as it can be; null for a single word.
+ */
+export function twoLines({ content }: { content: string }): [string, string] | null {
+  const words = content.trim().split(/\s+/)
+
+  if (words.length < 2) {
+    return null
+  }
+
+  let best: [string, string] | null = null
+
+  for (let at = 1; at < words.length; at += 1) {
+    const lines: [string, string] = [words.slice(0, at).join(' '), words.slice(at).join(' ')]
+
+    if (!best || Math.max(...lines.map((line) => line.length)) < Math.max(...best.map((line) => line.length))) {
+      best = lines
+    }
+  }
+
+  return best
+}
+
 /** Widths of words in ems, by face, load state and text: measuring on every pointer move would cost. */
 const measuredEms = new Map<string, number>()
 let measureContext: OffscreenCanvasRenderingContext2D | null | undefined
