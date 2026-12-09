@@ -227,7 +227,8 @@ function distanceToRing(p: Point2, ring: readonly Point2[]) {
  * bisector (or, at a sharp corner, out square from each side). Matched
  * against those places, else the nearest vertex.
  */
-function sourceVertex(sew: readonly Point2[], mark: Point2, allowance: number) {
+function sourceVertex(sew: readonly Point2[], mark: Point2, allowances: readonly number[]) {
+  const allowance = Math.max(...allowances)
   const n = sew.length
   const right = (a: Point2, b: Point2): Point2 => {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
@@ -242,17 +243,20 @@ function sourceVertex(sew: readonly Point2[], mark: Point2, allowance: number) {
     const p = sew[i]!
     const n1 = right(sew[(i - 1 + n) % n]!, p)
     const n2 = right(p, sew[(i + 1) % n]!)
-    const sum: Point2 = [n1[0] + n2[0], n1[1] + n2[1]]
-    const sumLength = Math.hypot(...sum)
-    const d = allowance * side
-    const places: Point2[] = [
-      [p[0] + n1[0] * d, p[1] + n1[1] * d],
-      [p[0] + n2[0] * d, p[1] + n2[1] * d],
-    ]
+    const det = n1[0] * n2[1] - n1[1] * n2[0]
+    const places: Point2[] = []
 
-    if (sumLength > 1e-9) {
-      const mitre = d / (sumLength / 2)
-      places.push([p[0] + (sum[0] / sumLength) * mitre, p[1] + (sum[1] / sumLength) * mitre])
+    // Each side may have its own allowance (ours: a hem's 25 mm, a side seam's 10 mm): the vertex is where the two offset lines meet, or each side's own, cut square.
+    for (const a of allowances) {
+      for (const b of allowances) {
+        const d1 = a * side
+        const d2 = b * side
+        places.push([p[0] + n1[0] * d1, p[1] + n1[1] * d1], [p[0] + n2[0] * d2, p[1] + n2[1] * d2])
+
+        if (Math.abs(det) > 1e-9) {
+          places.push([p[0] + (d1 * n2[1] - d2 * n1[1]) / det, p[1] + (d2 * n1[0] - d1 * n2[0]) / det])
+        }
+      }
     }
 
     for (const place of places) {
@@ -302,19 +306,30 @@ function pieceFrom({ gathered, fallbackName, ownFrame, mirrored }: { gathered: G
     .filter((ring) => inside(ring, outline))
     .map((cut) => sewRings.find((ring) => ring !== sew && inside(cut, ring) && area(ring) < area(cut) * 2) ?? cut)
   // The allowance: as the notes give it (ours do), else the nearest the boundary comes to the sew line.
+  // Ours also give a hem's and the neckline's, which the cut line takes along those edges.
   const stated = gathered.texts.map(({ text }) => /seam allowance\s*:\s*([\d.]+)\s*mm/i.exec(text)?.[1]).find(Boolean)
+  const others = gathered.texts.flatMap(({ text }) => {
+    const found = /^\s*(?:hem|neck(?:line)?) allowance\s*:\s*([\d.]+)\s*mm/i.exec(text)?.[1]
+    return found ? [Number(found)] : []
+  })
   const allowance = sew ? (stated ? Number(stated) : Math.min(...boundary.map((p) => distanceToRing(p, sew)))) : null
+  const allowances = allowance ? [...new Set([allowance, ...others])] : []
   const marks = (layer: number) =>
     (gathered.points.get(layer) ?? [])
-      .map((p) => (sew && allowance ? sourceVertex(sew, p, allowance) : nearestVertex(outline, p, 0.05)))
+      .map((p) => (sew && allowance ? sourceVertex(sew, p, allowances) : nearestVertex(outline, p, 0.05)))
       .filter((index) => index >= 0)
   const turn = marks(2)
   const curve = marks(3).filter((index) => !turn.includes(index))
   const notches: { from: Point2; to?: Point2 }[] = [...(gathered.open.get(4) ?? []).map((line) => ({ from: line[0]!, to: line[line.length - 1]! })), ...(gathered.points.get(4) ?? []).map((from) => ({ from }))]
+  // Our exports name their balance notches by where each starts on the cut line.
+  const balanceAt = gathered.texts.flatMap(({ text }) => {
+    const match = /^\s*balance notch\s*:\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)/i.exec(text)
+    return match ? [[Number(match[1]), Number(match[2])] as Point2] : []
+  })
   // A notch line starts on the cut line: flip one drawn the other way.
-  const orientedNotches = notches.map((notch) =>
-    notch.to && !pointInPolygon(notch.to, boundary) && pointInPolygon(notch.from, boundary) ? { from: notch.to, to: notch.from } : notch,
-  )
+  const orientedNotches = notches
+    .map((notch) => (notch.to && !pointInPolygon(notch.to, boundary) && pointInPolygon(notch.from, boundary) ? { from: notch.to, to: notch.from } : notch))
+    .map((notch) => (balanceAt.some((at) => Math.hypot(at[0] - notch.from[0], at[1] - notch.from[1]) < 0.2) ? { ...notch, balance: true } : notch))
   const texts = gathered.texts
   const name = keyword(texts, 'Piece Name') ?? fallbackName
   const seamHints = texts.flatMap(({ text }) => {

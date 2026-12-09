@@ -26,7 +26,7 @@ const SKIP = new Set(['defs', 'symbol', 'marker', 'clipPath', 'mask', 'pattern',
 const MARK_CLASSES = /\b(mark|grain|grainline|notch|button|buttonhole|dimension|help|hidden|note|contrast|interfacing|lining-mark|logo|title|scalebox)\b/
 
 type Shape = { ring: Point2[]; curves: Subpath | null; classes: string; area: number; group: string }
-type Line = { a: Point2; b: Point2 }
+type Line = { a: Point2; b: Point2; balance?: boolean }
 type Text = { text: string; at: Point2; classes: string; seam: string | null; group: string }
 
 function lengthMm(value: string | undefined): { value: number; unit: string } | null {
@@ -155,7 +155,12 @@ function walk(node: XmlNode, m: Affine, out: { shapes: Shape[]; lines: Line[]; t
         return
       }
 
-      out.lines.push({ a: apply(here, [numberAttr(node, 'x1'), numberAttr(node, 'y1')]), b: apply(here, [numberAttr(node, 'x2'), numberAttr(node, 'y2')]) })
+      out.lines.push({
+        a: apply(here, [numberAttr(node, 'x1'), numberAttr(node, 'y1')]),
+        b: apply(here, [numberAttr(node, 'x2'), numberAttr(node, 'y2')]),
+        // Our exports class their balance notches.
+        ...(/\bbalance\b/.test(node.attrs.class ?? '') ? { balance: true } : {}),
+      })
       return
     }
     case 'use': {
@@ -266,7 +271,8 @@ export function readSvg(source: string): ReadResult {
         .map((line) => {
           // From the edge inwards.
           const aOut = distanceToRing(line.a, edgeRing) <= distanceToRing(line.b, edgeRing)
-          return aOut ? { from: line.a, to: line.b } : { from: line.b, to: line.a }
+          const balance = line.balance ? { balance: true } : {}
+          return aOut ? { from: line.a, to: line.b, ...balance } : { from: line.b, to: line.a, ...balance }
         }),
       ...found.notchPoints.filter((p) => distanceToRing(p, edgeRing) < 3 || distanceToRing(p, outline.ring) < 3).map((from) => ({ from })),
     ]

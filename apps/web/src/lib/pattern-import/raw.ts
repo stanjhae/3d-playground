@@ -13,7 +13,7 @@ export type RawPiece = {
   /** Cut-outs, each a closed ring (either way round). */
   holes: Point2[][]
   /** Notches: a short line (outer end first) or a point, somewhere on or across the edge. */
-  notches: { from: Point2; to?: Point2 }[]
+  notches: { from: Point2; to?: Point2; /** A balance mark along a seam (our exports say which), not a seam's end. */ balance?: boolean }[]
   /** How many to cut (AAMA `Quantity:`, "Cut 2"). */
   quantity: number
   material: string | null

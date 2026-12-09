@@ -6,7 +6,7 @@ import { BAKE_BORDER, bakedPrintUv } from './garment-glb'
 import { exportPieces } from './pattern-pieces'
 import { A4_LANDSCAPE, PT_PER_MM, PdfDocument, fitText, jpegBytesOf, rgb, textWidth, winAnsiBytes } from './pdf-writer'
 import { techPackPdf } from './tech-pack'
-import { PATTERN_SCALES, choosePatternScale, packPieces, wrapText } from './tech-pack-layout'
+import { PATTERN_SCALES, PIECE_CAPTION_PT, choosePatternScale, packPieces, wrapText } from './tech-pack-layout'
 import { designColors, shapeRows, techPackSpec } from './tech-pack-spec'
 
 const latin1 = (bytes: Uint8Array) => Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
@@ -96,10 +96,10 @@ describe('tech pack layout', () => {
     const denominator = choosePatternScale({ pieces, area })
     expect(PATTERN_SCALES).toContain(denominator)
     const tallest = Math.max(...pieces.map((piece) => piece.heightMm))
-    // At 1:5 a 710 mm piece is 402 pt tall: it fits A4's content; at 1:4 it doesn't.
-    expect(denominator).toBe(5)
+    // The front is 717 mm with its 25 mm hem allowance: at 1:5, 406 pt and its 26 pt caption overrun A4's content; at 1:8 it fits.
+    expect(denominator).toBe(8)
     expect((tallest * PT_PER_MM) / denominator).toBeLessThan(area.height)
-    expect((tallest * PT_PER_MM) / 4).toBeGreaterThan(area.height)
+    expect((tallest * PT_PER_MM) / 5 + PIECE_CAPTION_PT).toBeGreaterThan(area.height)
   })
 
   test('packs pieces at scale inside the area without overlaps, onto more pages when needed', () => {
@@ -198,7 +198,8 @@ describe('tech pack spec', () => {
     const sections = techPackSpec({ document: { ...GOLDEN_DOCUMENT, pattern: fixtureTeePattern() }, garmentLabel: 'T-shirt', pieces })
     const rows = sections.find((section) => section.title === 'Pattern pieces')!.rows
     expect(rows.map((row) => row.label)).toEqual(['Front', 'Back', 'Right sleeve', 'Left sleeve (mirrored)'])
-    expect(rows[0]!.value).toMatch(/^\d+(\.\d)? mm × \d+(\.\d)? mm cut, .*A 440 mm to Back/)
+    expect(rows[0]!.value).toMatch(/^Cut 1, \d+(\.\d)? mm × \d+(\.\d)? mm cut, .*A 440 mm to Back/)
+    expect(rows[2]!.value).toMatch(/^Cut 1, pairs with Left sleeve, /)
   })
 })
 

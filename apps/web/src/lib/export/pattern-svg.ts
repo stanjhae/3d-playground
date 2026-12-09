@@ -1,6 +1,6 @@
 import type { Point2 } from '../pattern/triangulate.ts'
 import { DEFAULT_FIT_SIZE } from '../fit-estimate.ts'
-import { NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, boundsOf, formatMm, type ExportPiece, type GradedCheck, gradedCheckLines, type SizedPieces } from './pattern-pieces.ts'
+import { ALLOWANCES, type Allowances, NOTCH_DEPTH_MM, allowanceText, boundsOf, formatMm, type ExportPiece, type GradedCheck, gradedCheckLines, type SizedPieces } from './pattern-pieces.ts'
 import { pocketPrintText, sewnEdgesText } from '../pattern/trims.ts'
 
 /**
@@ -56,12 +56,12 @@ function creditParts({ copyright }: { copyright?: string }) {
 export function patternSvg({
   pieces,
   title,
-  allowance = SEAM_ALLOWANCE_MM,
+  allowances = ALLOWANCES,
   copyright,
 }: {
   pieces: readonly ExportPiece[]
   title: string
-  allowance?: number
+  allowances?: Allowances
   /** "© 2026 Ana, CC BY 4.0" (`exportCredit`). */
   copyright?: string
 }) {
@@ -72,10 +72,11 @@ export function patternSvg({
     const [labelX, labelY] = toPage([(piece.bounds.minX + piece.bounds.maxX) / 2, (piece.bounds.minY + piece.bounds.maxY) / 2], at)
     const [grainA, grainB] = piece.grain.map((point) => toPage(point, at))
     const notches = piece.notches
-      .map(({ cut, out }) => {
+      .map(({ cut, out, balance }) => {
         const [x1, y1] = toPage(cut, at)
         const [x2, y2] = toPage([cut[0] - out[0] * NOTCH_DEPTH_MM, cut[1] - out[1] * NOTCH_DEPTH_MM], at)
-        return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`
+        // Balance notches are classed, so our importer matches them along a seam instead of ending one there.
+        return `<line${balance ? ' class="balance"' : ''} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`
       })
       .join('')
     const seams = piece.seams
@@ -98,8 +99,8 @@ export function patternSvg({
       }),
     ].join('')
     const sewnOnto = piece.sewnOnto
-      ? `<text class="size" x="${labelX}" y="${round(labelY + 17)}">${escapeXml(`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`)}</text>` +
-        `<text class="size" x="${labelX}" y="${round(labelY + 25)}" data-pocket-print="${piece.sewnOnto.print}">${escapeXml(pocketPrintText({ print: piece.sewnOnto.print, host: piece.sewnOnto.label }))}</text>`
+      ? `<text class="size" x="${labelX}" y="${round(labelY + 25)}">${escapeXml(`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`)}</text>` +
+        `<text class="size" x="${labelX}" y="${round(labelY + 33)}" data-pocket-print="${piece.sewnOnto.print}">${escapeXml(pocketPrintText({ print: piece.sewnOnto.print, host: piece.sewnOnto.label }))}</text>`
       : ''
 
     return [
@@ -111,7 +112,8 @@ export function patternSvg({
       `<g class="notch">${notches}</g>`,
       `<line class="grain" x1="${grainA![0]}" y1="${grainA![1]}" x2="${grainB![0]}" y2="${grainB![1]}" marker-start="url(#arrow)" marker-end="url(#arrow)"/>`,
       `<text class="name" x="${labelX}" y="${labelY}">${escapeXml(name)}</text>`,
-      `<text class="size" x="${labelX}" y="${round(labelY + 9)}">${escapeXml(`${formatMm(piece.widthMm)} × ${formatMm(piece.heightMm)}`)}</text>`,
+      `<text class="cut-note" x="${labelX}" y="${round(labelY + 9)}" data-quantity="${piece.cut.quantity}">${escapeXml(piece.cut.note)}</text>`,
+      `<text class="size" x="${labelX}" y="${round(labelY + 17)}">${escapeXml(`${formatMm(piece.widthMm)} × ${formatMm(piece.heightMm)}`)}</text>`,
       `<g class="seam">${seams}</g>`,
       marks ? `<g class="trims">${marks}</g>` : '',
       sewnOnto,
@@ -123,10 +125,10 @@ export function patternSvg({
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}mm" height="${round(height)}mm" viewBox="0 0 ${round(width)} ${round(height)}">`,
     `<title>${escapeXml(title || 'Untitled design')}: pattern pieces</title>`,
-    `<desc>Millimetres, 1:1. Solid: cut line. Dashed: sew line, ${allowance} mm inside. Ticks: notches, ${NOTCH_DEPTH_MM} mm in from the cut line. Arrow: straight grain. Letters pair the edges sewn together. Dotted: where a pocket is sewn on. Ringed cross: a button.${credit.desc}</desc>`,
+    `<desc>Millimetres, 1:1. Solid: cut line. Dashed: sew line; the allowance is ${allowanceText(allowances)}. Ticks: notches, ${NOTCH_DEPTH_MM} mm in from the cut line: balance notches on armholes and sleeve caps (one at the front, two at the back) and a seam's end partway along an edge. Arrow: straight grain. Letters pair the edges sewn together. Dotted: where a pocket is sewn on. Ringed cross: a button.${credit.desc}</desc>`,
     ...credit.metadata,
     `<defs><marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1a1c22"/></marker></defs>`,
-    `<style>.cut{fill:none;stroke:#1a1c22;stroke-width:0.5}.sew{fill:none;stroke:#e0141f;stroke-width:0.35;stroke-dasharray:3 2}.notch line{stroke:#1a1c22;stroke-width:0.5}.grain{stroke:#1a1c22;stroke-width:0.35}text{font-family:Helvetica,Arial,sans-serif;fill:#1a1c22;text-anchor:middle}.name{font-size:8px;font-weight:600}.size{font-size:5px}.seam text{font-size:5px;fill:#e0141f}.mark{fill:none;stroke:#1a1c22;stroke-width:0.35;stroke-dasharray:1 1.5}.button circle,.button line{fill:none;stroke:#1a1c22;stroke-width:0.35}</style>`,
+    `<style>.cut{fill:none;stroke:#1a1c22;stroke-width:0.5}.sew{fill:none;stroke:#e0141f;stroke-width:0.35;stroke-dasharray:3 2}.notch line{stroke:#1a1c22;stroke-width:0.5}.grain{stroke:#1a1c22;stroke-width:0.35}text{font-family:Helvetica,Arial,sans-serif;fill:#1a1c22;text-anchor:middle}.name{font-size:8px;font-weight:600}.cut-note{font-size:6px;font-weight:600}.size{font-size:5px}.seam text{font-size:5px;fill:#e0141f}.mark{fill:none;stroke:#1a1c22;stroke-width:0.35;stroke-dasharray:1 1.5}.button circle,.button line{fill:none;stroke:#1a1c22;stroke-width:0.35}</style>`,
     ...body,
     `</svg>`,
     '',
@@ -165,14 +167,14 @@ export function patternNestSvg({
   sizes,
   title,
   sampleSize = DEFAULT_FIT_SIZE,
-  allowance = SEAM_ALLOWANCE_MM,
+  allowances = ALLOWANCES,
   check,
   copyright,
 }: {
   sizes: readonly SizedPieces[]
   title: string
   sampleSize?: string
-  allowance?: number
+  allowances?: Allowances
   check?: GradedCheck
   /** "© 2026 Ana, CC BY 4.0" (`exportCredit`). */
   copyright?: string
@@ -221,6 +223,7 @@ export function patternNestSvg({
       `<path class="sew" d="${pathOf(piece.sewLine, at)}"/>`,
       `<line class="grain" x1="${grainA![0]}" y1="${grainA![1]}" x2="${grainB![0]}" y2="${grainB![1]}" marker-start="url(#arrow)" marker-end="url(#arrow)"/>`,
       `<text class="name" x="${labelX}" y="${labelY}">${escapeXml(name)}</text>`,
+      `<text class="cut-note" x="${labelX}" y="${round(labelY + 9)}" data-quantity="${piece.cut.quantity}">${escapeXml(piece.cut.note)}</text>`,
       `</g>`,
     ].join('')
   })
@@ -251,10 +254,10 @@ export function patternNestSvg({
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}mm" height="${round(height)}mm" viewBox="0 0 ${round(width)} ${round(height)}" data-sizes="${escapeXml(sizeList.join(' '))}">`,
     `<title>${escapeXml(name)}: graded pattern nest, ${escapeXml(sizeList.join(', '))}</title>`,
-    `<desc>Millimetres, 1:1. Each piece's cut line in every size, nested from the hem's centre; the key gives each size's line. Dashed red: the sample size's sew line, ${allowance} mm inside. A graded draft from FLV's own grade rules, not a size standard: have a pattern maker check it before cutting.${credit.desc}</desc>`,
+    `<desc>Millimetres, 1:1. Each piece's cut line in every size, nested from the hem's centre; the key gives each size's line. Dashed red: the sample size's sew line; the allowance is ${allowanceText(allowances)}. A graded draft from FLV's own grade rules, not a size standard: have a pattern maker check it before cutting.${credit.desc}</desc>`,
     ...credit.metadata,
     `<defs><marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1a1c22"/></marker></defs>`,
-    `<style>.cut{fill:none}.sew{fill:none;stroke:#e0141f;stroke-width:0.3;stroke-dasharray:3 2}.grain{stroke:#1a1c22;stroke-width:0.35}text{font-family:Helvetica,Arial,sans-serif;fill:#1a1c22;text-anchor:middle}.name{font-size:8px;font-weight:600}.size-label{font-size:4px;font-weight:600;text-anchor:start}.key-label{font-size:5px;text-anchor:start}.heading{font-size:6px;font-weight:600;text-anchor:start}.note{font-size:4px;text-anchor:start}.check{fill:#b3000c;font-weight:600}${sizeStyles}</style>`,
+    `<style>.cut{fill:none}.sew{fill:none;stroke:#e0141f;stroke-width:0.3;stroke-dasharray:3 2}.grain{stroke:#1a1c22;stroke-width:0.35}text{font-family:Helvetica,Arial,sans-serif;fill:#1a1c22;text-anchor:middle}.name{font-size:8px;font-weight:600}.cut-note{font-size:6px;font-weight:600}.size-label{font-size:4px;font-weight:600;text-anchor:start}.key-label{font-size:5px;text-anchor:start}.heading{font-size:6px;font-weight:600;text-anchor:start}.note{font-size:4px;text-anchor:start}.check{fill:#b3000c;font-weight:600}${sizeStyles}</style>`,
     `<text class="heading" x="${MARGIN_MM}" y="${MARGIN_MM}">${escapeXml(`${name}: graded draft, ${sizeList[0] ?? ''} to ${sizeList[sizeList.length - 1] ?? ''}`)}</text>`,
     `<text class="note" x="${MARGIN_MM}" y="${MARGIN_MM + 5}">From FLV's own grade rules, not a size standard. Have a pattern maker check it before cutting.</text>`,
     `<g class="key">${key}${checkText}</g>`,

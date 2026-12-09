@@ -4,7 +4,7 @@ import type { Point2 } from '../pattern/triangulate'
 
 import { fixtureTeePattern } from '../pattern/pattern-fixtures'
 import { DXF_LAYERS, dxfBlockName, patternDxf } from './pattern-dxf'
-import { NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, exportPieces } from './pattern-pieces'
+import { HEM_ALLOWANCE_MM, NECK_ALLOWANCE_MM, NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, exportPieces } from './pattern-pieces'
 import { SVG_GAP_MM, patternSvg, placePiecesInRow } from './pattern-svg'
 
 const pieces = exportPieces({ pattern: fixtureTeePattern() })
@@ -46,14 +46,19 @@ describe('pattern SVG', () => {
       expect(group).toContain('class="cut"')
       expect(group).toContain('class="sew"')
       expect(group).toContain('class="grain"')
-      expect((group.match(/<line x1/g) ?? []).length).toBe(piece.notches.length)
+      expect((group.match(/<line (?:class="balance" )?x1/g) ?? []).length).toBe(piece.notches.length)
+      expect((group.match(/<line class="balance"/g) ?? []).length).toBe(piece.notches.filter((notch) => notch.balance).length)
+      // How many to cut, as the DXF's Quantity says.
+      expect(group).toContain(`data-quantity="${piece.cut.quantity}">${piece.cut.note.replace(/&/g, '&#38;')}</text>`)
 
       for (const seam of piece.seams) {
         expect(group).toContain(`data-seam="${seam.seamId}"`)
       }
     }
 
-    expect(svg).toContain(`${SEAM_ALLOWANCE_MM} mm inside`)
+    expect(svg).toContain(`the allowance is ${SEAM_ALLOWANCE_MM} mm on seams, ${HEM_ALLOWANCE_MM} mm at hems and sleeve hems, ${NECK_ALLOWANCE_MM} mm at the neckline`)
+    expect(svg).toContain('>Cut 1, pairs with Left sleeve</text>')
+    expect(svg).toContain('>Cut 1, mirror of Right sleeve</text>')
   })
 
   test('a piece keeps its size on the page, flipped so y runs down', () => {
@@ -157,7 +162,7 @@ describe('pattern DXF', () => {
         expect(distanceToRing(notch.cut, piece.cutLine)).toBeLessThan(0.01)
         const along = (notch.cut[0] - notch.at[0]) * notch.out[0] + (notch.cut[1] - notch.at[1]) * notch.out[1]
         expect(Math.hypot(notch.cut[0] - notch.at[0], notch.cut[1] - notch.at[1])).toBeCloseTo(along, 6)
-        expect(along).toBeGreaterThanOrEqual(SEAM_ALLOWANCE_MM - 1e-6)
+        expect(along).toBeGreaterThanOrEqual(NECK_ALLOWANCE_MM - 1e-6)
         // A corner's bisector reaches the cut line further out than the allowance; the old fixed allowance fell short of it.
         corners += along > SEAM_ALLOWANCE_MM + 0.5 ? 1 : 0
         // 5 mm in from the cut line is still outside the sew line.
