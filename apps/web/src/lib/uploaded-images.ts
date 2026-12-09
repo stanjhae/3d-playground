@@ -41,10 +41,12 @@ export async function uploadForStudio({
   file,
   fetchImpl = fetch,
   createUrl = (blob) => URL.createObjectURL(blob),
+  revokeUrl = (url) => URL.revokeObjectURL(url),
 }: {
   file: Blob
   fetchImpl?: typeof fetch
   createUrl?: (blob: Blob) => string
+  revokeUrl?: (url: string) => void
 }): Promise<FlpResult<PlacedUpload>> {
   const stillSameAccount = accountGuard()
   const uploaded = await uploadAsset({ file, fetchImpl })
@@ -56,6 +58,8 @@ export async function uploadForStudio({
   const src = await objectUrl({ readUrl: uploaded.data.readUrl, fetchImpl, createUrl })
 
   if (!stillSameAccount()) {
+    // Nothing will draw it: let the bytes go.
+    if (src) revokeUrl(src)
     return { ok: false, code: 'account-changed', message: 'Account changed' }
   }
 
@@ -82,15 +86,18 @@ export async function reuseUpload({
   upload,
   fetchImpl = fetch,
   createUrl = (blob) => URL.createObjectURL(blob),
+  revokeUrl = (url) => URL.revokeObjectURL(url),
 }: {
   upload: { assetId: string; width: number; height: number; readUrl: string }
   fetchImpl?: typeof fetch
   createUrl?: (blob: Blob) => string
+  revokeUrl?: (url: string) => void
 }): Promise<FlpResult<PlacedUpload>> {
   const stillSameAccount = accountGuard()
   const src = await objectUrl({ readUrl: upload.readUrl, fetchImpl, createUrl })
 
   if (!stillSameAccount()) {
+    if (src) revokeUrl(src)
     return { ok: false, code: 'account-changed', message: 'Account changed' }
   }
 
