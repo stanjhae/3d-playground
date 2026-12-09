@@ -69,3 +69,40 @@ test('versions show a picture and a time, can be named, and a restore can be und
   await expect.poll(() => headText({ page, designId }), { timeout: 20_000 }).toContain('MAISON')
   await expectSaved({ page })
 })
+
+test('two versions, or a version and the draft, compare side by side without touching the draft', async ({ page }) => {
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'history-compare' })
+  emails.push(email)
+  await page.setViewportSize({ width: 1366, height: 1200 })
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expectSaved({ page })
+
+  await chooseTool({ page, tool: 'Text' })
+  await page.getByPlaceholder('Your text').fill('MAISON')
+  await page.getByPlaceholder('Your text').press('Enter')
+  await expectSaved({ page })
+
+  const history = page.getByRole('complementary', { name: 'Version history' })
+  await history.getByRole('button', { name: 'Show', exact: true }).click()
+  const head = Number(await history.locator('li[data-version]').first().getAttribute('data-version'))
+  expect(head).toBeGreaterThan(1)
+
+  // Two saved versions: both stills, and what changed in words.
+  await history.getByRole('button', { name: 'Compare v1' }).click()
+  await expect(history.getByText('Comparing v1: pick another version, or the current draft.')).toBeVisible()
+  await history.getByRole('button', { name: `Compare v${head}` }).click()
+  const compare = history.getByTestId('version-compare')
+  await expect(compare).toContainText('Front: added text “MAISON”')
+  await expect(compare.locator('[data-version-thumbnail="still"]')).toHaveCount(2, { timeout: 20_000 })
+  await expect(history.getByRole('button', { name: 'Compare v1' })).toHaveAttribute('aria-pressed', 'true')
+
+  // A version against the draft; the draft stays saved and unchanged.
+  await compare.getByRole('button', { name: 'Close' }).click()
+  await history.getByRole('button', { name: `Compare v${head}` }).click()
+  await history.getByRole('button', { name: 'Current draft' }).click()
+  await expect(compare).toContainText(`No differences between v${head} → Current draft.`)
+  await expectSaved({ page })
+  await expect(history.locator('li[data-version]').first()).toHaveAttribute('data-version', String(head))
+})
