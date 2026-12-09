@@ -126,7 +126,7 @@ describe('exportPieces', () => {
     const front = slit.pieces[0]!
     const outline = [...front.outline!]
     outline.splice(2, 0, { id: 'slit', x: 259, y: 200 })
-    slit.pieces[0] = { ...front, outline }
+    slit.pieces[0] = { ...front, mirrorOf: undefined, outline }
     slit.seams = slit.seams.map((seam) => (seam.id === 'sideL' ? { ...seam, a: { ...seam.a, from: 'slit' } } : seam))
     const cut = exportPieces({ pattern: slit })[0]!
     expect(distanceToRing([259.5, 100], cut.cutLine)).toBeCloseTo(HEM_ALLOWANCE_MM, 0)
