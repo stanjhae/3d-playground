@@ -1,6 +1,8 @@
+import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize } from '../fit-estimate.ts'
 import { flattenOutline, outlineRun, polylineLength } from '../pattern/bezier.ts'
+import { gradePattern } from '../pattern/grading.ts'
 import { expandPieces } from '../pattern/mirror.ts'
-import type { CanonicalPattern, PatternFabric, PocketEdge, PocketPrint } from '../pattern/pattern-document.ts'
+import type { CanonicalPattern, PatternFabric, PatternPoint, PocketEdge, PocketPrint } from '../pattern/pattern-document.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
 import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketOutline, trimName } from '../pattern/trims.ts'
 
@@ -39,6 +41,13 @@ export type SeamEdge = {
 
 export type Notch = { at: Point2; /** Unit vector pointing out of the piece. */ out: Point2 }
 
+/**
+ * An outline point as drawn, before its curves are flattened: `smooth`
+ * where the line runs on through it (a curve point, AAMA layer 3), not
+ * where it turns (a turn point, layer 2).
+ */
+export type Vertex = { at: Point2; smooth: boolean }
+
 export type ExportPiece = {
   id: string
   label: string
@@ -47,6 +56,8 @@ export type ExportPiece = {
   mirrored: boolean
   /** The finished edge, counter-clockwise, no repeated last point. */
   sewLine: Point2[]
+  /** The outline's own points on the sew line, in order; none for a pocket, drawn from its measures. */
+  vertices: Vertex[]
   /** Where the cloth is cut: the sew line pushed out by the allowance. */
   cutLine: Point2[]
   /** Cut-outs: each hole's sew line (clockwise) and its cut line, an allowance inside the hole. */
@@ -210,6 +221,25 @@ function midway(run: readonly Point2[]): { at: Point2; out: Point2 } {
   return { at: run[0] ?? [0, 0], out: [0, 1] }
 }
 
+/**
+ * A point the line runs on through: marked smooth, or with both handles in
+ * one line. A corner with a curve on one side still turns there.
+ */
+function isSmooth(point: PatternPoint) {
+  if (point.k === 's') {
+    return true
+  }
+
+  if (!point.hi || !point.ho) {
+    return false
+  }
+
+  const [ix, iy] = point.hi
+  const [ox, oy] = point.ho
+  const cross = ix * oy - iy * ox
+  return ix * ox + iy * oy < 0 && Math.abs(cross) <= 0.02 * Math.hypot(ix, iy) * Math.hypot(ox, oy)
+}
+
 /** Every piece of a pattern, mirrors drawn out, with its seams and allowance. */
 export function exportPieces({
   pattern,
@@ -296,6 +326,7 @@ export function exportPieces({
       fabric: piece.fabric ?? null,
       mirrored: piece.mirrored,
       sewLine,
+      vertices: piece.outline.map((point) => ({ at: [point.x, point.y], smooth: isSmooth(point) })),
       cutLine,
       holes,
       bounds,
@@ -332,6 +363,7 @@ export function exportPieces({
         fabric: host.fabric ?? null,
         mirrored: false,
         sewLine,
+        vertices: [],
         cutLine,
         holes: [],
         bounds,
@@ -350,6 +382,27 @@ export function exportPieces({
   })
 
   return [...drawn, ...pockets]
+}
+
+/** One size's pieces. */
+export type SizedPieces = { size: FitSize; pieces: ExportPiece[] }
+
+/**
+ * The pieces in every size (`grading.ts`), smallest first: a graded draft
+ * for pattern CAD, the sample size exactly as `exportPieces` draws it.
+ */
+export function exportGradedPieces({
+  pattern,
+  sizes = FIT_SIZES,
+  base = DEFAULT_FIT_SIZE,
+  allowance = SEAM_ALLOWANCE_MM,
+}: {
+  pattern: CanonicalPattern
+  sizes?: readonly FitSize[]
+  base?: FitSize
+  allowance?: number
+}): SizedPieces[] {
+  return sizes.map((size) => ({ size, pieces: exportPieces({ pattern: gradePattern({ pattern, size, base }), allowance }) }))
 }
 
 /** Straight grain: up the piece through its middle. */

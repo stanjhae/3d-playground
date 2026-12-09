@@ -39,7 +39,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Design tools | `tool_opened` (`tool`: draw, text, graphics, upload), `paint_tool_picked` (`tool`), `paint_colour_changed`, `stroke_drawn`, `ink_cleared`, `text_added`, `text_face_picked` (`face`), `graphic_added`, `image_uploaded`, `print_added` |
 | Layers | `layer_edited`, `layer_transformed`, `layer_removed`, `layer_duplicated`, `layer_mirrored`, `layer_copied`, `layer_pasted`, `layer_reordered`, `layer_moved_panel` (`panel`), `layer_visibility` |
 | History | `undo`, `redo`, `version_restored`, `template_upgraded` |
-| Pattern | `pattern_beta_enabled`, `pattern_beta_disabled`, `pattern_edit` (`action`: point_added, point_moved, cutout_added, slit_opened, preset, reset, quick_edit, …), `pattern_edit_refused` (`action`) |
+| Pattern | `pattern_beta_enabled`, `pattern_beta_disabled`, `pattern_edit` (`action`: point_added, point_moved, cutout_added, slit_opened, preset, reset, quick_edit, …), `pattern_edit_refused` (`action`), `pattern_exported` (`format`: svg, dxf; `sizes`: one = the sample size, all = graded XS to XXL, a draft from the studio's own grade rules, docs/grading.md) |
 | Start from a sketch (`VITE_AI_ASSIST`) | `ai_start_opened`, `ai_start_requested` (`sketch`, `words`), `ai_start_result` (`result`), `ai_start_closed` |
 | Feedback | `feedback_opened` (`route`, `entry`: tab, menu), `feedback_sent` (`rating`, `route`, `garment`, `kind`: words, rating_only) |
 | AI suggestion | `ai_assist_opened`, `ai_assist_requested` (`sketch`, `words`: booleans), `ai_assist_result` (`result`: suggested, no_changes, unsewable, failed, unreadable), `ai_assist_applied`, `ai_assist_discarded`, `ai_assist_closed` |
@@ -71,7 +71,7 @@ Build these in PostHog (the admin links to them). Each visitor is one page load,
 4. **Voting:** `$pageview` where `route = /s/:slug` → `vote_cast`.
 5. **Studio steps:** `step_viewed` step = select → color → design → share. The drop-off between steps is where people get lost.
 6. **Tool success:** `tool_opened` broken down by `tool`, against `tool_abandoned` by `tool`. A high abandon ratio is a confusing tool.
-7. **Pattern:** `pattern_beta_enabled` (the name predates Pattern leaving beta) → `pattern_edit` → `design_saved`; plus `pattern_edit_refused` by `action`.
+7. **Pattern:** `pattern_beta_enabled` (the name predates Pattern leaving beta) → `pattern_edit` → `design_saved`; plus `pattern_edit_refused` by `action`, and `pattern_exported` by `sizes` (how many want the graded draft) and `format`.
 8. **AI suggestion:** `ai_assist_opened` → `ai_assist_requested` → `ai_assist_result` = suggested → `ai_assist_applied`.
 9. **Friction board:** trends of `undo_burst`, `tool_abandoned` by `tool`, `step_idle` by `step`, `error_shown` by `route`, `$rageclick` by `route`, `save_failed`, `publish_failed`, `design_limit_reached`. Open the replays of sessions with these events.
 10. **Web Vitals:** `vital_lcp`, `vital_inp`, `vital_cls` broken down by `rating`, and by `route`.

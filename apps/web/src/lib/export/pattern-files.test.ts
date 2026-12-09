@@ -113,9 +113,15 @@ describe('pattern DXF', () => {
     expect(codes[sewAt + 1]).toEqual([8, DXF_LAYERS.sew])
   })
 
-  test('marks notches on the cut line, a grain line and the piece notes', () => {
-    const notches = codes.filter(([code, value], index) => code === 0 && value === 'POINT' && codes[index + 1]![1] === DXF_LAYERS.notch)
+  test('cuts notches in from the cut line, the allowance deep; marks a grain line and the piece notes', () => {
+    // Notches are short lines now, not points (graded export): a cutter reads a line as a notch to cut.
+    const notches = codes.flatMap(([code, value], index) => (code === 0 && value === 'LINE' && codes[index + 1]![1] === DXF_LAYERS.notch ? [index] : []))
     expect(notches).toHaveLength(pieces.reduce((sum, piece) => sum + piece.notches.length, 0))
+    expect(codes.some(([code, value], index) => code === 0 && value === 'POINT' && codes[index + 1]![1] === DXF_LAYERS.notch)).toBe(false)
+    const [x1, y1, x2, y2] = [2, 3, 5, 6].map((offset) => Number(codes[notches[0]! + offset]![1]))
+    expect(Math.hypot(x2! - x1!, y2! - y1!)).toBeCloseTo(SEAM_ALLOWANCE_MM, 2)
+    const first = pieces[0]!.notches[0]!
+    expect([x2, y2]).toEqual([expect.closeTo(first.at[0], 2), expect.closeTo(first.at[1], 2)])
     expect(codes.filter(([code, value], index) => code === 0 && value === 'LINE' && codes[index + 1]![1] === DXF_LAYERS.grain)).toHaveLength(pieces.length)
     expect(dxf).toContain('Piece Name: Front')
     expect(dxf).toContain('Material: jersey')
