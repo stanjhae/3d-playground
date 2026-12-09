@@ -27,6 +27,7 @@ import {
   type ShapeLimits,
   shapeSpecFor,
 } from './garment-shape-params.ts'
+import { type CanonicalCustomFabric, checkCustomFabric } from './fabric-import/custom-fabric.ts'
 import { BASE_FABRIC_IDS, type BaseFabricId } from './fabrics.ts'
 import { type CanonicalPattern, checkPattern } from './pattern/pattern-document.ts'
 import { checkGarmentTrims, type GarmentTrims } from './trims/garment-trims.ts'
@@ -112,6 +113,12 @@ export type Color = `#${string}`
  */
 type BaseFabric = {
   fabric?: CanonicalFabricId
+  /**
+   * An imported fabric (fabric import, 9 Dec; `fabric-import/custom-fabric.ts`):
+   * its maps, repeat and drape. Needs `fabric` beside it, the closest preset,
+   * which anything that can't draw the import draws instead.
+   */
+  customFabric?: CanonicalCustomFabric
 }
 
 export type SolidBase = BaseFabric & {
@@ -706,15 +713,24 @@ function checkBase({
     checkEnum({ context, value: value.fabric, path: `${path}.fabric`, options: CANONICAL_FABRIC_IDS })
   }
 
+  if ('customFabric' in value && (value.kind === 'solid' || value.kind === 'stripes' || value.kind === 'check' || value.kind === 'motif')) {
+    checkCustomFabric({ value: value.customFabric, path: `${path}.customFabric`, report: (at, message) => report({ context, path: at, message }) })
+
+    // The preset beside it is what older paths draw; one form per look.
+    if (!('fabric' in value)) {
+      report({ context, path: `${path}.fabric`, message: 'required with customFabric (its closest preset)' })
+    }
+  }
+
   if (value.kind === 'solid') {
-    if (checkRecord({ context, value, path, required: ['kind', 'color'], optional: ['fabric'] })) {
+    if (checkRecord({ context, value, path, required: ['kind', 'color'], optional: ['fabric', 'customFabric'] })) {
       checkColor({ context, value: value.color, path: `${path}.color` })
     }
     return
   }
 
   if (value.kind === 'motif') {
-    if (!checkRecord({ context, value, path, required: ['kind', 'motif', 'colors', 'period'], optional: ['fabric', 'angle'] })) {
+    if (!checkRecord({ context, value, path, required: ['kind', 'motif', 'colors', 'period'], optional: ['fabric', 'customFabric', 'angle'] })) {
       return
     }
 
@@ -738,7 +754,7 @@ function checkBase({
         ? ['kind', 'colors', 'period', 'angle']
         : ['kind', 'colors', 'period']
 
-    if (!checkRecord({ context, value, path, required, optional: value.kind === 'check' ? ['fabric', 'angle'] : ['fabric'] })) {
+    if (!checkRecord({ context, value, path, required, optional: value.kind === 'check' ? ['fabric', 'customFabric', 'angle'] : ['fabric', 'customFabric'] })) {
       return
     }
 

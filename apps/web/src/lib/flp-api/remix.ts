@@ -9,6 +9,7 @@ import {
   parseRemixRequest,
   prepareContent,
 } from './contract.ts'
+import { withCopiedFabricMaps } from '../fabric-import/custom-fabric.ts'
 import { findPublication } from './publication.ts'
 import { publishedContent } from './public-scene.ts'
 
@@ -73,12 +74,14 @@ export async function remixAssetId({
   return `asset_${(await sha256Hex({ text: `remix:${ownerId}:${mutationKey}:${sourceId}` })).slice(0, 32)}`
 }
 
-/** The document with each uploaded image id swapped for its copy's; library art is kept. */
+/** The document with each uploaded image (and imported fabric map) id swapped for its copy's; library art is kept. */
 export function withCopiedAssets({ document, copies }: { document: Json; copies: ReadonlyMap<string, string> }): Json {
   const panels = isRecord(document.panels) ? document.panels : {}
 
   return {
     ...document,
+    // An imported fabric's maps are copied like the images.
+    ...(isRecord(document.base) ? { base: withCopiedFabricMaps({ base: document.base, copies }) } : {}),
     panels: Object.fromEntries(
       Object.entries(panels).map(([panelId, panel]) => {
         if (!isRecord(panel) || !Array.isArray(panel.layers)) {

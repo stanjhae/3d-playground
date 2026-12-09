@@ -254,8 +254,9 @@ export function baseStyleCommand({
       ? base.period
       : Math.round(Math.min(CANONICAL_LIMITS.maxPatternPeriod, Math.max(CANONICAL_LIMITS.minPatternPeriod, period)) * 1000) / 1000
   const nextAngle = angle === undefined ? (base.angle ?? 0) : wrapAngle({ value: angle })
-  const fabric = base.fabric ? { fabric: base.fabric } : {}
-  const shared = { colors: [ground, ink] as [Color, Color], period: nextPeriod, ...fabric }
+  // The cloth goes along unchanged, an imported one included.
+  const cloth = { ...(base.fabric ? { fabric: base.fabric } : {}), ...(base.customFabric ? { customFabric: base.customFabric } : {}) }
+  const shared = { colors: [ground, ink] as [Color, Color], period: nextPeriod, ...cloth }
   const next: GarmentBase =
     base.kind === 'stripes'
       ? { kind: 'stripes', ...shared, angle: nextAngle }

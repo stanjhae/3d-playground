@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { RUNWAY_SECONDS_PER_TURN, getPublicScene, nextShareView, runwayStep, share3dMode } from './share-3d'
+import { RUNWAY_SECONDS_PER_TURN, getPublicScene, loadSceneAssets, nextShareView, runwayStep, share3dMode } from './share-3d'
 
 describe('runway', () => {
   test('steps through the views in order and back to the front', () => {
@@ -55,5 +55,57 @@ describe('the share page 3D view', () => {
       throw new TypeError('offline')
     }) as unknown as typeof fetch
     expect(await getPublicScene({ slug: 'abc', seq: 4, fetchImpl: offline })).toEqual({ ok: false })
+  })
+})
+
+describe('the 3D view’s images', () => {
+  const assets = { asset_layerimage01: '/a/layer', asset_fabriccolor01: '/a/color', asset_fabricnormal1: '/a/normal' }
+  const fabricMaps = ['asset_fabriccolor01', 'asset_fabricnormal1']
+
+  /** A fetch where `failing` URLs answer 404, and the blobs each made and revoked. */
+  function setup({ failing }: { failing: string[] }) {
+    let made = 0
+    const live = new Set<string>()
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+      const url = `blob:test/${(made += 1)}`
+      live.add(url)
+      return url
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => {
+      live.delete(url)
+    })
+    const fetchImpl = (async (url: string) => (failing.includes(url) ? new Response('gone', { status: 404 }) : new Response(new Blob(['png'])))) as typeof fetch
+    return { fetchImpl, live }
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  test('all load: every image is drawn', async () => {
+    const { fetchImpl, live } = setup({ failing: [] })
+    const loaded = await loadSceneAssets({ assets, fabricMaps, fetchImpl })
+
+    expect(Object.keys(loaded.sources).sort()).toEqual(Object.keys(assets).sort())
+    expect(loaded.fabricFailed).toBe(false)
+    expect(live.size).toBe(3)
+  })
+
+  // Review finding: one fabric map's 404 took the whole 3D view down.
+  test('a fabric map that fails drops all of the fabric’s maps (the closest preset draws) and keeps the view', async () => {
+    const { fetchImpl, live } = setup({ failing: ['/a/normal'] })
+    const loaded = await loadSceneAssets({ assets, fabricMaps, fetchImpl })
+
+    expect(Object.keys(loaded.sources)).toEqual(['asset_layerimage01'])
+    expect(loaded.fabricFailed).toBe(true)
+    // The colour map's blob was made, then let go.
+    expect([...live]).toEqual([loaded.sources.asset_layerimage01])
+  })
+
+  test('a layer’s image that fails still fails the view, letting go of every blob made', async () => {
+    const { fetchImpl, live } = setup({ failing: ['/a/layer'] })
+
+    await expect(loadSceneAssets({ assets, fabricMaps, fetchImpl })).rejects.toThrow('asset unavailable')
+    expect(live.size).toBe(0)
   })
 })

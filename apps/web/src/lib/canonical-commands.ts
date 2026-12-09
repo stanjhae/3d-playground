@@ -1,3 +1,4 @@
+import type { CanonicalCustomFabric } from './fabric-import/custom-fabric.ts'
 import type { CanonicalPattern } from './pattern/pattern-document.ts'
 import { type GarmentTrims, normalizeTrims } from './trims/garment-trims.ts'
 import {
@@ -115,6 +116,13 @@ export type CanonicalCommand =
    * out. The base's kind and colours stay as they are.
    */
   | { type: 'setFabric'; fabric: CanonicalFabricId | null }
+  /**
+   * An imported fabric (fabric import) and the preset beside it, its closest
+   * look; null takes the import off and keeps that preset. A preset picked
+   * with `setFabric` replaces an import.
+   */
+  | { type: 'setCustomFabric'; customFabric: CanonicalCustomFabric; fabric: CanonicalFabricId }
+  | { type: 'setCustomFabric'; customFabric: null }
   /** A fill's repeat, turn, phase or colours (writer W); the rest stay. */
   | { type: 'updateFill'; layerId: string; patch: CanonicalFillPatch }
   /**
@@ -535,6 +543,19 @@ function applyToDocument({
       delete next.base.fabric
     }
 
+    // A chosen preset is the cloth now, not the import beside it.
+    delete next.base.customFabric
+    return { ok: true, document: next }
+  }
+
+  if (command.type === 'setCustomFabric') {
+    if (command.customFabric) {
+      next.base.customFabric = structuredClone(command.customFabric)
+      next.base.fabric = command.fabric
+    } else {
+      delete next.base.customFabric
+    }
+
     return { ok: true, document: next }
   }
 
@@ -669,9 +690,15 @@ function applyToDocument({
     return { ok: true, document: next }
   }
 
-  // A new colour or pattern keeps the cloth: only `setFabric` changes it.
+  // A new colour, size, turn or pattern keeps the cloth, an imported one
+  // included: only `setFabric` and `setCustomFabric` change it. A base that
+  // repeats the cloth it already has (a restyle spreads the old base) is
+  // still the same cloth; only a different preset named here leaves the
+  // import behind, as `setFabric` would.
   const fabric = command.base.fabric ?? document.base.fabric
-  next.base = { ...structuredClone(command.base), ...(fabric ? { fabric } : {}) }
+  const otherPreset = command.base.fabric !== undefined && command.base.fabric !== document.base.fabric
+  const customFabric = command.base.customFabric ?? (otherPreset ? undefined : document.base.customFabric)
+  next.base = { ...structuredClone(command.base), ...(fabric ? { fabric } : {}), ...(customFabric ? { customFabric: structuredClone(customFabric) } : {}) }
   return { ok: true, document: next }
 }
 

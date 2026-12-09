@@ -30,6 +30,7 @@ import {
 import { BasePatternControls } from './BasePatternControls'
 import { ColourwaysPanel } from './ColourwaysPanel'
 import { FabricGrid, GarmentMaterialHint } from './FabricChooser'
+import { FabricImport } from './FabricImport'
 import { ProColour } from './ProColour'
 import { SurfaceChooser } from './SurfaceChooser'
 
@@ -139,6 +140,8 @@ export function ColorPatternPanel() {
   const fabricId = useEditorStore((state) => state.fabricId)
   const overrides = useEditorStore((state) => state.overrides)
   const baseFabricId = useEditorStore((state) => state.baseFabricId)
+  // An imported fabric's own colour is its scan's average (`tone`).
+  const customFabric = useEditorStore((state) => state.baseCustomFabric)
   const garmentBase = useEditorStore((state) => state.garmentBase)
   const paintColor = useEditorStore((state) => state.paintColor)
   const finish = BASE_FINISH_PRESETS.find((entry) => entry.id === baseFinishId)
@@ -147,6 +150,8 @@ export function ColorPatternPanel() {
   const activeFabric =
     getFabricById({ id: clothFabricId ?? finish?.fabricId ?? 'cotton' }) ??
     getFabricById({ id: 'cotton' })
+  const ownColor = (v2Tee ? customFabric?.tone : undefined) ?? activeFabric?.color
+  const ownName = (v2Tee ? customFabric?.name : undefined) ?? activeFabric?.name
   const activeColor =
     overrides.find((entry) => entry.meshName === 'body')?.color ??
     activeFabric?.color
@@ -248,7 +253,7 @@ export function ColorPatternPanel() {
                 />
                 <p className="flex flex-col font-body text-sm text-flv-ink">
                   {INK_COLORS.find((ink) => ink.value.toLowerCase() === activeColor.toLowerCase())?.name ??
-                    (activeColor.toLowerCase() === activeFabric?.color.toLowerCase() ? 'Natural' : 'Custom colour')}
+                    (activeColor.toLowerCase() === ownColor?.toLowerCase() ? 'Natural' : 'Custom colour')}
                   <span className="text-xs text-flv-muted uppercase">{activeColor}</span>
                 </p>
               </div>
@@ -298,6 +303,7 @@ export function ColorPatternPanel() {
                 {HOUSE_COPY.fabric}
               </legend>
               <FabricGrid />
+              <FabricImport />
             </fieldset>
           </>
         ) : null}
@@ -358,7 +364,7 @@ export function ColorPatternPanel() {
               onClick={() => {
                 // A canonical cloth keeps the chosen colour: this puts its own back.
                 if (v2Tee) {
-                  applyBaseColor({ color: activeFabric?.color ?? '#f3efe6' })
+                  applyBaseColor({ color: ownColor ?? '#f3efe6' })
                   return
                 }
 
@@ -367,7 +373,7 @@ export function ColorPatternPanel() {
               // Said in full: a lone "Cloth" didn't say it puts the fabric's own colour back (MVP pass, 8 Dec).
               className={buttonClass({ variant: 'secondary' })}
             >
-              Use {activeFabric?.name ?? 'the fabric'}’s own colour
+              Use {ownName ?? 'the fabric'}’s own colour
             </button>
           </div>
         ) : null}

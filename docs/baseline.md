@@ -183,6 +183,8 @@ At the end of 6 Dec the all-JS limit went from 858 to 870 KiB, still well under 
 
 On 8 Dec 2026 the all-JS limit went from 870 to 885 KiB, with the owner's approval, for Trims anywhere (#517). `VITE_FLP_TRIMS=true` is now set for beta, so the flags-on build is what ships. On master with #518 (GLB trims and pocket prints) plus #517, it measures 880.5 KiB locally; with flags off, 857.2 KiB. Trims anywhere's own code is about 21 KiB gzip with the flag on: the 3D trims 9.5, the overlay on the sides 3.1, the Trims tool 3.0, the trims block in the first load 2.2, export about 2, Layers and the selection bar about 1. Lazy-loading moves this out of the first download but not out of this total, which counts every chunk. Merging its chunks saved 0.3 KiB and tightening the code about 0.9 KiB. A savings pass is planned after the Tuesday 8 Dec collaborator call to bring all JS back under 870 KiB, with the trims flag on, and the limit back down with it.
 
+On 9 Dec the limit stayed at 885 KiB for fabric import (#529). Its zip reader (7.6 KiB gzip) is a lazy chunk built only when `VITE_FABRIC_IMPORT=true`, like the mood board's, so with the flag off (as CI builds, and as beta runs for the reader's first 24 h) all JS measures 880.8 KiB locally with size grading (#528) merged; with the flag on, 888.5 KiB. Turning the flag on for beta therefore needs the owner's call: raise the limit to about 895 KiB, or do the planned savings pass first.
+
 Turning flags on later is not covered and needs its own decision on this budget: the matchups add about 12 KiB gzip and the sketch start about 46 KB minified once their code is no longer dead.
 
 The browser budgets run in the CI browser shards against the production build:
