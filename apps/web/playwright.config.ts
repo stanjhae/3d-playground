@@ -47,7 +47,7 @@ function storageFor({ url }: { url: string }) {
   }
 }
 
-// Shape sliders beyond the tee, the M6 fabrics, fabric import, the mood board (a pro tool), the AI suggestion and the community (comments, follows) are off in production until the owner
+// Shape sliders beyond the tee, the M6 fabrics, fabric import, the mood board (a pro tool), the virtual shoot (a pilot), the AI suggestion and the community (comments, follows) are off in production until the owner
 // turns them on; the suite drives them (the AI route itself is mocked in the browser, so no request leaves for
 // Anthropic). FLP_COMMUNITY turns the community routes on in the dev API.
 /** Every feature flag the app reads, with the browser and server halves listed separately where both exist. */
@@ -63,6 +63,7 @@ const FLAG_KEYS = [
   'VITE_FLP_SKETCH',
   'VITE_FLP_MATCHUPS',
   'VITE_FLP_PATTERN_BUILD',
+  'VITE_FLP_SHOOT',
 ] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
 

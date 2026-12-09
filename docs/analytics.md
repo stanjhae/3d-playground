@@ -48,6 +48,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Vote | `vote_cast`, `vote_retracted`, `compare_chosen`, `viewed_demo`, `compare_opened` (`source`: vote_header, promo), `compare_promo_dismissed` |
 | Growth loop | `shared` (`source`, `via`: device, x, whatsapp, pinterest, facebook), `make_your_own_clicked` (`source`: share_page), `download_info_opened` (`kind`: png, glb, pdf, svg, dxf). Names in `GROWTH_EVENTS` (`analytics.ts`) |
 | This or that (`VITE_FLP_MATCHUPS`) | `matchup_created` (`source`: compare, share_page), `matchup_viewed` (`result`: open, ended; `step`: signed_in, signed_out), `matchup_picked` (`via`: tap, button, after_sign_in), `matchup_shared` (`via`: device, copy, x, whatsapp, pinterest, facebook), `matchup_make_your_own` (`source`: matchup). The route is `/m/:slug`, never the slug. Names in `MATCHUP_EVENTS` (`analytics.ts`) |
+| Virtual shoot (`VITE_FLP_SHOOT`, FLV2-09 pilot) | `shoot_taken` (`shots`: how many; `backdrop`: studio-white, warm-grey, soft-gradient, sky; `figure`: a body preset id, or `none`), `shoot_rated` (`rating`: useful, needs_realism, not_useful). The pilot's measure: the share of shoots rated `useful`, and how often `needs_realism` comes up. Never the design or its title. Names in `SHOOT_EVENTS` (`analytics.ts`) |
 
 ### Friction signals
 
