@@ -15,6 +15,23 @@ import { type Sketch, clampPoint, maxPoints } from '../../lib/sketch/sketch'
  */
 export type SketchTool = 'draw' | 'points'
 
+/** A photo of a paper sketch under the figure, and the two handles that place it (`lib/sketch/underlay.ts`). */
+export type SurfaceUnderlay = {
+  href: string
+  /** The picture's size, mm. */
+  width: number
+  height: number
+  /** Its place on the surface: an SVG transform. */
+  transform: string
+  visible: boolean
+  handles: { top: Pt; bottom: Pt }
+  /** What the top handle marks: "Neck" or "Waist". */
+  topLabel: string
+}
+
+export type HandleName = 'top' | 'bottom'
+export type HandlePhase = 'start' | 'move' | 'end'
+
 const H = FIGURE.height
 const W = FIGURE.width
 /** Sketch millimetres to SVG units: y runs down in SVG. */
@@ -65,6 +82,8 @@ export function SketchSurface({
   onLive,
   onReplace,
   onSettle,
+  underlay,
+  onHandle,
 }: {
   sketch: Sketch
   tool: SketchTool
@@ -84,10 +103,14 @@ export function SketchSurface({
   onReplace: (sketch: Sketch) => void
   /** A drag ended. */
   onSettle: () => void
+  underlay?: SurfaceUnderlay | null
+  /** A handle dragged (or moved by keyboard) to `at`, sketch mm. */
+  onHandle?: (name: HandleName, at: Pt, phase: HandlePhase) => void
 }) {
   const svg = useRef<SVGSVGElement>(null)
   const [stroke, setStroke] = useState<Pt[] | null>(null)
   const [dragging, setDragging] = useState<number | null>(null)
+  const [handle, setHandle] = useState<HandleName | null>(null)
   const lastTap = useRef<{ index: number; at: number } | null>(null)
   // Millimetres per screen pixel, so a point's finger target stays 44 px across on a phone.
   const [mmPerPx, setMmPerPx] = useState(2)
@@ -139,6 +162,15 @@ export function SketchSurface({
 
     const target = (event.target as Element).closest('[data-sketch-point]')
     svg.current!.setPointerCapture(event.pointerId)
+    const handleTarget = (event.target as Element).closest('[data-capture-handle]')
+
+    if (handleTarget && onHandle) {
+      const name = handleTarget.getAttribute('data-capture-handle') as HandleName
+      const at = toSketch(event)
+      setHandle(name)
+      onHandle(name, [at.x, at.y], 'start')
+      return
+    }
 
     if (target) {
       const index = Number(target.getAttribute('data-sketch-point'))
@@ -176,7 +208,10 @@ export function SketchSurface({
   }
 
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
-    if (dragging !== null) {
+    if (handle && onHandle) {
+      const at = toSketch(event)
+      onHandle(handle, [at.x, at.y], 'move')
+    } else if (dragging !== null) {
       onLive({ ...sketch, points: movePoint(dragging, toSketch(event)) })
     } else if (stroke) {
       const at = toSketch(event)
@@ -184,7 +219,14 @@ export function SketchSurface({
     }
   }
 
-  const onPointerUp = () => {
+  const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    if (handle && onHandle) {
+      const at = toSketch(event)
+      onHandle(handle, [at.x, at.y], 'end')
+      setHandle(null)
+      return
+    }
+
     if (stroke && stroke.length > 2) {
       const drawn = strokeToPoints({ samples: stroke, closed: !mirror, maxPoints: maxPoints({ mirror }) })
       onReplace({ ...sketch, points: drawn.map((point) => clampPoint({ point, mirror })) })
@@ -214,6 +256,20 @@ export function SketchSurface({
     } else if (event.key === 's' || event.key === 'S') {
       event.preventDefault()
       onReplace({ ...sketch, points: toggleSmooth(index) })
+    }
+  }
+
+  const onHandleKey = (event: KeyboardEvent, name: HandleName) => {
+    const step = event.shiftKey ? 20 : 5
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }
+    const move = moves[event.key]
+
+    if (move && underlay && onHandle) {
+      event.preventDefault()
+      const [x, y] = underlay.handles[name]
+      const to: Pt = [x + move[0], y + move[1]]
+      onHandle(name, [x, y], 'start')
+      onHandle(name, to, 'end')
     }
   }
 
@@ -251,7 +307,22 @@ export function SketchSurface({
           </g>
         ))}
       </g>
-      {points.length === 0 && !stroke ? (
+      {underlay?.visible ? (
+        <image
+          href={underlay.href}
+          x={0}
+          y={0}
+          width={underlay.width}
+          height={underlay.height}
+          preserveAspectRatio="none"
+          transform={underlay.transform}
+          opacity={0.6}
+          style={{ mixBlendMode: 'multiply' }}
+          aria-hidden="true"
+          data-testid="sketch-underlay"
+        />
+      ) : null}
+      {points.length === 0 && !stroke && !underlay ? (
         <g aria-hidden="true" className="font-body" fontSize={30} fill="#5b6270">
           {STEPS.map((step) => (
             <text key={step.label} x={step.at[0]} y={H - step.at[1]}>
@@ -321,6 +392,44 @@ export function SketchSurface({
           </g>
         )
       })}
+      {underlay && onHandle
+        ? (['top', 'bottom'] as const).map((name) => {
+            const [x, y] = map(...underlay.handles[name])
+            const label = name === 'top' ? underlay.topLabel : 'Hem'
+            const size = Math.max(20, 11 * mmPerPx)
+
+            return (
+              <g
+                key={name}
+                data-capture-handle={name}
+                role="button"
+                tabIndex={0}
+                aria-label={`${label} handle, ${(underlay.handles[name][1] / 10).toFixed(1)} cm up: drag it, or use the arrow keys, to line the photo up`}
+                aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+                className="cursor-grab outline-none focus-visible:[&>circle]:stroke-[#0b0d12]"
+                onKeyDown={(event) => onHandleKey(event, name)}
+                data-testid={`capture-handle-${name}`}
+              >
+                <circle cx={x} cy={y} r={Math.max(44, 22 * mmPerPx)} fill="transparent" />
+                <line x1={x - size * 1.8} x2={x + size * 1.8} y1={y} y2={y} stroke="#1f6feb" strokeWidth={5} />
+                <circle cx={x} cy={y} r={size} fill="#ffffff" stroke="#1f6feb" strokeWidth={6} />
+                <text
+                  x={x + size * 2.2}
+                  y={y + 10}
+                  fontSize={30}
+                  className="font-body"
+                  fill="#1f6feb"
+                  stroke="#fcfcfd"
+                  strokeWidth={8}
+                  paintOrder="stroke"
+                  aria-hidden="true"
+                >
+                  {label}
+                </text>
+              </g>
+            )
+          })
+        : null}
     </svg>
   )
 }

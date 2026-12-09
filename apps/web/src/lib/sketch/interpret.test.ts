@@ -42,6 +42,8 @@ describe('the starter sketches', () => {
     expect(read['a-line-dress']).toMatchObject({ family: 'dress-sleeveless', garmentId: 'dress' })
     expect(read['sleeveless-top']).toMatchObject({ family: 'top-sleeveless', garmentId: 'vest' })
     expect(read['flared-skirt']).toMatchObject({ family: 'skirt', garmentId: 'dress' })
+    expect(read['straight-trousers']).toMatchObject({ family: 'trousers', garmentId: 'trousers', template: { id: 'trousers' } })
+    expect(read['shorts']).toMatchObject({ family: 'shorts', garmentId: 'trousers', template: { id: 'trousers' } })
   })
 
   test('the same sketch always makes the same pattern', () => {
@@ -194,5 +196,63 @@ describe('mirroring off', () => {
     expect(result.pattern.pieces.find((piece) => piece.id === 'sleeveL')!.mirrorOf).toBeUndefined()
     expect(validateGeometry({ pattern: result.pattern })).toEqual([])
     expect(documentChecks(result).ok).toBe(true)
+  })
+})
+
+describe('trousers and shorts', () => {
+  const legs = ok(interpretSketch({ sketch: example('straight-trousers') }))
+  const front = legs.pattern.pieces.find((piece) => piece.id === 'trouserFront')!
+
+  test('a front and a back across both legs, sewn up the outside and inside legs as the family sews them', () => {
+    expect(legs.pattern.pieces.map((piece) => piece.id)).toEqual(['trouserFront', 'trouserBack'])
+    expect(legs.pattern.seams.map((seam) => seam.id).sort()).toEqual(['inseamL', 'inseamR', 'outseamL', 'outseamR'])
+    expect(front.roles?.hem?.[0]).toBe('cuffLo')
+    expect(front.roles?.hem?.at(-1)).toBe('cuffRo')
+
+    for (const seam of legs.pattern.seams) {
+      const a = legs.pattern.pieces.find((piece) => piece.id === seam.a.piece)!.outline!
+      const b = legs.pattern.pieces.find((piece) => piece.id === seam.b.piece)!.outline!
+      expect(Math.abs(runLength(a, seam.a.from, seam.a.to) - runLength(b, seam.b.from, seam.b.to))).toBeLessThan(1)
+    }
+  })
+
+  test('a leg drawn as wide as it looks goes half round the leg on each piece', () => {
+    const at = (id: string) => front.outline!.find((point) => point.id === id)!
+    const drawn = 182 - 46
+    expect(at('cuffRo').x - at('cuffRi').x).toBeCloseTo((drawn * Math.PI) / 2, -1)
+  })
+
+  test('a leg too narrow for the body is widened, and a crotch drawn too high comes down, saying so', () => {
+    const sketch = example('straight-trousers')
+    sketch.points[4] = { x: 100, y: 100 }
+    sketch.points[5] = { x: 50, y: 100 }
+    sketch.points[7] = { x: 0, y: 820 }
+    const result = ok(interpretSketch({ sketch }))
+    expect(result.warnings.join(' ')).toMatch(/widened each by \d+ mm at the hem/)
+    expect(result.warnings.join(' ')).toMatch(/lowered the crotch by 60 mm/)
+    expect(validateGeometry({ pattern: result.pattern })).toEqual([])
+  })
+
+  test('drawn unmirrored, each leg keeps its own length', () => {
+    const right = example('straight-trousers').points
+    const left = right.map((point) => ({ ...point }))
+    // The left leg cut off above the knee.
+    left[3] = { x: 206, y: 740, smooth: true }
+    left[4] = { x: 200, y: 600 }
+    left[5] = { x: 60, y: 600 }
+    left[6] = { x: 40, y: 680, smooth: true }
+    const outline = [...right.slice(0, -1), ...left.slice(1).reverse().map((point) => ({ ...point, x: -point.x }))]
+    const result = ok(interpretSketch({ sketch: { v: 1, mirror: false, points: outline } }))
+    const piece = result.pattern.pieces.find((entry) => entry.id === 'trouserFront')!
+    const y = (id: string) => piece.outline!.find((point) => point.id === id)!.y
+    expect(y('cuffLo') - y('cuffRo')).toBeGreaterThan(400)
+    expect(documentChecks(result).ok).toBe(true)
+  })
+
+  test('one leg and one skirt side is refused', () => {
+    const right = example('straight-trousers').points
+    const left = example('flared-skirt').points
+    const outline = [...right.slice(0, -1), ...left.slice(1).reverse().map((point) => ({ ...point, x: -point.x }))]
+    expect(interpretSketch({ sketch: { v: 1, mirror: false, points: outline } })).toMatchObject({ ok: false, code: 'side-unclear' })
   })
 })

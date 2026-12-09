@@ -3,7 +3,7 @@ import type { Sketch } from './sketch.ts'
 /**
  * Starter sketches: each the right half of a garment on the figure, drawn
  * the way a person would (neckline, shoulder, armhole or sleeve, side,
- * hem). They show what a sketch looks like and drape cleanly
+ * hem; for trousers, the side, hem and inside leg up to the crotch). They show what a sketch looks like and drape cleanly
  * (`sketch-drape.test.ts` drapes every one).
  */
 export type SketchExample = { id: string; label: string; sketch: Sketch }
@@ -82,6 +82,40 @@ export const SKETCH_EXAMPLES: readonly SketchExample[] = [
         { x: 372, y: 520 },
         { x: 190, y: 506, smooth: true },
         { x: 0, y: 502 },
+      ],
+    },
+  },
+  {
+    id: 'straight-trousers',
+    label: 'Trousers',
+    sketch: {
+      v: 1,
+      mirror: true,
+      points: [
+        { x: 0, y: 1000 },
+        { x: 166, y: 1000 },
+        { x: 212, y: 880, smooth: true },
+        { x: 196, y: 500, smooth: true },
+        { x: 182, y: 100 },
+        { x: 46, y: 100 },
+        { x: 34, y: 520, smooth: true },
+        { x: 0, y: 750 },
+      ],
+    },
+  },
+  {
+    id: 'shorts',
+    label: 'Shorts',
+    sketch: {
+      v: 1,
+      mirror: true,
+      points: [
+        { x: 0, y: 1000 },
+        { x: 168, y: 1000 },
+        { x: 214, y: 880, smooth: true },
+        { x: 230, y: 610 },
+        { x: 70, y: 600 },
+        { x: 0, y: 750 },
       ],
     },
   },

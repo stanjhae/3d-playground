@@ -42,6 +42,7 @@
     "@supabase/auth-js": "2.118.0",
     "@supabase/supabase-js": "^2.118.0",
     "@tanstack/react-router": "^1.170.46",
+    "js-aruco2": "2.0.0",
     "lucide-react": "^1.68.0",
     "posthog-js": "^1.455.4",
     "react": "^19.2.8",

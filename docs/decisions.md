@@ -3,6 +3,32 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: drawing on paper, traced without AI
+
+**Decided by:** developer, as the paper step of the 2D → 3D work ([research/2d-to-3d.md](research/2d-to-3d.md)): a sketch drawn on paper becomes the same sewable garment as one drawn on screen. The owner approved the larger JS budget.
+
+- **What:** "Use a photo" in Draw a garment, behind `VITE_FLP_PAPER_CAPTURE`. It is off unless `true`, and it needs `VITE_FLP_SKETCH` (`docs/deploy.md`).
+  - A designer prints the sketch sheet (A4 or US Letter, a download beside the button), draws a flat inside its frame and photographs it.
+  - The sheet's four ArUco markers place the page. Without them (plain paper, or a marker out of view), the designer drags the four corners onto the page and says which paper it is.
+  - The traced outline lands on the figure as editable points over the photo. Two handles, at the neck (or the waist, for a skirt or trousers) and at the hem, place it and set its length.
+  - "Make it 3D" then runs the same `interpretSketch` → drape as a drawn sketch.
+- **No AI, no upload.** Everything runs in the browser, in a worker (`src/workers/trace.worker.ts`, `src/lib/capture/`). The photo is never sent or saved; only the traced sketch is saved, as a drawn one is. The steps:
+  - marker detection (`js-aruco2`, about 6 KiB gzip);
+  - a homography to a flat picture at 4 px/mm;
+  - an adaptive threshold;
+  - the drawn line's centre from a distance transform, then marching squares, Douglas–Peucker and a Schneider Bézier fit.
+
+  OpenCV.js was ruled out at about 3 MB. Unit tests trace each starter sketch from a synthetic, angled photo to within 2 mm.
+- **The interpreter reads more:**
+  - **Trousers and shorts.** Two legs below a crotch, on the existing `trousers@1` template. A leg is widened to π/2 of its drawn width, at least enough for the leg, and a crotch drawn too low is raised, each with a note.
+  - **Unmirrored outlines.** A traced drawing is whole, not a right half, so asymmetric hems and necklines are kept.
+  - The saved sketch format is unchanged (`v: 1`, at most 60 points), so no new reader is needed.
+- **Not in it:** a back-view outline, more than one outline per page, and inner lines (darts, pockets, seams). The tracer keeps the largest closed outline.
+- **Known limits:**
+  - A sharp notch drawn with a thick pen (2 mm or more) loses about a pen's width at its tip.
+  - Undo after moving a handle reverts the sketch but not the handle's position.
+  - The JS budget went from 900 to 940 KiB (`docs/baseline.md`). The capture code is about 23.6 KiB of lazy chunks, built only with the flag on.
+
 ## 9 Dec 2026: a licence on each publication, and credit in every download
 
 **Decided by:** developer, from the founder's Phase 2 report (FLV2-05, FLV2-11). For the founder to confirm.
