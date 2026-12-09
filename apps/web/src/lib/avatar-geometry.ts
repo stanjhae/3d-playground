@@ -83,9 +83,21 @@ export type ArmPose = {
    * shows such a jacket, rather than poking through it.
    */
   covered?: boolean
+  /**
+   * One arm hung otherwise than the other, for a model whose sleeves aren't
+   * mirror images (the real tee's right sleeve hangs back: `MODEL_ARM_POSE`).
+   * `left` is the arm at −x (`avatar-arm-left`, the wearer's right).
+   */
+  sides?: Readonly<Partial<Record<'left' | 'right', Readonly<Partial<Pick<ArmPose, 'drop' | 'swing' | 'out' | 'forward'>>>>>>
 }
 
 export const DEFAULT_ARM_POSE: ArmPose = Object.freeze({ drop: ARM_DROP, swing: 0, out: 0, forward: 0, girth: 1 })
+
+/** One arm's own pose: the pose, with that side's own hang if it has one. */
+export function sideArmPose({ side, pose }: { side: 'left' | 'right'; pose: ArmPose }): ArmPose {
+  const own = pose.sides?.[side]
+  return own ? { ...pose, ...own } : pose
+}
 
 /** The house arm's radius, in the body's frame at base measurements. */
 export const ARM_RADIUS = 0.042
@@ -99,7 +111,8 @@ export const ARM_LENGTH = 0.5
  * shoulder pivot, the way down the arm, and two directions square to it
  * (`out`, away from the body; `forward`, towards the wearer's front).
  */
-export function armFrame({ side, pose = DEFAULT_ARM_POSE }: { side: 'left' | 'right'; pose?: ArmPose }) {
+export function armFrame({ side, pose: given = DEFAULT_ARM_POSE }: { side: 'left' | 'right'; pose?: ArmPose }) {
+  const pose = sideArmPose({ side, pose: given })
   const sign = side === 'left' ? -1 : 1
   const origin = new Vector3(sign * (SLEEVE_PIVOT.x + pose.out), SHOULDER_Y, pose.forward)
   const dir = new Vector3(sign * Math.sin(pose.drop) * Math.cos(pose.swing), -Math.cos(pose.drop) * Math.cos(pose.swing), Math.sin(pose.swing))
@@ -425,6 +438,16 @@ export function realGarmentSeat({ modelSrc }: { modelSrc?: string | null } = {})
   return { position: [0, -GARMENT_MOUNT.lift - modelShoulderLift({ modelSrc }), -GARMENT_MOUNT.forward], scale: 1 }
 }
 
+/** The real tee's arms (`MODEL_ARM_POSE`): every version is the one drape. */
+const REAL_TEE_ARM_POSE: ArmPose = Object.freeze({
+  drop: 0.2,
+  swing: 0,
+  out: -0.015,
+  forward: 0,
+  girth: 1,
+  sides: Object.freeze({ left: Object.freeze({ swing: -0.22, forward: -0.05 }) }),
+})
+
 /**
  * How the mannequin's arms hang in each real model's sleeves.
  *
@@ -435,11 +458,21 @@ export function realGarmentSeat({ modelSrc }: { modelSrc?: string | null } = {})
  * measured, not tuned (`sleeve-measure.ts`): the arm is turned and its
  * shoulder joint moved until it sits as deep inside the sleeve as it can,
  * from below the armpit to above the cuff, and slimmed only where a sleeve
- * is cut narrower than the house arm. A model that isn't listed (the tee,
- * which the try-on fit eases round the arm; the pattern-drawn models,
- * draped on this very arm; the sleeveless ones) keeps the house pose.
- * avatars.test.ts measures every model again and checks no arm shows
- * through a sleeve.
+ * is cut narrower than the house arm. A model that isn't listed (the
+ * procedural tee; the pattern-drawn models, draped on this very arm; the
+ * sleeveless ones) keeps the house pose. avatars.test.ts measures every
+ * model again and checks no arm shows through a sleeve.
+ *
+ * The real tee (every version: one drape) was left to the try-on fit, which
+ * eases a sleeve round the arm in it, but its sleeves aren't mirror images:
+ * the right one (−x, `left` here) hangs back, its middle 5–8 cm behind the
+ * house arm, so that arm came out through the front of the sleeve and the
+ * side of the body panel on every figure (beta audit, 10 Dec, P0-3), and
+ * the fit, pushing the sleeve off an arm outside it, collapsed it. Both
+ * sleeves hang closer in than the house arm; the right one's arm also
+ * swings back from a shoulder joint 5 cm back (`sides`). The sleeve is short:
+ * on the styled figure only the upper arm follows it, the forearm hanging as
+ * the other's (`poseStyledFigure`).
  *
  * The shorts suit's jacket is worn over the shoulders, its sleeves hanging
  * empty (one tucked into a pocket), and it was draped tight to the body:
@@ -451,6 +484,10 @@ export function realGarmentSeat({ modelSrc }: { modelSrc?: string | null } = {})
  * shoulders.
  */
 export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
+  '/models/tee-real.glb': REAL_TEE_ARM_POSE,
+  '/models/tee-real-v5.glb': REAL_TEE_ARM_POSE,
+  '/models/tee-real-v6.glb': REAL_TEE_ARM_POSE,
+  '/models/tee-real-v7.glb': REAL_TEE_ARM_POSE,
   '/models/coat.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9 }),
   '/models/tailored.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95 }),
   '/models/mixed.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8 }),

@@ -199,8 +199,8 @@ export function AvatarBody({
   // The tee eases out over each figure's bust and hips (garment-fit.ts).
   const fitsTee = garmentId === 'tee'
   const fit = useMemo(
-    () => (realSeat && fitsTee ? { measurements: avatarMeasurements, lift: modelShoulderLift({ modelSrc }) } : null),
-    [avatarMeasurements, fitsTee, modelSrc, realSeat],
+    () => (realSeat && fitsTee ? { measurements: avatarMeasurements, lift: modelShoulderLift({ modelSrc }), armPose } : null),
+    [armPose, avatarMeasurements, fitsTee, modelSrc, realSeat],
   )
   const [mount, setMount] = useState<{
     root: Group

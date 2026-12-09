@@ -217,6 +217,15 @@ export function poseStyledFigure({
     const own = bone.getWorldPosition(new Vector3())
     const origin = own.lerp(pointToFigure(frame.origin), ARM_JOINT_ALIGN[build])
     aimBone({ figure, bone, dir: toFigure(frame.dir).normalize(), origin })
+
+    // An arm hung on its own (`ArmPose.sides`, a short sleeve that hangs
+    // back) follows its sleeve with the upper arm only: the forearm hangs as
+    // the other arm's does, so the hand isn't left far behind the body.
+    const forearm = boneByName(figure, name.replace('upperarm', 'lowerarm'))
+    if (armPose.sides?.[side] && forearm) {
+      const shared = armFrame({ side, pose: { ...armPose, sides: undefined } })
+      aimBone({ figure, bone: forearm, dir: toFigure(shared.dir).normalize() })
+    }
   }
 
   for (const name of ['thigh_l', 'thigh_r']) {

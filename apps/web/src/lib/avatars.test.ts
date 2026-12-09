@@ -29,6 +29,7 @@ import {
   modelShoulderLift,
   realGarmentSeat,
   SHOULDER_CLEARANCE,
+  sideArmPose,
   type ArmPose,
   type AvatarMeasurements,
   type LegPose,
@@ -362,13 +363,13 @@ describe('realGarmentSeat: every model rests on the body (beta audit: straps flo
 })
 
 describe('arms inside the sleeves (founder: the arms poked through the coat’s, the suits’ and the shirt’s sleeves)', () => {
-  /** Every glb template's model, once; the tees are left to the try-on fit, which eases their sleeves round the arm. */
+  /** Every glb template's model, once (the real tee's every version too: its sleeves aren't mirror images, P0-3). */
   const FILES = [
     ...new Set(
       TEMPLATE_IDS.flatMap((id) =>
         [1, 2, 3, 4, 5, 6, 7, 8].flatMap((version) => {
           const resolved = resolveTemplate({ id, version })
-          return resolved.ok && resolved.manifest.geometry.kind === 'glb' && id !== 'tee-crew-short' ? [resolved.manifest.geometry.file] : []
+          return resolved.ok && resolved.manifest.geometry.kind === 'glb' ? [resolved.manifest.geometry.file] : []
         }),
       ),
     ),
@@ -433,6 +434,11 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
     '/models/hoodie.glb': 0.03,
     '/models/mixed.glb': 0.08,
     '/models/suit.glb': 0,
+    // Its arm in the right sleeve (which hangs back) swings back with it (beta audit, 10 Dec: P0-3).
+    '/models/tee-real.glb': 0,
+    '/models/tee-real-v5.glb': 0,
+    '/models/tee-real-v6.glb': 0,
+    '/models/tee-real-v7.glb': 0,
   }
 
   test('posed, the arms sit inside the sleeves: what still shows is within each model’s measured share', async () => {
@@ -496,7 +502,9 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
   }, 120_000)
 
   test('a pose keeps the shoulder where the body’s is and the arm hanging down, beside the body', () => {
-    for (const [file, pose] of Object.entries(MODEL_ARM_POSE)) {
+    for (const [file, pose] of Object.entries(MODEL_ARM_POSE).flatMap(([file, pose]) =>
+      [pose, ...(['left', 'right'] as const).map((side) => sideArmPose({ side, pose }))].map((each) => [file, each] as const),
+    )) {
       // The shoulder joint moves under 3 cm in or out, 6 cm forward or back.
       expect(Math.abs(pose.out), file).toBeLessThanOrEqual(0.03)
       expect(Math.abs(pose.forward), file).toBeLessThanOrEqual(0.06)
@@ -507,10 +515,23 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
     }
   })
 
-  test('the tees, the pattern-drawn models and anything unknown keep the house arms', () => {
-    for (const modelSrc of [TEE_CREW_SHORT_V6.geometry.file, '/models/tee.glb', '/models/vest.glb', '/models/crop.glb', '/models/dress.glb', '/models/unknown.glb', null, undefined]) {
+  test('the procedural tee, the pattern-drawn models and anything unknown keep the house arms', () => {
+    for (const modelSrc of ['/models/tee.glb', '/models/vest.glb', '/models/crop.glb', '/models/dress.glb', '/models/unknown.glb', null, undefined]) {
       expect(modelArmPose({ modelSrc })).toBe(DEFAULT_ARM_POSE)
     }
+  })
+
+  test('the real tee’s right arm (−x, `left`) hangs back with its sleeve; the other as the pose has it', () => {
+    const pose = modelArmPose({ modelSrc: TEE_CREW_SHORT_V6.geometry.file })
+    expect(pose.sides?.left).toBeDefined()
+    expect(pose.sides?.right).toBeUndefined()
+    const back = armFrame({ side: 'left', pose })
+    const other = armFrame({ side: 'right', pose })
+    expect(back.origin.z).toBeLessThan(other.origin.z)
+    expect(back.dir.z).toBeLessThan(0)
+    expect(other.dir.z).toBeCloseTo(0, 9)
+    // Mirror images but for the side's own hang.
+    expect(other.origin.x).toBeCloseTo(-armFrame({ side: 'left', pose: { ...pose, sides: undefined } }).origin.x, 9)
   })
 
   test('the mannequin’s arms follow the pose: down the arm’s axis, at its girth, hands at its end', () => {
@@ -689,6 +710,8 @@ describe('try-on fit: the tee (@6) on every figure (founder: it didn’t sit nat
   async function teeParts(): Promise<FitPart[]> {
     return modelParts({ file: TEE_CREW_SHORT_V6.geometry.file })
   }
+  /** How the arms hang in it (`MODEL_ARM_POSE`). */
+  const teePose = modelArmPose({ modelSrc: TEE_CREW_SHORT_V6.geometry.file })
 
   test('fitted in a frame that stands above the body’s (a lifted model), it is the same fit, given back in that frame', async () => {
     const parts = await teeParts()
@@ -762,7 +785,7 @@ describe('try-on fit: the tee (@6) on every figure (founder: it didn’t sit nat
     const seamTops = [-1, 1].map((sign) => byHeight.find((at) => Math.sign(rigidSleeves[at]!) === sign && sewn(at))!)
 
     for (const { label, measurements } of figures) {
-      const fitted = fitGarment({ measurements, parts })
+      const fitted = fitGarment({ measurements, parts, armPose: teePose })
       const worn = parts.map((part, index) => ({ name: part.name, positions: fitted.positions[index]! }))
       const collar = named(worn, 'body-collar')
       const body = [named(worn, 'body-front'), named(worn, 'body-back')]
@@ -784,29 +807,38 @@ describe('try-on fit: the tee (@6) on every figure (founder: it didn’t sit nat
         expect(sleeves[at]!, label).toBe(rigidSleeves[at]!)
       }
 
-      // Down the arm, the sleeve's cross-section is centred on it and wraps all round it.
-      expectSleeveRoundArm({ sleeves, side: 'left', label })
+      // Down each arm, hung as the tee's sleeves hang, the sleeve's cross-section is centred on it and wraps all round it.
+      for (const side of ['left', 'right'] as const) expectSleeveRoundArm({ sleeves, frame: armFrame({ side, pose: teePose }), label: `${label} ${side}` })
     }
   })
 
-  // The @6 bake left its right sleeve hanging behind the arm (it's all
-  // behind the arm's centre line); the @7 re-bake makes the sleeves
-  // symmetric. A fit eases cloth out; it doesn't move a sleeve onto an arm.
-  test.fails('@6: the right sleeve wraps round the right arm (it hangs behind it until the @7 re-bake)', async () => {
+  // The bake's right sleeve (−x) hangs behind the house arm, all of it behind
+  // the arm's centre line (the @7 re-bake only laid its print out again). A
+  // fit eases cloth out; it doesn't move a sleeve onto an arm: the arm moves
+  // into the sleeve instead (`MODEL_ARM_POSE`; beta audit, 10 Dec, P0-3).
+  test.fails('on the house arms, the right sleeve (−x) doesn’t wrap round its arm', async () => {
     const parts = await teeParts()
     const { measurements } = figures[0]!
     const fitted = fitGarment({ measurements, parts })
     const sleeves = fitted.positions[parts.findIndex((part) => part.name === 'body-sleeves')]!
-    expectSleeveRoundArm({ sleeves, side: 'right', label: figures[0]!.label })
+    expectSleeveRoundArm({ sleeves, frame: armFrame({ side: 'left' }), label: figures[0]!.label })
+  })
+
+  test('fitted round the tee’s own arms, no outer cloth is inside the body, on any figure', async () => {
+    const parts = await teeParts()
+    for (const { label, measurements } of figures) {
+      const fitted = fitGarment({ measurements, parts, armPose: teePose })
+      const worn = parts.map((part, index) => ({ name: part.name, positions: fitted.positions[index]! }))
+      const clip = deepestClip({ measurements, parts: worn, outer: fitted.outer, armPose: teePose })
+      // Up to 4 mm, at one point of a male figure's armpit, pinched between the arm (hung closer in) and the chest: the arm hides it.
+      expect(clip.depth, `${label}: ${clip.part} at ${clip.at.map((value) => value.toFixed(3))}`).toBeLessThan(0.004)
+    }
   })
 })
 
-/** Slices a sleeve square to the arm, a few places down it, and checks the arm is inside each slice. */
-function expectSleeveRoundArm({ sleeves, side, label }: { sleeves: ArrayLike<number>; side: 'left' | 'right'; label: string }) {
-  const arm = armAxis(side)
-  const origin = new Vector3(...arm.origin)
-  const dir = new Vector3(...arm.dir)
-  const out = new Vector3(...arm.out)
+/** Slices a sleeve square to the arm (`armFrame`), a few places down it, and checks the arm is inside each slice. */
+function expectSleeveRoundArm({ sleeves, frame, label }: { sleeves: ArrayLike<number>; frame: ReturnType<typeof armFrame>; label: string }) {
+  const { origin, dir, out, forward } = frame
   const point = new Vector3()
 
   // From below the armhole to above the hem (a short sleeve ends ~13 cm down the arm).
@@ -820,12 +852,12 @@ function expectSleeveRoundArm({ sleeves, side, label }: { sleeves: ArrayLike<num
       }
     }
 
-    const where = `${label} ${side} sleeve, ${t * 100} cm down the arm`
+    const where = `${label} sleeve, ${t * 100} cm down the arm`
     expect(slice.length, where).toBeGreaterThan(8)
     const centre = slice.reduce((sum, entry) => sum.add(entry), new Vector3()).divideScalar(slice.length)
     expect(centre.length(), where).toBeLessThan(0.035)
     // Cloth outside and inside the arm, in front of it and behind it.
     expect(slice.some((entry) => entry.dot(out) > 0.03) && slice.some((entry) => entry.dot(out) < -0.03), where).toBe(true)
-    expect(slice.some((entry) => entry.z > 0.03) && slice.some((entry) => entry.z < -0.03), where).toBe(true)
+    expect(slice.some((entry) => entry.dot(forward) > 0.03) && slice.some((entry) => entry.dot(forward) < -0.03), where).toBe(true)
   }
 }
