@@ -23,7 +23,7 @@ function drape() {
   return draped!
 }
 
-describe('stored meshes (FLPM v1)', () => {
+describe('stored meshes (FLPM v2)', () => {
   test('round-trips a drape closely, in well under the size limit', async () => {
     const mesh = drape()
     const patternHash = await hashPattern({ pattern: fixtureTeePattern() })
@@ -33,8 +33,9 @@ describe('stored meshes (FLPM v1)', () => {
 
     const header = readMeshHeader(bytes)
     expect(header.ok && header.header).toEqual({
-      format: 1,
+      format: 2,
       solverVersion: mesh.solverVersion,
+      engineVersion: mesh.engineVersion,
       patternHash,
       vertices: mesh.positions.length / 3,
       indices: mesh.indices.length,
@@ -43,6 +44,7 @@ describe('stored meshes (FLPM v1)', () => {
     })
 
     const back = decodeMesh(bytes)
+    expect(back.engineVersion).toBe(2)
     expect(back.pieceIds).toEqual(mesh.pieceIds)
     expect(Array.from(back.indices)).toEqual(Array.from(mesh.indices))
     expect(Array.from(back.pieceOf)).toEqual(Array.from(mesh.pieceOf))
@@ -100,6 +102,26 @@ describe('stored meshes (FLPM v1)', () => {
     }
   }, 20_000)
 
+  test('a v1 file (stored before engine versions) still reads, as engine 1', async () => {
+    const patternHash = await hashPattern({ pattern: fixtureTeePattern() })
+    const v2 = encodeMesh({ mesh: drape(), patternHash })
+    // v1 is v2 without the engine and reserved fields at 80–83.
+    const v1 = new Uint8Array(v2.length - 4)
+    v1.set(v2.subarray(0, 80))
+    v1.set(v2.subarray(84), 80)
+    v1[4] = 1
+
+    const header = readMeshHeader(v1)
+    const current = readMeshHeader(v2)
+    expect(header.ok && header.header).toEqual(current.ok && { ...current.header, format: 1, engineVersion: 1 })
+    const back = decodeMesh(v1)
+    const again = decodeMesh(v2)
+    expect(back.engineVersion).toBe(1)
+    expect(back.pieceIds).toEqual(again.pieceIds)
+    expect(Array.from(back.indices)).toEqual(Array.from(again.indices))
+    expect(Array.from(back.positions)).toEqual(Array.from(again.positions))
+  }, 20_000)
+
   test('anything that is not a whole FLPM file is refused by its header', async () => {
     const bytes = encodeMesh({ mesh: drape(), patternHash: await hashPattern({ pattern: fixtureTeePattern() }) })
 
@@ -110,6 +132,11 @@ describe('stored meshes (FLPM v1)', () => {
     const wrongFormat = bytes.slice()
     wrongFormat[4] = 9
     expect(readMeshHeader(wrongFormat)).toEqual({ ok: false, reason: 'format' })
+
+    const noEngine = bytes.slice()
+    noEngine[80] = 0
+    noEngine[81] = 0
+    expect(readMeshHeader(noEngine)).toEqual({ ok: false, reason: 'engine' })
 
     expect(readMeshHeader(bytes.slice(0, bytes.length - 4))).toEqual({ ok: false, reason: 'length' })
     expect(readMeshHeader(new Uint8Array(10))).toEqual({ ok: false, reason: 'size' })

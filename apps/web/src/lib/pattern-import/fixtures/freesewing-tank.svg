@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Drawn for the importer's tests in FreeSewing's SVG layout; not a FreeSewing design. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:freesewing="http://freesewing.org/namespaces/freesewing" freesewing:version="3.0.0" width="1060mm" height="660mm" viewBox="0 0 1060 660">
+  <style type="text/css"><![CDATA[
+    path.fabric { stroke: #212121; stroke-width: 0.6; fill: none; }
+    path.sa { stroke-dasharray: 2 2; }
+  ]]></style>
+  <defs>
+    <g id="notch"><circle cy="0" cx="0" r="1.4" class="fill-note"></circle><circle cy="0" cx="0" r="2.8" class="note"></circle></g>
+    <marker orient="auto" refY="0" refX="0" id="grainlineFrom"><path class="note fill-note" d="M 0,0 L 10,-2 L 10,2 z"></path></marker>
+    <marker orient="auto" refY="0" refX="0" id="grainlineTo"><path class="note fill-note" d="M 0,0 L -10,-2 L -10,2 z"></path></marker>
+  </defs>
+  <g id="fs-container">
+  <g id="fs-stack-tank.front" transform="translate(260, 20)">
+    <g id="fs-part-tank.front">
+      <path d="M -250.13,630.00 L 250.13,630.00 L 244.92,233.91 L 231.93,227.10 L 225.01,222.31 L 218.33,216.48 L 211.92,209.61 L 205.83,201.73 L 200.09,192.87 L 194.75,183.07 L 189.85,172.37 L 185.41,160.82 L 181.48,148.46 L 178.08,135.34 L 175.23,121.51 L 172.98,107.01 L 171.34,91.90 L 170.34,76.21 L 169.86,53.02 L 72.11,16.36 L 66.40,51.01 L 62.67,70.43 L 58.92,86.91 L 55.13,100.64 L 51.31,111.82 L 47.49,120.63 L 43.72,127.25 L 40.09,131.98 L 36.62,135.17 L 33.17,137.30 L 29.44,138.72 L 25.10,139.62 L 20.00,140.07 L 14.09,140.17 L 7.40,140.08 L 0.00,140.00 L -7.40,140.08 L -14.09,140.17 L -20.00,140.07 L -25.10,139.62 L -29.44,138.72 L -33.17,137.30 L -36.62,135.17 L -40.09,131.98 L -43.72,127.25 L -47.49,120.63 L -51.31,111.82 L -55.13,100.64 L -58.92,86.91 L -62.67,70.43 L -66.40,51.01 L -72.11,16.36 L -169.86,53.02 L -170.34,76.21 L -171.34,91.90 L -172.98,107.01 L -175.23,121.51 L -178.08,135.34 L -181.48,148.46 L -185.41,160.82 L -189.85,172.37 L -194.75,183.07 L -200.09,192.87 L -205.83,201.73 L -211.92,209.61 L -218.33,216.48 L -225.01,222.31 L -231.93,227.10 L -244.92,233.91 z" class="fabric sa"></path>
+      <path d="M -240,620 L 240,620 L 235,240 C 190,220 160,150 160,60 L 80,30 C 60,160 40,150 0,150 C -40,150 -60,160 -80,30 L -160,60 C -160,150 -190,220 -235,240 z" class="fabric"></path>
+      <path d="M 0,500 L 0,200" class="note grainline" marker-start="url(#grainlineFrom)" marker-end="url(#grainlineTo)"></path>
+      <use xlink:href="#notch" x="235" y="240" color="currentColor"></use>
+      <use xlink:href="#notch" x="-235" y="240" color="currentColor"></use>
+      <text x="0" y="320" class="text-4xl fill-note center"><tspan>1</tspan></text>
+      <text x="0" y="370" class="text-lg fill-current font-bold center title"><tspan>Front</tspan></text>
+      <text x="0" y="400" class="text-sm fill-current center"><tspan>Cut 1 from fabric</tspan></text>
+    </g>
+  </g>
+  <g id="fs-stack-tank.back" transform="translate(780, 20)">
+    <g id="fs-part-tank.back">
+      <path d="M -250.13,630.00 L 250.13,630.00 L 244.92,233.91 L 231.93,227.10 L 225.01,222.31 L 218.33,216.48 L 211.92,209.61 L 205.83,201.73 L 200.09,192.87 L 194.75,183.07 L 189.85,172.37 L 185.41,160.82 L 181.48,148.46 L 178.08,135.34 L 175.23,121.51 L 172.98,107.01 L 171.34,91.90 L 170.34,76.21 L 169.86,53.02 L 75.83,17.76 L 67.97,30.41 L 64.75,34.73 L 61.66,38.10 L 58.68,40.65 L 55.75,42.56 L 52.75,43.97 L 49.54,45.01 L 45.98,45.73 L 41.98,46.16 L 37.50,46.32 L 32.52,46.25 L 27.04,46.03 L 21.05,45.71 L 14.55,45.37 L 7.53,45.11 L 0.00,45.00 L -7.53,45.11 L -14.55,45.37 L -21.05,45.71 L -27.04,46.03 L -32.52,46.25 L -37.50,46.32 L -41.98,46.16 L -45.98,45.73 L -49.54,45.01 L -52.75,43.97 L -55.75,42.56 L -58.68,40.65 L -61.66,38.10 L -64.75,34.73 L -67.97,30.41 L -75.83,17.76 L -169.86,53.02 L -170.34,76.21 L -171.34,91.90 L -172.98,107.01 L -175.23,121.51 L -178.08,135.34 L -181.48,148.46 L -185.41,160.82 L -189.85,172.37 L -194.75,183.07 L -200.09,192.87 L -205.83,201.73 L -211.92,209.61 L -218.33,216.48 L -225.01,222.31 L -231.93,227.10 L -244.92,233.91 z" class="fabric sa"></path>
+      <path d="M -240,620 L 240,620 L 235,240 C 190,220 160,150 160,60 L 80,30 C 60,65 40,55 0,55 C -40,55 -60,65 -80,30 L -160,60 C -160,150 -190,220 -235,240 z" class="fabric"></path>
+      <path d="M 0,500 L 0,200" class="note grainline" marker-start="url(#grainlineFrom)" marker-end="url(#grainlineTo)"></path>
+      <use xlink:href="#notch" x="235" y="240" color="currentColor"></use>
+      <use xlink:href="#notch" x="-235" y="240" color="currentColor"></use>
+      <text x="0" y="320" class="text-4xl fill-note center"><tspan>2</tspan></text>
+      <text x="0" y="370" class="text-lg fill-current font-bold center title"><tspan>Back</tspan></text>
+      <text x="0" y="400" class="text-sm fill-current center"><tspan>Cut 1 from fabric</tspan></text>
+    </g>
+  </g>
+  </g>
+</svg>

@@ -40,7 +40,7 @@ import draco3d from 'draco3dgltf'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 
 import { bodyColliders } from '../src/lib/cloth/colliders.ts'
-import { SOLVER_VERSION, simulateCloth } from '../src/lib/cloth/solver.ts'
+import { DRAPE_ENGINE_VERSION, SOLVER_VERSION, simulateCloth } from '../src/lib/cloth/solver.ts'
 import { FABRICS, clothFromPattern } from '../src/lib/pattern/build-cloth.ts'
 import { expandPieces } from '../src/lib/pattern/mirror.ts'
 import { buildPatternScene } from '../src/lib/pattern/pattern-scene.ts'
@@ -167,6 +167,7 @@ export function drapeRecipe({ pattern, spacing = BAKE_SPACING_MM }) {
     pieceOf: Uint16Array.from(trimmed.pieceOf),
     pieceIds: built.pieceIds,
     solverVersion: SOLVER_VERSION,
+    engineVersion: DRAPE_ENGINE_VERSION,
     settled: result.settled,
     seconds: result.seconds,
     stitchGap: closed.widestGap,

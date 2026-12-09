@@ -18,6 +18,19 @@ export const SOLVER_VERSION = 2
  *    afresh and stores it at 2.
  */
 
+/**
+ * The drape engine: everything outside the solver that shapes a drape,
+ * first of all how each piece is meshed (`triangulate.ts`). A stored mesh
+ * is keyed by solver and engine version. Unlike a solver bump, a design's
+ * mesh stored by an older engine is still loaded (decision rule 2: the
+ * stored mesh is the source of truth); only a fresh drape uses this one.
+ *
+ * 1. Unconstrained Bowyer–Watson meshing, trimmed by triangle centroid.
+ * 2. Constrained Delaunay (Delaunator and Constrainautor): every outline
+ *    and hole edge is a mesh edge, so narrow notches and spikes stay open.
+ */
+export const DRAPE_ENGINE_VERSION = 2
+
 export type ClothInput = {
   /** Start positions, metres, xyz per particle. */
   positions: Float64Array

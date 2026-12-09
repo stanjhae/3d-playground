@@ -64,6 +64,7 @@ const FLAG_KEYS = [
   'VITE_FLP_PAPER_CAPTURE',
   'VITE_FLP_MATCHUPS',
   'VITE_FLP_PATTERN_BUILD',
+  'VITE_FLP_PATTERN_IMPORT',
   'VITE_FLP_SHOOT',
 ] as const
 type FlagKey = (typeof FLAG_KEYS)[number]

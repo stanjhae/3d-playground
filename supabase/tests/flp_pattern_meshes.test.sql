@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(14);
 
 select has_table('public', 'pattern_meshes', 'draped meshes have a table');
 select ok(
@@ -48,6 +48,35 @@ select throws_ok(
   '23514',
   null,
   'a malformed pattern hash is refused'
+);
+
+-- Engine versions (20261210090000): existing rows are engine 1, and the same
+-- pattern and solver may hold a mesh per engine.
+select is(
+  (select engine_version from public.pattern_meshes
+   where owner_id = 'eeeeeeee-1111-4111-8111-111111111111'),
+  1,
+  'a mesh stored without an engine is engine 1'
+);
+select lives_ok(
+  $$ insert into public.pattern_meshes (owner_id, pattern_hash, solver_version, engine_version, storage_path)
+     values ('eeeeeeee-1111-4111-8111-111111111111', 'sha256:' || repeat('a', 64), 1, 2,
+             'eeeeeeee-1111-4111-8111-111111111111/meshes/a-s1-e2.flpm') $$,
+  'the same pattern takes an engine-2 mesh beside its engine-1 one'
+);
+select throws_ok(
+  $$ insert into public.pattern_meshes (owner_id, pattern_hash, solver_version, engine_version, storage_path)
+     values ('eeeeeeee-1111-4111-8111-111111111111', 'sha256:' || repeat('a', 64), 1, 2, 'again') $$,
+  '23505',
+  null,
+  'but only one per engine'
+);
+select throws_ok(
+  $$ insert into public.pattern_meshes (owner_id, pattern_hash, solver_version, engine_version, storage_path)
+     values ('eeeeeeee-1111-4111-8111-111111111111', 'sha256:' || repeat('d', 64), 1, 0, 'x') $$,
+  '23514',
+  null,
+  'an engine version starts at 1'
 );
 
 -- Owners read their own meshes; nobody else's, and nobody writes.

@@ -1,7 +1,16 @@
+import Constrainautor from '@kninnug/constrainautor'
+import Delaunator from 'delaunator'
+
 /**
  * Meshes a flat pattern piece: its resampled outline plus an even
- * triangular lattice inside it, joined by a Delaunay triangulation and
- * trimmed to the outline. Deterministic: same input, same triangles.
+ * triangular lattice inside it, joined by a constrained Delaunay
+ * triangulation (every outline and hole edge is a mesh edge) and trimmed
+ * to the outline. Deterministic: same input, same triangles.
+ *
+ * Drape engine 2 (`DRAPE_ENGINE_VERSION`): engine 1 was an unconstrained
+ * O(n²) Bowyer–Watson, which on a concave outline could join two outline
+ * points across a notch. Any change to the triangles this returns changes
+ * drapes, so it needs a new engine version.
  */
 export type Point2 = readonly [number, number]
 
@@ -51,8 +60,62 @@ export function distanceToPolygon(p: Point2, polygon: readonly Point2[]) {
   return best
 }
 
-/** Bowyer–Watson Delaunay triangulation; returns index triples. */
+/** Twice the signed area of a, b, c: positive when counter-clockwise. */
+function cross(a: Point2, b: Point2, c: Point2) {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/** One counter-clockwise triangle, or nothing for a sliver of no area. */
+function pushCounterClockwise(out: number[], points: readonly Point2[], a: number, b: number, c: number) {
+  const area = cross(points[a]!, points[b]!, points[c]!)
+
+  if (area > 0) {
+    out.push(a, b, c)
+  } else if (area < 0) {
+    out.push(a, c, b)
+  }
+}
+
+/** Delaunay triangulation (Delaunator); returns counter-clockwise index triples. */
 export function delaunay(points: readonly Point2[]): number[] {
+  if (points.length < 3) {
+    return []
+  }
+
+  const { triangles } = Delaunator.from(points as Point2[])
+  const out: number[] = []
+
+  for (let t = 0; t < triangles.length; t += 3) {
+    pushCounterClockwise(out, points, triangles[t]!, triangles[t + 1]!, triangles[t + 2]!)
+  }
+
+  return out
+}
+
+const nextHalfedge = (e: number) => (e % 3 === 2 ? e - 2 : e + 1)
+
+/**
+ * The triangles inside `rings` (even-odd: an outline and its holes), from
+ * a Delaunay triangulation forced to keep every ring edge, so the outline
+ * and holes are mesh edges even where the outline is concave.
+ *
+ * Four frame points well outside the piece go in with it, so no ring edge
+ * lies on the convex hull (a straight run of outline points on the hull is
+ * where constraining goes wrong: float noise puts them a hair off line).
+ * Inside and outside then come from the mesh itself: a flood from the
+ * frame that changes sides at each ring edge, so a sliver along a straight
+ * edge is judged by where it is, not by a centroid on the line. Should a
+ * ring edge still not be kept (an outline that touches itself, which
+ * validation refuses), the flood can't be trusted, and each triangle is
+ * judged by its centroid.
+ */
+function constrainedTriangles(points: readonly Point2[], rings: readonly (readonly Point2[])[]): number[] {
+  const n = points.length
+
+  if (n < 3) {
+    return []
+  }
+
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -65,80 +128,109 @@ export function delaunay(points: readonly Point2[]): number[] {
     maxY = Math.max(maxY, py)
   }
 
-  const span = Math.max(maxX - minX, maxY - minY) * 20 + 1
-  const cx = (minX + maxX) / 2
-  const cy = (minY + maxY) / 2
-  const all: Point2[] = [...points, [cx - span, cy - span], [cx + span, cy - span], [cx, cy + span]]
-  const n = points.length
+  const pad = Math.max(maxX - minX, maxY - minY, 1)
+  const all: Point2[] = [
+    ...points,
+    [minX - pad, minY - pad],
+    [maxX + pad, minY - pad],
+    [maxX + pad, maxY + pad],
+    [minX - pad, maxY + pad],
+  ]
+  const del = Delaunator.from(all)
+  const { triangles, halfedges } = del
+  const con = new Constrainautor(del)
+  const ringEdge = new Set<number>()
+  let first = 0
+  let kept = true
 
-  type Tri = { a: number; b: number; c: number; x: number; y: number; r2: number }
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i += 1) {
+      const a = first + i
+      const b = first + ((i + 1) % ring.length)
+      ringEdge.add(a < b ? a * n + b : b * n + a)
 
-  const circum = (a: number, b: number, c: number): Tri => {
-    const [ax, ay] = all[a]!
-    const [bx, by] = all[b]!
-    const [qx, qy] = all[c]!
-    const d = 2 * (ax * (by - qy) + bx * (qy - ay) + qx * (ay - by))
-    const a2 = ax * ax + ay * ay
-    const b2 = bx * bx + by * by
-    const c2 = qx * qx + qy * qy
-    const x = (a2 * (by - qy) + b2 * (qy - ay) + c2 * (ay - by)) / d
-    const y = (a2 * (qx - bx) + b2 * (ax - qx) + c2 * (bx - ax)) / d
-    return { a, b, c, x, y, r2: (ax - x) * (ax - x) + (ay - y) * (ay - y) }
+      try {
+        con.constrainOne(a, b)
+      } catch {
+        kept = false
+      }
+    }
+
+    first += ring.length
   }
 
-  let tris: Tri[] = [circum(n, n + 1, n + 2)]
+  const isRingEdge = (e: number) => {
+    const a = triangles[e]!
+    const b = triangles[nextHalfedge(e)]!
+    return a < n && b < n && ringEdge.has(a < b ? a * n + b : b * n + a)
+  }
 
-  for (let i = 0; i < n; i += 1) {
-    const [px, py] = all[i]!
-    const keep: Tri[] = []
-    const edges = new Map<string, [number, number, number]>()
+  const count = triangles.length / 3
+  const inside = new Uint8Array(count)
 
-    for (const t of tris) {
-      const dx = px - t.x
-      const dy = py - t.y
+  if (kept) {
+    // Depth = ring edges crossed from the frame; odd is cloth.
+    const depth = new Int32Array(count).fill(-1)
+    let seeds: number[] = []
 
-      if (dx * dx + dy * dy < t.r2 * (1 - 1e-12)) {
-        for (const [e0, e1] of [
-          [t.a, t.b],
-          [t.b, t.c],
-          [t.c, t.a],
-        ] as const) {
-          const key = e0 < e1 ? `${e0},${e1}` : `${e1},${e0}`
-          const seen = edges.get(key)
+    for (let e = 0; e < triangles.length; e += 1) {
+      if (halfedges[e] === -1) {
+        seeds.push(Math.floor(e / 3))
+      }
+    }
 
-          if (seen) {
-            seen[2] += 1
+    for (let level = 0; seeds.length > 0; level += 1) {
+      const next: number[] = []
+      const stack = seeds.filter((t) => depth[t] === -1)
+      stack.forEach((t) => (depth[t] = level))
+
+      while (stack.length > 0) {
+        const t = stack.pop()!
+
+        for (let k = 0; k < 3; k += 1) {
+          const e = t * 3 + k
+          const twin = halfedges[e]!
+
+          if (twin === -1) {
+            continue
+          }
+
+          const other = Math.floor(twin / 3)
+
+          if (depth[other] !== -1) {
+            continue
+          }
+
+          if (isRingEdge(e)) {
+            next.push(other)
           } else {
-            edges.set(key, [e0, e1, 1])
+            depth[other] = level
+            stack.push(other)
           }
         }
-      } else {
-        keep.push(t)
       }
+
+      seeds = next
     }
 
-    for (const [e0, e1, count] of edges.values()) {
-      if (count === 1) {
-        keep.push(circum(e0, e1, i))
-      }
+    for (let t = 0; t < count; t += 1) {
+      inside[t] = depth[t]! % 2 === 1 ? 1 : 0
     }
-
-    tris = keep
+  } else {
+    for (let t = 0; t < count; t += 1) {
+      const [a, b, c] = [all[triangles[t * 3]!]!, all[triangles[t * 3 + 1]!]!, all[triangles[t * 3 + 2]!]!]
+      inside[t] = pointInRings([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3], rings) ? 1 : 0
+    }
   }
 
   const out: number[] = []
 
-  for (const t of tris) {
-    if (t.a >= n || t.b >= n || t.c >= n) {
-      continue
-    }
+  for (let t = 0; t < count; t += 1) {
+    const [a, b, c] = [triangles[t * 3]!, triangles[t * 3 + 1]!, triangles[t * 3 + 2]!]
 
-    // Counter-clockwise.
-    const [ax, ay] = all[t.a]!
-    const [bx, by] = all[t.b]!
-    const [qx, qy] = all[t.c]!
-    const cross = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax)
-    out.push(...(cross >= 0 ? [t.a, t.b, t.c] : [t.a, t.c, t.b]))
+    if (inside[t] && a < n && b < n && c < n) {
+      pushCounterClockwise(out, points, a, b, c)
+    }
   }
 
   return out
@@ -207,19 +299,7 @@ export function triangulatePiece({
 
   const rings = [outline, ...holes]
   const points = [...outline, ...holes.flat(), ...lattice]
-  const raw = delaunay(points)
-  const triangles: number[] = []
-
-  for (let t = 0; t < raw.length; t += 3) {
-    const a = points[raw[t]!]!
-    const b = points[raw[t + 1]!]!
-    const c = points[raw[t + 2]!]!
-    const centroid: Point2 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3]
-
-    if (pointInRings(centroid, rings)) {
-      triangles.push(raw[t]!, raw[t + 1]!, raw[t + 2]!)
-    }
-  }
+  const triangles = constrainedTriangles(points, rings)
 
   return { points, boundaryCount: outline.length, holeCounts: holes.map((hole) => hole.length), triangles: Uint32Array.from(triangles) }
 }

@@ -1,4 +1,4 @@
-import { SOLVER_VERSION } from '../cloth/solver.ts'
+import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from '../cloth/solver.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { hashPattern } from '../pattern/pattern-hash.ts'
 import { hasReadyMesh } from './pattern-meshes.ts'
@@ -923,7 +923,7 @@ async function patternMeshGate({
   }
 
   const patternHash = await hashPattern({ pattern })
-  const ready = await hasReadyMesh({ client: asUser, userId, key: { patternHash, solverVersion: SOLVER_VERSION } })
+  const ready = await hasReadyMesh({ client: asUser, userId, key: { patternHash, solverVersion: SOLVER_VERSION, engineVersion: DRAPE_ENGINE_VERSION } })
 
   return ready
     ? null

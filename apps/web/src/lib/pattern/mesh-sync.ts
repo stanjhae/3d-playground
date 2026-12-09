@@ -14,14 +14,20 @@ import { hashPattern } from './pattern-hash.ts'
 export async function fetchStoredMesh({
   pattern,
   solverVersion,
+  engineVersion,
   fetchImpl = fetch,
 }: {
   pattern: CanonicalPattern
   solverVersion: number
+  /** The newest engine to accept: a mesh stored by an older one still loads. */
+  engineVersion: number
   fetchImpl?: typeof fetch
 }): Promise<DrapedMesh | null> {
   const patternHash = await hashPattern({ pattern })
-  const found = await call<PatternMeshResponse>({ path: `pattern-meshes?hash=${patternHash}&solver=${solverVersion}`, fetchImpl })
+  const found = await call<PatternMeshResponse>({
+    path: `pattern-meshes?hash=${patternHash}&solver=${solverVersion}&engine=${engineVersion}`,
+    fetchImpl,
+  })
 
   if (!found.ok || found.data.status !== 'ready') {
     return null
@@ -46,7 +52,7 @@ export async function storeMesh({
   fetchImpl?: typeof fetch
 }): Promise<boolean> {
   const patternHash = await hashPattern({ pattern })
-  const key = { patternHash, solverVersion: mesh.solverVersion }
+  const key = { patternHash, solverVersion: mesh.solverVersion, engineVersion: mesh.engineVersion }
   const reserved = await call<PatternMeshResponse>({ path: 'pattern-meshes', method: 'POST', body: key, fetchImpl })
 
   if (!reserved.ok) {
