@@ -9,6 +9,7 @@ import { addComment, getComments, hideComment } from '../../lib/community'
 import { TERMS_VERSION } from '../../lib/terms'
 import { cn } from '../../lib/cn'
 import { buttonClass } from '../ui/Button'
+import { TermsStep } from './TermsStep'
 
 const MAX = 500
 
@@ -173,23 +174,14 @@ export default function Comments({ slug }: { slug: string }) {
             </span>
           </div>
           {needsTerms ? (
-            <div className="flex flex-wrap items-center gap-2 font-body text-xs text-flv-ink">
-              <span>
-                To comment, accept the{' '}
-                <Link to="/terms" className="underline" target="_blank">
-                  terms of use
-                </Link>
-                .
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void acceptAndPost()}
-                className={buttonClass()}
-              >
-                Accept and post
-              </button>
-            </div>
+            // A normal step, not an error (beginner audit, 10 Dec): the comment waits in the box until accepted.
+            <TermsStep
+              action="comment"
+              accept="Accept and post"
+              busy={busy}
+              onAccept={() => void acceptAndPost()}
+              onCancel={() => setNeedsTerms(false)}
+            />
           ) : null}
         </form>
       ) : status === 'signed-out' ? (

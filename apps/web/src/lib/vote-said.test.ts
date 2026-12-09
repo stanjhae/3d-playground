@@ -3,14 +3,13 @@ import { describe, expect, test } from 'vitest'
 import { voteSaid } from './vote-said'
 
 describe('voteSaid', () => {
-  test('says a vote counted, with the count now', () => {
-    expect(voteSaid({ voted: true, count: 3 })).toBe('Vote counted. 3 votes.')
+  test('thanks the voter, with the count now', () => {
+    expect(voteSaid({ voted: true, count: 3 })).toBe('Voted, thanks! 3 votes.')
   })
 
-  test('says a held vote counts later', () => {
-    expect(voteSaid({ voted: true, count: 0, countsFrom: '2026-12-07T09:30:00Z' })).toBe(
-      'Vote saved. It counts once your account is a day old; 0 votes counted so far.',
-    )
+  test('thanks a held vote too, and says in brief when it counts', () => {
+    const tomorrow = new Date(Date.now() + 20 * 60 * 60 * 1000)
+    expect(voteSaid({ voted: true, count: 0, countsFrom: tomorrow.toISOString() })).toMatch(/^Voted, thanks! Counts on the ranking (from tomorrow|later today)\.$/)
   })
 
   test('says a vote was taken back', () => {

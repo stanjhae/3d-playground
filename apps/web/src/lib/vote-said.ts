@@ -1,4 +1,4 @@
-import { voteCountLabel } from './flp-api/votes'
+import { voteCountLabel, voteCountsLater } from './flp-api/votes'
 
 /**
  * What a vote just did, for the vote button's status line, so a screen
@@ -13,6 +13,6 @@ export function voteSaid({ voted, count, countsFrom }: { voted: boolean; count: 
     return `Vote taken back. ${tally}.`
   }
 
-  // A held vote's wait is on screen beside the button (`voteCountsLater`); this says it in brief.
-  return countsFrom ? `Vote saved. It counts once your account is a day old; ${tally} counted so far.` : `Vote counted. ${tally}.`
+  // Thanks first, as on screen (beginner audit, 10 Dec); a held vote's wait in the same short words as the line under it.
+  return countsFrom ? `Voted, thanks! ${voteCountsLater({ countsFrom })}` : `Voted, thanks! ${tally}.`
 }
