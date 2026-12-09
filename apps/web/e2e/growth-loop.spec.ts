@@ -146,7 +146,7 @@ test('each download has an ⓘ that opens by click or keyboard and gives focus b
   await pdf.focus()
   await page.keyboard.press('Enter')
   const pdfPanel = page.getByRole('dialog', { name: 'About Spec sheet (PDF)' })
-  await expect(pdfPanel).toContainText('printer or manufacturer')
+  await expect(pdfPanel).toContainText('sampling draft')
   await expect(pdfPanel.getByRole('button', { name: 'Got it' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(pdfPanel).toHaveCount(0)

@@ -163,8 +163,8 @@ export const DOWNLOAD_EXPLAINERS: Record<DownloadFormat, { name: string; contain
   },
   pdf: {
     name: 'Spec sheet (PDF)',
-    contains: 'Every colour, font and graphic, side by side.',
-    use: 'To send to a printer or manufacturer.',
+    contains: `Every colour, font and graphic, side by side, with materials and an empty sign-off list. With a pattern, its measurements graded across all ${SIZE_RANGE}, and suggested seams and stitches.`,
+    use: 'A sampling draft: to make a first sample from and agree with a factory before anything is made in bulk.',
   },
   svg: {
     name: 'Pattern (SVG)',

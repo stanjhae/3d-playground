@@ -144,7 +144,19 @@ describe('tech pack spec', () => {
       garmentLabel: 'T-shirt',
     })
     const titles = sections.map((section) => section.title)
-    expect(titles).toEqual(['Garment', 'Colours', 'Prints by side', 'Text and fonts', 'Images and graphics', 'Shape'])
+    // No pattern: the sampling draft's materials and approvals, and a note in place of the measures (`sampling-draft.test.ts`).
+    expect(titles).toEqual([
+      'Garment',
+      'Colours',
+      'Prints by side',
+      'Text and fonts',
+      'Images and graphics',
+      'Shape',
+      'Bill of materials',
+      'Colourways',
+      'Measurements and construction',
+      'Approvals',
+    ])
     const flat = sections.flatMap((section) => section.rows.map((row) => `${row.label}: ${row.value}`)).join('\n')
     expect(flat).toContain('T-shirt (template tee-crew-short v1)')
     expect(flat).toContain('Fabric: Cotton')
