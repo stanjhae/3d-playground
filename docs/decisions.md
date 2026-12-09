@@ -13,6 +13,14 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **How, cheaply:** the shots are drawn from the live 3D scene, as the published stills are (`lib/shoot/render-shot.ts`): the renderer's own lights are re-aimed and re-coloured for each shot (new lights would recompile every material), its drawing buffer is set to the shot's size for one task and put back, and the backdrop is drawn in 2D under the see-through render. No new image assets, no new dependency, nothing stored on the server; nothing renders until "Take shots". The shots live only while the panel is open.
 - **Not in it:** fit, sizes or measurements, any claim of realism, phones (desktop width only, like Download image), poses, and garments the figure can't wear (they're shot on their own). Picking a figure here changes the design's figure, one undo step, as in the Avatar panel.
 
+## 9 Dec 2026: no 24 h reader-first wait
+
+**Decided by:** owner ("I don't want this 24hr wait rule anymore").
+
+- A new document field's reader and writer may ship together, and a writer's flag may go on for beta as soon as its reader is deployed. Until now the writer waited until the reader had been live for 24 h (`docs/release.md`).
+- Accepted cost: a rollback below the reader shows designs using the new field as unreadable, never lost, until beta rolls forward. The rollback floor in `docs/release.md` moves as soon as a writer is on.
+- First applied to fabric import (`VITE_FABRIC_IMPORT=true` on beta, 9 Dec).
+
 ## 9 Dec 2026: link-only sharing, and what publishing grants
 
 **Decided by:** developer, from the founder's Phase 2 validation report (8 Dec). For the founder to confirm.
@@ -22,13 +30,13 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Publishing grants pictures, not files.** The publish review says: "People see pictures of it, never your design files. Nobody can open, edit or reuse it unless you allow remixing." (Twinz studio: publishing must not authorise reuse.)
 - **Artwork rights, asked once.** The first upload in a browser for an account asks the person to confirm the artwork is theirs to use. The answer is kept in that browser only (`flv:artwork-rights:v1:<account>`), cleared when the account is deleted, and counted as `artwork_rights_confirmed`. No server record yet: if a takedown ever needs proof of the confirmation, add a column on `assets` then.
 
-## 9 Dec 2026: fabric import (U3M) for beta, reader first
+## 9 Dec 2026: fabric import (U3M) for beta
 
 **Decided by:** developer, overnight, from the founder's Phase 2 validation report (FLV2-11: bring fabrics in from other tools). For the founder to confirm.
 
 - The Fabric tab offers "Import fabric (U3M)…" for a `.u3ma`, or a `.u3m` with its maps, from CLO, Browzwear, Vizoo or Swatchbook. The look (colour, normal and roughness maps at the file's real size) replaces the preset's; the drape is the closest preset's, from the file's open fields: weight, thickness and construction (`src/lib/fabric-import/drape-map.ts`). Vendor `custom` sections, such as Browzwear's stretch and bend, are not read: U3M 1.1 allows reading another company's section only with its agreement, and none has agreed with FLV. The copy says it plainly: a look and an approximate drape; check the real cloth before sampling.
 - It needs a saved (cloud) design, because the maps are uploads. Guests are asked to sign in.
-- Behind `VITE_FABRIC_IMPORT`, off unless set to `true` (`docs/deploy.md`), and listed in `/api/health`. `base.customFabric` is a new document field, so it follows the reader-first rule, as the M6 fabrics and the shape sliders did: the release carrying the reader deploys with the import off, and the flag is set to `true` for beta at least 24 h later (`docs/release.md`, which also has the rollback floor). The owner's "default on for beta" is met then.
+- Behind `VITE_FABRIC_IMPORT`, off unless set to `true` (`docs/deploy.md`), and listed in `/api/health`. The owner turned it on for beta the same day (`VITE_FABRIC_IMPORT=true`), with no reader-first wait (below); the rollback floor is in `docs/release.md`.
 - Measured by `fabric_imported` with `result` (`docs/analytics.md`).
 
 ## 9 Dec 2026: Exports are sampling drafts; production approval is a physical sign-off we record, not claim
