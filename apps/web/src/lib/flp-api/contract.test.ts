@@ -12,6 +12,7 @@ import {
   parseNameVersionRequest,
   parseProfileRequest,
   parseReportRequest,
+  PUBLICATION_LICENCES,
   audienceOfStatus,
   isLivePublication,
   parsePublishVersionRequest,
@@ -101,6 +102,26 @@ describe('request parsing', () => {
     expect(parsePublishVersionRequest({ value: { seq: 4, audience: 'public' } }).ok).toBe(true)
     expect(parsePublishVersionRequest({ value: { seq: 4, audience: 'friends' } }).ok).toBe(false)
     expect(parsePublishVersionRequest({ value: { seq: 4, audience: null } }).ok).toBe(false)
+  })
+
+  test('a publish may name one of the three licences, or leave it out to keep the current one', () => {
+    for (const licence of PUBLICATION_LICENCES) {
+      const parsed = parsePublishVersionRequest({ value: { seq: 4, audience: 'public', licence } })
+      expect(parsed.ok && parsed.request.licence).toBe(licence)
+    }
+
+    const kept = parsePublishVersionRequest({ value: { seq: 4 } })
+    expect(kept.ok && kept.request.licence).toBeUndefined()
+
+    for (const licence of ['cc0', 'CC BY 4.0', 'cc_by_sa_4', null, true, 4]) {
+      const refused = parsePublishVersionRequest({ value: { seq: 4, licence } })
+      expect(refused.ok).toBe(false)
+      expect(!refused.ok && refused.error.body.error.issues?.[0]?.path).toBe('$.licence')
+    }
+  })
+
+  test('a licence from the database maps to invalid (FL422)', () => {
+    expect(apiErrorFromDatabase({ code: 'FL422', message: 'licence must be all_rights_reserved, cc_by_4 or cc_by_nc_4' })?.status).toBe(422)
   })
 
   test('a link-only publication is live at its link; a revoked one is not', () => {

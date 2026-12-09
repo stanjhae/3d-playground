@@ -45,15 +45,27 @@ function pathOf(ring: readonly Point2[], at: { x: number; y: number }, closed = 
   return points.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${x} ${y}`).join(' ') + (closed ? ' Z' : '')
 }
 
+/**
+ * The download's credit (`exportCredit`) as SVG keeps it: in `<metadata>`,
+ * which tools read, and after the description, which people see.
+ */
+function creditParts({ copyright }: { copyright?: string }) {
+  return copyright ? { metadata: [`<metadata>${escapeXml(copyright)}</metadata>`], desc: ` ${escapeXml(copyright)}.` } : { metadata: [], desc: '' }
+}
+
 export function patternSvg({
   pieces,
   title,
   allowance = SEAM_ALLOWANCE_MM,
+  copyright,
 }: {
   pieces: readonly ExportPiece[]
   title: string
   allowance?: number
+  /** "© 2026 Ana, CC BY 4.0" (`exportCredit`). */
+  copyright?: string
 }) {
+  const credit = creditParts({ copyright })
   const { placed, width, height } = placePiecesInRow({ pieces })
   const body = placed.map(({ piece, x, y }) => {
     const at = { x, y }
@@ -111,7 +123,8 @@ export function patternSvg({
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}mm" height="${round(height)}mm" viewBox="0 0 ${round(width)} ${round(height)}">`,
     `<title>${escapeXml(title || 'Untitled design')}: pattern pieces</title>`,
-    `<desc>Millimetres, 1:1. Solid: cut line. Dashed: sew line, ${allowance} mm inside. Ticks: notches, ${NOTCH_DEPTH_MM} mm in from the cut line. Arrow: straight grain. Letters pair the edges sewn together. Dotted: where a pocket is sewn on. Ringed cross: a button.</desc>`,
+    `<desc>Millimetres, 1:1. Solid: cut line. Dashed: sew line, ${allowance} mm inside. Ticks: notches, ${NOTCH_DEPTH_MM} mm in from the cut line. Arrow: straight grain. Letters pair the edges sewn together. Dotted: where a pocket is sewn on. Ringed cross: a button.${credit.desc}</desc>`,
+    ...credit.metadata,
     `<defs><marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1a1c22"/></marker></defs>`,
     `<style>.cut{fill:none;stroke:#1a1c22;stroke-width:0.5}.sew{fill:none;stroke:#e0141f;stroke-width:0.35;stroke-dasharray:3 2}.notch line{stroke:#1a1c22;stroke-width:0.5}.grain{stroke:#1a1c22;stroke-width:0.35}text{font-family:Helvetica,Arial,sans-serif;fill:#1a1c22;text-anchor:middle}.name{font-size:8px;font-weight:600}.size{font-size:5px}.seam text{font-size:5px;fill:#e0141f}.mark{fill:none;stroke:#1a1c22;stroke-width:0.35;stroke-dasharray:1 1.5}.button circle,.button line{fill:none;stroke:#1a1c22;stroke-width:0.35}</style>`,
     ...body,
@@ -154,13 +167,17 @@ export function patternNestSvg({
   sampleSize = DEFAULT_FIT_SIZE,
   allowance = SEAM_ALLOWANCE_MM,
   check,
+  copyright,
 }: {
   sizes: readonly SizedPieces[]
   title: string
   sampleSize?: string
   allowance?: number
   check?: GradedCheck
+  /** "© 2026 Ana, CC BY 4.0" (`exportCredit`). */
+  copyright?: string
 }) {
+  const credit = creditParts({ copyright })
   const checkLines = check ? gradedCheckLines(check) : []
   const keyHeight = NEST_KEY_MM + checkLines.length * NEST_CHECK_LINE_MM
   const sample = sizes.find((set) => set.size === sampleSize) ?? sizes[0]
@@ -234,7 +251,8 @@ export function patternNestSvg({
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}mm" height="${round(height)}mm" viewBox="0 0 ${round(width)} ${round(height)}" data-sizes="${escapeXml(sizeList.join(' '))}">`,
     `<title>${escapeXml(name)}: graded pattern nest, ${escapeXml(sizeList.join(', '))}</title>`,
-    `<desc>Millimetres, 1:1. Each piece's cut line in every size, nested from the hem's centre; the key gives each size's line. Dashed red: the sample size's sew line, ${allowance} mm inside. A graded draft from FLV's own grade rules, not a size standard: have a pattern maker check it before cutting.</desc>`,
+    `<desc>Millimetres, 1:1. Each piece's cut line in every size, nested from the hem's centre; the key gives each size's line. Dashed red: the sample size's sew line, ${allowance} mm inside. A graded draft from FLV's own grade rules, not a size standard: have a pattern maker check it before cutting.${credit.desc}</desc>`,
+    ...credit.metadata,
     `<defs><marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1a1c22"/></marker></defs>`,
     `<style>.cut{fill:none}.sew{fill:none;stroke:#e0141f;stroke-width:0.3;stroke-dasharray:3 2}.grain{stroke:#1a1c22;stroke-width:0.35}text{font-family:Helvetica,Arial,sans-serif;fill:#1a1c22;text-anchor:middle}.name{font-size:8px;font-weight:600}.size-label{font-size:4px;font-weight:600;text-anchor:start}.key-label{font-size:5px;text-anchor:start}.heading{font-size:6px;font-weight:600;text-anchor:start}.note{font-size:4px;text-anchor:start}.check{fill:#b3000c;font-weight:600}${sizeStyles}</style>`,
     `<text class="heading" x="${MARGIN_MM}" y="${MARGIN_MM}">${escapeXml(`${name}: graded draft, ${sizeList[0] ?? ''} to ${sizeList[sizeList.length - 1] ?? ''}`)}</text>`,

@@ -204,6 +204,13 @@ describe('no PII', () => {
     expect(route('a@b.co')).toBeUndefined()
   })
 
+  test('a publish keeps its audience and licence', () => {
+    expect(cleanProperties({ properties: { audience: 'public', licence: 'cc_by_nc_4' } })).toEqual({
+      audience: 'public',
+      licence: 'cc_by_nc_4',
+    })
+  })
+
   test('feedback keeps where it was opened from', () => {
     expect(cleanProperties({ properties: { entry: 'menu' } })).toEqual({ entry: 'menu' })
   })

@@ -134,7 +134,7 @@ describe.skipIf(!env)('mood boards against local Supabase', () => {
 
   test('publishing and remixing never carry the board', async () => {
     await api({ path: `designs/${designId}/renders`, method: 'POST', token: owner.token, body: { seq: 1, renders: RENDERS } })
-    const published = await api({ path: `designs/${designId}/publication`, method: 'POST', token: owner.token, body: { seq: 1 } })
+    const published = await api({ path: `designs/${designId}/publication`, method: 'POST', token: owner.token, body: { seq: 1, allowRemix: true } })
     const { slug } = (await published.json()) as { slug: string }
 
     const scene = await (await api({ path: `public/${slug}/scene?seq=1` })).text()

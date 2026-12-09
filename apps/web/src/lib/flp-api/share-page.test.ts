@@ -29,6 +29,7 @@ const PAYLOAD: PublicDesign = {
   seq: 4,
   publishedAt: '2026-10-31T10:00:00.000Z',
   garmentId: 'hoodie',
+  licence: 'all_rights_reserved',
   renders: {
     view_front: '/api/flp/public/3f9a1c22b7e04d11/image?seq=4',
     view_three_quarter: '/api/flp/public/3f9a1c22b7e04d11/image?view=view_three_quarter&seq=4',

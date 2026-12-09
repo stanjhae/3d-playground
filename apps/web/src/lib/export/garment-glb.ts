@@ -16,6 +16,8 @@ import {
   type Texture,
 } from 'three'
 
+import type { ExportCredit } from '../licence-credit.ts'
+
 /**
  * "3D model (GLB)" (M5): the studio's garment as drawn now, shaped and
  * fitted (or, in Pattern mode, draped), with its print baked into each
@@ -374,13 +376,39 @@ export function garmentExportScene({ meshes, trims, atlas }: { meshes: readonly 
   return { root, dispose: () => made.forEach((item) => item.dispose()) }
 }
 
-/** The garment (and its trims) as GLB bytes. GLTFExporter is its own chunk, fetched on first use. */
-export async function garmentGlb({ meshes, trims, atlas }: { meshes: readonly Mesh[]; trims?: Object3D | null; atlas: HTMLCanvasElement }) {
+/**
+ * The garment (and its trims) as GLB bytes. GLTFExporter is its own chunk,
+ * fetched on first use. `credit` (`licence-credit.ts`) goes in the file's
+ * `asset`, where glTF keeps copyright, so the credit travels with the model.
+ */
+export async function garmentGlb({
+  meshes,
+  trims,
+  atlas,
+  credit,
+}: {
+  meshes: readonly Mesh[]
+  trims?: Object3D | null
+  atlas: HTMLCanvasElement
+  credit?: ExportCredit
+}) {
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
   const { root, dispose } = garmentExportScene({ meshes, trims, atlas })
+  const exporter = new GLTFExporter()
+
+  if (credit) {
+    // The exporter has no option for these; a plugin sets them once the scene is written.
+    exporter.register((writer) => ({
+      afterParse: () => {
+        const { copyright, ...extras } = credit
+        // `json` is the writer's glTF document; three's types leave it out.
+        Object.assign((writer as unknown as { json: { asset: object } }).json.asset, { copyright, extras })
+      },
+    }))
+  }
 
   try {
-    return (await new GLTFExporter().parseAsync(root, { binary: true })) as ArrayBuffer
+    return (await exporter.parseAsync(root, { binary: true })) as ArrayBuffer
   } finally {
     dispose()
   }

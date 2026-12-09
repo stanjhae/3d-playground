@@ -72,18 +72,18 @@ test.beforeAll(async ({ browser }) => {
   await expect.poll(async () => (await frontImages({ page, designId })).length, { timeout: 30_000 }).toBe(1)
   originalAssetId = (await frontImages({ page, designId }))[0]!.assetId!
 
-  // The publish review offers the choice for a public design, on by default for
-  // a new publication. A link-only design (the first choice) can't be remixed.
+  // The publish review offers the choice for a public design, off until the
+  // designer ticks it (owner, 9 Dec). A link-only design (the first choice) can't be remixed.
   await openPanel({ page, name: 'Publish' })
   await page.getByRole('button', { name: 'Publish…' }).click()
   await expect(page.getByRole('radio', { name: 'Only people with the link' })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Let others remix this design' })).toHaveCount(0)
   await expect(page.getByTestId('publish-no-reuse')).toHaveText('People see pictures of it, never your design files. Link-only designs can’t be remixed.')
   await page.getByRole('radio', { name: 'Everyone' }).check()
-  await expect(page.getByRole('checkbox', { name: 'Let others remix this design' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Let others remix this design' })).not.toBeChecked()
   await page.getByRole('group', { name: 'Publish review' }).getByRole('button', { name: 'Cancel' }).click()
 
-  slug = await publishWithPlaceholders({ page })
+  slug = await publishWithPlaceholders({ page, allowRemix: true })
   await page.close()
 })
 
@@ -129,7 +129,7 @@ test('signed out, Remix goes through sign-in and lands in a credited copy that d
   expect(((await asset.json()) as { status: string }).status).toBe('ready')
 
   // Published, the remix credits the original, and the original lists it.
-  const remixSlug = await publishWithPlaceholders({ page })
+  const remixSlug = await publishWithPlaceholders({ page, allowRemix: true })
   await page.goto(`/s/${remixSlug}`)
   const remixOf = page.getByTestId('remix-of')
   await expect(remixOf).toHaveText('Remix of Remix source tee')
@@ -151,7 +151,7 @@ test('with remixes off there is no Remix, and the server refuses a copy', async 
   emails.push(email)
   await signIn({ page, email })
   const designId = await newDesign({ page, title: 'Closed tee' })
-  const closedSlug = await publishWithPlaceholders({ page })
+  const closedSlug = await publishWithPlaceholders({ page, allowRemix: true })
   const headers = { Authorization: `Bearer ${await token({ page })}` }
   const { head } = (await (await page.request.get(`/api/flp/designs/${designId}`, { headers })).json()) as { head: { seq: number } }
   const republished = await page.request.post(`/api/flp/designs/${designId}/publication`, { headers, data: { seq: head.seq, allowRemix: false } })

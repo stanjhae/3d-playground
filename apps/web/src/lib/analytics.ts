@@ -35,6 +35,8 @@ export type AnalyticsProperties = Record<string, AnalyticsValue | null | undefin
 /** The only property names an event may carry. */
 export const ALLOWED_PROPERTIES = [
   'action',
+  // Who can find a publish (link, public); was sent but dropped until 9 Dec.
+  'audience',
   'backdrop',
   'bucket',
   'count',
@@ -46,6 +48,8 @@ export const ALLOWED_PROPERTIES = [
   'format',
   'garment',
   'kind',
+  // A publish's licence: all_rights_reserved, cc_by_4, cc_by_nc_4.
+  'licence',
   'method',
   'neck',
   'panel',

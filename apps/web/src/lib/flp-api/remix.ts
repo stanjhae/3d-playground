@@ -2,10 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 import {
   type ApiError,
+  type PublicationLicence,
   type RemixInfo,
   type VersionResponse,
   apiError,
   apiErrorFromDatabase,
+  isPublicationLicence,
   parseRemixRequest,
   prepareContent,
 } from './contract.ts'
@@ -310,6 +312,22 @@ async function removeCopies({ admin, paths }: { admin: SupabaseClient; paths: st
       () => undefined,
     )
   }
+}
+
+/**
+ * The freest licence a remix may be published under: its source's licence
+ * while that is live, else all rights reserved (`flp_remix_licence_cap`).
+ * A failed read answers all rights reserved: the review then offers less,
+ * never more, and the database checks again on publish.
+ */
+export async function remixLicenceCap({ admin, designId }: { admin: SupabaseClient; designId: string }): Promise<PublicationLicence> {
+  const { data, error } = await admin.rpc('flp_remix_licence_cap', { p_design_id: designId })
+
+  if (error) {
+    console.error('flp remix licence cap failed', { code: error.code })
+  }
+
+  return isPublicationLicence(data) ? data : 'all_rights_reserved'
 }
 
 /**
