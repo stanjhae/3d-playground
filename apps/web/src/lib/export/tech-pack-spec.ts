@@ -2,25 +2,46 @@ import { MOTIF_LABELS } from '../base-motifs.ts'
 import type { CanonicalDocument, CanonicalLayer } from '../canonical-document.ts'
 import type { MaterialOverride } from '../design-schema.ts'
 import { getFabricById } from '../fabrics.ts'
+import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize } from '../fit-estimate.ts'
 import { shapeSpecFor } from '../garment-shape-params.ts'
 import { partLabel } from '../garments.ts'
 import { GRAPHIC_ASSETS } from '../graphics-library.ts'
 import { resolveTemplate } from '../template-manifest.ts'
 import { TEXT_FACE_CATALOGUE } from '../text-face-catalogue.ts'
-import { formatMm, type ExportPiece } from './pattern-pieces.ts'
-import type { PatternCollar } from '../pattern/pattern-document.ts'
-import { pocketPrintText, sewnEdgesText } from '../pattern/trims.ts'
+import { SEAM_ALLOWANCE_MM, formatMm, type ExportPiece } from './pattern-pieces.ts'
+import type { CanonicalPattern, PatternCollar } from '../pattern/pattern-document.ts'
+import { pocketPrintText, sewnEdgesText, trimName } from '../pattern/trims.ts'
 import { type GarmentTrims, type PanelScale, collarName, sewnEdgesWords } from '../trims/garment-trims.ts'
+import {
+  APPROVAL_STAGES,
+  SAMPLING_STATUS,
+  constructionRows,
+  designPatternFabric,
+  gradedPoms,
+  gradedSeamCheck,
+  isKnit,
+  mmCell,
+} from './sampling-draft.ts'
 
 /**
  * What a tech pack says about a design, as rows of words: its cloth and
  * colours, every layer on every side, the fonts and pictures it uses, its
- * shape, and its pattern pieces. Plain data, so it is unit tested; the PDF
- * only lays it out (`tech-pack.ts`).
+ * shape, its pattern pieces, a bill of materials, colourways and an empty
+ * approvals path; with a pattern, also the graded measurements, seams and
+ * stitches and seam check of a sampling draft (`sampling-draft.ts`). Plain
+ * data, so it is unit tested; the PDF only lays it out (`tech-pack.ts`).
  */
 
 export type SpecRow = { label: string; value: string; /** Colours to show as swatches beside it. */ swatches?: string[] }
-export type SpecSection = { title: string; rows: SpecRow[] }
+
+/** A column of a table section: its share of the page's width, and how its cells line up. */
+export type SpecColumn = { title: string; width: number; align?: 'left' | 'right' }
+
+/** A grid of cells, for the measurement, construction and approvals tables. */
+export type SpecTable = { columns: SpecColumn[]; rows: string[][]; /** Points: room to write in by hand (the approvals). */ minRowHeight?: number }
+
+/** Label and value rows, or a table; `note` is a line under the title. */
+export type SpecSection = { title: string; rows: SpecRow[]; note?: string; table?: SpecTable }
 
 const LIBRARY_PREFIX = 'asset_lib_'
 const GRAPHICS = new Map(GRAPHIC_ASSETS.map((asset) => [asset.id, asset]))
@@ -197,6 +218,169 @@ export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: Garment
   ]
 }
 
+/** Pattern-mode trims as rows of materials: the pockets are cut pieces, so only their count and cloth. */
+function patternTrimRows({ trims, collar }: { trims: CanonicalPattern['trims']; collar: PatternCollar | null }): SpecRow[] {
+  const buttons = trims?.buttons ?? []
+  const sizes = [...new Set(buttons.map((button) => formatMm(button.size)))]
+  return [
+    ...(trims?.pockets ?? []).map((pocket) => ({
+      label: trimName({ trims, id: pocket.id }),
+      value: `Patch pocket in self fabric, ${formatMm(pocket.w)} × ${formatMm(pocket.h)}${pocket.flap ? `, with a ${formatMm(pocket.flap.h)} flap` : ''} (cut piece, see Pattern pieces)`,
+    })),
+    ...(buttons.length ? [{ label: 'Buttons', value: `${buttons.length} × ${sizes.join(', ')} four-hole, colour to choose; placed as marked on the pieces` }] : []),
+    ...(collar ? [{ label: 'Collar', value: `Rib knit, ${formatMm(collar.height)} high, sewn to the neckline` }] : []),
+  ]
+}
+
+/** The design's first colour: the thread is matched to it. */
+function mainColor({ document }: { document: CanonicalDocument }) {
+  return (document.base.kind === 'solid' ? document.base.color : document.base.colors[0]!).toLowerCase()
+}
+
+/**
+ * The bill of materials: fabric (the studio's name for it; composition and
+ * weight are left for the designer, since a document doesn't hold them),
+ * trims, thread matched to the main colour, and the labels as placeholders.
+ * Care symbols are the designer's to choose: the sheet never picks them.
+ */
+export function bomRows({ document, pattern = null, trimRows = [] }: { document: CanonicalDocument; pattern?: CanonicalPattern | null; trimRows?: readonly SpecRow[] }): SpecRow[] {
+  const preset = document.base.fabric ? (getFabricById({ id: document.base.fabric })?.name ?? document.base.fabric) : null
+  const fallback = designPatternFabric({ fabricId: document.base.fabric })
+  const byCloth = new Map<string, string[]>()
+
+  for (const piece of pattern?.pieces ?? []) {
+    const cloth = piece.fabric ?? fallback
+    const named = cloth ? `${cloth[0]!.toUpperCase()}${cloth.slice(1)}` : null
+    const name = !cloth ? 'Cloth not set' : cloth === 'woven' ? 'Woven' : `${named} (${isKnit(cloth) ? 'knit' : 'woven'})`
+    byCloth.set(name, [...(byCloth.get(name) ?? []), piece.label])
+  }
+
+  const color = mainColor({ document })
+  const lower = pattern ? !pattern.pieces.some((piece) => piece.place.anchor === 'front' || piece.place.anchor === 'back') : false
+  return [
+    { label: 'Main fabric', value: `${preset ?? 'Not chosen'}${preset ? ' (the studio’s fabric)' : ''}. Composition and weight: to fill in`, swatches: [color] },
+    ...[...byCloth].map(([cloth, labels]) => ({ label: `Cut in ${cloth}`, value: labels.join(', ') })),
+    ...trimRows,
+    { label: 'Thread', value: `Sewing thread matched to the main colour ${color}; type and ticket to agree with the factory`, swatches: [color] },
+    {
+      label: 'Main label',
+      value: `Brand and size: to be designed. Placement: centre back, sewn into the ${lower ? 'waist' : 'neck'} seam (suggested)`,
+    },
+    {
+      label: 'Care label',
+      value: `Care symbols: to be chosen (ISO 3758). Fibre composition: to fill in. Placement: wearer’s left side seam, ${lower ? '100 mm below the waist' : '100 mm above the hem'} (suggested)`,
+    },
+  ]
+}
+
+/** The design as drawn is the first colourway; more are the designer's to add. */
+function colourwayRows({ document, overrides, trims }: { document: CanonicalDocument; overrides: readonly MaterialOverride[]; trims: GarmentTrims | null }): SpecRow[] {
+  const colors = designColors({ document, overrides })
+  const trimColors = unique([...(trims?.buttons ?? []).map((button) => button.color.toLowerCase()), ...(trims?.collar?.color ? [trims.collar.color.toLowerCase()] : [])])
+  return [
+    {
+      label: 'Colourway 1 (as designed)',
+      value: `Main ${mainColor({ document })}, thread matched${colors.length > 1 ? `; all colours ${colors.join(' ')}` : ''}${trimColors.length ? `; trims ${trimColors.join(' ')}` : ''}`,
+      swatches: unique([...colors, ...trimColors]),
+    },
+    { label: 'Further colourways', value: 'None yet: add each with its fabric, thread, trim and label colours' },
+  ]
+}
+
+const SIZE_COLUMN_WIDTH = 0.065
+
+/**
+ * The sections a factory samples from: graded points of measure, the
+ * seam and stitch table and the graded seam check. Only with a pattern;
+ * every value comes from its sew lines (`sampling-draft.ts`).
+ */
+export function samplingSections({ pattern, fabricId = null, sizes = FIT_SIZES, base = DEFAULT_FIT_SIZE }: { pattern: CanonicalPattern; fabricId?: string | null; sizes?: readonly FitSize[]; base?: FitSize }): SpecSection[] {
+  const poms = gradedPoms({ pattern, sizes, base })
+  const construction = constructionRows({ pattern, fallbackFabric: designPatternFabric({ fabricId }) })
+  const seams = gradedSeamCheck({ pattern, sizes, base })
+  const sizeTitle = (size: FitSize) => (size === base ? `${size} (sample)` : size)
+
+  return [
+    {
+      title: `Points of measure, graded (${sizes.length} sizes)`,
+      note: `Millimetres, measured flat on the pattern's sew lines, graded from the sample size ${base} by FLV's draft grade rules. Tolerances are draft tolerances, to agree with the factory.`,
+      rows: [],
+      table: {
+        columns: [
+          { title: 'Code', width: 0.04 },
+          { title: 'Point of measure', width: 0.14 },
+          { title: 'How to measure', width: 0.3 },
+          { title: 'Tol. ±', width: 0.06, align: 'right' },
+          ...sizes.map((size) => ({ title: sizeTitle(size), width: SIZE_COLUMN_WIDTH, align: 'right' as const })),
+        ],
+        rows: poms.map((pom) => [pom.code, pom.name, pom.how, mmCell(pom.toleranceMm), ...pom.sizes.map(({ mm }) => mmCell(mm))]),
+      },
+    },
+    {
+      title: 'Seams and stitches',
+      note: `Seam classes to ISO 4916, stitch types to ISO 4915, suggested from each seam's role and the cloth (knit or woven). Letters match the pattern pieces. Cut with a ${SEAM_ALLOWANCE_MM} mm seam allowance all round; stitch density to agree with the factory.`,
+      rows: [],
+      table: {
+        columns: [
+          { title: 'Seam', width: 0.045 },
+          { title: 'What', width: 0.13 },
+          { title: 'Joins', width: 0.17 },
+          { title: 'Length, mm', width: 0.1, align: 'right' },
+          { title: 'Seam class (ISO 4916)', width: 0.14 },
+          { title: 'Stitches (ISO 4915)', width: 0.18 },
+          { title: 'Status', width: 0.235 },
+        ],
+        rows: construction.map((row) => [row.label || '-', row.what, row.joins, row.length.replace(/ mm/g, ''), row.seamClass, row.stitches, row.note]),
+      },
+    },
+    {
+      title: 'Graded seam check',
+      note: `Each seam's two sides, measured in every size (${sizes.join(', ')}). A seam holds when its sides differ by no more than at ${base} plus 3 mm or 1% of its length. A sleeve cap is eased on purpose.`,
+      rows: [],
+      table: {
+        columns: [
+          { title: 'Seam', width: 0.05 },
+          { title: 'What', width: 0.18 },
+          { title: 'Joins', width: 0.22 },
+          { title: `Difference at ${base}, mm`, width: 0.13, align: 'right' },
+          { title: 'Worst difference, mm', width: 0.13, align: 'right' },
+          { title: 'In size', width: 0.08 },
+          { title: 'Holds in every size', width: 0.21 },
+        ],
+        rows: seams.map((seam) => [
+          seam.label,
+          seam.what,
+          seam.joins,
+          mmCell(seam.sampleMm),
+          mmCell(seam.worstMm),
+          // No size to name when no size differs at all.
+          seam.worstMm >= 0.05 ? seam.worstSize : '-',
+          seam.kind === 'ease' ? 'Eased on purpose' : seam.ok ? 'Yes' : `No: over the ${mmCell(seam.allowedMm)} mm allowed`,
+        ]),
+      },
+    },
+  ]
+}
+
+/** The approvals path, every sign-off left empty for a person to fill in on paper. */
+export function approvalsSection(): SpecSection {
+  return {
+    title: 'Approvals',
+    note: SAMPLING_STATUS,
+    rows: [],
+    table: {
+      columns: [
+        { title: 'Stage', width: 0.1 },
+        { title: 'What is checked', width: 0.44 },
+        { title: 'Approved by', width: 0.28 },
+        { title: 'Date', width: 0.18 },
+      ],
+      rows: APPROVAL_STAGES.map(({ stage, checks }) => [stage, checks, '', '']),
+      minRowHeight: 30,
+    },
+  }
+}
+
 export function techPackSpec({
   document,
   overrides = [],
@@ -204,6 +388,7 @@ export function techPackSpec({
   pieces = [],
   collar = null,
   garmentTrims = null,
+  pattern = null,
 }: {
   document: CanonicalDocument
   /** The render document's part colours (`DesignDocument.overrides`). */
@@ -214,6 +399,12 @@ export function techPackSpec({
   collar?: PatternCollar | null
   /** Trims anywhere, with how to name and measure each side (`garmentTrimRows`). */
   garmentTrims?: Parameters<typeof garmentTrimRows>[0] | null
+  /**
+   * The pattern the pieces were drawn from: with it the sheet adds the
+   * graded points of measure, the seams and stitches and the seam check.
+   * Without one (no Pattern mode) those are left out, with a note.
+   */
+  pattern?: CanonicalPattern | null
 }): SpecSection[] {
   const template = resolveTemplate(document.template)
   const regions = template.ok ? template.manifest.regions : {}
@@ -260,15 +451,25 @@ export function techPackSpec({
     sections.push({ title: 'Pattern pieces', rows: patternRows({ pieces }) })
   }
 
-  if (collar) {
-    sections.push({ title: 'Trims', rows: [{ label: 'Collar', value: `Rib knit, ${formatMm(collar.height)} high, sewn to the neckline` }] })
-  } else if (garmentTrims) {
-    const rows = garmentTrimRows(garmentTrims)
+  // Trims are materials: listed in the bill, Pattern mode's from the pattern, trims anywhere placed on their side.
+  const trimRows = pattern || collar ? patternTrimRows({ trims: pattern?.trims, collar }) : garmentTrims ? garmentTrimRows(garmentTrims) : []
+  sections.push({ title: 'Bill of materials', rows: bomRows({ document, pattern, trimRows }) })
+  sections.push({ title: 'Colourways', rows: colourwayRows({ document, overrides, trims: pattern ? null : (garmentTrims?.trims ?? null) }) })
 
-    if (rows.length) {
-      sections.push({ title: 'Trims', rows })
-    }
+  if (pattern) {
+    sections.push(...samplingSections({ pattern, fabricId: document.base.fabric }))
+  } else {
+    sections.push({
+      title: 'Measurements and construction',
+      rows: [
+        {
+          label: 'Not in this sheet',
+          value: 'This design has no pattern, so the graded points of measure, the seams and stitches and the graded seam check are left out. Turn on Pattern for the garment to add them.',
+        },
+      ],
+    })
   }
 
-  return sections.map((section) => (section.rows.length ? section : { ...section, rows: [{ label: '—', value: 'None' }] }))
+  sections.push(approvalsSection())
+  return sections.map((section) => (section.rows.length || section.table ? section : { ...section, rows: [{ label: '—', value: 'None' }] }))
 }

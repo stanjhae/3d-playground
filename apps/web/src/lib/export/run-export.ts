@@ -44,11 +44,6 @@ function currentPattern() {
   return pattern ? (TRIMS ? pattern : withoutTrims(pattern)) : null
 }
 
-function currentPieces() {
-  const pattern = currentPattern()
-  return pattern ? exportPieces({ pattern }) : []
-}
-
 /**
  * The pattern a pattern download draws: the design's own, or, for a
  * design with trims anywhere on a garment that has a pattern, the
@@ -150,13 +145,16 @@ export async function downloadTechPack({ canvas, overlays, onProgress }: { canva
   const state = useEditorStore.getState()
   const sheet = await designSheetCanvas({ document: state.document, garmentId: state.garmentId, title, view: null, overlays })
   const sides = sheet ? canvasPicture(sheet) : null
-  const pieces = currentPieces()
+  // The graded sampling draft comes from the pattern the pieces are drawn from; without one, the sheet says what it leaves out.
+  const pattern = currentPattern()
+  const pieces = pattern ? exportPieces({ pattern }) : []
   const sections = techPackSpec({
     document: getCanonicalDocument(),
     overrides: state.document.overrides,
     garmentLabel: getGarment({ garmentId: state.garmentId }).label,
     pieces,
-    collar: currentPattern()?.trims?.collar ?? null,
+    pattern,
+    collar: pattern?.trims?.collar ?? null,
     garmentTrims:
       TRIMS && !state.document.pattern && state.document.trims
         ? { trims: state.document.trims, panelLabel: (panel) => panelLabelOf({ panel }), scaleOf: (panel) => panelScaleOf({ panel }) }
