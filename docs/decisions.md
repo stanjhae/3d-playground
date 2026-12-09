@@ -59,6 +59,13 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **How, cheaply:** the shots are drawn from the live 3D scene, as the published stills are (`lib/shoot/render-shot.ts`): the renderer's own lights are re-aimed and re-coloured for each shot (new lights would recompile every material), its drawing buffer is set to the shot's size for one task and put back, and the backdrop is drawn in 2D under the see-through render. No new image assets, no new dependency, nothing stored on the server; nothing renders until "Take shots". The shots live only while the panel is open.
 - **Not in it:** fit, sizes or measurements, any claim of realism, phones (desktop width only, like Download image), poses, and garments the figure can't wear (they're shot on their own). Any change to the design: the shoot reads the figure and the artwork and writes nothing, so it adds no undo step and no save.
 
+## 9 Dec 2026: the virtual shoot on for beta
+
+**Decided by:** owner ("Switch on whatever doesn't need AI API key for now"); the shoot needs no AI and is a pilot, so it measures nothing unless testers can use it.
+
+- `VITE_FLP_SHOOT=true` in Vercel Production (beta.fashionleadervote.com) from 9 Dec. It writes nothing to a design, so turning it off again is safe. Measured by `shoot_taken` and `shoot_rated` (`docs/analytics.md`).
+- The beta flags journey in CI builds with it and runs `virtual-shoot.spec.ts`.
+
 ## 9 Dec 2026: Draw a garment and This or that on for beta
 
 **Decided by:** owner ("Switch on whatever doesn't need AI API key for now").

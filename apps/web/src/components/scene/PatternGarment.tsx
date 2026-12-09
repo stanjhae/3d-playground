@@ -7,7 +7,7 @@ import type { DesignDocument } from '../../lib/design-document'
 import type { MaterialOverride } from '../../lib/design-schema'
 import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
 import { shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
-import { buildPatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
+import { buildPatternScene, disposePatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
 import { withoutTrims } from '../../lib/pattern/trims'
 import { TRIMS } from '../../lib/studio-flags'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
@@ -136,6 +136,17 @@ export default function PatternGarment({
     const color = resolved.ok ? resolved.manifest.material.color : '#ffffff'
     return buildPatternScene({ mesh, render, panelUv, color })
   }, [mesh, panelUv, render])
+
+  // Each drape builds a new cloth; free the last one once it's off screen.
+  // `SeatedForm` clones the scene but shares its geometry, and disposes only
+  // its own cloned materials.
+  useEffect(() => {
+    if (!scene) {
+      return
+    }
+
+    return () => disposePatternScene({ scene })
+  }, [scene])
 
   // The flat sides shade what falls off each piece: the draped pattern's own shapes.
   useEffect(() => {

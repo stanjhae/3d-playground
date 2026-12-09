@@ -1,5 +1,7 @@
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Uint32BufferAttribute } from 'three'
 
+import { disposeObjectTree } from '../dispose-object.ts'
+
 import { BODY_LANDMARKS } from '../cloth/colliders.ts'
 import type { DrapedMesh } from '../cloth/drape-job.ts'
 import type { PanelId, PatternRender } from '../design-document.ts'
@@ -149,4 +151,9 @@ export function buildPatternScene({
   root.name = 'pattern-garment'
   root.add(cloth)
   return root
+}
+
+/** Free a scene `buildPatternScene` made: its cloth's geometry and base material. */
+export function disposePatternScene({ scene }: { scene: Group }) {
+  disposeObjectTree({ root: scene })
 }

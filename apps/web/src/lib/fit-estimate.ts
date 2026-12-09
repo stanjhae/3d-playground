@@ -158,7 +158,10 @@ const RAMP: readonly [number, [number, number, number]][] = [
   [26, [0.28, 0.36, 0.78]],
 ]
 
-/** The fit map's colour for `ease` centimetres (linear rgb, 0–1). */
+/**
+ * The fit map's colour for `ease` centimetres: sRGB 0–1, the same space as
+ * the legend (`easeLegend`). The 3D overlay converts it to linear.
+ */
 export function easeColor({ ease }: { ease: number }): [number, number, number] {
   if (ease <= RAMP[0]![0]) return RAMP[0]![1]
   for (let at = 1; at < RAMP.length; at += 1) {

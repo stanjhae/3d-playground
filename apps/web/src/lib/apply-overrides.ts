@@ -564,7 +564,31 @@ export function applyOverridesFromBases({
   maps?: Record<string, Texture>
   surface?: SurfaceChoice
 }) {
+  // The materials the last pass made are replaced below: free them, or each
+  // edit leaves its shader programs counted as in use.
+  const bases = new Set<Material>()
+
+  for (const base of baseMaterials.values()) {
+    for (const material of Array.isArray(base) ? base : [base]) {
+      bases.add(material)
+    }
+  }
+
+  const made = new Set<Material>()
+
+  for (const mesh of meshes) {
+    for (const material of meshMaterials({ mesh })) {
+      if (!bases.has(material)) {
+        made.add(material)
+      }
+    }
+  }
+
   restoreMeshMaterials({ meshes, baseMaterials })
+
+  for (const material of made) {
+    material.dispose()
+  }
 
   for (const mesh of meshes) {
     applyDesignOverrides({
