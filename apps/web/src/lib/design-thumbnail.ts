@@ -1,5 +1,6 @@
 import { type CanonicalDocument, readCanonicalDocument } from './canonical-document'
 import { type DesignSummary, getDesignVersion, getOwnedDesign, getPublication } from './flp-api/client'
+import { type PublicationStatus, isLivePublication } from './flp-api/contract'
 import { publicImagePath } from './flp-api/publication'
 import type { DraftThumbnailResponse } from './flp-api/thumbnail'
 import { getDraftThumbnail, onDraftThumbnailStored, thumbnailUploadSettled } from './flp-api/thumbnail-client'
@@ -66,10 +67,10 @@ export function storedRenderSrc({
   publication,
   headSeq,
 }: {
-  publication: { slug: string; status: 'published' | 'revoked'; seq: number | null } | null
+  publication: { slug: string; status: PublicationStatus; seq: number | null } | null
   headSeq: number | null
 }) {
-  if (!publication || publication.status !== 'published' || publication.seq === null || publication.seq !== headSeq) {
+  if (!publication || !isLivePublication({ status: publication.status }) || publication.seq === null || publication.seq !== headSeq) {
     return null
   }
 
@@ -90,7 +91,7 @@ export function pickThumbnail({
   draft,
 }: {
   headSeq: number | null
-  publication: { slug: string; status: 'published' | 'revoked'; seq: number | null } | null
+  publication: { slug: string; status: PublicationStatus; seq: number | null } | null
   draft: Pick<DraftThumbnailResponse, 'seq' | 'url'> | null
 }): { kind: 'render' | 'draft'; src: string } | { kind: 'still' } | null {
   if (headSeq === null) {
@@ -479,8 +480,8 @@ const free = (sources: string[]) => sources.forEach((url) => URL.revokeObjectURL
  * front, `print-face.ts`), with its images decoded, and the image URLs to
  * free once it is drawn.
  */
-async function projectDocument({ content }: { content: CanonicalDocument }) {
-  const uploaded = await resolveUploadedSources({ document: content })
+async function projectDocument({ content, fabric }: { content: CanonicalDocument; fabric: boolean }) {
+  const uploaded = await resolveUploadedSources({ document: content, fabric })
   const sources = Object.values(uploaded)
 
   try {
@@ -496,7 +497,8 @@ async function projectDocument({ content }: { content: CanonicalDocument }) {
 }
 
 async function drawFromDocument({ content }: { content: CanonicalDocument }): Promise<DesignThumbnail | null> {
-  const { document: projected, images, sources } = await projectDocument({ content })
+  // A flat still draws the print and the garment colour, never the cloth's maps.
+  const { document: projected, images, sources } = await projectDocument({ content, fabric: false })
 
   try {
     const atlas = rasterizeLayers({ document: projected, width: ATLAS_SIZE, height: ATLAS_SIZE, images })
@@ -531,7 +533,7 @@ export async function backfillDocument({ designId, seq }: { designId: string; se
   }
 
   // Its images decoded here too, so the garment's own load finds them at hand.
-  const { document, missingAssets, sources } = await projectDocument({ content: read.document })
+  const { document, missingAssets, sources } = await projectDocument({ content: read.document, fabric: true })
 
   if (missingAssets.length > 0) {
     free(sources)
@@ -550,7 +552,7 @@ async function loadThumbnail({ design, key }: { design: DesignSummary; key: stri
   // A still taken as the studio closed may still be on its way.
   await thumbnailUploadSettled({ designId: design.id })
   const [publication, draft] = await Promise.all([
-    design.visibility === 'published' ? getPublication({ designId: design.id }) : null,
+    design.visibility !== 'private' ? getPublication({ designId: design.id }) : null,
     getDraftThumbnail({ designId: design.id }),
   ])
   const picked = pickThumbnail({

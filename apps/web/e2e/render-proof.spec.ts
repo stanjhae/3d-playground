@@ -150,7 +150,7 @@ function difference({ page, one, two, type = 'image/png' }: { page: Page; one: s
 async function publish({ page }: { page: Page }) {
   await goToStep({ page, step: 'share' })
   const { seq } = await savedHead({ page })
-  await page.getByRole('button', { name: /^(Publish publicly…|Publish latest)$/ }).click()
+  await page.getByRole('button', { name: /^(Publish…|Publish latest)$/ }).click()
   await page.getByRole('button', { name: /^(Confirm publish|Publish v\d+)$/ }).click()
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
@@ -259,7 +259,7 @@ test('publishing with a figure tried on photographs the tee alone and on the fig
   const head = await savedHead({ page })
   expect(head.content.avatar).toEqual({ id: 'atelier-tall' })
   const { seq } = head
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await expect(page.getByTestId('publication-live')).toHaveAttribute('data-published-seq', String(seq), { timeout: 120_000 })

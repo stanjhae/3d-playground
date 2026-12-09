@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+import { storedCustomFabricAssetIds, withPublicCustomFabric } from '../fabric-import/custom-fabric.ts'
 import { LIBRARY_ASSET_PREFIX } from './contract.ts'
 import { PUBLIC_CACHE_CONTROL, PUBLIC_ROBOTS, findPublication, type Publication } from './publication.ts'
 
@@ -12,10 +13,11 @@ import { PUBLIC_CACHE_CONTROL, PUBLIC_ROBOTS, findPublication, type Publication 
  *
  * - `GET /public/:slug/scene?seq=` — the published version's document with
  *   hidden layers taken out and layer names and locks dropped (they are
- *   the owner's working notes, not the print). Never the owner, history,
+ *   the owner's working notes, not the print), and likewise an imported
+ *   fabric's name (made neutral) and composition. Never the owner, history,
  *   other versions or storage paths.
  * - `GET /public/:slug/asset/:assetId?seq=` — one uploaded image a visible
- *   layer of that version draws, streamed by us (a signed storage URL
+ *   layer (or the imported fabric) of that version draws, streamed by us (a signed storage URL
  *   would carry the owner ID). Only the exact bytes validated at upload
  *   (sha256), only while published, and only the published version.
  *
@@ -87,7 +89,16 @@ export function publicSceneDocument({ content }: { content: unknown }): { docume
     panels[panelId] = { ...panel, layers }
   }
 
-  return { document: { ...content, panels }, assetIds: [...assetIds] }
+  // An imported fabric's maps are what the garment is made of: always drawn.
+  for (const assetId of storedCustomFabricAssetIds({ base: content.base })) {
+    if (!assetId.startsWith(LIBRARY_ASSET_PREFIX)) {
+      assetIds.add(assetId)
+    }
+  }
+
+  // So are an imported fabric's name and composition.
+  const base = withPublicCustomFabric({ base: content.base })
+  return { document: { ...content, panels, ...(base !== undefined ? { base } : {}) }, assetIds: [...assetIds] }
 }
 
 /** Our stable URL for one uploaded image of the published version. */

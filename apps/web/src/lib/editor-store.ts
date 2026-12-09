@@ -2,7 +2,9 @@ import type { RemixLink } from './flp-api/contract'
 import type { MotifId } from './base-motifs'
 import { isLibraryAssetId } from './library-assets'
 import { patternAvailable, patternFit } from './pattern-fit'
-import type { CanonicalPattern } from './pattern/pattern-document'
+import type { CanonicalPattern, PatternFabric } from './pattern/pattern-document'
+import type { CanonicalCustomFabric } from './fabric-import/custom-fabric'
+import type { ImportedCustomFabric } from './fabric-import/import-fabric'
 import { drapeFabricFor, withDrapeFabric } from './pattern/fabric-drape'
 import type { CanonicalCommand } from './canonical-commands'
 import { create } from 'zustand'
@@ -265,6 +267,16 @@ type EditorState = {
    */
   baseFabricId: CanonicalFabricId | null
   /**
+   * The imported fabric the garment is made of (`base.customFabric`), read
+   * from the document like `baseFabricId`; null when none.
+   */
+  baseCustomFabric: CanonicalCustomFabric | null
+  /**
+   * The fabric last imported on this design, kept while another cloth is
+   * picked so its swatch can be picked again. Cleared by removing it.
+   */
+  recentImport: ImportedCustomFabric | null
+  /**
    * The canonical garment's base (kind, colours, size, turn), read from the
    * document so the pattern controls follow undo and reloads. Null on the
    * legacy stack.
@@ -306,6 +318,16 @@ type EditorState = {
    * Canonical garments only.
    */
   setBaseFabric: ({ fabricId }: { fabricId: CanonicalFabricId | null }) => void
+  /**
+   * Make the garment of an imported fabric (fabric import), as one undo
+   * step: its maps' drawable `sources` are registered, the garment colour
+   * becomes the fabric's own (so its colour map shows as scanned), and in
+   * Pattern mode the pieces are cut from its closest drape. False when
+   * refused (off a canonical garment, or by the validator).
+   */
+  applyCustomFabric: ({ imported, sources }: { imported: ImportedCustomFabric; sources?: Record<string, string> }) => boolean
+  /** Take the imported fabric off the garment, keeping its closest preset, and forget it. */
+  removeCustomFabric: () => void
   /**
    * Colourways (2 Dec), each change one undo step. Adding the first one
    * also names the design as drawn ("Original"); the new one is shown.
@@ -856,6 +878,7 @@ function syncFromStack({
       basePatternId: teeBasePattern({ base: tee.stack.document.base }),
       // So does the fabric (writer W): a reload shows the saved cloth.
       baseFabricId: tee.stack.document.base.fabric ?? null,
+      baseCustomFabric: tee.stack.document.base.customFabric ?? null,
       garmentBase: tee.stack.document.base,
       colourways,
       colourwayShown: shown,
@@ -875,6 +898,7 @@ function syncFromStack({
     redoCount: commandStack.future.length,
     limitNotice: null,
     baseFabricId: null,
+    baseCustomFabric: null,
     garmentBase: null,
     colourways: null,
     colourwayShown: null,
@@ -968,6 +992,18 @@ function patternFabricCommand({ fabricId, mapId }: { fabricId: string; mapId?: s
   const fabric = pattern ? drapeFabricFor({ fabricId, mapId }) : null
 
   if (!pattern || !fabric) {
+    return undefined
+  }
+
+  const next = withDrapeFabric({ pattern, fabric })
+  return next === pattern ? undefined : { type: 'setPattern', pattern: next }
+}
+
+/** The same, for an imported fabric's drape: its closest pattern cloth. */
+function patternDrapeCommand({ fabric }: { fabric: PatternFabric }): CanonicalCommand | undefined {
+  const pattern = teeActive() ? tee.stack.document.pattern : undefined
+
+  if (!pattern) {
     return undefined
   }
 
@@ -1201,6 +1237,8 @@ const INITIAL_EDITOR_STATE = {
   basePatternId: 'solid' as BasePatternId,
   baseFinishId: 'matte' as BaseFinishId,
   baseFabricId: null as CanonicalFabricId | null,
+  baseCustomFabric: null as CanonicalCustomFabric | null,
+  recentImport: null as ImportedCustomFabric | null,
   garmentBase: null as GarmentBase | null,
   colourways: null as CanonicalColourway[] | null,
   colourwayShown: null as string | null,
@@ -1699,6 +1737,62 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       tee = step.engine
       return syncFromStack()
     })
+  },
+  applyCustomFabric: ({ imported, sources = {} }) => {
+    if (!teeActive()) {
+      return false
+    }
+
+    const { customFabric, fabric } = imported
+    const base = tee.stack.document.base
+    // The garment colour becomes the cloth's own, so the scan shows as it is;
+    // a patterned base keeps its second colour.
+    const tone = customFabric.tone
+    const recolour: CanonicalCommand | undefined = !tone
+      ? undefined
+      : base.kind === 'solid'
+        ? { type: 'setBase', base: { kind: 'solid', color: tone } }
+        : { type: 'setBase', base: { ...base, colors: [tone, base.colors[1]] } }
+    const drape = patternDrapeCommand({ fabric: customFabric.drape })
+    const commands: CanonicalCommand[] = [
+      ...(recolour ? [recolour] : []),
+      { type: 'setCustomFabric', customFabric, fabric },
+      ...(drape ? [drape] : []),
+    ]
+    const step = runTeeCommand({
+      engine: { ...tee, assetSources: { ...tee.assetSources, ...sources } },
+      command: { type: 'batch', commands },
+    })
+
+    if (step.refusal || step.issues) {
+      set(syncFromStack({ extra: step.refusal ? { limitNotice: step.refusal } : {} }))
+      return false
+    }
+
+    tee = step.engine
+    set(syncFromStack({ extra: { recentImport: imported } }))
+    return true
+  },
+  removeCustomFabric: () => {
+    if (!teeActive() || !tee.stack.document.base.customFabric) {
+      set({ recentImport: null })
+      return
+    }
+
+    // The closest preset stays, and the pattern is cut from that cloth.
+    const fallback = tee.stack.document.base.fabric
+    const preset = fallback ? getFabricById({ id: fallback }) : undefined
+    const drape = preset ? patternFabricCommand({ fabricId: preset.id, mapId: preset.mapId }) : undefined
+    const command: CanonicalCommand = { type: 'setCustomFabric', customFabric: null }
+    const step = runTeeCommand({ engine: tee, command: drape ? { type: 'batch', commands: [command, drape] } : command })
+
+    if (step.refusal) {
+      set(syncFromStack({ extra: { limitNotice: step.refusal } }))
+      return
+    }
+
+    tee = step.engine
+    set(syncFromStack({ extra: { recentImport: null } }))
   },
   addSectionFill: ({ source, sides }) => {
     if (!teeActive()) {
@@ -3222,6 +3316,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       cloudLoad: get().cloudLoad + 1,
       title: cloud.title,
       importNotes: [],
+      // The last import's swatch belongs to the design it was made on.
+      recentImport: null,
       activeStroke: null,
       activeLayerEdit: null,
       selectedLayerId: null,

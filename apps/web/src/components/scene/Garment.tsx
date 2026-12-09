@@ -482,7 +482,7 @@ export function SeatedForm({
   useEffect(() => (picking ? watchPanelPointer() : undefined), [picking])
   const panelShapes = usePanelShapes((state) => (state.src === inkDocument.modelSrc ? state.shapes : null))
   // Only the fabrics this garment wears; a newly picked one shows once its maps land.
-  const loadedMaps = useFabricTextures({ mapIds: overrides.map((override) => override.mapId) })
+  const loadedMaps = useFabricTextures({ mapIds: overrides.map((override) => override.mapId), custom: overrides.map((override) => override.custom) })
   // The studio's Surface choice; anywhere else, each fabric's own relief.
   const storeSurface = useEditorStore((state) => state.surface)
   const surface = picking ? storeSurface : 'preset'

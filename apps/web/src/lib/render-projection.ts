@@ -6,6 +6,12 @@ import {
 } from './canonical-document.ts'
 import { type DesignDocument, type DesignLayer, type PanelId, type PanelSurface, documentFromDesign } from './design-document.ts'
 import type { Design, MaterialOverride } from './design-schema.ts'
+import {
+  CUSTOM_FABRIC_MAP_SLOTS,
+  type CanonicalCustomFabric,
+  customFabricRepeat,
+  customFabricTint,
+} from './fabric-import/custom-fabric.ts'
 import { getFabricById } from './fabrics.ts'
 import { templateHasShape } from './garment-shape-params.ts'
 import { CURRENT_TEMPLATE, TEMPLATE_IDS, type TemplateManifest, resolveTemplate } from './template-manifest.ts'
@@ -227,6 +233,58 @@ export function fabricSurface({ fabric }: { fabric: CanonicalFabricId }): Omit<M
   }
 }
 
+/**
+ * The 3D surface of an imported fabric (`base.customFabric`): the closest
+ * preset's surface, which draws until the maps load, with the import's own
+ * finish and maps over it. A map whose bytes aren't known here yet is left
+ * out; with none known, the preset alone draws.
+ */
+export function customFabricSurface({
+  customFabric,
+  fabric,
+  color,
+  assetSources,
+}: {
+  customFabric: CanonicalCustomFabric
+  fabric: CanonicalFabricId
+  color: string
+  assetSources: Record<string, string>
+}): Omit<MaterialOverride, 'meshName' | 'color'> {
+  // Sheerness and a coat are the preset's own guesses (chiffon, leather); a
+  // scan says neither, so the import is drawn opaque and uncoated, said
+  // outright so the renderer never falls back to the preset's (even while
+  // the preset draws for it, before its maps are known).
+  const { opacity: _opacity, clearcoat: _clearcoat, clearcoatRoughness: _coatRoughness, ...preset } = fabricSurface({ fabric })
+  const own = { opacity: 1, clearcoat: 0 }
+  const maps = Object.fromEntries(
+    CUSTOM_FABRIC_MAP_SLOTS.flatMap((slot) => {
+      const assetId = customFabric.maps[slot]?.assetId
+      const src = assetId ? assetSources[assetId] : undefined
+      return src ? [[slot, src]] : []
+    }),
+  ) as NonNullable<MaterialOverride['custom']>['maps']
+  const finish = {
+    roughness: customFabric.roughness ?? preset.roughness,
+    metalness: customFabric.metalness ?? preset.metalness,
+    ...(customFabric.sheen !== undefined ? { sheen: customFabric.sheen, sheenRoughness: 0.5, sheenColor: '#ffffff' } : {}),
+  }
+
+  if (Object.keys(maps).length === 0) {
+    return { ...preset, ...finish, ...own }
+  }
+
+  return {
+    ...preset,
+    ...finish,
+    ...own,
+    custom: {
+      maps,
+      repeat: customFabricRepeat({ repeatMm: customFabric.repeatMm }),
+      ...(maps.color && customFabric.tone ? { tint: customFabricTint({ color, tone: customFabric.tone }) } : {}),
+    },
+  }
+}
+
 export function toRenderDocument({
   document,
   assetSources = {},
@@ -412,7 +470,9 @@ export function toRenderDocument({
       garmentId: manifest.garmentId as DesignDocument['garmentId'],
       garmentVersion: manifest.geometry.kind === 'procedural' ? 2 : manifest.version,
       structural: { ...manifest.geometry.structural },
-      overrides: base.fabric
+      overrides: base.fabric && base.customFabric
+        ? [{ meshName: 'body', color: baseColor, ...customFabricSurface({ customFabric: base.customFabric, fabric: base.fabric, color: baseColor, assetSources }) }]
+        : base.fabric
         ? [{ meshName: 'body', color: baseColor, ...fabricSurface({ fabric: base.fabric }) }]
         : base.kind === 'solid' && baseColor === manifest.material.color
           ? []

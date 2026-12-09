@@ -68,6 +68,17 @@ export type MaterialOverride = {
   /** Surface relief (`fabric-detail.ts`) and its normal-map strength. */
   detailId?: DetailId
   detailScale?: number
+  /**
+   * An imported fabric (canonical `base.customFabric`): its maps' drawable
+   * URLs, how often one repeat fits a unit of fabric UV, and the colour the
+   * colour map is multiplied by (`customFabricTint`). Until its maps load,
+   * or if they fail, the rest of the override (the closest preset) is drawn.
+   */
+  custom?: {
+    maps: { color?: string; normal?: string; roughness?: string }
+    repeat: [number, number]
+    tint?: string
+  }
 }
 
 export type DesignMethod = 'draw' | 'tech' | 'combined'

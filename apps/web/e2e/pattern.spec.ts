@@ -123,7 +123,7 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   const designId = new URL(page.url()).searchParams.get('cloud')!
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   // Reshaped but unprinted: still blank artwork, so it takes the deliberate tick.
   await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()

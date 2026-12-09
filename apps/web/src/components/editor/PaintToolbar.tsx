@@ -36,6 +36,10 @@ import { LimitMeter } from './LimitMeter'
 import { ProColour } from './ProColour'
 import { Swatch } from '../ui/Swatch'
 import { Button } from '../ui/Button'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { useSessionStore } from '../../lib/auth/session-store'
+import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
+import { track } from '../../lib/assumption-events'
 
 function toolButtonClass({ selected }: { selected: boolean }) {
   return cn('min-h-11 border px-3', chromeTextClass(), {
@@ -87,6 +91,10 @@ export function PaintToolbar({
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [artworkError, setArtworkError] = useState<string | null>(null)
+  // First upload in this browser for this account: asked once whether the
+  // artwork is theirs to use. A dropped file waits here for the answer.
+  const ownerId = useSessionStore((state) => state.account?.userId ?? null)
+  const [askingRights, setAskingRights] = useState<{ file: File | null } | null>(null)
   const cloudDesign = useEditorStore((state) => state.cloud !== null)
   const [uploading, setUploading] = useState(false)
   // Counts this session's uploads, so the tray lists the newest first.
@@ -399,6 +407,12 @@ export function PaintToolbar({
               }
 
               event.preventDefault()
+
+              if (!artworkRightsConfirmed({ ownerId })) {
+                setAskingRights({ file })
+                return
+              }
+
               void placeFile({ file })
             }}
             className={cn(
@@ -412,6 +426,11 @@ export function PaintToolbar({
               disabled={uploading}
               aria-describedby={uploadHelpId}
               onClick={() => {
+                if (!artworkRightsConfirmed({ ownerId })) {
+                  setAskingRights({ file: null })
+                  return
+                }
+
                 fileRef.current?.click()
               }}
             >
@@ -422,6 +441,28 @@ export function PaintToolbar({
               Or drop an image here. PNG, JPEG, WebP or SVG; a big photo is made smaller to fit. A PNG with a transparent background sits cleanest on the cloth.
             </p>
           </div>
+          <ConfirmDialog
+            open={askingRights !== null}
+            title={ARTWORK_RIGHTS_COPY.title}
+            confirmLabel={ARTWORK_RIGHTS_COPY.confirm}
+            cancelLabel={ARTWORK_RIGHTS_COPY.cancel}
+            onConfirm={() => {
+              const dropped = askingRights?.file ?? null
+              confirmArtworkRights({ ownerId })
+              void track({ name: 'artwork_rights_confirmed' })
+              setAskingRights(null)
+
+              // Still inside the click, so the picker is allowed to open.
+              if (dropped) {
+                void placeFile({ file: dropped })
+              } else {
+                fileRef.current?.click()
+              }
+            }}
+            onCancel={() => setAskingRights(null)}
+          >
+            <p>{ARTWORK_RIGHTS_COPY.body}</p>
+          </ConfirmDialog>
           {uploadNote ? (
             <p role="status" className="font-body text-xs text-flv-muted">
               {uploadNote}

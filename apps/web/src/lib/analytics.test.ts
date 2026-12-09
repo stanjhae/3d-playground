@@ -18,7 +18,7 @@ import {
   scrubEvent,
   startAnalytics,
 } from './analytics'
-import { track } from './assumption-events'
+import { track, trackFabricImported } from './assumption-events'
 
 const fetchMock = vi.fn(async () => new Response('{}', { status: 201 }))
 
@@ -116,6 +116,20 @@ describe('track() fan-out with a key', () => {
     ])
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ name: 'publish_succeeded' })
+  })
+
+  test('a fabric import sends only its outcome, to PostHog alone', async () => {
+    const { sent, load } = fakeLoad()
+    await startAnalytics({ env: { VITE_POSTHOG_KEY: 'phc_test' }, load })
+
+    await trackFabricImported({ result: 'upload_failed' })
+    await trackFabricImported({ result: 'imported' })
+
+    expect(sent).toEqual([
+      ['fabric_imported', { result: 'upload_failed' }],
+      ['fabric_imported', { result: 'imported' }],
+    ])
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   test('events before PostHog loads wait, then go in order', async () => {

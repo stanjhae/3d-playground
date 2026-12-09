@@ -15,6 +15,14 @@
 
 export const PATTERN_VERSION = 1
 
+/**
+ * How many millimetres one unit of fabric UV covers: Pattern mode lays its
+ * fabric UVs at this scale (`pattern-scene.ts`), and an imported fabric
+ * scales its repeat by it (`fabric-import/custom-fabric.ts`). Here, not in
+ * the scene, so the document's validator can read it without three.js.
+ */
+export const FABRIC_REPEAT_MM = 400
+
 export const PATTERN_LIMITS = {
   pieces: 24,
   pointsPerPiece: 64,
