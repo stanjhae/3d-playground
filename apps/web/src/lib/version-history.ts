@@ -1,11 +1,19 @@
 import { MOTIF_LABELS } from './base-motifs'
 import {
   panelIdsOf,
+  shapeOf,
   type CanonicalDocument,
   type CanonicalLayer,
   type CanonicalPanelId,
   type Color,
+  type GarmentBase,
 } from './canonical-document.ts'
+import { serializeCanonicalValue } from './canonical-hash.ts'
+import { getFabricById } from './fabrics.ts'
+import { shapeSpecFor, shapeValueLabel, type GarmentShape, type ShapeField } from './garment-shape-params.ts'
+import { garmentPanels, getGarment, type StructuralFieldId } from './garments.ts'
+import { garmentOfTemplate } from './template-manifest.ts'
+import { collarName } from './trims/garment-trims.ts'
 import type { FlpResult } from './flp-api/client.ts'
 import {
   type VersionPage,
@@ -222,6 +230,359 @@ export function previewVersion({ document }: { document: CanonicalDocument }): V
   }))
 
   return { base, panels, layerCount: panels.reduce((sum, panel) => sum + panel.layers.length, 0) }
+}
+
+/**
+ * What a comparison lists, under four headings: the base and its colours,
+ * the layers on each side, the garment's shape sliders, and its fabric and
+ * structure (garment, neck, hem, sleeves, trims, pattern mode).
+ */
+export type VersionChangeGroup = 'base' | 'layers' | 'shape' | 'structure'
+
+export type VersionChange = {
+  group: VersionChangeGroup
+  /** Plain English, ready to list: "Front: added text “Hello”". */
+  label: string
+  /** Colours on each side, for swatches beside a colour change. */
+  colors?: { from: Color[]; to: Color[] }
+}
+
+export type VersionComparison = {
+  changes: VersionChange[]
+  /** Nothing a designer would see differs. */
+  same: boolean
+}
+
+export const VERSION_CHANGE_GROUP_LABELS: Record<VersionChangeGroup, string> = {
+  base: 'Base & colour',
+  layers: 'Layers',
+  shape: 'Shape',
+  structure: 'Fabric & structure',
+}
+
+const LAYER_KIND_WORDS: Record<CanonicalLayer['kind'], string> = {
+  text: 'text',
+  image: 'graphic',
+  fill: 'fill',
+  paint: 'paint',
+}
+
+/** "text “Hello”", "graphic “Crest”", "paint": a layer as a change names it. */
+function layerWords({ layer }: { layer: CanonicalLayer }) {
+  const name = layer.kind === 'text' ? (layer.name ?? layer.content) : layer.name
+  return name ? `${LAYER_KIND_WORDS[layer.kind]} “${name}”` : LAYER_KIND_WORDS[layer.kind]
+}
+
+/**
+ * A layer's content apart from whether it shows, for "changed" against
+ * "hid", in its stored form: a saved version comes back with its keys in
+ * the database's order and the draft holds unrounded numbers, and neither
+ * is a change.
+ */
+function layerBody({ layer }: { layer: CanonicalLayer }) {
+  return serializeCanonicalValue({ value: { ...layer, visible: true } })
+}
+
+function sameJson(a: unknown, b: unknown) {
+  return serializeCanonicalValue({ value: a ?? null }) === serializeCanonicalValue({ value: b ?? null })
+}
+
+function garmentOf({ document }: { document: CanonicalDocument }) {
+  return getGarment({ garmentId: garmentOfTemplate(document.template) })
+}
+
+function panelLabelFor({ panel, documents }: { panel: CanonicalPanelId; documents: CanonicalDocument[] }) {
+  for (const document of documents) {
+    const label = garmentPanels({ garmentId: garmentOf({ document }).id }).find((entry) => entry.id === panel)?.label
+
+    if (label) {
+      return label
+    }
+  }
+
+  return panel.charAt(0).toUpperCase() + panel.slice(1)
+}
+
+function baseColors({ base }: { base: GarmentBase }): Color[] {
+  return base.kind === 'solid' ? [base.color] : [...base.colors]
+}
+
+function degrees(radians: number | undefined) {
+  return `${Math.round(((radians ?? 0) * 180) / Math.PI)}°`
+}
+
+function compareBase({ older, newer }: { older: CanonicalDocument; newer: CanonicalDocument }): VersionChange[] {
+  const changes: VersionChange[] = []
+  const from = previewVersion({ document: older }).base
+  const to = previewVersion({ document: newer }).base
+
+  if (from.label !== to.label) {
+    changes.push({ group: 'base', label: `Base: ${from.label} → ${to.label}` })
+  }
+
+  const fromColors = baseColors({ base: older.base })
+  const toColors = baseColors({ base: newer.base })
+
+  if (!sameJson(fromColors, toColors)) {
+    changes.push({
+      group: 'base',
+      label: `Base colour${toColors.length === 1 && fromColors.length === 1 ? '' : 's'}: ${fromColors.join(', ')} → ${toColors.join(', ')}`,
+      colors: { from: fromColors, to: toColors },
+    })
+  }
+
+  if (older.base.kind !== 'solid' && newer.base.kind !== 'solid' && older.base.kind === newer.base.kind) {
+    if (older.base.period !== newer.base.period) {
+      changes.push({
+        group: 'base',
+        label: `Pattern size ${Math.round(older.base.period * 100)}% → ${Math.round(newer.base.period * 100)}%`,
+      })
+    }
+
+    if ((older.base.angle ?? 0) !== (newer.base.angle ?? 0)) {
+      changes.push({ group: 'base', label: `Pattern angle ${degrees(older.base.angle)} → ${degrees(newer.base.angle)}` })
+    }
+  }
+
+  const fromWays = older.colourways ?? []
+  const toWays = newer.colourways ?? []
+
+  if (fromWays.length !== toWays.length) {
+    const count = (ways: unknown[]) => (ways.length === 0 ? 'none' : String(ways.length))
+    changes.push({ group: 'base', label: `Colourways: ${count(fromWays)} → ${count(toWays)}` })
+  } else if (!sameJson(fromWays, toWays)) {
+    changes.push({ group: 'base', label: 'Colourways changed' })
+  }
+
+  return changes
+}
+
+function compareLayers({ older, newer }: { older: CanonicalDocument; newer: CanonicalDocument }): VersionChange[] {
+  const changes: VersionChange[] = []
+  const panels = [...new Set([...panelIdsOf({ document: newer }), ...panelIdsOf({ document: older })])]
+
+  for (const panel of panels) {
+    const label = panelLabelFor({ panel, documents: [newer, older] })
+    const before = older.panels[panel]?.layers ?? []
+    const after = newer.panels[panel]?.layers ?? []
+    const beforeById = new Map(before.map((layer) => [layer.id, layer]))
+    const afterIds = new Set(after.map((layer) => layer.id))
+    const say = (text: string) => changes.push({ group: 'layers', label: `${label}: ${text}` })
+
+    // Top of the stack first, as the layer list reads.
+    for (const layer of [...after].reverse()) {
+      const was = beforeById.get(layer.id)
+
+      if (!was) {
+        say(`added ${layerWords({ layer })}${layer.visible ? '' : ' (hidden)'}`)
+        continue
+      }
+
+      if (layerBody({ layer: was }) !== layerBody({ layer })) {
+        say(
+          was.kind === 'text' && layer.kind === 'text' && was.content !== layer.content && !layer.name
+            ? `edited text “${was.content}” → “${layer.content}”`
+            : `changed ${layerWords({ layer })}`,
+        )
+      }
+
+      if (was.visible !== layer.visible) {
+        say(`${layer.visible ? 'showed' : 'hid'} ${layerWords({ layer })}`)
+      }
+    }
+
+    for (const layer of [...before].reverse()) {
+      if (!afterIds.has(layer.id)) {
+        say(`removed ${layerWords({ layer })}`)
+      }
+    }
+
+    const kept = (layers: CanonicalLayer[], others: Set<string>) =>
+      layers.filter((layer) => others.has(layer.id)).map((layer) => layer.id)
+    const beforeIds = new Set(before.map((layer) => layer.id))
+
+    if (!sameJson(kept(before, afterIds), kept(after, beforeIds))) {
+      say('reordered layers')
+    }
+  }
+
+  return changes
+}
+
+function shapeLabel({ field, documents }: { field: ShapeField; documents: CanonicalDocument[] }) {
+  for (const document of documents) {
+    const control = shapeSpecFor({ template: document.template })?.controls.find((entry) => entry.field === field)
+
+    if (control) {
+      return control.label
+    }
+  }
+
+  const words = field.replace(/([A-Z])/g, ' $1').toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+function compareShape({ older, newer }: { older: CanonicalDocument; newer: CanonicalDocument }): VersionChange[] {
+  // Pattern mode folds the shape into its pieces; its changes are listed as structure.
+  const from: GarmentShape = older.pattern ? {} : shapeOf({ document: older })
+  const to: GarmentShape = newer.pattern ? {} : shapeOf({ document: newer })
+  const fields = [...new Set([...Object.keys(to), ...Object.keys(from)])] as ShapeField[]
+
+  return fields.flatMap((field) => {
+    const a = from[field] ?? 0
+    const b = to[field] ?? 0
+
+    if (a === b) {
+      return []
+    }
+
+    return [
+      {
+        group: 'shape' as const,
+        label: `${shapeLabel({ field, documents: [newer, older] })} ${shapeValueLabel({ field, value: a })} → ${shapeValueLabel({ field, value: b })}`,
+      },
+    ]
+  })
+}
+
+/**
+ * The garment's neck, hem and sleeve as its pinned template names them
+ * (`tee-crew-short`: a crew neck and short sleeves), for a garment that has
+ * those choices (`garments.ts`). A field the template doesn't name is left out.
+ */
+function structureOf({ document }: { document: CanonicalDocument }) {
+  const garment = garmentOf({ document })
+  const words = document.template.id.split('-')
+  const chosen = new Map<StructuralFieldId, { label: string; option: string }>()
+  const taken = new Set<string>()
+
+  for (const field of garment.structural ?? []) {
+    const option = field.options.find((entry) => words.includes(entry.id) && !taken.has(entry.id))
+
+    if (option) {
+      // "long" is both a hem and a sleeve: one template word answers one field.
+      taken.add(option.id)
+      chosen.set(field.id, { label: field.label, option: option.label })
+    }
+  }
+
+  return chosen
+}
+
+function fabricName(id: string | undefined) {
+  return id ? (getFabricById({ id })?.name ?? id) : 'Default'
+}
+
+function compareTrimList<T extends { id: string; panel: string }>({
+  before,
+  after,
+  noun,
+  documents,
+}: {
+  before: T[] | undefined
+  after: T[] | undefined
+  noun: string
+  documents: CanonicalDocument[]
+}): VersionChange[] {
+  const changes: VersionChange[] = []
+  const was = new Map((before ?? []).map((entry) => [entry.id, entry]))
+  const now = new Set((after ?? []).map((entry) => entry.id))
+  const where = (entry: T) => panelLabelFor({ panel: entry.panel, documents })
+
+  for (const entry of after ?? []) {
+    const old = was.get(entry.id)
+
+    if (!old) {
+      changes.push({ group: 'structure', label: `Added ${noun} on ${where(entry)}` })
+    } else if (!sameJson(old, entry)) {
+      changes.push({ group: 'structure', label: `Changed ${noun} on ${where(entry)}` })
+    }
+  }
+
+  for (const entry of before ?? []) {
+    if (!now.has(entry.id)) {
+      changes.push({ group: 'structure', label: `Removed ${noun} from ${where(entry)}` })
+    }
+  }
+
+  return changes
+}
+
+function compareStructure({ older, newer }: { older: CanonicalDocument; newer: CanonicalDocument }): VersionChange[] {
+  const changes: VersionChange[] = []
+  const documents = [newer, older]
+  const fromGarment = garmentOf({ document: older })
+  const toGarment = garmentOf({ document: newer })
+
+  if (fromGarment.id !== toGarment.id) {
+    changes.push({ group: 'structure', label: `Garment: ${fromGarment.label} → ${toGarment.label}` })
+  } else {
+    const from = structureOf({ document: older })
+    const to = structureOf({ document: newer })
+
+    for (const [field, after] of to) {
+      const before = from.get(field)
+
+      if (before && before.option !== after.option) {
+        changes.push({ group: 'structure', label: `${after.label}: ${before.option} → ${after.option}` })
+      }
+    }
+  }
+
+  if (older.base.fabric !== newer.base.fabric) {
+    changes.push({
+      group: 'structure',
+      label: `Fabric: ${fabricName(older.base.fabric)} → ${fabricName(newer.base.fabric)}`,
+    })
+  }
+
+  if (!older.pattern !== !newer.pattern) {
+    changes.push({ group: 'structure', label: newer.pattern ? 'Pattern mode turned on' : 'Pattern mode turned off' })
+  } else if (older.pattern && newer.pattern && !sameJson(older.pattern, newer.pattern)) {
+    changes.push({ group: 'structure', label: 'Pattern pieces changed' })
+  }
+
+  const fromCollar = older.trims?.collar
+  const toCollar = newer.trims?.collar
+
+  if (!fromCollar && toCollar) {
+    changes.push({ group: 'structure', label: `Added ${collarName(toCollar.style).toLowerCase()}` })
+  } else if (fromCollar && !toCollar) {
+    changes.push({ group: 'structure', label: `Removed ${collarName(fromCollar.style).toLowerCase()}` })
+  } else if (fromCollar && toCollar && fromCollar.style !== toCollar.style) {
+    changes.push({ group: 'structure', label: `Collar: ${collarName(fromCollar.style)} → ${collarName(toCollar.style)}` })
+  } else if (fromCollar && toCollar && !sameJson(fromCollar, toCollar)) {
+    changes.push({ group: 'structure', label: `Changed ${collarName(toCollar.style).toLowerCase()}` })
+  }
+
+  changes.push(
+    ...compareTrimList({ before: older.trims?.pockets, after: newer.trims?.pockets, noun: 'pocket', documents }),
+    ...compareTrimList({ before: older.trims?.buttons, after: newer.trims?.buttons, noun: 'button', documents }),
+  )
+
+  return changes
+}
+
+/**
+ * What changed from `older` to `newer`, in words, for side-by-side version
+ * comparison (FLV2-05). Pure, like `previewVersion`: it reads two stored
+ * documents and never reaches the editor store or the draft's revision.
+ */
+export function compareVersions({
+  older,
+  newer,
+}: {
+  older: CanonicalDocument
+  newer: CanonicalDocument
+}): VersionComparison {
+  const changes = [
+    ...compareBase({ older, newer }),
+    ...compareLayers({ older, newer }),
+    ...compareShape({ older, newer }),
+    ...compareStructure({ older, newer }),
+  ]
+
+  return { changes, same: changes.length === 0 }
 }
 
 export type RestoreOutcome =

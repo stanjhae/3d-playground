@@ -1,11 +1,29 @@
 import { describe, expect, test } from 'vitest'
 
+import type { Point2 } from '../pattern/triangulate'
+
 import { fixtureTeePattern } from '../pattern/pattern-fixtures'
 import { DXF_LAYERS, dxfBlockName, patternDxf } from './pattern-dxf'
-import { SEAM_ALLOWANCE_MM, exportPieces } from './pattern-pieces'
+import { NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, exportPieces } from './pattern-pieces'
 import { SVG_GAP_MM, patternSvg, placePiecesInRow } from './pattern-svg'
 
 const pieces = exportPieces({ pattern: fixtureTeePattern() })
+
+/** How far `point` is from the closed `ring`'s nearest edge. */
+function distanceToRing(point: Point2, ring: readonly Point2[]) {
+  let best = Infinity
+
+  for (let i = 0; i < ring.length; i += 1) {
+    const a = ring[i]!
+    const b = ring[(i + 1) % ring.length]!
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const t = Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(a[0] + t * dx - point[0], a[1] + t * dy - point[1]))
+  }
+
+  return best
+}
 
 describe('pattern SVG', () => {
   const svg = patternSvg({ pieces, title: 'Summer <Tee> & co' })
@@ -113,19 +131,41 @@ describe('pattern DXF', () => {
     expect(codes[sewAt + 1]).toEqual([8, DXF_LAYERS.sew])
   })
 
-  test('cuts notches in from the cut line, the allowance deep; marks a grain line and the piece notes', () => {
+  test('cuts notches in from the cut line, 5 mm deep, short of the sew line; marks a grain line and the piece notes', () => {
     // Notches are short lines now, not points (graded export): a cutter reads a line as a notch to cut.
     const notches = codes.flatMap(([code, value], index) => (code === 0 && value === 'LINE' && codes[index + 1]![1] === DXF_LAYERS.notch ? [index] : []))
     expect(notches).toHaveLength(pieces.reduce((sum, piece) => sum + piece.notches.length, 0))
     expect(codes.some(([code, value], index) => code === 0 && value === 'POINT' && codes[index + 1]![1] === DXF_LAYERS.notch)).toBe(false)
     const [x1, y1, x2, y2] = [2, 3, 5, 6].map((offset) => Number(codes[notches[0]! + offset]![1]))
-    expect(Math.hypot(x2! - x1!, y2! - y1!)).toBeCloseTo(SEAM_ALLOWANCE_MM, 2)
+    expect(NOTCH_DEPTH_MM).toBe(5)
+    expect(Math.hypot(x2! - x1!, y2! - y1!)).toBeCloseTo(NOTCH_DEPTH_MM, 2)
     const first = pieces[0]!.notches[0]!
-    expect([x2, y2]).toEqual([expect.closeTo(first.at[0], 2), expect.closeTo(first.at[1], 2)])
+    // From the cut line, in along the notch's own direction.
+    expect([x1, y1]).toEqual([expect.closeTo(first.cut[0], 2), expect.closeTo(first.cut[1], 2)])
+    expect([x2, y2]).toEqual([expect.closeTo(first.cut[0] - first.out[0] * NOTCH_DEPTH_MM, 2), expect.closeTo(first.cut[1] - first.out[1] * NOTCH_DEPTH_MM, 2)])
     expect(codes.filter(([code, value], index) => code === 0 && value === 'LINE' && codes[index + 1]![1] === DXF_LAYERS.grain)).toHaveLength(pieces.length)
     expect(dxf).toContain('Piece Name: Front')
     expect(dxf).toContain('Material: jersey')
     expect(dxf).toMatch(/Seam A: 440 mm to Back/)
+  })
+
+  test("each notch's outer end lies on the cut line, on the ray out from the seam's end, even at a corner", () => {
+    let corners = 0
+
+    for (const piece of pieces) {
+      for (const notch of piece.notches) {
+        expect(distanceToRing(notch.cut, piece.cutLine)).toBeLessThan(0.01)
+        const along = (notch.cut[0] - notch.at[0]) * notch.out[0] + (notch.cut[1] - notch.at[1]) * notch.out[1]
+        expect(Math.hypot(notch.cut[0] - notch.at[0], notch.cut[1] - notch.at[1])).toBeCloseTo(along, 6)
+        expect(along).toBeGreaterThanOrEqual(SEAM_ALLOWANCE_MM - 1e-6)
+        // A corner's bisector reaches the cut line further out than the allowance; the old fixed allowance fell short of it.
+        corners += along > SEAM_ALLOWANCE_MM + 0.5 ? 1 : 0
+        // 5 mm in from the cut line is still outside the sew line.
+        expect(along - NOTCH_DEPTH_MM).toBeGreaterThan(0)
+      }
+    }
+
+    expect(corners).toBeGreaterThan(0)
   })
 
   test('block names are safe', () => {

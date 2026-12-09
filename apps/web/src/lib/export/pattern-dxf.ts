@@ -1,6 +1,6 @@
 import type { Point2 } from '../pattern/triangulate.ts'
 import { DEFAULT_FIT_SIZE } from '../fit-estimate.ts'
-import { SEAM_ALLOWANCE_MM, type ExportPiece, type SizedPieces } from './pattern-pieces.ts'
+import { NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, type ExportPiece, type GradedCheck, gradedCheckLines, type SizedPieces } from './pattern-pieces.ts'
 import { pocketPrintText, sewnEdgesText } from '../pattern/trims.ts'
 import { SVG_GAP_MM } from './pattern-svg.ts'
 
@@ -8,9 +8,17 @@ import { SVG_GAP_MM } from './pattern-svg.ts'
  * Pattern pieces as a DXF that pattern CAD reads (CLO 3D, Browzwear, Gerber,
  * Lectra, Optitex, Valentina): R12 text in the AAMA/ASTM D6673 layout,
  * millimetres, y up. Each piece is a BLOCK placed once, with its layers by number:
- *   1 cut line · 2 turn points · 3 curve points · 4 notches · 7 grain line
+ *   1 cut line (the piece's boundary) and the piece's keyword text
+ *   2 turn points · 3 curve points (each a vertex of the layer 1 boundary)
+ *   4 notches (from the cut line, `NOTCH_DEPTH_MM` in) · 7 grain line
  *   8 internal lines (where a pocket is sewn on) · 11 cut-outs · 13 drill holes (buttons)
- *   14 sew line · 15 notes
+ *   14 sew line · 15 free-form notes (seam allowance, seam lengths, sew-onto, buttons)
+ *
+ * The keyword lines AAMA readers look for in a block (Gerber's, and
+ * Valentina's AAMA writer's) are on layer 1: `Piece Name:`, `Size:`,
+ * `Quantity:`, `Material:`, and any `Annotation:`. The style's own lines
+ * (`Style Name:`, `Sample Size:`, `Size List:`, `Units:`, `Annotation:`)
+ * are once, outside the blocks, on layer 1 too.
  *
  * Graded (`sizes`), there is one block per piece per size, named
  * `<piece>_<size>` with its own `Size:` note, and the sample size named once
@@ -79,7 +87,8 @@ class Writer {
 /**
  * The pieces as one DXF: `pieces` in one size, the size the pattern is
  * drawn in (`sampleSize`); or `sizes`, a graded set, one row of blocks
- * per size, `sampleSize` the one the others were graded from.
+ * per size, `sampleSize` the one the others were graded from, and
+ * `check` what grading couldn't keep true (an `Annotation:` each).
  */
 export function patternDxf({
   pieces = [],
@@ -87,12 +96,14 @@ export function patternDxf({
   sampleSize = DEFAULT_FIT_SIZE,
   title,
   allowance = SEAM_ALLOWANCE_MM,
+  check,
 }: {
   pieces?: readonly ExportPiece[]
   sizes?: readonly SizedPieces[]
   sampleSize?: string
   title: string
   allowance?: number
+  check?: GradedCheck
 }) {
   const out = new Writer()
   const graded = sizes !== undefined
@@ -138,9 +149,9 @@ export function patternDxf({
         out.polyline(DXF_LAYERS.sew, hole.sewLine, true)
       }
 
-      // A notch is a short cut in from the cut line to the sew line, the allowance deep, at a seam's end.
+      // A notch is a short cut in from the cut line, at a seam's end, short of the sew line.
       for (const notch of piece.notches) {
-        out.line(DXF_LAYERS.notch, [notch.at[0] + notch.out[0] * allowance, notch.at[1] + notch.out[1] * allowance], notch.at)
+        out.line(DXF_LAYERS.notch, notch.cut, [notch.cut[0] - notch.out[0] * NOTCH_DEPTH_MM, notch.cut[1] - notch.out[1] * NOTCH_DEPTH_MM])
       }
 
       // Trims: a pocket's placement as an internal line, a button as a drill hole.
@@ -154,17 +165,16 @@ export function patternDxf({
 
       out.line(DXF_LAYERS.grain, piece.grain[0], piece.grain[1])
       const middle: Point2 = [(piece.bounds.minX + piece.bounds.maxX) / 2, (piece.bounds.minY + piece.bounds.maxY) / 2]
+      // The keyword lines on layer 1, where AAMA readers look for them; the rest are notes.
+      const keywords = [`Piece Name: ${piece.label || piece.id}`, `Size: ${set.size}`, `Quantity: 1`, ...(piece.fabric ? [`Material: ${piece.fabric}`] : [])]
       const notes = [
-        `Piece Name: ${piece.label || piece.id}`,
-        `Size: ${set.size}`,
-        `Quantity: 1`,
-        ...(piece.fabric ? [`Material: ${piece.fabric}`] : []),
         `Seam allowance: ${allowance} mm`,
         ...(piece.sewnOnto ? [`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`, pocketPrintText({ print: piece.sewnOnto.print, host: piece.sewnOnto.label })] : []),
         ...piece.marks.buttons.map((button) => `Button at ${button.at[0]}, ${button.at[1]}: ${button.sizeMm} mm`),
         ...piece.seams.map((seam) => `Seam ${seam.label}: ${Math.round(seam.lengthMm * 10) / 10} mm to ${seam.joins}`),
       ]
-      notes.forEach((note, line) => out.text(DXF_LAYERS.note, [middle[0], middle[1] - line * 8], 5, note))
+      const lines = [...keywords.map((text) => ({ layer: DXF_LAYERS.cut, text })), ...notes.map((text) => ({ layer: DXF_LAYERS.note, text }))]
+      lines.forEach(({ layer, text }, line) => out.text(layer, [middle[0], middle[1] - line * 8], 5, text))
       out.pair(0, 'ENDBLK').pair(8, '0')
     })
   }
@@ -179,6 +189,7 @@ export function patternDxf({
     ...(graded ? [`Size List: ${sets.map((set) => set.size).join(' ')}`] : []),
     'Units: METRIC',
     ...(graded ? ["Annotation: Graded draft from FLV's own grade rules, not a size standard. Have a pattern maker check it before cutting."] : []),
+    ...(check ? gradedCheckLines(check).map((line) => `Annotation: ${line}`) : []),
   ]
   style.forEach((note, line) => out.text(DXF_LAYERS.cut, [0, -20 - line * 10], 5, note))
   // Each size a row of its pieces side by side, the smallest at the bottom.

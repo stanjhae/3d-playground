@@ -4,7 +4,9 @@ import { FIT_SIZES, type FitSize } from '../fit-estimate'
 import { runLength } from './families'
 import { GRADE_RULES, SEAM_DRIFT, girthGrade, gradeAll, gradePattern, lengthGrade, seamCheck, seamLengths, sizeBreaks } from './grading'
 import { type CanonicalPattern, type PatternPoint, checkPattern } from './pattern-document'
+import { splitEdge } from './outline-edit'
 import { fixtureTeePattern } from './pattern-fixtures'
+import { applyPatternOps } from './pattern-ops'
 import { PATTERN_TEMPLATE_KEYS, patternPresetFor, patternTemplateFor } from './templates'
 import { validateGeometry } from './validate-geometry'
 
@@ -269,5 +271,119 @@ describe('seamCheck', () => {
     expect(cap.kind).toBe('ease')
     expect(Math.abs(cap.diffMm - cap.baseDiffMm)).toBeGreaterThan(10)
     expect(cap.ok).toBe(true)
+  })
+})
+
+describe("a hood's neck edge, however it's drawn", () => {
+  const sew = (pattern: CanonicalPattern, base: CanonicalPattern) => seamCheck({ pattern, base }).filter((entry) => entry.kind === 'sew' && !entry.ok)
+
+  /** The hoodie with its hood edited, every size graded and checked: every sew seam within the sample's own difference. */
+  function gradesTrue(edit: (hood: PatternPoint[]) => void) {
+    const base = template('hoodie@1')
+    edit(outlineOf(base, 'hoodL'))
+    expect(validateGeometry({ pattern: base })).toEqual([])
+
+    for (const size of FIT_SIZES) {
+      const graded = gradePattern({ pattern: base, size })
+      expect(sew(graded, base), size).toEqual([])
+      expect(schemaProblems(graded), size).toEqual([])
+
+      // The hood's neck edges grow exactly as their necklines did, give or take whole-millimetre rounding.
+      for (const id of ['hoodFrontL', 'hoodBackL', 'hoodFrontR', 'hoodBackR']) {
+        const sample = seamLengths({ pattern: base }).find((entry) => entry.seam === id)!
+        const now = seamLengths({ pattern: graded }).find((entry) => entry.seam === id)!
+        expect(Math.abs(now.diffMm - sample.diffMm), `${id} ${size}`).toBeLessThan(1.5)
+      }
+    }
+  }
+
+  test('the back of the neck edge lifted 12 mm', () => {
+    gradesTrue((hood) => {
+      at(hood, 'hbB').y += 12
+    })
+  })
+
+  test('a point on the neck edge lifted 6 mm', () => {
+    gradesTrue((hood) => {
+      const index = hood.findIndex((point) => point.id === 'hSide')
+      hood.splice(index + 1, 0, { id: 'extra', x: hood[index]!.x + 50, y: 6 })
+    })
+  })
+
+  test('the neck edge curved through the side', () => {
+    gradesTrue((hood) => {
+      Object.assign(at(hood, 'hSide'), { k: 's', ho: [30, -8], hi: [-30, 8] })
+    })
+  })
+
+  test('a hood whose halves are drawn apart (one with a cut-out) fits each to its neckline', () => {
+    const edited = applyPatternOps({
+      pattern: template('hoodie@1'),
+      ops: [{ op: 'cutout', piece: 'hoodR', shape: 'keyhole', at: 'centre', dx: 70, dy: -4, wMm: 29, hMm: 65 }],
+    })
+    expect(edited.ok).toBe(true)
+    const base = edited.ok ? edited.pattern : template('hoodie@1')
+    expect(base.pieces.find((piece) => piece.id === 'hoodR')!.outline).toBeTruthy()
+
+    for (const size of FIT_SIZES) {
+      expect(sew(gradePattern({ pattern: base, size }), base), size).toEqual([])
+    }
+  })
+})
+
+describe('seam partners grade alike', () => {
+  test('a front that lost its template ids and roles grades as its back does', () => {
+    const base = template('tee-crew-short@7')
+    const front = base.pieces.find((piece) => piece.id === 'front')!
+    const rename = (id: string) => `p${id}`
+    front.outline = front.outline!.map((point) => ({ ...point, id: rename(point.id) }))
+    delete front.roles
+    base.seams = base.seams.map((seam) => {
+      const side = (entry: typeof seam.a) => (entry.piece === 'front' ? { ...entry, from: rename(entry.from), to: rename(entry.to) } : entry)
+      return { ...seam, a: side(seam.a), b: side(seam.b) }
+    })
+    expect(validateGeometry({ pattern: base })).toEqual([])
+
+    for (const size of FIT_SIZES) {
+      const graded = gradePattern({ pattern: base, size })
+      expect(seamCheck({ pattern: graded, base }).filter((entry) => !entry.ok), size).toEqual([])
+      // The front's side point lands where the back's does: one rule for both.
+      expect(at(outlineOf(graded, 'front'), 'parmR')).toEqual({ ...at(outlineOf(graded, 'back'), 'armR'), id: 'parmR' })
+    }
+  })
+})
+
+describe('smooth points stay smooth', () => {
+  test('a smooth point split onto a curve keeps its handles in one line in every size', () => {
+    const base = template('mixed@1')
+
+    for (const piece of base.pieces) {
+      let outline = piece.outline
+
+      if (!outline) {
+        continue
+      }
+
+      for (let i = outline.length - 1; i >= 0; i -= 1) {
+        if (outline[i]!.ho || outline[(i + 1) % outline.length]!.hi) {
+          outline = splitEdge({ outline, index: i, t: 0.3, id: `split${i}` })
+        }
+      }
+
+      piece.outline = outline
+    }
+
+    const kink = (point: PatternPoint) => {
+      const turn = Math.abs(Math.atan2(-point.hi![1], -point.hi![0]) - Math.atan2(point.ho![1], point.ho![0])) * (180 / Math.PI)
+      return Math.min(turn, 360 - turn)
+    }
+    const smooth = (pattern: CanonicalPattern) => pattern.pieces.flatMap((piece) => (piece.outline ?? []).filter((point) => point.k === 's' && point.hi && point.ho))
+    const sample = Math.max(...smooth(base).map(kink))
+    expect(smooth(base).length).toBeGreaterThan(4)
+
+    for (const size of FIT_SIZES.filter((entry) => entry !== 'M')) {
+      // Whole-millimetre handles can't be exactly in line; the longer one's line, the shorter laid back along it.
+      expect(Math.max(...smooth(gradePattern({ pattern: base, size })).map(kink)), size).toBeLessThanOrEqual(Math.max(sample, 6))
+    }
   })
 })

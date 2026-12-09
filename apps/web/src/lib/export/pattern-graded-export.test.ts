@@ -2,10 +2,13 @@ import { describe, expect, test } from 'vitest'
 
 import { FIT_SIZES } from '../fit-estimate'
 import type { Point2 } from '../pattern/triangulate'
-import { patternTemplateFor } from '../pattern/templates'
+import type { CanonicalPattern } from '../pattern/pattern-document'
+import { applyPatternOps } from '../pattern/pattern-ops'
+import { patternPresetFor, patternTemplateFor } from '../pattern/templates'
+import { validateGeometry } from '../pattern/validate-geometry'
 import { DXF_LAYERS, dxfSizedBlockName, patternDxf } from './pattern-dxf'
-import { exportGradedPieces, exportPieces } from './pattern-pieces'
-import { patternNestSvg } from './pattern-svg'
+import { NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, exportGradedPieces, exportPieces, gradedExport } from './pattern-pieces'
+import { NEST_STROKES, patternNestSvg } from './pattern-svg'
 
 /** Graded pattern downloads: a DXF block per piece per size, and an SVG nest of every size. */
 
@@ -110,6 +113,23 @@ function readDxf(dxf: string) {
 }
 
 const layerOf = (block: Block, type: string, layer: string) => block.entities.filter((entity) => entity.type === type && entity.layer === layer)
+const cutOf = (block: Block) => layerOf(block, 'POLYLINE', DXF_LAYERS.cut)[0]!.points
+
+/** How far `point` is from the closed `ring`'s nearest edge. */
+function distanceToRing(point: Point2, ring: readonly Point2[]) {
+  let best = Infinity
+
+  for (let i = 0; i < ring.length; i += 1) {
+    const a = ring[i]!
+    const b = ring[(i + 1) % ring.length]!
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const t = Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(a[0] + t * dx - point[0], a[1] + t * dy - point[1]))
+  }
+
+  return best
+}
 
 describe('graded DXF', () => {
   const graded = exportGradedPieces({ pattern: tee })
@@ -161,17 +181,52 @@ describe('graded DXF', () => {
 
       for (const notch of notches) {
         const [a, b] = notch.points as [Point2, Point2]
-        expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(10, 2)
+        expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(NOTCH_DEPTH_MM, 2)
+        // Its outer end on the cut line (layer 1).
+        expect(distanceToRing(a, cutOf(block))).toBeLessThan(0.01)
       }
     }
 
     // On the front: the neck's centre and the armhole's middle are smooth; the shoulder and the neck's ends turn.
     const front = read.blocks.find((block) => block.name === 'front_M')!
-    const coords = (entities: Entity[]) => entities.map((entity) => entity.points[0]!.join(','))
     const outline = tee.pieces.find((piece) => piece.id === 'front')!.outline!
-    const point = (id: string) => outline.find((entry) => entry.id === id)!
-    expect(coords(layerOf(front, 'POINT', DXF_LAYERS.curve)).sort()).toEqual(['neckC', 'armRm', 'armLm'].map((id) => `${point(id).x},${point(id).y}`).sort())
-    expect(coords(layerOf(front, 'POINT', DXF_LAYERS.turn))).toContain(`${point('neckR').x},${point('neckR').y}`)
+    // Somewhere within `[low, high]` millimetres of an outline point: a smooth point's cut-line vertex is the allowance out, a corner's up to twice that.
+    const near = (entities: Entity[], id: string, low: number, high: number) => {
+      const point = outline.find((entry) => entry.id === id)!
+      return entities.some((entity) => {
+        const distance = Math.hypot(entity.points[0]![0] - point.x, entity.points[0]![1] - point.y)
+        return distance >= low && distance <= high
+      })
+    }
+    const curves = layerOf(front, 'POINT', DXF_LAYERS.curve)
+    expect(curves).toHaveLength(3)
+
+    for (const id of ['neckC', 'armRm', 'armLm']) {
+      expect(near(curves, id, SEAM_ALLOWANCE_MM - 0.1, SEAM_ALLOWANCE_MM + 0.5), id).toBe(true)
+    }
+
+    expect(near(layerOf(front, 'POINT', DXF_LAYERS.turn), 'neckR', SEAM_ALLOWANCE_MM - 0.1, 2 * SEAM_ALLOWANCE_MM)).toBe(true)
+  })
+
+  test('every turn and curve point is a vertex of the layer 1 cut line, in every block', () => {
+    for (const block of read.blocks) {
+      const cut = cutOf(block)
+      const points = [...layerOf(block, 'POINT', DXF_LAYERS.turn), ...layerOf(block, 'POINT', DXF_LAYERS.curve)]
+      expect(points.length).toBeGreaterThan(0)
+
+      for (const point of points) {
+        const [x, y] = point.points[0]!
+        expect(Math.min(...cut.map(([cx, cy]) => Math.hypot(cx - x, cy - y))), block.name).toBeLessThan(0.01)
+      }
+    }
+
+    // A corner cut square (the tee's hem corners, at 90°, are not; a sharper one is) gives two turn points, both on the cut line.
+    const sharp = structuredClone(tee)
+    const front = sharp.pieces.find((piece) => piece.id === 'front')!.outline!
+    front.find((point) => point.id === 'hemR')!.x += 500
+    const piece = exportPieces({ pattern: sharp }).find((entry) => entry.id === 'front')!
+    expect(piece.vertices.length).toBeGreaterThan(front.length)
+    expect(piece.vertices.every((vertex) => piece.cutLine.some((point) => Math.hypot(point[0] - vertex.at[0], point[1] - vertex.at[1]) < 0.01))).toBe(true)
   })
 
   test('read back, the sample size is exactly the ungraded export, and every other size differs', () => {
@@ -272,5 +327,96 @@ describe('SVG nest', () => {
     const extents = FIT_SIZES.map(extent)
     expect(extents).toEqual([...extents].sort((a, b) => a - b))
     expect(new Set(extents).size).toBe(FIT_SIZES.length)
+  })
+})
+
+describe('keyword text', () => {
+  test("each block's AAMA keyword lines are on layer 1, its free-form notes on layer 15", () => {
+    const read = readDxf(patternDxf({ sizes: exportGradedPieces({ pattern: tee }), title: 'Tee' }))
+    const keyword = /^(Piece Name|Size|Quantity|Material|Category|Annotation):/
+
+    for (const block of read.blocks) {
+      const texts = block.entities.filter((entity) => entity.type === 'TEXT').map((entity) => ({ layer: entity.layer, text: read.value(entity.values, 1) }))
+      const keywords = texts.filter(({ text }) => keyword.test(text))
+      expect(keywords.map(({ text }) => text.split(':')[0])).toEqual(expect.arrayContaining(['Piece Name', 'Size', 'Quantity', 'Material']))
+      expect(keywords.every(({ layer }) => layer === DXF_LAYERS.cut)).toBe(true)
+      const notes = texts.filter(({ text }) => !keyword.test(text))
+      expect(notes.some(({ text }) => text.startsWith('Seam allowance:'))).toBe(true)
+      expect(notes.some(({ text }) => text.startsWith('Seam '))).toBe(true)
+      expect(notes.every(({ layer }) => layer === DXF_LAYERS.note)).toBe(true)
+    }
+
+    // The style's lines stay outside the blocks, on layer 1.
+    expect(read.entities.filter((entity) => entity.type === 'TEXT').every((entity) => entity.layer === DXF_LAYERS.cut)).toBe(true)
+  })
+})
+
+describe('the graded check', () => {
+  // A sample a pattern maker could make: the trousers' waist pulled in on the left only, front and back alike.
+  // Copied through JSON: the preset's front and back share their outline, and each is moved once.
+  const lopsided = JSON.parse(JSON.stringify(patternPresetFor({ templateId: 'trousers', templateVersion: 1, preset: 'shorts' })!.pattern)) as CanonicalPattern
+  for (const piece of lopsided.pieces) {
+    const waist = piece.outline?.find((point) => point.id === 'waistL')
+
+    if (waist) {
+      waist.x += 60
+    }
+  }
+
+  test('a set that grades true says nothing', () => {
+    const { sizes, check } = gradedExport({ pattern: tee })
+    expect(check).toEqual({ seams: [], pieces: [] })
+    expect(patternDxf({ sizes, title: 'Tee', check })).not.toContain('Seam check failed')
+    expect(patternNestSvg({ sizes, title: 'Tee', check })).not.toContain('data-check')
+  })
+
+  test('a seam that drifts in some sizes is named, with those sizes, in the DXF style notes and the SVG key; every size is still drawn', () => {
+    const { sizes, check } = gradedExport({ pattern: lopsided })
+    const outseam = check.seams.find((seam) => seam.seamId === 'outseamL')!
+    expect(outseam).toMatchObject({ label: 'A', between: 'Trousers front to Trousers back' })
+    expect(outseam.sizes).toContain('XXL')
+    expect(outseam.sizes).not.toContain('M')
+
+    const read = readDxf(patternDxf({ sizes, title: 'Shorts', check }))
+    const style = read.texts(read.entities)
+    const line = style.find((text) => text.startsWith('Annotation: Seam check failed: '))!
+    expect(line).toContain('A outseamL, Trousers front to Trousers back (')
+    expect(line).toContain('XXL')
+    expect(read.blocks).toHaveLength(FIT_SIZES.length * sizes[0]!.pieces.length)
+
+    const key = /<g class="key">([^]*?)<\/g>/.exec(patternNestSvg({ sizes, title: 'Shorts', check }))![1]!
+    expect(key).toMatch(/<text class="note check" data-check="failed"[^>]*>Seam check failed: A outseamL/)
+  })
+
+  test('a sample near a limit that a graded size breaks is still exported, the piece named', () => {
+    const near = applyPatternOps({
+      pattern: patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 6 })!.pattern,
+      ops: [
+        { op: 'cutout', piece: 'sleeveR', shape: 'teardrop', at: 'centre', dx: -14, dy: -60, wMm: 45, hMm: 96 },
+        { op: 'lengthen', mm: 310 },
+      ],
+    })
+    expect(near.ok).toBe(true)
+    const pattern = near.ok ? near.pattern : tee
+    expect(validateGeometry({ pattern })).toEqual([])
+    const { sizes, check } = gradedExport({ pattern })
+    expect(check.pieces).toEqual([{ name: 'Right sleeve', problem: 'has a cut-out too near an edge', sizes: ['XS'] }])
+    const read = readDxf(patternDxf({ sizes, title: 'Tee', check }))
+    expect(read.texts(read.entities)).toContain('Annotation: Check before cutting: Right sleeve has a cut-out too near an edge (XS)')
+  })
+})
+
+describe('nest strokes', () => {
+  test('the sample solid, every other size its own dash, none like the sew line', () => {
+    const svg = patternNestSvg({ sizes: exportGradedPieces({ pattern: tee }), title: 'Tee' })
+    const dashes = FIT_SIZES.map((_, slot) => /stroke-dasharray:([\d. ]+)/.exec(new RegExp(`\\.cut\\.s${slot}\\{[^}]*\\}`).exec(svg)![0])?.[1] ?? '')
+    const sample = FIT_SIZES.indexOf('M')
+    expect(dashes[sample]).toBe('')
+    const others = dashes.filter((_, slot) => slot !== sample)
+    expect(others.every((dash) => dash !== '')).toBe(true)
+    expect(new Set(others).size).toBe(others.length)
+    expect(others).not.toContain('3 2')
+    expect(/\.sew\{[^}]*stroke-dasharray:3 2/.test(svg)).toBe(true)
+    expect(NEST_STROKES.map((stroke): string => stroke.dash)).not.toContain('3 2')
   })
 })

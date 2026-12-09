@@ -39,21 +39,24 @@ import { type CanonicalPattern, type PatternPiece, type PatternPoint, type Patte
  *
  * How it moves a piece: each recognised piece (a bodice, skirt, trousers or
  * sleeve, found by its template point ids, or failing those its roles) gets
- * a smooth deformation. Between its levels (hem, waist, armpit, shoulder,
- * neck) the width increment W(y) and the reference half-width H(y) are
- * interpolated by height, and a point moves across by W(y) · x / H(y), so
- * the centre line (x = 0) stays put and a point on the side moves by the
+ * a smooth deformation; a body piece with neither left grades as the body
+ * piece it shares the most sew seams with. Between its levels (hem, waist,
+ * armpit, shoulder, neck) the width increment W(y) and the reference
+ * half-width H(y) are interpolated by height, and a point moves across by
+ * W(y) · x / H(y), so the centre line (x = 0) stays put and a point on the side moves by the
  * full increment. Height moves by a piecewise-linear lift, the hem fixed.
  * That works for user-edited outlines with extra points as well as for the
- * template's own. Handles move with their tips, so curves keep their shape.
+ * template's own. Handles go through the deformation's local linear part at
+ * their point, so curves keep their shape and a smooth point stays smooth.
  * Mirrored pieces follow their source. Every coordinate stays a whole
  * millimetre.
  *
  * Seams stay sewable: front and back of a bodice (or skirt, or trousers)
  * get the same rules, so side and shoulder seams grow alike; a sleeve's cap
  * is widened until it grows exactly as its armhole did; a hood's or band's
- * straight edge is stretched to its neckline's new length. `seamCheck`
- * measures the result.
+ * seam edge, level or not, straight or curved, is stretched across until
+ * it is as long as its neckline's new length (less the sample's own
+ * difference). `seamCheck` measures the result.
  */
 
 export type GradeRule = { perBreakMm: number; fullFromMm?: number }
@@ -177,7 +180,29 @@ function levelMap({ levels, lift }: { levels: Level[]; lift: Stop[] }): Map2 {
 /** Whole millimetres, halves away from zero so a piece's left and right stay mirror images; never −0. */
 const whole = (value: number) => Math.sign(value) * Math.round(Math.abs(value)) || 0
 
-/** A point through a deformation: its handles move with their tips. */
+/** Half the step, millimetres, of the central difference that reads a deformation's slope at a point. */
+const JACOBIAN_STEP_MM = 0.5
+
+/** The deformation's local linear part at (x, y): columns d/dx and d/dy. */
+function jacobian(map: Map2, x: number, y: number): [[number, number], [number, number]] {
+  const h = JACOBIAN_STEP_MM
+  const [rx, ry] = map(x + h, y)
+  const [lx, ly] = map(x - h, y)
+  const [ux, uy] = map(x, y + h)
+  const [dx, dy] = map(x, y - h)
+  return [
+    [(rx - lx) / (2 * h), (ry - ly) / (2 * h)],
+    [(ux - dx) / (2 * h), (uy - dy) / (2 * h)],
+  ]
+}
+
+/**
+ * A point through a deformation. Its handles go through the deformation's
+ * local linear part at the point, so a smooth point's two handles stay in
+ * one line; after rounding to whole millimetres, a smooth point's shorter
+ * handle is laid back along its longer one (as the editor does), so
+ * `k: 's'` stays smooth.
+ */
 function mapPoint(point: PatternPoint, map: Map2): PatternPoint {
   const [x, y] = map(point.x, point.y)
   const next: PatternPoint = { id: point.id, x: whole(x), y: whole(y) }
@@ -186,13 +211,21 @@ function mapPoint(point: PatternPoint, map: Map2): PatternPoint {
     next.k = point.k
   }
 
+  const [ddx, ddy] = point.hi || point.ho ? jacobian(map, point.x, point.y) : [[1, 0] as const, [0, 1] as const]
+
   for (const key of ['hi', 'ho'] as const) {
     const handle = point[key]
 
     if (handle) {
-      const [tx, ty] = map(point.x + handle[0], point.y + handle[1])
-      next[key] = [whole(tx - x), whole(ty - y)]
+      next[key] = [whole(ddx[0] * handle[0] + ddy[0] * handle[1]), whole(ddx[1] * handle[0] + ddy[1] * handle[1])]
     }
+  }
+
+  if (point.k === 's' && next.hi && next.ho) {
+    const [long, short] = Math.hypot(...next.hi) >= Math.hypot(...next.ho) ? (['hi', 'ho'] as const) : (['ho', 'hi'] as const)
+    const [lx, ly] = next[long]!
+    const scale = Math.hypot(...next[short]!) / (Math.hypot(lx, ly) || 1)
+    next[short] = [whole(-lx * scale), whole(-ly * scale)]
   }
 
   return next
@@ -337,6 +370,49 @@ function proportionalMap(piece: Drawn, grade: Grade): Map2 {
   return (x, y) => [x * (1 + grade.chestShare), base + (y - base) * tall]
 }
 
+/** Body kinds: drawn about a centre line at x = 0, hem at y = 0. */
+const BODY_KINDS: ReadonlySet<Kind> = new Set(['bodice', 'skirt', 'trousers'])
+
+/**
+ * The body piece a piece the rules can't place should grade as: one with
+ * no template ids and no roles left, drawn about its centre line as a
+ * body piece is (not a hood or a band), takes the deformation of the body
+ * piece it shares the most sew seams with (a front its back). Null for
+ * any other piece.
+ */
+function bodyPartner({ piece, seams, kinds, sourceOf }: { piece: Drawn; seams: readonly PatternSeam[]; kinds: ReadonlyMap<string, Kind>; sourceOf: ReadonlyMap<string, string> }) {
+  if (kinds.get(piece.id) !== 'other' || Object.values(piece.roles ?? {}).some((ids) => ids && ids.length > 0)) {
+    return null
+  }
+
+  const xs = piece.outline.map((point) => point.x)
+  const [left, right] = [Math.min(...xs), Math.max(...xs)]
+
+  if (left >= 0 || right <= 0 || Math.abs(left + right) > 0.1 * (right - left)) {
+    return null
+  }
+
+  const shared = new Map<string, number>()
+
+  for (const seam of seams.filter((entry) => entry.kind === 'sew')) {
+    const sources = new Set(seamSides(seam).map(({ side }) => sourceOf.get(side.piece) ?? side.piece))
+
+    if (!sources.has(piece.id)) {
+      continue
+    }
+
+    for (const other of sources) {
+      const kind = kinds.get(other)
+
+      if (other !== piece.id && kind && BODY_KINDS.has(kind)) {
+        shared.set(other, (shared.get(other) ?? 0) + 1)
+      }
+    }
+  }
+
+  return [...shared].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}
+
 // --- Seams -------------------------------------------------------------------
 
 type Outlines = ReadonlyMap<string, readonly PatternPoint[]>
@@ -372,6 +448,9 @@ type Across = ReturnType<typeof seamsAcross>[number]
 function totalLength(sides: readonly PatternSeamSide[], outlines: Outlines, sourceOf: ReadonlyMap<string, string>) {
   return sides.reduce((sum, side) => sum + sideLength({ side, outlines, sourceOf }), 0)
 }
+
+/** Bisection steps for a fitted width: far finer than a whole millimetre. */
+const FIT_STEPS = 40
 
 /**
  * The sleeve's width share whose cap grows exactly as much as its armhole
@@ -412,7 +491,7 @@ function fitSleeve({
   let low = -0.5
   let high = 0.5
 
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < FIT_STEPS; i += 1) {
     const middle = (low + high) / 2
 
     if (miss(middle) < 0) {
@@ -425,11 +504,22 @@ function fitSleeve({
   return sleeveMap(piece, grade, (low + high) / 2)
 }
 
+/** Passes over a band's edges: each edge's fit barely moves the others', so a few settle them. */
+const BAND_PASSES = 3
+
+/** How far a band edge's stretch may go either way. */
+const BAND_STRETCH = { min: 0.25, max: 4 } as const
+
 /**
- * A band's straight, level edges (a hood's neck edge, a waistband)
- * stretched along x to their partners' new lengths, piecewise between
- * the edges' ends; x = 0 (a hood's face edge) stays put. Null when the
- * piece has no such edge to fit.
+ * A band's seam edges (a hood's neck edge, a waistband) stretched along x
+ * until each is as long as its partners ask: its sample length plus as
+ * much as they grew, so each seam keeps the sample's own difference. The
+ * stretch is piecewise between the edges' ends, a gap between edges keeps
+ * its own width, and x = 0 (a hood's face edge) stays put. An edge that is
+ * level and straight takes its new length exactly; one that rises or
+ * curves is fitted by its length along the curve, a bisection on its
+ * stretch (as `fitSleeve` does), with `lift` (the hood's extra height)
+ * applied. Null when the piece has no edge to fit that runs across it.
  */
 function bandMap({
   piece,
@@ -437,19 +527,25 @@ function bandMap({
   baseOutlines,
   outlines,
   sourceOf,
+  lift,
+  graded,
 }: {
   piece: Drawn
   across: Across[]
   baseOutlines: Outlines
   outlines: Outlines
   sourceOf: ReadonlyMap<string, string>
-}): ((x: number) => number) | null {
+  lift: (y: number) => number
+  /** Whether a piece is graded by its own rules (a body or a sleeve): only those are fitted to. */
+  graded: (pieceId: string) => boolean
+}): Map2 | null {
   const at = new Map(piece.outline.map((point, index) => [point.id, index]))
-  // Each edge by its ends' x on the drawn piece, with the lengths its partners ask of it.
-  const edges = new Map<string, { from: number; to: number; wants: number[] }>()
+  // Each edge by its ends' x on the drawn piece, with the sides that run along it and the length each should come to.
+  const edges = new Map<string, { from: number; to: number; targets: { side: PatternSeamSide; want: number }[] }>()
 
   for (const { mine, others } of across) {
-    if (mine.length !== 1) {
+    // Another band's edge (a hood's crown to its other half) grows as this one does.
+    if (mine.length !== 1 || !others.every((other) => graded(sourceOf.get(other.piece) ?? other.piece))) {
       continue
     }
 
@@ -464,28 +560,19 @@ function bandMap({
       continue
     }
 
-    const run: PatternPoint[] = []
+    const from = Math.min(piece.outline[start]!.x, piece.outline[end]!.x)
+    const to = Math.max(piece.outline[start]!.x, piece.outline[end]!.x)
+    const sample = sideLength({ side, outlines: baseOutlines, sourceOf })
 
-    for (let i = start; ; i = (i + 1) % piece.outline.length) {
-      run.push(piece.outline[i]!)
-
-      if (i === end) {
-        break
-      }
-    }
-
-    const level = run.every((point) => Math.abs(point.y - run[0]!.y) <= 1 && !point.hi?.[1] && !point.ho?.[1])
-
-    if (!level) {
+    // An edge that runs more up than across can't be fitted by a stretch across.
+    if (to - from < 1 || to - from < sample / 3) {
       continue
     }
 
-    const from = Math.min(run[0]!.x, run[run.length - 1]!.x)
-    const to = Math.max(run[0]!.x, run[run.length - 1]!.x)
     const key = `${from}:${to}`
     const grow = totalLength(others, outlines, sourceOf) - totalLength(others, baseOutlines, sourceOf)
-    const edge = edges.get(key) ?? { from, to, wants: [] }
-    edge.wants.push(to - from + grow)
+    const edge = edges.get(key) ?? { from, to, targets: [] }
+    edge.targets.push({ side, want: sample + grow })
     edges.set(key, edge)
   }
 
@@ -496,40 +583,70 @@ function bandMap({
     return null
   }
 
-  // Breakpoints and where each lands: a fitted edge takes its new length, a gap between keeps its own.
-  const xs: number[] = [spans[0]!.from]
-  const moved: number[] = [spans[0]!.from]
+  const stretches = spans.map(() => 1)
+  const build = (): Map2 => {
+    // Breakpoints and where each lands: a fitted edge its stretch, a gap between keeps its own width.
+    const xs: number[] = [spans[0]!.from]
+    const moved: number[] = [spans[0]!.from]
 
-  for (const span of spans) {
-    if (span.from > xs[xs.length - 1]!) {
-      moved.push(moved[moved.length - 1]! + span.from - xs[xs.length - 1]!)
-      xs.push(span.from)
-    }
-
-    const want = span.wants.reduce((sum, value) => sum + value, 0) / span.wants.length
-    moved.push(moved[moved.length - 1]! + want)
-    xs.push(span.to)
-  }
-
-  const raw = (x: number) => {
-    if (x <= xs[0]!) {
-      return x + moved[0]! - xs[0]!
-    }
-
-    for (let i = 1; i < xs.length; i += 1) {
-      if (x <= xs[i]!) {
-        const span = xs[i]! - xs[i - 1]!
-        return moved[i - 1]! + (span > 0 ? ((x - xs[i - 1]!) * (moved[i]! - moved[i - 1]!)) / span : 0)
+    spans.forEach((span, index) => {
+      if (span.from > xs[xs.length - 1]!) {
+        moved.push(moved[moved.length - 1]! + span.from - xs[xs.length - 1]!)
+        xs.push(span.from)
       }
+
+      moved.push(moved[moved.length - 1]! + (span.to - span.from) * stretches[index]!)
+      xs.push(span.to)
+    })
+
+    const raw = (x: number) => {
+      if (x <= xs[0]!) {
+        return x + moved[0]! - xs[0]!
+      }
+
+      for (let i = 1; i < xs.length; i += 1) {
+        if (x <= xs[i]!) {
+          const span = xs[i]! - xs[i - 1]!
+          return moved[i - 1]! + (span > 0 ? ((x - xs[i - 1]!) * (moved[i]! - moved[i - 1]!)) / span : 0)
+        }
+      }
+
+      return x + moved[moved.length - 1]! - xs[xs.length - 1]!
     }
 
-    return x + moved[moved.length - 1]! - xs[xs.length - 1]!
+    // Keep x = 0 where it is, or else the breakpoint nearest it.
+    const anchor = xs[0]! <= 0 && xs[xs.length - 1]! >= 0 ? 0 : xs.reduce((best, x) => (Math.abs(x) < Math.abs(best) ? x : best))
+    const shift = anchor - raw(anchor)
+    return (x, y) => [raw(x) + shift, lift(y)]
   }
 
-  // Keep x = 0 where it is, or else the breakpoint nearest it.
-  const anchor = xs[0]! <= 0 && xs[xs.length - 1]! >= 0 ? 0 : xs.reduce((best, x) => (Math.abs(x) < Math.abs(best) ? x : best))
-  const shift = anchor - raw(anchor)
-  return (x) => raw(x) + shift
+  // How much longer than wanted an edge comes out, all its sides together, with the stretches as they stand.
+  const miss = (index: number) => {
+    const trial = new Map(outlines)
+    trial.set(piece.id, mapOutline(piece.outline, build()))
+    return spans[index]!.targets.reduce((sum, { side, want }) => sum + sideLength({ side, outlines: trial, sourceOf }) - want, 0)
+  }
+
+  for (let pass = 0; pass < BAND_PASSES; pass += 1) {
+    spans.forEach((_, index) => {
+      let low: number = BAND_STRETCH.min
+      let high: number = BAND_STRETCH.max
+
+      for (let i = 0; i < FIT_STEPS; i += 1) {
+        stretches[index] = (low + high) / 2
+
+        if (miss(index) < 0) {
+          low = stretches[index]!
+        } else {
+          high = stretches[index]!
+        }
+      }
+
+      stretches[index] = (low + high) / 2
+    })
+  }
+
+  return build()
 }
 
 // --- Grading -----------------------------------------------------------------
@@ -571,23 +688,38 @@ export function gradePattern({ pattern, size, base = DEFAULT_FIT_SIZE }: { patte
     }
   }
 
+  // A body piece that lost its template ids and roles grades as its partner does, so the seams between them grow alike.
+  for (const piece of drawn) {
+    const partner = bodyPartner({ piece, seams: graded.seams, kinds, sourceOf })
+    const map = partner === null ? undefined : maps.get(partner)
+
+    if (partner !== null && map) {
+      settle(piece, map)
+      tops.set(piece.id, tops.get(partner) ?? 0)
+      kinds.set(piece.id, kinds.get(partner)!)
+    }
+  }
+
   for (const piece of drawn.filter((entry) => kinds.get(entry.id) === 'sleeve')) {
     settle(piece, fitSleeve({ piece, grade, across: seamsAcross({ seams: graded.seams, group: groupOf(piece) }), baseOutlines, outlines, sourceOf }))
   }
 
   for (const piece of drawn.filter((entry) => kinds.get(entry.id) === 'other')) {
     const across = seamsAcross({ seams: graded.seams, group: groupOf(piece) })
-    const stretch = bandMap({ piece, across, baseOutlines, outlines, sourceOf })
-
-    if (stretch) {
-      // A hood grows a little taller too, its neck edge fixed.
-      const bottom = lowest(piece.outline)
-      const span = Math.max(1, highest(piece.outline) - bottom)
-      const taller = piece.roles?.hood ? lengthGrade({ rule: GRADE_RULES.hoodHeight, breaks: grade.breaks }) : 0
-      settle(piece, (x, y) => [stretch(x), y + (taller * (y - bottom)) / span])
-    } else {
-      settle(piece, proportionalMap(piece, grade))
-    }
+    // A hood grows a little taller too, its neck edge fixed.
+    const bottom = lowest(piece.outline)
+    const span = Math.max(1, highest(piece.outline) - bottom)
+    const taller = piece.roles?.hood ? lengthGrade({ rule: GRADE_RULES.hoodHeight, breaks: grade.breaks }) : 0
+    const band = bandMap({
+      piece,
+      across,
+      baseOutlines,
+      outlines,
+      sourceOf,
+      lift: (y) => y + (taller * (y - bottom)) / span,
+      graded: (pieceId) => kinds.get(pieceId) !== 'other' && maps.has(pieceId),
+    })
+    settle(piece, band ?? proportionalMap(piece, grade))
   }
 
   const mapFor = (pieceId: string) => {
