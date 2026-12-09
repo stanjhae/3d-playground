@@ -109,7 +109,7 @@ describe.skipIf(!env)('FLP remixing against local Supabase', () => {
   })
 
   test('a remix copies the published version and its image into the remixer’s own new draft, with credit', async () => {
-    const { slug, assetId, designId: originalId } = await publishedWithUpload({})
+    const { slug, assetId, designId: originalId } = await publishedWithUpload({ allowRemix: true })
 
     const info = (await (await api({ path: `public/${slug}/remix` })).json()) as RemixInfo
     expect(info).toEqual({ allowRemix: true, remixOf: null, count: 0, remixes: [] })
@@ -185,7 +185,8 @@ describe.skipIf(!env)('FLP remixing against local Supabase', () => {
   })
 
   test('a design published with remixes off is refused, in the page and on the server', async () => {
-    const { slug } = await publishedWithUpload({ allowRemix: false })
+    // No choice sent: remixing stays off (owner, 9 Dec).
+    const { slug } = await publishedWithUpload({})
 
     const info = (await (await api({ path: `public/${slug}/remix` })).json()) as RemixInfo
     expect(info.allowRemix).toBe(false)

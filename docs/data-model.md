@@ -258,7 +258,7 @@ A signed-in visitor presses **Remix** on a published design's page and gets a co
 | --- | --- | --- |
 | `GET /api/flp/public/:slug/remix` | Anyone | `{ allowRemix, remixOf, count, remixes }`: whether the designer allows remixes, what this design was remixed from (`{ slug, title, displayName }`, only while that is published), and its published remixes, newest first (at most 12 listed). Private remixes are never counted. `404` when unpublished or unknown. |
 | `POST /api/flp/public/:slug/remix` | Any account | `{ mutationKey, seq }` → `201` with the new design's version 1 (as `POST /designs`). `409` if `seq` is no longer the published version (the page is stale), `403 remix_off` if the designer turned remixes off, `404` when unpublished. A retry with the same key returns the same remix. Counts against the `remix` rate limit (10 a minute) and the 20-design and 100 MB quotas. |
-| `POST /api/flp/designs/:id/publication` | Owner | Now also takes `allowRemix` (boolean). Left out, a republish keeps the current choice and a first publish is on. |
+| `POST /api/flp/designs/:id/publication` | Owner | Now also takes `allowRemix` (boolean). Left out, a republish keeps the current choice and a first publish is off (since `20261209150000_flp_remix_off_by_default`; it was on before). |
 | `GET /api/flp/designs/:id` | Owner | A remix also has `remix: { from }`, where `from` is the original (`{ slug, title, displayName }`) while it is public, else `null`. |
 
 - **What is copied.** Exactly what the share page's 3D view already shows a stranger (`publicSceneDocument`): the published version's visible layers, without layer names and locks. Never a later draft, the history or hidden layers.

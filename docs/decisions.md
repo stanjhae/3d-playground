@@ -3,6 +3,13 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: remixing is off until the designer turns it on
+
+**Decided by:** owner ("Yes, untick it").
+
+- "Let others remix this design" starts unticked on a public publish, and the server's default for a first publication with no choice sent is no remixes (`20261209150000_flp_remix_off_by_default.sql`). Publishing grants nothing by default, as the Phase 2 report asks and the "Reuse" hint says ("Remixing only if you allow it").
+- Unchanged: a CC licence still allows remixing, link-only still forbids it, a republish with no choice keeps the current one, and existing publications keep what they have.
+
 ## 9 Dec 2026: import a sewing pattern (2D-to-3D Phase C), behind a flag
 
 **Decided by:** developer, from the 2D-to-3D plan (Phase C). For the founder to confirm before the flag goes on.
