@@ -132,7 +132,7 @@ async function publishDesign({ page, label, button, word }: { page: Page; label:
   await page.waitForTimeout(3_000)
 
   await openPanel({ page, name: 'Publish' })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   const blank = page.getByRole('checkbox', { name: 'Publish it with nothing on it' })
 
   if (await blank.isVisible().catch(() => false)) {

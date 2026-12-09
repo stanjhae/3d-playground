@@ -166,7 +166,7 @@ export function UserDetailPanel({ id, links }: { id: string; links: Links }) {
                       <td className="py-2 pr-4 [overflow-wrap:anywhere]">{link ? <a className="underline underline-offset-2" href={link} target="_blank" rel="noreferrer noopener">{design.title}</a> : design.title}</td>
                       <td className="py-2 pr-4 whitespace-nowrap">{formatDate(design.updatedAt)}</td>
                       <td className="py-2 text-right">
-                        {design.visibility === 'published' ? <Badge tone="good">Published</Badge> : <Badge tone="neutral">Private</Badge>}
+                        {design.visibility === 'published' ? <Badge tone="good">Published</Badge> : design.visibility === 'unlisted' ? <Badge tone="good">Link only</Badge> : <Badge tone="neutral">Private</Badge>}
                         {design.status === 'revoked' && design.revokedBy ? <span className={`block text-xs ${muted}`}>withdrawn by {design.revokedBy}</span> : null}
                       </td>
                     </tr>

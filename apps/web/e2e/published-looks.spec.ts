@@ -68,7 +68,7 @@ test('a design tried on its figure, in two colourways, publishes with their pict
   await expectSaved({ page })
 
   // The review says what else the page will show.
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await expect(page.getByRole('group', { name: 'Publish review' })).toContainText(
     'It also shows your design on its figure and each of its 2 colourways.',
   )

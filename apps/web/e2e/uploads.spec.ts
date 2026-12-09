@@ -159,3 +159,36 @@ test('an SVG is drawn to a PNG and placed; one with a script or outside link is 
   await page.waitForTimeout(2_000)
   expect(await frontImages({ page })).toHaveLength(1)
 })
+
+test('the first upload asks once that the artwork is yours; cancelling uploads nothing', async ({ page }) => {
+  test.setTimeout(120_000)
+  await openNewDesign({ page, label: 'artwork-rights' })
+  const button = page.getByRole('button', { name: 'Upload image' })
+  const dialog = page.getByRole('dialog', { name: 'Upload your own artwork' })
+  let choosers = 0
+  page.on('filechooser', () => {
+    choosers += 1
+  })
+
+  // Cancelled: no file picker, and it asks again next time.
+  await button.click()
+  await expect(dialog).toContainText('Only upload images you made or have permission to use.')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  expect(choosers).toBe(0)
+
+  // Confirmed: the file picker opens.
+  await button.click()
+  const first = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: 'I own it or may use it' }).click()
+  await first
+
+  // Then never again for this account, even after a reload.
+  await page.reload()
+  await expectSaved({ page })
+  await chooseTool({ page, tool: 'Upload' })
+  const again = page.waitForEvent('filechooser')
+  await button.click()
+  await again
+  await expect(dialog).toHaveCount(0)
+})

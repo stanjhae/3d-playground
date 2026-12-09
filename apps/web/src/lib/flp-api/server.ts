@@ -29,6 +29,7 @@ import {
   apiError,
   apiErrorFromDatabase,
   handleFromPath,
+  isLivePublication,
   isUuid,
   parseAcceptTermsRequest,
   parseCreateDesignRequest,
@@ -808,7 +809,7 @@ async function handleVersionHistory({
       .from('publications')
       .select('version_seq')
       .eq('design_id', designId)
-      .eq('status', 'published')
+      .in('status', ['published', 'unlisted'])
       .maybeSingle<{ version_seq: number | null }>(),
   ])
 
@@ -1430,6 +1431,7 @@ async function handleFeedback({
     return writeFailed({ fn: 'publication_feedback', error: publication.error })
   }
 
+  // Only listed designs: answers follow a vote, and link-only designs take none.
   if (!publication.data || publication.data.status !== 'published' || publication.data.version_seq == null) {
     return designUnavailable()
   }
@@ -1611,7 +1613,8 @@ async function handleColourwayPick({
     return writeFailed({ fn: 'publication_colourway_picks', error: publication.error })
   }
 
-  if (!publication.data || publication.data.status !== 'published' || !publication.data.design_id || publication.data.version_seq == null) {
+  // Link-only too: friends with the link can say which colourway they'd pick.
+  if (!publication.data || !isLivePublication({ status: publication.data.status }) || !publication.data.design_id || publication.data.version_seq == null) {
     return designUnavailable()
   }
 
@@ -2610,7 +2613,7 @@ async function routeFlpRequest({
         Array<{
           id: string
           title: string
-          visibility: 'private' | 'published'
+          visibility: 'private' | 'published' | 'unlisted'
           head_seq: number | null
           created_at: string
           updated_at: string
@@ -2625,14 +2628,14 @@ async function routeFlpRequest({
 
     // Each published design's public slug, so My Studio can show how it is
     // doing on the board. The owner reads only their own (RLS).
-    const publishedIds = data.filter((row) => row.visibility === 'published').map((row) => row.id)
+    const publishedIds = data.filter((row) => row.visibility !== 'private').map((row) => row.id)
     const slugs = new Map<string, string>()
 
     if (publishedIds.length > 0) {
       const { data: publications, error: publicationError } = await asUser
         .from('publications')
         .select('design_id, slug')
-        .eq('status', 'published')
+        .in('status', ['published', 'unlisted'])
         .in('design_id', publishedIds)
 
       // A missing standing is not worth failing the list for.

@@ -177,10 +177,10 @@ export function DesignsPanel({ links }: { links: Links }) {
                         </span>
                       </button>
                       <div className="flex flex-wrap items-center gap-2">
-                        {design.visibility === 'published' ? <Badge tone="good">Published</Badge> : <Badge tone="neutral">Private</Badge>}
+                        {design.visibility === 'published' ? <Badge tone="good">Published</Badge> : design.visibility === 'unlisted' ? <Badge tone="good">Link only</Badge> : <Badge tone="neutral">Private</Badge>}
                         {design.publication?.held ? <Badge tone="bad">Held</Badge> : null}
                         {link ? <ExternalLink href={link}>View</ExternalLink> : null}
-                        {design.visibility === 'published' ? (
+                        {design.visibility !== 'private' ? (
                           <button type="button" className={quietButton} disabled={busy === design.id} onClick={() => unpublish(design)}>
                             Unpublish
                           </button>

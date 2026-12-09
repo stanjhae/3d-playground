@@ -32,9 +32,11 @@ import { STILL_RENDERER_VERSION, isStillVersion, picturesOutdated, stillSupersed
 import {
   type ApiError,
   type PublicationResponse,
+  type PublicationStatus,
   type PublishResponse,
   apiError,
   apiErrorFromDatabase,
+  isLivePublication,
   parsePublishVersionRequest,
 } from './contract.ts'
 
@@ -58,6 +60,9 @@ import {
  *   ID in the path). The share page's 3D view reads a pared-down document
  *   through its own route (`public-scene.ts`). Unpublish makes it 404 at once, and nothing public is cached
  *   (#183), so no copy outlives the publication.
+ * - Link-only: status `unlisted` is live at its share link exactly like
+ *   `published`, but every listing (Vote, Ranking, profile, matchups,
+ *   remix) reads only `published`, so it appears in none of them.
  */
 
 // The view lists live in render-kinds.mjs, shared with the backup scripts.
@@ -109,6 +114,8 @@ export type PublicDesign = {
   colourways?: PublicColourway[]
   /** The designer's handle while their profile is public (`/u/:handle`); left out otherwise. */
   ownerHandle?: string
+  /** Shared by link only: listed nowhere, so no voting, comments or remix. Left out when public. */
+  linkOnly?: true
 }
 
 export type OwnerPublication = PublicationResponse & {
@@ -650,7 +657,7 @@ export async function uploadShareCard({
 
   if (
     !publication ||
-    publication.status !== 'published' ||
+    !isLivePublication({ status: publication.status }) ||
     publication.version_seq !== parsed.seq ||
     publication.title !== parsed.title ||
     (publication.display_name ?? null) !== parsed.displayName
@@ -755,7 +762,7 @@ export async function readOwnerPublication({
     : new Map()
   // A failed read offers no refresh: the panel stays as it was before.
   const outdated =
-    data?.status === 'published' && typeof data.version_seq === 'number'
+    isLivePublication({ status: data?.status }) && typeof data?.version_seq === 'number'
       ? await publishedPicturesOutdated({ client: asUser, designId, seq: data.version_seq }).catch(() => false)
       : false
 
@@ -855,8 +862,9 @@ export async function publishVersion({
       p_seq: parsed.request.seq,
       p_display_name: parsed.request.displayName ?? null,
       p_allow_remix: parsed.request.allowRemix ?? null,
+      p_audience: parsed.request.audience ?? null,
     })
-    .single<{ slug: string; status: 'published' | 'revoked'; version_seq: number | null; title: string; display_name: string | null }>()
+    .single<{ slug: string; status: PublicationStatus; version_seq: number | null; title: string; display_name: string | null }>()
 
   if (error) {
     const mapped = apiErrorFromDatabase({ code: error.code, message: error.message, details: error.details })
@@ -954,6 +962,8 @@ export type Publication = {
   seq: number
   publishedAt: string
   renderPaths: Map<string, string>
+  /** False for a link-only publication: live at its link, listed nowhere. */
+  listed: boolean
 }
 
 /** A live publication with its garment, for the pages that show it. */
@@ -992,7 +1002,7 @@ export async function findPublication({
     throw new Error('publication read failed', { cause: error })
   }
 
-  if (!publication || publication.status !== 'published' || !publication.design_id || !publication.version_seq) {
+  if (!publication || !isLivePublication({ status: publication.status }) || !publication.design_id || !publication.version_seq) {
     return null
   }
 
@@ -1017,6 +1027,7 @@ export async function findPublication({
     seq: publication.version_seq as number,
     publishedAt: publication.published_at as string,
     renderPaths,
+    listed: publication.status === 'published',
   }
 }
 
@@ -1154,6 +1165,7 @@ export function publicDesignPayload({ published }: { published: PublishedDesign 
     renders,
     ...(published.colourways ? { colourways: published.colourways } : {}),
     ...(published.ownerHandle ? { ownerHandle: published.ownerHandle } : {}),
+    ...(published.listed ? {} : { linkOnly: true as const }),
   }
 }
 
@@ -1165,7 +1177,9 @@ export function publicDesignPayload({ published }: { published: PublishedDesign 
 export async function shareCardOf({ published }: { published: Publication }) {
   const card = shareCardOfPath({ path: published.renderPaths.get(SHARE_CARD_KIND) })
 
-  if (!card) {
+  // The card carries the call to vote; a link-only design takes no votes,
+  // so its previews use the front view instead.
+  if (!card || !published.listed) {
     return null
   }
 

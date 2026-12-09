@@ -3,9 +3,18 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 9 Dec 2026: link-only sharing, and what publishing grants
+
+**Decided by:** developer, from the founder's Phase 2 validation report (8 Dec). For the founder to confirm.
+
+- **Link-only by default.** Publishing now asks who can find a design. "Only people with the link" is preselected for a first publish; "Everyone" lists it in Vote, Ranking and the profile as before. A republish keeps the current choice, and the live panel switches between them without new pictures. Why: 6 of 12 general respondents would share privately only, and 6 of 11 designers would share selected designs only (FLV2-05).
+- **How:** a third publication status, `unlisted` (`20261209090000_flp_unlisted_links.sql`), rather than a flag beside `published`. Every feed, vote, ranking, profile, comment, matchup and remix query reads only `published`, so a link-only design stays out of all of them without changing them. The share page, its pictures, share card and colourway picks accept both. A link-only design takes no votes, comments, remixes or matchups (and so no voter feedback), and can't allow remixing. Admin and ops counts of "published" still count listed designs only. Its link preview doesn't ask for votes: the description reads "… Shared on Fashion Leader Vote." and the image is the front view, not the 1200×630 card with its call to vote. The studio header says "Shared by link only". A publish request with no audience (an older client, or the API) keeps the current one, and a first one is public as before.
+- **Publishing grants pictures, not files.** The publish review says: "People see pictures of it, never your design files. Nobody can open, edit or reuse it unless you allow remixing." (Twinz studio: publishing must not authorise reuse.)
+- **Artwork rights, asked once.** The first upload in a browser for an account asks the person to confirm the artwork is theirs to use. The answer is kept in that browser only (`flv:artwork-rights:v1:<account>`), cleared when the account is deleted, and counted as `artwork_rights_confirmed`. No server record yet: if a takedown ever needs proof of the confirmation, add a column on `assets` then.
+
 ## 9 Dec 2026: fabric import (U3M) for beta, reader first
 
-**Decided by:** owner (fabric import brief: default on for beta).
+**Decided by:** developer, overnight, from the founder's Phase 2 validation report (FLV2-11: bring fabrics in from other tools). For the founder to confirm.
 
 - The Fabric tab offers "Import fabric (U3M)…" for a `.u3ma`, or a `.u3m` with its maps, from CLO, Browzwear, Vizoo or Swatchbook. The look (colour, normal and roughness maps at the file's real size) replaces the preset's; the drape is the closest preset's, from the file's open fields: weight, thickness and construction (`src/lib/fabric-import/drape-map.ts`). Vendor `custom` sections, such as Browzwear's stretch and bend, are not read: U3M 1.1 allows reading another company's section only with its agreement, and none has agreed with FLV. The copy says it plainly: a look and an approximate drape; check the real cloth before sampling.
 - It needs a saved (cloud) design, because the maps are uploads. Guests are asked to sign in.

@@ -1,5 +1,6 @@
 import { type CanonicalDocument, readCanonicalDocument } from './canonical-document'
 import { type DesignSummary, getDesignVersion, getOwnedDesign, getPublication } from './flp-api/client'
+import { type PublicationStatus, isLivePublication } from './flp-api/contract'
 import { publicImagePath } from './flp-api/publication'
 import type { DraftThumbnailResponse } from './flp-api/thumbnail'
 import { getDraftThumbnail, onDraftThumbnailStored, thumbnailUploadSettled } from './flp-api/thumbnail-client'
@@ -66,10 +67,10 @@ export function storedRenderSrc({
   publication,
   headSeq,
 }: {
-  publication: { slug: string; status: 'published' | 'revoked'; seq: number | null } | null
+  publication: { slug: string; status: PublicationStatus; seq: number | null } | null
   headSeq: number | null
 }) {
-  if (!publication || publication.status !== 'published' || publication.seq === null || publication.seq !== headSeq) {
+  if (!publication || !isLivePublication({ status: publication.status }) || publication.seq === null || publication.seq !== headSeq) {
     return null
   }
 
@@ -90,7 +91,7 @@ export function pickThumbnail({
   draft,
 }: {
   headSeq: number | null
-  publication: { slug: string; status: 'published' | 'revoked'; seq: number | null } | null
+  publication: { slug: string; status: PublicationStatus; seq: number | null } | null
   draft: Pick<DraftThumbnailResponse, 'seq' | 'url'> | null
 }): { kind: 'render' | 'draft'; src: string } | { kind: 'still' } | null {
   if (headSeq === null) {
@@ -551,7 +552,7 @@ async function loadThumbnail({ design, key }: { design: DesignSummary; key: stri
   // A still taken as the studio closed may still be on its way.
   await thumbnailUploadSettled({ designId: design.id })
   const [publication, draft] = await Promise.all([
-    design.visibility === 'published' ? getPublication({ designId: design.id }) : null,
+    design.visibility !== 'private' ? getPublication({ designId: design.id }) : null,
     getDraftThumbnail({ designId: design.id }),
   ])
   const picked = pickThumbnail({

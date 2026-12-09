@@ -152,6 +152,12 @@ describe('studio phone chrome', () => {
     expect(studioPhonePublishClass()).not.toContain('lg:left-6')
     expect(studioPhonePublishClass()).not.toContain('calc(50%')
   })
+
+  test('on Preview & Publish it is pinned, but the open review joins the flow so it never covers the tools', () => {
+    const classes = studioPhonePublishClass({ singleScroll: true }).split(' ')
+    expect(classes).toContain('lg:sticky')
+    expect(classes).toContain('lg:has-[[data-publish-review]]:static')
+  })
 })
 
 describe('studioSectionClass (#163)', () => {
