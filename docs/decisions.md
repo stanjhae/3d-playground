@@ -20,7 +20,7 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Edges are named as the families name theirs** (waist, hem, neck, side, armhole, cuff, hood), so a skirt's or trousers' waist holds it up as it drapes, and grading and the cloth collar work on imported pieces. A lower piece whose waist isn't one edge is said to slip before it's used.
 - **Not in it:** a photo of a paper pattern piece; half pieces cut on the fold (they come in as drawn, unfolded); internal lines (darts, pleats, placement marks), grain lines and drill holes are not kept; the old pattern's trims are taken off (said in the import).
 - **Meshing changed with it (drape engine 2).** Pieces are now meshed by a constrained Delaunay triangulation (Delaunator and Constrainautor) that keeps every outline edge, which imported outlines need. Stored drapes are keyed by engine as well as solver version (`20261210090000_flp_pattern_mesh_engine.sql`), so designs saved under engine 1 keep loading their stored meshes and new drapes are stored under engine 2 (decision rule 2). Every template drapes settled and repeatably under engine 2, in 8.5 s for all thirteen against 8.9 s before. **The migration has to be pushed to beta by hand before this deploys** (merging doesn't apply it).
-- **Budget:** all JS went from 900 to 950 KiB with the owner's approval (`docs/baseline.md`, 9 Dec). The import is a lazy chunk (26 KiB gzip) built only with the flag on.
+- **Budget:** all JS went from 915 to 970 KiB with the owner's approval (`docs/baseline.md`, 9 Dec). The import is a lazy chunk (26 KiB gzip) built only with the flag on.
 - **Licence-safe fixtures:** the Seamly2D- and FreeSewing-style test files are drawn by scripts in the repo (`src/lib/pattern-import/fixtures/`), so they carry no one else's pattern.
 - Measured by `pattern_edit` with `action: pattern_imported` (`docs/analytics.md`).
 
@@ -46,6 +46,13 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Measured by `shoot_rated`:** one question under the contact sheet, one tap: "Useful for my work" / "Needs more realism" / "Not useful". `shoot_taken` counts shoots (`shots`, `backdrop`, `figure`). Both in `docs/analytics.md`. The pilot passes if designers mostly answer "Useful for my work"; a lot of "Needs more realism" says the renderer, not the idea, is the gap.
 - **How, cheaply:** the shots are drawn from the live 3D scene, as the published stills are (`lib/shoot/render-shot.ts`): the renderer's own lights are re-aimed and re-coloured for each shot (new lights would recompile every material), its drawing buffer is set to the shot's size for one task and put back, and the backdrop is drawn in 2D under the see-through render. No new image assets, no new dependency, nothing stored on the server; nothing renders until "Take shots". The shots live only while the panel is open.
 - **Not in it:** fit, sizes or measurements, any claim of realism, phones (desktop width only, like Download image), poses, and garments the figure can't wear (they're shot on their own). Any change to the design: the shoot reads the figure and the artwork and writes nothing, so it adds no undo step and no save.
+
+## 9 Dec 2026: the virtual shoot on for beta
+
+**Decided by:** owner ("Switch on whatever doesn't need AI API key for now"); the shoot needs no AI and is a pilot, so it measures nothing unless testers can use it.
+
+- `VITE_FLP_SHOOT=true` in Vercel Production (beta.fashionleadervote.com) from 9 Dec. It writes nothing to a design, so turning it off again is safe. Measured by `shoot_taken` and `shoot_rated` (`docs/analytics.md`).
+- The beta flags journey in CI builds with it and runs `virtual-shoot.spec.ts`.
 
 ## 9 Dec 2026: Draw a garment and This or that on for beta
 

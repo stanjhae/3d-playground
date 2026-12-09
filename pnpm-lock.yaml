@@ -305,6 +305,9 @@ importers:
       three:
         specifier: ^0.185.1
         version: 0.185.1
+      three-mesh-bvh:
+        specifier: ^0.8.3
+        version: 0.8.3(three@0.185.1)
       web-vitals:
         specifier: ^6.2.3
         version: 6.2.3
