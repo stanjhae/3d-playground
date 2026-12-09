@@ -47,6 +47,18 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   await expect(page.getByTestId('shape-rail')).toHaveCount(0)
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
 
+  // Expanded, the pieces fill most of the screen: the tools scroll beside
+  // them and never squeeze the sheet away (it measured 0 px on beta, 10 Dec).
+  await editor.getByRole('button', { name: 'Expand' }).click()
+  await expect(editor).toHaveAttribute('data-expanded', 'true')
+  const sheet = page.getByTestId('pattern-sheet')
+  await expect.poll(async () => (await sheet.boundingBox())?.height ?? 0).toBeGreaterThan(300)
+  // The front piece is drawn large, not a thumbnail.
+  await expect.poll(async () => (await page.locator('[data-piece-fill="front"]').boundingBox())?.height ?? 0).toBeGreaterThan(150)
+  await test.info().attach('expanded editor', { body: await page.screenshot(), contentType: 'image/png' })
+  await editor.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByTestId('pattern-editor')).toHaveAttribute('data-expanded', 'false')
+
   // Deepen the neckline from the keyboard: 10 mm a press, each its own step.
   const neck = editor.locator('[data-point="front:neckC"]')
   await neck.focus()

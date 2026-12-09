@@ -358,15 +358,13 @@ export default function PatternEditor() {
     event.preventDefault()
     event.stopPropagation()
     ;(event.target as Element).setPointerCapture?.(event.pointerId)
-    const rect = svg.getBoundingClientRect()
-    const viewWidth = svg.viewBox.baseVal.width || sheet!.width
     drag.current = {
       pieceId: piece.id,
       pointId,
       part,
       start: stored!,
       from: { x: event.clientX, y: event.clientY },
-      mmPerPx: viewWidth / Math.max(1, rect.width),
+      mmPerPx: mmPerPxOf(svg, sheet!.width),
       ...(holeIndex === undefined ? {} : { hole: holeIndex }),
     }
 
@@ -533,14 +531,12 @@ export default function PatternEditor() {
     }
 
     ;(event.target as Element).setPointerCapture?.(event.pointerId)
-    const rect = svg.getBoundingClientRect()
-    const viewWidth = svg.viewBox.baseVal.width || sheet!.width
     trimDrag.current = {
       id,
       part,
       start: stored!,
       from: { x: event.clientX, y: event.clientY },
-      mmPerPx: viewWidth / Math.max(1, rect.width),
+      mmPerPx: mmPerPxOf(svg, sheet!.width),
       w: pocket?.w ?? 0,
       h: pocket?.h ?? 0,
     }
@@ -592,7 +588,7 @@ export default function PatternEditor() {
     <aside
       className={
         expanded
-          ? 'flv-panel fixed inset-2 z-[100] flex flex-col gap-3 overflow-auto bg-flv-paper p-4 shadow-xl sm:inset-6'
+          ? 'flv-panel fixed inset-2 z-[100] flex flex-col gap-3 overflow-auto bg-flv-paper p-4 shadow-xl sm:inset-6 lg:overflow-hidden'
           : cn(railFrameClass(), 'gap-3')
       }
       data-testid="pattern-editor"
@@ -631,332 +627,342 @@ export default function PatternEditor() {
         </span>
       </div>
 
-      <svg
-        ref={svgRef}
-        viewBox={viewBox}
-        role="group"
-        aria-label={`Pattern pieces. ${patternKeyList()
-          .map((entry) => `${entry.keys}: ${entry.does}.`)
-          .join(' ')}`}
-        className={cn('w-full touch-none select-none rounded-sm bg-flv-paper', { 'max-h-[70vh]': expanded })}
-        style={{ aspectRatio: `${sheet.width + pad * 2} / ${sheet.height + pad * 2}` }}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
-        onPointerCancel={() => {
-          drag.current = null
-          setPreview(null)
-        }}
-      >
-        {sheet.pieces.map((piece, index) => {
-          const colour = PIECE_COLOURS[index % PIECE_COLOURS.length]!
-          const [lx, ly] = toSheet(piece, (piece.box.minX + piece.box.maxX) / 2, (piece.box.minY + piece.box.maxY) / 2)
+      {/* Expanded: the sheet on the left at most of the screen's height, the
+          tools in their own scrolling column (stacked under it on a narrow
+          screen). Docked, both wrappers drop out of the layout. */}
+      <div className={expanded ? 'flex min-h-0 flex-col gap-4 lg:flex-1 lg:flex-row' : 'contents'}>
+        <div className={expanded ? 'h-[60vh] shrink-0 lg:h-auto lg:min-h-[60vh] lg:flex-1' : 'contents'}>
+          <svg
+            ref={svgRef}
+            viewBox={viewBox}
+            role="group"
+            aria-label={`Pattern pieces. ${patternKeyList()
+              .map((entry) => `${entry.keys}: ${entry.does}.`)
+              .join(' ')}`}
+            className={cn('w-full touch-none select-none rounded-sm bg-flv-paper', { 'h-full': expanded })}
+            style={expanded ? undefined : { aspectRatio: `${sheet.width + pad * 2} / ${sheet.height + pad * 2}` }}
+            data-testid="pattern-sheet"
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={() => {
+              drag.current = null
+              setPreview(null)
+            }}
+          >
+            {sheet.pieces.map((piece, index) => {
+              const colour = PIECE_COLOURS[index % PIECE_COLOURS.length]!
+              const [lx, ly] = toSheet(piece, (piece.box.minX + piece.box.maxX) / 2, (piece.box.minY + piece.box.maxY) / 2)
 
-          return (
-            <g key={piece.id} data-piece={piece.id}>
-              <path
-                d={piecePath(piece)}
-                fill={colour}
-                fillOpacity={pieceFocus === piece.id ? 0.2 : 0.12}
-                fillRule="evenodd"
-                stroke="none"
-                data-piece-fill={piece.id}
-                data-focused={pieceFocus === piece.id}
-                className={placing ? 'cursor-crosshair' : undefined}
-                onPointerEnter={() => setHover({ kind: 'piece', pieceId: piece.id })}
-                onPointerLeave={() => setHover(null)}
-                onClick={(event) => {
-                  if (placing) {
-                    const at = sheetPoint(event)
+              return (
+                <g key={piece.id} data-piece={piece.id}>
+                  <path
+                    d={piecePath(piece)}
+                    fill={colour}
+                    fillOpacity={pieceFocus === piece.id ? 0.2 : 0.12}
+                    fillRule="evenodd"
+                    stroke="none"
+                    data-piece-fill={piece.id}
+                    data-focused={pieceFocus === piece.id}
+                    className={placing ? 'cursor-crosshair' : undefined}
+                    onPointerEnter={() => setHover({ kind: 'piece', pieceId: piece.id })}
+                    onPointerLeave={() => setHover(null)}
+                    onClick={(event) => {
+                      if (placing) {
+                        const at = sheetPoint(event)
 
-                    if (at) {
-                      // The sheet point in the piece's own frame (`toSheet`, reversed).
-                      placeButton(addButton({ pattern: stored, pieceId: piece.id, x: at[0] - piece.offset[0], y: -at[1] - piece.offset[1] }), piece.id)
-                    }
+                        if (at) {
+                          // The sheet point in the piece's own frame (`toSheet`, reversed).
+                          placeButton(addButton({ pattern: stored, pieceId: piece.id, x: at[0] - piece.offset[0], y: -at[1] - piece.offset[1] }), piece.id)
+                        }
 
-                    return
-                  }
+                        return
+                      }
 
-                  setPieceFocus(piece.id)
-                  setAnnounce(`${piece.label} picked`)
+                      setPieceFocus(piece.id)
+                      setAnnounce(`${piece.label} picked`)
 
-                  if (buildTool === 'place') {
-                    usePatternBuild.getState().setPlacing(piece.id)
-                  }
-                }}
-              />
-              <text x={lx} y={ly} textAnchor="middle" fontSize={44} fill={colour} className="font-body" pointerEvents="none">
-                {piece.label}
-              </text>
-              {edgesOf.get(piece.id)!.map((entry) => {
-                const d = edgePath(piece, entry.index)
-                const isSelected = !sewing && drawnEdge !== null && edgePiece?.id === piece.id && drawnEdge.index === entry.index
-                const picked = sewing ? pickedSide({ first: firstPicks, second: secondPicks }, { pieceId: piece.id, index: entry.index }) : null
+                      if (buildTool === 'place') {
+                        usePatternBuild.getState().setPlacing(piece.id)
+                      }
+                    }}
+                  />
+                  <text x={lx} y={ly} textAnchor="middle" fontSize={44} fill={colour} className="font-body" pointerEvents="none">
+                    {piece.label}
+                  </text>
+                  {edgesOf.get(piece.id)!.map((entry) => {
+                    const d = edgePath(piece, entry.index)
+                    const isSelected = !sewing && drawnEdge !== null && edgePiece?.id === piece.id && drawnEdge.index === entry.index
+                    const picked = sewing ? pickedSide({ first: firstPicks, second: secondPicks }, { pieceId: piece.id, index: entry.index }) : null
 
-                return (
-                  <g key={`edge-${entry.index}`}>
-                    {/* Sewn: solid in the seam's colour. Open: dashed in the piece's. */}
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke={entry.seam?.colour ?? colour}
-                      strokeWidth={isSelected ? 9 : entry.seam ? 5 : 3}
-                      strokeDasharray={entry.seam ? undefined : '8 6'}
-                      vectorEffect="non-scaling-stroke"
-                      pointerEvents="none"
-                      data-seam={entry.seam?.id ?? ''}
-                    />
-                    {picked ? (
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke={PICK_COLOURS[picked]}
-                        strokeWidth={12}
-                        strokeOpacity={0.55}
-                        strokeLinecap="round"
-                        vectorEffect="non-scaling-stroke"
-                        pointerEvents="none"
-                        data-picked={picked}
-                      />
-                    ) : null}
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke="transparent"
-                      strokeWidth={22}
-                      vectorEffect="non-scaling-stroke"
-                      tabIndex={0}
-                      role="button"
-                      aria-label={sewing ? `${describeEdge({ piece, edge: entry })}${picked ? `, picked (${picked === 'first' ? 'first side' : 'sewn to'})` : ''}` : describeEdge({ piece, edge: entry })}
-                      aria-pressed={sewing ? picked !== null : isSelected}
-                      className="cursor-pointer outline-none focus-visible:stroke-flv-ink/30"
-                      data-edge={`${piece.id}:${entry.index}`}
-                      onPointerEnter={() => setHover(edgeLink(piece.id, entry))}
-                      onPointerLeave={() => setHover(null)}
-                      onClick={() => (sewing ? pickEdge(piece, entry) : selectEdge(piece, entry))}
-                      onFocus={() => (sewing ? setAnnounce(describeEdge({ piece, edge: entry })) : selectEdge(piece, entry))}
-                      onKeyDown={(event) => onEdgeKey(event, piece, entry)}
-                    />
-                  </g>
-                )
-              })}
-              {piece.holes.map((_, holeIndex) => {
-                const d = holePath(piece, holeIndex)
-                const isSelected = toolHole?.pieceId === piece.id && toolHole.hole === holeIndex
-
-                return (
-                  <g key={`hole-${holeIndex}`}>
-                    {/* A cut-out's edge is open: dashed, like a hem. */}
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke={colour}
-                      strokeWidth={isSelected ? 7 : 3}
-                      strokeDasharray="8 6"
-                      vectorEffect="non-scaling-stroke"
-                      pointerEvents="none"
-                    />
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke="transparent"
-                      strokeWidth={22}
-                      vectorEffect="non-scaling-stroke"
-                      tabIndex={0}
-                      role="button"
-                      aria-label={`${describeHole({ piece, hole: holeIndex })}. Arrow keys move it; Delete removes it.`}
-                      aria-pressed={isSelected}
-                      className="cursor-move outline-none focus-visible:stroke-flv-ink/30"
-                      data-hole={`${piece.id}:${holeIndex}`}
-                      onPointerDown={(event) => startDrag(event, piece, '', 'point', holeIndex)}
-                      onFocus={() => selectHole(piece, holeIndex)}
-                      onKeyDown={(event) => onHoleKey(event, piece, holeIndex)}
-                    />
-                  </g>
-                )
-              })}
-              {[...piece.outline, ...piece.holes.flat()].map((point) => {
-                const [px, py] = toSheet(piece, point.x, point.y)
-                const isSelected = selected?.pieceId === piece.id && selected.pointId === point.id
-                const holeIndex = holeOfPoint({ piece, pointId: point.id })
-                const onHole = holeIndex >= 0
-                const handles = isSelected
-                  ? (['hi', 'ho'] as const).filter((part) => point[part]).map((part) => {
-                      const [hx, hy] = toSheet(piece, point.x + point[part]![0], point.y + point[part]![1])
-                      return (
-                        <g key={part}>
-                          <line x1={px} y1={py} x2={hx} y2={hy} stroke={colour} strokeWidth={2} vectorEffect="non-scaling-stroke" />
-                          <rect
-                            x={hx - 14}
-                            y={hy - 14}
-                            width={28}
-                            height={28}
-                            fill="white"
-                            stroke={colour}
-                            strokeWidth={3}
+                    return (
+                      <g key={`edge-${entry.index}`}>
+                        {/* Sewn: solid in the seam's colour. Open: dashed in the piece's. */}
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke={entry.seam?.colour ?? colour}
+                          strokeWidth={isSelected ? 9 : entry.seam ? 5 : 3}
+                          strokeDasharray={entry.seam ? undefined : '8 6'}
+                          vectorEffect="non-scaling-stroke"
+                          pointerEvents="none"
+                          data-seam={entry.seam?.id ?? ''}
+                        />
+                        {picked ? (
+                          <path
+                            d={d}
+                            fill="none"
+                            stroke={PICK_COLOURS[picked]}
+                            strokeWidth={12}
+                            strokeOpacity={0.55}
+                            strokeLinecap="round"
                             vectorEffect="non-scaling-stroke"
-                            className="cursor-move"
-                            data-handle={`${piece.id}:${point.id}:${part}`}
-                            onPointerDown={(event) => startDrag(event, piece, point.id, part)}
+                            pointerEvents="none"
+                            data-picked={picked}
                           />
-                        </g>
-                      )
-                    })
-                  : null
+                        ) : null}
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke="transparent"
+                          strokeWidth={22}
+                          vectorEffect="non-scaling-stroke"
+                          tabIndex={0}
+                          role="button"
+                          aria-label={sewing ? `${describeEdge({ piece, edge: entry })}${picked ? `, picked (${picked === 'first' ? 'first side' : 'sewn to'})` : ''}` : describeEdge({ piece, edge: entry })}
+                          aria-pressed={sewing ? picked !== null : isSelected}
+                          className="cursor-pointer outline-none focus-visible:stroke-flv-ink/30"
+                          data-edge={`${piece.id}:${entry.index}`}
+                          onPointerEnter={() => setHover(edgeLink(piece.id, entry))}
+                          onPointerLeave={() => setHover(null)}
+                          onClick={() => (sewing ? pickEdge(piece, entry) : selectEdge(piece, entry))}
+                          onFocus={() => (sewing ? setAnnounce(describeEdge({ piece, edge: entry })) : selectEdge(piece, entry))}
+                          onKeyDown={(event) => onEdgeKey(event, piece, entry)}
+                        />
+                      </g>
+                    )
+                  })}
+                  {piece.holes.map((_, holeIndex) => {
+                    const d = holePath(piece, holeIndex)
+                    const isSelected = toolHole?.pieceId === piece.id && toolHole.hole === holeIndex
 
-                return (
-                  <g key={point.id}>
-                    {handles}
-                    <circle
-                      cx={px}
-                      cy={py}
-                      r={onHole ? (isSelected ? 14 : 9) : isSelected ? 22 : 16}
-                      fill={isSelected ? colour : 'white'}
-                      stroke={colour}
-                      strokeWidth={3}
-                      vectorEffect="non-scaling-stroke"
-                      tabIndex={0}
-                      role="button"
-                      aria-label={onHole ? `${piece.label}, cut-out ${holeIndex + 1}, point ${point.id}` : `${piece.label}, point ${point.id}`}
-                      aria-pressed={isSelected}
-                      className="cursor-move outline-none focus-visible:stroke-flv-ink"
-                      data-point={`${piece.id}:${point.id}`}
-                      onPointerDown={(event) => startDrag(event, piece, point.id, 'point')}
-                      onFocus={() => selectPoint(piece.id, point.id)}
-                      onKeyDown={(event) => onPointKey(event, piece, point.id)}
-                    />
-                  </g>
-                )
-              })}
-              {TRIMS ? (
-                <TrimMarks pattern={pattern} piece={piece} colour={colour} selected={trim} onStart={startTrimDrag} onFocusTrim={selectTrim} onKey={onTrimKey} />
-              ) : null}
-            </g>
-          )
-        })}
-      </svg>
+                    return (
+                      <g key={`hole-${holeIndex}`}>
+                        {/* A cut-out's edge is open: dashed, like a hem. */}
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke={colour}
+                          strokeWidth={isSelected ? 7 : 3}
+                          strokeDasharray="8 6"
+                          vectorEffect="non-scaling-stroke"
+                          pointerEvents="none"
+                        />
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke="transparent"
+                          strokeWidth={22}
+                          vectorEffect="non-scaling-stroke"
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`${describeHole({ piece, hole: holeIndex })}. Arrow keys move it; Delete removes it.`}
+                          aria-pressed={isSelected}
+                          className="cursor-move outline-none focus-visible:stroke-flv-ink/30"
+                          data-hole={`${piece.id}:${holeIndex}`}
+                          onPointerDown={(event) => startDrag(event, piece, '', 'point', holeIndex)}
+                          onFocus={() => selectHole(piece, holeIndex)}
+                          onKeyDown={(event) => onHoleKey(event, piece, holeIndex)}
+                        />
+                      </g>
+                    )
+                  })}
+                  {[...piece.outline, ...piece.holes.flat()].map((point) => {
+                    const [px, py] = toSheet(piece, point.x, point.y)
+                    const isSelected = selected?.pieceId === piece.id && selected.pointId === point.id
+                    const holeIndex = holeOfPoint({ piece, pointId: point.id })
+                    const onHole = holeIndex >= 0
+                    const handles = isSelected
+                      ? (['hi', 'ho'] as const).filter((part) => point[part]).map((part) => {
+                          const [hx, hy] = toSheet(piece, point.x + point[part]![0], point.y + point[part]![1])
+                          return (
+                            <g key={part}>
+                              <line x1={px} y1={py} x2={hx} y2={hy} stroke={colour} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                              <rect
+                                x={hx - 14}
+                                y={hy - 14}
+                                width={28}
+                                height={28}
+                                fill="white"
+                                stroke={colour}
+                                strokeWidth={3}
+                                vectorEffect="non-scaling-stroke"
+                                className="cursor-move"
+                                data-handle={`${piece.id}:${point.id}:${part}`}
+                                onPointerDown={(event) => startDrag(event, piece, point.id, part)}
+                              />
+                            </g>
+                          )
+                        })
+                      : null
 
-      {/* The 3D cloth lights what's selected here; this says what it lit. */}
-      <LinkSync link={drawnEdge && edgePiece ? edgeLink(edgePiece.id, drawnEdge) : toolPieceId ? { kind: 'piece', pieceId: toolPieceId } : null} />
-      <span
-        hidden
-        data-testid="pattern-3d-link"
-        data-link={linkKey(lit?.link ?? null)}
-        data-pieces={lit?.pieces.join(',') ?? ''}
-        data-triangles={lit?.triangles ?? 0}
-      />
+                    return (
+                      <g key={point.id}>
+                        {handles}
+                        <circle
+                          cx={px}
+                          cy={py}
+                          r={onHole ? (isSelected ? 14 : 9) : isSelected ? 22 : 16}
+                          fill={isSelected ? colour : 'white'}
+                          stroke={colour}
+                          strokeWidth={3}
+                          vectorEffect="non-scaling-stroke"
+                          tabIndex={0}
+                          role="button"
+                          aria-label={onHole ? `${piece.label}, cut-out ${holeIndex + 1}, point ${point.id}` : `${piece.label}, point ${point.id}`}
+                          aria-pressed={isSelected}
+                          className="cursor-move outline-none focus-visible:stroke-flv-ink"
+                          data-point={`${piece.id}:${point.id}`}
+                          onPointerDown={(event) => startDrag(event, piece, point.id, 'point')}
+                          onFocus={() => selectPoint(piece.id, point.id)}
+                          onKeyDown={(event) => onPointKey(event, piece, point.id)}
+                        />
+                      </g>
+                    )
+                  })}
+                  {TRIMS ? (
+                    <TrimMarks pattern={pattern} piece={piece} colour={colour} selected={trim} onStart={startTrimDrag} onFocusTrim={selectTrim} onKey={onTrimKey} />
+                  ) : null}
+                </g>
+              )
+            })}
+          </svg>
+        </div>
 
-      <StrainMapControls />
+        <div className={expanded ? 'flex flex-col gap-3 lg:w-[24rem] lg:shrink-0 lg:overflow-y-auto lg:pr-1' : 'contents'} data-testid="pattern-tools">
+          {/* The 3D cloth lights what's selected here; this says what it lit. */}
+          <LinkSync link={drawnEdge && edgePiece ? edgeLink(edgePiece.id, drawnEdge) : toolPieceId ? { kind: 'piece', pieceId: toolPieceId } : null} />
+          <span
+            hidden
+            data-testid="pattern-3d-link"
+            data-link={linkKey(lit?.link ?? null)}
+            data-pieces={lit?.pieces.join(',') ?? ''}
+            data-triangles={lit?.triangles ?? 0}
+          />
 
-      {toolEdge && storedPiece && !sewing ? (
-        <EdgeTools
-          key={`${storedPiece.id}:${toolEdge.seam?.id ?? toolEdge.index}`}
-          pattern={stored}
-          piece={storedPiece}
-          edge={toolEdge}
-          onAddPoint={() => addPointOn(storedPiece.id, toolEdge.index)}
-          onPreview={setPreview}
-          onCommit={commit}
-        />
-      ) : null}
+          <StrainMapControls />
 
-      {selected && selectedPoint ? (
-        <div className={cn('flex flex-wrap items-center gap-2', chromeTextClass())} data-testid="pattern-point-tools">
-          <span className={chromeMutedClass()}>
-            {selectedPoint.label}, point {selected.pointId}
-          </span>
+          {toolEdge && storedPiece && !sewing ? (
+            <EdgeTools
+              key={`${storedPiece.id}:${toolEdge.seam?.id ?? toolEdge.index}`}
+              pattern={stored}
+              piece={storedPiece}
+              edge={toolEdge}
+              onAddPoint={() => addPointOn(storedPiece.id, toolEdge.index)}
+              onPreview={setPreview}
+              onCommit={commit}
+            />
+          ) : null}
+
+          {selected && selectedPoint ? (
+            <div className={cn('flex flex-wrap items-center gap-2', chromeTextClass())} data-testid="pattern-point-tools">
+              <span className={chromeMutedClass()}>
+                {selectedPoint.label}, point {selected.pointId}
+              </span>
+              <button
+                type="button"
+                onClick={() => removePointOf(selected.pieceId, selected.pointId)}
+                className={cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent', chromeTextClass())}
+              >
+                Remove point
+              </button>
+            </div>
+          ) : null}
+
+          {toolHole && holePiece ? (
+            <div className={cn('flex flex-wrap items-center gap-2', chromeTextClass())} data-testid="pattern-hole-tools" role="group" aria-label="Selected cut-out">
+              <span className={chromeMutedClass()}>{describeHole({ piece: holePiece, hole: toolHole.hole })}</span>
+              <button
+                type="button"
+                onClick={() => removeCutoutOf(toolHole.pieceId, toolHole.hole)}
+                className={cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent', chromeTextClass())}
+              >
+                Remove cut-out
+              </button>
+            </div>
+          ) : null}
+
+          {TRIMS && trim ? <SelectedTrimTools key={trim} pattern={stored} id={trim} onCommit={commit} onRemove={() => removeTrimOf(trim)} /> : null}
+
+          {toolPiece ? (
+            <CutoutTools key={toolPiece.id} piece={toolPiece} onAdd={(shape, wMm, hMm) => addCutoutTo(toolPiece.id, shape, wMm, hMm)} />
+          ) : null}
+
+          {messages.length > 0 ? (
+            <ul role="alert" className={cn('flex flex-col gap-1 border border-flv-accent px-3 py-2 text-flv-accent', chromeTextClass())} data-testid="pattern-issues">
+              {messages.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          ) : null}
+
+          {TRIMS ? (
+            <TrimTools
+              pattern={stored}
+              pieceLabel={labelOf(trimPieceId() ?? '')}
+              pocketLabel={labelOf(toolPieceId ?? defaultPocketPiece({ pattern: stored }) ?? '')}
+              placing={placing}
+              onAddPocket={() => addPocketTo(toolPieceId ?? defaultPocketPiece({ pattern: stored! }))}
+              onAddButton={(fromKeyboard) => {
+                const pieceId = trimPieceId()
+
+                if (!pieceId) {
+                  return
+                }
+
+                if (fromKeyboard) {
+                  placeButton(addButtonSomewhere({ pattern: stored, pieceId }), pieceId)
+                } else {
+                  setPlacing((on) => !on)
+                }
+              }}
+              onCommit={commit}
+            />
+          ) : null}
+
+          {PatternBuild ? (
+            <Suspense fallback={null}>
+              <PatternBuild pattern={stored} onCommit={commit} onRefuse={refuse} onAnnounce={setAnnounce} />
+            </Suspense>
+          ) : null}
+
+          <FabricChoice pattern={stored} onPicked={setAnnounce} />
+
+          <QuickEdits pattern={stored} onPreview={setPreview} onCommit={commit} />
+
+          {AiAssist ? (
+            <Suspense fallback={null}>
+              <AiAssist pattern={stored} onPreview={setPreview} onApply={commit} />
+            </Suspense>
+          ) : null}
+
+          <Presets pattern={stored} onCommit={commit} />
+
           <button
             type="button"
-            onClick={() => removePointOf(selected.pieceId, selected.pointId)}
-            className={cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent', chromeTextClass())}
+            onClick={() => {
+              const basis = stored.basis
+              const fresh = patternTemplateFor({ templateId: basis.templateId, templateVersion: basis.templateVersion })
+
+              if (fresh) {
+                commit(fresh.pattern, 'Pattern reset to the template')
+              }
+            }}
+            className={cn('min-h-11 border border-flv-line px-3 text-flv-muted hover:text-flv-accent', chromeTextClass())}
           >
-            Remove point
+            Reset pattern
           </button>
         </div>
-      ) : null}
-
-      {toolHole && holePiece ? (
-        <div className={cn('flex flex-wrap items-center gap-2', chromeTextClass())} data-testid="pattern-hole-tools" role="group" aria-label="Selected cut-out">
-          <span className={chromeMutedClass()}>{describeHole({ piece: holePiece, hole: toolHole.hole })}</span>
-          <button
-            type="button"
-            onClick={() => removeCutoutOf(toolHole.pieceId, toolHole.hole)}
-            className={cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent', chromeTextClass())}
-          >
-            Remove cut-out
-          </button>
-        </div>
-      ) : null}
-
-      {TRIMS && trim ? <SelectedTrimTools key={trim} pattern={stored} id={trim} onCommit={commit} onRemove={() => removeTrimOf(trim)} /> : null}
-
-      {toolPiece ? (
-        <CutoutTools key={toolPiece.id} piece={toolPiece} onAdd={(shape, wMm, hMm) => addCutoutTo(toolPiece.id, shape, wMm, hMm)} />
-      ) : null}
-
-      {messages.length > 0 ? (
-        <ul role="alert" className={cn('flex flex-col gap-1 border border-flv-accent px-3 py-2 text-flv-accent', chromeTextClass())} data-testid="pattern-issues">
-          {messages.map((message) => (
-            <li key={message}>{message}</li>
-          ))}
-        </ul>
-      ) : null}
-
-      {TRIMS ? (
-        <TrimTools
-          pattern={stored}
-          pieceLabel={labelOf(trimPieceId() ?? '')}
-          pocketLabel={labelOf(toolPieceId ?? defaultPocketPiece({ pattern: stored }) ?? '')}
-          placing={placing}
-          onAddPocket={() => addPocketTo(toolPieceId ?? defaultPocketPiece({ pattern: stored! }))}
-          onAddButton={(fromKeyboard) => {
-            const pieceId = trimPieceId()
-
-            if (!pieceId) {
-              return
-            }
-
-            if (fromKeyboard) {
-              placeButton(addButtonSomewhere({ pattern: stored, pieceId }), pieceId)
-            } else {
-              setPlacing((on) => !on)
-            }
-          }}
-          onCommit={commit}
-        />
-      ) : null}
-
-      {PatternBuild ? (
-        <Suspense fallback={null}>
-          <PatternBuild pattern={stored} onCommit={commit} onRefuse={refuse} onAnnounce={setAnnounce} />
-        </Suspense>
-      ) : null}
-
-      <FabricChoice pattern={stored} onPicked={setAnnounce} />
-
-      <QuickEdits pattern={stored} onPreview={setPreview} onCommit={commit} />
-
-      {AiAssist ? (
-        <Suspense fallback={null}>
-          <AiAssist pattern={stored} onPreview={setPreview} onApply={commit} />
-        </Suspense>
-      ) : null}
-
-      <Presets pattern={stored} onCommit={commit} />
-
-      <button
-        type="button"
-        onClick={() => {
-          const basis = stored.basis
-          const fresh = patternTemplateFor({ templateId: basis.templateId, templateVersion: basis.templateVersion })
-
-          if (fresh) {
-            commit(fresh.pattern, 'Pattern reset to the template')
-          }
-        }}
-        className={cn('min-h-11 border border-flv-line px-3 text-flv-muted hover:text-flv-accent', chromeTextClass())}
-      >
-        Reset pattern
-      </button>
+      </div>
     </aside>
   )
 
@@ -970,6 +976,21 @@ export default function PatternEditor() {
   ) : (
     editor
   )
+}
+
+/**
+ * Pattern mm per screen pixel. Read from the SVG's own transform, so it holds
+ * whatever box the sheet is fitted into (the expanded sheet letterboxes).
+ */
+function mmPerPxOf(svg: SVGSVGElement, fallbackWidth: number) {
+  const scale = svg.getScreenCTM()?.a
+
+  if (scale && scale > 0) {
+    return 1 / scale
+  }
+
+  const viewWidth = svg.viewBox.baseVal.width || fallbackWidth
+  return viewWidth / Math.max(1, svg.getBoundingClientRect().width)
 }
 
 /**
