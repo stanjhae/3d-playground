@@ -39,3 +39,13 @@ export const TRIMS = import.meta.env.VITE_FLP_TRIMS === 'true'
  * without the flag.
  */
 export const PATTERN_BUILD = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true'
+
+/**
+ * Paper capture (2D-to-3D plan, phase B): in Draw a garment, "Use a photo"
+ * of a sketch drawn on paper (best on the printable sheet, whose corner
+ * markers fix scale and angle) traces its outline onto the figure, all in
+ * the browser with no AI. Off unless `VITE_FLP_PAPER_CAPTURE=true`: only
+ * the entry points (the photo button and the sheet's download) are gated.
+ * A sketch made from a photo is an ordinary sketch and opens without it.
+ */
+export const PAPER_CAPTURE = import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true'

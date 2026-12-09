@@ -16,6 +16,32 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Fold shading is baked once, not stored.** The cloth worker bakes per-vertex ambient occlusion when a drape settles: 24 fixed hemisphere rays per vertex within 6 cm, no three.js, about 40 ms for a tee (`src/lib/cloth/occlusion.ts`). The cloth shader reads it as a vertex attribute, so it costs nothing per frame. It shades the ambient and environment light, and half of the direct light, which the shadow map is too coarse to resolve in a fold. A stored drape is baked again on load, in a worker of its own, because the bake is deterministic. The stored mesh format (FLPM v1), its hash and the 16 Nov rules 2 and 3 are unchanged.
 - **Not in this:** weave detail normal maps in millimetres (the optional part of Phase D) wait for a later change.
 
+## 9 Dec 2026: drawing on paper, traced without AI
+
+**Decided by:** developer, as the paper step of the 2D → 3D work ([research/2d-to-3d.md](research/2d-to-3d.md)): a sketch drawn on paper becomes the same sewable garment as one drawn on screen. The owner approved the larger JS budget.
+
+- **What:** "Use a photo" in Draw a garment, behind `VITE_FLP_PAPER_CAPTURE`. It is off unless `true`, and it needs `VITE_FLP_SKETCH` (`docs/deploy.md`).
+  - A designer prints the sketch sheet (A4 or US Letter, a download beside the button), draws a flat inside its frame and photographs it.
+  - The sheet's four ArUco markers place the page. Without them (plain paper, or a marker out of view), the designer drags the four corners onto the page and says which paper it is.
+  - The traced outline lands on the figure as editable points over the photo. Two handles, at the neck (or the waist, for a skirt or trousers) and at the hem, place it and set its length.
+  - "Make it 3D" then runs the same `interpretSketch` → drape as a drawn sketch.
+- **No AI, no upload.** Everything runs in the browser, in a worker (`src/workers/trace.worker.ts`, `src/lib/capture/`). The photo is never sent or saved; only the traced sketch is saved, as a drawn one is. The steps:
+  - marker detection (`js-aruco2`, about 6 KiB gzip);
+  - a homography to a flat picture at 4 px/mm;
+  - an adaptive threshold;
+  - the drawn line's centre from a distance transform, then marching squares, Douglas–Peucker and a Schneider Bézier fit.
+
+  OpenCV.js was ruled out at about 3 MB. Unit tests trace each starter sketch from a synthetic, angled photo to within 2 mm.
+- **The interpreter reads more:**
+  - **Trousers and shorts.** Two legs below a crotch, on the existing `trousers@1` template. A leg is widened to π/2 of its drawn width, at least enough for the leg, and a crotch drawn too low is raised, each with a note.
+  - **Unmirrored outlines.** A traced drawing is whole, not a right half, so asymmetric hems and necklines are kept.
+  - The saved sketch format is unchanged (`v: 1`, at most 60 points), so no new reader is needed.
+- **Not in it:** a back-view outline, more than one outline per page, and inner lines (darts, pockets, seams). The tracer keeps the largest closed outline.
+- **Known limits:**
+  - A sharp notch drawn with a thick pen (2 mm or more) loses about a pen's width at its tip.
+  - Undo after moving a handle reverts the sketch but not the handle's position.
+  - The JS budget went from 900 to 940 KiB (`docs/baseline.md`). The capture code is about 23.6 KiB of lazy chunks, built only with the flag on.
+
 ## 9 Dec 2026: remixing is off until the designer turns it on
 
 **Decided by:** owner ("Yes, untick it").
@@ -45,6 +71,13 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Measured by `shoot_rated`:** one question under the contact sheet, one tap: "Useful for my work" / "Needs more realism" / "Not useful". `shoot_taken` counts shoots (`shots`, `backdrop`, `figure`). Both in `docs/analytics.md`. The pilot passes if designers mostly answer "Useful for my work"; a lot of "Needs more realism" says the renderer, not the idea, is the gap.
 - **How, cheaply:** the shots are drawn from the live 3D scene, as the published stills are (`lib/shoot/render-shot.ts`): the renderer's own lights are re-aimed and re-coloured for each shot (new lights would recompile every material), its drawing buffer is set to the shot's size for one task and put back, and the backdrop is drawn in 2D under the see-through render. No new image assets, no new dependency, nothing stored on the server; nothing renders until "Take shots". The shots live only while the panel is open.
 - **Not in it:** fit, sizes or measurements, any claim of realism, phones (desktop width only, like Download image), poses, and garments the figure can't wear (they're shot on their own). Any change to the design: the shoot reads the figure and the artwork and writes nothing, so it adds no undo step and no save.
+
+## 9 Dec 2026: the virtual shoot on for beta
+
+**Decided by:** owner ("Switch on whatever doesn't need AI API key for now"); the shoot needs no AI and is a pilot, so it measures nothing unless testers can use it.
+
+- `VITE_FLP_SHOOT=true` in Vercel Production (beta.fashionleadervote.com) from 9 Dec. It writes nothing to a design, so turning it off again is safe. Measured by `shoot_taken` and `shoot_rated` (`docs/analytics.md`).
+- The beta flags journey in CI builds with it and runs `virtual-shoot.spec.ts`.
 
 ## 9 Dec 2026: Draw a garment and This or that on for beta
 

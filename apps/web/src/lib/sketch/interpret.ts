@@ -1,5 +1,5 @@
 import { checkPattern, type CanonicalPattern, type PatternFabric, type PatternPiece, type PatternPoint, type PatternSeam } from '../pattern/pattern-document.ts'
-import { bodice, skirt, sleeves } from '../pattern/families.ts'
+import { bodice, skirt, sleeves, trousers } from '../pattern/families.ts'
 import { mirrorOutline } from '../pattern/mirror.ts'
 import { patternTemplateFor, templateHasPattern } from '../pattern/templates.ts'
 import { describeGeometryIssue, validateGeometry } from '../pattern/validate-geometry.ts'
@@ -27,7 +27,9 @@ import { type Sketch, type SketchRefusal, sketchHalves } from './sketch.ts'
  * - the hem's outer end is the lowest, outermost corner.
  * Where the outline sits on the figure decides the family: up to the
  * shoulders is a top (a dress once the hem is past mid-thigh); starting
- * around the waist is a skirt.
+ * around the waist is a skirt, or trousers (shorts above the knee) when
+ * each half ends at a crotch, well above the hem: out and down the side,
+ * across the hem, up the inside leg.
  *
  * Then it makes the outline wearable, saying what it changed: pieces at
  * least a quarter of the body round plus ease, an armhole the arm (or a
@@ -37,7 +39,7 @@ import { type Sketch, type SketchRefusal, sketchHalves } from './sketch.ts'
  * cap width from its length. Pure and deterministic.
  */
 
-export type SketchFamily = 'top-sleeved' | 'top-sleeveless' | 'dress-sleeved' | 'dress-sleeveless' | 'skirt'
+export type SketchFamily = 'top-sleeved' | 'top-sleeveless' | 'dress-sleeved' | 'dress-sleeveless' | 'skirt' | 'trousers' | 'shorts'
 
 export const FAMILY_LABELS: Record<SketchFamily, string> = {
   'top-sleeved': 'A top with sleeves',
@@ -45,9 +47,11 @@ export const FAMILY_LABELS: Record<SketchFamily, string> = {
   'dress-sleeved': 'A dress with sleeves',
   'dress-sleeveless': 'A sleeveless dress',
   skirt: 'A skirt',
+  trousers: 'Trousers',
+  shorts: 'Shorts',
 }
 
-export type SketchPart = 'neckline' | 'shoulder' | 'armhole' | 'sleeve' | 'side seam' | 'hem' | 'waistband'
+export type SketchPart = 'neckline' | 'shoulder' | 'armhole' | 'sleeve' | 'side seam' | 'hem' | 'waistband' | 'inside leg'
 
 /** A part of the outline and where to label it, in sketch millimetres (right half). */
 export type PartLabel = { part: SketchPart; at: Pt }
@@ -98,6 +102,11 @@ const BACK_NECK_DIP = 25
 const MIN_HEM_Y = 60
 /** A shoulder may reach this far out before the rest is sleeve (a dropped shoulder). */
 const SHOULDER_MAX_X = 270
+/**
+ * A sleeve's underarm sits at least this far above the cuff before it: a
+ * short sleeve's notch, which tracing a photo rounds off a little.
+ */
+const MIN_UNDERARM_RISE = 20
 /** Interior points kept per part of a half (neckline, shoulder, armhole, side, hem). */
 const RUN_POINTS = 4
 
@@ -105,6 +114,14 @@ const UPPER_TOP_MM = 1340
 const LOWER_TOP_MM = 1150
 const DRESS_HEM_MM = 700
 const CROP_HEM_MM = 980
+/** A leg's piece goes half round it: at least half the drape body's leg (5.6 cm radius) round, plus ease. */
+const MIN_LEG_WIDTH = Math.ceil(Math.PI * 56) + 12
+/** The body's legs part about here: a crotch drawn higher comes down to it. */
+const MAX_CROTCH_MM = 760
+/** A crotch at least this far above the hem: less, and it's a skirt's hem dipping. */
+const MIN_INSEAM_MM = 80
+/** A hem above this is shorts. */
+const SHORTS_HEM_MM = FIGURE.kneeY + 40
 
 type Half = SketchPoint[]
 
@@ -119,6 +136,9 @@ type UpperMarks = {
 }
 
 type LowerMarks = { kind: 'lower'; points: Half; waistR: number; hemR: number }
+
+/** Trousers' half: the waist, the outer and inner corners of the hem, and the crotch (its last point). */
+type LegMarks = { kind: 'legs'; points: Half; waistR: number; cuffOuter: number; cuffInner: number }
 
 type Fail = { fail: InterpretRefusal }
 
@@ -173,7 +193,7 @@ function findSleeve(points: Half, neckR: number): { underarm: number; cuffInner:
     const rise = points[i]!.y - low
     const descent = points[i]!.y - below
 
-    if (rise >= 30 && descent >= 100 && points[i]!.y < points[neckR]!.y - 60 && rise > bestRise) {
+    if (rise >= MIN_UNDERARM_RISE && descent >= 100 && points[i]!.y < points[neckR]!.y - 60 && rise > bestRise) {
       underarm = i
       bestRise = rise
     }
@@ -323,6 +343,35 @@ function readLower(source: Half): LowerMarks | Fail {
   return { kind: 'lower', points, waistR, hemR }
 }
 
+/** Whether a half from the waist ends at a crotch, well above its hem: a leg. */
+function isLeg(half: Half) {
+  const lowest = Math.min(...half.map((point) => point.y))
+  return half[half.length - 1]!.y - lowest >= MIN_INSEAM_MM
+}
+
+function readLegs(source: Half): LegMarks | Fail {
+  const points = source.map((point) => ({ ...point }))
+  const n = points.length
+
+  if (n < 5) {
+    return refuse('too-few-points', 'Add a few more points: waistband, side, hem, and up the inside leg to the crotch.')
+  }
+
+  const top = Math.max(...points.map((point) => point.y))
+  const waistR = argmax(1, n - 4, (i) => (points[i]!.y >= top - 150 ? points[i]!.x + points[i]!.y : -Infinity))
+  const cuffOuter = waistR < 0 ? -1 : argmax(waistR + 1, n - 3, (i) => points[i]!.x - points[i]!.y)
+  const cuffInner = cuffOuter < 0 ? -1 : argmax(cuffOuter + 1, n - 2, (i) => -points[i]!.x - points[i]!.y)
+
+  if (waistR < 0 || cuffOuter < 0 || cuffInner < 0) {
+    return refuse(
+      'side-unclear',
+      'We couldn’t find the legs. Draw from the middle of the waist, out and down the side, across the hem, then up the inside leg to the crotch.',
+    )
+  }
+
+  return { kind: 'legs', points, waistR, cuffOuter, cuffInner }
+}
+
 // --- Making it wearable ------------------------------------------------------
 
 type Notes = {
@@ -333,10 +382,12 @@ type Notes = {
   sleeveLonger: number
   sleeveShorter: number
   hem: number
+  legs: number
+  crotch: number
 }
 
 function newNotes(): Notes {
-  return { widened: new Map(), armhole: 0, neck: 0, cuff: 0, sleeveLonger: 0, sleeveShorter: 0, hem: 0 }
+  return { widened: new Map(), armhole: 0, neck: 0, cuff: 0, sleeveLonger: 0, sleeveShorter: 0, hem: 0, legs: 0, crotch: 0 }
 }
 
 function widen(notes: Notes, point: SketchPoint, ease: number) {
@@ -522,6 +573,86 @@ function lowerPlan({ marks, side, notes }: { marks: LowerMarks; side: 'R' | 'L';
   }
 }
 
+/**
+ * A trousers half as named points, top to bottom: the waist, down the
+ * outside leg, across the hem, up the inside leg to the crotch. A leg is
+ * round, so its piece is half round what's drawn across it (π/2 times),
+ * and at least half round the body's leg; the outside leg widens toward the
+ * hem to make that room.
+ */
+function legsPlan({ marks, side, notes }: { marks: LegMarks; side: 'R' | 'L'; notes: Notes }): HalfPlan {
+  const p = marks.points.map((point) => ({ ...point, x: point.x * WRAP }))
+  const last = p.length - 1
+  const waistR = p[marks.waistR]!
+  const cuffO = p[marks.cuffOuter]!
+  const cuffI = p[marks.cuffInner]!
+  const crotch = { ...p[last]!, x: 0 }
+
+  if (crotch.y > MAX_CROTCH_MM) {
+    notes.crotch = Math.max(notes.crotch, Math.ceil(crotch.y - MAX_CROTCH_MM))
+    crotch.y = MAX_CROTCH_MM
+  }
+
+  let out = p.slice(marks.waistR + 1, marks.cuffOuter).filter((point) => point.y < waistR.y - 15 && point.y > cuffO.y + 5)
+  let hem = p.slice(marks.cuffOuter + 1, marks.cuffInner)
+  let inside = p.slice(marks.cuffInner + 1, last).filter((point) => point.y > cuffI.y + 5 && point.y < crotch.y - 5)
+  widen(notes, waistR, WAIST_EASE_MM)
+
+  for (const point of out) {
+    if (point.y >= crotch.y) {
+      widen(notes, point, EASE_MM)
+    }
+  }
+
+  const drawn = marks.points[marks.cuffOuter]!.x - marks.points[marks.cuffInner]!.x
+  const round = (drawn * Math.PI) / 2
+  const want = Math.max(MIN_LEG_WIDTH, round)
+  notes.legs = Math.max(notes.legs, Math.ceil(MIN_LEG_WIDTH - round))
+  const had = cuffO.x - cuffI.x
+  const extra = want - had
+
+  if (extra > 0) {
+    // Full at the hem, nothing at the crotch, so the hip line stays as drawn.
+    const reach = Math.max(1, crotch.y - cuffO.y)
+
+    for (const point of out) {
+      point.x += extra * Math.min(1, Math.max(0, (crotch.y - point.y) / reach))
+    }
+
+    for (const point of hem) {
+      point.x = cuffI.x + ((point.x - cuffI.x) * want) / Math.max(1, had)
+    }
+
+    cuffO.x += extra
+  }
+
+  for (const point of [cuffO, cuffI, ...hem]) {
+    if (point.y < MIN_HEM_Y) {
+      notes.hem = Math.max(notes.hem, Math.ceil(MIN_HEM_Y - point.y))
+      point.y = MIN_HEM_Y
+    }
+  }
+
+  out = thin(out, waistR, cuffO, RUN_POINTS)
+  hem = thin(hem, cuffO, cuffI, RUN_POINTS)
+  inside = thin(inside, cuffI, crotch, RUN_POINTS)
+
+  return {
+    points: [
+      corner(waistR, `waist${side}`),
+      ...name(out, (i) => `out${side}${i + 1}`),
+      corner(cuffO, `cuff${side}o`),
+      ...name(hem, (i) => `cuff${side}m${i + 1}`),
+      corner(cuffI, `cuff${side}i`),
+      ...name(inside, (i) => `in${side}${i + 1}`),
+      { ...crotch, smooth: false, id: 'crotch' },
+    ],
+    sleeve: null,
+    shoulderY: waistR.y,
+    underarmY: crotch.y,
+  }
+}
+
 function capHeightFor(armholeDepth: number) {
   return Math.round(Math.min(120, Math.max(45, armholeDepth * 0.35)))
 }
@@ -626,6 +757,10 @@ type Host = { garmentId: string; id: string; version: number }
 
 /** Templates a sketch may be redrawn on in place: they have the panels its pieces print on. */
 function canCarry(templateId: string, family: SketchFamily) {
+  if (family === 'trousers' || family === 'shorts') {
+    return templateId === 'trousers'
+  }
+
   if (family.startsWith('dress') || family === 'skirt') {
     return templateId === 'dress'
   }
@@ -646,7 +781,8 @@ function hostFor(family: SketchFamily, hemY: number, current?: { id: string; ver
     return { garmentId: garmentOfTemplate({ id: current.id, version: current.version }), id: current.id, version: current.version }
   }
 
-  const garment = dressy ? 'dress' : family === 'top-sleeveless' ? 'vest' : hemY > CROP_HEM_MM ? 'crop' : 'tee'
+  const legs = family === 'trousers' || family === 'shorts'
+  const garment = legs ? 'trousers' : dressy ? 'dress' : family === 'top-sleeveless' ? 'vest' : hemY > CROP_HEM_MM ? 'crop' : 'tee'
   const templateId = garment === 'tee' ? 'tee-crew-short' : garment
   const manifest = currentTemplateFor({ templateId })
   return { garmentId: manifest.garmentId, id: manifest.id, version: manifest.version }
@@ -706,7 +842,7 @@ function familyOf({ top, hemY, sleeved }: { top: number; hemY: number; sleeved: 
   return dress ? (sleeved ? 'dress-sleeved' : 'dress-sleeveless') : sleeved ? 'top-sleeved' : 'top-sleeveless'
 }
 
-function labelsFor(marks: UpperMarks | LowerMarks): PartLabel[] {
+function labelsFor(marks: UpperMarks | LowerMarks | LegMarks): PartLabel[] {
   const p = marks.points
   const mid = (a: number, b: number): Pt => {
     const from = p[a]!
@@ -714,6 +850,15 @@ function labelsFor(marks: UpperMarks | LowerMarks): PartLabel[] {
     return [Math.round((from.x + to.x) / 2), Math.round((from.y + to.y) / 2)]
   }
   const last = p.length - 1
+
+  if (marks.kind === 'legs') {
+    return [
+      { part: 'waistband', at: mid(0, marks.waistR) },
+      { part: 'side seam', at: mid(marks.waistR, marks.cuffOuter) },
+      { part: 'hem', at: mid(marks.cuffOuter, marks.cuffInner) },
+      { part: 'inside leg', at: mid(marks.cuffInner, last) },
+    ]
+  }
 
   if (marks.kind === 'lower') {
     return [
@@ -772,6 +917,14 @@ function warningsFrom(notes: Notes, sleeved: boolean): string[] {
 
   if (notes.hem > 0) {
     out.push(`We raised the hem by ${notes.hem} mm so it clears the floor.`)
+  }
+
+  if (notes.legs > 0) {
+    out.push(`The legs were narrower than the body’s, so we widened each by ${notes.legs} mm at the hem.`)
+  }
+
+  if (notes.crotch > 0) {
+    out.push(`We lowered the crotch by ${notes.crotch} mm so it sits below the body.`)
   }
 
   return out
@@ -986,6 +1139,16 @@ function lowerPattern({ right, left, top, mirrored, current }: Read): Interpreta
     return family.fail
   }
 
+  const legged = [isLeg(right), isLeg(left)]
+
+  if (legged[0] || legged[1]) {
+    if (!(legged[0] && legged[1])) {
+      return { ok: false, code: 'side-unclear', message: 'One side reads as a leg and the other as a skirt. Draw both up the inside leg to the crotch, or neither.' }
+    }
+
+    return legsPattern({ right, left, mirrored, current })
+  }
+
   const readRight = readLower(right)
 
   if ('fail' in readRight) {
@@ -1035,6 +1198,90 @@ function lowerPattern({ right, left, top, mirrored, current }: Read): Interpreta
     family,
     warnings: warningsFrom(notes, false),
     summary: `${FAMILY_LABELS.skirt}, ${cm(waistY - baseY)} from waist to hem. It opens on the dress, so you can design it like any other garment.`,
+    labels: labelsFor(readRight),
+  })
+}
+
+/** A legs half's ids for the other side of the piece. */
+function renameLegs(points: Named[], side: 'R' | 'L'): Named[] {
+  return points.map((point) => ({ ...point, id: point.id.replace(/^(waist|out|cuff|in)([RL])/, `$1${side}`) }))
+}
+
+/** Front and back, each across both legs, counter-clockwise from the crotch: down the +x inside leg, up its outside, over the waist and down the −x side. */
+function joinLegs(plus: Named[], minus: Named[]): Named[] {
+  return [...[...plus].reverse(), ...minus.slice(0, -1).map((point) => ({ ...point, x: -point.x }))]
+}
+
+function legRoles(outline: PatternPoint[]): PatternPiece['roles'] {
+  const ids = (side: 'R' | 'L') => {
+    const mids = roleIds(outline, (id) => new RegExp(`^cuff${side}m\\d+$`).test(id))
+    // In outline order, so the hem's two ends are the outer corners (`flare` moves those).
+    return side === 'L' ? ['cuffLo', ...mids, 'cuffLi'] : ['cuffRi', ...mids, 'cuffRo']
+  }
+
+  return { hem: [...ids('L'), ...ids('R')], waist: ['waistR', 'waistL'] }
+}
+
+function legsPattern({ right, left, mirrored, current }: Omit<Read, 'top'>): Interpretation {
+  const readRight = readLegs(right)
+
+  if ('fail' in readRight) {
+    return readRight.fail
+  }
+
+  const readLeft = mirrored ? readRight : readLegs(left)
+
+  if ('fail' in readLeft) {
+    return readLeft.fail
+  }
+
+  const notes = newNotes()
+  const planR = legsPlan({ marks: readRight, side: 'R', notes })
+  const planL = legsPlan({ marks: readLeft, side: 'L', notes })
+  const all = [...planR.points, ...planL.points]
+  const baseY = Math.floor(Math.min(...all.map((point) => point.y)))
+  const waistY = Math.max(planR.shoulderY, planL.shoulderY)
+  const crotchY = Math.min(planR.underarmY, planL.underarmY)
+
+  if (crotchY - baseY < MIN_INSEAM_MM) {
+    return { ok: false, code: 'too-narrow', message: 'The legs are too short to wear. Draw the hem further below the crotch.' }
+  }
+
+  const front = toOutline(joinLegs(planR.points, planL.points), baseY)
+  const back = toOutline(joinLegs(renameLegs(planL.points, 'R'), renameLegs(planR.points, 'L')), baseY)
+  const at = (id: string) => front.find((point) => point.id === id)!
+  const family: SketchFamily = baseY > SHORTS_HEM_MM ? 'shorts' : 'trousers'
+  const host = hostFor(family, baseY, current)
+  const parts = trousers({
+    spec: {
+      length: waistY - baseY,
+      waistHalf: at('waistR').x,
+      hipHalf: Math.max(...front.map((point) => point.x)),
+      hipY: Math.round((waistY + crotchY) / 2 - baseY),
+      crotchY: crotchY - baseY,
+      cuffOuter: at('cuffRo').x,
+      cuffInner: at('cuffRi').x,
+      waistAt: waistY / 1000,
+    },
+    fabric: 'woven',
+  })
+  const offset: [number, number, number] = [0, Math.round(baseY - 920), 110]
+  const [frontPiece, backPiece] = parts.pieces as [PatternPiece, PatternPiece]
+
+  for (const [piece, outline] of [
+    [frontPiece, front],
+    [backPiece, back],
+  ] as const) {
+    Object.assign(piece, { outline, roles: legRoles(outline), place: { ...piece.place, offset } })
+  }
+
+  const garment = family === 'shorts' ? 'shorts' : 'trousers'
+  return finish({
+    pattern: { pieces: [frontPiece, backPiece], seams: parts.seams },
+    host,
+    family,
+    warnings: warningsFrom(notes, false),
+    summary: `${FAMILY_LABELS[family]}, ${cm(waistY - baseY)} from waist to hem. ${garment === 'shorts' ? 'They open as shorts' : 'They open as trousers'} you can design like any other garment.`,
     labels: labelsFor(readRight),
   })
 }
