@@ -11,6 +11,11 @@ import { uploadForStudio } from '../../lib/uploaded-images'
 import { buttonClass } from '../ui/Button'
 
 /** What the import is for, and what it isn't: a look and a guess at the hang, never a lab result. */
+// The zip reader, only in a build with the flag on: the literal env read is
+// folded early enough to leave its chunk out of other builds (as `MoodBoard`
+// in create.tsx), so it costs nothing until importing is turned on.
+const loadImporter = import.meta.env.VITE_FABRIC_IMPORT === 'true' ? () => import('../../lib/fabric-import/import-fabric') : null
+
 export const FABRIC_IMPORT_COPY = {
   button: 'Import fabric (U3M)…',
   explainer: 'From CLO, Browzwear, Vizoo or Swatchbook. Look and approximate drape; check the real cloth before sampling.',
@@ -60,7 +65,7 @@ export function FabricImport() {
     setError(null)
     setNote(null)
 
-    if (files.length === 0) {
+    if (files.length === 0 || !loadImporter) {
       return
     }
 
@@ -68,7 +73,7 @@ export function FabricImport() {
 
     try {
       // Loaded only when someone imports: the zip reader isn't part of the studio's first load.
-      const { IMPORT_MESSAGES, importFabric } = await import('../../lib/fabric-import/import-fabric')
+      const { IMPORT_MESSAGES, importFabric } = await loadImporter()
 
       if (!cloudDesign) {
         setError(IMPORT_MESSAGES.signIn)
