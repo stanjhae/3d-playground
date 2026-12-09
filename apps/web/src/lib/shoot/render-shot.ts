@@ -24,6 +24,8 @@ import { type LightRig, type PrintSpot, type RigLight, SHOT_SIZE, type ShootAngl
 
 /** `AvatarBody.tsx`'s group for what the figure wears. */
 const WORN_GARMENT = 'avatar-garment'
+// AvatarBody's `FIGURE_SETTLED`, written out: importing it would tie this chunk to the scene's.
+const FIGURE_SETTLED = 'figureSettled'
 
 type RootState = {
   gl: WebGLRenderer
@@ -278,8 +280,10 @@ function takeShot({
 }
 
 /**
- * Resolves once the stage shows the figure wearing the design (a figure
- * picked a moment ago is still loading): true, or false after `timeoutMs`.
+ * Resolves once the stage shows the figure wearing the design, and that
+ * figure is the dressed one rather than the stand-in drawn while it loads
+ * (`FIGURE_SETTLED` in AvatarBody.tsx, on a cold cache): true, or false
+ * after `timeoutMs`, when the shoot goes ahead with whatever is there.
  * Polled, not subscribed: the scene has nothing to subscribe to.
  */
 export async function waitForFigure({ canvas, timeoutMs = 10_000 }: { canvas: HTMLCanvasElement | null; timeoutMs?: number }) {
@@ -293,7 +297,7 @@ export async function waitForFigure({ canvas, timeoutMs = 10_000 }: { canvas: HT
   while (performance.now() - started < timeoutMs) {
     const scene = _roots.get(canvas)?.store.getState().scene as Scene | undefined
 
-    if (scene?.getObjectByName(WORN_GARMENT)) {
+    if (scene?.getObjectByName(WORN_GARMENT)?.userData[FIGURE_SETTLED] === true) {
       return true
     }
 

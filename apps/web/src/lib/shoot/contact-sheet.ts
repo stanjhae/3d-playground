@@ -21,6 +21,8 @@ export const SHEET_STYLE = {
   columns: 3,
   /** Each shot's width on the sheet; its height follows its own shape. */
   cellWidth: 480,
+  /** Two shots' width at least: narrower, the caption bar's line is squeezed to fit. */
+  minWidth: 1080,
   background: '#f6f3ee',
   ink: '#1a1c22',
   muted: '#5b6270',
@@ -41,7 +43,8 @@ export type ContactSheetLayout = {
 /**
  * Shots `columns` to a row, each `cellWidth` wide at its own aspect, under
  * a header; then the flat artwork across the whole width; then the caption
- * bar. Whole pixels throughout.
+ * bar. Never narrower than `SHEET_STYLE.minWidth`: fewer shots are centred.
+ * Whole pixels throughout.
  */
 export function contactSheetLayout({
   shots,
@@ -54,10 +57,12 @@ export function contactSheetLayout({
   columns?: number
   cellWidth?: number
 }): ContactSheetLayout {
-  const { margin, gap, header, label, flatsHeading, caption } = SHEET_STYLE
+  const { margin, gap, header, label, flatsHeading, caption, minWidth } = SHEET_STYLE
   const across = Math.max(1, Math.min(columns, shots.length || 1))
-  const innerWidth = across * cellWidth + (across - 1) * gap
-  const width = margin * 2 + innerWidth
+  const gridWidth = across * cellWidth + (across - 1) * gap
+  const width = Math.max(minWidth, margin * 2 + gridWidth)
+  const innerWidth = width - margin * 2
+  const gridX = margin + Math.round((innerWidth - gridWidth) / 2)
   const cellHeight = (shot: { width: number; height: number }) => Math.round((cellWidth * shot.height) / Math.max(1, shot.width))
   const cells: ContactSheetLayout['cells'] = []
   let y = margin + header
@@ -68,7 +73,7 @@ export function contactSheetLayout({
 
     row.forEach((shot, index) => {
       const height = cellHeight(shot)
-      cells.push({ x: margin + index * (cellWidth + gap), y, width: cellWidth, height, labelY: y + height + 8 })
+      cells.push({ x: gridX + index * (cellWidth + gap), y, width: cellWidth, height, labelY: y + height + 8 })
     })
     y += rowHeight + label + gap
   }

@@ -24,6 +24,14 @@ import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 /** The group holding what the figure wears; the figure itself is `avatar-root`. */
 export const AVATAR_GARMENT = 'avatar-garment'
 
+/**
+ * Set on that group's `userData`: true once the figure on stage is the one
+ * that stays (the styled figure of this build, or the stand-in when that
+ * can't load, or none in ghost mode). A still taken earlier would catch
+ * the stand-in (the virtual shoot's `waitForFigure`).
+ */
+export const FIGURE_SETTLED = 'figureSettled'
+
 // The fit map loads when it is first turned on: it costs the studio's first load nothing.
 const FitMapOverlay = lazy(() => import('./FitMapOverlay'))
 
@@ -79,7 +87,8 @@ function StyledFigureMount({
   legPose: LegPose
   garment: RefObject<Group | null>
   visible: boolean
-  onReady: (ready: boolean) => void
+  /** The build drawn once it is up, null once it's gone. */
+  onReady: (build: 'male' | 'female' | null) => void
 }) {
   const { scene } = useGLTF(avatarModelPath({ build }))
   const invalidate = useThree((state) => state.invalidate)
@@ -87,15 +96,15 @@ function StyledFigureMount({
   const cover = useRef({ signature: '', changedAt: 0, measured: '', measuredAt: 0 })
 
   useEffect(() => {
-    onReady(true)
+    onReady(build)
     cover.current = { signature: '', changedAt: 0, measured: '', measuredAt: 0 }
     return () => {
-      onReady(false)
+      onReady(null)
       // The clone's own index and its dressed skin (createStyledFigure); the other materials are the loaded model's, shared.
       figure.body?.mesh.geometry.dispose()
       ;(figure.body?.mesh.material as Material | undefined)?.dispose()
     }
-  }, [figure, onReady])
+  }, [build, figure, onReady])
 
   // Leaves out the skin the garment wraps, once the cloth settles: it can't then show through.
   useFrame(() => {
@@ -180,7 +189,9 @@ export function AvatarBody({
   // The fit map is the studio's (the share page passes its own figure and shows none).
   const fitSize = useFitViewStore((state) => (measurementsProp ? null : state.fitMap ? state.size : null))
   const garmentRef = useRef<Group>(null)
-  const [styledReady, setStyledReady] = useState(false)
+  // Which styled figure is up: a new build keeps the old one's until it loads.
+  const [readyBuild, setReadyBuild] = useState<'male' | 'female' | null>(null)
+  const styledReady = readyBuild !== null
   const [styledFailed, setStyledFailed] = useState(false)
   const build = styledBuild(avatarMeasurements.build)
   // The tee eases out over each figure's bust and hips (garment-fit.ts).
@@ -232,6 +243,13 @@ export function AvatarBody({
     })
   }, [mount, proceduralShown])
 
+  const figureSettled = ghost || styledFailed || readyBuild === build
+  useEffect(() => {
+    if (garmentRef.current) {
+      garmentRef.current.userData[FIGURE_SETTLED] = figureSettled
+    }
+  }, [figureSettled, mount])
+
   if (!mount) {
     return null
   }
@@ -250,7 +268,7 @@ export function AvatarBody({
                 legPose={legPose}
                 garment={garmentRef}
                 visible={!ghost}
-                onReady={setStyledReady}
+                onReady={setReadyBuild}
               />
             </group>
           </Suspense>

@@ -57,9 +57,11 @@ describe('contact sheet layout', () => {
     expect(small.flats!.x).toBe(SHEET_STYLE.margin + Math.round((grid - 600) / 2))
   })
 
-  test('one shot makes a narrow sheet; no flats leaves none', () => {
+  test('one shot keeps the sheet wide enough for the caption, the shot centred; no flats leaves none', () => {
     const layout = contactSheetLayout({ shots: shots(1), flats: null })
-    expect(layout.width).toBe(SHEET_STYLE.margin * 2 + SHEET_STYLE.cellWidth)
+    expect(layout.width).toBe(SHEET_STYLE.minWidth)
+    expect(layout.caption.width).toBe(SHEET_STYLE.minWidth)
+    expect(layout.cells[0]!.x).toBe(Math.round((SHEET_STYLE.minWidth - SHEET_STYLE.cellWidth) / 2))
     expect(layout.flats).toBeNull()
     expect(layout.height).toBeGreaterThan(layout.cells[0]!.labelY)
   })

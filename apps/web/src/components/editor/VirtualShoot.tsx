@@ -1,14 +1,15 @@
 import { Camera, Download, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { track } from '../../lib/assumption-events'
 import { useAvatarDisplay } from '../../lib/avatar-display'
-import { AVATAR_PRESETS } from '../../lib/avatars'
+import { getAvatarById } from '../../lib/avatars'
 import { designSheetCanvas, downloadBlob } from '../../lib/design-export'
 import { useEditorStore } from '../../lib/editor-store'
 import { waitForDrape } from '../../lib/pattern-drape-status'
 import { canvasBlob, drawContactSheet, releaseCanvas } from '../../lib/shoot/contact-sheet'
 import { openShoot, waitForFigure } from '../../lib/shoot/render-shot'
+import { runShots, type TakenShot } from '../../lib/shoot/run-shots'
 import {
   DEFAULT_ANGLES,
   SHOOT_ANGLES,
@@ -31,17 +32,19 @@ import { isTryOn } from '../../lib/try-on'
 import { buttonClass, chipClass } from '../ui/Button'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { RadioGroup } from '../ui/RadioGroup'
+import { AVATAR_RAIL_ID } from './AvatarRail'
 import { getStudioCanvas } from './PublishBar'
 
 /**
  * The virtual model shoot (FLV2-09 pilot, `VITE_FLP_SHOOT`): on Preview,
- * pick a figure, a backdrop and the angles, take the shots, and see them as
- * a contact sheet beside the flat artwork, with one question: is it useful?
- * The answer (`shoot_rated`) is the pilot's measure. Nothing is rendered
- * until "Take shots"; the shots are kept only while the panel is open.
+ * pick a backdrop and the angles, take the shots, and see them as a contact
+ * sheet beside the flat artwork, with one question: is it useful? The
+ * answer (`shoot_rated`) is the pilot's measure. The figure is the design's
+ * own, set in Avatar: the shoot changes nothing in the design. Nothing is
+ * rendered until "Take shots"; the shots are kept only while the panel is open.
  */
 
-type Shot = { id: ShootAngleId; label: string; blob: Blob; url: string; width: number; height: number }
+type Shot = TakenShot
 
 type ShootResult = {
   shots: Shot[]
@@ -92,9 +95,19 @@ function release({ result }: { result: ShootResult | null }) {
   }
 }
 
+/**
+ * Brings the Avatar panel (`AvatarRail`, in the same column on Preview)
+ * into view and puts focus on its current figure, so the figure for the
+ * shoot is picked where it is saved.
+ */
+function goToAvatar() {
+  const rail = document.getElementById(AVATAR_RAIL_ID)
+  rail?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  ;(rail?.querySelector<HTMLElement>('button[aria-pressed="true"]') ?? rail?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true })
+}
+
 export default function VirtualShoot() {
   const avatarId = useEditorStore((state) => state.avatarId)
-  const setAvatarId = useEditorStore((state) => state.setAvatarId)
   const wearable = useEditorStore((state) => state.garmentId === 'tee' || Boolean(state.document.modelFrame))
   const ghost = useAvatarDisplay((state) => state.display === 'ghost')
   const [backdropId, setBackdropId] = useState<ShootBackdropId>('studio-white')
@@ -104,25 +117,36 @@ export default function VirtualShoot() {
   const [failed, setFailed] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [rating, setRating] = useState<ShootRating | null>(null)
-  const figureId = useId()
   const angles = shotList({ picked })
   const busy = progress !== null
+  const figure = getAvatarById({ avatarId }) ?? null
+  // The shoot under way, stopped if the panel closes before it ends.
+  const running = useRef<AbortController | null>(null)
 
   // A new shoot, or the panel closing, lets go of the last one's pictures.
   useEffect(() => () => release({ result }), [result])
+  useEffect(() => () => running.current?.abort(), [])
 
   async function takeShots() {
     if (busy || angles.length === 0) {
       return
     }
 
+    const controller = new AbortController()
+    const { signal } = controller
+    running.current = controller
     const backdrop = shootBackdrop({ id: backdropId })
     setFailed(false)
     setProgress({ done: 0, total: angles.length })
 
+    // Each await below may outlast the panel: once it's closed, nothing more is drawn, kept, counted or said.
     try {
-      // Never shoot a pattern mid-drape, or before a figure just picked stands on the stage.
+      // Never shoot a pattern mid-drape, or before the figure stands dressed on the stage.
       await waitForDrape()
+
+      if (signal.aborted) {
+        return
+      }
 
       if (isTryOn(useEditorStore.getState())) {
         await waitForFigure({ canvas: getStudioCanvas() })
@@ -131,25 +155,35 @@ export default function VirtualShoot() {
       }
 
       await nextFrame()
+
+      if (signal.aborted) {
+        return
+      }
+
       const shoot = await openShoot({ canvas: getStudioCanvas(), print: frontPrintSpot({ layers: useEditorStore.getState().document.layers }) })
-      const shots: Shot[] = []
 
-      for (const [index, angle] of (shoot ? angles : []).entries()) {
-        setProgress({ done: index, total: angles.length })
-        // One shot a frame: the progress paints and the stage keeps answering between shots.
-        await nextFrame()
-        const canvas = shoot!.take({ angle, backdrop })
+      if (signal.aborted) {
+        return
+      }
 
-        if (!canvas) {
-          continue
-        }
+      const shots = shoot
+        ? await runShots({
+            angles,
+            take: (angle) => shoot.take({ angle, backdrop }),
+            encode: async (canvas) => {
+              const blob = await canvasBlob({ canvas })
+              releaseCanvas({ canvas })
+              return blob
+            },
+            nextFrame,
+            onProgress: setProgress,
+            signal,
+            size: SHOT_SIZE,
+          })
+        : []
 
-        const blob = await canvasBlob({ canvas })
-        releaseCanvas({ canvas })
-
-        if (blob) {
-          shots.push({ id: angle.id, label: angle.label, blob, url: URL.createObjectURL(blob), ...SHOT_SIZE })
-        }
+      if (!shots) {
+        return
       }
 
       if (shots.length === 0) {
@@ -159,14 +193,29 @@ export default function VirtualShoot() {
       }
 
       const flats = await flatArtwork()
+
+      if (signal.aborted) {
+        release({ result: { shots, flats, takenAt: new Date() } })
+        return
+      }
+
       setResult({ shots, flats, takenAt: new Date() })
       setRating(null)
       setSheetOpen(true)
       announce({ message: `${shots.length} shots taken.` })
-      const figure = isTryOn(useEditorStore.getState()) ? useEditorStore.getState().avatarId : null
-      void track({ name: 'shoot_taken', properties: shootTakenProperties({ shots: shots.length, backdrop: backdrop.id, figure }) })
+      const state = useEditorStore.getState()
+      void track({
+        name: 'shoot_taken',
+        properties: shootTakenProperties({ shots: shots.length, backdrop: backdrop.id, figure: isTryOn(state) ? state.avatarId : null }),
+      })
     } finally {
-      setProgress(null)
+      if (running.current === controller) {
+        running.current = null
+      }
+
+      if (!signal.aborted) {
+        setProgress(null)
+      }
     }
   }
 
@@ -182,30 +231,20 @@ export default function VirtualShoot() {
         Your design on a figure, from a few angles, to set beside the flat artwork. {SHOOT_CAPTION}.
       </p>
 
-      <label htmlFor={figureId} className={chromeTextClass()}>
-        Figure
-      </label>
-      <select
-        id={figureId}
-        value={avatarId ?? ''}
-        disabled={busy || !wearable}
-        // The design's own figure, as in the Avatar panel: one undo step, saved with the design.
-        onChange={(event) => setAvatarId({ avatarId: event.target.value || null })}
-        className="min-h-11 rounded-xl border border-flv-line bg-white px-3 font-body text-sm text-flv-ink"
-      >
-        <option value="">Garment only</option>
-        {AVATAR_PRESETS.map((avatar) => (
-          <option key={avatar.id} value={avatar.id}>
-            {avatar.label}
-          </option>
-        ))}
-      </select>
-      <p className={chromeMutedClass()}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className={chromeTextClass()}>Shots use the figure set in Avatar.</p>
+        <button type="button" className="min-h-11 font-body text-sm text-flv-accent underline underline-offset-2" onClick={goToAvatar}>
+          Go to Avatar
+        </button>
+      </div>
+      <p className={chromeMutedClass()} data-testid="virtual-shoot-figure">
         {!wearable
           ? 'This garment is shot on its own.'
-          : avatarId && ghost
-            ? 'Mannequin is set to Ghost, so the figure is left out of the shots.'
-            : 'The figure your design is shown on, here and in the Avatar panel.'}
+          : !figure
+            ? 'No figure is set, so the garment is shot on its own.'
+            : ghost
+              ? `${figure.label}, but Mannequin is set to Ghost, so the figure is left out of the shots.`
+              : `Figure: ${figure.label}.`}
       </p>
 
       <p id="virtual-shoot-backdrop" className={chromeTextClass()}>
@@ -281,9 +320,21 @@ export default function VirtualShoot() {
 
 /** The one question the pilot asks (`shoot_rated`): one tap, three answers, once per shoot. */
 function ShootQuestion({ rating, onRate }: { rating: ShootRating | null; onRate: (rating: ShootRating) => void }) {
+  const confirmation = useRef<HTMLParagraphElement>(null)
+  // Only straight after a tap: reopening the sheet keeps focus where the dialog puts it.
+  const justRated = useRef(false)
+
+  useEffect(() => {
+    if (rating && justRated.current) {
+      justRated.current = false
+      // The buttons just went away: focus moves to what replaced them, not to the page.
+      confirmation.current?.focus()
+    }
+  }, [rating])
+
   if (rating) {
     return (
-      <p className={chromeTextClass()} data-testid="shoot-rated">
+      <p ref={confirmation} tabIndex={-1} role="status" className={`${chromeTextClass()} outline-none`} data-testid="shoot-rated">
         Thanks, noted: “{SHOOT_RATINGS.find((option) => option.id === rating)?.label}”.
       </p>
     )
@@ -301,7 +352,9 @@ function ShootQuestion({ rating, onRate }: { rating: ShootRating | null; onRate:
             type="button"
             className={chipClass()}
             onClick={() => {
+              justRated.current = true
               onRate(option.id)
+              announce({ message: 'Thanks, noted.' })
               void track({ name: 'shoot_rated', properties: { rating: option.id } })
             }}
           >

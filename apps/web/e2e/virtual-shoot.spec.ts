@@ -45,7 +45,12 @@ test('take shots on a figure, compare them with the flat artwork, download, and 
   // Nothing is shot until asked.
   await expect(page.getByTestId('shoot-contact-sheet')).not.toBeVisible()
 
-  await panel.getByLabel('Figure').selectOption({ label: 'Tall · Female' })
+  // The figure is the design's own, picked in Avatar: the shoot has no picker of its own.
+  await expect(panel.getByLabel('Figure')).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Go to Avatar' }).click()
+  await expect(page.locator('#studio-avatar :focus')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Tall · Female' }).click()
+  await expect(panel.getByTestId('virtual-shoot-figure')).toContainText('Tall · Female')
   await panel.getByRole('radio', { name: 'Warm grey' }).click()
   await expect(panel.getByRole('radio', { name: 'Warm grey' })).toHaveAttribute('aria-checked', 'true')
   await panel.getByRole('checkbox', { name: 'Side' }).uncheck()
@@ -82,11 +87,14 @@ test('take shots on a figure, compare them with the flat artwork, download, and 
   await expect(sheet.getByText('How useful are these shots, set beside the artwork?')).toBeVisible()
   await sheet.getByRole('button', { name: 'Needs more realism' }).click()
   await expect(sheet.getByTestId('shoot-rated')).toContainText('Needs more realism')
+  // Focus follows the tap to the confirmation, not back to the page.
+  await expect(sheet.getByTestId('shoot-rated')).toBeFocused()
+  await expect(sheet.getByRole('status')).toHaveText(/Thanks, noted/)
   await expect(sheet.getByRole('button', { name: 'Useful for my work' })).toHaveCount(0)
 
   await sheet.getByRole('button', { name: 'Close contact sheet' }).click()
   await expect(sheet).not.toBeVisible()
-  // The figure picked is the design's own, as in the Avatar panel.
+  // Shooting changed nothing: the figure is still the one picked in Avatar.
   await expect(page.getByRole('button', { name: 'Tall · Female' })).toHaveAttribute('aria-pressed', 'true')
   await expect(panel.getByRole('button', { name: 'View contact sheet' })).toBeVisible()
 })
