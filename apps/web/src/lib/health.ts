@@ -36,7 +36,6 @@ export const HEALTH_FLAG_RULES = {
   VITE_AI_ASSIST: (env: Env) => onWhenTrue(env.VITE_AI_ASSIST),
   VITE_COMMUNITY: (env: Env) => onWhenTrue(env.VITE_COMMUNITY),
   VITE_FLP_REQUIRE_AUTH: (env: Env) => onUnlessFalse(env.VITE_FLP_REQUIRE_AUTH),
-  VITE_FLP_LIVE_STROKE_CACHE: (env: Env) => onUnlessFalse(env.VITE_FLP_LIVE_STROKE_CACHE),
   VITE_FLP_MOOD_BOARD: (env: Env) => onWhenTrue(env.VITE_FLP_MOOD_BOARD),
   VITE_FLP_TRIMS: (env: Env) => onWhenTrue(env.VITE_FLP_TRIMS),
   VITE_FLP_PATTERN_BUILD: (env: Env) => onWhenTrue(env.VITE_FLP_PATTERN_BUILD),

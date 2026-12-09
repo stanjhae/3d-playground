@@ -5,7 +5,7 @@ import { GET as getOgPage } from '../../api/og-page'
 import { handleSharePage } from './flp-api/share-page'
 import { createStoredDesign, resetDesignsStore } from './designs-store'
 import {
-  escapeXml,
+  lookCardHead,
   lookCardHtml,
   lookShareImage,
   ogDefaultRelativePath,
@@ -18,11 +18,11 @@ import {
 const TINY_JPEG =
   'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAABAAEDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAACq/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='
 
-describe('escapeXml', () => {
-  test('escapes markup in a look title', () => {
-    expect(escapeXml({ value: 'Silk & <lace> "01"' })).toBe(
-      'Silk &amp; &lt;lace&gt; &quot;01&quot;',
-    )
+describe('lookCardHead', () => {
+  test('escapes markup and quotes in a look title', () => {
+    const head = lookCardHead({ title: `Silk & <lace> "01" it's`, author: 'Max', imageUrl: 'https://house.test/a.png', pageUrl: 'https://house.test/look/a' })
+    expect(head).toContain('content="Silk &amp; &lt;lace&gt; &quot;01&quot; it&#39;s"')
+    expect(head).not.toContain('<lace>')
   })
 })
 
@@ -293,7 +293,7 @@ describe('share card image (1200×630)', () => {
     expect(head).toContain('og:image:width" content="1200"')
     expect(head).toContain('og:image:height" content="630"')
     expect(head).toContain('twitter:card" content="summary_large_image"')
-    expect(head).toContain(`og:image:alt" content="Hood up by Ada: the garment's front view, with the call to vote on Fashion Leader Vote"`)
+    expect(head).toContain(`og:image:alt" content="Hood up by Ada: the garment&#39;s front view, with the call to vote on Fashion Leader Vote"`)
     expect(head).toContain('twitter:image:alt" content="Hood up by Ada:')
   })
 

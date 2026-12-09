@@ -351,9 +351,6 @@ importers:
       '@tanstack/router-plugin':
         specifier: ^1.169.0
         version: 1.169.0(@tanstack/react-router@1.170.46(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(rolldown@1.2.18)(vite@8.3.7(jiti@2.7.0))
-      '@types/delaunator':
-        specifier: ^5.1.0
-        version: 5.1.0
       '@types/react':
         specifier: ^19.2.18
         version: 19.2.18
@@ -1363,10 +1360,6 @@ packages:
 
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
-
-  '@types/delaunator@5.1.0':
-    resolution: {integrity: sha512-qd7SAbSMhm0zjN4IFcsbyk8mUjFmjv/4w0Fo9c0zl7RjYkmuFiUh+doRTtLpIoG6Pr20e1ZEE8rr55OpPEHLJQ==}
-    deprecated: This is a stub types definition. delaunator provides its own type definitions, so you do not need this installed.
 
   '@types/draco3d@1.4.10':
     resolution: {integrity: sha512-AX22jp8Y7wwaBgAixaSvkoG4M/+PlAcm3Qs4OW8yT9DM4xUpWKeFhLueTAyZF39pviAdcDdeJoACapiAceqNcw==}
@@ -3564,10 +3557,6 @@ snapshots:
       assertion-error: 2.0.1
 
   '@types/deep-eql@4.0.2': {}
-
-  '@types/delaunator@5.1.0':
-    dependencies:
-      delaunator: 5.1.0
 
   '@types/draco3d@1.4.10': {}
 
