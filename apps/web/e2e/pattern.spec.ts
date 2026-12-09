@@ -195,6 +195,41 @@ test('an AI suggestion is previewed, then applied as one undoable edit', async (
   expect((await savedPattern({ page })).pattern.pieces[0].outline[0].y).toBe(0)
 })
 
+test('a typed edge length moves its end point, re-drapes and saves; quick edits read in mm', async ({ page }) => {
+  test.setTimeout(180_000)
+  const email = newEmail({ label: 'pattern-length' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expectSaved({ page })
+  const url = new URL(page.url())
+  url.searchParams.set('step', 'select')
+  await page.goto(url.toString())
+  await expectSaved({ page })
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  const editor = page.getByTestId('pattern-editor')
+  await expect(editor).toBeVisible({ timeout: 30_000 })
+  await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+  // At rest a quick edit reads as no change, in millimetres.
+  await expect(page.locator('[data-quick-value]').first()).toHaveText('+0 mm')
+
+  // The front hem, hemL to hemR: type a new length and press Enter.
+  await editor.locator('[data-edge="front:0"]').focus()
+  const tools = page.getByTestId('pattern-edge-tools')
+  const length = tools.getByRole('spinbutton', { name: 'Length, mm' })
+  const before = Number(await tools.locator('[data-edge-length]').getAttribute('data-edge-length'))
+  expect(before).toBeGreaterThan(400)
+  await length.fill(String(Math.round(before) + 20))
+  await length.press('Enter')
+  await expect(tools.locator('[data-edge-length]')).toHaveAttribute('data-edge-length', String(Math.round(before) + 20))
+  await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+  await expectSaved({ page })
+  const saved = (await savedPattern({ page })).pattern as { pieces: Array<{ id: string; outline: Array<{ id: string; x: number; y: number }> }> }
+  const front = saved.pieces.find((piece) => piece.id === 'front')!.outline
+  const [hemL, hemR] = ['hemL', 'hemR'].map((id) => front.find((point) => point.id === id)!)
+  expect(Math.hypot(hemR!.x - hemL!.x, hemR!.y - hemL!.y)).toBeCloseTo(Math.round(before) + 20, 0)
+})
+
 test('picking a fabric re-drapes the pattern in it and saves it on the pieces', async ({ page }) => {
   test.setTimeout(180_000)
   const email = newEmail({ label: 'pattern-fabric' })

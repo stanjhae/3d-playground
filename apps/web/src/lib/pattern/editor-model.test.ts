@@ -5,6 +5,7 @@ import {
   checkEdit,
   describeEdge,
   editTarget,
+  edgeLength,
   edgePath,
   layoutSheet,
   movePoint,
@@ -12,6 +13,7 @@ import {
   quickEdit,
   quickEditsFor,
   removePoint,
+  setEdgeLength,
   sheetEdges,
   slitChoice,
   slitEdit,
@@ -171,5 +173,53 @@ describe('edges, points and slits', () => {
     // The sewn part now starts at the slit point: the edge after it.
     expect(slitChoice({ pattern: slit, pieceId: 'front', index: 2 })).toEqual({ seamId: 'sideL', max: 400, current: 150 })
     expect(slitChoice({ pattern: slit, pieceId: 'back', index: 10 })).toMatchObject({ seamId: 'sideL', current: 150 })
+  })
+})
+
+describe('typed edge lengths', () => {
+  test('a straight edge: its end point moves along it to the length asked', () => {
+    const pattern = fixtureTeePattern()
+    // Front edge 1: hemR (260, 0) up the side seam to armR (255, 440).
+    expect(edgeLength({ pattern, pieceId: 'front', index: 1 })).toBeCloseTo(Math.hypot(5, 440), 6)
+    const result = setEdgeLength({ pattern, pieceId: 'front', index: 1, mm: 400 })
+    expect(result.ok).toBe(true)
+
+    if (!result.ok) return
+
+    expect(Math.abs(result.lengthMm - 400)).toBeLessThan(1)
+    const armR = result.pattern.pieces[0]!.outline!.find((point) => point.id === 'armR')!
+    // Still on the line from hemR through the old armR.
+    expect(Math.abs(armR.x - (260 - (5 * armR.y) / 440))).toBeLessThanOrEqual(1)
+    expect(armR.y).toBeCloseTo(400, -1)
+  })
+
+  test('a curved edge keeps its curve and lands within a millimetre', () => {
+    const pattern = fixtureTeePattern()
+    // Right sleeve edge 2: capR up the cap to capMid.
+    const before = edgeLength({ pattern, pieceId: 'sleeveR', index: 2 })!
+    const result = setEdgeLength({ pattern, pieceId: 'sleeveR', index: 2, mm: Math.round(before) + 12 })
+
+    if (!result.ok) throw new Error(result.message)
+
+    expect(Math.abs(result.lengthMm - (Math.round(before) + 12))).toBeLessThan(1)
+  })
+
+  test('on a mirror it edits the source, so both sleeves stay a pair', () => {
+    const pattern = fixtureTeePattern()
+    const result = setEdgeLength({ pattern, pieceId: 'sleeveL', index: 0, mm: 300 })
+
+    if (!result.ok) throw new Error(result.message)
+
+    expect(result.pattern.pieces.find((piece) => piece.id === 'sleeveL')!.outline).toBeUndefined()
+    // The mirror runs the other way round: its edge 0 (capL to capMid) is the source's edge 3 (capMid to capL).
+    const left = edgeLength({ pattern: result.pattern, pieceId: 'sleeveL', index: 0 })!
+    expect(Math.abs(left - 300)).toBeLessThan(1)
+    expect(edgeLength({ pattern: result.pattern, pieceId: 'sleeveR', index: 3 })).toBeCloseTo(left, 6)
+  })
+
+  test('a length out of range is refused with a reason', () => {
+    const result = setEdgeLength({ pattern: fixtureTeePattern(), pieceId: 'front', index: 1, mm: 2 })
+    expect(result.ok).toBe(false)
+    expect(result.ok ? '' : result.message).toMatch(/5 to 3000 mm/)
   })
 })

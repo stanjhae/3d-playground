@@ -13,6 +13,8 @@ import {
   checkEdit,
   describeEdge,
   describeHole,
+  EDGE_LENGTH_LIMITS,
+  edgeLength,
   edgePath,
   holeOfPoint,
   holePath,
@@ -24,6 +26,7 @@ import {
   quickEdit,
   quickEditsFor,
   removePoint,
+  setEdgeLength,
   sheetEdges,
   slitChoice,
   slitEdit,
@@ -860,6 +863,7 @@ export default function PatternEditor() {
               onAddPoint={() => addPointOn(storedPiece.id, toolEdge.index)}
               onPreview={setPreview}
               onCommit={commit}
+              onRefuse={refuse}
             />
           ) : null}
 
@@ -976,6 +980,11 @@ export default function PatternEditor() {
   ) : (
     editor
   )
+}
+
+/** "440 mm", "218.5 mm": to a tenth at most. */
+function formatEdgeMm(value: number) {
+  return `${Math.round(value * 10) / 10} mm`
 }
 
 /**
@@ -1104,7 +1113,7 @@ function QuickEdits({
             <span className="flex items-baseline justify-between gap-2">
               <span className={chromeMutedClass()}>{edit.label}</span>
               <span className={chromeMutedClass()} data-quick-value={edit.id}>
-                {value === 0 ? '—' : `${value > 0 ? '+' : ''}${value / 10} cm`}
+                {value < 0 ? `−${-value} mm` : `+${value} mm`}
               </span>
             </span>
             <input
@@ -1223,6 +1232,7 @@ function EdgeTools({
   onAddPoint,
   onPreview,
   onCommit,
+  onRefuse,
 }: {
   pattern: CanonicalPattern
   piece: SheetPiece
@@ -1230,10 +1240,27 @@ function EdgeTools({
   onAddPoint: () => void
   onPreview: (pattern: CanonicalPattern | null) => void
   onCommit: (pattern: CanonicalPattern, what: string) => boolean
+  onRefuse: (message: string) => void
 }) {
   const choice = slitChoice({ pattern, pieceId: piece.id, index: edge.index })
   const [mm, setMm] = useState(() => (choice ? choice.current || Math.min(150, choice.max) : 0))
+  const measured = edgeLength({ pattern, pieceId: piece.id, index: edge.index })
+  const [lengthDraft, setLengthDraft] = useState(() => (measured === null ? '' : String(Math.round(measured))))
   const buttonClass = cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent', chromeTextClass())
+
+  // A typed length moves the edge's end point along it, then checks and re-sews like a drag.
+  function applyLength() {
+    const result = setEdgeLength({ pattern, pieceId: piece.id, index: edge.index, mm: Number.parseFloat(lengthDraft) })
+
+    if (!result.ok) {
+      onRefuse(result.message)
+      return
+    }
+
+    if (onCommit(result.pattern, `Edge ${edge.from} to ${edge.to} on ${piece.label} set to ${Math.round(result.lengthMm)} mm`)) {
+      setLengthDraft(String(Math.round(result.lengthMm)))
+    }
+  }
 
   function preview(next: number) {
     if (!choice) {
@@ -1247,6 +1274,37 @@ function EdgeTools({
   return (
     <div className="flex flex-col gap-2 border border-flv-line px-3 py-2" data-testid="pattern-edge-tools" role="group" aria-label="Selected edge">
       <p className={chromeMutedClass()}>{describeEdge({ piece, edge })}</p>
+      {measured === null ? null : (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1">
+            <span className={chromeMutedClass()}>Length, mm</span>
+            <input
+              type="number"
+              name="edge-length"
+              inputMode="decimal"
+              min={EDGE_LENGTH_LIMITS.min}
+              max={EDGE_LENGTH_LIMITS.max}
+              step={1}
+              value={lengthDraft}
+              onChange={(event) => setLengthDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  applyLength()
+                }
+              }}
+              aria-describedby={`edge-length-now-${piece.id}-${edge.index}`}
+              className={cn('min-h-11 w-24 border border-flv-line bg-flv-paper px-2 text-flv-ink', chromeTextClass())}
+            />
+          </label>
+          <button type="button" onClick={applyLength} className={buttonClass}>
+            Set length
+          </button>
+          <span id={`edge-length-now-${piece.id}-${edge.index}`} className={cn('self-center', chromeMutedClass())} data-edge-length={Math.round(measured * 10) / 10}>
+            Now {formatEdgeMm(measured)}; its end point moves along the edge
+          </span>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={onAddPoint} className={buttonClass}>
           Add point
