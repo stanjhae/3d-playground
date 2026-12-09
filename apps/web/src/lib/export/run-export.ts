@@ -6,8 +6,9 @@ import { waitForDrape } from '../pattern-drape-status.ts'
 import { STILL_FRAME } from '../studio-camera.ts'
 import { garmentGlb } from './garment-glb.ts'
 import { patternDxf } from './pattern-dxf.ts'
-import { exportPieces } from './pattern-pieces.ts'
-import { patternSvg } from './pattern-svg.ts'
+import { exportPieces, gradedExport } from './pattern-pieces.ts'
+import { patternNestSvg, patternSvg } from './pattern-svg.ts'
+import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { jpegBytesOf } from './pdf-writer.ts'
 import { getStudioGarment, getStudioTrims } from './studio-garment.ts'
 import { panelLabelOf, panelScaleOf } from '../trims/panel-scale.ts'
@@ -33,7 +34,7 @@ function designTitle() {
   return state.cloud?.title || state.title || ''
 }
 
-function save({ data, type, kind, extension }: { data: BlobPart; type: string; kind: 'model' | 'spec-sheet' | 'pattern'; extension: 'glb' | 'pdf' | 'svg' | 'dxf' }) {
+function save({ data, type, kind, extension }: { data: BlobPart; type: string; kind: 'model' | 'spec-sheet' | 'pattern' | 'graded-pattern'; extension: 'glb' | 'pdf' | 'svg' | 'dxf' }) {
   return downloadBlob({ blob: new Blob([data], { type }), fileName: exportFileName({ title: designTitle(), kind, date: new Date(), extension }) })
 }
 
@@ -49,22 +50,25 @@ function currentPieces() {
 }
 
 /**
- * The pieces a pattern download draws: the design's own pattern, or, for a
+ * The pattern a pattern download draws: the design's own, or, for a
  * design with trims anywhere on a garment that has a pattern, the
  * garment's pattern with each pocket and button on its piece.
  */
-function downloadPieces() {
-  const own = currentPieces()
+function downloadSource(): CanonicalPattern | null {
+  const own = currentPattern()
   const document = getCanonicalDocument()
 
-  if (own.length > 0 || !TRIMS || !hasTrims(document.trims)) {
+  if (own || !TRIMS || !hasTrims(document.trims)) {
     return own
   }
 
   const template = patternTemplateFor({ templateId: document.template.id, templateVersion: document.template.version })
   const pattern = startPattern({ document })
-  return template && pattern ? exportPieces({ pattern: patternWithGarmentTrims({ template, pattern, trims: document.trims! }) }) : []
+  return template && pattern ? patternWithGarmentTrims({ template, pattern, trims: document.trims! }) : null
 }
+
+/** One size (the sample size the pattern is drawn in), or every size graded from it. */
+export type PatternSizes = 'one' | 'all'
 
 /** The garment as shown, print baked in; in Pattern mode, once the drape has landed. */
 export async function downloadModel() {
@@ -85,15 +89,34 @@ export async function downloadModel() {
   return save({ data: await garmentGlb({ meshes, trims, atlas }), type: 'model/gltf-binary', kind: 'model', extension: 'glb' })
 }
 
-/** Every pattern piece at 1:1 in millimetres, as SVG or AAMA DXF. */
-export function downloadPattern({ format }: { format: 'svg' | 'dxf' }) {
-  const pieces = downloadPieces()
+/** What a graded download couldn't keep true, in words for the panel (no sizes named): seams by the pieces they join, pieces by name. */
+export type GradedDownload = { seams: string[]; pieces: string[] }
 
-  if (pieces.length === 0) {
+/**
+ * Every pattern piece at 1:1 in millimetres, as SVG or AAMA DXF: in the
+ * sample size, or graded XS to XXL (a DXF block per piece per size; an
+ * SVG nest of every size's cut line). Graded, it says what failed the
+ * seam check, and is downloaded all the same with that noted in the file.
+ */
+export function downloadPattern({ format, sizes = 'one' }: { format: 'svg' | 'dxf'; sizes?: PatternSizes }): boolean | GradedDownload {
+  const pattern = downloadSource()
+
+  if (!pattern) {
     return false
   }
 
   const title = designTitle()
+
+  if (sizes === 'all') {
+    const { sizes: graded, check } = gradedExport({ pattern })
+    const saved =
+      format === 'svg'
+        ? save({ data: patternNestSvg({ sizes: graded, title, check }), type: 'image/svg+xml', kind: 'graded-pattern', extension: 'svg' })
+        : save({ data: patternDxf({ sizes: graded, title, check }), type: 'application/dxf', kind: 'graded-pattern', extension: 'dxf' })
+    return saved && { seams: [...new Set(check.seams.map((seam) => seam.between))], pieces: [...new Set(check.pieces.map((piece) => piece.name))] }
+  }
+
+  const pieces = exportPieces({ pattern })
   return format === 'svg'
     ? save({ data: patternSvg({ pieces, title }), type: 'image/svg+xml', kind: 'pattern', extension: 'svg' })
     : save({ data: patternDxf({ pieces, title }), type: 'application/dxf', kind: 'pattern', extension: 'dxf' })

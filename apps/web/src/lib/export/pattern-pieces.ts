@@ -1,6 +1,9 @@
+import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize } from '../fit-estimate.ts'
 import { flattenOutline, outlineRun, polylineLength } from '../pattern/bezier.ts'
+import { gradePattern, seamCheck } from '../pattern/grading.ts'
 import { expandPieces } from '../pattern/mirror.ts'
-import type { CanonicalPattern, PatternFabric, PocketEdge, PocketPrint } from '../pattern/pattern-document.ts'
+import type { CanonicalPattern, PatternFabric, PatternPoint, PocketEdge, PocketPrint } from '../pattern/pattern-document.ts'
+import { type GeometryIssue, validateGeometry } from '../pattern/validate-geometry.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
 import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketOutline, trimName } from '../pattern/trims.ts'
 
@@ -20,6 +23,9 @@ const TOLERANCE_MM = 0.25
 /** Past this many allowances out, a sharp corner is cut square instead of running to a point. */
 const MITRE_LIMIT = 2
 
+/** How far a notch cuts in from the cut line, millimetres: half the allowance, so it never reaches the sew line. */
+export const NOTCH_DEPTH_MM = 5
+
 export type Bounds = { minX: number; minY: number; maxX: number; maxY: number }
 
 export type SeamEdge = {
@@ -37,7 +43,23 @@ export type SeamEdge = {
   kind: 'sew' | 'ease'
 }
 
-export type Notch = { at: Point2; /** Unit vector pointing out of the piece. */ out: Point2 }
+export type Notch = {
+  /** The seam's end, on the sew line. */
+  at: Point2
+  /** Unit vector pointing out of the piece. */
+  out: Point2
+  /** Where the ray from `at` along `out` meets the cut line: the notch starts here and cuts `NOTCH_DEPTH_MM` in along −`out`. */
+  cut: Point2
+}
+
+/**
+ * An outline point as drawn, carried out to the cut line (AAMA layer 1's
+ * boundary): the cut line's vertex the point became. `smooth` where the
+ * line runs on through it (a curve point, layer 3), not where it turns (a
+ * turn point, layer 2). A corner cut square gives two cut-line vertices,
+ * both turn points.
+ */
+export type Vertex = { at: Point2; smooth: boolean }
 
 export type ExportPiece = {
   id: string
@@ -47,6 +69,8 @@ export type ExportPiece = {
   mirrored: boolean
   /** The finished edge, counter-clockwise, no repeated last point. */
   sewLine: Point2[]
+  /** The outline's own points as vertices of the cut line, in order; none for a pocket, drawn from its measures. */
+  vertices: Vertex[]
   /** Where the cloth is cut: the sew line pushed out by the allowance. */
   cutLine: Point2[]
   /** Cut-outs: each hole's sew line (clockwise) and its cut line, an allowance inside the hole. */
@@ -84,8 +108,10 @@ export function seamLabel(index: number): string {
   return label
 }
 
-function dedupe(points: readonly Point2[]): Point2[] {
+/** A ring without repeated points; `index[i]` is where input point i ended up (a repeat, on the point it repeats). */
+function dedupeIndexed(points: readonly Point2[]): { points: Point2[]; index: number[] } {
   const out: Point2[] = []
+  const index: number[] = []
 
   for (const point of points) {
     const last = out[out.length - 1]
@@ -93,13 +119,25 @@ function dedupe(points: readonly Point2[]): Point2[] {
     if (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) > 1e-6) {
       out.push(point)
     }
+
+    index.push(out.length - 1)
   }
 
   while (out.length > 1 && Math.hypot(out[0]![0] - out[out.length - 1]![0], out[0]![1] - out[out.length - 1]![1]) <= 1e-6) {
+    const dropped = out.length - 1
     out.pop()
+    index.forEach((entry, at) => {
+      if (entry === dropped) {
+        index[at] = 0
+      }
+    })
   }
 
-  return out
+  return { points: out, index }
+}
+
+function dedupe(points: readonly Point2[]): Point2[] {
+  return dedupeIndexed(points).points
 }
 
 /** The right-hand unit normal of a → b: outside, for a counter-clockwise ring (y up). */
@@ -116,16 +154,26 @@ function rightNormal(a: Point2, b: Point2): Point2 {
  * one. Corners are mitred, and cut square past `MITRE_LIMIT`.
  */
 export function offsetRing({ ring, distance }: { ring: readonly Point2[]; distance: number }): Point2[] {
-  const points = dedupe(ring)
+  return offsetRingIndexed({ points: dedupe(ring), distance }).ring
+}
+
+/**
+ * `offsetRing` on a ring already without repeats, saying which of its
+ * vertices each input point became: `from[i]` is one index, or two where
+ * a corner was cut square.
+ */
+function offsetRingIndexed({ points, distance }: { points: readonly Point2[]; distance: number }): { ring: Point2[]; from: number[][] } {
   const count = points.length
 
   if (count < 3 || distance === 0) {
-    return [...points]
+    return { ring: [...points], from: points.map((_, index) => [index]) }
   }
 
   const out: Point2[] = []
+  const from: number[][] = []
 
   for (let i = 0; i < count; i += 1) {
+    const start = out.length
     const previous = points[(i - 1 + count) % count]!
     const point = points[i]!
     const next = points[(i + 1) % count]!
@@ -139,6 +187,7 @@ export function offsetRing({ ring, distance }: { ring: readonly Point2[]; distan
     if (sumLength < 1e-9) {
       // Doubles straight back on itself: step out on both sides.
       out.push([point[0] + n1[0] * distance, point[1] + n1[1] * distance], [point[0] + n2[0] * distance, point[1] + n2[1] * distance])
+      from.push([start, start + 1])
       continue
     }
 
@@ -151,12 +200,43 @@ export function offsetRing({ ring, distance }: { ring: readonly Point2[]; distan
 
     if (opensOut && Math.abs(mitre) > MITRE_LIMIT * Math.abs(distance)) {
       out.push([point[0] + n1[0] * distance, point[1] + n1[1] * distance], [point[0] + n2[0] * distance, point[1] + n2[1] * distance])
+      from.push([start, start + 1])
     } else {
       out.push([point[0] + direction[0] * mitre, point[1] + direction[1] * mitre])
+      from.push([start])
     }
   }
 
-  return out
+  return { ring: out, from }
+}
+
+/** Where the ray from `origin` along `direction` first meets the closed `ring`, or null if it never does. */
+function rayHit(origin: Point2, direction: Point2, ring: readonly Point2[]): Point2 | null {
+  let best = Infinity
+
+  for (let i = 0; i < ring.length; i += 1) {
+    const a = ring[i]!
+    const b = ring[(i + 1) % ring.length]!
+    const ex = b[0] - a[0]
+    const ey = b[1] - a[1]
+    const denominator = direction[0] * ey - direction[1] * ex
+
+    if (Math.abs(denominator) < 1e-12) {
+      continue
+    }
+
+    const wx = a[0] - origin[0]
+    const wy = a[1] - origin[1]
+    // origin + t · direction = a + u · (b − a)
+    const t = (wx * ey - wy * ex) / denominator
+    const u = (wx * direction[1] - wy * direction[0]) / denominator
+
+    if (t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) {
+      best = t
+    }
+  }
+
+  return Number.isFinite(best) ? [origin[0] + direction[0] * best, origin[1] + direction[1] * best] : null
 }
 
 export function boundsOf(rings: readonly (readonly Point2[])[]): Bounds {
@@ -210,6 +290,54 @@ function midway(run: readonly Point2[]): { at: Point2; out: Point2 } {
   return { at: run[0] ?? [0, 0], out: [0, 1] }
 }
 
+/**
+ * A point the line runs on through: marked smooth, or with both handles in
+ * one line. A corner with a curve on one side still turns there.
+ */
+function isSmooth(point: PatternPoint) {
+  if (point.k === 's') {
+    return true
+  }
+
+  if (!point.hi || !point.ho) {
+    return false
+  }
+
+  const [ix, iy] = point.hi
+  const [ox, oy] = point.ho
+  const cross = ix * oy - iy * ox
+  return ix * ox + iy * oy < 0 && Math.abs(cross) <= 0.02 * Math.hypot(ix, iy) * Math.hypot(ox, oy)
+}
+
+/**
+ * Each outline point's vertex (or, cut square, two) on the cut line: the
+ * point's place in the flattened outline, then on the sew line without
+ * repeats, then what the offset made of it. A point another lands on too
+ * is given once.
+ */
+function cutVertices({
+  outline,
+  corners,
+  sewIndex,
+  cutFrom,
+  cutLine,
+}: {
+  outline: readonly PatternPoint[]
+  corners: readonly number[]
+  sewIndex: readonly number[]
+  cutFrom: readonly (readonly number[])[]
+  cutLine: readonly Point2[]
+}): Vertex[] {
+  const seen = new Set<number>()
+
+  return outline.flatMap((point, index) => {
+    const cut = (cutFrom[sewIndex[corners[index]!]!] ?? []).filter((entry) => !seen.has(entry))
+    cut.forEach((entry) => seen.add(entry))
+    const smooth = isSmooth(point) && cut.length === 1
+    return cut.map((entry): Vertex => ({ at: cutLine[entry]!, smooth }))
+  })
+}
+
 /** Every piece of a pattern, mirrors drawn out, with its seams and allowance. */
 export function exportPieces({
   pattern,
@@ -224,8 +352,8 @@ export function exportPieces({
 
   const drawn = pieces.map((piece): ExportPiece => {
     const flat = flats.get(piece.id)!
-    const sewLine = dedupe(flat.points)
-    const cutLine = offsetRing({ ring: sewLine, distance: allowance })
+    const { points: sewLine, index: sewIndex } = dedupeIndexed(flat.points)
+    const { ring: cutLine, from: cutFrom } = offsetRingIndexed({ points: sewLine, distance: allowance })
     const holes = (piece.holes ?? []).map((hole) => {
       const holeSew = dedupe(flattenOutline({ outline: hole, tolerance: TOLERANCE_MM }).points)
       return { sewLine: holeSew, cutLine: offsetRing({ ring: holeSew, distance: allowance }) }
@@ -271,7 +399,7 @@ export function exportPieces({
           const out: Point2 = at >= 0 ? [(n1[0] + n2[0]) / length, (n1[1] + n2[1]) / length] : [0, 1]
 
           if (!notches.some((notch) => Math.hypot(notch.at[0] - end[0], notch.at[1] - end[1]) < 1e-6)) {
-            notches.push({ at: end, out })
+            notches.push({ at: end, out, cut: rayHit(end, out, cutLine) ?? [end[0] + out[0] * allowance, end[1] + out[1] * allowance] })
           }
         }
       }
@@ -296,6 +424,7 @@ export function exportPieces({
       fabric: piece.fabric ?? null,
       mirrored: piece.mirrored,
       sewLine,
+      vertices: cutVertices({ outline: piece.outline, corners: flat.corners, sewIndex, cutFrom, cutLine }),
       cutLine,
       holes,
       bounds,
@@ -332,6 +461,7 @@ export function exportPieces({
         fabric: host.fabric ?? null,
         mirrored: false,
         sewLine,
+        vertices: [],
         cutLine,
         holes: [],
         bounds,
@@ -350,6 +480,126 @@ export function exportPieces({
   })
 
   return [...drawn, ...pockets]
+}
+
+/** One size's pieces. */
+export type SizedPieces = { size: FitSize; pieces: ExportPiece[] }
+
+/**
+ * What grading couldn't keep true, each with the sizes it happens in.
+ * `seams`: sew seams whose two sides differ in a graded size by more than
+ * `seamCheck` allows. `pieces`: the studio's sewability check
+ * (`validateGeometry`) faulting a piece or trim in a graded size where the
+ * sample passed it (seam lengths are left to `seamCheck`, which measures
+ * them against the sample's own difference).
+ */
+export type GradedCheck = {
+  seams: { seamId: string; /** As in the piece notes: A, B, … */ label: string; /** "Hood, left side to Back". */ between: string; sizes: FitSize[] }[]
+  pieces: { name: string; problem: string; sizes: FitSize[] }[]
+}
+
+/** A graded set and its check. */
+export type GradedExport = { sizes: SizedPieces[]; check: GradedCheck }
+
+const PROBLEMS: Record<Exclude<GeometryIssue['code'], 'seam-length'>, string> = {
+  'crosses-itself': 'crosses itself',
+  clockwise: 'is drawn inside out',
+  'too-small': 'is too small to sew',
+  'sharp-corner': 'has a corner too sharp to sew',
+  'outside-frame': 'reaches past its print area',
+  'seams-overlap': 'has seams that overlap',
+  'hole-crosses': 'has a cut-out that crosses an edge',
+  'hole-outside': 'has a cut-out outside it',
+  'hole-near-edge': 'has a cut-out too near an edge',
+  'hole-too-small': 'has a cut-out too small to stay open',
+  'trim-outside': 'reaches past the edge of its piece',
+  'trim-near-edge': 'is too near a seam or edge',
+  'trim-over-hole': 'is over a cut-out',
+  'trims-overlap': 'overlaps another trim',
+  'collar-no-neck': 'has a collar with no neckline',
+  'pocket-on-dress': 'has a pocket on a dress',
+}
+
+/** One issue, keyed so the same fault in two sizes is one entry. */
+function issueKey(issue: GeometryIssue) {
+  return JSON.stringify([issue.code, 'piece' in issue ? issue.piece : '', 'trim' in issue ? issue.trim : '', 'point' in issue ? issue.point : '', 'hole' in issue ? issue.hole : ''])
+}
+
+/**
+ * The pieces in every size (`grading.ts`), smallest first, and what
+ * grading couldn't keep true (`GradedCheck`): a graded draft for pattern
+ * CAD, the sample size exactly as `exportPieces` draws it. A size that
+ * fails its check is still drawn; the files say what to look at.
+ */
+export function gradedExport({
+  pattern,
+  sizes = FIT_SIZES,
+  base = DEFAULT_FIT_SIZE,
+  allowance = SEAM_ALLOWANCE_MM,
+}: {
+  pattern: CanonicalPattern
+  sizes?: readonly FitSize[]
+  base?: FitSize
+  allowance?: number
+}): GradedExport {
+  const labelOf = (id: string) => pattern.pieces.find((piece) => piece.id === id)?.label || id
+  const sampleIssues = new Set(validateGeometry({ pattern }).map(issueKey))
+  const seams = new Map<string, GradedCheck['seams'][number]>()
+  const pieces = new Map<string, GradedCheck['pieces'][number]>()
+  const graded = sizes.map((size) => ({ size, pattern: gradePattern({ pattern, size, base }) }))
+
+  for (const { size, pattern: sized } of graded.filter((entry) => entry.size !== base)) {
+    for (const entry of seamCheck({ pattern: sized, base: pattern }).filter((result) => !result.ok)) {
+      const index = pattern.seams.findIndex((seam) => seam.id === entry.seam)
+      const seam = pattern.seams[index]!
+      const found = seams.get(entry.seam) ?? {
+        seamId: entry.seam,
+        label: seamLabel(index),
+        between: `${labelOf(seam.a.piece)} to ${[seam.b, ...(seam.chain ?? [])].map((side) => labelOf(side.piece)).join(' then ')}`,
+        sizes: [],
+      }
+      found.sizes.push(size)
+      seams.set(entry.seam, found)
+    }
+
+    for (const issue of validateGeometry({ pattern: sized })) {
+      const key = issueKey(issue)
+
+      if (issue.code === 'seam-length' || sampleIssues.has(key)) {
+        continue
+      }
+
+      const name = 'piece' in issue ? labelOf(issue.piece) : 'name' in issue ? issue.name : 'The pattern'
+      const found = pieces.get(key) ?? { name, problem: PROBLEMS[issue.code], sizes: [] }
+
+      if (!found.sizes.includes(size)) {
+        found.sizes.push(size)
+      }
+
+      pieces.set(key, found)
+    }
+  }
+
+  return {
+    sizes: graded.map(({ size, pattern: sized }) => ({ size, pieces: exportPieces({ pattern: sized, allowance }) })),
+    check: { seams: [...seams.values()], pieces: [...pieces.values()] },
+  }
+}
+
+/** The pieces in every size, without the check: `gradedExport`'s `sizes`. */
+export function exportGradedPieces(options: Parameters<typeof gradedExport>[0]): SizedPieces[] {
+  return gradedExport(options).sizes
+}
+
+/**
+ * A graded check as the files' annotation lines (sizes named; the files
+ * name each size anyway): none when every seam and piece passed.
+ */
+export function gradedCheckLines(check: GradedCheck): string[] {
+  return [
+    ...(check.seams.length ? [`Seam check failed: ${check.seams.map((seam) => `${seam.label} ${seam.seamId}, ${seam.between} (${seam.sizes.join(' ')})`).join('; ')}`] : []),
+    ...(check.pieces.length ? [`Check before cutting: ${check.pieces.map((piece) => `${piece.name} ${piece.problem} (${piece.sizes.join(' ')})`).join('; ')}`] : []),
+  ]
 }
 
 /** Straight grain: up the piece through its middle. */
