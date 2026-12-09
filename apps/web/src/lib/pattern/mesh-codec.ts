@@ -1,11 +1,11 @@
 import type { DrapedMesh } from '../cloth/drape-job.ts'
 
 /**
- * FLPM v1: a draped pattern mesh as stored (`pattern_meshes`), about 40 KB
+ * FLPM v2: a draped pattern mesh as stored (`pattern_meshes`), about 40 KB
  * for a tee. Little-endian:
  *
  *   0  "FLPM"            magic
- *   4  u16 format        1
+ *   4  u16 format        2 (1 is read too: no engine field, engine 1)
  *   6  u16 solver        SOLVER_VERSION that draped it
  *   8  32 bytes          pattern hash (raw SHA-256)
  *  40  u32 vertices
@@ -14,7 +14,9 @@ import type { DrapedMesh } from '../cloth/drape-job.ts'
  *  50  u16 flags         bit 0: settled
  *  52  f32 × 6           bounds min xyz, max xyz (metres)
  *  76  f32 seconds       simulated
- *  80  piece ids         u8 length + UTF-8 each, padded to 4
+ *  80  u16 engine        DRAPE_ENGINE_VERSION that meshed it (format 2 only)
+ *  82  u16 reserved      0
+ *  84  piece ids         (at 80 in format 1)         u8 length + UTF-8 each, padded to 4
  *      u16 × 3 × V       positions, quantised within the bounds
  *      i8 × 2 × V        normals, octahedral
  *      i16 × 2 × V       flat position on the piece, 0.1 mm
@@ -24,14 +26,16 @@ import type { DrapedMesh } from '../cloth/drape-job.ts'
  * The server reads only the header (`readMeshHeader`) to check an upload
  * is what it says; the studio and share page decode the rest.
  */
-export const MESH_FORMAT = 1
+export const MESH_FORMAT = 2
 export const MESH_MAX_BYTES = 1024 * 1024
 const MAGIC = [0x46, 0x4c, 0x50, 0x4d]
-const HEADER_BYTES = 80
+const HEADER_BYTES = 84
+const headerBytes = (format: number) => (format === 1 ? 80 : HEADER_BYTES)
 
 export type MeshHeader = {
   format: number
   solverVersion: number
+  engineVersion: number
   patternHash: `sha256:${string}`
   vertices: number
   indices: number
@@ -122,6 +126,7 @@ export function encodeMesh({ mesh, patternHash }: { mesh: DrapedMesh; patternHas
   }
 
   view.setFloat32(76, mesh.seconds, true)
+  view.setUint16(80, mesh.engineVersion, true)
   let at = HEADER_BYTES
 
   for (const id of ids) {
@@ -171,7 +176,7 @@ export type HeaderResult = { ok: true; header: MeshHeader; expectedBytes: number
 
 /** The header alone, checked against the file's length: what the server needs to accept an upload. */
 export function readMeshHeader(bytes: Uint8Array): HeaderResult {
-  if (bytes.length < HEADER_BYTES || bytes.length > MESH_MAX_BYTES) {
+  if (bytes.length < headerBytes(1) || bytes.length > MESH_MAX_BYTES) {
     return { ok: false, reason: 'size' }
   }
 
@@ -182,8 +187,15 @@ export function readMeshHeader(bytes: Uint8Array): HeaderResult {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const format = view.getUint16(4, true)
 
-  if (format !== MESH_FORMAT) {
+  if (format !== 1 && format !== MESH_FORMAT) {
     return { ok: false, reason: 'format' }
+  }
+
+  const start = headerBytes(format)
+  const engineVersion = format === 1 ? 1 : bytes.length >= start ? view.getUint16(80, true) : 0
+
+  if (engineVersion < 1) {
+    return { ok: false, reason: 'engine' }
   }
 
   const vertices = view.getUint32(40, true)
@@ -194,7 +206,7 @@ export function readMeshHeader(bytes: Uint8Array): HeaderResult {
     return { ok: false, reason: 'counts' }
   }
 
-  let at = HEADER_BYTES
+  let at = start
 
   for (let p = 0; p < pieces; p += 1) {
     if (at >= bytes.length) {
@@ -216,6 +228,7 @@ export function readMeshHeader(bytes: Uint8Array): HeaderResult {
     header: {
       format,
       solverVersion: view.getUint16(6, true),
+      engineVersion,
       patternHash: `sha256:${bytesToHex(bytes.subarray(8, 40))}`,
       vertices,
       indices,
@@ -237,7 +250,7 @@ export function decodeMesh(bytes: Uint8Array): DrapedMesh {
   const min = [view.getFloat32(52, true), view.getFloat32(56, true), view.getFloat32(60, true)]
   const max = [view.getFloat32(64, true), view.getFloat32(68, true), view.getFloat32(72, true)]
   const pieceIds: string[] = []
-  let at = HEADER_BYTES
+  let at = headerBytes(header.format)
 
   for (let p = 0; p < header.pieces; p += 1) {
     const length = bytes[at]!
@@ -298,6 +311,7 @@ export function decodeMesh(bytes: Uint8Array): DrapedMesh {
     pieceOf,
     pieceIds,
     solverVersion: header.solverVersion,
+    engineVersion: header.engineVersion,
     settled: header.settled,
     seconds: view.getFloat32(76, true),
   }

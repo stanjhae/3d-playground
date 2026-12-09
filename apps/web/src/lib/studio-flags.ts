@@ -41,6 +41,15 @@ export const TRIMS = import.meta.env.VITE_FLP_TRIMS === 'true'
 export const PATTERN_BUILD = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true'
 
 /**
+ * Pattern import (2D-to-3D Phase C): bring a sewing pattern in from a DXF
+ * (AAMA/ASTM) or SVG file, confirm each piece's role and the suggested
+ * seams, and drape it. Off unless `VITE_FLP_PATTERN_IMPORT=true`: Pattern
+ * build's "Import pattern" isn't shown and the readers aren't loaded. A
+ * pattern made by an import is an ordinary pattern and drapes without it.
+ */
+export const PATTERN_IMPORT = import.meta.env.VITE_FLP_PATTERN_IMPORT === 'true'
+
+/**
  * Paper capture (2D-to-3D plan, phase B): in Draw a garment, "Use a photo"
  * of a sketch drawn on paper (best on the printable sheet, whose corner
  * markers fix scale and angle) traces its outline onto the figure, all in

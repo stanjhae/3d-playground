@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { createEmptyCanonicalDocument } from '../canonical-document'
 import { type DrapeMessage, runDrapeJob } from '../cloth/drape-job'
-import { SOLVER_VERSION } from '../cloth/solver'
+import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from '../cloth/solver'
 import { TINY_JPEG } from '../image-fixtures'
 import { encodeMesh } from '../pattern/mesh-codec'
 import { hashPattern } from '../pattern/pattern-hash'
@@ -41,6 +41,9 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
   const pattern = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 4 })!.pattern
   let patternHash = ''
   let meshBytes: Uint8Array = new Uint8Array()
+  let drapedMesh: Extract<DrapeMessage, { type: 'done' }>['mesh'] | null = null
+  const key = () => ({ patternHash, solverVersion: SOLVER_VERSION, engineVersion: DRAPE_ENGINE_VERSION })
+  const readPath = () => `pattern-meshes?hash=${patternHash}&solver=${SOLVER_VERSION}&engine=${DRAPE_ENGINE_VERSION}`
 
   function api({ path, method = 'GET', token, body }: { path: string; method?: 'GET' | 'POST'; token?: string; body?: unknown }) {
     return handleFlpRequest({
@@ -57,7 +60,7 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
   }
 
   async function reserveAndUpload({ token, bytes }: { token: string; bytes: Uint8Array }) {
-    const reserved = await api({ path: 'pattern-meshes', method: 'POST', token, body: { patternHash, solverVersion: SOLVER_VERSION } })
+    const reserved = await api({ path: 'pattern-meshes', method: 'POST', token, body: key() })
     const body = (await reserved.json()) as { status: string; upload?: { url: string } }
 
     if (body.upload) {
@@ -81,6 +84,7 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
       throw new Error('drape failed')
     }
 
+    drapedMesh = done.mesh
     meshBytes = encodeMesh({ mesh: done.mesh, patternHash })
   }, 30_000)
 
@@ -95,10 +99,10 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
   })
 
   test('nothing is stored until a mesh is uploaded and checked', async () => {
-    const missing = await api({ path: `pattern-meshes?hash=${patternHash}&solver=${SOLVER_VERSION}`, token: a.token })
+    const missing = await api({ path: readPath(), token: a.token })
     expect(missing.status).toBe(404)
 
-    const early = await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: { patternHash, solverVersion: SOLVER_VERSION } })
+    const early = await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: key() })
     expect(early.status).toBe(404)
   })
 
@@ -106,7 +110,7 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
     const { status } = await reserveAndUpload({ token: a.token, bytes: TINY_JPEG })
     expect(status).toBe(201)
 
-    const finalized = await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: { patternHash, solverVersion: SOLVER_VERSION } })
+    const finalized = await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: key() })
     expect(finalized.status).toBe(422)
     expect(await listFilesUnder({ admin, prefix: `${a.id}/meshes` })).toEqual([])
   })
@@ -115,7 +119,7 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
     const reserved = await reserveAndUpload({ token: a.token, bytes: meshBytes })
     expect(reserved.status).toBe(201)
 
-    const finalized = await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: { patternHash, solverVersion: SOLVER_VERSION } })
+    const finalized = await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: key() })
     expect(finalized.status).toBe(200)
     const ready = (await finalized.json()) as { status: string; url: string }
     expect(ready.status).toBe('ready')
@@ -123,16 +127,44 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
     const download = await fetch(ready.url)
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(meshBytes)
 
-    const again = await api({ path: 'pattern-meshes', method: 'POST', token: a.token, body: { patternHash, solverVersion: SOLVER_VERSION } })
+    const again = await api({ path: 'pattern-meshes', method: 'POST', token: a.token, body: key() })
     expect(again.status).toBe(200)
     expect(((await again.json()) as { status: string }).status).toBe('ready')
 
-    const read = await api({ path: `pattern-meshes?hash=${patternHash}&solver=${SOLVER_VERSION}`, token: a.token })
+    const read = await api({ path: readPath(), token: a.token })
     expect(read.status).toBe(200)
   })
 
+  test('a mesh stored by an older engine (and an older client) still loads, and an engine-2 drape is kept beside it', async () => {
+    // A client from before engine versions: no engineVersion, an engine-1 file.
+    const oldPattern = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 5 })!.pattern
+    const oldHash = await hashPattern({ pattern: oldPattern })
+    const oldKey = { patternHash: oldHash, solverVersion: SOLVER_VERSION }
+    const oldBytes = encodeMesh({ mesh: { ...drapedMesh!, engineVersion: 1 }, patternHash: oldHash })
+    const reserved = await api({ path: 'pattern-meshes', method: 'POST', token: a.token, body: oldKey })
+    expect(reserved.status).toBe(201)
+    const { upload } = (await reserved.json()) as { upload: { url: string } }
+    expect((await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: oldBytes as BodyInit })).ok).toBe(true)
+    expect((await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: oldKey })).status).toBe(200)
+    // Stored where engine-1 meshes always were.
+    expect(await listFilesUnder({ admin, prefix: `${a.id}/meshes` })).toContain(`${a.id}/meshes/${oldHash.slice(7)}-s${SOLVER_VERSION}.flpm`)
+
+    // Today's studio asks for engine 2 or older and gets the engine-1 mesh.
+    const read = await api({ path: `pattern-meshes?hash=${oldHash}&solver=${SOLVER_VERSION}&engine=${DRAPE_ENGINE_VERSION}`, token: a.token })
+    expect(read.status).toBe(200)
+    const url = ((await read.json()) as { url: string }).url
+    expect(new Uint8Array(await (await fetch(url)).arrayBuffer())).toEqual(oldBytes)
+
+    // An engine-1 file can't be finalized as engine 2.
+    const forged = await api({ path: 'pattern-meshes', method: 'POST', token: a.token, body: { ...oldKey, engineVersion: 2 } })
+    expect(forged.status).toBe(201)
+    const forgedUpload = ((await forged.json()) as { upload: { url: string } }).upload
+    await fetch(forgedUpload.url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: oldBytes as BodyInit })
+    expect((await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: { ...oldKey, engineVersion: 2 } })).status).toBe(422)
+  })
+
   test("another account can't read someone's mesh", async () => {
-    const read = await api({ path: `pattern-meshes?hash=${patternHash}&solver=${SOLVER_VERSION}`, token: b.token })
+    const read = await api({ path: readPath(), token: b.token })
     expect(read.status).toBe(404)
   })
 
@@ -156,7 +188,7 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
     expect(((await refused.json()) as { error: { issues: Array<{ path: string }> } }).error.issues).toEqual([{ path: '$.pattern', message: 'no draped mesh' }])
 
     await reserveAndUpload({ token: b.token, bytes: meshBytes })
-    const finalized = await api({ path: 'pattern-meshes/finalize', method: 'POST', token: b.token, body: { patternHash, solverVersion: SOLVER_VERSION } })
+    const finalized = await api({ path: 'pattern-meshes/finalize', method: 'POST', token: b.token, body: key() })
     expect(finalized.status).toBe(200)
 
     const published = await api({ path: `designs/${designId}/publication`, method: 'POST', token: b.token, body: { seq: 1 } })

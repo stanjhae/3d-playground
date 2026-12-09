@@ -40,6 +40,7 @@ export const HEALTH_FLAG_RULES = {
   VITE_FLP_MOOD_BOARD: (env: Env) => onWhenTrue(env.VITE_FLP_MOOD_BOARD),
   VITE_FLP_TRIMS: (env: Env) => onWhenTrue(env.VITE_FLP_TRIMS),
   VITE_FLP_PATTERN_BUILD: (env: Env) => onWhenTrue(env.VITE_FLP_PATTERN_BUILD),
+  VITE_FLP_PATTERN_IMPORT: (env: Env) => onWhenTrue(env.VITE_FLP_PATTERN_IMPORT),
   VITE_FLP_CONCEPT: (env: Env) => onWhenTrue(env.VITE_FLP_CONCEPT),
   VITE_FLP_BUY_INTENT: (env: Env) => onWhenTrue(env.VITE_FLP_BUY_INTENT),
   VITE_FLP_MATCHUPS: (env: Env) => onWhenTrue(env.VITE_FLP_MATCHUPS),

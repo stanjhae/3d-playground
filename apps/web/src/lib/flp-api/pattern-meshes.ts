@@ -5,15 +5,22 @@ import { MESH_MAX_BYTES, readMeshHeader } from '../pattern/mesh-codec.ts'
 import { apiError, apiErrorFromDatabase } from './contract.ts'
 
 /**
- * Draped pattern meshes (Workflow 1), one per owner, pattern hash and
- * solver version (`pattern_meshes`):
+ * Draped pattern meshes (Workflow 1), one per owner, pattern hash, solver
+ * version and drape-engine version (`pattern_meshes`):
  *
- * - `GET /pattern-meshes?hash=&solver=`: a signed read URL once ready.
- * - `POST /pattern-meshes` `{ patternHash, solverVersion }`: the ready mesh
- *   if one exists, else a pending row and a signed upload URL.
+ * - `GET /pattern-meshes?hash=&solver=&engine=`: a signed read URL for the
+ *   newest ready mesh of that pattern and solver whose engine is at most
+ *   `engine`. A design draped by an older engine keeps loading the mesh it
+ *   has (the stored mesh is the source of truth, `docs/decisions.md`).
+ * - `POST /pattern-meshes` `{ patternHash, solverVersion, engineVersion }`:
+ *   the ready mesh for exactly that key if one exists, else a pending row
+ *   and a signed upload URL.
  * - `POST /pattern-meshes/finalize` (same body): the upload is checked (an
- *   FLPM file naming this pattern and solver, within size) and turns ready,
- *   or is removed.
+ *   FLPM file naming this pattern, solver and engine, within size) and
+ *   turns ready, or is removed.
+ *
+ * A missing engine is 1: clients from before engine versions only ever
+ * draped with engine 1.
  *
  * Rows are read as the user (RLS) and written with the service role.
  */
@@ -27,28 +34,32 @@ export type PatternMeshResponse =
 
 type Respond = (response: { status: number; body?: unknown }) => Response
 
-type MeshKey = { patternHash: string; solverVersion: number }
+type MeshKey = { patternHash: string; solverVersion: number; engineVersion: number }
+
+const version = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 999
 
 export function parseMeshKey(value: unknown): MeshKey | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }
 
-  const { patternHash, solverVersion } = value as Record<string, unknown>
+  const { patternHash, solverVersion, engineVersion = 1 } = value as Record<string, unknown>
 
   if (typeof patternHash !== 'string' || !HASH.test(patternHash)) {
     return null
   }
 
-  if (typeof solverVersion !== 'number' || !Number.isInteger(solverVersion) || solverVersion < 1 || solverVersion > 999) {
+  if (!version(solverVersion) || !version(engineVersion)) {
     return null
   }
 
-  return { patternHash, solverVersion }
+  return { patternHash, solverVersion: solverVersion as number, engineVersion: engineVersion as number }
 }
 
+/** Engine-1 meshes keep the path they were stored at before engine versions. */
 export function meshPath({ userId, key }: { userId: string; key: MeshKey }) {
-  return `${userId}/meshes/${key.patternHash.slice('sha256:'.length)}-s${key.solverVersion}.flpm`
+  const engine = key.engineVersion === 1 ? '' : `-e${key.engineVersion}`
+  return `${userId}/meshes/${key.patternHash.slice('sha256:'.length)}-s${key.solverVersion}${engine}.flpm`
 }
 
 function refusal(respond: Respond, message: string, status: 'invalid' | 'not_found' = 'invalid') {
@@ -70,6 +81,23 @@ async function findRow({ client, userId, key }: { client: SupabaseClient; userId
     .eq('owner_id', userId)
     .eq('pattern_hash', key.patternHash)
     .eq('solver_version', key.solverVersion)
+    .eq('engine_version', key.engineVersion)
+    .maybeSingle<Row>()
+  return { row: data, error }
+}
+
+/** The newest ready mesh for this pattern and solver from engine `key.engineVersion` or older. */
+async function findReady({ client, userId, key }: { client: SupabaseClient; userId: string; key: MeshKey }) {
+  const { data, error } = await client
+    .from('pattern_meshes')
+    .select('status, storage_path')
+    .eq('owner_id', userId)
+    .eq('pattern_hash', key.patternHash)
+    .eq('solver_version', key.solverVersion)
+    .eq('status', 'ready')
+    .lte('engine_version', key.engineVersion)
+    .order('engine_version', { ascending: false })
+    .limit(1)
     .maybeSingle<Row>()
   return { row: data, error }
 }
@@ -96,13 +124,18 @@ export async function handlePatternMeshes({
 
   if (request.method === 'GET' && !action) {
     const search = new URL(request.url).searchParams
-    const key = parseMeshKey({ patternHash: search.get('hash'), solverVersion: Number(search.get('solver')) })
+    const engine = search.get('engine')
+    const key = parseMeshKey({
+      patternHash: search.get('hash'),
+      solverVersion: Number(search.get('solver')),
+      ...(engine === null ? {} : { engineVersion: Number(engine) }),
+    })
 
     if (!key) {
       return refusal(respond, 'Name a pattern hash and solver version')
     }
 
-    const { row, error } = await findRow({ client: asUser, userId, key })
+    const { row, error } = await findReady({ client: asUser, userId, key })
 
     if (error) {
       return internal()
@@ -143,7 +176,13 @@ export async function handlePatternMeshes({
     if (!found.row) {
       const { error } = await admin
         .from('pattern_meshes')
-        .insert({ owner_id: userId, pattern_hash: key.patternHash, solver_version: key.solverVersion, storage_path: path })
+        .insert({
+          owner_id: userId,
+          pattern_hash: key.patternHash,
+          solver_version: key.solverVersion,
+          engine_version: key.engineVersion,
+          storage_path: path,
+        })
 
       // A second tab reserving the same mesh at once is fine.
       if (error && error.code !== '23505') {
@@ -181,7 +220,11 @@ export async function handlePatternMeshes({
 
   const bytes = new Uint8Array(await file.arrayBuffer())
   const header = readMeshHeader(bytes)
-  const matches = header.ok && header.header.patternHash === key.patternHash && header.header.solverVersion === key.solverVersion
+  const matches =
+    header.ok &&
+    header.header.patternHash === key.patternHash &&
+    header.header.solverVersion === key.solverVersion &&
+    header.header.engineVersion === key.engineVersion
 
   if (!matches || bytes.length > MESH_MAX_BYTES) {
     await admin.storage.from(BUCKET).remove([path])
@@ -195,6 +238,7 @@ export async function handlePatternMeshes({
     .eq('owner_id', userId)
     .eq('pattern_hash', key.patternHash)
     .eq('solver_version', key.solverVersion)
+    .eq('engine_version', key.engineVersion)
 
   if (updateError) {
     console.error('flp mesh finalize failed', { code: updateError.code })
@@ -205,9 +249,13 @@ export async function handlePatternMeshes({
   return url ? respond({ status: 200, body: { status: 'ready', url } satisfies PatternMeshResponse }) : internal()
 }
 
-/** Whether `owner` has a ready mesh for this pattern (the publish gate). */
+/**
+ * Whether `owner` has a ready mesh for this pattern (the publish gate), by
+ * this solver and this engine or an older one: a design draped before an
+ * engine change publishes with the mesh it has.
+ */
 export async function hasReadyMesh({ client, userId, key }: { client: SupabaseClient; userId: string; key: MeshKey }) {
-  const { row, error } = await findRow({ client, userId, key })
+  const { row, error } = await findReady({ client, userId, key })
 
   if (error) {
     throw new Error('Mesh lookup failed')

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { cn } from '../../lib/cn'
 import { CLOTH_COLLAR_LABELS, CLOTH_COLLAR_STYLES, addClothCollar, clothCollarIds, removePiece } from '../../lib/pattern/collar-cloth'
@@ -9,6 +9,9 @@ import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
 import { PATTERN_LIMITS } from '../../lib/pattern/pattern-document'
 import { buildSeam, describeSeam, measureSeam, removeSeam, setSeamEase, sidesFromPicks, suggestedEase } from '../../lib/pattern/seam-build'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+
+// Read here, not through studio-flags, so a build with it off leaves the readers out.
+const PatternImport = import.meta.env.VITE_FLP_PATTERN_IMPORT === 'true' ? lazy(() => import('./PatternImport')) : null
 
 /**
  * Pattern build (2D-to-3D roadmap steps 2–4, behind
@@ -31,6 +34,7 @@ export default function PatternBuild({
 }) {
   const tool = usePatternBuild((state) => state.tool)
   const setTool = usePatternBuild((state) => state.setTool)
+  const [importing, setImporting] = useState(false)
   const tools: { id: BuildTool; label: string }[] = [
     { id: 'draw', label: 'Draw a piece' },
     { id: 'sew', label: 'Sew edges' },
@@ -41,7 +45,7 @@ export default function PatternBuild({
   useEffect(() => () => usePatternBuild.getState().setTool(null), [])
 
   return (
-    <fieldset className="flex flex-col gap-2 border border-flv-line px-3 py-2" data-testid="pattern-build">
+    <fieldset className="flex min-w-0 flex-col gap-2 border border-flv-line px-3 py-2" data-testid="pattern-build">
       <legend className={chromeKickerClass()}>Build</legend>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Build tools">
         {tools.map((entry) => (
@@ -50,6 +54,7 @@ export default function PatternBuild({
             type="button"
             aria-pressed={tool === entry.id}
             onClick={() => {
+              setImporting(false)
               setTool(tool === entry.id ? null : entry.id)
               onAnnounce(tool === entry.id ? `${entry.label} closed` : `${entry.label} open`)
             }}
@@ -58,7 +63,26 @@ export default function PatternBuild({
             {entry.label}
           </button>
         ))}
+        {PatternImport ? (
+          <button
+            type="button"
+            aria-pressed={importing}
+            onClick={() => {
+              setImporting(!importing)
+              setTool(null)
+              onAnnounce(importing ? 'Import pattern closed' : 'Import pattern open')
+            }}
+            className={cn('min-h-11 border px-3', importing ? 'border-flv-ink bg-flv-ink text-flv-paper' : 'border-flv-line text-flv-ink hover:text-flv-accent', chromeTextClass())}
+          >
+            Import pattern
+          </button>
+        ) : null}
       </div>
+      {PatternImport && importing ? (
+        <Suspense fallback={<p className={chromeMutedClass()}>Loading the pattern reader…</p>}>
+          <PatternImport pattern={pattern} onCommit={onCommit} onAnnounce={onAnnounce} onClose={() => setImporting(false)} />
+        </Suspense>
+      ) : null}
       {tool === 'draw' ? <DrawTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} /> : null}
       {tool === 'sew' ? <SewTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} /> : null}
       {tool === 'place' ? <PlaceTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} onAnnounce={onAnnounce} /> : null}
