@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { shareCardHead } from '../og-card'
 import { takeEmbeddedPublicDesign } from '../public-embed'
 import { SHARE_STAGE_CLASS as APP_STAGE_CLASS } from '../../components/share/ShareStage'
-import { PUBLIC_PAYLOAD_ELEMENT_ID, SHARE_STAGE_CLASS, SLEEVE_GRID_CLASS, injectShareHead, shareStatus } from './share-page'
+import { PUBLIC_PAYLOAD_ELEMENT_ID, SHARE_STAGE_CLASS, SLEEVE_DETAIL_GRID_CLASS, SLEEVE_GRID_CLASS, injectShareHead, shareStatus } from './share-page'
 import type { PublicDesign } from './publication'
 
 const SHELL = `<!doctype html>
@@ -71,7 +71,7 @@ describe('share page head (#182, #184)', () => {
 
     expect(html.match(/<title>/g)).toHaveLength(1)
     expect(html).not.toContain('content="Design a look."')
-    expect(html).not.toContain('content="Fashion Leader Vote"')
+    expect(html).not.toContain('property="og:title" content="Fashion Leader Vote"')
     expect(html).toContain('<link rel="preload" as="image" href="/api/flp/public/3f9a1c22b7e04d11/image?seq=4"')
     expect(html).toContain('src="/assets/index-abc.js"')
     expect(html.indexOf(`id="${PUBLIC_PAYLOAD_ELEMENT_ID}"`)).toBeLessThan(html.indexOf('</head>'))
@@ -148,18 +148,20 @@ describe('share page head (#182, #184)', () => {
   test('a three-view publication (before #179) shows no sleeve row', () => {
     const html = injectShareHead({ shell: SHELL, head: headFor(PAYLOAD), payload: PAYLOAD })
 
-    expect(html).not.toContain(SLEEVE_GRID_CLASS)
+    expect(html).not.toContain(SLEEVE_DETAIL_GRID_CLASS)
     expect(html).not.toContain("Wearer&#39;s")
   })
 
-  test('sleeve views sit under the main three, labelled by the wearer\'s side; the preload stays on the front', () => {
+  test('sleeve views sit under the main three, smaller, labelled by the wearer\'s side; the preload stays on the front', () => {
     const html = injectShareHead({ shell: SHELL, head: headFor(WITH_SLEEVES), payload: WITH_SLEEVES })
     const root = html.slice(html.indexOf('<div id="flp-static-share"'), html.indexOf('<div id="root">'))
-    const sleeveRow = root.slice(root.indexOf(SLEEVE_GRID_CLASS))
+    const sleeveRow = root.slice(root.indexOf(SLEEVE_DETAIL_GRID_CLASS))
 
     expect(root.match(/<img /g)).toHaveLength(6)
     expect(root.indexOf('view=view_back')).toBeGreaterThan(0)
-    expect(root.indexOf('view=view_back')).toBeLessThan(root.indexOf(SLEEVE_GRID_CLASS))
+    expect(root.indexOf('view=view_back')).toBeLessThan(root.indexOf(SLEEVE_DETAIL_GRID_CLASS))
+    // Close-ups of a sleeve, not the whole garment: three or four across, no bigger than a main view.
+    expect(SLEEVE_DETAIL_GRID_CLASS).toContain('grid-cols-3')
     expect(sleeveRow.indexOf('view=view_left')).toBeGreaterThan(0)
     expect(sleeveRow.indexOf('view=view_left')).toBeLessThan(sleeveRow.indexOf('view=view_right'))
     expect(sleeveRow).toContain('Wearer&#39;s right</span>')
@@ -171,7 +173,7 @@ describe('share page head (#182, #184)', () => {
   test('on a garment without sleeves the side views are named as sides (2 Dec audit: a gown)', () => {
     const gown = { ...WITH_SLEEVES, garmentId: 'gown' }
     const html = injectShareHead({ shell: SHELL, head: headFor(gown), payload: gown })
-    const sleeveRow = html.slice(html.indexOf(SLEEVE_GRID_CLASS), html.indexOf('<div id="root">'))
+    const sleeveRow = html.slice(html.indexOf(SLEEVE_DETAIL_GRID_CLASS), html.indexOf('<div id="root">'))
 
     expect(sleeveRow).toContain('Wearer&#39;s right side</span>')
     expect(sleeveRow).toContain('Wearer&#39;s left side</span>')
@@ -195,17 +197,19 @@ describe('share page head (#182, #184)', () => {
 })
 
 describe('share page with a published look', () => {
-  test('the figure leads: the poster and the preload are it, and its row sits above the garment views', () => {
+  test('the garment leads, not the figure: the poster and the preload are its front view, and the figure follows the garment views', () => {
     const html = injectShareHead({ shell: SHELL, head: headFor(WITH_LOOKS), payload: WITH_LOOKS })
     const root = html.slice(html.indexOf('<div id="flp-static-share"'), html.indexOf('<div id="root">'))
 
-    const look = WITH_LOOKS.renders.look_front!.replace('&', '&amp;')
+    const front = WITH_LOOKS.renders.view_front.replace('&', '&amp;')
 
-    expect(root).toContain(`<div class="${SHARE_STAGE_CLASS}"><img src="${look}" alt=""`)
+    expect(root).toContain(`<div class="${SHARE_STAGE_CLASS}"><img src="${front}" alt=""`)
     expect(html.match(/rel="preload"/g)).toHaveLength(1)
-    expect(html).toContain(`<link rel="preload" as="image" href="${look}"`)
-    expect(root.indexOf('view=look_back')).toBeGreaterThan(0)
-    expect(root.indexOf('view=look_back')).toBeLessThan(root.indexOf('image?seq=4" alt'))
+    expect(html).toContain(`<link rel="preload" as="image" href="${front}"`)
+    expect(html).not.toContain('rel="preload" as="image" href="/api/flp/public/3f9a1c22b7e04d11/image?view=look_front')
+    expect(root.indexOf('view=look_front')).toBeGreaterThan(root.indexOf('view=view_back'))
+    expect(root.indexOf('view=look_back')).toBeGreaterThan(root.indexOf('view=view_back'))
+    expect(root.indexOf(SLEEVE_GRID_CLASS)).toBeLessThan(root.indexOf(SLEEVE_DETAIL_GRID_CLASS))
     expect(root).toContain('On the figure</span>')
     expect(root).toContain('On the figure, back</span>')
     // Stage, two on the figure, three views, two sleeves; colourways follow the swatch in the app.

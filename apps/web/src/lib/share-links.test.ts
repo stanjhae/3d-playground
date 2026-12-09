@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
 
-import { canShareNatively, shareCardUrl, shareNatively, shareTargets } from './share-links'
+import { canShareNatively, designShareText, shareCardUrl, shareNatively, shareTargets } from './share-links'
 
 const URL_ = 'https://beta.fashionleadervote.com/s/midnight-bloom-k3f9'
-const CARD = 'https://beta.fashionleadervote.com/api/flp/public/midnight-bloom-k3f9/card'
+const CARD = 'https://beta.fashionleadervote.com/s/midnight-bloom-k3f9/card.jpg'
 
 function query(href: string) {
   return Object.fromEntries(new URL(href).searchParams)
@@ -36,6 +36,14 @@ describe('share links', () => {
 
   test('the share card URL', () => {
     expect(shareCardUrl({ origin: 'https://beta.fashionleadervote.com', slug: 'midnight-bloom-k3f9' })).toBe(CARD)
+  })
+
+  test('a shared design asks for the vote first; a link-only one is only named', () => {
+    expect(designShareText({ title: 'Midnight Bold' })).toBe('Vote for “Midnight Bold” on Fashion Leader Vote')
+    expect(designShareText({ title: 'Midnight Bold', linkOnly: true })).toBe('“Midnight Bold” on Fashion Leader Vote')
+    const [x, whatsapp] = shareTargets({ url: URL_, title: designShareText({ title: 'Midnight Bold' }) })
+    expect(query(x!.href).text).toBe('Vote for “Midnight Bold” on Fashion Leader Vote')
+    expect(query(whatsapp!.href).text).toBe(`Vote for “Midnight Bold” on Fashion Leader Vote ${URL_}`)
   })
 })
 

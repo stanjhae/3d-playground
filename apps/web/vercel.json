@@ -58,6 +58,10 @@
       "destination": "/api/og-page?id=:id"
     },
     {
+      "source": "/s/:slug/card.jpg",
+      "destination": "/api/og-card?slug=:slug"
+    },
+    {
       "source": "/s/:slug",
       "destination": "/api/og-share?slug=:slug"
     },
@@ -66,7 +70,15 @@
       "destination": "/api/og-matchup?slug=:slug"
     },
     {
-      "source": "/(create|studio|vote|ranking|privacy|terms|sign-in|soon|account-deleted)",
+      "source": "/vote",
+      "destination": "/vote.html"
+    },
+    {
+      "source": "/ranking",
+      "destination": "/ranking.html"
+    },
+    {
+      "source": "/(create|studio|privacy|terms|sign-in|soon|account-deleted)",
       "destination": "/app.html"
     },
     {
@@ -75,7 +87,7 @@
     },
     {
       "source": "/u/:handle",
-      "destination": "/app.html"
+      "destination": "/api/og-profile?handle=:handle"
     }
   ],
   "functions": {
@@ -102,6 +114,12 @@
       "includeFiles": "src/lib/**"
     },
     "api/og-matchup.ts": {
+      "includeFiles": "src/lib/**"
+    },
+    "api/og-card.ts": {
+      "includeFiles": "src/lib/**"
+    },
+    "api/og-profile.ts": {
       "includeFiles": "src/lib/**"
     },
     "api/health.ts": {

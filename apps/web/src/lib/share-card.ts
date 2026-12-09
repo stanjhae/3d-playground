@@ -45,6 +45,16 @@ export function shareCardFileName({ fingerprint, mimeType }: { fingerprint: stri
   return `og-${fingerprint}.${mimeType === 'image/png' ? 'png' : 'jpg'}`
 }
 
+/**
+ * Our URL for a listed design's card as the server draws it (`api/og-card.ts`):
+ * `seq` and `c` (its words' fingerprint) change whenever what it shows does.
+ * Under `/s/`, which robots.txt lets crawlers fetch; `/api/` it doesn't.
+ */
+export async function shareCardImagePath({ published }: { published: { slug: string; seq: number; title: string; displayName: string | null } }) {
+  const fingerprint = await shareCardFingerprint({ title: published.title, displayName: published.displayName })
+  return `/s/${encodeURIComponent(published.slug)}/card.jpg?seq=${published.seq}&c=${fingerprint}`
+}
+
 /** The fingerprint and type a stored card was made for, or null for any other path. */
 export function shareCardOfPath({ path }: { path: string | undefined }) {
   const match = path?.match(FILE)
@@ -161,11 +171,18 @@ export function fitWithEllipsis({ text, font: runFont, maxWidth, measure }: { te
   return `${text.slice(0, cut).trimEnd()}…`
 }
 
+/**
+ * The server-drawn card (`og-card-image.ts`): the front view larger and
+ * taller, so the garment, not the margin, fills the preview. Still 4:5.
+ */
+export const SERVER_CARD_FRAME = { width: 448, height: 560, top: 22, radius: 32 } as const
+
 export function layoutShareCard({
   title,
   displayName,
   credit,
   swatches = [],
+  frameSize = { ...FRAME, top: 44 },
   measure,
 }: {
   title: string
@@ -174,9 +191,17 @@ export function layoutShareCard({
   credit: string | null
   /** Each colourway's cloth colour, first the design as drawn; fewer than two draws none. */
   swatches?: readonly string[]
+  /** The picture's frame; the studio's card keeps the default. */
+  frameSize?: { width: number; height: number; top: number; radius: number }
   measure: Measure
 }): ShareCardLayout {
-  const frame = { x: SHARE_CARD.width - PAD - FRAME.width, y: 44, ...FRAME }
+  const frame = {
+    x: SHARE_CARD.width - PAD - frameSize.width,
+    y: frameSize.top,
+    width: frameSize.width,
+    height: frameSize.height,
+    radius: frameSize.radius,
+  }
   const copyWidth = frame.x - PAD - 56
 
   // The largest size that fits in three lines; the smallest cuts with an ellipsis.
@@ -219,12 +244,12 @@ export function layoutShareCard({
 
   // The credit is a licence term: shrink it to fit rather than cut it.
   const creditText = credit?.toUpperCase() ?? null
-  const creditMax = FRAME.width + 2 * (PAD - 8)
+  const creditMax = frame.width + 2 * (PAD - 8)
   const creditSize = creditText
     ? (CREDIT_SIZES.find((each) => measure(creditText, font({ weight: 400, size: each, family: BODY })) <= creditMax) ?? CREDIT_SIZES.at(-1)!)
     : 0
   const creditRun = creditText
-    ? { text: creditText, font: font({ weight: 400, size: creditSize, family: BODY }), x: frame.x + frame.width / 2, y: frame.y + frame.height + 18 }
+    ? { text: creditText, font: font({ weight: 400, size: creditSize, family: BODY }), x: frame.x + frame.width / 2, y: frame.y + frame.height + Math.min(18, Math.max(10, (SHARE_CARD.height - frame.y - frame.height - creditSize) / 2)) }
     : null
 
   const dots = swatches.length >= 2 ? swatches : []

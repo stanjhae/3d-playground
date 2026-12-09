@@ -4,6 +4,7 @@
 //   public/brand/flv-mark-mono.svg   one colour, ink, for print and single-colour use
 //   public/graphics/logo-flv.svg     the graphics library entry, brand red
 //   public/favicon.svg               the mark in white on a gradient tile
+//   public/favicon.ico               the same tile at 16, 32 and 48 px, for clients that ask for /favicon.ico
 //   public/apple-touch-icon.png      180², full bleed (iOS rounds the corners)
 //   public/icon-512.png              512², the mark inside the maskable safe zone
 //
@@ -65,6 +66,26 @@ function round(value) {
   return Math.round(value * 10_000) / 10_000
 }
 
+/** An .ico holding each PNG as is (every browser since 2007 reads PNG entries). */
+function icoFile({ images }) {
+  const header = Buffer.alloc(6)
+  header.writeUInt16LE(1, 2)
+  header.writeUInt16LE(images.length, 4)
+  let offset = 6 + 16 * images.length
+  const entries = images.map(({ size, png }) => {
+    const entry = Buffer.alloc(16)
+    entry.writeUInt8(size % 256, 0)
+    entry.writeUInt8(size % 256, 1)
+    entry.writeUInt16LE(1, 4)
+    entry.writeUInt16LE(32, 6)
+    entry.writeUInt32LE(png.length, 8)
+    entry.writeUInt32LE(offset, 12)
+    offset += png.length
+    return entry
+  })
+  return Buffer.concat([header, ...entries, ...images.map(({ png }) => png)])
+}
+
 async function bakePngs() {
   const chrome = [
     process.env.CHROME_PATH,
@@ -97,6 +118,20 @@ async function bakePngs() {
       writeFileSync(file(path), await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: size, height: size } }))
       console.log(`wrote ${path}`)
     }
+
+    // The favicon tile, rounded corners and all, on a transparent ground.
+    const images = []
+
+    for (const size of [16, 32, 48]) {
+      await page.setViewport({ width: size, height: size, deviceScaleFactor: 1 })
+      await page.setContent(
+        `<!doctype html><html><body style="margin:0;background:transparent">${tileSvg({ size, radius: (size * 14) / 64 })}</body></html>`,
+      )
+      images.push({ size, png: Buffer.from(await page.screenshot({ type: 'png', omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } })) })
+    }
+
+    writeFileSync(file('public/favicon.ico'), icoFile({ images }))
+    console.log('wrote public/favicon.ico')
   } finally {
     await browser.close()
   }

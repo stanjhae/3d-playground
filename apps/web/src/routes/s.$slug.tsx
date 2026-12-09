@@ -14,12 +14,13 @@ import { VoteButton } from '../components/share/VoteButton'
 import { getGarment, sideViewAlt, sideViewLabel } from '../lib/garments'
 import { HOUSE_COPY } from '../lib/house-copy'
 import { pageTitle } from '../lib/page-title'
-import { shareCardUrl } from '../lib/share-links'
+import { designShareText, shareCardUrl } from '../lib/share-links'
 import { PUBLIC_PREVIEW_DISCLAIMER } from '../lib/og-card'
 import { getPublicDesign } from '../lib/flp-api/public-read'
 import type { PublicDesign } from '../lib/flp-api/publication'
 import { STATIC_SHARE_ELEMENT_ID, takeEmbeddedPublicDesign } from '../lib/public-embed'
-import { colourwayHasPicture, leadPicture, tilePicture } from '../lib/published-pictures'
+import { colourwayHasPicture, tilePicture } from '../lib/published-pictures'
+import { heroPicture } from '../lib/share-hero'
 import { creditLine } from '../lib/licence-credit'
 
 /**
@@ -67,15 +68,17 @@ const LOOK_VIEWS: View[] = [
   { kind: 'look_back', label: 'On the figure, back', alt: 'worn on the figure, back' },
 ]
 
-/** Must match `SLEEVE_GRID_CLASS` in `flp-api/share-page.ts`. */
+/** Must match `SLEEVE_GRID_CLASS` in `flp-api/share-page.ts`: the on-figure pair. */
 const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-3 sm:mx-auto sm:w-2/3 sm:gap-4'
+/** Must match `SLEEVE_DETAIL_GRID_CLASS` there: the sleeve close-ups, last and smaller. */
+const SLEEVE_DETAIL_GRID_CLASS = 'grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4'
 
 function ViewTile({ view, src, title, lazy = false }: { view: View; src: string; title: string; lazy?: boolean }) {
   return (
     <li className="flex min-w-0 flex-col gap-2">
       <img
         src={src}
-        // Sleeves sit below the fold: lazy, so they never slow the front view.
+        // The figure and sleeves sit below the fold: lazy, so they never slow the front view.
         loading={lazy ? 'lazy' : undefined}
         alt={`${title}, ${view.alt}`}
         className="aspect-[4/5] w-full rounded-xl border border-flv-line bg-flv-paper object-contain"
@@ -250,7 +253,8 @@ function SharedDesign() {
   // lead tile (on the figure, else the front) and its back follow the swatch picked.
   const shownColourway = design.colourways?.find((entry) => entry.id === colourwayShown) ?? null
   const pictured = colourwayHasPicture({ renders: design.renders, colourways: design.colourways, shown: colourwayShown })
-  const lead = leadPicture({ renders: design.renders, colourways: design.colourways, shown: colourwayShown })
+  // The garment leads, not the figure (beta audit, 10 Dec): its front view is the 3D view's poster.
+  const hero = heroPicture({ renders: design.renders, colourways: design.colourways, shown: colourwayShown })
   const tile = (view: View): View & { src: string } => {
     const { src, follows } = tilePicture({
       renders: design.renders,
@@ -344,7 +348,7 @@ function SharedDesign() {
           <ShareStage
             slug={design.slug}
             seq={design.seq}
-            poster={lead}
+            poster={hero}
             colourwayId={colourwayShown && colourwayShown !== design.colourways?.[0]?.id ? colourwayShown : null}
             colourwayPictured={pictured}
           />
@@ -363,8 +367,9 @@ function SharedDesign() {
         <div className="flex flex-col items-start gap-2 lg:col-start-2 lg:row-start-1 lg:items-end">
           <ShareButtons
             url={`${window.location.origin}/s/${design.slug}`}
-            title={design.title}
-            image={shareCardUrl({ origin: window.location.origin, slug: design.slug })}
+            title={designShareText({ title: design.title, linkOnly: design.linkOnly })}
+            // The card asks for votes: a link-only design has none, so it pins without a picture.
+            image={design.linkOnly ? null : shareCardUrl({ origin: window.location.origin, slug: design.slug })}
             source="share_page"
             className="lg:items-end"
           >
@@ -387,24 +392,24 @@ function SharedDesign() {
         </div>
       </div>
 
-      {/* Published with a figure: it leads, wearing the design (published looks). */}
-      {looks.length > 0 ? (
-        <ul className={SLEEVE_GRID_CLASS} data-testid="share-looks">
-          {looks.map((view) => (
-            <ViewTile key={view.kind} view={view} src={view.src} title={design.title} />
-          ))}
-        </ul>
-      ) : null}
-
       <ul className="grid grid-cols-3 gap-3 sm:gap-4">
         {VIEWS.map(tile).map((view) => (
           <ViewTile key={view.kind} view={view} src={view.src} title={design.title} />
         ))}
       </ul>
 
-      {/* Versions published before the sleeve views have none (#179). */}
+      {/* Published with a figure: on it, after the garment's own views (published looks; beta audit, 10 Dec). */}
+      {looks.length > 0 ? (
+        <ul className={SLEEVE_GRID_CLASS} data-testid="share-looks">
+          {looks.map((view) => (
+            <ViewTile key={view.kind} view={view} src={view.src} title={design.title} lazy />
+          ))}
+        </ul>
+      ) : null}
+
+      {/* Sleeve close-ups, last and smaller: crops of the sleeve, not the whole garment. Versions published before the sleeve views have none (#179). */}
       {sleeves.length > 0 ? (
-        <ul className={SLEEVE_GRID_CLASS}>
+        <ul className={SLEEVE_DETAIL_GRID_CLASS}>
           {sleeves.map(({ view, src }) => (
             <ViewTile key={view.kind} view={view} src={src} title={design.title} lazy />
           ))}

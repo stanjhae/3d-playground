@@ -2,6 +2,7 @@
 //   dist/app.html    the plain app shell, served for the app's routes (vercel.json)
 //   dist/404.html    the same shell, served with a 404 for any other path
 //   dist/index.html  the shell with the landing's head and prerendered body
+//   dist/vote.html, dist/ranking.html  the plain shell with that page's own head
 //   dist/robots.txt, dist/sitemap.xml
 // The renderer is built with Vite's SSR mode into .flv-prerender/, outside
 // dist/, so it never ships or counts against the JS budgets. It refuses to
@@ -83,6 +84,11 @@ writeFileSync(new URL('app.html', dist), appShell)
 // Paths that aren't app routes (vercel.json lists them) get this, with a
 // real 404 status: the app shell, which shows its own not-found page.
 writeFileSync(new URL('404.html', dist), appShell)
+// Vote and Ranking: the plain shell with their own title, description,
+// canonical and card (src/lib/route-heads.ts), routed in vercel.json.
+for (const path of landing.HEAD_ROUTES) {
+  writeFileSync(new URL(landing.routeHeadFile({ path }), dist), landing.replaceSiteHead({ shell: appShell, head: landing.routeHead({ origin, path }) }))
+}
 writeFileSync(new URL('index.html', dist), html)
 writeFileSync(new URL('robots.txt', dist), landing.robotsTxt({ origin, indexable }))
 writeFileSync(new URL('sitemap.xml', dist), landing.sitemapXml({ origin }))

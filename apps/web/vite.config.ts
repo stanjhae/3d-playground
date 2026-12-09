@@ -67,6 +67,16 @@ async function dispatchApi({ request }: { request: Request }) {
     return GET(request)
   }
 
+  if (pathname === '/api/og-card') {
+    const { handleShareCardImage } = await import('./src/lib/flp-api/share-card-image.ts')
+    return handleShareCardImage({ request })
+  }
+
+  if (pathname === '/api/og-profile') {
+    const { handleProfilePage } = await import('./src/lib/flp-api/profile-page.ts')
+    return handleProfilePage({ request })
+  }
+
   if (pathname === '/api/og-page') {
     const { GET } = await import('./api/og-page.ts')
     return GET(request)
@@ -125,10 +135,13 @@ async function handleApiRequest({
   headers: Record<string, string>
 }) {
   const url = req.originalUrl ?? req.url ?? ''
-  // `/s/:slug` is served by the share page for everyone, as on Vercel (#182).
+  // `/s/:slug` is served by the share page for everyone, as on Vercel (#182),
+  // `/s/:slug/card.jpg` by the card function and `/u/:handle` by the profile page.
   const isSharePage = /^\/s\/[^/?.]+\/?(\?.*)?$/.test(url)
+  const isShareCard = /^\/s\/[^/?.]+\/card\.jpg(\?.*)?$/.test(url)
+  const isProfilePage = /^\/u\/[^/?.]+\/?(\?.*)?$/.test(url)
 
-  if (!url.startsWith('/api/') && !isSharePage) {
+  if (!url.startsWith('/api/') && !isSharePage && !isShareCard && !isProfilePage) {
     next()
     return
   }
@@ -137,7 +150,11 @@ async function handleApiRequest({
     const request = await incomingToRequest({ req })
     const response = isSharePage
       ? await (await import('./src/lib/flp-api/share-page.ts')).handleSharePage({ request })
-      : await dispatchApi({ request })
+      : isShareCard
+        ? await (await import('./src/lib/flp-api/share-card-image.ts')).handleShareCardImage({ request })
+        : isProfilePage
+          ? await (await import('./src/lib/flp-api/profile-page.ts')).handleProfilePage({ request })
+          : await dispatchApi({ request })
 
     res.statusCode = response.status
     // Vercel adds vercel.json headers to function responses too.
@@ -157,6 +174,8 @@ async function handleApiRequest({
 
 /** The plain app shell beside the prerendered landing (scripts/prerender-landing.mjs). */
 const APP_SHELL = '/app.html'
+/** App pages with a shell of their own head (`src/lib/route-heads.ts`), as vercel.json routes them. */
+const HEAD_SHELLS: Record<string, string> = { '/vote': '/vote.html', '/ranking': '/ranking.html' }
 
 /** A page load that isn't the landing, a file, the API or a shared design. */
 function isAppNavigation({ req }: { req: IncomingMessage }) {
@@ -208,7 +227,7 @@ function flvApiPlugin({
         // As on Vercel: dist/index.html is the prerendered landing, so every
         // other page is served the plain shell (docs/deploy.md).
         if (isAppNavigation({ req })) {
-          req.url = APP_SHELL
+          req.url = HEAD_SHELLS[(req.url ?? '/').split('?')[0]!.replace(/\/$/, '')] ?? APP_SHELL
         }
 
         void handleApiRequest({ req, res, next, headers: previewHeaders })

@@ -275,6 +275,9 @@ importers:
       '@react-three/fiber':
         specifier: ^9.7.0
         version: 9.7.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(three@0.185.1)
+      '@resvg/resvg-wasm':
+        specifier: 2.6.2
+        version: 2.6.2
       '@sentry/react':
         specifier: 11.23.0
         version: 11.23.0(react@19.2.8)
@@ -293,12 +296,18 @@ importers:
       dxf-parser:
         specifier: ^1.1.2
         version: 1.1.2
+      jpeg-js:
+        specifier: ^0.4.4
+        version: 0.4.4
       js-aruco2:
         specifier: 2.0.0
         version: 2.0.0(patch_hash=fc010319b91613ff3130ac7003d7e4990728a7ce7196bd1eb48d93fab68f05a7)
       lucide-react:
         specifier: ^1.68.0
         version: 1.68.0(@types/react@19.2.18)(react@19.2.8)
+      opentype.js:
+        specifier: ^2.0.0
+        version: 2.0.0
       posthog-js:
         specifier: ^1.455.4
         version: 1.455.4(@types/react@19.2.18)(react@19.2.8)
@@ -354,6 +363,9 @@ importers:
       '@types/delaunator':
         specifier: ^5.1.0
         version: 5.1.0
+      '@types/opentype.js':
+        specifier: ^1.3.10
+        version: 1.3.10
       '@types/react':
         specifier: ^19.2.18
         version: 19.2.18
@@ -1017,6 +1029,10 @@ packages:
       react-native:
         optional: true
 
+  '@resvg/resvg-wasm@2.6.2':
+    resolution: {integrity: sha512-FqALmHI8D4o6lk/LRWDnhw95z5eO+eAa6ORjVg09YRR7BkcM6oPHU9uyC0gtQG5vpFLvgpeU4+zEAz2H8APHNw==}
+    engines: {node: '>= 10'}
+
   '@rolldown/binding-android-arm-eabi@1.2.18':
     resolution: {integrity: sha512-ubTG+4KlidvioxjOFdsdEa2F6JVGZb8m2ByJUqQ7fYzUeT1cEn194POcsQ10PKH4p//q0YQn4SB3YpSuzcA1Yg==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -1385,6 +1401,9 @@ packages:
 
   '@types/offscreencanvas@2019.7.3':
     resolution: {integrity: sha512-ieXiYmgSRXUDeOntE1InxjWyvEelZGP63M+cGuquuRLuIKKT1osnkXjxev9B7d1nXSug5vpunx+gNlbVxMlC9A==}
+
+  '@types/opentype.js@1.3.10':
+    resolution: {integrity: sha512-F67EFyk6j02okHz5JCgata3ZRAcZi9GLnzmkHw/rzJq3OCc8/ZVdoKrxMTYjcQP6IYHGBz2cav1cpzkOkPiPCQ==}
 
   '@types/react-dom@19.2.5':
     resolution: {integrity: sha512-fMPwH9v7r/pp43yUd2/Mbiex5KouJwwR3dzHkhLREUC6764VyDsqxhAxv6OFEYR1RhjOyD1naqba8ECDBe7ZQg==}
@@ -1922,6 +1941,9 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
+  jpeg-js@0.4.4:
+    resolution: {integrity: sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg==}
+
   js-aruco2@2.0.0:
     resolution: {integrity: sha512-2R9P7INqIkg1fsGBazSDLChmfwJpbaYN26gO6wFr1TLIOrvwQf0YzuhwVZAPF8frQ4cjdppAN0dRmExEd/6wqw==}
     engines: {node: '>=12.0.0'}
@@ -2206,6 +2228,10 @@ packages:
   obug@2.1.4:
     resolution: {integrity: sha512-4a+OsYv9UktOJKE+l1A4OufDgdRF9PifWj+tJnHURo/P+WOxpG4GzUFL9qCalmWauao6ogiG+QvnCovwPoyAWA==}
     engines: {node: '>=12.20.0'}
+
+  opentype.js@2.0.0:
+    resolution: {integrity: sha512-kCyjv6xdDY1W/jLWZ/L3QhhTlKUqDZMQ5+Jdlw12b3dXkKNpYBqqlMMj0YDQPShWFTMwgZI1hG14kN3XUDSg/A==}
+    hasBin: true
 
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
@@ -3273,6 +3299,8 @@ snapshots:
       - '@types/react'
       - immer
 
+  '@resvg/resvg-wasm@2.6.2': {}
+
   '@rolldown/binding-android-arm-eabi@1.2.18':
     optional: true
 
@@ -3580,6 +3608,8 @@ snapshots:
   '@types/ndarray@1.1.0': {}
 
   '@types/offscreencanvas@2019.7.3': {}
+
+  '@types/opentype.js@1.3.10': {}
 
   '@types/react-dom@19.2.5(@types/react@19.2.18)':
     dependencies:
@@ -4122,6 +4152,8 @@ snapshots:
 
   jiti@2.7.0: {}
 
+  jpeg-js@0.4.4: {}
+
   js-aruco2@2.0.0(patch_hash=fc010319b91613ff3130ac7003d7e4990728a7ce7196bd1eb48d93fab68f05a7): {}
 
   js-tokens@4.0.0: {}
@@ -4336,6 +4368,8 @@ snapshots:
   node-releases@2.0.54: {}
 
   obug@2.1.4: {}
+
+  opentype.js@2.0.0: {}
 
   optionator@0.9.4:
     dependencies:

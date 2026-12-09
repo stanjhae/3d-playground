@@ -25,6 +25,12 @@ function sourceToRegex(source: string) {
   return new RegExp(`^${pattern}$`)
 }
 
+/**
+ * The app shell and its copies with a page's own head: `dist/vote.html` and
+ * `dist/ranking.html` (`scripts/prerender-landing.mjs`, `route-heads.ts`).
+ */
+const SHELLS = ['/app.html', '/vote.html', '/ranking.html']
+
 /** Paths that reach the app shell for every visitor (no `has` condition). */
 function servesApp(path: string) {
   if (path === '/') {
@@ -32,7 +38,7 @@ function servesApp(path: string) {
     return true
   }
 
-  return rewrites.some((rule) => rule.destination === '/app.html' && !rule.has && sourceToRegex(rule.source).test(path))
+  return rewrites.some((rule) => SHELLS.includes(rule.destination) && !rule.has && sourceToRegex(rule.source).test(path))
 }
 
 /** Each route the router knows, with a sample value for any `$param`. */
@@ -63,6 +69,12 @@ describe('vercel.json routes', () => {
         continue
       }
 
+      // A profile goes through the profile-page function, which serves the shell itself, or a 404.
+      if (path.startsWith('/u/')) {
+        expect(rewrites.some((rule) => rule.source === '/u/:handle' && rule.destination.startsWith('/api/og-profile'))).toBe(true)
+        continue
+      }
+
       // A matchup goes through the matchup-page function, which also serves the shell itself.
       if (path.startsWith('/m/')) {
         expect(rewrites.some((rule) => rule.source === '/m/:slug' && rule.destination.startsWith('/api/og-matchup'))).toBe(true)
@@ -77,6 +89,14 @@ describe('vercel.json routes', () => {
     for (const path of ['/nope', '/create-something', '/studio/extra', '/vote/1/2', '/u']) {
       expect(servesApp(path), `${path} would answer 200`).toBe(false)
     }
+  })
+
+  test('Vote and Ranking get their own shells, and the share card its function, before `/s/:slug`', () => {
+    expect(rewrites).toContainEqual({ source: '/vote', destination: '/vote.html' })
+    expect(rewrites).toContainEqual({ source: '/ranking', destination: '/ranking.html' })
+    const card = rewrites.findIndex((rule) => rule.source === '/s/:slug/card.jpg' && rule.destination.startsWith('/api/og-card'))
+    expect(card).toBeGreaterThanOrEqual(0)
+    expect(card).toBeLessThan(rewrites.findIndex((rule) => rule.source === '/s/:slug'))
   })
 
   test('/sign-up redirects to sign-in and is not an app rewrite', () => {
