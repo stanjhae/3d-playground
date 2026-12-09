@@ -172,3 +172,61 @@ export async function getPublicScene({
     return { ok: false }
   }
 }
+
+/**
+ * The scene's uploaded images as local blobs, for the 3D view. A layer's
+ * image that won't load fails the view (it throws): a gap would misdraw
+ * the print, so the page keeps its stills. An imported fabric's maps
+ * (`fabricMaps`) fail softly: if any of them won't load, none is used, and
+ * the garment draws as the closest preset (`base.fabric`) in 3D. Every
+ * blob made for an image that isn't used is revoked, on either path.
+ */
+export async function loadSceneAssets({
+  assets,
+  fabricMaps = [],
+  fetchImpl = fetch,
+}: {
+  assets: Record<string, string>
+  fabricMaps?: readonly string[]
+  fetchImpl?: typeof fetch
+}): Promise<{ sources: Record<string, string>; fabricFailed: boolean }> {
+  const soft = new Set(fabricMaps)
+  const entries = Object.entries(assets)
+  const loaded = await Promise.allSettled(
+    entries.map(async ([, url]) => {
+      const response = await fetchImpl(url)
+
+      if (!response.ok) {
+        throw new Error('asset unavailable')
+      }
+
+      return URL.createObjectURL(await response.blob())
+    }),
+  )
+  const made = loaded.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+  const failed = entries.filter((_, index) => loaded[index]!.status === 'rejected').map(([assetId]) => assetId)
+
+  if (failed.some((assetId) => !soft.has(assetId))) {
+    made.forEach((url) => URL.revokeObjectURL(url))
+    throw new Error('asset unavailable')
+  }
+
+  const fabricFailed = failed.length > 0
+  const sources: Record<string, string> = {}
+
+  entries.forEach(([assetId], index) => {
+    const result = loaded[index]!
+
+    if (result.status !== 'fulfilled') {
+      return
+    }
+
+    if (fabricFailed && soft.has(assetId)) {
+      URL.revokeObjectURL(result.value)
+    } else {
+      sources[assetId] = result.value
+    }
+  })
+
+  return { sources, fabricFailed }
+}

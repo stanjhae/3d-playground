@@ -559,3 +559,35 @@ test('uniform layers on tee @2, @4 and @5 draw exactly as pinned', async () => {
     'e3f8d7fb41d782912a4a08384c45653ecff9b59baa23c1b9c193cc506e1d3e58',
   ])
 })
+
+/**
+ * Fabric import (9 Dec): an imported fabric in `base.customFabric`, beside
+ * its closest preset. Reader and writer land together; a build before it
+ * refuses such a design predictably (`$.base.customFabric: unknown field`).
+ */
+describe('fabric import', () => {
+  test('a design with an imported fabric loads, validates, round-trips and hashes stably', async () => {
+    const document = createEmptyCanonicalDocument()
+    document.base = {
+      kind: 'solid',
+      color: '#3a5f8c',
+      fabric: 'denim',
+      customFabric: {
+        name: 'Indigo Twill 12oz',
+        maps: { color: { assetId: 'asset_fabriccolor01' }, normal: { assetId: 'asset_fabricnormal1' } },
+        repeatMm: [120, 80],
+        drape: 'denim',
+        tone: '#3a5f8c',
+        weightGsm: 410,
+        composition: '98% Cotton, 2% Elastane',
+      },
+    }
+    const serialized = serializeCanonicalDocument({ document })
+    const reloaded = readCanonicalDocument({ value: JSON.parse(serialized) })
+
+    expect(issuesOf(document)).toEqual([])
+    expect(reloaded.ok && serializeCanonicalDocument({ document: reloaded.document })).toBe(serialized)
+    expect(await hashCanonicalDocument({ document: JSON.parse(serialized) })).toBe(await hashCanonicalDocument({ document }))
+    expect((await prepareContent({ value: JSON.parse(serialized) })).ok).toBe(true)
+  })
+})

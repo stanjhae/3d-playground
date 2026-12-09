@@ -49,7 +49,8 @@ export function FabricGrid({
   order?: readonly BaseFabricId[]
   onPicked?: ({ name }: { name: string }) => void
 }) {
-  const baseFabricId = useEditorStore((state) => state.baseFabricId)
+  // An imported fabric is the cloth while it is on: no preset shows pressed (its swatch is `FabricImport`).
+  const baseFabricId = useEditorStore((state) => (state.baseCustomFabric ? null : state.baseFabricId))
   const setBaseFabric = useEditorStore((state) => state.setBaseFabric)
   const tint = useEditorStore((state) => state.overrides.find((entry) => entry.meshName === 'body')?.color ?? '#f3efe6')
 

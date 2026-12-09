@@ -14,7 +14,7 @@ import {
 
 import type { MaterialOverride } from './design-schema'
 import { detailNormalMap, resolveDetail, type SurfaceChoice } from './fabric-detail'
-import { surfaceMapKey } from './fabric-maps'
+import { customMapKey, surfaceMapKey } from './fabric-maps'
 import { getFabricForOverride } from './fabrics'
 import { overrideMatchesMesh } from './mesh-match'
 
@@ -168,17 +168,32 @@ function toPhysicalMaterial({
 /** One clone per map and repeat, so re-applying a fabric reuses its textures. */
 const fabricMapClones = new WeakMap<Texture, Map<string, Texture>>()
 
+/**
+ * Frees the GPU copies of every clone made of `map` and forgets them: for
+ * an imported fabric's map once nothing draws it (`fabric-textures.ts`).
+ * The presets' maps live for the page and never come here.
+ */
+export function disposeFabricMapClones({ map }: { map: Texture }) {
+  for (const clone of fabricMapClones.get(map)?.values() ?? []) {
+    clone.dispose()
+  }
+
+  fabricMapClones.delete(map)
+}
+
 function cloneFabricMap({
   map,
   repeat,
   color = true,
 }: {
   map: Texture
-  repeat: number
+  /** Repeats per fabric-UV unit; an imported fabric's differ across and down. */
+  repeat: number | readonly [number, number]
   /** A colour map (sRGB); roughness and normal maps are data. */
   color?: boolean
 }) {
-  const key = `${repeat}:${color ? 'srgb' : 'data'}`
+  const [repeatX, repeatY] = typeof repeat === 'number' ? [repeat, repeat] : repeat
+  const key = `${repeatX}x${repeatY}:${color ? 'srgb' : 'data'}`
   const clones = fabricMapClones.get(map) ?? new Map<string, Texture>()
   fabricMapClones.set(map, clones)
   const cached = clones.get(key)
@@ -191,7 +206,7 @@ function cloneFabricMap({
   cloned.colorSpace = color ? SRGBColorSpace : NoColorSpace
   cloned.wrapS = RepeatWrapping
   cloned.wrapT = RepeatWrapping
-  cloned.repeat.set(repeat, repeat)
+  cloned.repeat.set(repeatX, repeatY)
   cloned.needsUpdate = true
   clones.set(key, cloned)
   return cloned
@@ -200,20 +215,49 @@ function cloneFabricMap({
 /** A fabric's roughness map and, for a cloth with a grain of its own, its normal map. */
 type SurfaceMaps = { rough?: Texture; normal?: Texture }
 
+/** An imported fabric's loaded maps (`MaterialOverride.custom`). */
+type CustomMaps = { color?: Texture; normal?: Texture; rough?: Texture }
+
+/**
+ * An imported fabric's maps, once every one it names has loaded, so the
+ * garment never shows its colour without its relief. Undefined until then,
+ * and for an override without one: the closest preset draws meanwhile.
+ */
+function customMapsFor({ override, maps }: { override: MaterialOverride; maps?: Record<string, Texture> }): CustomMaps | undefined {
+  const named = override.custom?.maps
+
+  if (!named) {
+    return undefined
+  }
+
+  const loaded = {
+    color: named.color ? maps?.[customMapKey({ url: named.color })] : undefined,
+    normal: named.normal ? maps?.[customMapKey({ url: named.normal })] : undefined,
+    rough: named.roughness ? maps?.[customMapKey({ url: named.roughness })] : undefined,
+  }
+
+  const complete = (!named.color || loaded.color) && (!named.normal || loaded.normal) && (!named.roughness || loaded.rough)
+  return complete ? loaded : undefined
+}
+
 function applyOverrideToMaterial({
   material,
   override,
   map,
   surfaceMaps,
+  custom,
   surface,
 }: {
   material: MeshStandardMaterial
   override: MaterialOverride
   map?: Texture
   surfaceMaps?: SurfaceMaps
+  custom?: CustomMaps
   surface?: SurfaceChoice
 }) {
   const nextMaterial = toPhysicalMaterial({ material })
+  // Set again below only while an imported fabric's colour map is drawn.
+  delete nextMaterial.userData.clothColor
   const fabric = getFabricForOverride({
     mapId: override.mapId,
     color: override.color,
@@ -237,10 +281,13 @@ function applyOverrideToMaterial({
 
   // The override's own surface wins (a canonical `base.fabric`, written by
   // the projection); older overrides name only a texture, so the preset is
-  // found from it.
+  // found from it. An imported fabric is never the preset's sheerness or
+  // coat (chiffon, leather): a scan says neither, so it is opaque, coated
+  // only if it says so itself, even while the preset draws for it.
+  const imported = override.custom !== undefined
   const sheen = override.sheen ?? fabric?.sheen
-  const clearcoat = override.clearcoat ?? fabric?.clearcoat
-  const opacity = override.opacity ?? fabric?.opacity
+  const clearcoat = imported ? (override.clearcoat ?? 0) : (override.clearcoat ?? fabric?.clearcoat)
+  const opacity = imported ? 1 : (override.opacity ?? fabric?.opacity)
 
   if (sheen !== undefined) {
     nextMaterial.sheen = sheen
@@ -292,6 +339,12 @@ function applyOverrideToMaterial({
     nextMaterial.needsUpdate = true
   }
 
+  // An imported fabric draws its own maps, to its own scale, in place of the
+  // closest preset's (which drew until they loaded).
+  if (custom && override.custom) {
+    applyCustomMaps({ material: nextMaterial, custom, settings: override.custom, override, surface })
+  }
+
   sealClothMaterial({ material: nextMaterial })
 
   // Sheer cloth (chiffon) is the one cloth drawn see-through. Its layers all
@@ -305,24 +358,74 @@ function applyOverrideToMaterial({
   return nextMaterial
 }
 
+function applyCustomMaps({
+  material,
+  custom,
+  settings,
+  override,
+  surface,
+}: {
+  material: MeshPhysicalMaterial
+  custom: CustomMaps
+  settings: NonNullable<MaterialOverride['custom']>
+  override: MaterialOverride
+  surface?: SurfaceChoice
+}) {
+  const { repeat } = settings
+
+  material.map = custom.color ? cloneFabricMap({ map: custom.color, repeat }) : null
+
+  // The scanned colour, dyed by the garment colour relative to its own
+  // average; the garment colour is kept for anything that bakes the cloth
+  // flat (the GLB export), since the material's own colour is the dye.
+  if (custom.color && settings.tint) {
+    material.color.set(settings.tint)
+    material.userData.clothColor = override.color
+  }
+
+  // The scan's relief, unless the studio's Surface choice names another.
+  const chosen = surface && surface !== 'preset' ? resolveDetail({ surface }) : null
+
+  if (!chosen) {
+    material.normalMap = custom.normal ? cloneFabricMap({ map: custom.normal, repeat, color: false }) : null
+    material.normalScale = new Vector2(1, 1)
+    material.userData.detailId = custom.normal ? 'custom' : 'none'
+  }
+
+  material.clearcoatNormalMap = material.clearcoat > 0 ? material.normalMap : null
+
+  // A roughness map holds the roughness itself (U3M), not a scale on it.
+  if (custom.rough) {
+    material.roughnessMap = cloneFabricMap({ map: custom.rough, repeat, color: false })
+    material.roughness = 1
+  } else {
+    material.roughnessMap = null
+  }
+
+  material.userData.mapId = 'custom'
+  material.needsUpdate = true
+}
+
 function applyOverrideToSlot({
   material,
   override,
   map,
   surfaceMaps,
+  custom,
   surface,
 }: {
   material: Material
   override: MaterialOverride
   map?: Texture
   surfaceMaps?: SurfaceMaps
+  custom?: CustomMaps
   surface?: SurfaceChoice
 }) {
   if (!(material instanceof MeshStandardMaterial)) {
     return material
   }
 
-  return applyOverrideToMaterial({ material, override, map, surfaceMaps, surface })
+  return applyOverrideToMaterial({ material, override, map, surfaceMaps, custom, surface })
 }
 
 function findOverrideForMesh({
@@ -426,10 +529,11 @@ export function applyDesignOverrides({
     const surfaceMaps = mapId
       ? { rough: maps?.[surfaceMapKey({ mapId, kind: 'rough' })], normal: maps?.[surfaceMapKey({ mapId, kind: 'normal' })] }
       : undefined
+    const custom = customMapsFor({ override, maps })
 
     if (Array.isArray(node.material)) {
       node.material = node.material.map((material) =>
-        applyOverrideToSlot({ material, override, map, surfaceMaps, surface }),
+        applyOverrideToSlot({ material, override, map, surfaceMaps, custom, surface }),
       )
       return
     }
@@ -439,6 +543,7 @@ export function applyDesignOverrides({
       override,
       map,
       surfaceMaps,
+      custom,
       surface,
     })
   })
