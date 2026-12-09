@@ -344,7 +344,8 @@ export async function expectSaved({ page }: { page: Page }) {
 
 /** A blank garment publishes only after this deliberate tick in the publish review. */
 export async function confirmBlankPublish({ page }: { page: Page }) {
-  await page.getByRole('checkbox', { name: 'Publish it with nothing on it' }).check()
+  // Worded for where it goes: "Publish it…" by link, "Put it in Vote…" for Everyone.
+  await page.getByRole('checkbox', { name: /with nothing on it$/ }).check()
 }
 
 /**

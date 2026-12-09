@@ -1,27 +1,38 @@
 import { type PublicationAudience, type PublicationStatus, audienceOfStatus } from './flp-api/contract'
 
 /**
- * Who can find a published design (validation report Phase 2, FLV2-05).
- * Most people asked would share privately first, so a first publish starts
- * link-only; a republish keeps whatever the design has now.
+ * Who a first publish (or one after unpublishing) starts on. Link-only is a
+ * developer decision for the founder to confirm (`docs/decisions.md`, 9 Dec:
+ * most people asked would share privately first); flipping it to 'public'
+ * is this one line. The review's words are true either way.
+ */
+export const FIRST_PUBLISH_AUDIENCE: PublicationAudience = 'link'
+
+/**
+ * Who can find a published design (validation report Phase 2, FLV2-05),
+ * worded by what it means for votes (beta audit, 10 Dec): a beginner read
+ * "Only people with the link" as the way to collect votes from friends,
+ * and a link-only page has no vote button.
  */
 export const AUDIENCE_COPY = {
-  legend: 'Who can find it',
+  legend: 'Who can vote on it',
   link: {
-    label: 'Only people with the link',
-    hint: 'Not in Vote, Ranking or on your profile. Good for friends, clients or feedback.',
-    live: 'Link only. Anyone you send the link to can view it; it isn’t in Vote, Ranking or on your profile.',
+    label: 'Just people I send it to',
+    labelDetail: 'they can look, but can’t vote or comment',
+    hint: 'Not in Vote, Ranking or on your profile.',
+    live: 'Only people with the link can see it. It’s not in Vote, so it can’t get votes.',
     published: 'Shared by link. Only people you send it to can find it.',
     switchTo: 'Make it link-only',
     switched: 'Now link-only: it has left Vote, Ranking and your profile. Its link still works.',
   },
   public: {
     label: 'Everyone',
-    hint: 'Listed in Vote, Ranking and on your profile, where people can vote and comment.',
-    live: 'Published. Anyone with the link can view it, and it’s in Vote and Ranking.',
-    published: 'Share the link to collect votes.',
-    switchTo: 'Make it public',
-    switched: 'Now public: it’s in Vote, Ranking and on your profile. Its link is unchanged.',
+    labelDetail: 'it goes into Vote and Ranking, and people can vote and comment',
+    hint: 'Also listed on your profile.',
+    live: 'It’s in Vote and Ranking, where people can vote and comment.',
+    published: 'Published to Vote. Share the link to collect votes.',
+    switchTo: 'Put it in Vote',
+    switched: 'Now in Vote: it’s in Vote, Ranking and on your profile. Its link is unchanged.',
   },
   /**
    * What publishing never grants (the studio's consent point): pictures,
@@ -31,9 +42,18 @@ export const AUDIENCE_COPY = {
   noReuseLinkOnly: 'People see pictures of it, never your design files. Link-only designs can’t be remixed.',
 } as const
 
-/** The audience the review starts on: link-only for a first publish, else the current one. */
-export function initialAudience({ status }: { status: PublicationStatus | null | undefined }): PublicationAudience {
-  return status === 'published' || status === 'unlisted' ? audienceOfStatus({ status }) : 'link'
+/**
+ * The audience the review starts on: `firstPublish` for a first publish
+ * (`FIRST_PUBLISH_AUDIENCE` unless a test says otherwise), else the current one.
+ */
+export function initialAudience({
+  status,
+  firstPublish = FIRST_PUBLISH_AUDIENCE,
+}: {
+  status: PublicationStatus | null | undefined
+  firstPublish?: PublicationAudience
+}): PublicationAudience {
+  return status === 'published' || status === 'unlisted' ? audienceOfStatus({ status }) : firstPublish
 }
 
 /** The other audience, for the live panel's switch. */

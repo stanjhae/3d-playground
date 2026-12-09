@@ -126,9 +126,9 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
   await tabTo({ page, target: page.getByRole('button', { name: 'Publish…' }) })
   await page.keyboard.press('Enter')
   // A first publish starts link-only; the arrow keys move it to Everyone, so it can take votes.
-  await tabTo({ page, target: page.getByRole('radio', { name: 'Only people with the link' }) })
+  await tabTo({ page, target: page.getByRole('radio', { name: /^Just people I send it to — they can look, but can’t vote/ }) })
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('radio', { name: 'Everyone' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /^Everyone — it goes into Vote and Ranking/ })).toBeChecked()
   await tabTo({ page, target: page.getByRole('button', { name: 'Confirm publish' }) })
   await page.keyboard.press('Enter')
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
