@@ -128,6 +128,8 @@ import { cn } from '../lib/cn'
 const MoodBoard = import.meta.env.VITE_FLP_MOOD_BOARD === 'true' ? lazy(() => import('../components/editor/MoodBoard')) : null
 // Trims anywhere's panel, the same way: only in a build with `VITE_FLP_TRIMS`, and only once the tool is opened.
 const TrimsPanel = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => import('../components/trims/TrimsPanel')) : null
+// The virtual shoot (FLV2-09 pilot), the same way: only in a build with `VITE_FLP_SHOOT`, loaded on Preview.
+const VirtualShoot = import.meta.env.VITE_FLP_SHOOT === 'true' ? lazy(() => import('../components/editor/VirtualShoot')) : null
 
 export const Route = createFileRoute('/create')({
   validateSearch: (
@@ -989,6 +991,11 @@ function AtelierHome() {
                 window once the review opened, and it covered the tools.
               */}
               {lgUp && showsShareRail({ step: createStep }) ? <DownloadImage /> : null}
+              {VirtualShoot && lgUp && showsShareRail({ step: createStep }) ? (
+                <Suspense fallback={null}>
+                  <VirtualShoot />
+                </Suspense>
+              ) : null}
               {/* The garment's credit, out of the bar and at the foot of the tools. */}
               {mode === 'design' ? (
                 <div className="px-1 pb-1">

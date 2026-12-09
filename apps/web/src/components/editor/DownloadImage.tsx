@@ -15,8 +15,7 @@ import type { PatternSizes } from '../../lib/export/run-export'
 import { DEFAULT_FIT_SIZE, FIT_SIZES } from '../../lib/fit-estimate'
 import { TRIMS } from '../../lib/studio-flags'
 import { hasTrims } from '../../lib/trims/garment-trims'
-import { OUTLINE_COLOR } from '../../lib/outline-view'
-import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
+import { sheetOverlays } from '../../lib/sheet-overlays'
 import { announce } from '../../lib/studio-announcer'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { buttonClass } from '../ui/Button'
@@ -39,22 +38,6 @@ const useDownloadImage = create<{
 function designTitle() {
   const state = useEditorStore.getState()
   return state.cloud?.title || state.title || ''
-}
-
-/** What goes over each flat side on a sheet: the off-garment shading, then the outline. */
-function sheetOverlays() {
-  const shapes = usePanelShapes.getState()
-  const modelSrc = useEditorStore.getState().document.modelSrc
-
-  return ({ panel, width, height }: { panel: string; width: number; height: number }) => {
-    const triangles = modelSrc && shapes.src === modelSrc ? shapes.shapes[panel] : undefined
-    return modelSrc && triangles
-      ? [
-          outsideVeil({ src: modelSrc, panel, triangles, width, height }),
-          panelOutline({ src: modelSrc, panel, triangles, width, height, color: OUTLINE_COLOR, lineWidth: 2 }),
-        ]
-      : []
-  }
 }
 
 type FileExport = 'model' | 'tech-pack' | 'pattern-svg' | 'pattern-dxf'
