@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 
-import { readCanonicalDocument } from '../../lib/canonical-document'
+import { readCanonicalDocument, type CanonicalDocument } from '../../lib/canonical-document'
 import { loadCloudDesign } from '../../lib/cloud-design-load'
 import { cn } from '../../lib/cn'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
@@ -13,10 +13,14 @@ import {
 import { MAX_CHECKPOINT_LABEL } from '../../lib/flp-api/contract'
 import {
   EMPTY_HISTORY,
+  VERSION_CHANGE_GROUP_LABELS,
   type HistoryList,
+  type VersionChangeGroup,
+  type VersionComparison,
   type VersionPreview,
   checkCheckpointName,
   checkVersionName,
+  compareVersions,
   mergeHistoryPage,
   previewVersion,
   renameInHistory,
@@ -33,6 +37,36 @@ import { useCloudSaveStore } from './CloudSave'
 
 const action =
   'min-h-11 text-flv-muted hover:text-flv-accent disabled:opacity-40 disabled:hover:text-flv-muted'
+
+/** One side of a comparison: a saved version, or the draft open in the studio. */
+type CompareSide = number | 'draft'
+
+type CompareState =
+  | { key: string; status: 'loading' }
+  | { key: string; status: 'ready'; older: CompareSide; newer: CompareSide; result: VersionComparison }
+
+/** Older first: lower versions first, the draft last (it is newer than any save). */
+function orderSides(sides: CompareSide[]) {
+  return [...sides].sort((a, b) => (a === 'draft' ? 1 : b === 'draft' ? -1 : a - b))
+}
+
+function sideName(side: CompareSide) {
+  return side === 'draft' ? 'Current draft' : `v${side}`
+}
+
+/**
+ * A side's document, read-only: a saved version fetched as `showPreview`
+ * does, or a copy of the draft, so comparing never reaches the editor store.
+ */
+async function readSide({ designId, side }: { designId: string; side: CompareSide }): Promise<CanonicalDocument | null> {
+  if (side === 'draft') {
+    return structuredClone(getCanonicalDocument())
+  }
+
+  const result = await getDesignVersion({ designId, seq: side })
+  const checked = result.ok ? readCanonicalDocument({ value: result.data.content }) : null
+  return checked?.ok ? checked.document : null
+}
 
 /**
  * Cloud history for the open owned design (S07 #176, S08 #177): versions
@@ -57,9 +91,14 @@ export function HistoryPanel() {
   const [renaming, setRenaming] = useState<{ seq: number; value: string; error: string | null; busy: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  // Side-by-side comparison (FLV2-05): up to two picks, then a read-only block.
+  const [picks, setPicks] = useState<CompareSide[]>([])
+  const [comparison, setComparison] = useState<CompareState | null>(null)
   const restoreKey = useRef<string | null>(null)
   const panel = useRef<HTMLElement | null>(null)
+  const compareBlock = useRef<HTMLElement | null>(null)
   const designId = cloud?.designId ?? null
+  const compareKey = picks.length === 2 ? orderSides(picks).join(':') : null
 
   async function loadPage({ append }: { append: boolean }) {
     if (!designId) {
@@ -93,6 +132,7 @@ export function HistoryPanel() {
     setNaming(null)
     setRenaming(null)
     setNotice(null)
+    setPicks([])
 
     if (open && designId) {
       void loadPage({ append: false })
@@ -101,6 +141,39 @@ export function HistoryPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only those two
   }, [open, designId])
 
+  useEffect(() => {
+    if (!compareKey || !designId) {
+      setComparison(null)
+      return
+    }
+
+    let cancelled = false
+    const [older, newer] = orderSides(picks) as [CompareSide, CompareSide]
+    setComparison({ key: compareKey, status: 'loading' })
+
+    void Promise.all([readSide({ designId, side: older }), readSide({ designId, side: newer })]).then(([from, to]) => {
+      if (cancelled) {
+        return
+      }
+
+      if (!from || !to) {
+        setComparison(null)
+        setError(`${sideName(older)} and ${sideName(newer)} could not be compared.`)
+        return
+      }
+
+      setComparison({ key: compareKey, status: 'ready', older, newer, result: compareVersions({ older: from, newer: to }) })
+      // The dock is short: bring the comparison up into it.
+      requestAnimationFrame(() => compareBlock.current?.scrollIntoView({ block: 'nearest' }))
+    })
+
+    return () => {
+      cancelled = true
+    }
+    // `picks` is read through `compareKey`, which names the same two sides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the pair and design
+  }, [compareKey, designId])
+
   if (!cloud) {
     return null
   }
@@ -108,6 +181,12 @@ export function HistoryPanel() {
   const headSeq = cloud.headSeq
   const unsaved = saveStatus !== null && saveStatus !== 'saved'
   const newer = list.versions.length > 0 && (list.versions[0]?.seq ?? 0) < headSeq
+
+  /** Picks or drops a side; a third pick drops the earliest, so two stay. */
+  function togglePick(side: CompareSide) {
+    setError(null)
+    setPicks((current) => (current.includes(side) ? current.filter((each) => each !== side) : [...current, side].slice(-2)))
+  }
 
   async function showPreview({ seq }: { seq: number }) {
     if (!designId) {
@@ -339,10 +418,45 @@ export function HistoryPanel() {
               Show latest
             </button>
           ) : null}
+          {picks.length === 1 ? (
+            <div className="flex flex-col gap-1 border border-flv-line p-2">
+              <p className="font-body text-xs text-flv-ink">
+                {picks[0] === 'draft'
+                  ? 'Pick a version to compare with the current draft.'
+                  : `Comparing ${sideName(picks[0]!)}: pick another version, or the current draft.`}
+              </p>
+              <div className="flex flex-wrap gap-x-3">
+                {picks[0] === 'draft' ? null : (
+                  <button
+                    type="button"
+                    onClick={() => togglePick('draft')}
+                    className={cn(action, chromeTextClass())}
+                  >
+                    Current draft
+                  </button>
+                )}
+                <button type="button" onClick={() => setPicks([])} className={cn(action, chromeTextClass())}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {comparison && designId ? (
+            <CompareBlock
+              ref={compareBlock}
+              designId={designId}
+              headSeq={headSeq}
+              unsaved={unsaved}
+              comparison={comparison}
+              sides={orderSides(picks)}
+              onClose={() => setPicks([])}
+            />
+          ) : null}
           <ol className="flex flex-col gap-1">
             {list.versions.map((version) => {
               const row = versionRow({ version, headSeq, publishedSeq: list.publishedSeq })
               const previewing = preview?.seq === row.seq
+              const picked = picks.includes(row.seq)
 
               return (
                 <li key={row.seq} data-version={row.seq} className="flex flex-col gap-1 border-t border-flv-line pt-1">
@@ -431,6 +545,15 @@ export function HistoryPanel() {
                     >
                       {previewing ? 'Close preview' : 'Preview'}
                     </button>
+                    <button
+                      type="button"
+                      aria-pressed={picked}
+                      aria-label={`Compare v${row.seq}`}
+                      onClick={() => togglePick(row.seq)}
+                      className={cn(action, chromeTextClass(), { 'text-flv-accent': picked })}
+                    >
+                      {picked ? 'Comparing' : 'Compare'}
+                    </button>
                     {row.canRestore ? (
                       <button
                         type="button"
@@ -516,11 +639,10 @@ export function HistoryPanel() {
 
 /**
  * A saved version's flat front, drawn in the browser from its stored
- * document when the row comes near the screen. The drawing code loads on
+ * document when `frame` comes near the screen. The drawing code loads on
  * first use, so the studio doesn't carry it until history is open.
  */
-function VersionThumb({ designId, seq }: { designId: string; seq: number }) {
-  const frame = useRef<HTMLDivElement>(null)
+function useVersionStill({ designId, seq, frame }: { designId: string; seq: number; frame: RefObject<HTMLElement | null> }) {
   const [src, setSrc] = useState<string | null>(null)
 
   useEffect(() => {
@@ -569,7 +691,14 @@ function VersionThumb({ designId, seq }: { designId: string; seq: number }) {
       cancelled = true
       observer.disconnect()
     }
-  }, [designId, seq])
+  }, [designId, seq, frame])
+
+  return src
+}
+
+function VersionThumb({ designId, seq }: { designId: string; seq: number }) {
+  const frame = useRef<HTMLDivElement>(null)
+  const src = useVersionStill({ designId, seq, frame })
 
   return (
     <div
@@ -580,6 +709,135 @@ function VersionThumb({ designId, seq }: { designId: string; seq: number }) {
     >
       {src ? <img src={src} alt="" decoding="async" className="h-[92%] w-auto object-contain" /> : null}
     </div>
+  )
+}
+
+/**
+ * One side's still, larger than a row's. The draft has no stored picture of
+ * its own, so it shows the last save's (the head) and says so when there
+ * are unsaved edits; its listed changes still read the live draft.
+ */
+function CompareStill({
+  designId,
+  side,
+  headSeq,
+  unsaved,
+}: {
+  designId: string
+  side: CompareSide
+  headSeq: number
+  unsaved: boolean
+}) {
+  const frame = useRef<HTMLElement>(null)
+  const seq = side === 'draft' ? headSeq : side
+  const src = useVersionStill({ designId, seq, frame })
+
+  return (
+    <figure ref={frame} className="flex min-w-0 flex-col gap-1" data-compare-side={side}>
+      <div
+        data-version-thumbnail={src ? 'still' : 'placeholder'}
+        className="flex h-40 w-full items-center justify-center overflow-hidden rounded-md bg-flv-soft"
+      >
+        {src ? (
+          <img
+            src={src}
+            alt={`${sideName(side)}, front`}
+            decoding="async"
+            className="h-[92%] w-auto max-w-full object-contain"
+          />
+        ) : null}
+      </div>
+      <figcaption className="flex flex-col">
+        <span className={cn('truncate', chromeTextClass())}>{sideName(side)}</span>
+        {side === 'draft' && unsaved ? (
+          <span className={chromeMutedClass()}>Picture from v{headSeq}, the last save</span>
+        ) : null}
+      </figcaption>
+    </figure>
+  )
+}
+
+const GROUP_ORDER: readonly VersionChangeGroup[] = ['base', 'layers', 'shape', 'structure']
+
+/**
+ * Two versions side by side, with what changed between them listed below.
+ * Read-only: nothing here writes to the editor store or the draft.
+ */
+function CompareBlock({
+  ref,
+  designId,
+  headSeq,
+  unsaved,
+  comparison,
+  sides,
+  onClose,
+}: {
+  ref: RefObject<HTMLElement | null>
+  designId: string
+  headSeq: number
+  unsaved: boolean
+  comparison: CompareState
+  sides: CompareSide[]
+  onClose: () => void
+}) {
+  const [older, newer] = comparison.status === 'ready' ? [comparison.older, comparison.newer] : sides
+  const title = older !== undefined && newer !== undefined ? `${sideName(older)} → ${sideName(newer)}` : 'Comparison'
+
+  return (
+    <section
+      ref={ref}
+      aria-label={`Compare ${title}`}
+      data-testid="version-compare"
+      className="flex flex-col gap-2 bg-flv-paper/60 p-2"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className={chromeMutedClass()}>Read-only comparison · your draft stays as it is</p>
+        <button type="button" onClick={onClose} className={cn(action, chromeTextClass())}>
+          Close
+        </button>
+      </div>
+      {older !== undefined && newer !== undefined ? (
+        <div className="grid grid-cols-2 gap-2">
+          <CompareStill designId={designId} side={older} headSeq={headSeq} unsaved={unsaved} />
+          <CompareStill designId={designId} side={newer} headSeq={headSeq} unsaved={unsaved} />
+        </div>
+      ) : null}
+      {comparison.status === 'loading' ? (
+        <p className={chromeMutedClass()}>Comparing…</p>
+      ) : comparison.result.same ? (
+        <p className="font-body text-xs text-flv-ink">No differences between {title}.</p>
+      ) : (
+        <div className="flex flex-col gap-2" aria-label={`Changes from ${title}`}>
+          {GROUP_ORDER.map((group) => {
+            const changes = comparison.result.changes.filter((change) => change.group === group)
+
+            return changes.length > 0 ? (
+              <div key={group}>
+                <p className={chromeKickerClass()}>{VERSION_CHANGE_GROUP_LABELS[group]}</p>
+                <ul className="flex flex-col gap-0.5">
+                  {changes.map((change, index) => (
+                    <li key={`${group}-${index}`} className="flex flex-col gap-0.5 font-body text-xs break-words text-flv-ink">
+                      {change.label}
+                      {change.colors ? (
+                        <span aria-hidden className="flex items-center gap-1">
+                          {change.colors.from.map((color, at) => (
+                            <span key={`from-${at}`} className="size-4 border border-flv-line" style={{ background: color }} />
+                          ))}
+                          <span className="text-flv-muted">→</span>
+                          {change.colors.to.map((color, at) => (
+                            <span key={`to-${at}`} className="size-4 border border-flv-line" style={{ background: color }} />
+                          ))}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null
+          })}
+        </div>
+      )}
+    </section>
   )
 }
 
