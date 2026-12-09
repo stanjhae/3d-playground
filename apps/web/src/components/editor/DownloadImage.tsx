@@ -11,6 +11,8 @@ import {
   studioViewCanvas,
 } from '../../lib/design-export'
 import { useEditorStore, usePatternAvailable } from '../../lib/editor-store'
+import type { PatternSizes } from '../../lib/export/run-export'
+import { DEFAULT_FIT_SIZE, FIT_SIZES } from '../../lib/fit-estimate'
 import { TRIMS } from '../../lib/studio-flags'
 import { hasTrims } from '../../lib/trims/garment-trims'
 import { OUTLINE_COLOR } from '../../lib/outline-view'
@@ -57,13 +59,36 @@ function sheetOverlays() {
 
 type FileExport = 'model' | 'tech-pack' | 'pattern-svg' | 'pattern-dxf'
 
-const useFileExport = create<{ busy: FileExport | null; message: string | null }>(() => ({ busy: null, message: null }))
+/** `sizes`: the pattern downloads in the sample size alone, or graded to every size. */
+const useFileExport = create<{ busy: FileExport | null; message: string | null; sizes: PatternSizes }>(() => ({ busy: null, message: null, sizes: 'one' }))
+
+// Counted, not spelled out: size letters on studio pages read as a fit claim
+// (`e2e/claims.spec.ts`); the files themselves name each size.
+const SIZE_RANGE = `${FIT_SIZES.length} sizes`
 
 const FILE_DONE: Record<FileExport, string> = {
   model: '3D model downloaded.',
   'tech-pack': 'Spec sheet downloaded.',
   'pattern-svg': 'Pattern pieces downloaded (SVG).',
   'pattern-dxf': 'Pattern pieces downloaded (DXF).',
+}
+
+const GRADED_DONE: Record<'pattern-svg' | 'pattern-dxf', string> = {
+  'pattern-svg': `Graded draft downloaded (SVG), ${SIZE_RANGE} nested.`,
+  'pattern-dxf': `Graded draft downloaded (DXF), a block per piece per size, ${SIZE_RANGE}.`,
+}
+
+/** A graded download that failed its seam check (`downloadPattern`): still downloaded, with what to look at. No sizes named. */
+export function gradedDoneMessage({ done, seams, pieces }: { done: string; seams: readonly string[]; pieces: readonly string[] }) {
+  if (seams.length === 0 && pieces.length === 0) {
+    return done
+  }
+
+  const parts = [
+    ...(seams.length ? [`Graded draft downloaded, but these seams don't match in every size: ${seams.join('; ')}.`] : ['Graded draft downloaded.']),
+    ...(pieces.length ? [`Check these pieces in every size before cutting: ${pieces.join('; ')}.`] : []),
+  ]
+  return `${parts.join(' ')} The file notes which sizes.`
 }
 
 const FILE_FAILED: Record<FileExport, string> = {
@@ -83,10 +108,12 @@ export async function downloadDesignFile({ kind }: { kind: FileExport }) {
     return false
   }
 
+  const sizes = useFileExport.getState().sizes
   useFileExport.setState({ busy: kind, message: null })
 
   try {
     const run = await import('../../lib/export/run-export')
+    const format = kind === 'pattern-svg' ? 'svg' : 'dxf'
     const saved =
       kind === 'model'
         ? await run.downloadModel()
@@ -96,11 +123,18 @@ export async function downloadDesignFile({ kind }: { kind: FileExport }) {
               overlays: sheetOverlays(),
               onProgress: (message) => useFileExport.setState({ message }),
             })
-          : run.downloadPattern({ format: kind === 'pattern-svg' ? 'svg' : 'dxf' })
-    const message = saved ? FILE_DONE[kind] : FILE_FAILED[kind]
+          : run.downloadPattern({ format, sizes })
+    const pattern = kind === 'pattern-svg' || kind === 'pattern-dxf'
+
+    if (saved && pattern) {
+      void track({ name: 'pattern_exported', properties: { format, sizes } })
+    }
+
+    const graded = pattern && sizes === 'all' ? GRADED_DONE[kind] : null
+    const message = !saved ? FILE_FAILED[kind] : graded ? (typeof saved === 'object' ? gradedDoneMessage({ done: graded, ...saved }) : graded) : FILE_DONE[kind]
     useFileExport.setState({ message })
     announce({ message })
-    return saved
+    return Boolean(saved)
   } catch (error) {
     // Kept for the console: the reason a file couldn't be made.
     console.error(error)
@@ -134,12 +168,12 @@ export const DOWNLOAD_EXPLAINERS: Record<DownloadFormat, { name: string; contain
   },
   svg: {
     name: 'Pattern (SVG)',
-    contains: 'The pattern pieces at 1:1 in millimetres, with a 10 mm seam allowance.',
+    contains: `The pattern pieces at 1:1 in millimetres, with a 10 mm seam allowance. With all ${SIZE_RANGE}, each piece shows every size's cut line nested.`,
     use: 'For Illustrator or Inkscape, or to print and cut.',
   },
   dxf: {
     name: 'Pattern (DXF)',
-    contains: 'The same pattern pieces, in the format pattern CAD reads.',
+    contains: 'The same pattern pieces, in the format pattern CAD reads. With all sizes, one block per piece per size.',
     use: 'For CLO, Gerber or Optitex.',
   },
 }
@@ -206,6 +240,48 @@ export function DownloadInfo({ format }: { format: DownloadFormat }) {
   )
 }
 
+const SIZE_CHOICES: { value: PatternSizes; label: string }[] = [
+  { value: 'one', label: `This size (${DEFAULT_FIT_SIZE})` },
+  { value: 'all', label: `All ${SIZE_RANGE} (graded draft)` },
+]
+
+/**
+ * Which sizes the pattern SVG and DXF hold. All sizes are graded by the
+ * studio's own draft rules (`lib/pattern/grading.ts`), and the copy says so:
+ * a pattern maker should check them before anything is cut.
+ */
+function PatternSizesChoice() {
+  const sizes = useFileExport((state) => state.sizes)
+  const busy = useFileExport((state) => state.busy)
+
+  return (
+    <fieldset className="flex flex-col gap-1" data-testid="pattern-sizes">
+      <legend className={chromeTextClass()}>Pattern sizes</legend>
+      <div className="flex flex-wrap items-center gap-x-4">
+        {SIZE_CHOICES.map(({ value, label }) => (
+          <label key={value} className="inline-flex min-h-11 items-center gap-2">
+            <input
+              type="radio"
+              name="pattern-sizes"
+              value={value}
+              checked={sizes === value}
+              disabled={busy !== null}
+              onChange={() => useFileExport.setState({ sizes: value, message: null })}
+              className="accent-[var(--color-flv-accent)]"
+            />
+            <span className={chromeTextClass()}>{label}</span>
+          </label>
+        ))}
+      </div>
+      {sizes === 'all' ? (
+        <p className={chromeMutedClass()} data-testid="pattern-sizes-note">
+          Graded from FLV&apos;s own draft rules, not a size standard. Have a pattern maker check the sizes before anything is cut.
+        </p>
+      ) : null}
+    </fieldset>
+  )
+}
+
 // The shared secondary button, as Download PNG (MVP pass, 8 Dec): these were square one-offs.
 const fileButtonClass = () => buttonClass({ variant: 'secondary' })
 
@@ -252,6 +328,7 @@ function DownloadFiles() {
           </span>
         ))}
       </div>
+      {hasPattern ? <PatternSizesChoice /> : null}
       <p className={chromeMutedClass()} aria-live="polite">
         {message ??
           (hasPattern
