@@ -115,6 +115,66 @@ jobs:
             node apps/web/scripts/restore-check.mjs "$RUNNER_TEMP/flp-ci" --verify-only
           rm -rf "$RUNNER_TEMP/flp-ci" "$RUNNER_TEMP/backup.key"
 
+  # Export formats (FLV2-11, "validate format fidelity"): every pattern,
+  # spec-sheet and 3D model download, made headless, read by independent
+  # open-source validators: ezdxf (DXF), expat and xmllint (SVG), qpdf
+  # through pikepdf and Poppler (PDF), the Khronos glTF Validator (GLB) and
+  # the official U3M schema. Gated like the browser jobs; about 2 minutes.
+  # docs/format-validation.md.
+  formats:
+    needs: changes
+    name: Export format validators
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      FLV_FORMAT_SAMPLES: ${{ github.workspace }}/format-samples
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: needs.changes.outputs.web == 'true'
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        if: needs.changes.outputs.web == 'true'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: needs.changes.outputs.web == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        if: needs.changes.outputs.web == 'true'
+        with:
+          python-version: '3.13'
+      - name: Install
+        if: needs.changes.outputs.web == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          # Pinned: a validator upgrade is a change to review, like any other.
+          pip install ezdxf==1.4.5 pikepdf==10.18.4
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libxml2-utils poppler-utils
+      # Writes every DXF, SVG, PDF and GLB to $FLV_FORMAT_SAMPLES, and checks
+      # the GLBs (glTF Validator) and the U3M fixtures (schema) as it goes.
+      - name: Make every export; glTF Validator and U3M schema
+        if: needs.changes.outputs.web == 'true'
+        run: pnpm -C apps/web exec vitest run src/lib/export/format-samples.test.ts src/lib/export/garment-glb-validator.test.ts src/lib/fabric-import/u3m-schema.test.ts
+      - name: GLB summary
+        if: always() && needs.changes.outputs.web == 'true'
+        run: |
+          { echo '### GLB (glTF Validator)'; echo '```'; cat "$FLV_FORMAT_SAMPLES/glb/summary.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: DXF (ezdxf audit, recover and the AAMA layout)
+        if: always() && needs.changes.outputs.web == 'true'
+        run: python apps/web/scripts/validate-dxf.py "$FLV_FORMAT_SAMPLES/dxf"
+      - name: SVG (expat, xmllint, 1:1 in mm)
+        if: always() && needs.changes.outputs.web == 'true'
+        run: python apps/web/scripts/validate-svg.py "$FLV_FORMAT_SAMPLES/svg"
+      - name: PDF (structure, qpdf check, pdftotext)
+        if: always() && needs.changes.outputs.web == 'true'
+        run: python apps/web/scripts/validate-pdf.py "$FLV_FORMAT_SAMPLES/pdf"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: format-samples
+          path: format-samples/
+          retention-days: 7
+
   # Browser journey (Q04 #189), in three parts so each stays well inside the
   # limit as tests are added. Each part has its own Supabase stack and tests
   # the production build (`pnpm build` + `pnpm preview`, Q2); see docs/e2e.md.
