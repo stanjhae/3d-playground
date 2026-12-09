@@ -148,7 +148,7 @@ describe.skipIf(!env)('publication against local Supabase', () => {
 
     expect(anonymous.status).toBe(200)
     expect(page).toMatchObject({ title: 'Shared tee', displayName: 'Ada', seq: 1 })
-    expect(Object.keys(page).sort()).toEqual(['displayName', 'garmentId', 'publishedAt', 'renders', 'seq', 'slug', 'title'])
+    expect(Object.keys(page).sort()).toEqual(['displayName', 'garmentId', 'licence', 'publishedAt', 'renders', 'seq', 'slug', 'title'])
     expect(Object.keys(page.renders).sort()).toEqual([...PUBLIC_RENDER_KINDS].sort())
     expect(JSON.stringify(page)).not.toContain('panels')
     expect(page.renders.view_front).toBe(`/api/flp/public/${publication.slug}/image?seq=1`)

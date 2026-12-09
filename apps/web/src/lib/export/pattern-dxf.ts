@@ -97,6 +97,7 @@ export function patternDxf({
   title,
   allowance = SEAM_ALLOWANCE_MM,
   check,
+  copyright,
 }: {
   pieces?: readonly ExportPiece[]
   sizes?: readonly SizedPieces[]
@@ -104,6 +105,8 @@ export function patternDxf({
   title: string
   allowance?: number
   check?: GradedCheck
+  /** "© 2026 Ana, CC BY 4.0" (`exportCredit`): one more style annotation. */
+  copyright?: string
 }) {
   const out = new Writer()
   const graded = sizes !== undefined
@@ -190,6 +193,8 @@ export function patternDxf({
     'Units: METRIC',
     ...(graded ? ["Annotation: Graded draft from FLV's own grade rules, not a size standard. Have a pattern maker check it before cutting."] : []),
     ...(check ? gradedCheckLines(check).map((line) => `Annotation: ${line}`) : []),
+    // DXF text is ASCII (`asciiOnly` would drop the sign), so © is written (c).
+    ...(copyright ? [`Annotation: ${copyright.replace(/©/g, '(c)')}`] : []),
   ]
   style.forEach((note, line) => out.text(DXF_LAYERS.cut, [0, -20 - line * 10], 5, note))
   // Each size a row of its pieces side by side, the smallest at the bottom.

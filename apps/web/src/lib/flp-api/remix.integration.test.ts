@@ -109,7 +109,7 @@ describe.skipIf(!env)('FLP remixing against local Supabase', () => {
   })
 
   test('a remix copies the published version and its image into the remixer’s own new draft, with credit', async () => {
-    const { slug, assetId, designId: originalId } = await publishedWithUpload({})
+    const { slug, assetId, designId: originalId } = await publishedWithUpload({ allowRemix: true })
 
     const info = (await (await api({ path: `public/${slug}/remix` })).json()) as RemixInfo
     expect(info).toEqual({ allowRemix: true, remixOf: null, count: 0, remixes: [] })
@@ -179,12 +179,14 @@ describe.skipIf(!env)('FLP remixing against local Supabase', () => {
     expect((await api({ path: `designs/${originalId}/publication`, method: 'DELETE', token: designer.token })).status).toBe(204)
     expect(((await (await api({ path: `public/${remixSlug}/remix` })).json()) as RemixInfo).remixOf).toBeNull()
     const credit = (await (await api({ path: `designs/${remix.designId}`, token: remixer.token })).json()) as { remix?: { from: unknown } }
-    expect(credit.remix).toEqual({ from: null })
+    // And it may now be published under all rights reserved only.
+    expect(credit.remix).toEqual({ from: null, licenceCap: 'all_rights_reserved' })
     expect((await api({ path: `public/${slug}/remix`, method: 'POST', token: remixer.token, body: { mutationKey: crypto.randomUUID(), seq: 1 } })).status).toBe(404)
   })
 
   test('a design published with remixes off is refused, in the page and on the server', async () => {
-    const { slug } = await publishedWithUpload({ allowRemix: false })
+    // No choice sent: remixing stays off (owner, 9 Dec).
+    const { slug } = await publishedWithUpload({})
 
     const info = (await (await api({ path: `public/${slug}/remix` })).json()) as RemixInfo
     expect(info.allowRemix).toBe(false)

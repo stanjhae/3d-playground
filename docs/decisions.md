@@ -16,6 +16,26 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Fold shading is baked once, not stored.** The cloth worker bakes per-vertex ambient occlusion when a drape settles: 24 fixed hemisphere rays per vertex within 6 cm, no three.js, about 40 ms for a tee (`src/lib/cloth/occlusion.ts`). The cloth shader reads it as a vertex attribute, so it costs nothing per frame. It shades the ambient and environment light, and half of the direct light, which the shadow map is too coarse to resolve in a fold. A stored drape is baked again on load, in a worker of its own, because the bake is deterministic. The stored mesh format (FLPM v1), its hash and the 16 Nov rules 2 and 3 are unchanged.
 - **Not in this:** weave detail normal maps in millimetres (the optional part of Phase D) wait for a later change.
 
+## 9 Dec 2026: remixing is off until the designer turns it on
+
+**Decided by:** owner ("Yes, untick it").
+
+- "Let others remix this design" starts unticked on a public publish, and the server's default for a first publication with no choice sent is no remixes (`20261209150000_flp_remix_off_by_default.sql`). Publishing grants nothing by default, as the Phase 2 report asks and the "Reuse" hint says ("Remixing only if you allow it").
+- Unchanged: a CC licence still allows remixing, link-only still forbids it, a republish with no choice keeps the current one, and existing publications keep what they have.
+
+## 9 Dec 2026: a licence on each publication, and credit in every download
+
+**Decided by:** developer, from the founder's Phase 2 report (FLV2-05, FLV2-11). For the founder to confirm.
+
+- **Three licences, nothing granted by default.** A public publish asks "Reuse": **All rights reserved** (preselected: "People can look, not copy. Remixing only if you allow it."), **CC BY 4.0** ("Anyone may reuse and adapt it, with credit to you.") or **CC BY-NC 4.0** ("Reuse and adapt with credit, not for commercial use."), each CC option linking to Creative Commons' own deed. Why: the report asks for component permissions and says publishing must not grant reuse rights by default.
+- **Rules, enforced in the database** (`20261209130000_flp_publication_licence.sql`, `publications.licence`): link-only is always all rights reserved and never remixable, so switching a CC design to link-only resets it, and switching back to public does not restore the CC licence. A CC licence grants adaptation (BY-NC too, for non-commercial use), so a public CC publication always allows remixing; the remix checkbox decides only under all rights reserved, and under CC reads "included with the licence". A publish that sends no licence keeps the current one; every publication from before this is all rights reserved.
+- **A remix is capped by its source.** It can't be published under a freer licence than the design it came from has now: CC BY allows all three, CC BY-NC allows CC BY-NC or all rights reserved, all rights reserved allows only that; an unpublished or deleted source caps it at all rights reserved. A freer request is refused with a reason (FL422), not quietly lowered, and the review greys out what the source doesn't allow, saying "A remix can’t be shared more freely than the design it came from."
+- **Changing the licence later** applies from then on. Someone who copied or remixed under a CC licence keeps what it granted: CC licences can't be withdrawn for copies already made. The review doesn't say this yet; worth a line if designers ask.
+- **Credit on the share page:** under the design, "By <public name> · All rights reserved" or "By <public name> · CC BY 4.0", the licence linked to its deed. A remix is already credited in the header ("Remix of <title> by <name>"), so that is not repeated.
+- **Credit in downloads:** the GLB's `asset.copyright` ("© 2026 <name>, CC BY 4.0") and `asset.extras` (`creator`, `licence`, `licenceUrl`, `source`: the share link, only for a public design; a link-only link is never written into a file), a DXF style `Annotation: (c) …` (ASCII), SVG `<metadata>` and the end of its `<desc>`, and a "Designer: <name>" line in the spec sheet's header. Only a live publication names anyone, by the public name chosen when publishing; an unpublished design is "© <year> the designer, all rights reserved" and its spec sheet names nobody.
+- **Remixes and credit (checked, not changed).** A remix records its source (`designs.remixed_from_slug`, `remixed_from_seq`) but reads the original's title and name live, by design (`docs/data-model.md`, Remixing): a name the designer clears is not shown, and the slug link is cleared if the original's account is deleted. So a remix holds no frozen copy of its creator. Storing one would keep a name its designer removed; if attribution must survive that, it needs the founder's call, and probably the licence the copy was taken under beside it.
+- Measured by `publish_succeeded` with `licence` (`docs/analytics.md`). `audience` was missing from the analytics allowlist and is now sent too.
+
 ## 9 Dec 2026: a virtual model shoot, as a pilot
 
 **Decided by:** developer, from the founder's Phase 2 report (FLV2-09 pilot). For the founder to confirm.

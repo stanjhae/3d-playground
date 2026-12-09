@@ -18,6 +18,7 @@ const published: OwnerPublication = {
   seq: 3,
   displayName: null,
   allowRemix: true,
+  licence: 'all_rights_reserved',
   rendersReadyForHead: true,
 }
 
