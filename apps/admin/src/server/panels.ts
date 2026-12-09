@@ -636,7 +636,7 @@ export async function limitsPanel({ client, args }: { client: SupabaseClient; ar
 // Trends
 // ---------------------------------------------------------------------------
 
-export const TREND_DAYS = 30
+const TREND_DAYS = 30
 
 export type TrendDay = {
   day: string
@@ -699,7 +699,7 @@ export type HealthPanel = {
 }
 
 /** The site's own `/api/health`, read from the server; null `siteUrl` when not set. */
-export async function readSiteHealth({ siteUrl, fetchImpl = fetch }: { siteUrl: string | null; fetchImpl?: typeof fetch }): Promise<HealthPanel['site']> {
+async function readSiteHealth({ siteUrl, fetchImpl = fetch }: { siteUrl: string | null; fetchImpl?: typeof fetch }): Promise<HealthPanel['site']> {
   if (!siteUrl) {
     return { reached: false, message: 'FLV_SITE_URL is not set on the admin server' }
   }
@@ -721,7 +721,7 @@ export async function healthPanel({ siteUrl, fetchImpl }: { siteUrl: string | nu
  * The flags the admin shows, read-only: every flag the site's health route
  * reports. A site too old to report them shows these two as unknown.
  */
-export const FLAG_NAMES = ['VITE_AI_ASSIST', 'FLP_AI_ASSIST'] as const
+const FLAG_NAMES = ['VITE_AI_ASSIST', 'FLP_AI_ASSIST'] as const
 
 export type FlagsPanel = {
   source: string | null

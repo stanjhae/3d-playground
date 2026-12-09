@@ -25,6 +25,7 @@ alter table public.admin_actions add constraint admin_actions_target_type_check
 -- ---------------------------------------------------------------------------
 
 create index if not exists designs_created_idx on public.designs (created_at desc);
+create index if not exists designs_updated_idx on public.designs (updated_at desc);
 create index if not exists design_versions_created_idx on public.design_versions (created_at desc);
 create index if not exists publications_published_idx on public.publications (published_at desc) where published_at is not null;
 create index if not exists publications_revoked_idx on public.publications (revoked_at desc) where revoked_at is not null;
