@@ -54,10 +54,10 @@ import { buttonClass } from '../components/ui/Button'
 import { ComingSoonBadge } from '../components/ui/ComingSoonBadge'
 import { FormGlyph, PlannedGlyph } from '../components/ui/GarmentGlyph'
 
-import { AI_ASSIST } from '../lib/ai-assist'
 import type { CanonicalPattern } from '../lib/pattern/pattern-document'
 
-const StartFromSketch = lazy(() => import('../components/pattern/StartFromSketch'))
+// Start from a sketch (the AI suggestion) loads only with `VITE_AI_ASSIST`; the literal env read drops its chunk otherwise.
+const StartFromSketch = import.meta.env.VITE_AI_ASSIST === 'true' ? lazy(() => import('../components/pattern/StartFromSketch')) : null
 // Its own chunk, loaded once a card asks for a 3D still; a failed load leaves the cards flat.
 const ThumbnailBackfill = lazy(() => import('../components/studio/ThumbnailBackfill').catch(() => ({ default: () => <></> })))
 
@@ -639,7 +639,7 @@ function MyStudio() {
           >
             Start from an example
           </button>
-          {AI_ASSIST ? (
+          {StartFromSketch ? (
             <Suspense fallback={null}>
               <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
             </Suspense>
@@ -730,7 +730,7 @@ function MyStudio() {
           >
             Start from an example
           </button>
-          {AI_ASSIST ? (
+          {StartFromSketch ? (
             <Suspense fallback={null}>
               <StartFromSketch disabled={creating || !TEE.ok} onStart={createFromSketch} />
             </Suspense>
