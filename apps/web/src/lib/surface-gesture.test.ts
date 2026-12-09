@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { surfaceGesture } from './surface-gesture'
+import { isTapStroke, surfaceGesture } from './surface-gesture'
 
 describe('surfaceGesture', () => {
   it('inks only with the Draw tool on', () => {
@@ -13,11 +13,17 @@ describe('surfaceGesture', () => {
 
   it('leaves the press to the orbit while Rotate view is held', () => {
     expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: true })).toBe('none')
+    expect(surfaceGesture({ designTool: 'graphics', wordArmed: false, hitsLayer: true, rotatingView: true })).toBe('none')
   })
 
-  it('drags a placed graphic with any tool', () => {
-    expect(surfaceGesture({ designTool: 'graphics', wordArmed: false, hitsLayer: true, rotatingView: false })).toBe('drag-layer')
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false })).toBe('drag-layer')
+  it('with Draw on, a stroke that starts on a placed graphic draws instead of dragging it (audit, 10 Dec)', () => {
+    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false })).toBe('stroke')
+  })
+
+  it('drags a placed graphic with the other tools', () => {
+    for (const designTool of ['text', 'graphics', 'upload'] as const) {
+      expect(surfaceGesture({ designTool, wordArmed: false, hitsLayer: true, rotatingView: false })).toBe('drag-layer')
+    }
   })
 
   it('places an armed word on bare cloth, but a press on a mark grabs the mark', () => {
@@ -30,12 +36,18 @@ describe('surfaceGesture', () => {
     // A view such as Front draws again; the flat panels never orbit.
     expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: false })).toBe('stroke')
     expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false })).toBe('stroke')
-    // A placed mark is still grabbed on purpose.
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false, orbiting: true })).toBe('drag-layer')
+    // With Draw on, a mark under the press never moves: the press turns the view.
+    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false, orbiting: true })).toBe('none')
+    // Another tool still grabs it on purpose.
+    expect(surfaceGesture({ designTool: 'graphics', wordArmed: false, hitsLayer: true, rotatingView: false, orbiting: true })).toBe('drag-layer')
   })
+})
 
-  it('with something picked, a press on bare cloth lets it go instead of drawing', () => {
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, holding: true })).toBe('none')
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false, holding: true })).toBe('drag-layer')
+describe('isTapStroke', () => {
+  it('a press that never moved is a tap, a line is not', () => {
+    expect(isTapStroke({ points: [] })).toBe(true)
+    expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }] })).toBe(true)
+    expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }, { x: 0.403, y: 0.502 }] })).toBe(true)
+    expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }, { x: 0.43, y: 0.5 }] })).toBe(false)
   })
 })

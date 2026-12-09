@@ -17,7 +17,7 @@ import {
 import { anchorFromHit, clothDragStep } from '../../lib/cloth-drag-ray'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
-import { surfaceGesture } from '../../lib/surface-gesture'
+import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { acceptsPointer } from '../../lib/palm-rejection'
 import { claimDrawingPointer, isOtherPointer } from '../../lib/pointer-owner'
 import { showsPaintPane } from '../../lib/create-steps'
@@ -49,6 +49,9 @@ function pointerUv({
 
 /** The cloth a drag follows: every printable mesh in the scene now. */
 const clothMeshes = new Set<Mesh>()
+
+/** The stroke on the cloth began by letting go of a picked item (`isTapStroke`). */
+let strokeLetsGo = false
 
 /**
  * Follows a graphic dragged on the cloth from window pointer moves, so it
@@ -136,7 +139,8 @@ function followClothDrag({
     window.removeEventListener('pointercancel', onEnd)
   }
 
-  window.addEventListener('pointermove', onMove)
+  // Not passive: `onMove` holds the page still while the mark moves.
+  window.addEventListener('pointermove', onMove, { passive: false })
   window.addEventListener('pointerup', onEnd)
   window.addEventListener('pointercancel', onEnd)
   return stop
@@ -172,6 +176,7 @@ export function SelectableMesh({
   const appendStroke = useEditorStore((state) => state.appendStroke)
   const endStroke = useEditorStore((state) => state.endStroke)
   const cancelStroke = useEditorStore((state) => state.cancelStroke)
+  const discardStroke = useEditorStore((state) => state.discardStroke)
   const addText = useEditorStore((state) => state.addText)
   const selectLayer = useEditorStore((state) => state.selectLayer)
   const startLayerEdit = useEditorStore((state) => state.startLayerEdit)
@@ -225,7 +230,13 @@ export function SelectableMesh({
       }
 
       if (endClothPaint()) {
-        if (event.type === 'pointercancel') {
+        const letGo = strokeLetsGo
+        strokeLetsGo = false
+
+        // A tap that only let go of what was picked leaves no dot (`surface-gesture.ts`).
+        if (letGo && isTapStroke({ points: useEditorStore.getState().activeStroke?.points ?? [] })) {
+          discardStroke()
+        } else if (event.type === 'pointercancel') {
           cancelStroke({ pointerType: event.pointerType })
         } else {
           endStroke()
@@ -233,6 +244,16 @@ export function SelectableMesh({
       }
     }
 
+    // R3F hears pointers passively, so its handlers can't hold the page
+    // still ("Unable to preventDefault inside passive event listener"):
+    // this listener does, while the cloth is being drawn on or a mark dragged.
+    function holdPage(event: PointerEvent) {
+      if (!isOtherPointer({ pointerId: event.pointerId }) && (clothPaintActive() || clothDrag())) {
+        event.preventDefault()
+      }
+    }
+
+    const element = getThree().gl.domElement
     // Losing capture ends the drag as a lift does (the canvas went away).
     const ends = ['pointerup', 'pointercancel', 'lostpointercapture'] as const
 
@@ -240,12 +261,18 @@ export function SelectableMesh({
       window.addEventListener(type, finishClothPointer)
     }
 
+    element.addEventListener('pointerdown', holdPage, { passive: false })
+    element.addEventListener('pointermove', holdPage, { passive: false })
+
     return () => {
       for (const type of ends) {
         window.removeEventListener(type, finishClothPointer)
       }
+
+      element.removeEventListener('pointerdown', holdPage)
+      element.removeEventListener('pointermove', holdPage)
     }
-  }, [canPaint, cancelStroke, endLayerEdit, endStroke])
+  }, [canPaint, cancelStroke, discardStroke, endLayerEdit, endStroke, getThree])
 
   return (
     <primitive
@@ -316,8 +343,8 @@ export function SelectableMesh({
           return
         }
 
+        // The page is held still by `holdPage`: R3F's own listener is passive.
         event.stopPropagation()
-        event.nativeEvent.preventDefault()
 
         if (
           !claimDrawingPointer({
@@ -375,6 +402,15 @@ export function SelectableMesh({
           return
         }
 
+        // Drawing lets go of what was picked, as clicking away does, and
+        // still draws: the first stroke after placing something used to only
+        // let go of it (audit, 10 Dec). A tap that only lets go leaves no dot.
+        strokeLetsGo = Boolean(useEditorStore.getState().selectedLayerId)
+
+        if (strokeLetsGo) {
+          selectLayer({ selectedLayerId: null })
+        }
+
         startClothPaint()
         startStroke({
           panel: point.panel,
@@ -418,7 +454,6 @@ export function SelectableMesh({
         }
 
         event.stopPropagation()
-        event.nativeEvent.preventDefault()
         appendStroke({
           point: { x: point.x, y: point.y },
           pressure:

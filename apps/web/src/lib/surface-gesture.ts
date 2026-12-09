@@ -9,6 +9,14 @@ export type SurfaceGesture = 'drag-layer' | 'place-text' | 'stroke' | 'none'
  * turning: with any other tool a drag on the cloth turns the garment, so a
  * shopper rotating it never paints by accident.
  *
+ * With Draw on, a press always draws, over a placed graphic or word too: a
+ * stroke that started on a flame just placed grabbed it and flung it round
+ * to the back, and no ink went down (beginner audit, 10 Dec). Moving an item
+ * takes another tool (Text, Graphics, Upload) or its own handles on the flat
+ * panel. A press made while something is picked lets go of it as a side
+ * effect and still draws; only a tap that never moved is dropped
+ * (`isTapStroke`), so clicking off a word leaves no dot (2 Dec).
+ *
  * On the 3D cloth the camera's Orbit view is for turning, so there a drag
  * turns the garment even with Draw on ("I accidentally painted when
  * rotating"): drawing on the cloth needs a view such as Front or 3/4. The
@@ -20,7 +28,6 @@ export function surfaceGesture({
   hitsLayer,
   rotatingView,
   orbiting = false,
-  holding = false,
 }: {
   designTool: DesignTool
   /** Text tool with "Tap to place" on and a word typed. */
@@ -29,25 +36,36 @@ export function surfaceGesture({
   rotatingView: boolean
   /** The 3D camera is on Orbit (never for the flat panels). */
   orbiting?: boolean
-  /**
-   * Something is picked. With Draw on, a press on bare cloth then only lets
-   * go of it, as clicking away does in any design tool; the next press
-   * draws (a beginner clicking off a word left a dot of ink, 2 Dec).
-   */
-  holding?: boolean
 }): SurfaceGesture {
   if (rotatingView) {
     return 'none'
   }
 
-  // A press on a placed mark always takes hold of it, even with a word armed.
+  if (designTool === 'draw') {
+    return orbiting ? 'none' : 'stroke'
+  }
+
+  // With any other tool a press on a placed mark takes hold of it, even with a word armed.
   if (hitsLayer) {
     return 'drag-layer'
   }
 
-  if (wordArmed) {
-    return 'place-text'
+  return wordArmed ? 'place-text' : 'none'
+}
+
+/** How far a press may wander, in panel shares, and still be a tap rather than a line. */
+export const TAP_REACH = 0.01
+
+/**
+ * A stroke that never left the spot it began on: a tap. A tap made to let go
+ * of what was picked is dropped rather than kept as a dot of ink.
+ */
+export function isTapStroke({ points }: { points: readonly { x: number; y: number }[] }) {
+  const [first] = points
+
+  if (!first) {
+    return true
   }
 
-  return designTool === 'draw' && !orbiting && !holding ? 'stroke' : 'none'
+  return points.every((point) => Math.hypot(point.x - first.x, point.y - first.y) <= TAP_REACH)
 }

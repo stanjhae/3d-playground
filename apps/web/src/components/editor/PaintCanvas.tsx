@@ -16,7 +16,7 @@ import { trackAssumption } from '../../lib/assumption-events'
 import type { DesignDocument, PanelId } from '../../lib/design-document'
 import { type DesignTool, groupMemberIds, liveStrokeLayerId, useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
-import { surfaceGesture } from '../../lib/surface-gesture'
+import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
 import { PanelShapeLoader } from './PanelShapeLoader'
 import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, carriesUpload, droppedGraphic, droppedUpload } from '../../lib/graphic-drag'
@@ -94,6 +94,9 @@ const TrimsOverlay = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => impo
 const DEFAULT_PANEL_ASPECT = 6 / 7
 /** The garment's outline on a 2D side, in canvas pixels. */
 const OUTLINE_WIDTH = 2
+
+/** The stroke on a panel began by letting go of a picked item (`isTapStroke`); one pointer draws at a time. */
+let panelStrokeLetsGo = false
 
 function panelCanvasSize({ aspect }: { aspect: number }) {
   if (aspect === DEFAULT_PANEL_ASPECT) {
@@ -1034,7 +1037,9 @@ function PaintSurface({
 
     if (!multiHere && selected && selected.panel === panel && selected.visible && !isBaseFill({ layer: selected })) {
       const locked = selected.kind !== 'pattern' && selected.locked === true
-      const hit = hitLayerHandle({ layer: selected, x: point.x, y: point.y, zoom: view.zoom })
+      const reached = hitLayerHandle({ layer: selected, x: point.x, y: point.y, zoom: view.zoom })
+      // With Draw on, a press on the item's body draws (`surface-gesture.ts`); its handles still work.
+      const hit = designTool === 'draw' && reached === 'move' ? null : reached
       cursor = layerCursor({ layer: selected, handle: hit, locked })
       handle = !locked && hit !== 'move' ? hit : null
     }
@@ -1052,7 +1057,6 @@ function PaintSurface({
           wordArmed: Boolean(word),
           hitsLayer: true,
           rotatingView: false,
-          holding: selection.length > 0,
         })
         cursor = gesture === 'drag-layer' ? 'move' : null
       }
@@ -1097,8 +1101,9 @@ function PaintSurface({
       }
     }
 
-    // A press on any of several picked together takes hold of them all.
-    if (multiHere) {
+    // A press on any of several picked together takes hold of them all, but
+    // with Draw on it draws (`surface-gesture.ts`).
+    if (multiHere && designTool !== 'draw') {
       const picked = hitPlaceableLayer({ document: liveDocument, panel, x: point.x, y: point.y })
 
       if (picked && selection.includes(picked.id)) {
@@ -1133,7 +1138,8 @@ function PaintSurface({
         ...(event.pointerType === 'touch' ? { minReach: TOUCH_HANDLE_REACH_PX / Math.max(1, node.getBoundingClientRect().height) } : {}),
       })
 
-      if (handle) {
+      // With Draw on, the body of the picked item takes ink; only its handles move it.
+      if (handle && !(handle === 'move' && designTool === 'draw')) {
         dragRef.current = {
           handle,
           originX: point.x,
@@ -1184,7 +1190,6 @@ function PaintSurface({
       wordArmed: Boolean(word),
       hitsLayer: Boolean(hit),
       rotatingView: false,
-      holding: selection.length > 0,
     })
 
     // A grouped item is picked, and moved, with its whole group.
@@ -1248,6 +1253,10 @@ function PaintSurface({
       setEditingWord(true)
       return
     }
+
+    // Drawing lets go of what was picked and still draws; a tap that only
+    // lets go leaves no dot (`isTapStroke`, on lifting).
+    panelStrokeLetsGo = gesture === 'stroke' && selection.length > 0
 
     // Shift keeps what is picked, for a drag-box to add to.
     if (gesture === 'stroke' || !event.shiftKey) {
@@ -1578,6 +1587,14 @@ function PaintSurface({
         }
       }
 
+      return
+    }
+
+    const letGo = panelStrokeLetsGo
+    panelStrokeLetsGo = false
+
+    if (letGo && isTapStroke({ points: useEditorStore.getState().activeStroke?.points ?? [] })) {
+      useEditorStore.getState().discardStroke()
       return
     }
 
