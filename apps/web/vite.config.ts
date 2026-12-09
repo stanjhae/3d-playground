@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { loadEnv } from 'vite'
 import { defineConfig, type Plugin } from 'vitest/config'
 
+import { GOTRUE_ADMIN_UNUSED_METHODS, GOTRUE_UNUSED_METHODS, stubAuthMethods } from './src/lib/auth-js-trim.ts'
 import { assertDeployEnv } from './src/lib/build-env.ts'
 import { securityHeaders, supabaseMetaPolicy, supabaseOrigin } from './src/lib/security-headers.ts'
 import { R3F_CATALOGUE, catalogueExtendCall } from './src/lib/three-catalogue.ts'
@@ -303,7 +304,7 @@ function noMeshoptDecoder(): Plugin {
 /**
  * The imports GoTrueClient makes for sign-in methods the browser never calls
  * (`browserAuthOnly`), each with the stand-in that replaces it. The admin API
- * stays: `signOut` goes through `admin.signOut`.
+ * keeps `signOut`: GoTrueClient's sign-out goes through `admin.signOut`.
  */
 const GOTRUE_UNUSED_IMPORTS = [
   {
@@ -320,21 +321,26 @@ const GOTRUE_UNUSED_IMPORTS = [
 
 /**
  * Leaves out of Supabase's auth client the parts the site never uses: Web3
- * wallet sign-in and passkeys (about 3.2 KiB gzip, all of it
- * in the entry chunk every page loads first). The site signs in by email
- * (password or one-time code) and holds a session; `supabase-client.ts`
- * builds the client and is the only browser code that touches it. A call
- * into a part left out throws "left out of this build" instead of running.
- * Server code imports the full client through supabase-js in Node, which no
- * Vite plugin touches. Runs in the build and the dev pre-bundle, and fails
- * loudly if an auth-js upgrade changes the imports.
+ * wallet sign-in and passkeys (6 Dec, about 3.2 KiB gzip), then every method
+ * the browser never calls (9 Dec, `src/lib/auth-js-trim.ts`), all of it in
+ * the entry chunk every page loads first. The site signs in by an emailed
+ * one-time code and holds a session; `supabase-client.ts` builds the client
+ * and is the only browser code that touches it. A call into a part left out
+ * throws "left out of this build" instead of running. Server code imports
+ * the full client through supabase-js in Node, which no Vite plugin
+ * touches. Runs in the build and the dev pre-bundle, and fails loudly if an
+ * auth-js upgrade changes the imports or the methods.
  */
 function browserAuthOnly(): Plugin {
   return {
     name: 'flv-browser-auth-only',
     transform: {
-      filter: { id: /[\\/]@supabase[\\/]auth-js[\\/]dist[\\/]module[\\/]GoTrueClient\.js$/ },
-      handler(code) {
+      filter: { id: /[\\/]@supabase[\\/]auth-js[\\/]dist[\\/]module[\\/]GoTrue(Client|AdminApi)\.js$/ },
+      handler(code, id) {
+        if (/GoTrueAdminApi\.js$/.test(id)) {
+          return { code: stubAuthMethods({ code, file: 'GoTrueAdminApi', methods: GOTRUE_ADMIN_UNUSED_METHODS }), map: null }
+        }
+
         let patched = code
 
         for (const { line, stub } of GOTRUE_UNUSED_IMPORTS) {
@@ -345,8 +351,7 @@ function browserAuthOnly(): Plugin {
           patched = patched.replace(line, stub)
         }
 
-        const leftOut = "const flvLeftOut = (what) => () => { throw new Error(`@supabase/auth-js: ${what} is left out of this build (vite.config.ts)`) };"
-        return { code: `${leftOut}\n${patched}`, map: null }
+        return { code: stubAuthMethods({ code: patched, file: 'GoTrueClient', methods: GOTRUE_UNUSED_METHODS }), map: null }
       },
     },
   }
