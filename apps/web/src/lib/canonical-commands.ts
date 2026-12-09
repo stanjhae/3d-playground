@@ -690,10 +690,14 @@ function applyToDocument({
     return { ok: true, document: next }
   }
 
-  // A new colour or pattern keeps the cloth, an imported one included: only
-  // `setFabric` and `setCustomFabric` change it.
+  // A new colour, size, turn or pattern keeps the cloth, an imported one
+  // included: only `setFabric` and `setCustomFabric` change it. A base that
+  // repeats the cloth it already has (a restyle spreads the old base) is
+  // still the same cloth; only a different preset named here leaves the
+  // import behind, as `setFabric` would.
   const fabric = command.base.fabric ?? document.base.fabric
-  const customFabric = command.base.fabric ? command.base.customFabric : (command.base.customFabric ?? document.base.customFabric)
+  const otherPreset = command.base.fabric !== undefined && command.base.fabric !== document.base.fabric
+  const customFabric = command.base.customFabric ?? (otherPreset ? undefined : document.base.customFabric)
   next.base = { ...structuredClone(command.base), ...(fabric ? { fabric } : {}), ...(customFabric ? { customFabric: structuredClone(customFabric) } : {}) }
   return { ok: true, document: next }
 }

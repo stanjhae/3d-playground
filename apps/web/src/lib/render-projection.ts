@@ -251,8 +251,11 @@ export function customFabricSurface({
   assetSources: Record<string, string>
 }): Omit<MaterialOverride, 'meshName' | 'color'> {
   // Sheerness and a coat are the preset's own guesses (chiffon, leather); a
-  // scan says neither, so the import is drawn opaque and uncoated.
+  // scan says neither, so the import is drawn opaque and uncoated, said
+  // outright so the renderer never falls back to the preset's (even while
+  // the preset draws for it, before its maps are known).
   const { opacity: _opacity, clearcoat: _clearcoat, clearcoatRoughness: _coatRoughness, ...preset } = fabricSurface({ fabric })
+  const own = { opacity: 1, clearcoat: 0 }
   const maps = Object.fromEntries(
     CUSTOM_FABRIC_MAP_SLOTS.flatMap((slot) => {
       const assetId = customFabric.maps[slot]?.assetId
@@ -267,12 +270,13 @@ export function customFabricSurface({
   }
 
   if (Object.keys(maps).length === 0) {
-    return { ...preset, ...finish }
+    return { ...preset, ...finish, ...own }
   }
 
   return {
     ...preset,
     ...finish,
+    ...own,
     custom: {
       maps,
       repeat: customFabricRepeat({ repeatMm: customFabric.repeatMm }),

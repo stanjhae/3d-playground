@@ -155,8 +155,9 @@ A base may carry an optional **`base.customFabric`**: a fabric imported from a U
 - **`tone`** `#rrggbb`: the colour map's average, required exactly when there is a colour map. The garment's base colour tints the map (`colour ÷ tone` per channel), so the import shows as scanned until someone picks another colour.
 - Optional finish and facts: **`roughness`**, **`metalness`** (0–1), **`sheen`** (above 0, at most 1), **`weightGsm`** (above 0), **`thicknessMm`** (above 0, at most 50), **`composition`** (at most 120 characters). They label the swatch and tune the material; none changes the drape beyond `drape`.
 - **Render projection.** `toRenderDocument` gives the body a `custom` override (map URLs and repeat) once the map sources are known; `applyLiveOverrides` swaps the preset's maps for them. The flat still projects without them (colour only).
-- **Editor command.** `setCustomFabric` sets it with its preset in one step, or removes it (`customFabric: null`), keeping the preset. `setFabric` clears it; `setBase` keeps it unless the new base names a fabric.
-- **Migration.** None. `schemaVersion` stays 2; older builds refuse such a design predictably (`$.base.customFabric: unknown field`) and never drop it (`docs/release.md`).
+- **Editor command.** `setCustomFabric` sets it with its preset in one step, or removes it (`customFabric: null`), keeping the preset. `setFabric` clears it; `setBase` keeps it (a new colour, size, turn or pattern) unless the new base names a different preset.
+- **Public scene.** The share page and a remix get the maps, repeat and finish, but not the owner's `name` (made a neutral "Imported fabric") or `composition`, as layer names are dropped (`withPublicCustomFabric`).
+- **Migration.** None. `schemaVersion` stays 2; older builds refuse such a design predictably (`$.base.customFabric: unknown field`) and never drop it. The writer (`VITE_FABRIC_IMPORT`) is turned on only once this reader has been deployed for 24 h (`docs/release.md`).
 
 ## Content hashing
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NoColorSpace, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader } from 'three'
 
+import { disposeFabricMapClones } from './apply-overrides'
 import type { MaterialOverride } from './design-schema'
 import { type FabricMapId, customMapKey, fabricMapFiles, isFabricMapId, surfaceMapKey } from './fabric-maps'
 
@@ -8,7 +9,9 @@ import { type FabricMapId, customMapKey, fabricMapFiles, isFabricMapId, surfaceM
  * The fabric maps a garment needs, loaded when a fabric is first worn rather
  * than all up front: 16 cloths' colour, roughness and normal maps come to
  * about 420 KiB, and a garment wears one or two. One texture per file for
- * the page; each material clones it with its own repeat.
+ * the page; each material clones it with its own repeat. The presets' maps
+ * stay for the page; an imported fabric's are counted by who uses them,
+ * and freed when the last lets go (`releaseCustomMap`).
  */
 
 const loaded = new Map<string, Texture>()
@@ -23,9 +26,17 @@ function load({ url, color }: { url: string; color: boolean }) {
     return pending
   }
 
-  const promise = new TextureLoader()
+  // Let go of while it loaded (an imported map nothing uses any more).
+  const forgotten = () => loading.get(url) !== promise
+
+  const promise: Promise<Texture | null> = new TextureLoader()
     .loadAsync(url)
     .then((texture) => {
+      if (forgotten()) {
+        texture.dispose()
+        return null
+      }
+
       texture.colorSpace = color ? SRGBColorSpace : NoColorSpace
       texture.wrapS = RepeatWrapping
       texture.wrapT = RepeatWrapping
@@ -37,11 +48,62 @@ function load({ url, color }: { url: string; color: boolean }) {
     // A map that fails to load leaves the cloth plain, as before maps existed.
     .catch(() => null)
     .then((texture) => {
-      settled.add(url)
+      if (!forgotten()) {
+        settled.add(url)
+      }
+
       return texture
     })
   loading.set(url, promise)
   return promise
+}
+
+/** How long an imported map nobody uses is kept, so a remount or a new set of maps that still names it doesn't load it again. */
+export const CUSTOM_MAP_GRACE_MS = 2_000
+
+/** How many users each imported fabric's map has, by URL. Preset maps are never counted. */
+const customUsers = new Map<string, number>()
+
+/** Takes a use of an imported fabric's map, loading it if needed. Pair each with `releaseCustomMap`. */
+export function acquireCustomMap({ url, color }: { url: string; color: boolean }): Promise<Texture | null> {
+  customUsers.set(url, (customUsers.get(url) ?? 0) + 1)
+  return settled.has(url) ? Promise.resolve(loaded.get(url) ?? null) : load({ url, color })
+}
+
+/**
+ * Lets go of a use. When the last one goes (and none comes back within
+ * `CUSTOM_MAP_GRACE_MS`), the texture and every clone made of it are
+ * disposed and forgotten, as is a load still under way.
+ */
+export function releaseCustomMap({ url }: { url: string }) {
+  const users = customUsers.get(url)
+
+  if (users === undefined) {
+    return
+  }
+
+  if (users > 1) {
+    customUsers.set(url, users - 1)
+    return
+  }
+
+  customUsers.delete(url)
+  setTimeout(() => {
+    if (customUsers.has(url)) {
+      return
+    }
+
+    const texture = loaded.get(url)
+
+    if (texture) {
+      disposeFabricMapClones({ map: texture })
+      texture.dispose()
+    }
+
+    loaded.delete(url)
+    loading.delete(url)
+    settled.delete(url)
+  }, CUSTOM_MAP_GRACE_MS)
 }
 
 /** The record `applyLiveOverrides` takes: colour maps by mapId, surface maps by `surfaceMapKey`. */
@@ -100,7 +162,8 @@ function customFiles({ custom }: { custom: readonly (MaterialOverride['custom'] 
 
 /**
  * Imported fabrics' maps that have loaded, keyed by `customMapKey`. Each is
- * its own upload, so they come and go with the design; a failed one leaves
+ * its own upload, so they come and go with the design: held while this
+ * garment names them, freed once nothing does; a failed one leaves
  * the closest preset drawn (`apply-overrides.ts` waits for all of a
  * fabric's maps).
  */
@@ -111,12 +174,15 @@ function useCustomTextures({ custom }: { custom: readonly (MaterialOverride['cus
 
   useEffect(() => {
     let live = true
+    const urls = key ? key.split('\n') : []
 
-    for (const entry of key ? key.split('\n') : []) {
+    for (const entry of urls) {
       const url = entry.slice(1)
+      const ready = settled.has(url)
+      const pending = acquireCustomMap({ url, color: entry.startsWith('c') })
 
-      if (!settled.has(url)) {
-        void load({ url, color: entry.startsWith('c') }).then(() => {
+      if (!ready) {
+        void pending.then(() => {
           if (live) {
             setVersion((value) => value + 1)
           }
@@ -126,6 +192,10 @@ function useCustomTextures({ custom }: { custom: readonly (MaterialOverride['cus
 
     return () => {
       live = false
+
+      for (const entry of urls) {
+        releaseCustomMap({ url: entry.slice(1) })
+      }
     }
   }, [key])
 

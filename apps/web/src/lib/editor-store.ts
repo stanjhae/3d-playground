@@ -3316,6 +3316,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       cloudLoad: get().cloudLoad + 1,
       title: cloud.title,
       importNotes: [],
+      // The last import's swatch belongs to the design it was made on.
+      recentImport: null,
       activeStroke: null,
       activeLayerEdit: null,
       selectedLayerId: null,

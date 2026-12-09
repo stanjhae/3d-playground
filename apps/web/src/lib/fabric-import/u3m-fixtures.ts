@@ -124,3 +124,93 @@ export function withDeclaredSize({ archive, size }: { archive: Uint8Array; size:
 
   return bytes
 }
+
+/** Little-endian fields, written in order. */
+function fields(values: ReadonlyArray<[size: 2 | 4 | 8, value: number]>) {
+  const bytes = new Uint8Array(values.reduce((sum, [size]) => sum + size, 0))
+  const view = new DataView(bytes.buffer)
+  let at = 0
+
+  for (const [size, value] of values) {
+    if (size === 2) view.setUint16(at, value, true)
+    if (size === 4) view.setUint32(at, value, true)
+    if (size === 8) view.setBigUint64(at, BigInt(value), true)
+    at += size
+  }
+
+  return bytes
+}
+
+function concat(parts: Uint8Array[]) {
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+  let at = 0
+
+  for (const part of parts) {
+    bytes.set(part, at)
+    at += part.length
+  }
+
+  return bytes
+}
+
+/**
+ * A zip written by hand, to say what a hostile one says: stored local
+ * entries (`locals`), then a central directory whose entries each point at
+ * one of them (`local`, an index) with whatever sizes they declare, then
+ * the end record, with any of its fields overridden. `zip64` adds a ZIP64
+ * end record and its locator in front of it, as fflate looks for them.
+ */
+export function craftZip({
+  locals,
+  centrals = locals.map((_, local) => ({ local })),
+  end = {},
+  zip64 = false,
+}: {
+  locals: ReadonlyArray<{ name: string; data: Uint8Array }>
+  centrals?: ReadonlyArray<{ local: number; name?: string; compression?: number; size?: number; originalSize?: number }>
+  end?: { count?: number; directorySize?: number; directoryOffset?: number }
+  zip64?: boolean
+}): Uint8Array {
+  const offsets: number[] = []
+  const localParts: Uint8Array[] = []
+  let at = 0
+
+  for (const { name, data } of locals) {
+    const nameBytes = strToU8(name)
+    offsets.push(at)
+    // Signature, version, flags, method (stored), time, date, crc, sizes, name and extra lengths.
+    const header = fields([[4, 0x04034b50], [2, 20], [2, 0], [2, 0], [2, 0], [2, 0], [4, 0], [4, data.length], [4, data.length], [2, nameBytes.length], [2, 0]])
+    localParts.push(header, nameBytes, data)
+    at += header.length + nameBytes.length + data.length
+  }
+
+  const directoryOffset = at
+  const centralParts = centrals.map(({ local, name, compression = 0, size, originalSize }) => {
+    const nameBytes = strToU8(name ?? locals[local]!.name)
+    const length = locals[local]!.data.length
+    return concat([
+      fields([
+        [4, 0x02014b50], [2, 20], [2, 20], [2, 0], [2, compression], [2, 0], [2, 0], [4, 0],
+        [4, size ?? length], [4, originalSize ?? length], [2, nameBytes.length], [2, 0], [2, 0], [2, 0], [2, 0], [4, 0], [4, offsets[local]!],
+      ]),
+      nameBytes,
+    ])
+  })
+  const directory = concat(centralParts)
+  const zip64Offset = directoryOffset + directory.length
+  const zip64Parts = zip64
+    ? [
+        // ZIP64 end record: entry counts at +24 and +32, directory size and offset at +40 and +48.
+        fields([[4, 0x06064b50], [8, 44], [2, 45], [2, 45], [4, 0], [4, 0], [8, centrals.length], [8, centrals.length], [8, directory.length], [8, directoryOffset]]),
+        // Its locator: disk, the record's offset, disk count.
+        fields([[4, 0x07064b50], [4, 0], [8, zip64Offset], [4, 1]]),
+      ]
+    : []
+  const record = fields([
+    [4, 0x06054b50], [2, 0], [2, 0],
+    [2, end.count ?? centrals.length], [2, end.count ?? centrals.length],
+    [4, end.directorySize ?? directory.length], [4, end.directoryOffset ?? directoryOffset], [2, 0],
+  ])
+
+  return concat([...localParts, directory, ...zip64Parts, record])
+}

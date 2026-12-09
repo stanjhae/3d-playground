@@ -15,6 +15,7 @@ export const FABRIC_IMPORT_COPY = {
   button: 'Import fabric (U3M)…',
   explainer: 'From CLO, Browzwear, Vizoo or Swatchbook. Look and approximate drape; check the real cloth before sampling.',
   working: 'Importing the fabric…',
+  failed: 'That fabric couldn’t be imported. Check your connection and try again.',
   remove: 'Remove',
 } as const
 
@@ -63,18 +64,18 @@ export function FabricImport() {
       return
     }
 
-    // Loaded only when someone imports: the zip reader isn't part of the studio's first load.
-    const { IMPORT_MESSAGES, importFabric } = await import('../../lib/fabric-import/import-fabric')
-
-    if (!cloudDesign) {
-      setError(IMPORT_MESSAGES.signIn)
-      void trackFabricImported({ result: 'sign_in' })
-      return
-    }
-
     setBusy(true)
 
     try {
+      // Loaded only when someone imports: the zip reader isn't part of the studio's first load.
+      const { IMPORT_MESSAGES, importFabric } = await import('../../lib/fabric-import/import-fabric')
+
+      if (!cloudDesign) {
+        setError(IMPORT_MESSAGES.signIn)
+        void trackFabricImported({ result: 'sign_in' })
+        return
+      }
+
       const result = await importFabric({ files, upload: uploadForStudio })
 
       if (!result.ok) {
@@ -92,6 +93,11 @@ export function FabricImport() {
       const like = getFabricById({ id: result.imported.fabric })?.name
       setNote([`${result.imported.customFabric.name} imported${like ? `; it drapes about like ${like.toLowerCase()}` : ''}.`, ...result.notes].join(' '))
       void trackFabricImported({ result: 'imported' })
+    } catch {
+      // The reader didn't load (a lost connection, a new deployment), or
+      // something it didn't foresee went wrong: say so, never a stack trace.
+      setError(FABRIC_IMPORT_COPY.failed)
+      void trackFabricImported({ result: 'failed' })
     } finally {
       setBusy(false)
     }

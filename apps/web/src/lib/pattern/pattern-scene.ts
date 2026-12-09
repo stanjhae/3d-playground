@@ -5,14 +5,11 @@ import type { DrapedMesh } from '../cloth/drape-job.ts'
 import type { PanelId, PatternRender } from '../design-document.ts'
 import { resolveTemplate } from '../template-manifest.ts'
 import { expandPieces } from './mirror.ts'
-import type { CanonicalPattern, PatternPocket } from './pattern-document.ts'
+import { type CanonicalPattern, FABRIC_REPEAT_MM, type PatternPocket } from './pattern-document.ts'
 import { type PatternTemplate, patternTemplateFor } from './templates.ts'
 import { pocketPieceId } from './trim-cloth.ts'
 
 type UvRect = { u0: number; v0: number; u1: number; v1: number }
-
-/** How many millimetres one unit of fabric UV covers (an imported fabric scales its repeat by it, `custom-fabric.ts`). */
-export const FABRIC_REPEAT_MM = 400
 
 /**
  * Where the drape (made on the mannequin, shoulders at 1.44 m) stands in

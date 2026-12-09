@@ -1,5 +1,5 @@
 // Server code (the API's validator) reads this file, so: imports with their extensions.
-import { PATTERN_FABRICS, type PatternFabric } from '../pattern/pattern-document.ts'
+import { FABRIC_REPEAT_MM, PATTERN_FABRICS, type PatternFabric } from '../pattern/pattern-document.ts'
 
 /**
  * An imported fabric in the canonical document (fabric import, 9 Dec):
@@ -48,7 +48,9 @@ export const CUSTOM_FABRIC_LIMITS = {
 
 export const CUSTOM_FABRIC_MAP_SLOTS = ['color', 'normal', 'roughness'] as const
 
-const ASSET_ID_PATTERN = /^asset_[A-Za-z0-9_-]{8,64}$/
+// An upload's id. The app's own library art (`asset_lib_*`, `library-assets.ts`)
+// is never a fabric's map: it has no owner, and no fabric scan.
+const ASSET_ID_PATTERN = /^asset_(?!lib_)[A-Za-z0-9_-]{8,64}$/
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/
 const FIELDS = ['name', 'maps', 'repeatMm', 'drape', 'tone', 'roughness', 'metalness', 'sheen', 'weightGsm', 'thicknessMm', 'composition'] as const
 const REQUIRED = ['name', 'maps', 'repeatMm', 'drape'] as const
@@ -204,6 +206,25 @@ export function withCopiedFabricMaps({ base, copies }: { base: unknown; copies: 
   return { ...base, customFabric: { ...base.customFabric, maps } }
 }
 
+/** The name a stranger sees for an imported fabric: the owner's own name for it is theirs. */
+export const PUBLIC_CUSTOM_FABRIC_NAME = 'Imported fabric'
+
+/**
+ * Stored JSON as a stranger may see it (the public scene, and so a remix):
+ * the imported fabric's name and composition are the owner's notes, like
+ * layer names, so the name becomes a neutral one (it is required) and the
+ * composition goes. Its maps, repeat and finish are what the garment
+ * shows, so they stay.
+ */
+export function withPublicCustomFabric({ base }: { base: unknown }): unknown {
+  if (!isRecord(base) || !isRecord(base.customFabric)) {
+    return base
+  }
+
+  const { name: _name, composition: _composition, ...kept } = base.customFabric
+  return { ...base, customFabric: { ...kept, name: PUBLIC_CUSTOM_FABRIC_NAME } }
+}
+
 const channel = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16)
 
 /**
@@ -228,14 +249,12 @@ export function customFabricTint({ color, tone }: { color: string; tone: string 
 
 /**
  * How often one repeat fits across a unit of fabric UV. Pattern mode lays
- * fabric UVs at 400 mm a unit (`FABRIC_REPEAT_MM` in `pattern-scene.ts`);
- * the seated models' UVs carry no unit, and are read the same way, so a
- * 100 mm repeat tiles 4 times a unit, like the presets' `mapRepeat`.
- * Kept within 0.25–64 so a mistyped size can't make one smear or a moiré.
+ * fabric UVs at `FABRIC_REPEAT_MM` a unit (`pattern-scene.ts`); the seated
+ * models' UVs carry no unit, and are read the same way, so a 100 mm repeat
+ * tiles 4 times a unit, like the presets' `mapRepeat`. Kept within 0.25–64
+ * so a mistyped size can't make one smear or a moiré.
  */
-export const FABRIC_UV_MM = 400
-
 export function customFabricRepeat({ repeatMm }: { repeatMm: readonly [number, number] }): [number, number] {
   const clamp = (value: number) => Math.min(64, Math.max(0.25, value))
-  return [clamp(FABRIC_UV_MM / repeatMm[0]), clamp(FABRIC_UV_MM / repeatMm[1])]
+  return [clamp(FABRIC_REPEAT_MM / repeatMm[0]), clamp(FABRIC_REPEAT_MM / repeatMm[1])]
 }

@@ -168,6 +168,19 @@ function toPhysicalMaterial({
 /** One clone per map and repeat, so re-applying a fabric reuses its textures. */
 const fabricMapClones = new WeakMap<Texture, Map<string, Texture>>()
 
+/**
+ * Frees the GPU copies of every clone made of `map` and forgets them: for
+ * an imported fabric's map once nothing draws it (`fabric-textures.ts`).
+ * The presets' maps live for the page and never come here.
+ */
+export function disposeFabricMapClones({ map }: { map: Texture }) {
+  for (const clone of fabricMapClones.get(map)?.values() ?? []) {
+    clone.dispose()
+  }
+
+  fabricMapClones.delete(map)
+}
+
 function cloneFabricMap({
   map,
   repeat,
@@ -268,10 +281,13 @@ function applyOverrideToMaterial({
 
   // The override's own surface wins (a canonical `base.fabric`, written by
   // the projection); older overrides name only a texture, so the preset is
-  // found from it.
+  // found from it. An imported fabric is never the preset's sheerness or
+  // coat (chiffon, leather): a scan says neither, so it is opaque, coated
+  // only if it says so itself, even while the preset draws for it.
+  const imported = override.custom !== undefined
   const sheen = override.sheen ?? fabric?.sheen
-  const clearcoat = override.clearcoat ?? fabric?.clearcoat
-  const opacity = override.opacity ?? fabric?.opacity
+  const clearcoat = imported ? (override.clearcoat ?? 0) : (override.clearcoat ?? fabric?.clearcoat)
+  const opacity = imported ? 1 : (override.opacity ?? fabric?.opacity)
 
   if (sheen !== undefined) {
     nextMaterial.sheen = sheen

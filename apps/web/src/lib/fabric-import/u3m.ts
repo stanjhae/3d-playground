@@ -166,6 +166,130 @@ export function sniffImageType(bytes: Uint8Array): MapType | 'image/tiff' | null
 
 type Files = Map<string, Uint8Array>
 
+const ZIP_EOCD = 0x06054b50
+const ZIP64_LOCATOR = 0x07064b50
+const ZIP_CENTRAL = 0x02014b50
+const ZIP_LOCAL = 0x04034b50
+/** A ZIP64 marker: the real value is in a ZIP64 record this reader doesn't take. */
+const ZIP64_32 = 0xffffffff
+const ZIP64_16 = 0xffff
+
+/**
+ * The zip's own directory, read before fflate sees it, so a crafted one is
+ * refused instead of hanging or multiplying memory. fflate trusts the
+ * directory: a ZIP64 marker without its extra field loops forever, and a
+ * stored entry is copied at the size its header claims, so many entries
+ * pointing at one big blob each copy it. A fabric is small and never
+ * needs ZIP64, so any ZIP64 marker is refused, as is an entry count past
+ * the cap, a directory outside the file, and entries whose bytes overlap
+ * or share a header.
+ */
+export function checkZipDirectory({ bytes }: { bytes: Uint8Array }): U3mErrorCode | null {
+  try {
+    return readZipDirectory({ bytes })
+  } catch {
+    // A read past the end: a directory that points outside the file.
+    return 'not-u3m'
+  }
+}
+
+function readZipDirectory({ bytes }: { bytes: Uint8Array }): U3mErrorCode | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const u16 = (at: number) => view.getUint16(at, true)
+  const u32 = (at: number) => view.getUint32(at, true)
+
+  if (bytes.length < 22) {
+    return 'not-u3m'
+  }
+
+  // The end-of-central-directory record, found the way fflate finds it:
+  // the last one, within the 64 KiB a comment can take.
+  let end = bytes.length - 22
+
+  while (u32(end) !== ZIP_EOCD) {
+    if (end === 0 || bytes.length - end > 65558) {
+      return 'not-u3m'
+    }
+
+    end -= 1
+  }
+
+  const disk = u16(end + 4)
+  const directoryDisk = u16(end + 6)
+  const onDisk = u16(end + 8)
+  const count = u16(end + 10)
+  const directorySize = u32(end + 12)
+  const directoryOffset = u32(end + 16)
+
+  if (end >= 20 && u32(end - 20) === ZIP64_LOCATOR) {
+    return 'not-u3m'
+  }
+
+  if (onDisk === ZIP64_16 || count === ZIP64_16 || directorySize === ZIP64_32 || directoryOffset === ZIP64_32) {
+    return 'not-u3m'
+  }
+
+  // One file, one disk.
+  if (disk !== 0 || directoryDisk !== 0 || onDisk !== count) {
+    return 'not-u3m'
+  }
+
+  if (count > U3M_LIMITS.maxFiles) {
+    return 'too-many-files'
+  }
+
+  if (directoryOffset + directorySize > end) {
+    return 'not-u3m'
+  }
+
+  // Each entry's header and bytes, [from, to), to check none overlap.
+  const spans: Array<[number, number]> = []
+  const offsets = new Set<number>()
+  const directoryEnd = directoryOffset + directorySize
+  let at = directoryOffset
+
+  for (let index = 0; index < count; index += 1) {
+    if (at + 46 > directoryEnd || u32(at) !== ZIP_CENTRAL) {
+      return 'not-u3m'
+    }
+
+    const compressedSize = u32(at + 20)
+    const originalSize = u32(at + 24)
+    const local = u32(at + 42)
+
+    if (compressedSize === ZIP64_32 || originalSize === ZIP64_32 || local === ZIP64_32) {
+      return 'not-u3m'
+    }
+
+    const next = at + 46 + u16(at + 28) + u16(at + 30) + u16(at + 32)
+
+    if (next > directoryEnd || offsets.has(local) || local + 30 > directoryOffset || u32(local) !== ZIP_LOCAL) {
+      return 'not-u3m'
+    }
+
+    // fflate reads an entry's bytes from just past its local header.
+    const data = local + 30 + u16(local + 26) + u16(local + 28)
+
+    if (data + compressedSize > directoryOffset) {
+      return 'not-u3m'
+    }
+
+    offsets.add(local)
+    spans.push([local, data + compressedSize])
+    at = next
+  }
+
+  spans.sort((a, b) => a[0] - b[0])
+
+  for (let index = 1; index < spans.length; index += 1) {
+    if (spans[index]![0] < spans[index - 1]![1]) {
+      return 'not-u3m'
+    }
+  }
+
+  return null
+}
+
 /** The archive's entries, or a refusal before anything big is inflated. */
 function unpack({ bytes }: { bytes: Uint8Array }): { ok: true; files: Files } | { ok: false; code: U3mErrorCode } {
   if (bytes.length > U3M_LIMITS.maxArchiveBytes) {
@@ -177,14 +301,22 @@ function unpack({ bytes }: { bytes: Uint8Array }): { ok: true; files: Files } | 
     return { ok: false, code: 'not-u3m' }
   }
 
+  const structural = checkZipDirectory({ bytes })
+
+  if (structural) {
+    return { ok: false, code: structural }
+  }
+
   let count = 0
   let total = 0
   let refusal: U3mErrorCode | null = null
 
   try {
-    // The filter sees every entry before it is inflated, with the size the
-    // archive declares; fflate inflates into a buffer of exactly that size,
-    // so a lying entry is cut short, never grown (no zip bomb).
+    // The filter sees every entry before it is inflated, with the sizes the
+    // archive declares; fflate inflates into a buffer of exactly the
+    // unpacked size, so a lying deflated entry is cut short, never grown
+    // (no zip bomb). A stored entry is copied at its packed size instead,
+    // so the two must agree, and the larger counts toward the total.
     const entries = unzipSync(bytes, {
       filter: (file) => {
         count += 1
@@ -193,13 +325,17 @@ function unpack({ bytes }: { bytes: Uint8Array }): { ok: true; files: Files } | 
           return false
         }
 
+        const size = Math.max(file.size, file.originalSize)
+
         if (count > U3M_LIMITS.maxFiles) {
           refusal = 'too-many-files'
         } else if (!isSafeRelativePath(file.name)) {
           refusal = 'unsafe-path'
         } else if (file.compression !== 0 && file.compression !== 8) {
           refusal = 'not-u3m'
-        } else if (file.originalSize > U3M_LIMITS.maxEntryBytes || (total += file.originalSize) > U3M_LIMITS.maxUnpackedBytes) {
+        } else if (file.compression === 0 && file.size !== file.originalSize) {
+          refusal = 'not-u3m'
+        } else if (size > U3M_LIMITS.maxEntryBytes || (total += size) > U3M_LIMITS.maxUnpackedBytes) {
           refusal = 'too-large'
         }
 

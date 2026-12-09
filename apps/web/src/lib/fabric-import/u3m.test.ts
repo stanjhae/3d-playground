@@ -1,8 +1,36 @@
 import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { JPEG_HEAD, PNG_1X1, TIFF_HEAD, u3mFiles, u3mJson, u3maArchive, withDeclaredSize } from './u3m-fixtures'
-import { U3M_LIMITS, isSafeRelativePath, parseU3m, sniffImageType } from './u3m'
+import { JPEG_HEAD, PNG_1X1, TIFF_HEAD, craftZip, u3mFiles, u3mJson, u3maArchive, withDeclaredSize } from './u3m-fixtures'
+import { U3M_LIMITS, checkZipDirectory, isSafeRelativePath, parseU3m, sniffImageType } from './u3m'
+
+/**
+ * fflate's `unzipSync`, counted; while `guard.closed`, it never runs: a
+ * crafted ZIP64 file would hang it in a loop no test timeout can break,
+ * so those tests prove the reader refuses before ever calling it.
+ */
+const guard = vi.hoisted(() => ({ closed: false, calls: 0 }))
+
+vi.mock('three/examples/jsm/libs/fflate.module.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('three/examples/jsm/libs/fflate.module.js')>()
+  return {
+    ...actual,
+    unzipSync: (...args: Parameters<typeof actual.unzipSync>) => {
+      guard.calls += 1
+
+      if (guard.closed) {
+        throw new Error('unzipSync reached a file the reader should have refused')
+      }
+
+      return actual.unzipSync(...args)
+    },
+  }
+})
+
+afterEach(() => {
+  guard.closed = false
+  guard.calls = 0
+})
 
 const parseArchive = (bytes: Uint8Array) => parseU3m({ source: { kind: 'archive', bytes } })
 
@@ -185,4 +213,72 @@ describe('the guards', () => {
     expect(sniffImageType(TIFF_HEAD)).toBe('image/tiff')
     expect(sniffImageType(strToU8('GIF89a'))).toBeNull()
   })
+})
+
+describe('a crafted zip is refused before fflate reads it', () => {
+  const blob = { name: 'blob.png', data: PNG_1X1 }
+
+  // Review finding: fflate copies a stored entry at its packed size, so
+  // entries declaring a tiny unpacked size could each copy one big blob.
+  test('stored entries that all point at one blob (60 × its size)', () => {
+    const bytes = craftZip({ locals: [blob], centrals: Array.from({ length: 60 }, (_, index) => ({ local: 0, name: `copy/${index}.png`, originalSize: 1 })) })
+
+    expect(checkZipDirectory({ bytes })).toBe('not-u3m')
+    expect(parseArchive(bytes)).toMatchObject({ ok: false, code: 'not-u3m' })
+  })
+
+  test('a stored entry whose packed and unpacked sizes differ', () => {
+    const bytes = craftZip({ locals: [blob], centrals: [{ local: 0, originalSize: 1 }] })
+
+    expect(checkZipDirectory({ bytes })).toBeNull()
+    expect(parseArchive(bytes)).toMatchObject({ ok: false, code: 'not-u3m' })
+  })
+
+  test('an entry whose bytes run into the next one', () => {
+    const next = { name: 'next.png', data: PNG_1X1 }
+    const bytes = craftZip({ locals: [blob, next], centrals: [{ local: 0, size: PNG_1X1.length + 40, originalSize: PNG_1X1.length + 40 }, { local: 1 }] })
+
+    expect(checkZipDirectory({ bytes })).toBe('not-u3m')
+    expect(parseArchive(bytes)).toMatchObject({ ok: false, code: 'not-u3m' })
+  })
+
+  test('a well-formed hand-written zip still passes the check', () => {
+    expect(checkZipDirectory({ bytes: craftZip({ locals: [blob, { name: 'next.png', data: PNG_1X1 }] }) })).toBeNull()
+    expect(checkZipDirectory({ bytes: u3maArchive() })).toBeNull()
+  })
+
+  // Review finding: a ZIP64 marker without its extra field loops fflate forever.
+  test.each([
+    ['an entry count of 0xFFFF with a ZIP64 record (hangs fflate)', craftZip({ locals: [blob], centrals: [{ local: 0, size: 0xffffffff }], end: { count: 0xffff }, zip64: true }), 'not-u3m'],
+    ['a directory offset of 0xFFFFFFFF with a ZIP64 record (hangs fflate)', craftZip({ locals: [blob], centrals: [{ local: 0, size: 0xffffffff }], end: { directoryOffset: 0xffffffff }, zip64: true }), 'not-u3m'],
+    ['a ZIP64 locator alone', craftZip({ locals: [blob], zip64: true }), 'not-u3m'],
+    ['a directory size of 0xFFFFFFFF', craftZip({ locals: [blob], end: { directorySize: 0xffffffff } }), 'not-u3m'],
+    ['an entry packed size of 0xFFFFFFFF', craftZip({ locals: [blob], centrals: [{ local: 0, size: 0xffffffff }] }), 'not-u3m'],
+    ['an entry unpacked size of 0xFFFFFFFF', craftZip({ locals: [blob], centrals: [{ local: 0, originalSize: 0xffffffff }] }), 'not-u3m'],
+    ['more entries than the cap, by the end record', craftZip({ locals: [blob], end: { count: U3M_LIMITS.maxFiles + 1 } }), 'too-many-files'],
+    ['a directory past the end of the file', craftZip({ locals: [blob], end: { directoryOffset: 1_000_000 } }), 'not-u3m'],
+    ['a directory that claims more entries than it holds', craftZip({ locals: [blob], end: { count: 3 } }), 'not-u3m'],
+    ['no end record', craftZip({ locals: [blob] }).slice(0, -22), 'not-u3m'],
+  ])(
+    '%s',
+    (_label, bytes, code) => {
+      guard.closed = true
+
+      expect(checkZipDirectory({ bytes })).toBe(code)
+      expect(parseArchive(bytes)).toMatchObject({ ok: false, code })
+      expect(guard.calls).toBe(0)
+    },
+    2000,
+  )
+
+  test('an entry pointing at a local offset of 0xFFFFFFFF', () => {
+    const bytes = craftZip({ locals: [blob] })
+    // The single central entry's local offset (+42 from its header).
+    new DataView(bytes.buffer).setUint32(bytes.length - 22 - (46 + blob.name.length) + 42, 0xffffffff, true)
+    guard.closed = true
+
+    expect(checkZipDirectory({ bytes })).toBe('not-u3m')
+    expect(parseArchive(bytes)).toMatchObject({ ok: false, code: 'not-u3m' })
+    expect(guard.calls).toBe(0)
+  }, 2000)
 })

@@ -7,12 +7,13 @@ import { type CanonicalDocument, readCanonicalDocument } from '../../lib/canonic
 import { applyColourway } from '../../lib/colourways'
 import type { DesignDocument, ModelFrame } from '../../lib/design-document'
 import { resolveGarmentId } from '../../lib/design-schema'
+import { customFabricAssetReferences } from '../../lib/fabric-import/custom-fabric'
 import { type Box, fitCameraToBox, isPresentationPreset, presentationView, turntableBox } from '../../lib/fit-camera'
 import { studioStageBackdrop } from '../../lib/landing-demo'
 import { LIBRARY_ASSET_SOURCES } from '../../lib/library-assets'
 import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import { toRenderDocument } from '../../lib/render-projection'
-import { getPublicScene, runwayStep, type ShareViewPreset } from '../../lib/share-3d'
+import { getPublicScene, loadSceneAssets, runwayStep, type ShareViewPreset } from '../../lib/share-3d'
 import { presentedBounds } from '../../lib/presented-bounds'
 import { captureFov, liveSeat, modelSeat, presetTarget, type StageFraming } from '../../lib/studio-camera'
 import { fitDocumentToPrintFaces } from '../../lib/print-face'
@@ -28,7 +29,9 @@ import { StudioStage } from '../scene/StudioStage'
  * `StudioStage`). Read-only: no picking, no editor state. A drag turns it
  * round; the page's buttons glide it to the views the stills show. Any
  * failure (no scene, an image that won't load, a lost context) calls
- * `onFail`, and the page keeps its stills.
+ * `onFail`, and the page keeps its stills; an imported fabric's map that
+ * won't load only draws the garment as its closest preset
+ * (`loadSceneAssets`).
  */
 
 type Vec3 = readonly [number, number, number]
@@ -45,23 +48,6 @@ type Prepared = {
 
 /** No 3D for this design: the page keeps its stills, without a failure note. */
 const UNSUPPORTED = 'unsupported' as const
-
-/** Each uploaded image as a local blob, so a missing one fails the view instead of drawing a gap. */
-async function loadAssets({ assets }: { assets: Record<string, string> }) {
-  const entries = await Promise.all(
-    Object.entries(assets).map(async ([assetId, url]) => {
-      const response = await fetch(url)
-
-      if (!response.ok) {
-        throw new Error('asset unavailable')
-      }
-
-      return [assetId, URL.createObjectURL(await response.blob())] as const
-    }),
-  )
-
-  return Object.fromEntries(entries)
-}
 
 async function prepare({ slug, seq }: { slug: string; seq: number }): Promise<Prepared | typeof UNSUPPORTED | null> {
   const result = await getPublicScene({ slug, seq })
@@ -83,7 +69,9 @@ async function prepare({ slug, seq }: { slug: string; seq: number }): Promise<Pr
     return UNSUPPORTED
   }
 
-  const uploaded = await loadAssets({ assets: result.scene.assets })
+  // An imported fabric's maps fail softly: the garment then draws as its closest preset.
+  const fabricMaps = customFabricAssetReferences({ customFabric: read.document.base.customFabric }).map((reference) => reference.assetId)
+  const { sources: uploaded } = await loadSceneAssets({ assets: result.scene.assets, fabricMaps })
   const sources = Object.values(uploaded)
 
   try {

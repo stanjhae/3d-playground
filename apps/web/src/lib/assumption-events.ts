@@ -143,8 +143,9 @@ export async function track({ name, properties }: { name: string; properties?: A
  * - `upload_failed`: a map couldn't be uploaded.
  * - `refused`: the design wouldn't take it (the validator, or the account changed).
  * - `sign_in`: tried on a design that isn't saved to an account.
+ * - `failed`: the import broke off unforeseen (its reader didn't load, or threw).
  */
-export const FABRIC_IMPORT_RESULTS = ['imported', 'rejected', 'upload_failed', 'refused', 'sign_in'] as const
+export const FABRIC_IMPORT_RESULTS = ['imported', 'rejected', 'upload_failed', 'refused', 'sign_in', 'failed'] as const
 
 export type FabricImportResult = (typeof FABRIC_IMPORT_RESULTS)[number]
 
