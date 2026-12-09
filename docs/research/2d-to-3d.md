@@ -157,3 +157,37 @@ The founder asked (call agenda, round 3) for development effort, costs, and whet
 3. **Then:** turn on the AI suggestion for the same group, with spending caps, once Pattern (beta) holds up. Add the claims-audit entry first, and keep AI out of site claims until it really works.
 
 Each tier stays optional in the UI. A beginner stays in Workflow 2, and an ambitious designer opts into shape, then pattern. That's how creative freedom grows without making the MVP harder to use.
+
+## Against industry, and the next phases (9 Dec 2026)
+
+The owner asked how designers' 2D work, on paper or in the studio, can become 3D without friction and to industry standard, before any AI. The pattern core (pieces in mm, seams, the XPBD drape, stored meshes, grading, DXF-AAMA/SVG/PDF export) has the same structure as CLO3D, Style3D and Browzwear VStitcher, in a browser. "Draw a garment" turns a front outline into a sewable pattern without AI, which those tools don't offer.
+
+The gap is getting work that already exists outside the studio in:
+
+| Industry standard | Us (9 Dec) |
+| --- | --- |
+| DXF-AAMA/ASTM pattern import, with scale, notches and grain lines ([CLO](https://support.clo3d.com/hc/en-us/articles/115012380628-Import-DXF), [Style3D](https://help.style3d.com/studio/en/c2c8/6cc0/60d0/a589)) | Export only |
+| Paper digitising: a digitiser table, or a phone photo corrected for perspective and scale ([DartSide](https://apps.apple.com/app/id6468904118), [PatternScan Pro](https://www.emborado.de/en/blog/posts/patternscan-pro)) | None |
+| Pieces arranged on the avatar and seams suggested | Our own families only; seams paired by hand |
+| Strain and fit maps from the simulation ([CLO](https://support.clo3d.com/hc/articles/115012227287-Strain-Map)) | `fit-estimate.ts`, an estimate |
+| Linked 2D and 3D windows | Separate views |
+| 3D pen on the avatar, flattened to pieces ([CLO](https://support.clo3d.com/hc/en-us/articles/115008890627-Flatten)) | None |
+
+How we beat them is by taking the designer's natural artefact: a photo of a paper flat sketch, drawn on a printed marker sheet, traced into "Draw a garment" and draped, on a phone, with no install and no pattern maker. A pro who brings a DXF should get it sewn, draped and strain-mapped.
+
+The phases:
+- **A.** 3D stack fixes:
+  - normals that follow the shape sliders;
+  - disposing drapes, the procedural tee, override materials and the room environment;
+  - fit-map colour space;
+  - a fitted shadow box;
+  - BVH picking on the garment.
+- **B.** Paper capture: ArUco marker sheet, rectify, trace in a worker, a photo underlay in Draw a garment, a wider interpreter.
+- **C.** Pattern import (DXF-AAMA/ASTM and SVG), piece roles and auto-sew suggestions, and a constrained triangulation with a drape-engine version.
+- **D.** A real strain map from the stored drape against the flat pieces; linked 2D/3D selection; baked per-vertex ambient occlusion; weave detail maps in mm.
+- **E.** Later:
+  - AR on the share page (`USDZExporter` and Scene Viewer);
+  - 3D pen and flatten (LSCM/ARAP);
+  - path-traced publish stills.
+
+**Not now: WebGPURenderer.** It falls back to WebGL anyway. There are reports of CPU and first-frame regressions on many-mesh scenes. GPU floating point would also weaken the repeatable drape that hashing relies on. Revisit it for a live "drag the cloth" preview.

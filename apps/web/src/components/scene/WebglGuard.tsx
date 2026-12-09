@@ -27,7 +27,12 @@ type LoseContext = { loseContext: () => void; restoreContext: () => void }
 declare global {
   interface Window {
     /** Dev-only: drive context loss by hand (R06 #168). */
-    __flpWebgl?: { lose: () => void; restore: () => void }
+    __flpWebgl?: {
+      lose: () => void
+      restore: () => void
+      /** What the renderer holds on the GPU: for leak checks by hand. */
+      memory: () => { geometries: number; textures: number; programs: number }
+    }
   }
 }
 
@@ -102,6 +107,7 @@ export function WebglContextWatcher() {
       window.__flpWebgl = {
         lose: () => ext?.loseContext(),
         restore: () => ext?.restoreContext(),
+        memory: () => ({ ...gl.info.memory, programs: gl.info.programs?.length ?? 0 }),
       }
 
       if (testMode === 'lost' && !forcedLossDone) {

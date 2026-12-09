@@ -53,6 +53,9 @@ import { readGarmentMaterial, useGarmentMaterialProbe } from '../../lib/garment-
 import { createClothingMesh } from '../../lib/tee-geometry'
 import { createShapeRig, garmentSpacePositions, shapeMapFor } from '../../lib/garment-shape'
 import { fitGarment } from '../../lib/garment-fit'
+import { applyFollowedNormals } from '../../lib/deformed-normals'
+import { disposeObjectTree } from '../../lib/dispose-object'
+import { accelerateRaycast } from '../../lib/mesh-bvh'
 import { clearStudioGarment, setStudioGarment } from '../../lib/export/studio-garment'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 import { SelectableMesh } from './SelectableMesh'
@@ -303,6 +306,9 @@ function HouseFormGarment({
     pose,
   ])
 
+  // A neck, hem or sleeve change builds a new tee: free the last one.
+  useEffect(() => () => disposeObjectTree({ root: scene }), [scene])
+
   return (
     <SeatedForm
       scene={scene}
@@ -519,6 +525,7 @@ export function SeatedForm({
     stampAncestorNames({ root })
     const baseMaterials = captureMeshMaterials({ root })
     const meshes = listMeshes({ root })
+    meshes.forEach((mesh) => accelerateRaycast({ mesh }))
     // Each mesh into the model's own frame (the body's, on a figure), for the try-on fit.
     root.updateMatrixWorld(true)
     const fromRoot = new Matrix4().copy(root.matrixWorld).invert()
@@ -575,6 +582,7 @@ export function SeatedForm({
 
       const geometry = before[index]!.clone()
       geometry.setAttribute('position', new BufferAttribute(positions, 3))
+      applyFollowedNormals({ geometry, original: before[index]! })
       geometry.computeBoundingBox()
       geometry.computeBoundingSphere()
       mesh.geometry = geometry

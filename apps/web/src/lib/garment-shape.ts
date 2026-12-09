@@ -1,5 +1,6 @@
 import { BufferAttribute, type BufferGeometry, Matrix4, Vector3 } from 'three'
 
+import { applyFollowedNormals } from './deformed-normals.ts'
 import { eraseFrame, GARMENT_SHAPE_MAPS, type ShapeMap } from './garment-shape-maps.ts'
 import { type GarmentShape, isNeutralShape, shapeSpecFor } from './garment-shape-params.ts'
 
@@ -384,7 +385,7 @@ export function garmentSpacePositions({ geometry, toGarment }: { geometry: Buffe
 /**
  * `geometry` with its vertices displaced by `shape`. `toGarment` takes the
  * mesh's local space to garment space. The result is a copy with only
- * `position` changed (UVs, normals and index as they were), so counts
+ * `position` and `normal` changed (UVs and index as they were), so counts
  * never change; a neutral shape returns `geometry` itself.
  */
 export function deformGeometry({
@@ -425,6 +426,8 @@ export function deformGeometry({
 
   const out = geometry.clone()
   out.setAttribute('position', new BufferAttribute(moved, 3))
+  // The shading turns with the cloth (a wider body, a deeper neckline).
+  applyFollowedNormals({ geometry: out, original: geometry })
   out.computeBoundingBox()
   out.computeBoundingSphere()
   return out
