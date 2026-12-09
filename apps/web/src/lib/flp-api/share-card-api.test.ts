@@ -122,6 +122,7 @@ async function published({ store }: { store: Awaited<ReturnType<typeof fakeStore
     seq: publication.version_seq as number,
     publishedAt: publication.published_at as string,
     garmentId: 'hoodie',
+    listed: true,
     renderPaths: new Map(
       store.tables.render_artifacts!.map((row) => [row.kind as string, row.storage_path as string]),
     ),

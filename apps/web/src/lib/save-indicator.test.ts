@@ -52,6 +52,9 @@ describe('save indicator', () => {
       saveIndicator({ state: { status: 'saved', message: null }, keptLocally: false, audience: 'link' }).detail,
     ).toBe('Public via its link')
     expect(
+      saveIndicator({ state: { status: 'saved', message: null }, keptLocally: false, audience: 'link-only' }).detail,
+    ).toBe('Shared by link only')
+    expect(
       saveIndicator({
         state: { status: 'saved', message: null },
         keptLocally: false,

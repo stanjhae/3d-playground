@@ -57,7 +57,7 @@ test('a word typed just before publishing is in the published front picture and 
   await type.fill('HELLO')
   await type.press('Enter')
   await openPanel({ page, name: 'Publish' })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
 
   const link = page.getByRole('link', { name: LINK })
@@ -98,7 +98,7 @@ test('a word in a face still loading when publish is pressed is in the published
   await type.press('Enter')
   await page.getByRole('group', { name: 'Font' }).getByRole('button', { name: 'Script', exact: true }).click()
   await openPanel({ page, name: 'Publish' })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   await page.waitForTimeout(3_000)
   release()

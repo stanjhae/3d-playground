@@ -226,7 +226,7 @@ test('stripes on all sides are one undo step, and publish into the pictures', as
 
   // Published: the front picture is mostly the dark stripes, and the share page opens.
   await goToStep({ page, step: 'share' })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })

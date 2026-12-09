@@ -1,4 +1,4 @@
-import { ExternalLink, Globe, Lock } from 'lucide-react'
+import { ExternalLink, Globe, Link2, Lock } from 'lucide-react'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -25,6 +25,8 @@ import {
 } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
 import type { OwnerPublication, PublicRenderKind, UploadRenderKind } from '../../lib/flp-api/publication'
+import { type PublicationAudience, audienceOfStatus, isLivePublication } from '../../lib/flp-api/contract'
+import { AUDIENCE_COPY, initialAudience, otherAudience } from '../../lib/publish-audience'
 import { colourwaySwatches } from '../../lib/colourways'
 import { type PicturePlan, publishedPicturePlan } from '../../lib/published-pictures'
 import { STILL_RENDERER_VERSION } from '../../lib/still-version'
@@ -180,6 +182,8 @@ export function CloudPublish() {
   const [displayName, setDisplayName] = useState('')
   // Remixing: a new publication starts on; a republish starts at its current choice.
   const [allowRemixChoice, setAllowRemix] = useState<boolean | null>(null)
+  // Who can find it: link-only for a first publish, else what it has now.
+  const [audienceChoice, setAudience] = useState<PublicationAudience | null>(null)
   // An untitled design is named in the review; blank keeps the starting name.
   const [designName, setDesignName] = useState('')
   // What a blank name publishes as: the colour and cloth ("Oxblood Linen"),
@@ -196,7 +200,7 @@ export function CloudPublish() {
     })
     return lead === getGarment({ garmentId: state.garmentId }).label ? null : lead
   })
-  const [busy, setBusy] = useState<'publishing' | 'refreshing' | 'unpublishing' | null>(null)
+  const [busy, setBusy] = useState<'publishing' | 'refreshing' | 'unpublishing' | 'switching' | null>(null)
   // Publishing and refreshing both render and upload, and say each step.
   const rendering = busy === 'publishing' || busy === 'refreshing'
   // What publishing is doing now: it takes several seconds (five views are
@@ -259,8 +263,11 @@ export function CloudPublish() {
     }
   }, [publishedName, statusKnown])
 
-  const liveNow = publication?.status === 'published'
-  const allowRemix = allowRemixChoice ?? publication?.allowRemix ?? true
+  const liveNow = isLivePublication({ status: publication?.status })
+  const audience = audienceChoice ?? initialAudience({ status: publication?.status })
+  const liveAudience = publication && liveNow ? audienceOfStatus({ status: publication.status }) : null
+  // A link-only design can't be remixed (the server enforces it too).
+  const allowRemix = audience === 'link' ? false : (allowRemixChoice ?? publication?.allowRemix ?? true)
 
   // Just published: focus moves to the published state (link, Copy link, View
   // page, Unpublish) once the server's answer has drawn it.
@@ -465,7 +472,11 @@ export function CloudPublish() {
         }
 
         setBusy(null)
-        setNotice('Pictures refreshed. Its page, Vote and Ranking show them now; its link and votes are unchanged.')
+        setNotice(
+          liveAudience === 'link'
+            ? 'Pictures refreshed. Its page shows them now; its link is unchanged.'
+            : 'Pictures refreshed. Its page, Vote and Ranking show them now; its link and votes are unchanged.',
+        )
         setFocusLive(true)
         await refreshStatus({ force: true })
         return
@@ -493,6 +504,7 @@ export function CloudPublish() {
         seq: headSeq,
         ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
         allowRemix,
+        audience,
       })
 
       setBusy(null)
@@ -503,7 +515,8 @@ export function CloudPublish() {
         return
       }
 
-      void trackAssumption({ name: 'publish_succeeded' })
+      // Counted as before; the audience goes to analytics only (Gate D: link vs public).
+      void track({ name: 'publish_succeeded', properties: { audience } })
 
       // The link preview (1200×630) for the words just published. Awaited, so
       // a link copied straight away already has it; without it the page
@@ -531,8 +544,9 @@ export function CloudPublish() {
       setNotice(
         wasLive
           ? `Published your latest edits (v${headSeq}). Anyone with the link sees them now.`
-          : 'Share the link to collect votes.',
+          : AUDIENCE_COPY[audience].published,
       )
+      setAudience(null)
       // The review closes; focus goes to the published state once it shows.
       setFocusLive(true)
       setReviewing(false)
@@ -545,6 +559,37 @@ export function CloudPublish() {
       useAvatarDisplay.getState().setDisplay(wasDisplay)
       useEditorStore.getState().showColourway({ colourwayId: wasShown })
     }
+  }
+
+  /**
+   * Moves the live version between link-only and public without new
+   * pictures: the same version, name and link, only who can find it.
+   */
+  async function switchAudience() {
+    if (!designId || !publication || publication.seq === null || !liveAudience) {
+      return
+    }
+
+    const next = otherAudience({ audience: liveAudience })
+    setBusy('switching')
+    setMessage(null)
+    setNotice(null)
+    const result = await publishDesign({
+      designId,
+      seq: publication.seq,
+      ...(publication.displayName ? { displayName: publication.displayName } : {}),
+      audience: next,
+    })
+    setBusy(null)
+
+    if (!result.ok) {
+      setMessage(failureSentence({ lead: 'Nothing changed', reason: result.message }))
+      return
+    }
+
+    void track({ name: 'publication_audience_changed', properties: { audience: next } })
+    setNotice(AUDIENCE_COPY[next].switched)
+    await refreshStatus({ force: true })
   }
 
   async function unpublish() {
@@ -608,12 +653,17 @@ export function CloudPublish() {
           aria-label="Published"
           data-testid="publication-live"
           data-published-seq={publication.seq ?? undefined}
+          data-audience={liveAudience ?? undefined}
           className="flex flex-col gap-2 outline-none"
         >
           <p className="flex items-start gap-2 font-body text-sm font-medium text-flv-ink">
-            <Globe aria-hidden className="mt-0.5 size-4 shrink-0 text-flv-accent" />
+            {liveAudience === 'link' ? (
+              <Link2 aria-hidden className="mt-0.5 size-4 shrink-0 text-flv-accent" />
+            ) : (
+              <Globe aria-hidden className="mt-0.5 size-4 shrink-0 text-flv-accent" />
+            )}
             {publishedHead ? (
-              <span>Published. Anyone with the link can view it.</span>
+              <span>{AUDIENCE_COPY[liveAudience ?? 'public'].live}</span>
             ) : (
               <span>
                 Published v{publication.seq}. Your newer edits (v{headSeq}) stay private until you publish them.
@@ -678,6 +728,17 @@ export function CloudPublish() {
             >
               {busy === 'unpublishing' ? 'Unpublishing…' : 'Unpublish'}
             </button>
+            {liveAudience ? (
+              <button
+                type="button"
+                className={quietClass}
+                disabled={busy !== null}
+                data-testid="switch-audience"
+                onClick={() => void switchAudience()}
+              >
+                {busy === 'switching' ? 'Changing…' : AUDIENCE_COPY[otherAudience({ audience: liveAudience })].switchTo}
+              </button>
+            ) : null}
           </div>
           <ShareButtons
             url={shareUrl({ slug: publication.slug })}
@@ -698,8 +759,9 @@ export function CloudPublish() {
             onCancel={() => setConfirmUnpublish(false)}
           >
             <p>
-              Its public link stops working straight away and it leaves the board. Its votes are kept if you publish it
-              again.
+              {liveAudience === 'link'
+                ? 'Its link stops working straight away.'
+                : 'Its public link stops working straight away and it leaves the board. Its votes are kept if you publish it again.'}
             </p>
           </ConfirmDialog>
         </div>
@@ -774,6 +836,30 @@ export function CloudPublish() {
               </span>
             </div>
           ) : null}
+          <fieldset className="flex flex-col gap-1 font-body text-sm" data-testid="publish-audience">
+            <legend className="mb-1">{AUDIENCE_COPY.legend}</legend>
+            {(['link', 'public'] as const).map((option) => (
+              <label key={option} className="flex min-h-11 items-start gap-2 py-1">
+                <input
+                  type="radio"
+                  name="publish-audience"
+                  value={option}
+                  checked={audience === option}
+                  disabled={busy !== null}
+                  aria-labelledby={`publish-audience-${option}-label`}
+                  aria-describedby={`publish-audience-${option}-hint`}
+                  onChange={() => setAudience(option)}
+                  className="mt-1 accent-[var(--color-flv-accent)]"
+                />
+                <span className="flex flex-col">
+                  <span id={`publish-audience-${option}-label`}>{AUDIENCE_COPY[option].label}</span>
+                  <span id={`publish-audience-${option}-hint`} className="text-xs text-flv-muted">
+                    {AUDIENCE_COPY[option].hint}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
           <label className="flex flex-col gap-1 font-body text-sm">
             Public display name (optional)
             <input
@@ -785,20 +871,25 @@ export function CloudPublish() {
             />
           </label>
           {/* One line: the review sits in the sticky publish panel, and a taller one covers the tools. */}
-          <label className="inline-flex min-h-11 items-center gap-2 font-body text-sm">
-            <input
-              type="checkbox"
-              checked={allowRemix}
-              disabled={busy !== null}
-              aria-describedby="publish-allow-remix-hint"
-              onChange={(event) => setAllowRemix(event.target.checked)}
-              className="accent-[var(--color-flv-accent)]"
-            />
-            <span>{REMIX_COPY.allowLabel}</span>
-            <span id="publish-allow-remix-hint" className="sr-only">
-              {REMIX_COPY.allowHint}
-            </span>
-          </label>
+          {audience === 'public' ? (
+            <label className="inline-flex min-h-11 items-center gap-2 font-body text-sm">
+              <input
+                type="checkbox"
+                checked={allowRemix}
+                disabled={busy !== null}
+                aria-describedby="publish-allow-remix-hint"
+                onChange={(event) => setAllowRemix(event.target.checked)}
+                className="accent-[var(--color-flv-accent)]"
+              />
+              <span>{REMIX_COPY.allowLabel}</span>
+              <span id="publish-allow-remix-hint" className="sr-only">
+                {REMIX_COPY.allowHint}
+              </span>
+            </label>
+          ) : null}
+          <p className="font-body text-xs text-flv-muted" data-testid="publish-no-reuse">
+            {audience === 'link' ? AUDIENCE_COPY.noReuseLinkOnly : AUDIENCE_COPY.noReuse}
+          </p>
           {blank ? (
             <BlankPublishWarning
               confirmed={blankConfirmed}
@@ -840,7 +931,7 @@ export function CloudPublish() {
             setReviewing(true)
           }}
         >
-          {live ? 'Publish latest' : 'Publish publicly…'}
+          {live ? 'Publish latest' : 'Publish…'}
         </button>
       )}
       {/*

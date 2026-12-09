@@ -66,7 +66,7 @@ test('Save privately returns to My Studio, where the card offers Edit and Publis
   // The publish step offers both choices, plainly.
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
-  await expect(page.getByRole('button', { name: 'Publish publicly…' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Publish…' })).toBeVisible()
   await page.getByRole('button', { name: 'Save privately' }).click()
 
   await expect(page).toHaveURL(/\/studio\?saved=true$/)
@@ -75,7 +75,7 @@ test('Save privately returns to My Studio, where the card offers Edit and Publis
   // Publishing later and editing are buttons on the card, not a link to discover.
   await page.getByRole('link', { name: 'Publish…', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/create\\?cloud=${designId}&step=share`))
-  await expect(page.getByRole('button', { name: 'Publish publicly…' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Publish…' })).toBeVisible()
 
   await page.goto('/studio')
   await page.getByRole('link', { name: 'Edit', exact: true }).click()

@@ -88,7 +88,8 @@ export function visibleDesigns({
       return false
     }
 
-    if (status !== 'all' && (status === 'published') !== (design.visibility === 'published')) {
+    // Link-only designs count as published here: their link is live.
+    if (status !== 'all' && (status === 'published') !== (design.visibility !== 'private')) {
       return false
     }
 

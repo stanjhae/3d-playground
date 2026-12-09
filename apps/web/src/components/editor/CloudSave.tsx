@@ -21,6 +21,7 @@ import {
 } from '../../lib/cloud-recovery'
 import { type CopyAttempt, createCopyAttempt } from '../../lib/copy-attempt'
 import { createOwnedDesign } from '../../lib/flp-api/client'
+import { isLivePublication } from '../../lib/flp-api/contract'
 import type { SaveController, SaveState } from '../../lib/save-controller'
 import { type SaveAudience, saveIndicator } from '../../lib/save-indicator'
 import { publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
@@ -156,11 +157,15 @@ function audienceFor({
 }): SaveAudience {
   const current = publicationStatusFor({ current: publication, designId })
 
-  if (current.status !== 'known' || !current.publication || current.publication.status !== 'published') {
+  if (current.status !== 'known' || !current.publication || !isLivePublication({ status: current.publication.status })) {
     return 'only-you'
   }
 
-  return current.publication.seq === headSeq ? 'link' : 'edits-private'
+  if (current.publication.seq !== headSeq) {
+    return 'edits-private'
+  }
+
+  return current.publication.status === 'unlisted' ? 'link-only' : 'link'
 }
 
 const quiet =

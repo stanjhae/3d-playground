@@ -245,6 +245,7 @@ export async function handleSharePage({
         slug: published.slug,
         title: published.title,
         displayName: published.displayName,
+        listed: published.listed,
         ...(await shareImage({ origin: url.origin, published })),
         ...shareCredit({ garmentId: published.garmentId }),
       }

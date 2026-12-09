@@ -58,7 +58,7 @@ test('sign-in, My Studio, studio, shared page and privacy meet WCAG 2.2 AA', asy
   const designId = new URL(page.url()).searchParams.get('cloud')
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await confirmBlankPublish({ page })
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
@@ -109,7 +109,7 @@ test('the code step, history, publish review and published state meet WCAG 2.2 A
   const designId = new URL(page.url()).searchParams.get('cloud')
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await expect(page.getByRole('group', { name: 'Publish review' })).toBeVisible()
   await expectAccessible({ page, name: 'publish review' })
   await confirmBlankPublish({ page })
@@ -157,7 +157,7 @@ test('save, history, publishing and sharing work from the keyboard alone', async
 
   await tabTo({ page, target: page.locator('[data-studio-part="header"]').getByRole('button', { name: 'Publish', exact: true }) })
   await page.keyboard.press('Enter')
-  await tabTo({ page, target: page.getByRole('button', { name: 'Publish publicly…' }) })
+  await tabTo({ page, target: page.getByRole('button', { name: 'Publish…' }) })
   await page.keyboard.press('Enter')
   // Restoring v1 left the tee blank, so publishing asks for a deliberate tick first.
   const blank = page.getByRole('checkbox', { name: 'Publish it with nothing on it' })
@@ -168,7 +168,8 @@ test('save, history, publishing and sharing work from the keyboard alone', async
   await page.keyboard.press('Enter')
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
-  await expect(page.getByRole('status').filter({ hasText: /^Share the link to collect votes/ })).toBeVisible()
+  // A first publish is link-only unless the review says otherwise.
+  await expect(page.getByRole('status').filter({ hasText: /^Shared by link\. Only people you send it to can find it\./ })).toBeVisible()
   await expect(page.getByTestId('publication-live')).toBeFocused()
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -185,7 +186,7 @@ test('save, history, publishing and sharing work from the keyboard alone', async
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Yes, unpublish' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: 'Publish publicly…' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Publish…' })).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: 'Unpublished.' })).toBeVisible()
   const visitor = await browser.newContext()
   const anonymous = await visitor.newPage()
@@ -222,7 +223,7 @@ test('whatever the keyboard reaches shows where focus is, and is not hidden', as
   const designId = new URL(page.url()).searchParams.get('cloud')
   await page.goto(`/create?cloud=${designId}&step=share`)
   await expectSaved({ page })
-  await page.getByRole('button', { name: 'Publish publicly…' }).click()
+  await page.getByRole('button', { name: 'Publish…' }).click()
   await walkFocus({ page, name: 'publish review', problems })
 
   expect(problems).toEqual([])

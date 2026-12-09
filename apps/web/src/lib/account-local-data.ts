@@ -1,5 +1,6 @@
 import { indexedDbRecoveryStorage, recoveryPrefix, type RecoveryStorage } from './cloud-recovery.ts'
 import { snapshotStorageKey } from './design-snapshots.ts'
+import { artworkRightsKey } from './artwork-rights.ts'
 
 /**
  * After an account is deleted (P1), this browser forgets what it kept for
@@ -18,6 +19,7 @@ export async function forgetAccountLocally({
 }) {
   try {
     storage?.removeItem(snapshotStorageKey({ ownerId }))
+    storage?.removeItem(artworkRightsKey({ ownerId }))
   } catch {
     // Blocked storage keeps nothing.
   }
