@@ -26,11 +26,11 @@ begin
 
   v := public.flp_create_design(owner, gen_random_uuid(), '{"schemaVersion":2,"v":1}', 'sha256:' || repeat('1', 64), 'Sunset tee');
   insert into t values ('design', v.design_id::text);
-  insert into t values ('slug', (public.flp_publish_version(owner, v.design_id, 1, 'Ana')).slug);
+  insert into t values ('slug', (public.flp_publish_version(owner, v.design_id, 1, 'Ana', true)).slug);
   perform public.flp_save_version(owner, v.design_id, 1, gen_random_uuid(), '{"schemaVersion":2,"v":2}', 'sha256:' || repeat('2', 64), 'autosave');
 
   v := public.flp_create_design(owner, gen_random_uuid(), '{"schemaVersion":2}', 'sha256:' || repeat('3', 64), 'Closed tee');
-  insert into t values ('closed', (public.flp_publish_version(owner, v.design_id, 1, null, false)).slug);
+  insert into t values ('closed', (public.flp_publish_version(owner, v.design_id, 1)).slug);
 end;
 $$;
 
@@ -46,13 +46,13 @@ select has_column('public', 'designs', 'remixed_from_seq', 'designs record which
 select is(
   (select allow_remix from public.publications where slug = (select value from t where name = 'slug')),
   true,
-  'a first publication with no choice sent allows remixes'
+  'a publication can allow remixes'
 );
 
 select is(
   (select allow_remix from public.publications where slug = (select value from t where name = 'closed')),
   false,
-  'a publication can turn remixes off'
+  'a first publication with no choice sent allows no remixes (owner, 9 Dec)'
 );
 
 select is(
