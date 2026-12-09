@@ -78,6 +78,19 @@ const GRADED_DONE: Record<'pattern-svg' | 'pattern-dxf', string> = {
   'pattern-dxf': `Graded draft downloaded (DXF), a block per piece per size, ${SIZE_RANGE}.`,
 }
 
+/** A graded download that failed its seam check (`downloadPattern`): still downloaded, with what to look at. No sizes named. */
+export function gradedDoneMessage({ done, seams, pieces }: { done: string; seams: readonly string[]; pieces: readonly string[] }) {
+  if (seams.length === 0 && pieces.length === 0) {
+    return done
+  }
+
+  const parts = [
+    ...(seams.length ? [`Graded draft downloaded, but these seams don't match in every size: ${seams.join('; ')}.`] : ['Graded draft downloaded.']),
+    ...(pieces.length ? [`Check these pieces in every size before cutting: ${pieces.join('; ')}.`] : []),
+  ]
+  return `${parts.join(' ')} The file notes which sizes.`
+}
+
 const FILE_FAILED: Record<FileExport, string> = {
   model: 'The 3D model could not be made. Try again once the garment has loaded.',
   'tech-pack': 'The spec sheet could not be made. Try again once the 3D view has loaded.',
@@ -117,10 +130,11 @@ export async function downloadDesignFile({ kind }: { kind: FileExport }) {
       void track({ name: 'pattern_exported', properties: { format, sizes } })
     }
 
-    const message = saved ? (pattern && sizes === 'all' ? GRADED_DONE[kind] : FILE_DONE[kind]) : FILE_FAILED[kind]
+    const graded = pattern && sizes === 'all' ? GRADED_DONE[kind] : null
+    const message = !saved ? FILE_FAILED[kind] : graded ? (typeof saved === 'object' ? gradedDoneMessage({ done: graded, ...saved }) : graded) : FILE_DONE[kind]
     useFileExport.setState({ message })
     announce({ message })
-    return saved
+    return Boolean(saved)
   } catch (error) {
     // Kept for the console: the reason a file couldn't be made.
     console.error(error)
