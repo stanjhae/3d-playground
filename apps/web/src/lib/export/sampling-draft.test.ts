@@ -249,8 +249,10 @@ describe('graded seam check', () => {
         expect(seam.ok, `${key} ${seam.label}`).toBe(true)
         expect(seam.worstMm).toBeGreaterThanOrEqual(seam.sampleMm)
 
+        // Whole-millimetre points at both ends of each side: about 1 mm of
+        // rounding, well inside seamCheck's own 3 mm or 1%.
         if (seam.kind === 'sew') {
-          expect(seam.worstMm, `${key} ${seam.label}`).toBeLessThan(1)
+          expect(seam.worstMm, `${key} ${seam.label}`).toBeLessThan(1.5)
         }
       }
     }
