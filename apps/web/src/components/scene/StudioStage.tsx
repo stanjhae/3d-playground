@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import {
   NeutralToneMapping,
   CanvasTexture,
+  type DirectionalLight,
   PCFShadowMap,
   PMREMGenerator,
   SRGBColorSpace,
@@ -142,29 +143,105 @@ export function StudioEnvironment({
 }) {
   const scene = useThree((state) => state.scene)
   const gl = useThree((state) => state.gl)
+  const invalidate = useThree((state) => state.invalidate)
 
+  // The room is lit once per renderer; the studio/outdoor switch only
+  // changes how strongly it shows.
   useLayoutEffect(() => {
     const generator = new PMREMGenerator(gl)
-    const env = generator.fromScene(new RoomEnvironment(), 0.04).texture
+    const room = new RoomEnvironment()
+    const env = generator.fromScene(room, 0.04).texture
+    room.dispose()
+    generator.dispose()
     scene.environment = env
-    scene.environmentIntensity = intensity
 
     return () => {
       scene.environment = null
       env.dispose()
-      generator.dispose()
     }
-  }, [gl, intensity, scene])
+  }, [gl, scene])
+
+  useLayoutEffect(() => {
+    scene.environmentIntensity = intensity
+    invalidate()
+  }, [intensity, invalidate, scene])
 
   return null
+}
+
+/**
+ * Where the key light's shadow map is spent: a box around what the stage
+ * shows (centre height and half its size, metres). The default ±5 m box
+ * gave a garment about a twentieth of the map; this gives it most of it.
+ */
+const SHADOW_BOX: Record<StageFraming, { centreY: number; half: number }> = {
+  garment: { centreY: 0.75, half: 0.75 },
+  figure: { centreY: 0.95, half: 1.15 },
+}
+
+/** The key light's direction (from its target), studio and outdoor. */
+const KEY_DIRECTION = { studio: [2.2, 3.4, 1.6], outdoor: [3.2, 4.2, 1.2] } as const
+
+function KeyLight({
+  outdoor,
+  intensity,
+  framing,
+}: {
+  outdoor: boolean
+  intensity: number
+  framing: StageFraming
+}) {
+  const light = useRef<DirectionalLight>(null)
+  const invalidate = useThree((state) => state.invalidate)
+  const { centreY, half } = SHADOW_BOX[framing]
+  const [dx, dy, dz] = KEY_DIRECTION[outdoor ? 'outdoor' : 'studio']
+
+  // Aimed at the middle of what's shown, from the same direction as before.
+  useLayoutEffect(() => {
+    const current = light.current
+
+    if (!current) {
+      return
+    }
+
+    current.target.position.set(0, centreY, 0)
+    current.target.updateMatrixWorld()
+    const camera = current.shadow.camera
+    camera.left = -half
+    camera.right = half
+    camera.top = half
+    camera.bottom = -half
+    camera.near = 0.5
+    camera.far = Math.hypot(dx, dy, dz) + half * 2 + 1
+    camera.updateProjectionMatrix()
+    current.shadow.needsUpdate = true
+    invalidate()
+  }, [centreY, dx, dy, dz, half, invalidate])
+
+  return (
+    <directionalLight
+      ref={light}
+      castShadow
+      color={outdoor ? '#fff8e8' : '#fffaf2'}
+      intensity={intensity}
+      position={[dx, dy + centreY, dz]}
+      shadow-mapSize-width={2048}
+      shadow-mapSize-height={2048}
+      // Double-sided cloth shadows itself; these keep it from speckling.
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.008}
+    />
+  )
 }
 
 export function StudioLights({
   keyIntensity = 1.85,
   envMode = 'studio',
+  framing = 'garment',
 }: {
   keyIntensity?: number
   envMode?: StudioEnvMode
+  framing?: StageFraming
 }) {
   const outdoor = envMode === 'outdoor'
 
@@ -177,14 +254,7 @@ export function StudioLights({
           outdoor ? 0.55 : 0.32,
         ]}
       />
-      <directionalLight
-        castShadow
-        color={outdoor ? '#fff8e8' : '#fffaf2'}
-        intensity={keyIntensity}
-        position={outdoor ? [3.2, 4.2, 1.2] : [2.2, 3.4, 1.6]}
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-      />
+      <KeyLight outdoor={outdoor} intensity={keyIntensity} framing={framing} />
       <directionalLight
         color={outdoor ? '#8ec5e8' : '#e4e8ee'}
         intensity={outdoor ? 0.62 : 1.1}
@@ -648,6 +718,7 @@ export function StudioStage({
       <StudioLights
         keyIntensity={appearance.keyIntensity}
         envMode={resolvedEnv}
+        framing={framing}
       />
       <StudioFloor picking={picking} framing={framing} />
       <StudioCamera intro={intro} framing={framing} modelFrame={modelFrame} held={cameraHeld} fit={fit} />

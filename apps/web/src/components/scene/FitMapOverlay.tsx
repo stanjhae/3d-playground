@@ -3,10 +3,13 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   DoubleSide,
   type Group,
+  type InterleavedBufferAttribute,
   Mesh,
   MeshLambertMaterial,
+  SRGBColorSpace,
   Vector3,
 } from 'three'
 
@@ -15,6 +18,13 @@ import { easeAtHeight, easeColor, estimateFit, type FitSize } from '../../lib/fi
 
 /** Within this of an arm's axis (metres, base frame), cloth is sleeve. */
 const SLEEVE_REACH = 0.09
+
+/** A new attribute over the same data, so it gets its own GPU buffer. */
+function ownAttribute(attribute: BufferAttribute | InterleavedBufferAttribute) {
+  return attribute instanceof BufferAttribute
+    ? new BufferAttribute(attribute.array, attribute.itemSize, attribute.normalized)
+    : attribute.clone()
+}
 
 type Overlay = { source: Mesh; geometry: BufferGeometry; position: unknown; mesh: Mesh }
 
@@ -53,6 +63,8 @@ export default function FitMapOverlay({
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
+      // Colours read as the legend's, not tone-mapped.
+      toneMapped: false,
     })
   }
 
@@ -99,6 +111,7 @@ export default function FitMapOverlay({
     const sleeves = fits.find((fit) => fit.zone === 'sleeves')
     const point = new Vector3()
     const offset = new Vector3()
+    const color = new Color()
 
     for (const source of sources) {
       const position = source.geometry.getAttribute('position')
@@ -120,14 +133,21 @@ export default function FitMapOverlay({
           }
         }
 
-        colors.set(easeColor({ ease }), index * 3)
+        // The ramp is sRGB, as the legend shows it; vertex colours are linear.
+        const [r, g, b] = easeColor({ ease })
+        color.setRGB(r, g, b, SRGBColorSpace)
+        colors[index * 3] = color.r
+        colors[index * 3 + 1] = color.g
+        colors[index * 3 + 2] = color.b
       }
 
+      // Its own attributes over the garment's arrays: disposing the overlay
+      // must not delete the GPU buffers the garment is drawn from.
       const geometry = new BufferGeometry()
-      geometry.setAttribute('position', position)
+      geometry.setAttribute('position', ownAttribute(position))
       const normal = source.geometry.getAttribute('normal')
-      if (normal) geometry.setAttribute('normal', normal)
-      if (source.geometry.index) geometry.setIndex(source.geometry.index)
+      if (normal) geometry.setAttribute('normal', ownAttribute(normal))
+      if (source.geometry.index) geometry.setIndex(ownAttribute(source.geometry.index))
       geometry.setAttribute('color', new BufferAttribute(colors, 3))
       const mesh = new Mesh(geometry, material.current!)
       mesh.name = 'fit-map'
