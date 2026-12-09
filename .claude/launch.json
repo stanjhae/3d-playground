@@ -109,6 +109,21 @@
         "--strictPort"
       ],
       "port": 5188
+    },
+    {
+      "name": "flp-pattern-import",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_FLP_PATTERN_BUILD=true",
+        "VITE_FLP_PATTERN_IMPORT=true",
+        "VITE_FLP_REQUIRE_AUTH=false",
+        "pnpm",
+        "dev",
+        "--port",
+        "5192",
+        "--strictPort"
+      ],
+      "port": 5192
     }
   ]
 }

@@ -2,6 +2,10 @@
 
 **Status:** research note, 12 Nov 2026. Written for the founder's MVP review, which asked whether users could change a garment's shape, cut and proportions in 2D and have the 3D garment follow. That is the founder's "Workflow 1". Nothing here is a product claim, and `docs/claims-audit.md` still applies, including "no live AI anywhere".
 
+## Status, 9 Dec 2026: patterns can be imported (Phase C)
+
+A designer can bring an existing pattern in, as a DXF (AAMA/ASTM) or SVG from Seamly2D/Valentina, FreeSewing, CLO or our own downloads, confirm what each piece is and which edges are sewn, and drape it (behind `VITE_FLP_PATTERN_IMPORT`; `docs/decisions.md`, 9 Dec). Pieces are now meshed by a constrained Delaunay triangulation (drape engine 2).
+
 ## Status, 16 Nov 2026: Tiers 2 and 3 are built
 
 (Updated 18 Nov: every phase below is merged. What's left, the costs and the build-or-buy question are in **Effort and cost** at the end.)

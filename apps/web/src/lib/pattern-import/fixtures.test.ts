@@ -28,7 +28,7 @@ function sewn({ text, name, base }: { text: string; name: string; base: Canonica
   if (!assembled.ok) throw new Error(assembled.message)
 
   const seams = suggestSeams({ assembled: assembled.assembled })
-  const pattern = withSeams({ pattern: assembled.assembled.pattern, seams: seams.map((entry) => entry.seam) })
+  const pattern = withSeams({ assembled: assembled.assembled, seams: seams.map((entry) => entry.seam) })
   const report: string[] = []
   checkPattern({ value: pattern, path: 'pattern', panels: [...new Set(base.pieces.map((piece) => piece.panel))], templateId: base.basis.templateId, report: (path, message) => report.push(`${path}: ${message}`) })
   return { read: read.pattern, roles, seams, pattern, report }
@@ -64,6 +64,13 @@ describe('a Seamly2D-style AAMA DXF, in inches', () => {
     ])
     expect(report).toEqual([])
     expect(validateGeometry({ pattern })).toEqual([])
+  })
+
+  test('each waist is one edge, named, so the drape holds the skirt up', () => {
+    for (const piece of pattern.pieces) {
+      expect(piece.roles?.waist).toEqual(['p4', 'p5'])
+      expect(piece.roles?.hem).toEqual(['p1', 'p2'])
+    }
   })
 })
 

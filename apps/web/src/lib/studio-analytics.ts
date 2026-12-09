@@ -298,6 +298,7 @@ export function patternEditAction({ what }: { what: string }) {
     [/^Pattern reset/, 'reset'],
     [/^Pattern set to/, 'preset'],
     [/^Applied the AI suggestion/, 'ai_applied'],
+    [/^Imported \d+ pieces/, 'pattern_imported'],
   ]
 
   return rules.find(([pattern]) => pattern.test(what))?.[1] ?? 'quick_edit'

@@ -48,7 +48,7 @@ function importBack({ pattern, kind }: { pattern: CanonicalPattern; kind: 'dxf' 
   if (!assembled.ok) throw new Error(assembled.message)
 
   const seams = suggestSeams({ assembled: assembled.assembled })
-  return { roles, assembled: assembled.assembled, seams, sewn: withSeams({ pattern: assembled.assembled.pattern, seams: seams.map((entry) => entry.seam) }) }
+  return { roles, assembled: assembled.assembled, seams, sewn: withSeams({ assembled: assembled.assembled, seams: seams.map((entry) => entry.seam) }) }
 }
 
 describe('roles', () => {
@@ -82,6 +82,17 @@ describe('auto-sew our own exports', () => {
         expect(validateGeometry({ pattern: sewn })).toEqual([])
         expect(sewn.seams.map((seam) => seamKey({ pattern: sewn, seam })).sort()).toEqual(pattern.seams.filter((seam) => !seam.chain).map((seam) => seamKey({ pattern, seam })).sort())
         expect(Object.keys(assembled.roles)).toHaveLength(pattern.pieces.length)
+        // A skirt's or trousers' waist is named as the template names it, so the drape holds it up.
+        const indexOf = (piece: { outline?: readonly { id: string }[] }, id: string) => piece.outline!.findIndex((point) => point.id === id)
+        pattern.pieces.forEach((piece, index) => {
+          const waist = piece.roles?.waist
+          const lower = piece.place.anchor.startsWith('hip-') || piece.place.anchor.startsWith('leg-')
+
+          if (lower && waist?.length === 2 && piece.outline) {
+            const imported = sewn.pieces[index]!
+            expect(imported.roles?.waist?.map((id) => indexOf(imported, id))).toEqual(waist.map((id) => indexOf(piece, id)))
+          }
+        })
       })
     }
   }

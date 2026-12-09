@@ -1,6 +1,6 @@
 import { flattenOutline, outlineRun, polylineLength } from '../pattern/bezier.ts'
 import { type DrawnPiece, expandPieces } from '../pattern/mirror.ts'
-import { type CanonicalPattern, PATTERN_LIMITS, type PatternSeam } from '../pattern/pattern-document.ts'
+import { type CanonicalPattern, PATTERN_LIMITS, type PatternRole, type PatternSeam } from '../pattern/pattern-document.ts'
 import { placementFor } from '../pattern/place.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
 import { GEOMETRY_LIMITS } from '../pattern/validate-geometry.ts'
@@ -289,7 +289,92 @@ export function suggestSeams({ assembled }: { assembled: Assembled }): SeamSugge
   return out
 }
 
-/** The pattern with these seams. */
-export function withSeams({ pattern, seams }: { pattern: CanonicalPattern; seams: readonly PatternSeam[] }): CanonicalPattern {
-  return { ...pattern, seams: seams.map((seam, index) => ({ ...seam, id: `seam${index + 1}` })) }
+type PointRoles = Partial<Record<PatternRole, string[]>>
+
+/**
+ * Each drawn piece's edges named as the garment families name theirs, from
+ * its runs: a skirt's or trousers' waist (one edge, so the drape holds it
+ * up as a waistband), hems, a body's neckline and side seams with their
+ * armhole ends, a sleeve's cuff, a hood's crown. Grading and the cloth
+ * collar read them too. Says when a lower piece's waist isn't one edge.
+ */
+export function pointRoles({ assembled }: { assembled: Assembled }): { roles: Record<string, PointRoles>; notes: string[] } {
+  const { pattern } = assembled
+  const drawn = expandPieces({ pattern })
+  const out: Record<string, PointRoles> = {}
+  const notes: string[] = []
+
+  for (const piece of pattern.pieces) {
+    const shape = drawn.find((entry) => entry.id === piece.id)
+
+    if (!piece.outline || !shape) continue
+
+    const role = assembled.roles[piece.id] ?? 'other'
+    const runs = runsOf({ piece: shape, role, notched: new Set(assembled.notches[piece.id] ?? []) })
+    const n = piece.outline.length
+    const along = (run: Run) => {
+      const ids: string[] = []
+      for (let i = run.fromIndex; ; i = (i + 1) % n) {
+        ids.push(piece.outline![i]!.id)
+        if (i === run.toIndex) break
+      }
+      return ids
+    }
+    const union = (list: readonly Run[]) => [...new Set(list.flatMap(along))]
+    const roles: PointRoles = {}
+    const hems = runs.filter((run) => run.facing === 'down' && run.reachesBottom)
+
+    if (role === 'lower-front' || role === 'lower-back') {
+      const waist = runs.filter(isNeck)
+
+      if (waist.length === 1 && (waist[0]!.fromIndex + 1) % n === waist[0]!.toIndex) {
+        roles.waist = [waist[0]!.from, waist[0]!.to]
+      } else {
+        notes.push(`${piece.label}’s waist isn’t one edge, so nothing holds it up as it drapes: sew it to a bodice, or redraw the waist as one curve.`)
+      }
+    }
+
+    if (role === 'front' || role === 'back' || role === 'lower-front' || role === 'lower-back') {
+      if (hems.length) roles.hem = union(hems)
+    }
+
+    if (role === 'front' || role === 'back') {
+      const neck = runs.filter(isNeck)
+      const sides = runs.filter((run) => run.facing === 'side' && run.reachesBottom)
+      if (neck.length) roles.neck = union(neck)
+      if (sides.length) {
+        roles.side = union(sides)
+        // The armhole starts where each side seam ends at the top.
+        roles.armhole = sides.map((run) => (run.ends[0][1] > run.ends[1][1] ? run.from : run.to))
+      }
+    }
+
+    if (role === 'sleeve') {
+      const cuff = runs.filter(isHem)
+      if (cuff.length) roles.cuff = union(cuff)
+    }
+
+    if (role === 'hood') {
+      const crown = runs.find((run) => run.longest)
+      if (crown) roles.hood = along(crown)
+    }
+
+    for (const key of Object.keys(roles) as PatternRole[]) {
+      roles[key] = roles[key]!.slice(0, PATTERN_LIMITS.roleIds)
+    }
+
+    if (Object.keys(roles).length) out[piece.id] = roles
+  }
+
+  return { roles: out, notes }
+}
+
+/** The imported pattern with these seams, and its edges named (`pointRoles`). */
+export function withSeams({ assembled, seams }: { assembled: Assembled; seams: readonly PatternSeam[] }): CanonicalPattern {
+  const { roles } = pointRoles({ assembled })
+  return {
+    ...assembled.pattern,
+    pieces: assembled.pattern.pieces.map((piece) => (roles[piece.id] ? { ...piece, roles: roles[piece.id] } : piece)),
+    seams: seams.map((seam, index) => ({ ...seam, id: `seam${index + 1}` })),
+  }
 }
