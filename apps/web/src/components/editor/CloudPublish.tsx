@@ -802,6 +802,7 @@ export function CloudPublish() {
           tabIndex={-1}
           role="group"
           aria-label="Publish review"
+          data-publish-review
           className="flex flex-col gap-3 border-t border-flv-line pt-3"
         >
           <p className="font-body text-sm">
