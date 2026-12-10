@@ -17,6 +17,7 @@ import { leadPicture } from '../../lib/published-pictures'
 import { TERMS_VERSION } from '../../lib/terms'
 import { ShareButtons } from '../share/ShareButtons'
 import { ShareStage } from '../share/ShareStage'
+import { TermsStep } from '../share/TermsStep'
 import { buttonClass } from '../ui/Button'
 import { MatchupMaker } from './MatchupMaker'
 
@@ -498,18 +499,7 @@ export function MatchupPage({ slug, made }: { slug: string; made: boolean }) {
       </div>
 
       {termsFor ? (
-        <div className="flex flex-wrap items-center gap-2 font-body text-xs text-flv-ink">
-          <span>
-            To pick, accept the{' '}
-            <Link to="/terms" className="underline" target="_blank">
-              terms of use
-            </Link>
-            .
-          </span>
-          <button type="button" disabled={busy} onClick={() => void acceptAndPick()} className={buttonClass()}>
-            Accept and pick
-          </button>
-        </div>
+        <TermsStep action="pick" accept="Accept and pick" busy={busy} onAccept={() => void acceptAndPick()} onCancel={() => setTermsFor(null)} />
       ) : null}
 
       <p role="status" className={message ? cn('font-body text-sm', message.error ? 'text-flv-accent' : 'text-flv-ink') : 'sr-only'}>

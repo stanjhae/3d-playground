@@ -138,6 +138,8 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
     // Setting the name alone leaves the profile as it was.
     const named = await ok<ProfileResponse>({ path: 'profile', method: 'POST', token: owner.token, body: { displayName: 'Atelier' } })
     expect(named).toMatchObject({ displayName: 'Atelier', handle, profilePublic: true })
+    // A design published without a name takes the public profile's on the board, so one designer has one byline.
+    expect((await board()).find((design) => design.slug === slug)?.displayName).toBe('Atelier')
   })
 
   test('a handle in use, a reserved one, or a public profile without one is refused', async () => {
@@ -180,6 +182,13 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
       return { voted: rankOf(slug)!, rival: rankOf(rival)! }
     }
 
+    // What each card says its rank rests on: the same counted picks the ranking scores.
+    async function records(query: string) {
+      const designs = await board(query)
+      const picksOf = (wanted: string) => designs.find((design) => design.slug === wanted)?.picks
+      return { voted: picksOf(slug), rival: picksOf(rival) }
+    }
+
     // No picks yet: the design with a vote ranks above the one without.
     const before = await ranks('')
     expect(before.voted).toBeLessThan(before.rival)
@@ -192,6 +201,7 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
     for (const query of ['', '?window=week']) {
       const young = await ranks(query)
       expect(young.voted, query).toBeLessThan(young.rival)
+      expect(await records(query), query).toEqual({ voted: { won: 0, lost: 0 }, rival: { won: 0, lost: 0 } })
     }
 
     // A day on, the pick counts by itself, as the account's vote would.
@@ -200,6 +210,7 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
     for (const query of ['', '?window=week', '?window=month']) {
       const aged = await ranks(query)
       expect(aged.rival, query).toBeLessThan(aged.voted)
+      expect(await records(query), query).toEqual({ voted: { won: 0, lost: 1 }, rival: { won: 1, lost: 0 } })
     }
 
     // A pick made ten days ago counts all time and this month, not this week.
@@ -216,6 +227,8 @@ describe.skipIf(!env)('rankings, profiles and reports against local Supabase', (
 
     const week = await ranks('?window=week')
     expect(week.voted).toBeLessThan(week.rival)
+    expect((await records('?window=week')).rival).toEqual({ won: 0, lost: 0 })
+    expect((await records('?window=month')).rival).toEqual({ won: 1, lost: 0 })
 
     await admin.from('publication_comparisons').delete().eq('voter_id', picker.id)
   })

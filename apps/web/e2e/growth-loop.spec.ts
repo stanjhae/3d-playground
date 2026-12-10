@@ -86,8 +86,10 @@ test('signed out, Compare two shows the pair; a pick asks for sign-in and is rec
   // Two designs with their pictures and names, and no sign-in prompts in the way.
   const picks = visitor.getByRole('button', { name: /^Pick this one/ })
   await expect(picks).toHaveCount(2)
-  await expect(visitor.getByRole('heading', { level: 2 })).toHaveCount(2)
-  await expect(visitor.locator('img[alt$=", front view"]')).toHaveCount(2)
+  // Each card is one button named after its design (picture, name and Pick label), side by side at any width.
+  await expect(picks.nth(0)).toHaveAccessibleName(/^Pick this one: .+/)
+  await expect(picks.nth(0).locator('img')).toHaveCount(1)
+  await expect(picks.nth(1).locator('img')).toHaveCount(1)
   await expect(visitor.getByRole('link', { name: 'Sign in to vote' })).toHaveCount(0)
   await expect(visitor.getByText('to compare two designs')).toHaveCount(0)
 
