@@ -61,7 +61,7 @@ test('Draw draws on a striped garment, Undo takes it back, and Back walks the st
   // Browser Back returns to the previous step instead of leaving the studio.
   await page.goBack()
   await expect(page).toHaveURL(/\/create\?.*step=color/)
-  await expect(page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Materials', exact: true })).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Colour & fabric', exact: true })).toHaveAttribute('aria-current', 'true')
   await page.goForward()
   await expect(page).toHaveURL(/step=design/)
   await expect(page.getByRole('radiogroup', { name: 'Tools' })).toBeVisible()

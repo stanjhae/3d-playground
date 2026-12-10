@@ -29,10 +29,14 @@ test('a new design from My Studio opens on Draw, and every tool is there without
 
   await expect(page).toHaveURL(/step=design/)
 
-  // The brush: any colour, one Size slider, opacity and hardness (Pro folded in, 1 Dec).
+  // The brush: any colour, one Size slider, opacity and a soft edge (Pro folded in, 1 Dec).
+  // Any colour sits behind "Custom colour" (beginner audit, 10 Dec).
   await expect(page.getByRole('switch', { name: 'Pro tools' })).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: 'Brush colour: hex' })).toBeVisible()
-  for (const name of ['Size', 'Opacity', 'Hardness']) {
+  const hex = page.getByRole('textbox', { name: 'Brush colour: hex' })
+  await expect(hex).toBeHidden()
+  await page.getByText('Custom colour', { exact: true }).click()
+  await expect(hex).toBeVisible()
+  for (const name of ['Size', 'Opacity', 'Soft edge']) {
     await expect(page.getByRole('slider', { name, exact: true })).toBeVisible()
   }
 

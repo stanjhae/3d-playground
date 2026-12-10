@@ -4,6 +4,7 @@ import { clearDraft, loadDraft } from './design-draft'
 import type { CreateStepId } from './create-steps'
 import { getCanonicalDocument, useEditorStore } from './editor-store'
 import { createOwnedDesign } from './flp-api/client'
+import { restoreGuestDraft } from './guest-draft'
 import { documentGarment, untitledTitle } from './my-studio-list'
 import { track } from './assumption-events'
 
@@ -95,7 +96,9 @@ export async function adoptGuestSketch({
     const draft = await loadDraft()
 
     if (draft) {
-      useEditorStore.getState().hydrateDocument({ document: draft.document, garmentId: draft.garmentId })
+      // As the studio reopens it: the canonical document, not the v1 import
+      // that kept a hoodie's colour only and pinned a tee to the code-built one.
+      restoreGuestDraft({ draft })
       const restored = getCanonicalDocument()
 
       if (canonicalSketchHasWork({ document: restored })) {

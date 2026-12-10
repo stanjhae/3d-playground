@@ -65,10 +65,11 @@ export function ColourwaysPanel() {
   const stored = colourways?.[selectedIndex]
 
   return (
-    <section aria-label="Colourways" className="flex flex-col gap-3 border-t border-flv-line pt-4" data-testid="colourways">
-      <p className={chromeKickerClass()}>Colourways</p>
+    // "Colourways" is trade talk; said as what it does for a beginner (beginner audit, 10 Dec, P2-1).
+    <section aria-label="Colour options" className="flex flex-col gap-3 border-t border-flv-line pt-4" data-testid="colourways">
+      <p className={chromeKickerClass()}>Colour options</p>
       <p className={cn(chromeMutedClass(), 'font-body text-xs')}>
-        Offer this design in up to {COLOURWAY_LIMITS.max} colourways. Voters can switch between them and pick a favourite.
+        Let voters see it in up to {COLOURWAY_LIMITS.max} colours and pick a favourite.
       </p>
       {swatches.length > 0 ? (
         <div role="radiogroup" aria-label="Colourway shown" className="flex flex-wrap gap-2">

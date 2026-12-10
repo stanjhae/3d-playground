@@ -109,7 +109,7 @@ function StarterPreview({
  * doesn't know where to begin. Each adds ordinary words and marks, one undo
  * step, grouped where they belong together, so all of it can be edited.
  */
-export function StarterPicker({ heading = 'Start from a layout' }: { heading?: string }) {
+export function StarterPicker({ heading = 'Start from a layout', showHeading = true }: { heading?: string; showHeading?: boolean }) {
   const garmentId = useEditorStore((state) => state.garmentId)
   const panels = garmentPanels({ garmentId })
   const starters = startersFor({ panels: panels.map((panel) => panel.id) })
@@ -120,9 +120,13 @@ export function StarterPicker({ heading = 'Start from a layout' }: { heading?: s
     return null
   }
 
+  // Without its own heading it sits inside a card that names it (the guest's
+  // first run), so it isn't a second landmark of the same name there.
+  const Frame = showHeading ? 'section' : 'div'
+
   return (
-    <section aria-label={heading} className="flex flex-col gap-2">
-      <p className="font-body text-xs font-medium text-flv-ink">{heading}</p>
+    <Frame aria-label={showHeading ? heading : undefined} className="flex flex-col gap-2">
+      {showHeading ? <p className="font-body text-xs font-medium text-flv-ink">{heading}</p> : null}
       <ul className="grid grid-cols-3 gap-1.5">
         {starters.map((starter) => (
           <li key={starter.id}>
@@ -145,6 +149,6 @@ export function StarterPicker({ heading = 'Start from a layout' }: { heading?: s
           </li>
         ))}
       </ul>
-    </section>
+    </Frame>
   )
 }

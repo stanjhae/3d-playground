@@ -30,7 +30,7 @@ test('a designer adds, names and switches colourways, then publishes them', asyn
   await title.press('Enter')
   await expectSaved({ page })
 
-  await openPanel({ page, name: 'Materials' })
+  await openPanel({ page, name: 'Colour & fabric' })
   const colourways = page.getByTestId('colourways')
   await colourways.getByRole('button', { name: 'Add colourway' }).click()
 
