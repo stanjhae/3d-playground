@@ -18,6 +18,7 @@ import type { DesignDocument, PanelId } from '../../lib/design-document'
 import { type DesignTool, groupMemberIds, liveStrokeLayerId, useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
 import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
+import { pickTappedLayer } from '../../lib/tap-pick'
 import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
 import { PanelShapeLoader } from './PanelShapeLoader'
 import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, carriesUpload, droppedGraphic, droppedUpload } from '../../lib/graphic-drag'
@@ -97,6 +98,8 @@ const OUTLINE_WIDTH = 2
 
 /** The stroke on a panel began by letting go of a picked item (`isTapStroke`); one pointer draws at a time. */
 let panelStrokeLetsGo = false
+/** With Draw on, the item under the stroke's first press: a tap on it picks it (`tap-pick.ts`). */
+let panelTapPick: string | null = null
 
 function panelCanvasSize({ aspect }: { aspect: number }) {
   if (aspect === DEFAULT_PANEL_ASPECT) {
@@ -1257,6 +1260,7 @@ function PaintSurface({
     // Drawing lets go of what was picked and still draws; a tap that only
     // lets go leaves no dot (`isTapStroke`, on lifting).
     panelStrokeLetsGo = gesture === 'stroke' && selection.length > 0
+    panelTapPick = gesture === 'stroke' && designTool === 'draw' && hit ? hit.id : null
 
     // Shift keeps what is picked, for a drag-box to add to.
     if (gesture === 'stroke' || !event.shiftKey) {
@@ -1591,9 +1595,24 @@ function PaintSurface({
     }
 
     const letGo = panelStrokeLetsGo
+    const tapPick = panelTapPick
     panelStrokeLetsGo = false
+    panelTapPick = null
+    const tap = isTapStroke({ points: useEditorStore.getState().activeStroke?.points ?? [] })
 
-    if (letGo && isTapStroke({ points: useEditorStore.getState().activeStroke?.points ?? [] })) {
+    // A tap on a placed item picks it, as with any other tool; a word opens for typing.
+    if (tap && tapPick) {
+      const picked = pickTappedLayer({ layerId: tapPick })
+
+      if (picked?.kind === 'text') {
+        editStartContentRef.current = picked.content
+        setDraftWord(picked.content)
+        setEditingWord(true)
+      }
+      return
+    }
+
+    if (letGo && tap) {
       useEditorStore.getState().discardStroke()
       return
     }

@@ -18,6 +18,7 @@ import { anchorFromHit, clothDragStep } from '../../lib/cloth-drag-ray'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
 import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
+import { pickTappedLayer } from '../../lib/tap-pick'
 import { acceptsPointer } from '../../lib/palm-rejection'
 import { claimDrawingPointer, isOtherPointer } from '../../lib/pointer-owner'
 import { showsPaintPane } from '../../lib/create-steps'
@@ -52,6 +53,28 @@ const clothMeshes = new Set<Mesh>()
 
 /** The stroke on the cloth began by letting go of a picked item (`isTapStroke`). */
 let strokeLetsGo = false
+/** With Draw on, the item under the stroke's first press: a tap on it picks it (`tap-pick.ts`). */
+let strokeTapPick: string | null = null
+
+/** Ends the cloth's stroke: a tap on an item picks it, a tap that only let go leaves no dot. */
+function finishClothStroke({ cancel, pointerType }: { cancel: boolean; pointerType: string }) {
+  const state = useEditorStore.getState()
+  const letGo = strokeLetsGo
+  const tapPick = strokeTapPick
+  strokeLetsGo = false
+  strokeTapPick = null
+  const tap = isTapStroke({ points: state.activeStroke?.points ?? [] })
+
+  if (cancel) {
+    state.cancelStroke({ pointerType })
+  } else if (tap && tapPick) {
+    pickTappedLayer({ layerId: tapPick })
+  } else if (letGo && tap) {
+    state.discardStroke()
+  } else {
+    state.endStroke()
+  }
+}
 
 /**
  * Follows a graphic dragged on the cloth from window pointer moves, so it
@@ -230,17 +253,8 @@ export function SelectableMesh({
       }
 
       if (endClothPaint()) {
-        const letGo = strokeLetsGo
-        strokeLetsGo = false
-
         // A tap that only let go of what was picked leaves no dot (`surface-gesture.ts`).
-        if (letGo && isTapStroke({ points: useEditorStore.getState().activeStroke?.points ?? [] })) {
-          discardStroke()
-        } else if (event.type === 'pointercancel') {
-          cancelStroke({ pointerType: event.pointerType })
-        } else {
-          endStroke()
-        }
+        finishClothStroke({ cancel: event.type === 'pointercancel', pointerType: event.pointerType })
       }
     }
 
@@ -406,6 +420,7 @@ export function SelectableMesh({
         // still draws: the first stroke after placing something used to only
         // let go of it (audit, 10 Dec). A tap that only lets go leaves no dot.
         strokeLetsGo = Boolean(useEditorStore.getState().selectedLayerId)
+        strokeTapPick = designTool === 'draw' && hit ? hit.id : null
 
         if (strokeLetsGo) {
           selectLayer({ selectedLayerId: null })
@@ -474,7 +489,7 @@ export function SelectableMesh({
         }
 
         if (endClothPaint()) {
-          endStroke()
+          finishClothStroke({ cancel: false, pointerType: event.nativeEvent.pointerType })
         }
       }}
       onPointerCancel={(event: ThreeEvent<PointerEvent>) => {
