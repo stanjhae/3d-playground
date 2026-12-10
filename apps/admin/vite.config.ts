@@ -57,8 +57,34 @@ function adminApi(): Plugin {
   }
 }
 
+/**
+ * The deployed policy (vercel.json) allows any `*.supabase.co`; this meta
+ * policy narrows the page's calls to the configured project, as the site
+ * does. Two policies both apply, so the page gets the narrower one.
+ */
+function supabaseCsp(): Plugin {
+  let origin: string | null = null
+  return {
+    name: 'flv-admin-supabase-csp',
+    config(_config, { mode }) {
+      const url = loadEnv(mode, ENV_DIR, ['VITE_']).VITE_SUPABASE_URL ?? process.env.VITE_SUPABASE_URL
+
+      try {
+        origin = url ? new URL(url).origin : null
+      } catch {
+        origin = null
+      }
+    },
+    transformIndexHtml() {
+      return origin
+        ? [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: `connect-src 'self' ${origin}` }, injectTo: 'head-prepend' }]
+        : []
+    },
+  }
+}
+
 export default defineConfig({
   envDir: ENV_DIR,
-  plugins: [react(), tailwindcss(), adminApi()],
+  plugins: [react(), tailwindcss(), adminApi(), supabaseCsp()],
   test: { include: ['src/**/*.test.ts'] },
 })

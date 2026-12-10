@@ -1,6 +1,8 @@
 import type { Session } from '@supabase/supabase-js'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 
+import { CommentsPanel, DesignDetailPanel, FeedPanel, GlobalSearch, MatchupsPanel, SearchPanel, UserActivitySection } from './explore.tsx'
+import { designFromHash, searchFromHash } from './explore-view.ts'
 import { AiPanel, ActivityLogPanel, ModerationPanel, UserDetailPanel } from './insights.tsx'
 import { LimitsPanelView } from './ops.tsx'
 import { userFromHash } from './insights-view.ts'
@@ -14,11 +16,14 @@ type Access = { state: 'checking' } | ({ state: 'admin'; email: string | null } 
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'activity', label: 'Activity' },
   { id: 'validation', label: 'Validation' },
   { id: 'testing-kit', label: 'Testing kit' },
   { id: 'users', label: 'Users' },
   { id: 'designs', label: 'Designs' },
   { id: 'reports', label: 'Reports' },
+  { id: 'comments', label: 'Comments' },
+  { id: 'matchups', label: 'This or that' },
   { id: 'moderation', label: 'Holds and votes' },
   { id: 'ai', label: 'AI spend' },
   { id: 'limits', label: 'Abuse and limits' },
@@ -27,12 +32,19 @@ const TABS = [
   { id: 'flags', label: 'Flags' },
 ] as const
 
-type Tab = (typeof TABS)[number]['id'] | 'user'
+type Tab = (typeof TABS)[number]['id'] | 'user' | 'design' | 'search'
 
-/** The tab in the URL hash, so a reload or a shared link keeps it. `#user/<id>` is one account's page, under Users. */
+/**
+ * The tab in the URL hash, so a reload or a shared link keeps it.
+ * `#user/<id>` is one account's page, under Users; `#design/<id or link>`
+ * one design's, under Designs; `#search/<text>` the search's results.
+ */
 function tabFromHash(): Tab {
-  if (userFromHash(window.location.hash)) return 'user'
-  const id = window.location.hash.slice(1)
+  const hash = window.location.hash
+  if (userFromHash(hash)) return 'user'
+  if (designFromHash(hash)) return 'design'
+  if (searchFromHash(hash)) return 'search'
+  const id = hash.slice(1)
   return TABS.some((tab) => tab.id === id) ? (id as Tab) : 'overview'
 }
 
@@ -131,12 +143,13 @@ function Gate() {
   }, [])
 
   const [tab, setTab] = useState<Tab>(tabFromHash)
-  const [userId, setUserId] = useState(() => userFromHash(window.location.hash))
+  const [hash, setHash] = useState(() => window.location.hash)
 
   useEffect(() => {
     const follow = () => {
       setTab(tabFromHash())
-      setUserId(userFromHash(window.location.hash))
+      setHash(window.location.hash)
+      window.scrollTo({ top: 0 })
     }
     window.addEventListener('hashchange', follow)
     return () => window.removeEventListener('hashchange', follow)
@@ -164,12 +177,20 @@ function Gate() {
   }
 
   const links: Links = { siteUrl: access.siteUrl, posthogUrl: access.posthogUrl }
+  const userId = userFromHash(hash)
+  const design = designFromHash(hash)
+  const query = searchFromHash(hash)
 
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <p className="text-sm text-neutral-500">Signed in as {access.email}</p>
-        <button className="text-sm underline" onClick={signOut}>Sign out</button>
+        <GlobalSearch key={query ?? ''} initial={query ?? ''} />
+        <p className="text-sm text-neutral-500">
+          Signed in as {access.email} ·{' '}
+          <button className="underline" onClick={signOut}>
+            Sign out
+          </button>
+        </p>
       </div>
       {/* One row: it scrolls sideways on a narrow screen instead of wrapping into a block of links,
           with a thin scrollbar left visible so a mouse can reach the last tabs. */}
@@ -179,7 +200,7 @@ function Gate() {
         className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-neutral-200 bg-neutral-50/95 px-4 backdrop-blur [scrollbar-width:thin] print:hidden sm:-mx-6 sm:px-6 dark:border-neutral-800 dark:bg-neutral-950/95"
       >
         {TABS.map((item) => {
-          const current = tab === item.id || (tab === 'user' && item.id === 'users')
+          const current = tab === item.id || (tab === 'user' && item.id === 'users') || (tab === 'design' && item.id === 'designs')
           return (
           <a
             key={item.id}
@@ -193,6 +214,11 @@ function Gate() {
         })}
       </nav>
       {tab === 'overview' && <OverviewPanel links={links} />}
+      {tab === 'activity' && <FeedPanel />}
+      {tab === 'search' && query && <SearchPanel key={query} query={query} />}
+      {tab === 'design' && design && <DesignDetailPanel key={'id' in design ? design.id : design.slug} target={design} links={links} />}
+      {tab === 'comments' && <CommentsPanel />}
+      {tab === 'matchups' && <MatchupsPanel />}
       {tab === 'validation' && <ValidationPanel links={links} />}
       {tab === 'testing-kit' && <TestingKitPanel />}
       {tab === 'users' && <UsersPanel />}
@@ -202,7 +228,12 @@ function Gate() {
       {tab === 'ai' && <AiPanel />}
       {tab === 'limits' && <LimitsPanelView />}
       {tab === 'log' && <ActivityLogPanel />}
-      {tab === 'user' && userId && <UserDetailPanel key={userId} id={userId} links={links} />}
+      {tab === 'user' && userId && (
+        <div key={userId} className="space-y-8">
+          <UserDetailPanel id={userId} links={links} />
+          <UserActivitySection id={userId} />
+        </div>
+      )}
       {tab === 'health' && <HealthPanelView />}
       {tab === 'flags' && <FlagsPanelView />}
     </section>

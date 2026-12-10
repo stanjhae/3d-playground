@@ -137,9 +137,6 @@ async function call<T>({ client, fn, args }: { client: SupabaseClient; fn: strin
   return (data ?? []) as T[]
 }
 
-/** Feedback tags as the voter saw them (FeedbackPanel's labels). */
-export const TAG_LABELS: Record<string, string> = { fit: 'Fit', colour: 'Colour', graphic: 'Graphic', fabric: 'Fabric' }
-
 export async function readSection<S extends Section>({
   client,
   section,

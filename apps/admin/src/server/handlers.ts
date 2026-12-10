@@ -22,6 +22,22 @@ import {
   unpublishDesign,
   userDetail,
 } from './panels.ts'
+import {
+  designDetail,
+  feed,
+  hideComment,
+  holdDesign,
+  listComments,
+  listMatchups,
+  parseBefore,
+  parseCommentState,
+  parseKinds,
+  parseQuery,
+  search as searchEverything,
+  storagePanel,
+  unhideComment,
+  userActivity,
+} from './explore.ts'
 import { type SignalsConfig, signalsConfig, signalsPanel } from './signals.ts'
 import { csvFilename, parseRange, parseSection, rangeArgs, readSection, sectionTable, toCsv } from './validation.ts'
 
@@ -32,11 +48,12 @@ import { csvFilename, parseRange, parseSection, rangeArgs, readSection, sectionT
  * behind `requireAdmin`.
  */
 
+/** Each count is null when it couldn't be read: one failing count doesn't blank the others. */
 export type Overview = {
-  users: number
-  designs: number
-  publications: number
-  openReports: number
+  users: number | null
+  designs: number | null
+  publications: number | null
+  openReports: number | null
 }
 
 /** Admin server settings beyond Supabase: where the site and PostHog are. */
@@ -72,7 +89,7 @@ type Deps = {
 }
 
 /** Every route, and the methods it answers. Anything else is 404 or 405. */
-const ROUTES: Record<string, readonly string[]> = {
+export const ROUTES: Record<string, readonly string[]> = {
   '/api/me': ['GET'],
   '/api/overview': ['GET'],
   '/api/users': ['GET'],
@@ -89,12 +106,22 @@ const ROUTES: Record<string, readonly string[]> = {
   '/api/limits': ['GET'],
   '/api/trends': ['GET'],
   '/api/signals': ['GET'],
+  '/api/search': ['GET'],
+  '/api/design': ['GET'],
+  '/api/comments': ['GET', 'POST'],
+  '/api/feed': ['GET'],
+  '/api/matchups': ['GET'],
+  '/api/storage': ['GET'],
+  '/api/user-activity': ['GET'],
 }
 
 const MAX_BODY_BYTES = 4096
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const REPORT_ACTIONS: readonly ReportAction[] = ['dismiss', 'action', 'hide']
 const SLUG = /^[a-z0-9-]{1,80}$/
+const COMMENT_ACTIONS = ['hide', 'unhide'] as const
+/** A takedown's reason, as the moderation records keep it. */
+const MAX_REASON = 500
 
 function json(status: number, body: unknown) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -145,7 +172,7 @@ async function count({ client, table, filter }: { client: SupabaseClient; table:
 }
 
 async function overview(client: SupabaseClient): Promise<Overview> {
-  const [users, designs, publications, openReports] = await Promise.all([
+  const settled = await Promise.allSettled([
     client.auth.admin.listUsers({ page: 1, perPage: 1 }).then(({ data, error: failed }) => {
       if (failed) {
         throw new Error(`user count failed: ${failed.message}`)
@@ -158,7 +185,24 @@ async function overview(client: SupabaseClient): Promise<Overview> {
     count({ client, table: 'publication_reports', filter: ['status', 'open'] }),
   ])
 
-  return { users, designs, publications, openReports }
+  const [users, designs, publications, openReports] = settled.map((result) => {
+    if (result.status === 'fulfilled') return result.value
+    console.error('overview count failed', { message: result.reason instanceof Error ? result.reason.message : 'unknown' })
+    return null
+  })
+
+  return { users: users ?? null, designs: designs ?? null, publications: publications ?? null, openReports: openReports ?? null }
+}
+
+/** An account or design id from the query string, or a 400. */
+function requireUuid(search: URLSearchParams, name: string, what: string) {
+  const value = search.get(name) ?? ''
+
+  if (!UUID.test(value)) {
+    throw new PanelError(400, 'invalid', `Send ?${name}=<${what}>`)
+  }
+
+  return value
 }
 
 /** A small JSON object body, or null. */
@@ -220,17 +264,52 @@ async function route({
   }
 
   if (pathname === '/api/users') {
-    return json(200, await listUsers({ client, query: search.get('q') ?? '', page: parsePage(search.get('page')) }))
+    return json(200, await listUsers({ client, query: parseQuery(search.get('q')), page: parsePage(search.get('page')) }))
   }
 
   if (pathname === '/api/user') {
-    const id = search.get('id') ?? ''
+    return json(200, await userDetail({ client, id: requireUuid(search, 'id', 'account id') }))
+  }
 
-    if (!UUID.test(id)) {
-      return error(400, 'invalid', 'Send ?id=<account id>')
+  if (pathname === '/api/user-activity') {
+    return json(200, await userActivity({ client, id: requireUuid(search, 'id', 'account id') }))
+  }
+
+  if (pathname === '/api/search') {
+    return json(200, await searchEverything({ client, query: parseQuery(search.get('q'), { required: true }) }))
+  }
+
+  if (pathname === '/api/design') {
+    const slug = search.get('slug')
+
+    if (slug !== null) {
+      if (!SLUG.test(slug)) {
+        return error(400, 'invalid', 'Send ?id=<design id> or ?slug=<link>')
+      }
+
+      return json(200, await designDetail({ client, slug }))
     }
 
-    return json(200, await userDetail({ client, id }))
+    return json(200, await designDetail({ client, id: requireUuid(search, 'id', 'design id') }))
+  }
+
+  if (pathname === '/api/comments' && request.method === 'GET') {
+    return json(
+      200,
+      await listComments({ client, state: parseCommentState(search.get('state')), query: parseQuery(search.get('q')), page: parsePage(search.get('page')) }),
+    )
+  }
+
+  if (pathname === '/api/feed') {
+    return json(200, await feed({ client, before: parseBefore(search.get('before')), kinds: parseKinds(search.get('kinds')) }))
+  }
+
+  if (pathname === '/api/matchups') {
+    return json(200, await listMatchups({ client, page: parsePage(search.get('page')) }))
+  }
+
+  if (pathname === '/api/storage') {
+    return json(200, await storagePanel({ client }))
   }
 
   if (pathname === '/api/ai') {
@@ -300,7 +379,7 @@ async function route({
   }
 
   if (pathname === '/api/designs' && request.method === 'GET') {
-    return json(200, await listDesigns({ client, query: search.get('q') ?? '', published: search.get('published') === '1', page: parsePage(search.get('page')) }))
+    return json(200, await listDesigns({ client, query: parseQuery(search.get('q')), published: search.get('published') === '1', page: parsePage(search.get('page')) }))
   }
 
   if (pathname === '/api/reports' && request.method === 'GET') {
@@ -310,12 +389,36 @@ async function route({
   const body = await readBody(request)
 
   if (pathname === '/api/designs') {
-    if (body?.action !== 'unpublish' || typeof body.designId !== 'string' || !UUID.test(body.designId)) {
-      return error(400, 'invalid', 'Send { action: "unpublish", designId }')
+    if ((body?.action !== 'unpublish' && body?.action !== 'hold') || typeof body.designId !== 'string' || !UUID.test(body.designId)) {
+      return error(400, 'invalid', 'Send { action: "unpublish" | "hold", designId }')
+    }
+
+    if (body.action === 'hold') {
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+
+      if (!reason || reason.length > MAX_REASON) {
+        return error(400, 'invalid', `Say why, in 1 to ${MAX_REASON} characters`)
+      }
+
+      const { slug, ownerId } = await holdDesign({ client, designId: body.designId, reason, operator: operatorName(caller) })
+      await logDone(client, caller, { action: 'hold', targetType: 'design', targetId: body.designId, detail: { ownerId, slug, reason } })
+      return json(200, { ok: true })
     }
 
     const { ownerId } = await unpublishDesign({ client, designId: body.designId, operator: operatorName(caller) })
     await logDone(client, caller, { action: 'unpublish', targetType: 'design', targetId: body.designId, detail: { ownerId } })
+    return json(200, { ok: true })
+  }
+
+  if (pathname === '/api/comments') {
+    const action = body?.action as (typeof COMMENT_ACTIONS)[number]
+
+    if (!body || typeof body.id !== 'string' || !UUID.test(body.id) || !COMMENT_ACTIONS.includes(action)) {
+      return error(400, 'invalid', 'Send { id, action: "hide" | "unhide" }')
+    }
+
+    const info = action === 'hide' ? await hideComment({ client, id: body.id, operator: operatorName(caller) }) : await unhideComment({ client, id: body.id })
+    await logDone(client, caller, { action: action === 'hide' ? 'comment_hide' : 'comment_unhide', targetType: 'comment', targetId: body.id, detail: info })
     return json(200, { ok: true })
   }
 

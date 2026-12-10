@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 
+import { designHash } from './explore-view.ts'
 import { actionLabel, aiPath, formatBytes, formatUsd, hasNextPage, pageLabel, share, userHash } from './insights-view.ts'
 import type { Links } from './panels.tsx'
 import type { AdminAction, AdminHold, AdminVoteFlag, AiUsage, UserDetail } from './server/panels.ts'
@@ -15,12 +16,23 @@ import { presetRange } from './validation-view.ts'
  * admins did. Each reads one admin route; the numbers come from SQL.
  */
 
-const shareLink = (siteUrl: string | null, slug: string) => (siteUrl ? `${siteUrl}/s/${slug}` : null)
+export const shareLink = (siteUrl: string | null, slug: string) => (siteUrl ? `${siteUrl}/s/${slug}` : null)
 
 /** A link to one account's page in the admin. */
 export function AccountLink({ id, children }: { id: string | null; children: ReactNode }) {
   return id ? (
     <a href={userHash(id)} className="underline underline-offset-2">
+      {children}
+    </a>
+  ) : (
+    <>{children}</>
+  )
+}
+
+/** A link to one design's page in the admin, by id or by its publication's link. */
+export function DesignLink({ target, children }: { target: string | null; children: ReactNode }) {
+  return target ? (
+    <a href={designHash(target)} className="underline underline-offset-2">
       {children}
     </a>
   ) : (
@@ -63,7 +75,7 @@ export function Pager({
   )
 }
 
-function Stat({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
+export function Stat({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
   return (
     <div className={card}>
       <dt className={`text-sm ${muted}`}>{label}</dt>
@@ -73,7 +85,7 @@ function Stat({ label, value, children }: { label: string; value: ReactNode; chi
   )
 }
 
-function Table({ head, children, empty }: { head: string[]; children: ReactNode[]; empty: string }) {
+export function Table({ head, children, empty }: { head: string[]; children: ReactNode[]; empty: string }) {
   if (children.length === 0) return <p className={`text-sm ${muted}`}>{empty}</p>
 
   return (
@@ -94,7 +106,7 @@ function Table({ head, children, empty }: { head: string[]; children: ReactNode[
   )
 }
 
-const row = 'border-t border-neutral-200 dark:border-neutral-800'
+export const row = 'border-t border-neutral-200 dark:border-neutral-800'
 
 // ---------------------------------------------------------------------------
 // One account
@@ -163,7 +175,14 @@ export function UserDetailPanel({ id, links }: { id: string; links: Links }) {
                   const link = design.slug ? shareLink(links.siteUrl, design.slug) : null
                   return (
                     <tr key={design.id} className={row}>
-                      <td className="py-2 pr-4 [overflow-wrap:anywhere]">{link ? <a className="underline underline-offset-2" href={link} target="_blank" rel="noreferrer noopener">{design.title}</a> : design.title}</td>
+                      <td className="py-2 pr-4 [overflow-wrap:anywhere]">
+                        <DesignLink target={design.id}>{design.title}</DesignLink>
+                        {link ? (
+                          <a className={`ml-2 text-xs underline underline-offset-2 ${muted}`} href={link} target="_blank" rel="noreferrer noopener">
+                            View
+                          </a>
+                        ) : null}
+                      </td>
                       <td className="py-2 pr-4 whitespace-nowrap">{formatDate(design.updatedAt)}</td>
                       <td className="py-2 text-right">
                         {design.visibility === 'published' ? <Badge tone="good">Published</Badge> : design.visibility === 'unlisted' ? <Badge tone="good">Link only</Badge> : <Badge tone="neutral">Private</Badge>}
@@ -181,7 +200,9 @@ export function UserDetailPanel({ id, links }: { id: string; links: Links }) {
                 <Table head={['Reason', 'When', 'Status']} empty="None.">
                   {reportsReceived.map((report) => (
                     <tr key={report.id} className={row}>
-                      <td className="py-2 pr-4">{report.reason}</td>
+                      <td className="py-2 pr-4">
+                        <DesignLink target={report.slug}>{report.reason}</DesignLink>
+                      </td>
                       <td className="py-2 pr-4 whitespace-nowrap">{formatDate(report.createdAt)}</td>
                       <td className="py-2 text-right">{report.status}</td>
                     </tr>
@@ -193,7 +214,9 @@ export function UserDetailPanel({ id, links }: { id: string; links: Links }) {
                 <Table head={['Reason', 'When', 'Status']} empty="None.">
                   {reportsFiled.map((report) => (
                     <tr key={report.id} className={row}>
-                      <td className="py-2 pr-4">{report.reason}</td>
+                      <td className="py-2 pr-4">
+                        <DesignLink target={report.slug}>{report.reason}</DesignLink>
+                      </td>
                       <td className="py-2 pr-4 whitespace-nowrap">{formatDate(report.createdAt)}</td>
                       <td className="py-2 text-right">{report.status}</td>
                     </tr>
@@ -205,7 +228,9 @@ export function UserDetailPanel({ id, links }: { id: string; links: Links }) {
                 <Table head={['Sign', 'Detail', 'When']} empty="None.">
                   {voteFlags.map((flag) => (
                     <tr key={`${flag.slug}-${flag.flag}`} className={row}>
-                      <td className="py-2 pr-4">{flag.flag}</td>
+                      <td className="py-2 pr-4">
+                        <DesignLink target={flag.slug}>{flag.flag}</DesignLink>
+                      </td>
                       <td className="py-2 pr-4">{flag.detail ?? '—'}</td>
                       <td className="py-2 text-right whitespace-nowrap">{formatDate(flag.createdAt)}</td>
                     </tr>
@@ -371,7 +396,9 @@ export function ModerationPanel({ links }: { links: Links }) {
                     <li key={hold.slug} className={card}>
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 space-y-1 text-sm">
-                          <p className="font-medium [overflow-wrap:anywhere]">{hold.title ?? hold.slug}</p>
+                          <p className="font-medium [overflow-wrap:anywhere]">
+                            <DesignLink target={hold.slug}>{hold.title ?? hold.slug}</DesignLink>
+                          </p>
                           <p className="[overflow-wrap:anywhere]">{hold.reason}</p>
                           <p className={muted}>
                             Held {formatDate(hold.heldAt)} by {hold.heldBy} · owner <AccountLink id={hold.ownerId}>{hold.ownerEmail ?? hold.ownerId ?? '—'}</AccountLink>
@@ -408,7 +435,9 @@ export function ModerationPanel({ links }: { links: Links }) {
                   <td className="py-2 pr-4 [overflow-wrap:anywhere]">
                     <AccountLink id={flag.voterId}>{flag.voterEmail ?? flag.voterId}</AccountLink>
                   </td>
-                  <td className="py-2 pr-4 [overflow-wrap:anywhere]">{flag.title ?? flag.slug}</td>
+                  <td className="py-2 pr-4 [overflow-wrap:anywhere]">
+                    <DesignLink target={flag.slug}>{flag.title ?? flag.slug}</DesignLink>
+                  </td>
                   <td className="py-2 pr-4">
                     {flag.flag}
                     {flag.detail ? <span className={`block text-xs ${muted}`}>{flag.detail}</span> : null}
@@ -457,7 +486,12 @@ export function ActivityLogPanel() {
                     <td className="py-2 pr-4 [overflow-wrap:anywhere]">{action.adminEmail ?? '—'}</td>
                     <td className="py-2 pr-4">{actionLabel(action.action)}</td>
                     <td className="py-2 text-right font-mono text-xs [overflow-wrap:anywhere]">
-                      {describeTarget(action)}
+                      {action.targetType === 'design' || action.targetType === 'publication' ? (
+                        <DesignLink target={action.targetId}>{describeTarget(action)}</DesignLink>
+                      ) : (
+                        describeTarget(action)
+                      )}
+                      {typeof action.detail.reason === 'string' ? <span className="block font-sans">{action.detail.reason}</span> : null}
                       {ownerId ? (
                         <span className="block font-sans">
                           <AccountLink id={ownerId}>owner</AccountLink>
