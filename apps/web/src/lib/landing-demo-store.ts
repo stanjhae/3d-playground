@@ -95,15 +95,47 @@ export const useLandingDemoStore = create<LandingDemoState>((set) => ({
 }))
 
 /**
+ * What the visitor added to the demo: their strokes and the graphics they
+ * dropped. The house art the demo starts with (the cross, the flames, the
+ * FLV word, the crown) stays on the landing: carried into the studio it
+ * became "their" design and hid their own stroke under it (beginner audit,
+ * 10 Dec, P0-1). Null when nothing of theirs is left.
+ */
+export function visitorAdditions({ document }: { document: DesignDocument }): DesignDocument | null {
+  const demoLayers = new Map(landingDemoDocument().layers.map((layer) => [layer.id, layer]))
+  const layers = document.layers.flatMap((layer) => {
+    const house = demoLayers.get(layer.id)
+
+    if (!house) {
+      return [layer]
+    }
+
+    if (layer.kind !== 'paint' || house.kind !== 'paint') {
+      return []
+    }
+
+    // Strokes drawn into a layer the demo already had are still the visitor's.
+    const houseStrokes = new Set(house.strokes.map((stroke) => stroke.id))
+    const strokes = layer.strokes.filter((stroke) => !houseStrokes.has(stroke.id))
+    return strokes.length > 0 ? [{ ...layer, strokes }] : []
+  })
+  const drawn = layers.some((layer) => layer.kind !== 'paint' || layer.strokes.length > 0)
+
+  return drawn ? { ...document, layers } : null
+}
+
+/**
  * Called by every Start creating link: a visitor who sketched takes the
  * sketch into the studio (sign-in keeps the same tab, so it survives).
+ * Only what they added goes, and the studio opens it on the real tee.
  */
 export function handOffLandingDesign() {
   const { touched, document } = useLandingDemoStore.getState()
+  const added = touched && document ? visitorAdditions({ document }) : null
 
-  if (!touched || !document) {
+  if (!added) {
     return false
   }
 
-  return writeLandingHandoff({ garmentId: 'tee', document, color: LANDING_TEE_COLOR })
+  return writeLandingHandoff({ garmentId: 'tee', document: added, color: LANDING_TEE_COLOR })
 }

@@ -93,7 +93,7 @@ test('Materials has Colour, Fabric and Surface tabs, and the last one is kept', 
   test.setTimeout(120_000)
   await freshDevice({ page })
   await newTee({ page, label: 'chrome-materials' })
-  await openPanel({ page, name: 'Materials' })
+  await openPanel({ page, name: 'Colour & fabric' })
 
   await expect(page.getByRole('heading', { name: 'Materials & colours' })).toBeVisible()
   const tabs = page.getByRole('tablist', { name: 'Materials' }).getByRole('tab')

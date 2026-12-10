@@ -150,7 +150,7 @@ for (const viewport of A11Y_VIEWPORTS) {
         await dock.click()
       }
 
-      await openPanel({ page, name: 'Materials' })
+      await openPanel({ page, name: 'Colour & fabric' })
 
       for (const tab of ['Colour', 'Fabric', 'Surface'] as const) {
         await materialsTab({ page, name: tab })

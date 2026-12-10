@@ -52,7 +52,7 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
 
   const rail = page.getByRole('navigation', { name: 'Studio' })
 
-  for (const entry of ['Garment', 'Materials', 'Draw', 'Publish'] as const) {
+  for (const entry of ['Garment', 'Colour & fabric', 'Draw', 'Publish'] as const) {
     await (entry === 'Draw' ? rail.getByRole('radio', { name: entry, exact: true }).tap() : openPanel({ page, name: entry, tap: true }))
     // Let the header and tools settle before measuring.
     await page.waitForTimeout(400)
@@ -105,16 +105,24 @@ test('a phone studio has a one-row header and a bottom tool bar that fits, with 
   // Every entry of the bar is on screen: nothing scrolls out of sight.
   const rail = page.getByRole('navigation', { name: 'Studio' })
   const width = page.viewportSize()!.width
-  for (const entry of [
+  // Colour first (beginner audit, 10 Dec): the first thing a beginner wants.
+  const bar = [
+    rail.getByRole('button', { name: 'Colour', exact: true }),
     rail.getByRole('radio', { name: 'Draw', exact: true }),
     rail.getByRole('radio', { name: 'Text', exact: true }),
     rail.getByRole('radio', { name: 'Graphics', exact: true }),
     rail.getByRole('radio', { name: 'Upload', exact: true }),
     rail.getByRole('button', { name: 'More', exact: true }),
-  ]) {
+  ]
+  let left = -1
+
+  for (const entry of bar) {
     const box = (await entry.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(width)
+    // In this order, left to right.
+    expect(box.x).toBeGreaterThan(left)
+    left = box.x
   }
 
   // Publish is in the header, which is one row.
@@ -122,11 +130,16 @@ test('a phone studio has a one-row header and a bottom tool bar that fits, with 
   const header = (await page.locator('[data-studio-part="header"]').boundingBox())!
   expect(header.height).toBeLessThan(72)
 
-  // More holds Garment, Colour and Publish; Esc closes it again.
+  // More holds Garment, Pockets & buttons and Publish; Esc closes it again.
   const more = rail.getByRole('button', { name: 'More', exact: true })
   await more.tap()
   await expect(more).toHaveAttribute('aria-expanded', 'true')
-  await expect(rail.getByRole('button', { name: 'Materials', exact: true })).toBeVisible()
+  await expect(rail.getByRole('button', { name: 'Garment', exact: true })).toBeVisible()
+  if (process.env.VITE_FLP_TRIMS === 'true') {
+    await expect(rail.getByRole('button', { name: 'Pockets & buttons', exact: true })).toBeVisible()
+  }
+  // Colour is on the bar itself, not under More.
+  await expect(rail.getByRole('button', { name: 'Colour & fabric', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(more).toHaveAttribute('aria-expanded', 'false')
 

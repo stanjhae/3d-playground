@@ -616,6 +616,20 @@ type EditorState = {
     garmentId?: GarmentId
   }) => void
   /**
+   * Open a canonical v2 document that is not in the cloud (the guest draft,
+   * the landing's sketch) on the garment and template it names, with undo
+   * reset and no import notes: it is the visitor's own work, not an import.
+   * `assetSources` draws its inline images. False when this build can't
+   * open its template (nothing changes then).
+   */
+  hydrateCanonical: ({
+    document,
+    assetSources,
+  }: {
+    document: CanonicalDocument
+    assetSources?: Record<string, string>
+  }) => boolean
+  /**
    * Open a canonical v2 document from the cloud; resets undo, unless
    * `undoable` (a restore from history), when it is one undo step instead.
    */
@@ -3297,6 +3311,31 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       undoCount: 0,
       redoCount: 0,
     })
+  },
+  hydrateCanonical: ({ document: saved, assetSources = {} }) => {
+    const resolved = resolveTemplate(saved.template)
+
+    if (!resolved.ok || !isCanonicalGarment({ garmentId: resolved.manifest.garmentId as GarmentId })) {
+      return false
+    }
+
+    // As a cloud design opens (`loadCanonical`), not through the v1 import:
+    // that pinned the tee to its first, code-built template and kept only
+    // the cloth colour of any other garment (tech audit, 10 Dec, P0-1/2).
+    const document = fitDocumentToPrintFaces({ document: saved })
+    canonicalShelves.clear()
+    activeGarment = resolved.manifest.garmentId as GarmentId
+    tee = { stack: replaceDocument({ stack: tee.stack, document }), assetSources: { ...assetSources } }
+    set({
+      ...syncFromStack(),
+      cloud: null,
+      importNotes: [],
+      recentImport: null,
+      activeStroke: null,
+      activeLayerEdit: null,
+      selectedLayerId: null,
+    })
+    return true
   },
   loadCanonical: ({ document: saved, cloud, undoable = false }) => {
     // A wide print saved before print faces opens on the front of the shirt;

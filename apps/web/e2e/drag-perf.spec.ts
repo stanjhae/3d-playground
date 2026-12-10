@@ -242,7 +242,7 @@ test.describe('on a phone', () => {
   test('a graphic dragged with a finger reaches the 3D view within a frame budget', async ({ page }) => {
     test.setTimeout(240_000)
     await graphicOnTheFront({ page })
-    const garment = page.getByRole('radio', { name: '3D garment' })
+    const garment = page.getByRole('radio', { name: '3D view' })
     await garment.click()
     await expect(garment).toHaveAttribute('aria-checked', 'true')
     await expect(page.locator(STAGE)).toBeVisible()

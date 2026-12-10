@@ -102,7 +102,7 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
   await expectSaved({ page })
 
   // The cloth colour, from Materials.
-  await tabTo({ page, target: page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Materials', exact: true }) })
+  await tabTo({ page, target: page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Colour & fabric', exact: true }) })
   await page.keyboard.press('Enter')
   const colourTab = page.getByRole('tablist', { name: 'Materials' }).getByRole('tab', { name: 'Colour', exact: true })
   await tabTo({ page, target: page.getByRole('tablist', { name: 'Materials' }).locator('[aria-selected="true"]') })

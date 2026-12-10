@@ -120,7 +120,7 @@ async function publishDesign({ page, label, button, word }: { page: Page; label:
   await title.press('Enter')
   await expectSaved({ page })
   // A colour and a word low on the front: the part a crop would cut first.
-  await openPanel({ page, name: 'Materials' })
+  await openPanel({ page, name: 'Colour & fabric' })
   await page.getByRole('button', { name: 'Oxblood' }).first().click()
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Text' })

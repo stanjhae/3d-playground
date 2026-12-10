@@ -199,13 +199,17 @@ export async function openLayerMenu({ rail, name }: { rail: Locator; name: strin
 
 /**
  * Opens a panel from the studio rail (studio redesign, 1 Dec): Garment,
- * Colour or Publish. The design tools are radios: use `chooseTool`. On a
- * phone these three are under More in the bottom tool bar (studio
- * workspace, 2 Dec), so More opens first when the entry is not shown.
+ * Colour & fabric or Publish. The design tools are radios: use `chooseTool`.
+ * On a phone Garment and Publish are under More in the bottom tool bar
+ * (studio workspace, 2 Dec), so More opens first when the entry is not
+ * shown; Colour & fabric is first on the bar there, as "Colour".
  */
-export async function openPanel({ page, name, tap = false }: { page: Page; name: 'Garment' | 'Materials' | 'Publish'; tap?: boolean }) {
+export async function openPanel({ page, name, tap = false }: { page: Page; name: 'Garment' | 'Colour & fabric' | 'Publish'; tap?: boolean }) {
   const rail = page.getByRole('navigation', { name: 'Studio' })
-  const entry = rail.getByRole('button', { name, exact: true })
+  const entry =
+    name === 'Colour & fabric'
+      ? rail.getByRole('button', { name: /^Colour( & fabric)?$/ }).filter({ visible: true }).first()
+      : rail.getByRole('button', { name, exact: true })
   const more = rail.getByRole('button', { name: 'More', exact: true })
   await expect(entry.or(more).first()).toBeVisible()
 
@@ -227,7 +231,7 @@ export async function materialsTab({ page, name }: { page: Page; name: 'Colour' 
 }
 
 /** Picks a design tool from the rail. Picking the current one changes nothing. */
-export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Trims' }) {
+export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Pockets & buttons' }) {
   await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: tool, exact: true }).click()
 }
 
@@ -386,7 +390,7 @@ export async function showPanels({ page }: { page: Page }) {
   await expect(toggle.or(panelCanvas({ page, panel: 'Front' })).first()).toBeVisible()
 
   if (await toggle.isVisible()) {
-    await toggle.getByRole('radio', { name: 'Flat sides' }).click()
+    await toggle.getByRole('radio', { name: 'Flat view' }).click()
   }
 }
 

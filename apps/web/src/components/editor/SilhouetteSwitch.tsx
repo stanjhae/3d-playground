@@ -85,8 +85,8 @@ export function SilhouetteSwitch({
   const planned = listPlannedGarments({ category })
   // Only categories with a garment to pick: Coming soon pieces alone are a dead end.
   const categories = pickerCategories()
-  const selected =
-    garments.find((garment) => garment.id === current) ?? (locked ? undefined : garments[0])
+  // The details are always the garment you're on, whichever category is shown.
+  const selected = getGarment({ garmentId: current })
   const lockedNoteId = useId()
 
   return (
@@ -103,14 +103,10 @@ export function SilhouetteSwitch({
             key={entry.id}
             type="button"
             aria-pressed={category === entry.id}
-            onClick={() => {
-              setCategory(entry.id)
-              // A saved design keeps its garment: browsing a category picks nothing.
-              const first = locked ? undefined : listGarmentsByCategory({ category: entry.id })[0]
-              if (first) {
-                setGarmentId({ garmentId: first.id })
-              }
-            }}
+            // A tab only shows that category's garments; a card switches. Picking
+            // the first one on a tap made "just looking at Dresses" swap the tee
+            // and hide its artwork (beginner audit, 10 Dec, P2-2).
+            onClick={() => setCategory(entry.id)}
             className={chipClass({ selected: category === entry.id })}
           >
             {FLV_COPY[entry.labelKey]}

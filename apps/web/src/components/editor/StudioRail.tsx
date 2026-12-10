@@ -38,12 +38,14 @@ import { useCommandPalette } from './CommandPalette'
  * keep working. The four design tools stay one radio group ("Tools"), so
  * the arrow keys move between them as before. At lg, Hide panel folds the
  * panel away and gives the garment the room. Below lg it is a bar along the
- * bottom (studio workspace, 2 Dec): the four tools and More, which holds the
- * rest, so all five fit on a phone with nothing scrolled out of sight.
+ * bottom (studio workspace, 2 Dec): Colour, four tools and More, which holds
+ * the rest, so all six fit on a phone with nothing scrolled out of sight.
  */
 type RailEntry = {
   id: string
   label: string
+  /** A shorter label for the phone's bottom bar, where six share the width. */
+  barLabel?: string
   /** The tooltip, when it says more than the label. */
   tip?: string
   icon: LucideIcon
@@ -52,17 +54,25 @@ type RailEntry = {
 }
 
 const GARMENT: RailEntry = { id: 'garment', label: 'Garment', icon: Shirt, step: 'select' }
-// "Materials" (collaborator, 5 Dec, point 15): colour, fabric and surface in one panel.
-const CLOTH: RailEntry = { id: 'cloth', label: 'Materials', tip: 'Materials & colours', icon: Palette, step: 'color' }
-const TOOLS: readonly RailEntry[] = [
-  { id: 'draw', label: 'Draw', icon: Brush, step: 'design', tool: 'draw' },
-  { id: 'text', label: 'Text', icon: Type, step: 'design', tool: 'text' },
-  { id: 'graphics', label: 'Graphics', icon: Shapes, step: 'design', tool: 'graphics' },
-  // Trims anywhere: pockets, buttons and a collar on any garment (behind VITE_FLP_TRIMS).
-  ...(TRIMS ? [{ id: 'trims', label: 'Trims', tip: 'Pockets, buttons & collars', icon: Disc3, step: 'design', tool: 'trims' } satisfies RailEntry] : []),
-  { id: 'upload', label: 'Upload', icon: ImageUp, step: 'design', tool: 'upload' },
-]
+// Colour, fabric and surface in one panel (collaborator, 5 Dec, point 15).
+// Named for what a beginner comes for (beginner audit, 10 Dec): it was "Materials".
+const CLOTH: RailEntry = { id: 'cloth', label: 'Colour & fabric', barLabel: 'Colour', tip: 'Colour & fabric', icon: Palette, step: 'color' }
+// Trims anywhere: pockets, buttons and a collar on any garment (behind VITE_FLP_TRIMS).
+// Said plainly: "Trims" is trade jargon (beginner audit, 10 Dec, P2-1).
+const TRIMS_ENTRY: RailEntry = { id: 'trims', label: 'Pockets & buttons', tip: 'Pockets, buttons & collars', icon: Disc3, step: 'design', tool: 'trims' }
+const DRAW: RailEntry = { id: 'draw', label: 'Draw', icon: Brush, step: 'design', tool: 'draw' }
+const TEXT: RailEntry = { id: 'text', label: 'Text', icon: Type, step: 'design', tool: 'text' }
+const GRAPHICS: RailEntry = { id: 'graphics', label: 'Graphics', icon: Shapes, step: 'design', tool: 'graphics' }
+const UPLOAD: RailEntry = { id: 'upload', label: 'Upload', icon: ImageUp, step: 'design', tool: 'upload' }
+const TOOLS: readonly RailEntry[] = [DRAW, TEXT, GRAPHICS, ...(TRIMS ? [TRIMS_ENTRY] : []), UPLOAD]
+/**
+ * The phone's bar: colour first, the first thing a beginner wants (beginner
+ * audit, 10 Dec, P1-7), then the four design tools. Pockets & buttons and
+ * Garment go under More with Publish.
+ */
+const BAR_TOOLS: readonly RailEntry[] = [DRAW, TEXT, GRAPHICS, UPLOAD]
 const PUBLISH: RailEntry = { id: 'publish', label: 'Publish', icon: Send, step: 'share' }
+const BAR_MORE: readonly RailEntry[] = [GARMENT, ...(TRIMS ? [TRIMS_ENTRY] : []), PUBLISH]
 
 export const RAIL_ENTRIES: readonly RailEntry[] = [GARMENT, CLOTH, ...TOOLS, PUBLISH]
 
@@ -73,7 +83,8 @@ export function activeRailEntry({ step, tool }: { step: CreateStepId; tool: Desi
 const entryClass = ({ current, side, flare = false }: { current: boolean; side: boolean; flare?: boolean }) =>
   cn(
     'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl font-body text-[11px] leading-none transition-colors',
-    side ? 'min-h-14 w-full' : 'min-h-12 min-w-0 flex-1 px-1',
+    // Two-word labels ("Colour & fabric") wrap onto two centred lines in the side rail.
+    side ? 'min-h-14 w-full px-0.5 text-center leading-tight' : 'min-h-12 min-w-0 flex-1 px-1',
     {
       'bg-flv-soft font-medium text-flv-ink': current,
       'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !flare,
@@ -129,10 +140,12 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
         className={entryClass({ current, side })}
       >
         <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': current })} />
-        {entry.label}
+        {side ? entry.label : (entry.barLabel ?? entry.label)}
       </button>
     )
   }
+
+  const tools = side ? TOOLS : BAR_TOOLS
 
   return (
     <nav
@@ -144,13 +157,13 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
       )}
     >
       {side ? plain(GARMENT) : null}
-      {side ? plain(CLOTH) : null}
+      {plain(CLOTH)}
       <RadioGroup
         aria-label="Tools"
         data-hint-anchor="precise"
         className={cn('flex gap-1', side ? 'flex-col border-y border-flv-line py-1' : 'min-w-0 flex-[4] flex-row')}
       >
-        {TOOLS.map((tool) => {
+        {tools.map((tool) => {
           const checked = createStep === 'design' && designTool === tool.tool
           const Icon = tool.icon
           const flare = railEntryFlare({ id: tool.id, current: checked })
@@ -180,7 +193,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
           )
         })}
       </RadioGroup>
-      {side ? plain(PUBLISH) : <MoreEntries entries={[GARMENT, CLOTH, PUBLISH]} active={active} onOpen={open} />}
+      {side ? plain(PUBLISH) : <MoreEntries entries={BAR_MORE} active={active} onOpen={open} />}
       {side && MOOD_BOARD ? <MoodBoardToggle className={entryClass({ current: false, side })} /> : null}
       {side ? (
         <button
@@ -199,7 +212,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
 }
 
 /**
- * More, on the phone's bottom bar: Garment, Materials and Publish, and on a
+ * More, on the phone's bottom bar: Garment, Pockets & buttons and Publish, and on a
  * phone the command search the header has no room for and Feedback, whose
  * tab on the right edge would sit over the stage there. A disclosure, so
  * Tab and Esc work as on any button that opens a list; choosing closes it.

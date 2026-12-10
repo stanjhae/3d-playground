@@ -58,10 +58,12 @@ export function CreateLink({
 }) {
   const signedIn = useSessionStore((state) => state.status === 'signed-in')
 
+  // Signed out, the studio opens on Design with the starters first (beginner
+  // audit, 10 Dec, P1-3), not on the garment picker's pattern tools.
   if (!signedIn) {
     if (mode === 'static') {
       return (
-        <a href="/create" className={className} data-cta={dataCta}>
+        <a href="/create?step=design" className={className} data-cta={dataCta}>
           {children}
         </a>
       )
@@ -70,6 +72,7 @@ export function CreateLink({
     return (
       <Link
         to="/create"
+        search={{ step: 'design' }}
         viewTransition
         className={className}
         data-cta={dataCta}

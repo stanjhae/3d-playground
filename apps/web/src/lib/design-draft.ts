@@ -1,3 +1,4 @@
+import { type CanonicalDocument, readCanonicalDocument } from './canonical-document'
 import {
   cloneDocument,
   parseDocument,
@@ -10,21 +11,40 @@ export const DRAFT_STORAGE_KEY = 'flv:draft:current'
 const DRAFT_DB_NAME = 'flv-atelier'
 const DRAFT_STORE_NAME = 'kv'
 
+/**
+ * The guest's work on this device. `document` is what the studio draws (the
+ * v1 projection). A garment on the canonical engine also keeps `canonical`,
+ * the document itself, and the inline images it draws (`assetSources`), so
+ * a reload opens exactly what was there (tech audit, 10 Dec, P0-1/2). A
+ * draft saved before then has only `document` and opens as best it can.
+ */
 export type EditorDraft = {
   garmentId: GarmentId
   document: DesignDocument
+  canonical?: CanonicalDocument
+  assetSources?: Record<string, string>
 }
 
-export function serializeDraft({
-  garmentId,
-  document,
-}: {
-  garmentId: GarmentId
-  document: DesignDocument
-}) {
+/** Only images carried in the draft itself: a `blob:` address is gone after a reload. */
+function keptSources({ assetSources }: { assetSources: unknown }) {
+  if (!assetSources || typeof assetSources !== 'object') {
+    return undefined
+  }
+
+  const kept = Object.entries(assetSources).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].startsWith('data:image/'),
+  )
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+export function serializeDraft({ garmentId, document, canonical, assetSources }: EditorDraft) {
+  const sources = canonical ? keptSources({ assetSources }) : undefined
+
   return JSON.stringify({
     garmentId: resolveGarmentId({ garmentId }),
     document: cloneDocument({ document }),
+    ...(canonical ? { canonical } : {}),
+    ...(sources ? { assetSources: sources } : {}),
   })
 }
 
@@ -54,11 +74,17 @@ export function parseDraft({ value }: { value: unknown }): EditorDraft | null {
     return null
   }
 
+  // A canonical copy that no longer reads is left out: the projection still opens.
+  const canonical = body.canonical === undefined ? null : readCanonicalDocument({ value: body.canonical })
+  const assetSources = canonical?.ok ? keptSources({ assetSources: body.assetSources }) : undefined
+
   return {
     garmentId: resolveGarmentId({
       garmentId: typeof body.garmentId === 'string' ? body.garmentId : document.garmentId,
     }),
     document,
+    ...(canonical?.ok ? { canonical: canonical.document } : {}),
+    ...(assetSources ? { assetSources } : {}),
   }
 }
 
@@ -150,14 +176,8 @@ async function idbClear() {
   }
 }
 
-export async function saveDraft({
-  garmentId,
-  document,
-}: {
-  garmentId: GarmentId
-  document: DesignDocument
-}) {
-  const payload = serializeDraft({ garmentId, document })
+export async function saveDraft(draft: EditorDraft) {
+  const payload = serializeDraft(draft)
 
   try {
     await idbWrite({ payload })

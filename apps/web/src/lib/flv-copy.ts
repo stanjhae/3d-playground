@@ -117,7 +117,9 @@ export const FLV_COPY = {
   fillTool: 'Fill',
   brushSize: 'Size',
   brushOpacity: 'Opacity',
-  brushHardness: 'Hardness',
+  // The brush's hardness, turned round and said plainly (beginner audit, 10 Dec, P2-1).
+  brushSoftEdge: 'Soft edge',
+  brushCustomColour: 'Custom colour',
   layerRename: 'Rename',
   layerDuplicate: 'Duplicate',
   layerDelete: 'Delete',
