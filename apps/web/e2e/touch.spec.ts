@@ -199,7 +199,7 @@ test('two fingers on the 3D garment resize the selected graphic', async ({ page 
   await expect.poll(async () => (await scale())! > before * 1.3, { timeout: 30_000 }).toBe(true)
 })
 
-test('two fingers on a selected mark on a 2D panel resize and turn it, as one undo step, and leave no stroke', async ({ page }) => {
+test('two fingers on a selected mark on a 2D panel resize and turn it, as one undo step; with Draw they leave it and no stroke', async ({ page }) => {
   test.setTimeout(150_000)
   const email = newEmail({ label: 'touch-panel-pinch' })
   emails.push(email)
@@ -271,11 +271,15 @@ test('two fingers on a selected mark on a 2D panel resize and turn it, as one un
   await page.getByRole('button', { name: 'Redo' }).first().click()
   await expect.poll(async () => (await mark())!.scale, { timeout: 30_000 }).toBeCloseTo(pinched.scale, 3)
 
-  // With Draw, the first finger's stroke is dropped: the pinch leaves no line.
+  // With Draw, a press always draws and picking Draw lets go of the mark
+  // (beginner audit P1-6), so two fingers zoom the panel instead: the mark
+  // stays put, and the first finger's stroke is dropped, leaving no line.
   await chooseTool({ page, tool: 'Draw' })
   await showPanels({ page })
   await pinch({ on: pinched })
-  await expect.poll(async () => (await mark())!.rotation, { timeout: 30_000 }).toBeCloseTo(pinched.rotation - 0.6, 1)
+  const afterDraw = (await mark())!
+  expect(afterDraw.scale).toBeCloseTo(pinched.scale, 3)
+  expect(afterDraw.rotation).toBeCloseTo(pinched.rotation, 3)
   expect(await savedStrokes({ page })).toHaveLength(0)
 })
 

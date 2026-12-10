@@ -30,14 +30,15 @@ export function PrintUnitToggle({ className }: { className?: string }) {
           key={option}
           type="button"
           aria-pressed={unit === option}
-          aria-label={option === 'cm' ? 'Centimetres' : 'Inches'}
           onClick={() => setUnit({ unit: option })}
           className={cn(
             'min-h-7 px-2 font-body text-xs',
             unit === option ? 'bg-flv-ink text-white' : 'bg-white text-flv-muted hover:text-flv-accent',
           )}
         >
+          {/* The name keeps the visible "cm" / "in" so voice control finds it (WCAG 2.5.3). */}
           {option}
+          <span className="sr-only"> ({option === 'cm' ? 'centimetres' : 'inches'})</span>
         </button>
       ))}
     </span>
