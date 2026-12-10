@@ -14,7 +14,16 @@ import {
 } from './canonical-document'
 import { hashCanonicalDocument, serializeCanonicalDocument } from './canonical-hash'
 import { DEFAULT_FILL_TILE, getCanonicalDocument, layerPlacement, useEditorStore } from './editor-store'
-import { BASE_FABRIC_IDS, type BaseFabricId, baseFabricFor, getFabricById, offeredFabricIds } from './fabrics'
+import {
+  BASE_FABRIC_IDS,
+  type BaseFabricId,
+  FABRIC_WEIGHT,
+  FABRICS_BY_WEIGHT,
+  M6_FABRIC_IDS,
+  baseFabricFor,
+  getFabricById,
+  offeredFabricIds,
+} from './fabrics'
 import { fabricSurface, toRenderDocument } from './render-projection'
 
 /**
@@ -187,17 +196,37 @@ describe('the fabric picker in the store', () => {
     expect(useEditorStore.getState().baseFabricId).toBe('chiffon')
     const options = fabricOptions({ selected: useEditorStore.getState().baseFabricId })
     expect(options.filter((option) => option.pressed).map((option) => option.id)).toEqual(['chiffon'])
-    expect(options.map((option) => option.id)).toEqual(offeredFabricIds({ order: BASE_FABRIC_IDS }))
+    expect(options.map((option) => option.id)).toEqual(offeredFabricIds({ order: FABRICS_BY_WEIGHT }))
     expect(options.every((option) => option.map?.startsWith('/fabrics/'))).toBe(true)
   })
 
   test('the M6 cloths are offered only behind VITE_MORE_FABRICS, but a saved one always shows', () => {
     const ids = ({ selected, more }: { selected: BaseFabricId | null; more: boolean }) =>
       fabricOptions({ selected, more }).map((option) => option.id)
+    const firstTen = FABRICS_BY_WEIGHT.filter((id) => !(M6_FABRIC_IDS as readonly string[]).includes(id))
 
-    expect(ids({ selected: null, more: true })).toEqual([...BASE_FABRIC_IDS])
-    expect(ids({ selected: null, more: false })).toEqual(BASE_FABRIC_IDS.slice(0, 10))
-    expect(ids({ selected: 'velvet', more: false })).toEqual([...BASE_FABRIC_IDS.slice(0, 10), 'velvet'])
+    expect(ids({ selected: null, more: true })).toEqual([...FABRICS_BY_WEIGHT])
+    expect(ids({ selected: null, more: false })).toEqual(firstTen)
+    expect(ids({ selected: 'velvet', more: false })).toEqual([...firstTen, 'velvet'])
+  })
+
+  test('the list runs lightest to heaviest, every cloth once, with its weight (expert audit P2-4)', () => {
+    expect([...FABRICS_BY_WEIGHT].sort()).toEqual([...BASE_FABRIC_IDS].sort())
+    const rank = { light: 0, medium: 1, heavy: 2 } as const
+    const ranks = FABRICS_BY_WEIGHT.map((id) => rank[FABRIC_WEIGHT[id]])
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+    expect(fabricOptions({ selected: null, more: false }).map((option) => option.id)).toEqual([
+      'chiffon',
+      'silk',
+      'satin',
+      'jersey',
+      'cotton',
+      'linen',
+      'wool',
+      'denim',
+      'canvas',
+      'leather',
+    ])
   })
 
   test('every build reads a design in an M6 cloth', () => {

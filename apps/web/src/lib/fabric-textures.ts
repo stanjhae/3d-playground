@@ -40,7 +40,7 @@ function load({ url, color }: { url: string; color: boolean }) {
       texture.colorSpace = color ? SRGBColorSpace : NoColorSpace
       texture.wrapS = RepeatWrapping
       texture.wrapT = RepeatWrapping
-      texture.anisotropy = 4
+      texture.anisotropy = 8
       texture.name = url
       loaded.set(url, texture)
       return texture

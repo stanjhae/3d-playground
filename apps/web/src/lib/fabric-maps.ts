@@ -31,6 +31,37 @@ export const FABRIC_MAP_SRC = {
 
 export type FabricMapId = keyof typeof FABRIC_MAP_SRC
 
+/**
+ * How many millimetres of cloth one tile of each map covers
+ * (`fabric-scale.ts`), from the yarn, stitch or grain it draws
+ * (scripts/build-fabric-maps.mjs, 128 texels a tile): denim's 3/1 wale is
+ * 4 texels, so 32 wales of about 1.25 mm; canvas's and linen's yarn 4
+ * texels, about 1 mm; corduroy's wale 8 texels, about 11 to the inch.
+ */
+export const FABRIC_MAP_TILE_MM: Record<FabricMapId, number> = {
+  'cotton-weave': 16,
+  'silk-shine': 64,
+  'wool-nap': 64,
+  'denim-twill': 40,
+  'leather-grain': 48,
+  'linen-slub': 32,
+  'satin-sheen': 12,
+  'jersey-knit': 26,
+  'chiffon-gauze': 8,
+  'canvas-duck': 32,
+  'velvet-pile': 120,
+  'corduroy-wale': 37,
+  'tweed-herringbone': 64,
+  'organza-net': 6,
+  'crepe-pebble': 16,
+  'vinyl-gloss': 48,
+}
+
+/** A map's tile size, mm; an unknown one's as cotton's. */
+export function fabricMapTileMm({ mapId }: { mapId?: string }) {
+  return isFabricMapId(mapId) ? FABRIC_MAP_TILE_MM[mapId] : FABRIC_MAP_TILE_MM['cotton-weave']
+}
+
 /** The cloths with a grain normal map of their own. */
 const GRAIN_NORMAL_MAP_IDS: ReadonlySet<string> = new Set([
   'leather-grain',

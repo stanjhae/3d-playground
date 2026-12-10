@@ -255,4 +255,9 @@ describe('isUntitled', () => {
     expect(isUntitled({ title: 'Untitled No. 5' })).toBe(false)
     expect(isUntitled({ title: 'Midnight tee' })).toBe(false)
   })
+
+  test('the zip jacket answers to its old name too', () => {
+    expect(isUntitled({ title: 'Untitled zip jacket' })).toBe(true)
+    expect(isUntitled({ title: 'Untitled coat' })).toBe(true)
+  })
 })

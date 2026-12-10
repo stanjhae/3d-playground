@@ -55,7 +55,8 @@ export const HOUSE_COPY = {
   fabric: 'Fabric',
   surface: 'Surface',
   fabricHint: 'How the cloth catches the light and hangs. Your colour stays.',
-  surfaceHint: 'The texture woven into the cloth: knit, twill, quilting. It changes the feel, not the colour.',
+  // Knit and quilting aren't woven (expert audit P2-3).
+  surfaceHint: 'The cloth’s surface texture — jersey knit, twill, rib or quilting. It changes how the cloth looks and feels, not its colour.',
   solid: 'Solid',
   gradient: 'Gradient',
   avatar: 'Avatar',

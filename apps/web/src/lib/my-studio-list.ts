@@ -164,7 +164,9 @@ export function untitledTitle({ garmentId }: { garmentId: string }) {
  */
 export function isUntitled({ title }: { title: string }) {
   const name = title.trim().toLowerCase()
-  return GARMENTS.some((garment) => untitledTitle({ garmentId: garment.id }).toLowerCase() === name)
+  return GARMENTS.some((garment) =>
+    [garment.label, ...(garment.formerLabels ?? [])].some((label) => `untitled ${label.toLowerCase()}` === name),
+  )
 }
 
 /** The garment a saved document is drawn on, from its own template. */

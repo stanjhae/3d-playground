@@ -312,7 +312,7 @@ test('the gown has no Pattern switch, and the coat says it is simplified before 
   await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).toHaveCount(0)
 
   // The coat's pieces are simpler than its model: it says so, and asks first.
-  await open({ label: /^Coat/, button: 'Create a coat' })
+  await open({ label: /^Zip jacket/, button: 'Create a zip jacket' })
   await expect(page.getByTestId('pattern-simplified')).toContainText('simplified')
   // It asks in the studio's own dialog (MVP pass, 8 Dec), not the browser's.
   const ask = page.getByRole('dialog', { name: 'Turn Pattern on?' })

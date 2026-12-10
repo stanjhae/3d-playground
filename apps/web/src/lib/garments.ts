@@ -51,6 +51,10 @@ export type StructuralField = {
 export type GarmentEntry = {
   id: GarmentId
   label: string
+  /** A fuller name where there is room (the Garment step's details); `label` when unset. */
+  longLabel?: string
+  /** Labels it was shown under before: designs saved then still carry "Untitled <old label>". */
+  formerLabels?: readonly string[]
   src: string
   parts: readonly GarmentPart[]
   rail: boolean
@@ -191,13 +195,18 @@ export const GARMENTS: readonly GarmentEntry[] = [
     },
   },
   {
+    // Named for what the model is (expert audit P1-8): a funnel-neck,
+    // zip-through, drop-shoulder jacket with cuffs and a drawcord hem, hip
+    // length; not a coat. The id stays `coat`: saved designs and links name it.
     id: 'coat',
-    label: 'Coat',
+    label: 'Zip jacket',
+    longLabel: 'Funnel-neck zip jacket',
+    formerLabels: ['Coat'],
     src: '/models/coat.glb',
     parts: partsNamed({ ids: ['body', 'hardware'] }),
     rail: true,
     credit: {
-      label: 'Coat by Style3D CG',
+      label: 'Jacket by Style3D CG',
       author: 'Style3D CG',
       href: 'https://sketchfab.com/3d-models/black-jacket-coat-2181e25803164fd690c0debb4d4f391a',
       ...STYLE3D_LICENSE,

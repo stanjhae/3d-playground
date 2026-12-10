@@ -1,6 +1,7 @@
 import {
   Color,
   Material,
+  type Matrix4,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -13,8 +14,9 @@ import {
 } from 'three'
 
 import type { MaterialOverride } from './design-schema'
-import { detailNormalMap, resolveDetail, type SurfaceChoice } from './fabric-detail'
-import { customMapKey, surfaceMapKey } from './fabric-maps'
+import { detailNormalMapAt, resolveDetail, type SurfaceChoice } from './fabric-detail'
+import { customMapKey, fabricMapTileMm, surfaceMapKey } from './fabric-maps'
+import { DEFAULT_FABRIC_UV_MM, measureFabricUvMm, physicalRepeat } from './fabric-scale'
 import { getFabricForOverride } from './fabrics'
 import { overrideMatchesMesh } from './mesh-match'
 
@@ -247,6 +249,7 @@ function applyOverrideToMaterial({
   surfaceMaps,
   custom,
   surface,
+  uvMm,
 }: {
   material: MeshStandardMaterial
   override: MaterialOverride
@@ -254,6 +257,8 @@ function applyOverrideToMaterial({
   surfaceMaps?: SurfaceMaps
   custom?: CustomMaps
   surface?: SurfaceChoice
+  /** Millimetres one unit of the piece's fabric UVs spans (`measureFabricUvMm`). */
+  uvMm?: number
 }) {
   const nextMaterial = toPhysicalMaterial({ material })
   // Set again below only while an imported fabric's colour map is drawn.
@@ -304,7 +309,8 @@ function applyOverrideToMaterial({
     nextMaterial.clearcoat = 0
   }
 
-  const repeat = fabric?.mapRepeat ?? 3
+  // Every map at the cloth's real size on this piece (expert audit P1-5).
+  const repeat = physicalRepeat({ uvMm, tileMm: fabricMapTileMm({ mapId: override.mapId }) })
 
   // A chosen fabric brings its own relief, or none: a model's own normal map
   // or an earlier fabric's never shows through it. A colour alone leaves the
@@ -312,8 +318,9 @@ function applyOverrideToMaterial({
   // when it names one, else its own grain map (leather, velvet, corduroy…),
   // laid on in step with its colour map. A Surface choice overrides either.
   if (override.mapId !== undefined) {
+    const ownDetail = override.detailId ?? fabric?.detailId
     const detail = resolveDetail({
-      detailId: override.detailId ?? fabric?.detailId,
+      detailId: ownDetail,
       detailScale: override.detailScale ?? fabric?.detailScale,
       surface,
     })
@@ -322,7 +329,9 @@ function applyOverrideToMaterial({
       : null
     const scale = detail?.scale ?? (grain ? (fabric?.grainScale ?? 1) : 1)
 
-    nextMaterial.normalMap = detail ? detailNormalMap({ id: detail.id }) : grain
+    nextMaterial.normalMap = detail
+      ? detailNormalMapAt({ id: detail.id, uvMm, unitMm: detail.id === ownDetail ? fabric?.detailMm : undefined })
+      : grain
     nextMaterial.normalScale = new Vector2(scale, scale)
     nextMaterial.userData.detailId = detail?.id ?? (grain ? 'grain' : 'none')
     // A coat (leather, vinyl) follows the grain it sits on.
@@ -342,7 +351,7 @@ function applyOverrideToMaterial({
   // An imported fabric draws its own maps, to its own scale, in place of the
   // closest preset's (which drew until they loaded).
   if (custom && override.custom) {
-    applyCustomMaps({ material: nextMaterial, custom, settings: override.custom, override, surface })
+    applyCustomMaps({ material: nextMaterial, custom, settings: override.custom, override, surface, uvMm })
   }
 
   sealClothMaterial({ material: nextMaterial })
@@ -364,14 +373,20 @@ function applyCustomMaps({
   settings,
   override,
   surface,
+  uvMm = DEFAULT_FABRIC_UV_MM,
 }: {
   material: MeshPhysicalMaterial
   custom: CustomMaps
   settings: NonNullable<MaterialOverride['custom']>
   override: MaterialOverride
   surface?: SurfaceChoice
+  uvMm?: number
 }) {
-  const { repeat } = settings
+  // The stored repeat is per `FABRIC_REPEAT_MM` of cloth (`customFabricRepeat`);
+  // this piece's UV unit spans `uvMm`, so the scan keeps its real size here too.
+  const scale = uvMm / DEFAULT_FABRIC_UV_MM
+  const scaled = (value: number) => (scale === 1 ? value : Math.round(value * scale * 1000) / 1000)
+  const repeat = [scaled(settings.repeat[0]), scaled(settings.repeat[1])] as const
 
   material.map = custom.color ? cloneFabricMap({ map: custom.color, repeat }) : null
 
@@ -413,6 +428,7 @@ function applyOverrideToSlot({
   surfaceMaps,
   custom,
   surface,
+  uvMm,
 }: {
   material: Material
   override: MaterialOverride
@@ -420,12 +436,36 @@ function applyOverrideToSlot({
   surfaceMaps?: SurfaceMaps
   custom?: CustomMaps
   surface?: SurfaceChoice
+  uvMm?: number
 }) {
   if (!(material instanceof MeshStandardMaterial)) {
     return material
   }
 
-  return applyOverrideToMaterial({ material, override, map, surfaceMaps, custom, surface })
+  return applyOverrideToMaterial({ material, override, map, surfaceMaps, custom, surface, uvMm })
+}
+
+/**
+ * Stamps each cloth piece with how many millimetres a unit of its fabric
+ * UVs spans, measured in the garment's own frame (`toGarment`, metres), so
+ * its fabric is laid at its real size (`fabric-scale.ts`). A piece without
+ * a measure (hardware, collapsed UVs) takes `DEFAULT_FABRIC_UV_MM`.
+ */
+export function stampFabricUvScale({ meshes, toGarment }: { meshes: readonly Mesh[]; toGarment: readonly Matrix4[] }) {
+  meshes.forEach((mesh, index) => {
+    const uvMm = measureFabricUvMm({ geometry: mesh.geometry, matrix: toGarment[index] })
+
+    if (uvMm === undefined) {
+      delete mesh.userData.fabricUvMm
+    } else {
+      mesh.userData.fabricUvMm = uvMm
+    }
+  })
+}
+
+function fabricUvMmOf({ node }: { node: Object3D }) {
+  const value = node.userData.fabricUvMm
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
 function findOverrideForMesh({
@@ -530,10 +570,11 @@ export function applyDesignOverrides({
       ? { rough: maps?.[surfaceMapKey({ mapId, kind: 'rough' })], normal: maps?.[surfaceMapKey({ mapId, kind: 'normal' })] }
       : undefined
     const custom = customMapsFor({ override, maps })
+    const uvMm = fabricUvMmOf({ node })
 
     if (Array.isArray(node.material)) {
       node.material = node.material.map((material) =>
-        applyOverrideToSlot({ material, override, map, surfaceMaps, custom, surface }),
+        applyOverrideToSlot({ material, override, map, surfaceMaps, custom, surface, uvMm }),
       )
       return
     }
@@ -545,6 +586,7 @@ export function applyDesignOverrides({
       surfaceMaps,
       custom,
       surface,
+      uvMm,
     })
   })
 
