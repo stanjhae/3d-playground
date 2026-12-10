@@ -42,7 +42,7 @@ import { createPanelPointAt } from './panel-point-at'
 
 const COLLAR_REFUSALS: Record<string, string> = {
   hoodie: 'The hood is sewn into this hoodie’s neckline, so there’s no open neck for a collar.',
-  coat: 'This coat already has its own collar.',
+  coat: 'This zip jacket already has its own collar.',
   jacket: 'This jacket already has its own collar.',
   suit: 'This suit already has its own collar.',
   tailored: 'This jacket already has its own collar.',
