@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { scrubEvent, scrubUrl, sentryDsn, sentryOptions } from './sentry-config'
+import { IGNORE_SPANS, scrubEvent, scrubSpan, scrubUrl, sentryDsn, sentryOptions } from './sentry-config'
 
 const DSN = 'https://pub@o1.ingest.de.sentry.io/77'
 
@@ -46,5 +46,44 @@ describe('the Sentry SDK setup', () => {
     expect(event.user).toBeUndefined()
     expect(event.request?.url).toBe('https://site.example/s/:slug')
     expect(event.spans?.[0]?.description).toBe('GET /api/flp/designs/:id')
+  })
+
+  test('streamed spans lose identifiers in their name and URL attributes (beta audit P2-3)', () => {
+    const span = scrubSpan({
+      name: 'GET /api/flp/public/midnight-bold-e0jx/remix',
+      attributes: {
+        'url.full': { value: 'https://beta.example/api/flp/public/midnight-bold-e0jx/remix?token=SECRET123', type: 'string' },
+        'url.path': '/api/flp/public/u/someone-handle',
+        'http.response.status_code': { value: 200, type: 'integer' },
+        'sentry.op': { value: 'http.client', type: 'string' },
+        note: 'for someone@example.com',
+      },
+    })
+
+    expect(JSON.stringify(span)).not.toMatch(/midnight-bold|someone|SECRET123/)
+    expect(span.name).toBe('GET /api/flp/public/:slug/remix')
+    expect(span.attributes['url.full']).toEqual({ value: 'https://beta.example/api/flp/public/:slug/remix', type: 'string' })
+    expect(span.attributes['url.path']).toBe('/api/flp/public/u/:handle')
+    expect(span.attributes['http.response.status_code']).toEqual({ value: 200, type: 'integer' })
+    expect(span.attributes['sentry.op']).toEqual({ value: 'http.client', type: 'string' })
+  })
+
+  test('URLs of designs, profiles and matchups name the page, not the thing', () => {
+    expect(scrubUrl('/api/flp/designs/0b5c3c2e-3a7e-4c3a-9a7e-2f0a1b2c3d4e/versions')).toBe('/api/flp/designs/:id/versions')
+    expect(scrubUrl('/u/someone-handle')).toBe('/u/:handle')
+    expect(scrubUrl('/m/head-to-head-x1')).toBe('/m/:slug')
+    expect(scrubUrl('/api/flp/public/matchups/head-to-head-x1/card')).toBe('/api/flp/public/matchups/:slug/card')
+  })
+
+  test('scrubs spans as they stream, and leaves out one span per loaded file', () => {
+    const options = sentryOptions({ dsn: DSN, env: {}, replay: false })
+    const span = options.beforeSendSpan({ name: 'GET /s/a-shared-slug', attributes: {} })
+
+    expect(span.name).toBe('GET /s/:slug')
+    expect(options.ignoreSpans).toEqual(IGNORE_SPANS)
+    expect(IGNORE_SPANS.some(({ op }) => op.test('resource.script'))).toBe(true)
+    expect(IGNORE_SPANS.some(({ op }) => op.test('http.client'))).toBe(false)
+    // Ignored with span streaming, and the SDK warns when it is set.
+    expect(options).not.toHaveProperty('beforeSendTransaction')
   })
 })
