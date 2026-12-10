@@ -7,6 +7,7 @@ import {
   callerSubject,
   clientAddress,
   decisionFromWait,
+  limitAddress,
   limiterCall,
   requestLimitsApply,
   takePublicToken,
@@ -46,6 +47,33 @@ describe('who is counted', () => {
     expect(await callerSubject({ address: '203.0.113.9', secret: 'a' })).toBe(one)
     expect(await callerSubject({ address: '203.0.113.9', secret: 'b' })).not.toBe(one)
     expect(await callerSubject({ address: '203.0.113.10', secret: 'a' })).not.toBe(one)
+  })
+
+  test('an IPv6 address counts by its /64, so stepping through the range changes nothing', async () => {
+    expect(limitAddress({ address: '2001:db8:1:2:3:4:5:6' })).toBe('2001:db8:1:2::/64')
+    expect(limitAddress({ address: '2001:0DB8:0001:0002:ffff:ffff:ffff:ffff' })).toBe('2001:db8:1:2::/64')
+    expect(limitAddress({ address: '2001:db8:1:2::' })).toBe('2001:db8:1:2::/64')
+    expect(limitAddress({ address: '2001:db8::5' })).toBe('2001:db8:0:0::/64')
+    expect(limitAddress({ address: '::1' })).toBe('0:0:0:0::/64')
+    expect(limitAddress({ address: '[2001:db8:1:2::9]' })).toBe('2001:db8:1:2::/64')
+    expect(limitAddress({ address: 'fe80::1%eth0' })).toBe('fe80:0:0:0::/64')
+    expect(limitAddress({ address: '2001:db8:1:3::1' })).not.toBe(limitAddress({ address: '2001:db8:1:2::1' }))
+
+    const one = await callerSubject({ address: '2001:db8:1:2::1', secret: 'a' })
+    expect(await callerSubject({ address: '2001:db8:1:2:abcd:ef01:2345:6789', secret: 'a' })).toBe(one)
+    expect(await callerSubject({ address: '2001:db8:1:3::1', secret: 'a' })).not.toBe(one)
+  })
+
+  test('an IPv4-mapped address counts as the IPv4 address; anything else is kept as it is', async () => {
+    expect(limitAddress({ address: '::ffff:203.0.113.9' })).toBe('203.0.113.9')
+    expect(limitAddress({ address: '::ffff:cb00:7109' })).toBe('203.0.113.9')
+    expect(await callerSubject({ address: '::ffff:203.0.113.9', secret: 'a' })).toBe(
+      await callerSubject({ address: '203.0.113.9', secret: 'a' }),
+    )
+
+    for (const address of ['203.0.113.9', 'local', '1:2:3', '1::2::3', 'g::1', '1:2:3:4:5:6:7:8:9', '::ffff:1.2.3.999']) {
+      expect(limitAddress({ address })).toBe(address)
+    }
   })
 })
 

@@ -211,6 +211,27 @@ describe('restore flow (S08 #177)', () => {
     expect(outcome).toMatchObject({ ok: false, step: 'restore' })
   })
 
+  test('a restore that throws releases autosave and reports a restore failure', async () => {
+    const { controller, calls } = fakeController({ status: 'unsaved' })
+
+    const outcome = await restoreFromHistory({
+      fromSeq: 2,
+      saveFirst: false,
+      controller,
+      mutationKey: 'k',
+      restore: async () => {
+        throw new Error('session lookup failed')
+      },
+      reload: async () => {
+        calls.push('reload')
+        return true
+      },
+    })
+
+    expect(calls).toEqual(['hold', 'release'])
+    expect(outcome).toEqual({ ok: false, step: 'restore', message: 'Could not reach the server' })
+  })
+
   test('refuses while the design is in conflict', async () => {
     const { controller, calls } = fakeController({ status: 'conflict' })
 

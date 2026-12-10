@@ -7,7 +7,7 @@ import { SHARE_CARD } from '../share-card.ts'
 import { type MatchupStateRow, currentMatchupCard, isMatchupSlug, matchupCardPath, matchupPath } from './matchups.ts'
 import { PUBLIC_CACHE_CONTROL, PUBLIC_ROBOTS, type PublishedDesign, findPublishedDesign } from './publication.ts'
 import { type FlpServerEnv, flpServerEnv } from './server.ts'
-import { SHELL_PATH, shareImage, shareStatus } from './share-page.ts'
+import { fetchShell, shareImage, shareStatus } from './share-page.ts'
 
 /**
  * `/m/:slug` for every visitor: the app shell with the matchup's own link
@@ -112,15 +112,6 @@ export async function matchupPreview({
   }
 }
 
-async function fetchShell(origin: string) {
-  try {
-    const response = await fetch(`${origin}${SHELL_PATH}`, { headers: { Accept: 'text/html' } })
-    return response.ok ? await response.text() : null
-  } catch {
-    return null
-  }
-}
-
 function siteHead({ origin }: { origin: string }) {
   return lookCardHead({
     title: MATCHUP_CALL,
@@ -144,6 +135,8 @@ export async function handleMatchupPage({
 }) {
   const url = new URL(request.url)
   const slug = url.searchParams.get('slug') ?? url.pathname.match(/^\/m\/([^/]+)\/?$/)?.[1] ?? null
+  // Every outcome serves the shell: fetch it alongside the limiter and the read.
+  const shellLoad = loadShell(url.origin).catch(() => null)
   const decision = await limiter({ request, bucket: 'share_page' })
   let readFailed = false
   let preview: MatchupPreview | null = null
@@ -175,7 +168,7 @@ export async function handleMatchupPage({
   }
 
   const head = preview ? matchupHead({ origin: url.origin, preview }) : `${siteHead({ origin: url.origin })}\n${NOINDEX_TAG}`
-  const shell = await loadShell(url.origin)
+  const shell = await shellLoad
   // Without the shell (e.g. a protected preview deployment), crawlers still get the card.
   const html = shell
     ? replaceSiteHead({ shell, head })

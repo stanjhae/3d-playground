@@ -14,7 +14,7 @@ vi.mock('../auth/supabase-client.ts', () => ({
 }))
 
 const { applySession, useSessionStore } = await import('../auth/session-store.ts')
-const { listOwnedDesigns } = await import('./client.ts')
+const { call, listOwnedDesigns } = await import('./client.ts')
 
 function signedInAs({ token }: { token: string }) {
   applySession({ session: { access_token: token, user: { id: 'user-a', email: 'a@example.test' } } as never })
@@ -49,7 +49,11 @@ describe('API client and an unaccepted session', () => {
   })
 
   test('when renewal fails (deleted or revoked account) the session ends', async () => {
-    auth.refreshSession.mockResolvedValue({ data: { session: null }, error: { message: 'User not found' } })
+    const { AuthApiError } = await import('@supabase/auth-js')
+    auth.refreshSession.mockResolvedValue({
+      data: { session: null },
+      error: new AuthApiError('User from sub claim in JWT does not exist', 403, 'user_not_found'),
+    })
     const fetchImpl = vi.fn().mockResolvedValue(respond(401, { error: { code: 'unauthenticated' } }))
 
     const result = await listOwnedDesigns({ fetchImpl })
@@ -58,6 +62,42 @@ describe('API client and an unaccepted session', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(useSessionStore.getState()).toMatchObject({ status: 'signed-out', account: null })
+  })
+
+  test('when renewal cannot reach the auth server the session stays and the call fails as network', async () => {
+    const { AuthRetryableFetchError } = await import('@supabase/auth-js')
+    auth.refreshSession.mockResolvedValue({ data: { session: null }, error: new AuthRetryableFetchError('Failed to fetch', 0) })
+    const fetchImpl = vi.fn().mockResolvedValue(respond(401, { error: { code: 'unauthenticated' } }))
+
+    const result = await call({ path: 'designs', method: 'POST', body: {}, fetchImpl })
+
+    expect(result).toMatchObject({ ok: false, code: 'network' })
+    expect(auth.signOut).not.toHaveBeenCalled()
+    expect(useSessionStore.getState()).toMatchObject({ status: 'signed-in', accessToken: 'old' })
+  })
+
+  test('an auth server failure (5xx) while renewing does not sign out either', async () => {
+    auth.refreshSession.mockResolvedValue({ data: { session: null }, error: { message: 'Bad gateway', status: 502 } })
+    const fetchImpl = vi.fn().mockResolvedValue(respond(401, { error: { code: 'unauthenticated' } }))
+
+    const result = await call({ path: 'designs', method: 'POST', body: {}, fetchImpl })
+
+    expect(result).toMatchObject({ ok: false, code: 'network' })
+    expect(auth.signOut).not.toHaveBeenCalled()
+  })
+
+  test('a 200 that is not JSON (a captive portal, a proxy) is a network failure, not empty data', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response('<html>Sign in to Wi-Fi</html>', { status: 200 }))
+
+    const result = await call({ path: 'designs/d1/versions', method: 'POST', body: {}, fetchImpl })
+
+    expect(result).toMatchObject({ ok: false, code: 'network' })
+  })
+
+  test('a 204 is still ok with no data', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(respond(204))
+
+    expect(await call({ path: 'designs/d1', method: 'DELETE', fetchImpl })).toEqual({ ok: true, data: null })
   })
 
   test('other errors do not touch the session', async () => {
@@ -70,7 +110,6 @@ describe('API client and an unaccepted session', () => {
   })
 
   test('a read that fails for a moment is retried; a write is not', async () => {
-    const { call } = await import('./client.ts')
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(respond(500, { error: { code: 'internal', message: 'Something went wrong' } }))

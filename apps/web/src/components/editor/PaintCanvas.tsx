@@ -52,7 +52,6 @@ import {
 } from '../../lib/layer-hit'
 import { paintSurfacePanels } from '../../lib/paint-layout'
 import { createLiveAtlas } from '../../lib/paint-atlas'
-import { LIVE_STROKE_CACHE } from '../../lib/studio-flags'
 import { SELECTION_COLOR } from '../../lib/selection-chrome'
 import { ACTIVE_OUTLINE_COLOR, OUTLINE_COLOR, OUTLINE_GROUND, outlineViewDocument } from '../../lib/outline-view'
 import { useTextFacesVersion } from '../../lib/text-faces'
@@ -1875,7 +1874,7 @@ export function PaintCanvas({
   // Words draw in a fallback until their face loads, then redraw (#155).
   const textFaces = useTextFacesVersion()
   // Its own cache: the 2D panel draws pending words in a stand-in face.
-  const [liveAtlas] = useState(() => createLiveAtlas({ enabled: LIVE_STROKE_CACHE }))
+  const [liveAtlas] = useState(() => createLiveAtlas())
   const [draftWord, setDraftWord] = useState('')
   const [editingWord, setEditingWord] = useState(false)
   const lgUp = useLgUp()
