@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 
 import { cn } from '../../lib/cn'
+import { reportCaught } from '../../lib/error-reporter'
 import { SKETCH_EXAMPLES, type SketchExample } from '../../lib/sketch/examples'
 import { FIGURE } from '../../lib/sketch/figure'
 import { type HistoryAction, sketchHistory, startHistory } from '../../lib/sketch/history'
@@ -47,7 +48,7 @@ const quietButton =
 
 function downloadSheet(paper: 'a4' | 'letter') {
   if (import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true') {
-    void import('../../lib/capture/client').then((client) => client.downloadSheet(paper))
+    void import('../../lib/capture/client').then((client) => client.downloadSheet(paper)).catch(reportCaught)
   }
 }
 

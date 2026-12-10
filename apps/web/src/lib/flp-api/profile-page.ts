@@ -8,7 +8,7 @@ import { type PublicLimiter, sharedLimiter } from '../rate-limit.ts'
 import { SHARE_CARD } from '../share-card.ts'
 import { type PublicProfile, readPublicProfile } from './publication.ts'
 import { type FlpServerEnv, flpServerEnv } from './server.ts'
-import { SHELL_PATH, shareStatus } from './share-page.ts'
+import { fetchShell, shareStatus } from './share-page.ts'
 
 /**
  * `/u/:handle` for every visitor (`api/og-profile.ts`): the app shell with
@@ -73,17 +73,6 @@ export function profileHead({ origin, profile }: { origin: string; profile: Publ
   })
 }
 
-/** The built app shell, from this deployment's own origin (`SHELL_PATH`). */
-async function fetchShell(origin: string) {
-  try {
-    const response = await fetch(`${origin}${SHELL_PATH}`, { headers: { Accept: 'text/html' } })
-    return response.ok ? await response.text() : null
-  } catch {
-    return null
-  }
-}
-
-/** The profile, `'missing'` for an unknown or private one, or null when it couldn't be read. */
 async function loadProfile({ env, handle }: { env: FlpServerEnv; handle: string }) {
   const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
   // The API's own read, so the page and `/api/flp/public/u/:handle` can't disagree on who is public.

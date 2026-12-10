@@ -272,17 +272,34 @@ export function parseRenderUpload({ value }: { value: unknown }):
   }
 }
 
+/** The 500 every route here answers when the database can't. */
+const internalBody = { error: { code: 'internal', message: 'Something went wrong' } } as const
+
+/**
+ * The caller's design, null when they have none with this id, or `'failed'`
+ * when the database didn't answer: a failed read isn't "not found".
+ */
 async function ownedDesign({ asUser, designId }: { asUser: SupabaseClient; designId: string }) {
-  const { data } = await asUser
+  const { data, error } = await asUser
     .from('designs')
     .select('id, owner_id, head_seq, title')
     .eq('id', designId)
     .maybeSingle()
 
+  if (error) {
+    console.error('flp owned design read failed', { code: error.code })
+    return 'failed' as const
+  }
+
   return data as { id: string; owner_id: string; head_seq: number | null; title: string } | null
 }
 
-async function readyRenderKinds({
+/**
+ * The ready views of one version: where each is stored, and the hash
+ * recorded for it at upload (P02 #180), from one read. Throws when the
+ * database can't answer.
+ */
+async function readyRenders({
   client,
   designId,
   seq,
@@ -293,7 +310,7 @@ async function readyRenderKinds({
 }) {
   const { data, error } = await client
     .from('render_artifacts')
-    .select('kind, storage_path')
+    .select('kind, storage_path, sha256')
     .eq('design_id', designId)
     .eq('version_seq', seq)
     .eq('status', 'ready')
@@ -302,19 +319,15 @@ async function readyRenderKinds({
     throw new Error('render read failed', { cause: error })
   }
 
-  return new Map((data ?? []).map((row) => [row.kind as string, row.storage_path as string]))
+  const rows = data ?? []
+  return {
+    paths: new Map(rows.map((row) => [row.kind as string, row.storage_path as string])),
+    hashes: new Map(rows.map((row) => [row.kind as string, row.sha256 as string])),
+  }
 }
 
-/** The hash recorded for each ready view when it was uploaded (P02 #180). */
-async function renderHashes({ client, designId, seq }: { client: SupabaseClient; designId: string; seq: number }) {
-  const { data } = await client
-    .from('render_artifacts')
-    .select('kind, sha256')
-    .eq('design_id', designId)
-    .eq('version_seq', seq)
-    .eq('status', 'ready')
-
-  return new Map((data ?? []).map((row) => [row.kind as string, row.sha256 as string]))
+async function readyRenderKinds(args: { client: SupabaseClient; designId: string; seq: number }) {
+  return (await readyRenders(args)).paths
 }
 
 async function sha256Hex({ bytes }: { bytes: ArrayBuffer }) {
@@ -429,7 +442,12 @@ export async function uploadRenders({
   }
 
   const design = await ownedDesign({ asUser, designId })
-  const { data: version } = design
+
+  if (design === 'failed') {
+    return respond({ status: 500, body: internalBody })
+  }
+
+  const { data: version, error: versionError } = design
     ? await asUser
         .from('design_versions')
         .select(
@@ -438,7 +456,12 @@ export async function uploadRenders({
         .eq('design_id', designId)
         .eq('seq', parsed.seq)
         .maybeSingle()
-    : { data: null }
+    : { data: null, error: null }
+
+  if (versionError) {
+    console.error('flp render version read failed', { code: versionError.code })
+    return respond({ status: 500, body: internalBody })
+  }
 
   if (!design || !version) {
     const error = notFound()
@@ -642,8 +665,12 @@ export async function uploadShareCard({
     return respond({ status: parsed.error.status, body: parsed.error.body })
   }
 
-  const internal = () => respond({ status: 500, body: { error: { code: 'internal', message: 'Something went wrong' } } })
+  const internal = () => respond({ status: 500, body: internalBody })
   const design = await ownedDesign({ asUser, designId })
+
+  if (design === 'failed') {
+    return internal()
+  }
 
   if (!design) {
     const error = notFound()
@@ -753,16 +780,27 @@ export async function readOwnerPublication({
 }) {
   const design = await ownedDesign({ asUser, designId })
 
+  if (design === 'failed') {
+    return respond({ status: 500, body: internalBody })
+  }
+
   if (!design) {
     const error = notFound()
     return respond({ status: error.status, body: error.body })
   }
 
-  const { data } = await asUser
+  const { data, error: readError } = await asUser
     .from('publications')
     .select('slug, status, version_seq, display_name, allow_remix, licence, title')
     .eq('design_id', designId)
     .maybeSingle()
+
+  // A failed read isn't "never published": the panel would offer to publish again.
+  if (readError) {
+    console.error('flp owner publication read failed', { code: readError.code })
+    return respond({ status: 500, body: internalBody })
+  }
+
   const ready = design.head_seq
     ? await readyRenderKinds({ client: asUser, designId, seq: design.head_seq }).catch(() => new Map<string, string>())
     : new Map()
@@ -836,6 +874,10 @@ export async function publishVersion({
   }
 
   const design = await ownedDesign({ asUser, designId })
+
+  if (design === 'failed') {
+    return respond({ status: 500, body: internalBody })
+  }
 
   if (!design) {
     const error = notFound()
@@ -972,6 +1014,11 @@ export type Publication = {
   seq: number
   publishedAt: string
   renderPaths: Map<string, string>
+  /**
+   * Internal: the hash recorded for each ready view at upload, read with
+   * `renderPaths`. A view without one is never streamed.
+   */
+  renderHashes?: Map<string, string>
   /** False for a link-only publication: live at its link, listed nowhere. */
   listed: boolean
   /** The designer's licence; left out reads as all rights reserved (`licenceOf`). */
@@ -1020,7 +1067,7 @@ export async function findPublication({
 
   // The title the owner published with; a later rename shows only after
   // publishing again (#150).
-  const renderPaths = await readyRenderKinds({
+  const { paths: renderPaths, hashes: renderHashes } = await readyRenders({
     client: admin,
     designId: publication.design_id as string,
     seq: publication.version_seq as number,
@@ -1039,6 +1086,7 @@ export async function findPublication({
     seq: publication.version_seq as number,
     publishedAt: publication.published_at as string,
     renderPaths,
+    renderHashes,
     listed: publication.status === 'published',
     licence: licenceOf({ value: publication.licence }),
   }
@@ -1232,7 +1280,7 @@ async function streamRender({ admin, published, kind }: { admin: SupabaseClient;
   // Only the exact bytes validated at upload are ever served (P02 #180):
   // a file replaced or corrupted in storage is refused, not shown.
   const bytes = await data.arrayBuffer()
-  const expected = (await renderHashes({ client: admin, designId: published.designId, seq: published.seq })).get(kind)
+  const expected = published.renderHashes?.get(kind)
 
   if (!expected || (await sha256Hex({ bytes })) !== expected) {
     console.error('flp public render hash mismatch', { slug: published.slug, view: kind })

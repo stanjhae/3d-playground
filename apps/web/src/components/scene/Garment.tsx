@@ -44,7 +44,6 @@ import { useLayerImageLoad } from '../../lib/layer-images'
 import { ATLAS_COMPILER_VERSION, artworkState, useAtlasBuild } from '../../lib/atlas-status'
 import { createLiveAtlas } from '../../lib/paint-atlas'
 import { activeOutlineOpacity, ACTIVE_OUTLINE_HOLD_MS, usePanelPointer, watchPanelPointer } from '../../lib/selection-chrome'
-import { LIVE_STROKE_CACHE } from '../../lib/studio-flags'
 import { hasTrims } from '../../lib/trims/garment-trims'
 import { textFacesVersion, useTextFacesVersion } from '../../lib/text-faces'
 import { detailNormalMap, resolveDetail } from '../../lib/fabric-detail'
@@ -55,7 +54,6 @@ import { createShapeRig, garmentSpacePositions, shapeMapFor } from '../../lib/ga
 import { fitGarment } from '../../lib/garment-fit'
 import { applyFollowedNormals } from '../../lib/deformed-normals'
 import { disposeObjectTree } from '../../lib/dispose-object'
-import { accelerateRaycast } from '../../lib/mesh-bvh'
 import { clearStudioGarment, setStudioGarment } from '../../lib/export/studio-garment'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 import { SelectableMesh } from './SelectableMesh'
@@ -507,8 +505,8 @@ export function SeatedForm({
   const { images: layerImages, settled: imagesSettled } = useLayerImageLoad({ document: inkDocument })
   const textFaces = useTextFacesVersion()
   // Its own cache: the tee leaves pending words out.
-  const [liveAtlas] = useState(() => createLiveAtlas({ enabled: LIVE_STROKE_CACHE }))
-  const [draftAtlas] = useState(() => createLiveAtlas({ enabled: LIVE_STROKE_CACHE }))
+  const [liveAtlas] = useState(() => createLiveAtlas())
+  const [draftAtlas] = useState(() => createLiveAtlas())
   // What each print canvas last showed: the live frame's pixels and the tint and outline drawn over them.
   const lastPaint = useRef(new WeakMap<CanvasTexture, PaintedFrame>())
   // What the cloth was last given to print, so a drag's frames don't rebind it.
@@ -525,7 +523,6 @@ export function SeatedForm({
     stampAncestorNames({ root })
     const baseMaterials = captureMeshMaterials({ root })
     const meshes = listMeshes({ root })
-    meshes.forEach((mesh) => accelerateRaycast({ mesh }))
     // Each mesh into the model's own frame (the body's, on a figure), for the try-on fit.
     root.updateMatrixWorld(true)
     const fromRoot = new Matrix4().copy(root.matrixWorld).invert()
@@ -552,6 +549,28 @@ export function SeatedForm({
   }, [invalidate, shape, shapeRig])
 
   useEffect(() => () => shapeRig.dispose(), [shapeRig])
+
+  // Faster picking (`mesh-bvh.ts`), loaded only where something picks, so
+  // the read-only views (share, landing, thumbnails) never download it.
+  // Until it lands, a raycast tests each triangle: the same hits, slower.
+  useEffect(() => {
+    if (!picking) {
+      return
+    }
+
+    let current = true
+    import('../../lib/mesh-bvh')
+      .then(({ accelerateRaycast }) => {
+        if (current) {
+          meshes.forEach((mesh) => accelerateRaycast({ mesh }))
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      current = false
+    }
+  }, [meshes, picking])
 
   // On a figure, the cloth eases out over its bust and hips; after the shape,
   // and undone before the shape changes again.
@@ -875,13 +894,27 @@ export function SeatedForm({
       draftRef.current = null
       boundInk.current = null
 
+      const disposed = new Set<Material>()
+
       for (const mesh of meshes) {
         for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
           material.dispose()
+          disposed.add(material)
+        }
+      }
+
+      // With a fabric on, the meshes wear override materials, not the bases
+      // cloned for this form (`cloneObjectMaterials`). Only standard
+      // materials are cloned; any other is the loaded model's own, shared.
+      for (const base of baseMaterials.values()) {
+        for (const material of Array.isArray(base) ? base : [base]) {
+          if (material instanceof MeshStandardMaterial && !disposed.has(material)) {
+            material.dispose()
+          }
         }
       }
     },
-    [meshes],
+    [baseMaterials, meshes],
   )
 
   useFrame((_, delta) => {

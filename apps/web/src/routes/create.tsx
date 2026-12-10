@@ -61,6 +61,7 @@ import { resolveUploadedSources, uploadedAssetIds } from '../lib/uploaded-images
 import { AUTH_REQUIRED, getSupabaseClient } from '../lib/auth/supabase-client'
 import { isCanonicalGarment } from '../lib/concept-flags'
 import { loadCloudDesign } from '../lib/cloud-design-load'
+import { reportCaught } from '../lib/error-reporter'
 import { FLV_COPY } from '../lib/flv-copy'
 import {
   allowsDrawView,
@@ -394,6 +395,11 @@ function AtelierHome() {
       }
 
       setCloudStatus('loaded')
+    }).catch((error: unknown) => {
+      if (!cancelled) {
+        reportCaught(error)
+        setCloudStatus('error')
+      }
     })
 
     return () => {

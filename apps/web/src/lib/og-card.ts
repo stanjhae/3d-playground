@@ -4,19 +4,12 @@ import {
   isSafeThumbnail,
   stillImageType,
 } from './look-thumbnail.ts'
+import { escapeHtml } from './html-shell.ts'
 import { LANDING_SEO } from './landing-copy.ts'
 import { OG_IMAGE_PATH, OG_IMAGE_SIZE } from './landing-seo.ts'
 import { SHARE_CARD } from './share-card.ts'
 
 const LOOK_ID_PATTERN = /^[A-Za-z0-9-]+$/
-
-export function escapeXml({ value }: { value: string }) {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-}
 
 export function ogStillRelativePath({
   lookId,
@@ -121,16 +114,16 @@ export function lookCardHead({
   descriptionMax = 160,
   canonical = false,
 }: CardInput) {
-  const safeTitle = escapeXml({
+  const safeTitle = escapeHtml({
     value: title.slice(0, 80) || 'Fashion Leader Vote',
   })
-  const safeDescription = escapeXml({
+  const safeDescription = escapeHtml({
     value:
       (description ?? '').slice(0, descriptionMax) ||
       (author ? `By ${author.slice(0, 40)}` : SITE_TAGLINE),
   })
-  const safeImage = escapeXml({ value: imageUrl })
-  const safePage = escapeXml({ value: pageUrl })
+  const safeImage = escapeHtml({ value: imageUrl })
+  const safePage = escapeHtml({ value: pageUrl })
 
   return cardHeadTags({
     safeTitle,
@@ -139,7 +132,7 @@ export function lookCardHead({
     safePage,
     imageType,
     imageSize: imageWidth && imageHeight ? { width: imageWidth, height: imageHeight } : null,
-    safeAlt: imageAlt ? escapeXml({ value: imageAlt.slice(0, 420) }) : null,
+    safeAlt: imageAlt ? escapeHtml({ value: imageAlt.slice(0, 420) }) : null,
     twitterCard,
     canonical,
   })
@@ -188,7 +181,7 @@ function cardHeadTags({
     <meta property="og:title" content="${safeTitle}" />
     <meta property="og:description" content="${safeDescription}" />
     <meta property="og:image" content="${safeImage}" />
-    <meta property="og:image:type" content="${escapeXml({ value: imageType })}" />${size}${alt}
+    <meta property="og:image:type" content="${escapeHtml({ value: imageType })}" />${size}${alt}
     <meta property="og:url" content="${safePage}" />${canonical ? `
     <link rel="canonical" href="${safePage}" />` : ''}
     <meta name="twitter:card" content="${twitterCard}" />

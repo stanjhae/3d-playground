@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import {
   ERROR_REPORT_LIMITS,
@@ -9,7 +9,7 @@ import {
   scrubText,
   sentryEnvelope,
 } from './error-report'
-import { createErrorReporter, isIgnorable } from './error-reporter'
+import { createErrorReporter, isIgnorable, reportCaught } from './error-reporter'
 
 /** Error reports (O1): what may leave the site. */
 
@@ -132,5 +132,25 @@ describe('createErrorReporter', () => {
     expect(isIgnorable({ error: undefined, message: 'ResizeObserver loop limit exceeded' })).toBe(true)
     expect(isIgnorable({ error: new DOMException('stop', 'AbortError'), message: 'stop' })).toBe(true)
     expect(isIgnorable({ error: new Error('real'), message: 'real' })).toBe(false)
+  })
+})
+
+describe('reportCaught', () => {
+  test('hands a caught error to the browser, so the window handlers report it', () => {
+    const error = new Error('chunk failed')
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+
+    try {
+      reportCaught(error)
+      expect(reportError).toHaveBeenCalledWith(error)
+
+      reportError.mockImplementation(() => {
+        throw new Error('broken')
+      })
+      expect(() => reportCaught(error)).not.toThrow()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

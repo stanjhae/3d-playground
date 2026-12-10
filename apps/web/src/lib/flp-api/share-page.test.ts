@@ -1,9 +1,19 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { shareCardHead } from '../og-card'
+import { injectBeforeRoot, replaceSiteHead } from '../html-shell'
 import { takeEmbeddedPublicDesign } from '../public-embed'
 import { SHARE_STAGE_CLASS as APP_STAGE_CLASS } from '../../components/share/ShareStage'
-import { PUBLIC_PAYLOAD_ELEMENT_ID, SHARE_STAGE_CLASS, SLEEVE_DETAIL_GRID_CLASS, SLEEVE_GRID_CLASS, injectShareHead, shareStatus } from './share-page'
+import {
+  PUBLIC_PAYLOAD_ELEMENT_ID,
+  SHARE_STAGE_CLASS,
+  SLEEVE_DETAIL_GRID_CLASS,
+  SLEEVE_GRID_CLASS,
+  clearShellCache,
+  fetchShell,
+  injectShareHead,
+  shareStatus,
+} from './share-page'
 import type { PublicDesign } from './publication'
 
 const SHELL = `<!doctype html>
@@ -83,6 +93,24 @@ describe('share page head (#182, #184)', () => {
 
     expect(block.slice(0, block.indexOf('</script>'))).not.toMatch(/<\/?script/i)
     expect(html).not.toContain('<script>alert(1)</script>')
+  })
+
+  test('`$` patterns in a title or public name stay as typed (tech pass, Dec 2026)', () => {
+    const words = "a $` $' $& $$ b"
+    const payload: PublicDesign = { ...PAYLOAD, title: words, displayName: words }
+    const html = injectShareHead({ shell: SHELL, head: headFor(payload), payload })
+
+    // Read as replacement patterns, these copied the shell's head and body into the page.
+    expect(html.match(/<html\b/g)).toHaveLength(1)
+    expect(html.match(/<\/head>/g)).toHaveLength(1)
+    expect(html.match(/<div id="root">/g)).toHaveLength(1)
+    expect(html).toContain('<h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">a $` $&#39; $&amp; $$ b</h1>')
+
+    const json = html.slice(html.indexOf('>', html.indexOf(`id="${PUBLIC_PAYLOAD_ELEMENT_ID}"`)) + 1, html.indexOf('</script>', html.indexOf(`id="${PUBLIC_PAYLOAD_ELEMENT_ID}"`)))
+    expect((JSON.parse(json) as PublicDesign).title).toBe(words)
+
+    expect(replaceSiteHead({ shell: SHELL, head: `<title>${words}</title>` })).toContain(`<title>${words}</title>\n  </head>`)
+    expect(injectBeforeRoot({ shell: SHELL, html: `<p>${words}</p>` })).toContain(`<p>${words}</p><div id="root"></div>`)
   })
 
   test('the embedded payload round-trips for its own slug only', () => {
@@ -253,5 +281,34 @@ describe('share page status (tester, 19 Nov: missing pages answered 200)', () =>
   test('over the limit is 429, and any other refusal 503', () => {
     expect(shareStatus({ decision: { allowed: false, reason: 'limited' }, checked: false, found: false })).toBe(429)
     expect(shareStatus({ decision: { allowed: false, reason: 'unavailable' }, checked: false, found: false })).toBe(503)
+  })
+})
+
+describe('the app shell (tech pass, Dec 2026)', () => {
+  afterEach(() => {
+    clearShellCache()
+    vi.unstubAllGlobals()
+  })
+
+  test('a warm instance fetches it once per origin for a few minutes; a failed fetch is tried again', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('down', { status: 503 }))
+      .mockImplementation(async () => new Response(SHELL))
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await fetchShell('https://house.test', 0)).toBeNull()
+    expect(await fetchShell('https://house.test', 1)).toBe(SHELL)
+    expect(await fetchShell('https://house.test', 60_000)).toBe(SHELL)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    await fetchShell('https://other.test', 60_000)
+    await fetchShell('https://house.test', 10 * 60_000)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://house.test/app.html',
+      'https://house.test/app.html',
+      'https://other.test/app.html',
+      'https://house.test/app.html',
+    ])
   })
 })

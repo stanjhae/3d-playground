@@ -3,6 +3,7 @@ import { type SupabaseClient, createClient } from '@supabase/supabase-js'
 import { validateImage } from '../image-validate.ts'
 import { SHARE_CARD } from '../share-card.ts'
 import { type ApiError, apiError } from './contract.ts'
+import { json } from './http.ts'
 import {
   type MatchupStateRow,
   currentMatchupCard,
@@ -51,10 +52,6 @@ export type MatchupServerChecks = {
 export const MATCHUP_CREATE_LIMIT = 10
 
 const BUCKET = 'design-assets'
-
-function json({ status, body }: { status: number; body: unknown }) {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
-}
 
 const fail = (error: ApiError) => json({ status: error.status, body: error.body })
 

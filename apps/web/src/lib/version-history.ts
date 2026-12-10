@@ -638,7 +638,14 @@ export async function restoreFromHistory({
   }
 
   const held = await controller.hold()
-  const result = await restore({ baseSeq: held.headSeq, fromSeq, mutationKey })
+  let result: FlpResult<VersionResponse>
+
+  // A throw must not leave autosave held: it counts as not reaching the server.
+  try {
+    result = await restore({ baseSeq: held.headSeq, fromSeq, mutationKey })
+  } catch {
+    result = { ok: false, code: 'network', message: 'Could not reach the server' }
+  }
 
   if (!result.ok) {
     controller.release()

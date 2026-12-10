@@ -54,14 +54,45 @@ type ShellLoader = (origin: string) => Promise<string | null>
  */
 export const SHELL_PATH = '/app.html'
 
-/** The built app shell, fetched from this deployment's own origin. */
-async function fetchShell(origin: string) {
+/** How long a warm instance reuses the shell it fetched. A deploy gets new instances anyway. */
+const SHELL_TTL_MS = 5 * 60_000
+/** Origins remembered at once: the deployment's own few domains. */
+const SHELL_CACHE_ORIGINS = 8
+const shellCache = new Map<string, { shell: string; expires: number }>()
+
+/**
+ * The built app shell, fetched from this deployment's own origin and kept
+ * for a few minutes per origin. Only a shell that loaded is kept, so a
+ * failed fetch is tried again on the next request.
+ */
+export async function fetchShell(origin: string, now = Date.now()) {
+  const cached = shellCache.get(origin)
+
+  if (cached && cached.expires > now) {
+    return cached.shell
+  }
+
   try {
     const response = await fetch(`${origin}${SHELL_PATH}`, { headers: { Accept: 'text/html' } })
-    return response.ok ? await response.text() : null
+    const shell = response.ok ? await response.text() : null
+
+    if (shell !== null) {
+      if (!shellCache.has(origin) && shellCache.size >= SHELL_CACHE_ORIGINS) {
+        shellCache.clear()
+      }
+
+      shellCache.set(origin, { shell, expires: now + SHELL_TTL_MS })
+    }
+
+    return shell
   } catch {
     return null
   }
+}
+
+/** Forgets every cached shell (tests). */
+export function clearShellCache() {
+  shellCache.clear()
 }
 
 type StaticView = { kind: keyof PublicDesign['renders']; label: string; alt: string }
@@ -214,6 +245,8 @@ export async function handleSharePage({
 }) {
   const url = new URL(request.url)
   const slug = url.searchParams.get('slug') ?? url.pathname.match(/^\/s\/([^/]+)\/?$/)?.[1] ?? undefined
+  // Every outcome serves the shell: fetch it alongside the limiter and the read.
+  const shellLoad = loadShell(url.origin).catch(() => null)
   // Over the limit (P2), the design isn't read or embedded: the page comes
   // back as a 429 with the plain app, which asks the public API itself and
   // says the design can't load right now if that is limited too.
@@ -243,7 +276,7 @@ export async function handleSharePage({
       }
     : null
 
-  const shell = await loadShell(url.origin)
+  const shell = await shellLoad
   // Without the shell (e.g. a protected preview deployment), crawlers still
   // get the card; people get the card's text until the next load.
   const html = shell

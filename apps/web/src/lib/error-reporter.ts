@@ -82,3 +82,21 @@ export function installWindowHandlers({ target, report }: { target: Window; repo
     report({ error: event.reason, mechanism: 'unhandled-rejection' })
   })
 }
+
+/**
+ * Reports an error the page caught and recovered from (a failed lazy load,
+ * a save that threw). The browser's `reportError` fires a window `error`
+ * event, so it reaches {@link installWindowHandlers} (or Sentry, once it
+ * has loaded) like an uncaught one; without it, the console only.
+ */
+export function reportCaught(error: unknown) {
+  try {
+    if (typeof globalThis.reportError === 'function') {
+      globalThis.reportError(error)
+    } else {
+      console.error(error)
+    }
+  } catch {
+    // Reporting must never be the thing that breaks the page.
+  }
+}
