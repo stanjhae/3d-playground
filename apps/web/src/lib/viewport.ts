@@ -37,3 +37,26 @@ export function useLgUp() {
     lgUpServerSnapshot,
   )
 }
+
+const SM_QUERY = '(min-width: 640px)'
+
+function subscribeSmUp(onStoreChange: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return () => {}
+  }
+
+  const media = window.matchMedia(SM_QUERY)
+  media.addEventListener('change', onStoreChange)
+  return () => {
+    media.removeEventListener('change', onStoreChange)
+  }
+}
+
+function smUpSnapshot() {
+  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(SM_QUERY).matches
+}
+
+/** Tailwind's `sm` and up. False in the prerendered page, until hydration. */
+export function useSmUp() {
+  return useSyncExternalStore(subscribeSmUp, smUpSnapshot, () => false)
+}

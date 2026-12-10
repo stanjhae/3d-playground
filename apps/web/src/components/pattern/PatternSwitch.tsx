@@ -59,7 +59,8 @@ export function PatternSwitch() {
 
             setAsking('off')
           }}
-          className="size-5 shrink-0 accent-flv-accent"
+          // 24 px, the smallest tap target (WCAG 2.5.8; beta audit P2-7).
+          className="size-6 shrink-0 accent-flv-accent"
         />
       </label>
       <ConfirmDialog
