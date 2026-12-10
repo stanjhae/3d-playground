@@ -67,6 +67,9 @@ const ACTION_LABELS: Record<string, string> = {
   report_hide: 'Hid reported content',
   hold_clear: 'Cleared a hold',
   export: 'Downloaded a CSV',
+  hold: 'Took a design down and held it',
+  comment_hide: 'Hid a comment',
+  comment_unhide: 'Showed a comment again',
 }
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action

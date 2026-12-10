@@ -15,14 +15,14 @@ import { PanelTitle, muted, quietButton } from './ui.tsx'
  * and tabs hide when printing).
  */
 
-export const KIT = [
+const KIT = [
   { id: 'script', label: 'Usability script', file: 'usability-script.md', source: usabilityScript },
   { id: 'screener', label: 'Screener', file: 'screener.md', source: screener },
   { id: 'sus', label: 'SUS questionnaire', file: 'sus.md', source: sus },
   { id: 'numbers', label: 'Reading the numbers', file: 'reading-the-numbers.md', source: readingTheNumbers },
 ] as const
 
-export type KitId = (typeof KIT)[number]['id']
+type KitId = (typeof KIT)[number]['id']
 
 const KIT_KEY = 'flv-admin.kit'
 

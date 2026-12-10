@@ -65,7 +65,7 @@ export function inlineText(content: Inline[]): string {
   return content.map((node) => ('text' in node ? node.text : inlineText(node.children))).join('')
 }
 
-export function slugify(text: string) {
+function slugify(text: string) {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
