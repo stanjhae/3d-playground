@@ -588,6 +588,8 @@ await check({
       `/api/flp/public/${fixture.slug}/image`,
       `/api/flp/public/${fixture.slug}/image?view=view_front&seq=1`,
       `/s/${fixture.slug}`,
+      // The link-preview card: only a URL pinned to the live words may be kept (decisions, 10 Dec).
+      `/s/${fixture.slug}/card.jpg`,
     ]) {
       const response = await api(path)
       await response.arrayBuffer()
@@ -619,6 +621,8 @@ await check({
       `/api/flp/public/${fixture.slug}`,
       `/api/flp/public/${fixture.slug}/image`,
       `/api/flp/public/${fixture.slug}/card`,
+      `/s/${fixture.slug}/card.jpg`,
+      `/s/${fixture.slug}/card.jpg?seq=1`,
       ...PUBLIC_RENDER_KINDS.map((kind) => `/api/flp/public/${fixture.slug}/image?view=${kind}&seq=1`),
     ]) {
       const response = await api(path)
@@ -627,7 +631,7 @@ await check({
       expect(response.headers.get('cache-control') === 'no-store', `${path} 404 is cacheable`)
     }
 
-    note(`payload and ${PUBLIC_RENDER_KINDS.length + 2} image URLs: 404, no-store`)
+    note(`payload and ${PUBLIC_RENDER_KINDS.length + 4} image URLs: 404, no-store`)
     const after = await (await api(`/s/${fixture.slug}`)).text()
     expect(!after.includes('Hosted check tee'), 'the share page still shows the title after unpublishing')
     note('share page: no title or image after unpublishing')

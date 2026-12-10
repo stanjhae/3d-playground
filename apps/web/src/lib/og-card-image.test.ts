@@ -32,8 +32,9 @@ describe('server-drawn share card (beta audit, 10 Dec)', () => {
     expect(layout.swatches).toBeNull()
     expect(layout.title.length).toBeGreaterThan(1)
     expect(layout.title.length).toBeLessThanOrEqual(3)
-    // The credit stays on the card (a licence term) and on it, not off its foot.
-    expect(layout.credit!.y).toBeGreaterThan(layout.frame.y + layout.frame.height)
+    // The credit stays on the card (a licence term): under the call to vote, beside the frame, not off its foot.
+    expect(layout.credit!.y).toBeGreaterThan(layout.call.box.y + layout.call.box.height)
+    expect(layout.credit!.x).toBe(layout.call.box.x)
     expect(layout.credit!.y + 13).toBeLessThanOrEqual(SHARE_CARD.height)
   })
 

@@ -125,9 +125,10 @@ describe.skipIf(!env)('link-only publications against local Supabase', () => {
     ).text()
     expect(card).toContain('og:title" content="Just for friends"')
     // No call to vote: not in the words, and the front view instead of the vote card.
-    expect(card).toContain('Just for friends. Shared on Fashion Leader Vote.')
-    expect(card).not.toContain('Vote for it')
-    expect(card).not.toContain(`/api/flp/public/${published.slug}/card`)
+    expect(card).toContain('“Just for friends”')
+    expect(card).toContain(', designed in 3D on Fashion Leader Vote.')
+    expect(card).not.toContain('Vote for')
+    expect(card).not.toContain(`/s/${published.slug}/card.jpg`)
 
     const owned = await ok<{ publication: { status: string } }>({ path: `designs/${designId}/publication`, token: owner.token })
     expect(owned.publication.status).toBe('unlisted')

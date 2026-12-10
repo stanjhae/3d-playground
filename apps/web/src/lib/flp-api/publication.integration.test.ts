@@ -7,6 +7,7 @@ import { TINY_JPEG, rgbaPng } from '../image-fixtures'
 import { listFilesUnder } from './delete-account-runner.mjs'
 import { type Account, createAccount, withImageAsset } from './integration-harness'
 import { BASE_PUBLIC_RENDER_KINDS, PUBLIC_RENDER_KINDS } from './publication'
+import { SHARE_CARD_IMAGE_CACHE, handleShareCardImage } from './share-card-image'
 import { handleSharePage } from './share-page'
 import { type FlpServerEnv, flpServerEnv, handleFlpRequest } from './server'
 
@@ -215,12 +216,12 @@ describe.skipIf(!env)('publication against local Supabase', () => {
 
     const sharePage = async () =>
       (await handleSharePage({ env: serverEnv, loadShell: async () => null, request: new Request(`http://localhost/s/${live.slug}`) })).text()
-    // Before a card is stored (as for every publication made before share
-    // cards), the preview is the portrait front view, as a summary card.
+    // The preview is the card the server draws from the front view (beta
+    // audit, 10 Dec), whether or not the studio stored one: never the figure.
     const before = await sharePage()
-    expect(before).toContain(`og:image" content="http://localhost/api/flp/public/${live.slug}/image"`)
-    expect(before).toContain('twitter:card" content="summary"')
-    expect(before).toContain('og:description" content="Card tee by Card maker. Vote for it on Fashion Leader Vote.')
+    expect(before).toMatch(new RegExp(`og:image" content="http://localhost/s/${live.slug}/card\\.jpg\\?seq=1&amp;c=[0-9a-f]{16}"`))
+    expect(before).toContain('twitter:card" content="summary_large_image"')
+    expect(before).toContain('og:description" content="Vote for “Card tee” by Card maker — designed in 3D on Fashion Leader Vote."')
     expect((await api({ path: `public/${live.slug}/card` })).status).toBe(200)
 
     const card = base64({ bytes: await rgbaPng({ width: 1200, height: 630 }) })
@@ -235,13 +236,23 @@ describe.skipIf(!env)('publication against local Supabase', () => {
     const { fingerprint } = (await stored.json()) as { fingerprint: string }
 
     const withCard = await sharePage()
-    const cardUrl = `http://localhost/api/flp/public/${live.slug}/card?seq=1&amp;c=${fingerprint}`
+    // Pinned to the same words as the stored card.
+    const cardUrl = `http://localhost/s/${live.slug}/card.jpg?seq=1&amp;c=${fingerprint}`
     expect(withCard).toContain(`og:image" content="${cardUrl}"`)
     expect(withCard).toContain(`twitter:image" content="${cardUrl}"`)
     expect(withCard).toContain('og:image:width" content="1200"')
     expect(withCard).toContain('og:image:height" content="630"')
     expect(withCard).toContain('twitter:card" content="summary_large_image"')
     expect(withCard).toContain('og:image:alt" content="Card tee by Card maker:')
+
+    // The server-drawn card: a JPEG, kept five minutes only while pinned to what is live.
+    const drawn = (search: string) =>
+      handleShareCardImage({ env: serverEnv, limiter: async () => ({ allowed: true }), request: new Request(`http://localhost/s/${live.slug}/card.jpg${search}`) })
+    const pinned = await drawn(`?seq=1&c=${fingerprint}`)
+    expect(pinned.status).toBe(200)
+    expect(pinned.headers.get('Content-Type')).toBe('image/jpeg')
+    expect(pinned.headers.get('Cache-Control')).toBe(SHARE_CARD_IMAGE_CACHE)
+    expect((await drawn('')).headers.get('Cache-Control')).toBe('no-store')
 
     const served = await handleFlpRequest({
       env: serverEnv,
@@ -257,7 +268,8 @@ describe.skipIf(!env)('publication against local Supabase', () => {
     expect((await api({ path: 'profile', method: 'POST', token: owner.token, body: { displayName: null } })).status).toBeLessThan(300)
     const cleared = await sharePage()
     expect(cleared).not.toContain('Card maker')
-    expect(cleared).toContain(`og:image" content="http://localhost/api/flp/public/${live.slug}/image"`)
+    expect(cleared).not.toContain(cardUrl)
+    expect(cleared).toContain(`og:image" content="http://localhost/s/${live.slug}/card.jpg?seq=1&amp;c=`)
     const fallback = await api({ path: `public/${live.slug}/card?seq=1&c=${fingerprint}` })
     expect(fallback.headers.get('Content-Type')).toBe('image/jpeg')
 
@@ -265,6 +277,10 @@ describe.skipIf(!env)('publication against local Supabase', () => {
     const gone = await api({ path: `public/${live.slug}/card` })
     expect(gone.status).toBe(404)
     expect(gone.headers.get('Cache-Control')).toBe('no-store')
+    // Unpublished, the drawn card is gone at once too, pinned URL or not (#183).
+    const drawnGone = await drawn(`?seq=1&c=${fingerprint}`)
+    expect(drawnGone.status).toBe(404)
+    expect(drawnGone.headers.get('Cache-Control')).toBe('no-store')
   })
 
   test('a view replaced in storage after upload is never served (#180)', async () => {

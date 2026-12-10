@@ -209,7 +209,7 @@ test('sharing: the device share sheet, Copy link and plain links to each network
   await share.getByRole('button', { name: 'Share…' }).click()
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __shared: ShareData[] }).__shared))
-    .toEqual([{ title: '3D share tee', url: pageUrl }])
+    .toEqual([{ title: 'Vote for “3D share tee” on Fashion Leader Vote', url: pageUrl }])
 
   await share.getByRole('button', { name: 'Copy link' }).click()
   await expect(share.getByRole('button', { name: 'Link copied' })).toBeVisible()
@@ -229,15 +229,17 @@ test('sharing: the device share sheet, Copy link and plain links to each network
     return Object.fromEntries(new URL(href!).searchParams)
   }
 
-  expect(await params('X')).toEqual({ text: '3D share tee', url: pageUrl })
-  expect(await params('WhatsApp')).toEqual({ text: `3D share tee ${pageUrl}` })
-  expect(await params('Pinterest')).toEqual({ url: pageUrl, media: `${origin}/api/flp/public/${slug}/card`, description: '3D share tee' })
+  // The words ask for a vote (beta audit, 10 Dec); the pin is the server-drawn card.
+  const words = 'Vote for “3D share tee” on Fashion Leader Vote'
+  expect(await params('X')).toEqual({ text: words, url: pageUrl })
+  expect(await params('WhatsApp')).toEqual({ text: `${words} ${pageUrl}` })
+  expect(await params('Pinterest')).toEqual({ url: pageUrl, media: `${origin}/s/${slug}/card.jpg`, description: words })
   expect(await params('Facebook')).toEqual({ u: pageUrl })
 
   // The picture Pinterest pins is a real image.
-  const card = await page.request.get(`/api/flp/public/${slug}/card`)
+  const card = await page.request.get(`/s/${slug}/card.jpg`)
   expect(card.status()).toBe(200)
-  expect(card.headers()['content-type']).toMatch(/^image\//)
+  expect(card.headers()['content-type']).toBe('image/jpeg')
 
   // Keyboard: Tab reaches every share control in order; Make your own leads the row.
   await share.getByRole('link', { name: 'Make your own' }).focus()

@@ -172,10 +172,12 @@ export function fitWithEllipsis({ text, font: runFont, maxWidth, measure }: { te
 }
 
 /**
- * The server-drawn card (`og-card-image.ts`): the front view larger and
- * taller, so the garment, not the margin, fills the preview. Still 4:5.
+ * The server-drawn card (`og-card-image.ts`): the front view at the size it
+ * is stored (`STILL_FRAME`, 480×600), so the garment, not the margin, fills
+ * the preview and the still is drawn without scaling. Its credit sits under
+ * the call to vote, as there is no room under the frame.
  */
-export const SERVER_CARD_FRAME = { width: 448, height: 560, top: 22, radius: 32 } as const
+export const SERVER_CARD_FRAME = { width: 480, height: 600, top: 15, radius: 28 } as const
 
 export function layoutShareCard({
   title,
@@ -183,6 +185,7 @@ export function layoutShareCard({
   credit,
   swatches = [],
   frameSize = { ...FRAME, top: 44 },
+  creditUnderCall = false,
   measure,
 }: {
   title: string
@@ -193,6 +196,8 @@ export function layoutShareCard({
   swatches?: readonly string[]
   /** The picture's frame; the studio's card keeps the default. */
   frameSize?: { width: number; height: number; top: number; radius: number }
+  /** Print the credit under the call to vote, left-aligned, instead of centred under the frame. */
+  creditUnderCall?: boolean
   measure: Measure
 }): ShareCardLayout {
   const frame = {
@@ -238,19 +243,22 @@ export function layoutShareCard({
     : null
 
   const callFont = font({ weight: 800, size: CALL.size, family: DISPLAY })
-  const boxY = SHARE_CARD.height - PAD - CALL.height
+  const boxY = SHARE_CARD.height - PAD - CALL.height - (creditUnderCall ? 8 : 0)
   const box = { x: PAD, y: boxY, width: Math.ceil(measure(SHARE_CARD_CALL, callFont)) + CALL.padX * 2, height: CALL.height, radius: CALL.height / 2 }
   const call = { text: SHARE_CARD_CALL, font: callFont, x: PAD + CALL.padX, y: boxY + (CALL.height - CALL.size) / 2, box }
 
   // The credit is a licence term: shrink it to fit rather than cut it.
   const creditText = credit?.toUpperCase() ?? null
-  const creditMax = frame.width + 2 * (PAD - 8)
+  const creditMax = creditUnderCall ? copyWidth : frame.width + 2 * (PAD - 8)
   const creditSize = creditText
     ? (CREDIT_SIZES.find((each) => measure(creditText, font({ weight: 400, size: each, family: BODY })) <= creditMax) ?? CREDIT_SIZES.at(-1)!)
     : 0
-  const creditRun = creditText
-    ? { text: creditText, font: font({ weight: 400, size: creditSize, family: BODY }), x: frame.x + frame.width / 2, y: frame.y + frame.height + Math.min(18, Math.max(10, (SHARE_CARD.height - frame.y - frame.height - creditSize) / 2)) }
-    : null
+  const creditFont = font({ weight: 400, size: creditSize, family: BODY })
+  const creditRun = !creditText
+    ? null
+    : creditUnderCall
+      ? { text: creditText, font: creditFont, x: PAD, y: boxY + CALL.height + 16 }
+      : { text: creditText, font: creditFont, x: frame.x + frame.width / 2, y: frame.y + frame.height + Math.min(18, Math.max(10, (SHARE_CARD.height - frame.y - frame.height - creditSize) / 2)) }
 
   const dots = swatches.length >= 2 ? swatches : []
   const pillWidth = dots.length * SWATCH.radius * 2 + (dots.length - 1) * SWATCH.gap + SWATCH.padX * 2

@@ -220,23 +220,33 @@ describe('uploadShareCard', () => {
 })
 
 describe('the card on the share page and its route', () => {
-  test('a publication without a card (published before share cards) previews its front view', async () => {
+  test('a publication without a stored card (published before share cards) still previews the server-drawn card', async () => {
     const store = await fakeStore()
     const design = await published({ store })
+    const fingerprint = await shareCardFingerprint({ title: design.title, displayName: design.displayName })
 
     expect(await shareCardOf({ published: design })).toBeNull()
+    // Drawn from the front view on request (`/s/:slug/card.jpg`, beta audit 10 Dec): every listed design has one.
     expect(await shareImage({ origin: 'https://house.test', published: design })).toEqual({
+      imageUrl: `https://house.test/s/${SLUG}/card.jpg?seq=${design.seq}&c=${fingerprint}`,
+      imageType: 'image/jpeg',
+      isCard: true,
+    })
+    // A link-only design asks for no votes: its front view, as a summary card.
+    expect(await shareImage({ origin: 'https://house.test', published: { ...design, listed: false } })).toEqual({
       imageUrl: `https://house.test/api/flp/public/${SLUG}/image`,
       imageType: 'image/jpeg',
       isCard: false,
     })
+
+    // The studio's stored-card route still answers, with the front view standing in.
 
     const response = await readPublicCard({ admin: store.client, slug: SLUG, search: new URLSearchParams() })
     expect(response.status).toBe(200)
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(TINY_JPEG)
   })
 
-  test('a stored card is the preview image, at a URL that changes with its words', async () => {
+  test('the preview URL changes with the words, and a stored card is served for them', async () => {
     const store = await fakeStore()
     const png = await cardPng
     await upload({ store, value: { seq: 2, title: 'Hood up', displayName: 'Ada', data: base64({ bytes: png }) } })
@@ -244,8 +254,8 @@ describe('the card on the share page and its route', () => {
     const fingerprint = await shareCardFingerprint({ title: 'Hood up', displayName: 'Ada' })
 
     expect(await shareImage({ origin: 'https://house.test', published: design })).toEqual({
-      imageUrl: `https://house.test/api/flp/public/${SLUG}/card?seq=2&c=${fingerprint}`,
-      imageType: 'image/png',
+      imageUrl: `https://house.test/s/${SLUG}/card.jpg?seq=2&c=${fingerprint}`,
+      imageType: 'image/jpeg',
       isCard: true,
     })
 
@@ -265,7 +275,8 @@ describe('the card on the share page and its route', () => {
     const design = await published({ store })
     design.displayName = null
 
-    expect((await shareImage({ origin: 'https://house.test', published: design })).isCard).toBe(false)
+    // The preview URL moves to the new words, so no fetcher's copy with the old name is reused.
+    expect((await shareImage({ origin: 'https://house.test', published: design })).imageUrl).not.toContain(fingerprint)
     const response = await readPublicCard({ admin: store.client, slug: SLUG, search: new URLSearchParams({ seq: '2', c: fingerprint }) })
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(TINY_JPEG)
   })

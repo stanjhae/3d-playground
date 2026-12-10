@@ -207,7 +207,7 @@ describe.skipIf(!env)('publication races against local Supabase', () => {
         expect(page.status).toBe(200)
         expect(image.status).toBe(200)
         expect(card).toContain('og:title" content="Flip flop"')
-        expect(card).toContain(`/api/flp/public/${first.slug}/image`)
+        expect(card).toContain(`/s/${first.slug}/card.jpg?seq=1`)
       } else {
         expect(state).toMatchObject({ status: 'revoked', seq: null })
         expect(page.status).toBe(404)
@@ -215,6 +215,7 @@ describe.skipIf(!env)('publication races against local Supabase', () => {
         expect(image.headers.get('Cache-Control')).toBe('no-store')
         expect(card).not.toContain('Flip flop')
         expect(card).not.toContain('/api/flp/public/')
+        expect(card).not.toContain('/card.jpg')
       }
     }
   })
@@ -315,9 +316,9 @@ describe.skipIf(!env)('publication races against local Supabase', () => {
     expect(image.status).toBe(200)
     expect(image.headers.get('Content-Type')).toMatch(/^image\//)
     expect(card).toContain('og:title" content="Tee &amp; &quot;co&quot; &lt;b&gt;bold&lt;/b&gt;"')
-    expect(card).toContain('og:description" content="Tee &amp; &quot;co&quot; &lt;b&gt;bold&lt;/b&gt; by Ada. Vote for it on Fashion Leader Vote.')
-    expect(card).toContain(`og:image" content="http://localhost/api/flp/public/${slug}/image"`)
-    expect(card).toContain(`twitter:image" content="http://localhost/api/flp/public/${slug}/image"`)
+    expect(card).toContain('og:description" content="Vote for “Tee &amp; &quot;co&quot; &lt;b&gt;bold&lt;/b&gt;” by Ada — designed in 3D on Fashion Leader Vote."')
+    expect(card).toContain(`og:image" content="http://localhost/s/${slug}/card.jpg?seq=`)
+    expect(card).toContain(`twitter:image" content="http://localhost/s/${slug}/card.jpg?seq=`)
 
     const forbidden = [
       owner.id,

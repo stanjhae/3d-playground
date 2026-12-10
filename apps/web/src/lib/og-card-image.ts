@@ -1,6 +1,6 @@
 import { Resvg, initWasm } from '@resvg/resvg-wasm'
 import jpeg from 'jpeg-js'
-import * as opentype from 'opentype.js'
+import * as opentypeModule from 'opentype.js'
 
 import { escapeHtml } from './html-shell.ts'
 import {
@@ -29,12 +29,19 @@ import {
 /** The bytes the card needs, read once per instance (`loadCardAssets`). */
 export type CardFonts = {
   /** Inter Tight 800, latin then latin-ext: the title and the call to vote. */
-  display: opentype.Font[]
+  display: opentypeModule.Font[]
   /** Outfit 400, latin then latin-ext: the byline and the credit. */
-  body: opentype.Font[]
+  body: opentypeModule.Font[]
 }
 
 const QUALITY = 86
+
+/**
+ * opentype.js as either module system gives it: Vite reads its ES build
+ * (named exports), plain Node its UMD build (one default export), and the
+ * card function runs in plain Node on Vercel.
+ */
+const opentype = ('parse' in opentypeModule ? opentypeModule : (opentypeModule as unknown as { default: typeof opentypeModule }).default) as typeof opentypeModule
 
 /** Base64 without Node's Buffer (this module is typed for the browser's globals). */
 function base64({ bytes }: { bytes: Uint8Array }) {
@@ -61,8 +68,8 @@ function sizeOf({ css }: { css: string }) {
  * opentype.js's shaper, which throws on some of these fonts' lookups; Latin
  * titles need no shaping. Characters no font has are left out.
  */
-function glyphsOf({ text, fonts, size }: { text: string; fonts: opentype.Font[]; size: number }) {
-  const placed: Array<{ font: opentype.Font; glyph: opentype.Glyph; x: number }> = []
+function glyphsOf({ text, fonts, size }: { text: string; fonts: opentypeModule.Font[]; size: number }) {
+  const placed: Array<{ font: opentypeModule.Font; glyph: opentypeModule.Glyph; x: number }> = []
   let x = 0
 
   for (const char of text) {
@@ -147,11 +154,34 @@ export function cardLayout({
     displayName,
     credit,
     frameSize: SERVER_CARD_FRAME,
+    creditUnderCall: true,
     measure: (text, css) => measureText({ fonts, text, css }),
   })
 }
 
-/** The card as SVG: the picture embedded as a data URL, every word as outlines. */
+/** The four corners outside a rounded rectangle: painted over a square picture, they round it. */
+function cornerWedges({ x, y, width, height, radius: r }: { x: number; y: number; width: number; height: number; radius: number }) {
+  const right = x + width
+  const bottom = y + height
+  return [
+    `M${x} ${y}H${x + r}A${r} ${r} 0 0 0 ${x} ${y + r}Z`,
+    `M${right} ${y}V${y + r}A${r} ${r} 0 0 0 ${right - r} ${y}Z`,
+    `M${right} ${bottom}H${right - r}A${r} ${r} 0 0 0 ${right} ${bottom - r}Z`,
+    `M${x} ${bottom}V${bottom - r}A${r} ${r} 0 0 0 ${x + r} ${bottom}Z`,
+  ].join('')
+}
+
+/** The page behind everything: paper, the orange glow and the red corner, as `share-card-canvas.ts` paints it. */
+const BACKGROUND_FILLS = [C.paper, 'url(#glow)', 'url(#corner)']
+
+/**
+ * The card as SVG: the picture embedded as a data URL, every word as
+ * outlines. Drawn for speed in resvg's WebAssembly build, where a clip
+ * path or a blur costs a second or more on this size: the picture is drawn
+ * at its own size (the 480×600 still, `STILL_FRAME`) with the background
+ * painted back over its corners to round them, and the frame's shadow is a
+ * few faint outlines around it rather than a blur.
+ */
 export function shareCardSvg({
   fonts,
   title,
@@ -171,6 +201,13 @@ export function shareCardSvg({
   const href = `data:${escapeHtml({ value: picture.type })};base64,${base64({ bytes: picture.bytes })}`
   const text = (run: { text: string; font: string; x: number; y: number }, fill: string, anchor?: 'start' | 'middle') =>
     textPath({ fonts, text: run.text, css: run.font, x: run.x, y: run.y, fill, anchor })
+  const wedges = cornerWedges(frame)
+  // Overlapping outlines around the frame, fainter and lower as they spread: a soft shadow without a blur.
+  const halo = Array.from({ length: 10 }, (_, index) => {
+    const spread = 2 + index * 2
+    const drop = Math.round(spread * 0.4)
+    return `<rect x="${frame.x - spread}" y="${frame.y - spread + drop}" width="${frame.width + spread * 2}" height="${frame.height + spread * 2}" rx="${frame.radius + spread}" fill="none" stroke="${C.ink}" stroke-width="4" stroke-opacity="${(0.022 * (1 - index / 10)).toFixed(4)}"/>`
+  }).join('\n')
 
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${SHARE_CARD.width}" height="${SHARE_CARD.height}" viewBox="0 0 ${SHARE_CARD.width} ${SHARE_CARD.height}">
 <defs>
@@ -178,21 +215,18 @@ export function shareCardSvg({
 <radialGradient id="corner" cx="0" cy="0" r="420" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e0141f" stop-opacity="0.08"/><stop offset="1" stop-color="#e0141f" stop-opacity="0"/></radialGradient>
 <linearGradient id="accent" x1="${call.box.x}" y1="0" x2="${call.box.x + call.box.width}" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${C.accent}"/><stop offset="1" stop-color="${C.flare}"/></linearGradient>
 <linearGradient id="mark" x1="0" y1="0" x2="1" y2="0.27"><stop offset="0" stop-color="${C.accent}"/><stop offset="1" stop-color="${C.flare}"/></linearGradient>
-<clipPath id="frame"><rect x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}" rx="${frame.radius}"/></clipPath>
-<filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="24" stdDeviation="30" flood-color="#0b0d12" flood-opacity="0.28"/></filter>
 </defs>
-<rect width="100%" height="100%" fill="${C.paper}"/>
-<rect width="100%" height="100%" fill="url(#glow)"/>
-<rect width="100%" height="100%" fill="url(#corner)"/>
-<rect x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}" rx="${frame.radius}" fill="${C.white}" filter="url(#shadow)"/>
-<image clip-path="url(#frame)" x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}" preserveAspectRatio="xMidYMid slice" href="${href}" xlink:href="${href}"/>
+${BACKGROUND_FILLS.map((fill) => `<rect width="100%" height="100%" fill="${fill}"/>`).join('\n')}
+<image x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}" preserveAspectRatio="xMidYMid slice" href="${href}" xlink:href="${href}"/>
+${BACKGROUND_FILLS.map((fill) => `<path d="${wedges}" fill="${fill}"/>`).join('\n')}
+${halo}
 <rect x="${frame.x + 0.5}" y="${frame.y + 0.5}" width="${frame.width - 1}" height="${frame.height - 1}" rx="${frame.radius}" fill="none" stroke="${C.line}"/>
 <svg x="${mark.x}" y="${mark.y}" width="${mark.width}" height="${mark.height}" viewBox="0 0 112 60"><path fill="url(#mark)" d="${MARK_PATH}"/></svg>
 ${layout.title.map((run) => text(run, C.ink)).join('\n')}
 ${layout.byline ? text(layout.byline, C.muted) : ''}
 <rect x="${call.box.x}" y="${call.box.y}" width="${call.box.width}" height="${call.box.height}" rx="${call.box.radius}" fill="url(#accent)"/>
 ${text(call, C.white)}
-${layout.credit ? text(layout.credit, C.muted, 'middle') : ''}
+${layout.credit ? text(layout.credit, C.muted) : ''}
 </svg>`
 }
 
