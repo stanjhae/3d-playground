@@ -36,6 +36,19 @@ export function FormGlyph({
     )
   }
 
+  if (garmentId === 'coat') {
+    // The zip jacket: funnel neck, dropped shoulders, long sleeves and a zip
+    // down the front (expert audit P1-8: it showed a T-shirt).
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
+        <path
+          fillRule="evenodd"
+          d="M19 4 L29 4 L29 9 L19 9 Z M19 9 L29 9 L36 11 L42 36 L37 37 L33 21 L33 40 L15 40 L15 21 L11 37 L6 36 L12 11 Z M23.3 11 L24.7 11 L24.7 39 L23.3 39 Z"
+        />
+      </svg>
+    )
+  }
+
   if (garmentId === 'trousers') {
     return (
       <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">

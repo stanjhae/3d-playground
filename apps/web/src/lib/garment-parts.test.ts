@@ -93,7 +93,7 @@ describe('garmentCredit', () => {
       'Slip by Style3D CG',
     )
     expect(garmentCredit({ garmentId: 'coat' })?.label).toBe(
-      'Coat by Style3D CG',
+      'Jacket by Style3D CG',
     )
     expect(garmentCredit({ garmentId: 'suit' })?.label).toBe(
       'Suit by Style3D CG',
