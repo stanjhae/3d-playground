@@ -17,8 +17,14 @@ import { pointInPolygon } from './triangulate'
  * collision keeps it from passing through), optionally buttoned to it.
  */
 
+/**
+ * The first tee pattern (pattern version 1), as a design saved on tee @7
+ * before the drafted block has it: these pockets were placed on its wider
+ * chest. A pocket added to the block finds its own place (`addPocket`).
+ */
 function tee(): CanonicalPattern {
-  return patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 7 })!.pattern
+  const first = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 6 })!.pattern
+  return { ...first, basis: { ...first.basis, templateVersion: 7 } }
 }
 
 const POCKET = { id: 'pocket1', piece: 'front', x: 112, y: 452, w: 120, h: 135, r: 20, sewn: ['right' as const, 'bottom' as const, 'left' as const] }

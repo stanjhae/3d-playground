@@ -10,7 +10,7 @@ import { CM_PER_INCH, repeatCm } from '../print-resolution.ts'
 import { resolveTemplate } from '../template-manifest.ts'
 import { TEXT_FACE_CATALOGUE } from '../text-face-catalogue.ts'
 import type { ArtworkPlacement } from './artwork-placement.ts'
-import { SEAM_ALLOWANCE_MM, formatMm, type ExportPiece } from './pattern-pieces.ts'
+import { allowanceText, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import type { CanonicalPattern, PatternCollar } from '../pattern/pattern-document.ts'
 import { pocketPrintText, sewnEdgesText, trimName } from '../pattern/trims.ts'
 import { type GarmentTrims, type PanelScale, collarName, sewnEdgesWords } from '../trims/garment-trims.ts'
@@ -208,6 +208,7 @@ export function patternRows({ pieces }: { pieces: readonly ExportPiece[] }): Spe
   return pieces.map((piece) => ({
     label: `${piece.label}${piece.mirrored ? ' (mirrored)' : ''}`,
     value: [
+      piece.cut.note,
       `${formatMm(piece.widthMm)} × ${formatMm(piece.heightMm)} cut`,
       `${Math.round(piece.areaMm2 / 100) / 100} dm² sewn`,
       ...(piece.fabric ? [piece.fabric] : []),
@@ -355,7 +356,7 @@ export function samplingSections({ pattern, fabricId = null, sizes = FIT_SIZES, 
     },
     {
       title: 'Seams and stitches',
-      note: `Seam classes to ISO 4916, stitch types to ISO 4915, suggested from each seam's role and the cloth (knit or woven). Letters match the pattern pieces. Cut with a ${SEAM_ALLOWANCE_MM} mm seam allowance all round; stitch density to agree with the factory.`,
+      note: `Seam classes to ISO 4916, stitch types to ISO 4915, suggested from each seam's role and the cloth (knit or woven). Letters match the pattern pieces. Cut with allowances of ${allowanceText()}, as the pattern files are cut; stitch density to agree with the factory.`,
       rows: [],
       table: {
         columns: [

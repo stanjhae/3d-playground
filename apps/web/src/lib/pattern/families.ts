@@ -69,6 +69,15 @@ export type BodiceSpec = {
   armholeIn: number
   /** The back's neckline shape, when it differs from the front's. */
   backNeck?: 'round' | 'v' | 'square'
+  /**
+   * A drafted armhole (the tee from its patternVersion 2) in place of two
+   * straight lines: a curve that leaves the shoulder square to it, runs in
+   * to its narrowest `inset` millimetres inside the shoulder point (the
+   * across-back), and arrives at the underarm square to the side seam. The
+   * front scoops `frontScoop` deeper (the across-front), as a block's does.
+   * `armholeIn` is then unused.
+   */
+  armhole?: { inset: number; frontScoop: number }
 }
 
 function neckPoints(spec: BodiceSpec, dip: number, style: BodiceSpec['neck']): PatternPoint[] {
@@ -91,21 +100,83 @@ function neckPoints(spec: BodiceSpec, dip: number, style: BodiceSpec['neck']): P
   ]
 }
 
-function bodiceOutline(spec: BodiceSpec, dip: number, style: BodiceSpec['neck']): PatternPoint[] {
+type Vec = [number, number]
+
+const unit = ([x, y]: Vec): Vec => {
+  const length = Math.hypot(x, y) || 1
+  return [x / length, y / length]
+}
+
+/**
+ * The right armhole drafted as a curve, underarm up to shoulder (the
+ * outline's own direction): `armR`, its narrowest point `armRm`, `shR`,
+ * with their handles. The left side is its mirror image.
+ */
+function draftedArmhole(spec: BodiceSpec, scoop: number): [PatternPoint, PatternPoint, PatternPoint] {
+  const { inset, frontScoop } = spec.armhole!
+  const underarm: Vec = [spec.armpitHalf, spec.armpitY]
+  const shoulder: Vec = [spec.shoulderHalf, spec.shoulderY]
+  // The narrowest point: the across-back (or, scooped, the across-front), two fifths of the way up.
+  const middle: Vec = [spec.shoulderHalf - inset - scoop * frontScoop, spec.armpitY + (spec.shoulderY - spec.armpitY) * 0.4]
+  // Square to the shoulder line, heading up and out into the shoulder point.
+  const along = unit([spec.neckHalf - spec.shoulderHalf, spec.neckY - spec.shoulderY])
+  const intoShoulder: Vec = along[0] < 0 ? [-along[1], along[0]] : [along[1], -along[0]]
+  const arrive = intoShoulder[1] > 0 ? intoShoulder : ([-intoShoulder[0], -intoShoulder[1]] as Vec)
+  // Through the narrowest point nearly straight up, leaning toward the shoulder.
+  const through = unit([(shoulder[0] - middle[0]) * 0.5, shoulder[1] - middle[1]])
+  const lower = Math.hypot(middle[0] - underarm[0], middle[1] - underarm[1])
+  const upper = Math.hypot(shoulder[0] - middle[0], shoulder[1] - middle[1])
+  const out = round((underarm[0] - middle[0]) * 0.55)
+
+  return [
+    // Leaves the underarm square to the side seam (straight in, across).
+    point('armR', underarm[0], underarm[1], { ho: [-out, 0] }),
+    point('armRm', middle[0], middle[1], {
+      k: 's',
+      hi: [round(-through[0] * lower * 0.45), round(-through[1] * lower * 0.45)],
+      ho: [round(through[0] * upper * 0.4), round(through[1] * upper * 0.4)],
+    }),
+    point('shR', shoulder[0], shoulder[1], { hi: [round(-arrive[0] * upper * 0.3), round(-arrive[1] * upper * 0.3)] }),
+  ]
+}
+
+/** A right-side point as its left-side twin: x flipped, and its handles swapped (the outline runs the other way there). */
+function leftTwin(right: PatternPoint, id: string): PatternPoint {
+  const twin: PatternPoint = { id, x: -right.x + 0, y: right.y }
+
+  if (right.k) {
+    twin.k = right.k
+  }
+
+  if (right.ho) {
+    twin.hi = [-right.ho[0] + 0, right.ho[1]]
+  }
+
+  if (right.hi) {
+    twin.ho = [-right.hi[0] + 0, right.hi[1]]
+  }
+
+  return twin
+}
+
+function bodiceOutline(spec: BodiceSpec, dip: number, style: BodiceSpec['neck'], scoop = 0): PatternPoint[] {
   const midX = (spec.armpitHalf + spec.shoulderHalf) / 2 - spec.armholeIn
   const midY = (spec.armpitY + spec.shoulderY) / 2
   const waist = spec.waist
+  const [armR, armRm, shR] = spec.armhole
+    ? draftedArmhole(spec, scoop)
+    : [point('armR', spec.armpitHalf, spec.armpitY), point('armRm', midX, midY, { k: 's' }), point('shR', spec.shoulderHalf, spec.shoulderY)]
   return [
     point('hemL', -spec.hemHalf, 0),
     point('hemR', spec.hemHalf, 0),
     ...(waist ? [point('waistR', waist.half, waist.y)] : []),
-    point('armR', spec.armpitHalf, spec.armpitY),
-    point('armRm', midX, midY, { k: 's' }),
-    point('shR', spec.shoulderHalf, spec.shoulderY),
+    armR,
+    armRm,
+    shR,
     ...neckPoints(spec, dip, style),
-    point('shL', -spec.shoulderHalf, spec.shoulderY),
-    point('armLm', -midX, midY, { k: 's' }),
-    point('armL', -spec.armpitHalf, spec.armpitY),
+    spec.armhole ? leftTwin(shR, 'shL') : point('shL', -spec.shoulderHalf, spec.shoulderY),
+    spec.armhole ? leftTwin(armRm, 'armLm') : point('armLm', -midX, midY, { k: 's' }),
+    spec.armhole ? leftTwin(armR, 'armL') : point('armL', -spec.armpitHalf, spec.armpitY),
     ...(waist ? [point('waistL', -waist.half, waist.y)] : []),
   ]
 }
@@ -142,7 +213,8 @@ export function bodice({
 }): Part {
   const front = `${prefix}front`
   const back = `${prefix}back`
-  const frontOutline = bodiceOutline(spec, spec.frontNeckDip, spec.neck)
+  // A drafted armhole scoops deeper on the front.
+  const frontOutline = bodiceOutline(spec, spec.frontNeckDip, spec.neck, 1)
   const backOutline = bodiceOutline(spec, spec.backNeckDip, spec.backNeck ?? (spec.neck === 'square' ? 'square' : 'round'))
   const place = (anchor: 'front' | 'back'): PatternPlacement => ({ anchor, wrap: 'plane', offset: [0, -spec.shoulderY, 100 + lift], rot: 0 })
   const neckEnds = (outline: PatternPoint[]) => [outline.find((p) => p.id === 'neckR')!.id, outline.find((p) => p.id === 'neckL')!.id]
@@ -172,6 +244,66 @@ export type SleeveSpec = {
   cuffHalf: number
   /** How far the cap rises above its corners. */
   capHeight: number
+  /**
+   * A cap drafted from its armholes (the tee from its patternVersion 2) in
+   * place of one symmetric arc: each half its own width, eased `ease` (a
+   * fraction) longer than its own armhole; an S-curve that leaves the
+   * underarm square to the underarm seam, the front half hollower there
+   * than the back. The cuff sits centred under the cap's width, so the
+   * underarm seam's two sides stay equal.
+   */
+  drafted?: { ease: number }
+}
+
+/** A drafted cap's underarm handles, as a share of each half's width: the front hollower. */
+const CAP_HOLLOW = { front: 0.5, back: 0.32 } as const
+/** Its crown handle, as a share of each half's width. */
+const CAP_CROWN = 0.42
+
+/** A cap drafted from the front and back armholes (`SleeveSpec.drafted`). */
+function draftedSleeveOutline(spec: SleeveSpec, armholes: { front: number; back: number }): PatternPoint[] {
+  const capY = spec.length - spec.capHeight
+  const ease = 1 + spec.drafted!.ease
+  const half = (side: 'front' | 'back', width: number): PatternPoint[] => {
+    const sign = side === 'front' ? 1 : -1
+    const corner = point(side === 'front' ? 'capR' : 'capL', sign * width, capY)
+    const top = point('capMid', 0, spec.length)
+    // In from the underarm, level; over the crown, level.
+    return side === 'front'
+      ? [{ ...corner, ho: [-round(width * CAP_HOLLOW.front), 0] }, { ...top, hi: [round(width * CAP_CROWN), 0] }]
+      : [{ ...top, ho: [-round(width * CAP_CROWN), 0] }, { ...corner, hi: [round(width * CAP_HOLLOW.back), 0] }]
+  }
+  const solve = (side: 'front' | 'back', target: number) => {
+    let low = 20
+    let high = 800
+
+    for (let i = 0; i < 30; i += 1) {
+      const mid = (low + high) / 2
+      const outline = half(side, mid)
+      const [from, to] = side === 'front' ? ['capR', 'capMid'] : ['capMid', 'capL']
+      // The half alone, closed by a straight line back: its run is the curve.
+      if (runLength(outline, from, to) < target * ease) {
+        low = mid
+      } else {
+        high = mid
+      }
+    }
+
+    return low
+  }
+  const front = round(solve('front', armholes.front))
+  const back = round(solve('back', armholes.back))
+  const [capR, frontTop] = half('front', front) as [PatternPoint, PatternPoint]
+  const [backTop, capL] = half('back', back) as [PatternPoint, PatternPoint]
+  const shift = (front - back) / 2
+
+  return [
+    point('cuffL', shift - spec.cuffHalf, 0),
+    point('cuffR', shift + spec.cuffHalf, 0),
+    capR,
+    { ...frontTop, k: 's', ho: backTop.ho },
+    capL,
+  ]
 }
 
 /** A sleeve cap whose half matches `armhole` millimetres, eased a little. */
@@ -221,7 +353,9 @@ export function sleeves({
   fabric?: PatternFabric
 }): Part {
   const armhole = Math.max(runLength(front.outline!, 'armR', 'shR'), runLength(back.outline!, 'shL', 'armL'))
-  const outline = sleeveOutline(spec, armhole)
+  const outline = spec.drafted
+    ? draftedSleeveOutline(spec, { front: runLength(front.outline!, 'armR', 'shR'), back: runLength(back.outline!, 'shL', 'armL') })
+    : sleeveOutline(spec, armhole)
   const place = (side: 'left' | 'right'): PatternPlacement => ({ anchor: `arm-${side}`, wrap: 'cylinder', offset: [0, 30, 12], rot: 0 })
   const roles = { cuff: ['cuffL', 'cuffR'], armhole: ['capR', 'capL'] }
 

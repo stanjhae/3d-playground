@@ -7,7 +7,7 @@ import { applyPatternOps } from '../pattern/pattern-ops'
 import { patternPresetFor, patternTemplateFor } from '../pattern/templates'
 import { validateGeometry } from '../pattern/validate-geometry'
 import { DXF_LAYERS, dxfSizedBlockName, patternDxf } from './pattern-dxf'
-import { NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, exportGradedPieces, exportPieces, gradedExport } from './pattern-pieces'
+import { NECK_ALLOWANCE_MM, NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, exportGradedPieces, exportPieces, gradedExport } from './pattern-pieces'
 import { NEST_STROKES, patternNestSvg } from './pattern-svg'
 
 /** Graded pattern downloads: a DXF block per piece per size, and an SVG nest of every size. */
@@ -201,11 +201,14 @@ describe('graded DXF', () => {
     const curves = layerOf(front, 'POINT', DXF_LAYERS.curve)
     expect(curves).toHaveLength(3)
 
-    for (const id of ['neckC', 'armRm', 'armLm']) {
+    // The neckline is cut with its own narrower allowance.
+    expect(near(curves, 'neckC', NECK_ALLOWANCE_MM - 0.1, NECK_ALLOWANCE_MM + 0.5), 'neckC').toBe(true)
+
+    for (const id of ['armRm', 'armLm']) {
       expect(near(curves, id, SEAM_ALLOWANCE_MM - 0.1, SEAM_ALLOWANCE_MM + 0.5), id).toBe(true)
     }
 
-    expect(near(layerOf(front, 'POINT', DXF_LAYERS.turn), 'neckR', SEAM_ALLOWANCE_MM - 0.1, 2 * SEAM_ALLOWANCE_MM)).toBe(true)
+    expect(near(layerOf(front, 'POINT', DXF_LAYERS.turn), 'neckR', NECK_ALLOWANCE_MM - 0.1, 2 * SEAM_ALLOWANCE_MM)).toBe(true)
   })
 
   test('every turn and curve point is a vertex of the layer 1 cut line, in every block', () => {

@@ -38,9 +38,9 @@ const round = (value: number) => Math.round(value) + 0
 const MAX_STEPS = 64
 
 /** Above this turn (degrees) a vertex is a corner for the close fit. */
-const CORNER_DEGREES = 32
+export const CORNER_DEGREES = 32
 
-function turnDegrees(a: Point2, b: Point2, c: Point2) {
+export function turnDegrees(a: Point2, b: Point2, c: Point2) {
   const ux = b[0] - a[0]
   const uy = b[1] - a[1]
   const vx = c[0] - b[0]

@@ -212,7 +212,8 @@ describe('a pattern drape prints where the tee model prints', () => {
         seen,
         top: Math.abs(seen.top - 0.5) < 0.08,
         front: seen.frontBeforeBack,
-        scale: seen.halfTurn > 0.42 && seen.halfTurn < 0.62,
+        // The drafted block's sleeve (pattern version 2) is wider round the arm than the model's, about 0.67 here: the print keeps the model's scale.
+        scale: seen.halfTurn > 0.42 && seen.halfTurn < 0.72,
         cuff: seen.cuff < 0.1,
         cap: seen.capAboveMiddle,
       }).toMatchObject({ panel, top: true, front: true, scale: true, cuff: true, cap: true })

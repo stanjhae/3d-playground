@@ -2,20 +2,62 @@ import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize } from '../fit-estimate.ts'
 import { flattenOutline, outlineRun, polylineLength } from '../pattern/bezier.ts'
 import { gradePattern, seamCheck } from '../pattern/grading.ts'
 import { expandPieces } from '../pattern/mirror.ts'
-import type { CanonicalPattern, PatternFabric, PatternPoint, PocketEdge, PocketPrint } from '../pattern/pattern-document.ts'
+import type { CanonicalPattern, PatternFabric, PatternPiece, PatternPoint, PocketEdge, PocketPrint } from '../pattern/pattern-document.ts'
 import { type GeometryIssue, validateGeometry } from '../pattern/validate-geometry.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
 import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketOutline, trimName } from '../pattern/trims.ts'
 
 /**
  * Pattern pieces ready to leave the studio (M5): each piece's sew line, its
- * cut line a seam allowance outside it, its seams labelled and measured,
- * all in real millimetres in the piece's own frame (y up, as stored). The
- * SVG, DXF and tech pack all draw from this, so they agree.
+ * cut line an allowance outside it (by what each edge is: a seam, a hem, the
+ * neckline), its seams labelled and measured, its notches, all in real
+ * millimetres in the piece's own frame (y up, as stored). The SVG, DXF and
+ * tech pack all draw from this, so they agree.
  */
 
-/** One allowance all round, the usual default in CLO 3D and Browzwear. */
+/** A seam's allowance, the usual default in CLO 3D and Browzwear. */
 export const SEAM_ALLOWANCE_MM = 10
+
+/**
+ * A hem's or sleeve hem's: room to turn up the coverstitched hem the spec
+ * sheet prescribes (6.02 / 406). One allowance everywhere left a 10 mm hem
+ * that couldn't be turned (pattern-maker audit, 10 Dec).
+ */
+export const HEM_ALLOWANCE_MM = 25
+
+/** The neckline's: a bound or ribbed edge takes a narrow allowance. */
+export const NECK_ALLOWANCE_MM = 6
+
+export type Allowances = { seam: number; hem: number; neck: number }
+
+export const ALLOWANCES: Allowances = Object.freeze({ seam: SEAM_ALLOWANCE_MM, hem: HEM_ALLOWANCE_MM, neck: NECK_ALLOWANCE_MM })
+
+/** "10 mm on seams, 25 mm at hems and sleeve hems, 6 mm at the neckline", as the files and spec sheet say it. */
+export function allowanceText(allowances: Allowances = ALLOWANCES) {
+  const { seam, hem, neck } = allowances
+
+  if (seam === hem && seam === neck) {
+    return `${seam} mm all round`
+  }
+
+  return `${seam} mm on seams, ${hem} mm at hems and sleeve hems, ${neck} mm at the neckline`
+}
+
+/** A balance notch sits this far along the armhole from the underarm, as a share of the armhole. */
+const BALANCE_AT = 1 / 3
+
+/** A double notch's two cuts, this far apart along the seam, millimetres. */
+const DOUBLE_NOTCH_GAP_MM = 8
+
+/**
+ * A seam's end is notched where the line turns there by no more than this
+ * (degrees): partway along an edge (a slit's top, a sleeve cap's crown) or
+ * at a corner too shallow to see. A sharper corner shows the cutter the
+ * seam's end by itself. It matches what our importer reads as a corner
+ * without a notch (`auto-sew.ts`, a kink up to 60°), so our own files
+ * still come back sewn.
+ */
+const SEAM_END_NOTCH_DEG = 60
 
 /** Flattening tolerance for curves, millimetres: far below a cutter's. */
 const TOLERANCE_MM = 0.25
@@ -44,8 +86,10 @@ export type SeamEdge = {
 }
 
 export type Notch = {
-  /** The seam's end, on the sew line. */
+  /** On the sew line: a seam's end partway along an edge, or a balance mark. */
   at: Point2
+  /** A balance notch (matching an armhole to its sleeve cap), not a seam's end. */
+  balance: boolean
   /** Unit vector pointing out of the piece. */
   out: Point2
   /** Where the ray from `at` along `out` meets the cut line: the notch starts here and cuts `NOTCH_DEPTH_MM` in along −`out`. */
@@ -75,6 +119,12 @@ export type ExportPiece = {
   cutLine: Point2[]
   /** Cut-outs: each hole's sew line (clockwise) and its cut line, an allowance inside the hole. */
   holes: { sewLine: Point2[]; cutLine: Point2[] }[]
+  /**
+   * How many to cut, as the DXF's `Quantity:` says it, and the cutter's note:
+   * "Cut 1", or for a pair drawn as two pieces "Cut 1, pairs with Left
+   * sleeve" and "Cut 1, mirror of Right sleeve".
+   */
+  cut: { quantity: number; note: string }
   /** The cut line's extent. */
   bounds: Bounds
   widthMm: number
@@ -154,18 +204,21 @@ function rightNormal(a: Point2, b: Point2): Point2 {
  * one. Corners are mitred, and cut square past `MITRE_LIMIT`.
  */
 export function offsetRing({ ring, distance }: { ring: readonly Point2[]; distance: number }): Point2[] {
-  return offsetRingIndexed({ points: dedupe(ring), distance }).ring
+  const points = dedupe(ring)
+  return offsetRingIndexed({ points, distances: points.map(() => distance) }).ring
 }
 
 /**
- * `offsetRing` on a ring already without repeats, saying which of its
- * vertices each input point became: `from[i]` is one index, or two where
- * a corner was cut square.
+ * `offsetRing` on a ring already without repeats, each segment (point i to
+ * i + 1) pushed its own distance, saying which of its vertices each input
+ * point became: `from[i]` is one index, or two where a corner was cut
+ * square or the allowance steps (a hem's 25 mm meeting a side seam's 10 mm
+ * in a straight line).
  */
-function offsetRingIndexed({ points, distance }: { points: readonly Point2[]; distance: number }): { ring: Point2[]; from: number[][] } {
+function offsetRingIndexed({ points, distances }: { points: readonly Point2[]; distances: readonly number[] }): { ring: Point2[]; from: number[][] } {
   const count = points.length
 
-  if (count < 3 || distance === 0) {
+  if (count < 3 || distances.every((distance) => distance === 0)) {
     return { ring: [...points], from: points.map((_, index) => [index]) }
   }
 
@@ -177,32 +230,44 @@ function offsetRingIndexed({ points, distance }: { points: readonly Point2[]; di
     const previous = points[(i - 1 + count) % count]!
     const point = points[i]!
     const next = points[(i + 1) % count]!
+    const d1 = distances[(i - 1 + count) % count]!
+    const d2 = distances[i]!
     const n1 = rightNormal(previous, point)
     const n2 = rightNormal(point, next)
-    const sum: Point2 = [n1[0] + n2[0], n1[1] + n2[1]]
-    const sumLength = Math.hypot(sum[0], sum[1])
-    // cos of half the turn: the mitre is distance / that.
-    const cosHalf = sumLength / 2
-
-    if (sumLength < 1e-9) {
-      // Doubles straight back on itself: step out on both sides.
-      out.push([point[0] + n1[0] * distance, point[1] + n1[1] * distance], [point[0] + n2[0] * distance, point[1] + n2[1] * distance])
+    const square = () => {
+      out.push([point[0] + n1[0] * d1, point[1] + n1[1] * d1], [point[0] + n2[0] * d2, point[1] + n2[1] * d2])
       from.push([start, start + 1])
+    }
+    // The offset vertex is where the two offset lines meet: X · n1 = d1 and X · n2 = d2.
+    const det = n1[0] * n2[1] - n1[1] * n2[0]
+
+    if (Math.abs(det) < 1e-9) {
+      if (n1[0] * n2[0] + n1[1] * n2[1] > 0 && Math.abs(d1 - d2) < 1e-9) {
+        // Straight on at one allowance.
+        out.push([point[0] + n1[0] * d1, point[1] + n1[1] * d1])
+        from.push([start])
+      } else {
+        // Doubles straight back on itself, or the allowance steps: out on both sides.
+        square()
+      }
+
       continue
     }
 
-    const mitre = distance / cosHalf
-    const direction: Point2 = [sum[0] / sumLength, sum[1] / sumLength]
+    const offset: Point2 = [(d1 * n2[1] - d2 * n1[1]) / det, (d2 * n1[0] - d1 * n2[0]) / det]
+    const reach = Math.hypot(offset[0], offset[1])
+    const widest = Math.max(Math.abs(d1), Math.abs(d2))
     // Which way it turns: a left turn on a counter-clockwise ring is a
     // convex corner, where the offset opens out and may need squaring off.
     const turn = (point[0] - previous[0]) * (next[1] - point[1]) - (point[1] - previous[1]) * (next[0] - point[0])
-    const opensOut = distance > 0 ? turn > 0 : turn < 0
+    const opensOut = widest > 0 && (d1 + d2 > 0 ? turn > 0 : turn < 0)
 
-    if (opensOut && Math.abs(mitre) > MITRE_LIMIT * Math.abs(distance)) {
-      out.push([point[0] + n1[0] * distance, point[1] + n1[1] * distance], [point[0] + n2[0] * distance, point[1] + n2[1] * distance])
-      from.push([start, start + 1])
+    // Past the limit: squared off where it opens out, and wherever two
+    // allowances meet nearly in line (their lines cross far off).
+    if (reach > MITRE_LIMIT * widest && (opensOut || Math.abs(d1 - d2) > 1e-9)) {
+      square()
     } else {
-      out.push([point[0] + direction[0] * mitre, point[1] + direction[1] * mitre])
+      out.push([point[0] + offset[0], point[1] + offset[1]])
       from.push([start])
     }
   }
@@ -269,9 +334,8 @@ function ringArea(points: readonly Point2[]) {
   return area / 2
 }
 
-/** The run's halfway point along its length, and the way out of the piece there. */
-function midway(run: readonly Point2[]): { at: Point2; out: Point2 } {
-  const total = polylineLength(run)
+/** The point `distance` along the run, and the way out of the piece there. */
+function pointAlong(run: readonly Point2[], distance: number): { at: Point2; out: Point2 } {
   let walked = 0
 
   for (let i = 1; i < run.length; i += 1) {
@@ -279,15 +343,154 @@ function midway(run: readonly Point2[]): { at: Point2; out: Point2 } {
     const b = run[i]!
     const step = Math.hypot(b[0] - a[0], b[1] - a[1])
 
-    if (walked + step >= total / 2 && step > 0) {
-      const t = (total / 2 - walked) / step
+    if (walked + step >= distance && step > 0) {
+      const t = Math.max(0, (distance - walked) / step)
       return { at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], out: rightNormal(a, b) }
     }
 
     walked += step
   }
 
-  return { at: run[0] ?? [0, 0], out: [0, 1] }
+  const last = run[run.length - 1]
+  return { at: last ?? [0, 0], out: run.length > 1 ? rightNormal(run[run.length - 2]!, last!) : [0, 1] }
+}
+
+/** The run's halfway point along its length, and the way out of the piece there. */
+function midway(run: readonly Point2[]): { at: Point2; out: Point2 } {
+  return pointAlong(run, polylineLength(run) / 2)
+}
+
+type DrawnLike = { id: string; outline: PatternPoint[]; roles?: PatternPiece['roles'] }
+
+/**
+ * Each outline edge's allowance (edge i runs from point i to i + 1). A sewn
+ * edge takes the seam's, or the neckline's where the seam is at the neck (a
+ * hood or collar sewn on: both sides alike, so the cut edges line up). A
+ * free edge takes the hem's on a hem or cuff, the neckline's at the neck,
+ * else the seam's; one between them (a slit's opening, say) takes its free
+ * run's, so a vent turns up with the hem.
+ */
+function edgeAllowances({ pattern, piece, pieces, allowances }: { pattern: CanonicalPattern; piece: DrawnLike; pieces: ReadonlyMap<string, DrawnLike>; allowances: Allowances }): number[] {
+  const { outline } = piece
+  const count = outline.length
+  const roleSet = (of: DrawnLike, names: readonly ('hem' | 'cuff' | 'neck')[]) => new Set(names.flatMap((name) => of.roles?.[name] ?? []))
+  const atNeck = (side: { piece: string; from: string; to: string }) => {
+    const of = pieces.get(side.piece)
+    const neck = of ? roleSet(of, ['neck']) : new Set<string>()
+    return neck.has(side.from) && neck.has(side.to)
+  }
+  /** Edge indices a run from `from` to `to` (counter-clockwise) covers. */
+  const edgesOf = (from: string, to: string) => {
+    const start = outline.findIndex((point) => point.id === from)
+    const end = outline.findIndex((point) => point.id === to)
+
+    if (start < 0 || end < 0 || start === end) {
+      return []
+    }
+
+    const edges: number[] = []
+
+    for (let i = start; i !== end; i = (i + 1) % count) {
+      edges.push(i)
+    }
+
+    return edges
+  }
+
+  const sewn: (number | null)[] = outline.map(() => null)
+
+  for (const seam of pattern.seams) {
+    const sides = [seam.a, seam.b, ...(seam.chain ?? [])]
+    const allowance = sides.some(atNeck) ? allowances.neck : allowances.seam
+
+    for (const side of sides.filter((entry) => entry.piece === piece.id)) {
+      for (const edge of edgesOf(side.from, side.to)) {
+        sewn[edge] = allowance
+      }
+    }
+  }
+
+  const hem = roleSet(piece, ['hem', 'cuff'])
+  const neck = roleSet(piece, ['neck'])
+  const own = outline.map((point, index): 'hem' | 'neck' | null => {
+    const next = outline[(index + 1) % count]!
+    return hem.has(point.id) && hem.has(next.id) ? 'hem' : neck.has(point.id) && neck.has(next.id) ? 'neck' : null
+  })
+  // Each free run (a stretch of free edges between seams): what its edges are.
+  // Walked from a sewn edge, each run starts after one; with none, all is one run.
+  const runOf = outline.map(() => 0)
+  const runKinds: Set<'hem' | 'neck'>[] = [new Set()]
+  const sewnAt = sewn.findIndex((value) => value !== null)
+
+  for (let step = 1; step <= count; step += 1) {
+    const index = (Math.max(0, sewnAt) + step) % count
+
+    if (sewn[index] !== null) {
+      continue
+    }
+
+    if (sewnAt >= 0 && sewn[(index - 1 + count) % count] !== null) {
+      runKinds.push(new Set())
+    }
+
+    runOf[index] = runKinds.length - 1
+    const kind = own[index]
+
+    if (kind) {
+      runKinds[runKinds.length - 1]!.add(kind)
+    }
+  }
+
+  return outline.map((_, index) => {
+    const value = sewn[index]
+
+    if (value !== null && value !== undefined) {
+      return value
+    }
+
+    const kind = own[index] ?? (runKinds[runOf[index]!]?.has('hem') ? 'hem' : runKinds[runOf[index]!]?.has('neck') ? 'neck' : null)
+    return kind === 'hem' ? allowances.hem : kind === 'neck' ? allowances.neck : allowances.seam
+  })
+}
+
+/** Degrees the sew line turns at vertex `index`. */
+function turnAt(ring: readonly Point2[], index: number) {
+  const count = ring.length
+  const before = ring[(index - 1 + count) % count]!
+  const at = ring[index]!
+  const after = ring[(index + 1) % count]!
+  const a = Math.atan2(at[1] - before[1], at[0] - before[0])
+  const b = Math.atan2(after[1] - at[1], after[0] - at[0])
+  const turn = Math.abs(((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI)
+  return (turn * 180) / Math.PI
+}
+
+/**
+ * Whether a seam side runs round an armhole: one of its ends is an
+ * underarm (the piece's `armhole` role names the underarm points). That
+ * end, or null.
+ */
+function underarmEnd(piece: DrawnLike, side: { from: string; to: string }): 'from' | 'to' | null {
+  const armhole = new Set(piece.roles?.armhole ?? [])
+  const fromIn = armhole.has(side.from)
+  const toIn = armhole.has(side.to)
+  return fromIn === toIn ? null : fromIn ? 'from' : 'to'
+}
+
+/** "Cut 1", or for a pair drawn as two pieces, which it pairs with. */
+function cutNote({ pattern, piece, labels }: { pattern: CanonicalPattern; piece: { id: string }; labels: ReadonlyMap<string, string> }): ExportPiece['cut'] {
+  const own = pattern.pieces.find((entry) => entry.id === piece.id)
+  const mirror = pattern.pieces.find((entry) => entry.mirrorOf === piece.id)
+
+  if (own?.mirrorOf) {
+    return { quantity: 1, note: `Cut 1, mirror of ${labels.get(own.mirrorOf) ?? own.mirrorOf}` }
+  }
+
+  if (mirror) {
+    return { quantity: 1, note: `Cut 1, pairs with ${labels.get(mirror.id) ?? mirror.id}` }
+  }
+
+  return { quantity: 1, note: 'Cut 1' }
 }
 
 /**
@@ -338,22 +541,44 @@ function cutVertices({
   })
 }
 
-/** Every piece of a pattern, mirrors drawn out, with its seams and allowance. */
+/** Every piece of a pattern, mirrors drawn out, with its seams, allowances and notches. */
 export function exportPieces({
   pattern,
-  allowance = SEAM_ALLOWANCE_MM,
+  allowances = ALLOWANCES,
 }: {
   pattern: CanonicalPattern
-  allowance?: number
+  allowances?: Allowances
 }): ExportPiece[] {
-  const pieces = expandPieces({ pattern })
+  const allowance = allowances.seam
+  const sources = new Map(pattern.pieces.map((piece) => [piece.id, piece]))
+  // A mirror without roles of its own takes its source's.
+  const pieces = expandPieces({ pattern }).map((piece) => (piece.roles ? piece : { ...piece, roles: sources.get(sources.get(piece.id)?.mirrorOf ?? '')?.roles }))
+  const byId = new Map(pieces.map((piece) => [piece.id, piece]))
   const labels = new Map(pieces.map((piece) => [piece.id, piece.label]))
   const flats = new Map(pieces.map((piece) => [piece.id, flattenOutline({ outline: piece.outline, tolerance: TOLERANCE_MM })]))
 
   const drawn = pieces.map((piece): ExportPiece => {
     const flat = flats.get(piece.id)!
     const { points: sewLine, index: sewIndex } = dedupeIndexed(flat.points)
-    const { ring: cutLine, from: cutFrom } = offsetRingIndexed({ points: sewLine, distance: allowance })
+    // Each sew line segment takes its outline edge's allowance.
+    const byEdge = edgeAllowances({ pattern, piece, pieces: byId, allowances })
+    const segment = sewLine.map(() => allowance)
+    const cornerAt = flat.corners.map((corner) => sewIndex[corner]!)
+
+    piece.outline.forEach((_, edge) => {
+      const start = cornerAt[edge]!
+      let end = cornerAt[(edge + 1) % cornerAt.length]!
+
+      if (end <= start && piece.outline.length > 1) {
+        end += sewLine.length
+      }
+
+      for (let j = start; j < end; j += 1) {
+        segment[j % sewLine.length] = byEdge[edge]!
+      }
+    })
+
+    const { ring: cutLine, from: cutFrom } = offsetRingIndexed({ points: sewLine, distances: segment })
     const holes = (piece.holes ?? []).map((hole) => {
       const holeSew = dedupe(flattenOutline({ outline: hole, tolerance: TOLERANCE_MM }).points)
       return { sewLine: holeSew, cutLine: offsetRing({ ring: holeSew, distance: allowance }) }
@@ -361,6 +586,11 @@ export function exportPieces({
     const bounds = boundsOf([cutLine])
     const seams: SeamEdge[] = []
     const notches: Notch[] = []
+    const notchAt = (at: Point2, out: Point2, balance: boolean) => {
+      if (!notches.some((notch) => Math.hypot(notch.at[0] - at[0], notch.at[1] - at[1]) < 1)) {
+        notches.push({ at, out, balance, cut: rayHit(at, out, cutLine) ?? [at[0] + out[0] * allowance, at[1] + out[1] * allowance] })
+      }
+    }
 
     pattern.seams.forEach((seam, index) => {
       for (const [side, other] of [
@@ -389,17 +619,47 @@ export function exportPieces({
           kind: seam.kind,
         })
 
+        // A seam's end is notched where it isn't a plain corner (`SEAM_END_NOTCH_DEG`):
+        // a slit's top, the sleeve cap's crown (which meets the shoulder seam).
         for (const end of [run[0]!, run[run.length - 1]!]) {
           const at = sewLine.findIndex((point) => Math.hypot(point[0] - end[0], point[1] - end[1]) < 1e-6)
-          const before = sewLine[(at - 1 + sewLine.length) % sewLine.length]!
-          const after = sewLine[(at + 1) % sewLine.length]!
-          const n1 = rightNormal(before, end)
-          const n2 = rightNormal(end, after)
-          const length = Math.hypot(n1[0] + n2[0], n1[1] + n2[1]) || 1
-          const out: Point2 = at >= 0 ? [(n1[0] + n2[0]) / length, (n1[1] + n2[1]) / length] : [0, 1]
 
-          if (!notches.some((notch) => Math.hypot(notch.at[0] - end[0], notch.at[1] - end[1]) < 1e-6)) {
-            notches.push({ at: end, out, cut: rayHit(end, out, cutLine) ?? [end[0] + out[0] * allowance, end[1] + out[1] * allowance] })
+          if (at < 0 || turnAt(sewLine, at) > SEAM_END_NOTCH_DEG) {
+            continue
+          }
+
+          const n1 = rightNormal(sewLine[(at - 1 + sewLine.length) % sewLine.length]!, end)
+          const n2 = rightNormal(end, sewLine[(at + 1) % sewLine.length]!)
+          const length = Math.hypot(n1[0] + n2[0], n1[1] + n2[1]) || 1
+          notchAt(end, [(n1[0] + n2[0]) / length, (n1[1] + n2[1]) / length], false)
+        }
+
+        // Balance notches round an armhole and the sleeve cap set into it:
+        // one on the front, two on the back (so a sleeve can't go in the
+        // wrong way round), a third of the armhole up from the underarm,
+        // the same distance along the cap.
+        const otherPiece = byId.get(other.piece)
+        const isBodice = (entry: { place: { anchor: string } }) => entry.place.anchor === 'front' || entry.place.anchor === 'back'
+
+        // Bodice to sleeve only: a side seam runs from an underarm too, but bodice to bodice.
+        if (otherPiece && other.piece !== piece.id && isBodice(piece) !== isBodice(otherPiece)) {
+          const bodice = isBodice(piece) ? piece : otherPiece
+          const bodiceSide = bodice === piece ? side : other
+          const bodiceEnd = underarmEnd(bodice, bodiceSide)
+
+          if (bodiceEnd) {
+            // The sleeve's underarm is the end that meets the bodice's (a.from meets b.to).
+            const ownEnd = bodice === piece ? bodiceEnd : bodiceEnd === 'from' ? 'to' : 'from'
+            const bodiceRun = outlineRun({ flat: flats.get(bodice.id)!, outline: bodice.outline, from: bodiceSide.from, to: bodiceSide.to })
+            const fromUnderarm = polylineLength(bodiceRun) * BALANCE_AT
+            const offsets = bodice.place.anchor === 'back' ? [-DOUBLE_NOTCH_GAP_MM / 2, DOUBLE_NOTCH_GAP_MM / 2] : [0]
+            const total = polylineLength(run)
+
+            for (const offset of offsets) {
+              const along = fromUnderarm + offset
+              const mark = pointAlong(run, ownEnd === 'from' ? along : total - along)
+              notchAt(mark.at, mark.out, true)
+            }
           }
         }
       }
@@ -418,6 +678,7 @@ export function exportPieces({
     return {
       ...grainOf(sewLine),
       marks,
+      cut: cutNote({ pattern, piece, labels }),
       id: piece.id,
       label: piece.label,
       panel: piece.panel,
@@ -468,6 +729,7 @@ export function exportPieces({
         widthMm: bounds.maxX - bounds.minX,
         heightMm: bounds.maxY - bounds.minY,
         areaMm2: Math.abs(ringArea(sewLine)),
+        cut: { quantity: 1, note: 'Cut 1' },
         seams: [],
         notches: [],
         marks: { pockets: [], buttons },
@@ -535,12 +797,12 @@ export function gradedExport({
   pattern,
   sizes = FIT_SIZES,
   base = DEFAULT_FIT_SIZE,
-  allowance = SEAM_ALLOWANCE_MM,
+  allowances = ALLOWANCES,
 }: {
   pattern: CanonicalPattern
   sizes?: readonly FitSize[]
   base?: FitSize
-  allowance?: number
+  allowances?: Allowances
 }): GradedExport {
   const labelOf = (id: string) => pattern.pieces.find((piece) => piece.id === id)?.label || id
   const sampleIssues = new Set(validateGeometry({ pattern }).map(issueKey))
@@ -581,7 +843,7 @@ export function gradedExport({
   }
 
   return {
-    sizes: graded.map(({ size, pattern: sized }) => ({ size, pieces: exportPieces({ pattern: sized, allowance }) })),
+    sizes: graded.map(({ size, pattern: sized }) => ({ size, pieces: exportPieces({ pattern: sized, allowances }) })),
     check: { seams: [...seams.values()], pieces: [...pieces.values()] },
   }
 }

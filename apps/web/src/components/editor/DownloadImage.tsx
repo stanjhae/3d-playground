@@ -151,7 +151,7 @@ export const DOWNLOAD_EXPLAINERS: Record<DownloadFormat, { name: string; contain
   },
   svg: {
     name: 'Pattern (SVG)',
-    contains: `The pattern pieces at 1:1 in millimetres, with a 10 mm seam allowance. With all ${SIZE_RANGE}, each piece shows every size's cut line nested.`,
+    contains: `The pattern pieces at 1:1 in millimetres, with seam allowances (10 mm on seams, 25 mm at hems, 6 mm at the neckline) and balance notches. With all ${SIZE_RANGE}, each piece shows every size's cut line nested.`,
     use: 'For Illustrator or Inkscape, or to print and cut.',
   },
   dxf: {
@@ -315,7 +315,7 @@ function DownloadFiles() {
       <p className={chromeMutedClass()} aria-live="polite">
         {message ??
           (hasPattern
-            ? 'For presentations and pattern software. Pattern pieces are 1:1 in millimetres with a 10 mm seam allowance.'
+            ? 'For presentations and pattern software. Pattern pieces are 1:1 in millimetres with seam allowances (10 mm on seams, 25 mm at hems, 6 mm at the neckline).'
             : 'For presentations: the garment with its print, and a PDF with every colour, font and side.')}
       </p>
     </div>

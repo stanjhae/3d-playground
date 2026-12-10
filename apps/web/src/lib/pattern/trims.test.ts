@@ -32,9 +32,14 @@ import { checkEdit } from './editor-model'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tests write invalid trims on purpose
 type Loose = any
 
-/** The tee @7's pattern, the one the studio starts from. */
+/**
+ * The first tee pattern (pattern version 1), as a design saved on tee @7
+ * before the drafted block has it: these pockets were placed on its wider
+ * chest. A pocket added to the block finds its own place (`addPocket`).
+ */
 function tee(): CanonicalPattern {
-  return patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 7 })!.pattern
+  const first = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 6 })!.pattern
+  return { ...first, basis: { ...first.basis, templateVersion: 7 } }
 }
 
 const TRIMS: PatternTrims = {
@@ -79,6 +84,13 @@ describe('trims in the pattern document', () => {
     const removed = removeTrim({ pattern: added.ok ? added.pattern : tee(), id: 'pocket1' })
     expect(removed).toEqual(tee())
     expect(await hashCanonicalDocument({ document: document(removed) })).toBe(await hashCanonicalDocument({ document: plain }))
+  })
+
+  test('on the drafted tee block, an added chest pocket and its button find room clear of the deeper front armhole', () => {
+    const block = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 7 })!.pattern
+    const pocket = addPocket({ pattern: block, pieceId: 'front' })
+    expect(pocket.ok).toBe(true)
+    expect(trimIssues({ pattern: pocket.ok ? pocket.pattern : block })).toEqual([])
   })
 
   test('trims change the pattern hash, so the drape cache and stored meshes follow them', async () => {

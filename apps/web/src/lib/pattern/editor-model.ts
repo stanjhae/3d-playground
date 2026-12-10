@@ -1,4 +1,4 @@
-import { flattenOutline } from './bezier.ts'
+import { flattenOutline, polylineLength } from './bezier.ts'
 import { expandPieces } from './mirror.ts'
 import type { CanonicalPattern, PatternPiece, PatternPoint } from './pattern-document.ts'
 import { type GeometryIssue, describeGeometryIssue, validateGeometry } from './validate-geometry.ts'
@@ -249,6 +249,81 @@ export function movePoint({
   }
 
   return next
+}
+
+/** Shortest and longest edge a typed length may ask for, millimetres. */
+export const EDGE_LENGTH_LIMITS = { min: 5, max: 3000 } as const
+
+/** The edge after outline point `index` on the piece the user sees: its length along any curve, millimetres. */
+export function edgeLength({ pattern, pieceId, index }: { pattern: CanonicalPattern; pieceId: string; index: number }): number | null {
+  const piece = expandPieces({ pattern }).find((entry) => entry.id === pieceId)
+
+  if (!piece || index < 0 || index >= piece.outline.length) {
+    return null
+  }
+
+  const a = piece.outline[index]!
+  const b = piece.outline[(index + 1) % piece.outline.length]!
+  // The two points as a ring: its first stretch, up to b, is this edge.
+  const flat = flattenOutline({ outline: [a, b], tolerance: 0.1 })
+  return polylineLength(flat.points.slice(0, flat.corners[1]! + 1))
+}
+
+export type EdgeLengthResult = { ok: true; pattern: CanonicalPattern; lengthMm: number } | { ok: false; message: string }
+
+/**
+ * Sets an edge's length by moving its end point (the one after `index`)
+ * along the edge's direction there, as a drag would move it; a curve keeps
+ * its handles, so its shape rides along. Whole millimetres, like a drag, so
+ * the result lands within a millimetre of `mm`. The editor then checks and
+ * re-sews it like any move.
+ */
+export function setEdgeLength({ pattern, pieceId, index, mm }: { pattern: CanonicalPattern; pieceId: string; index: number; mm: number }): EdgeLengthResult {
+  const piece = expandPieces({ pattern }).find((entry) => entry.id === pieceId)
+  const current = edgeLength({ pattern, pieceId, index })
+
+  if (!piece || current === null) {
+    return { ok: false, message: 'Pick an edge first.' }
+  }
+
+  if (!Number.isFinite(mm) || mm < EDGE_LENGTH_LIMITS.min || mm > EDGE_LENGTH_LIMITS.max) {
+    return { ok: false, message: `An edge can be ${EDGE_LENGTH_LIMITS.min} to ${EDGE_LENGTH_LIMITS.max} mm long.` }
+  }
+
+  const a = piece.outline[index]!
+  const b = piece.outline[(index + 1) % piece.outline.length]!
+  // The way the edge arrives at its end: along its last handle, else its chord.
+  const [hx, hy] = b.hi && Math.hypot(...b.hi) > 0 ? [-b.hi[0], -b.hi[1]] : [b.x - a.x, b.y - a.y]
+  const span = Math.hypot(hx, hy)
+
+  if (span < 1e-6) {
+    return { ok: false, message: 'This edge has no length to set.' }
+  }
+
+  const ux = hx / span
+  const uy = hy / span
+  const moved = (along: number) => movePoint({ pattern, pieceId, pointId: b.id, dx: ux * along, dy: uy * along })
+  const lengthAfter = (along: number) => edgeLength({ pattern: moved(along), pieceId, index }) ?? current
+  // A few secant steps: a straight edge lands at once, a curve in two or three.
+  let along = mm - current
+  let previous = 0
+  let previousLength = current
+
+  for (let step = 0; step < 6; step += 1) {
+    const length = lengthAfter(along)
+
+    if (Math.abs(length - mm) < 0.5 || Math.abs(length - previousLength) < 1e-6) {
+      break
+    }
+
+    const slope = (length - previousLength) / (along - previous)
+    previous = along
+    previousLength = length
+    along += (mm - length) / (Math.abs(slope) > 1e-3 ? slope : 1)
+  }
+
+  const next = moved(along)
+  return { ok: true, pattern: next, lengthMm: edgeLength({ pattern: next, pieceId, index }) ?? mm }
 }
 
 /**
