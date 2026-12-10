@@ -43,15 +43,18 @@ function treeFor(geometry: BufferGeometry): MeshBVH | null {
   return tree
 }
 
+const accelerated = new WeakSet<Mesh>()
+
 /**
  * Give `mesh` the accelerated raycast. A plain `Mesh` only: skinned and
- * instanced meshes keep their own.
+ * instanced meshes keep their own. Giving it twice changes nothing.
  */
 export function accelerateRaycast({ mesh }: { mesh: Mesh }) {
-  if ((mesh as { isSkinnedMesh?: boolean }).isSkinnedMesh || (mesh as { isInstancedMesh?: boolean }).isInstancedMesh) {
+  if ((mesh as { isSkinnedMesh?: boolean }).isSkinnedMesh || (mesh as { isInstancedMesh?: boolean }).isInstancedMesh || accelerated.has(mesh)) {
     return
   }
 
+  accelerated.add(mesh)
   const plain = mesh.raycast
 
   mesh.raycast = function raycast(this: Mesh, raycaster: Raycaster, intersects: Intersection[]) {

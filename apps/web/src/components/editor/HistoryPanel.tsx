@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from 'react'
 
+import { accountGuard } from '../../lib/auth/session-store'
 import { readCanonicalDocument, type CanonicalDocument } from '../../lib/canonical-document'
 import { loadCloudDesign } from '../../lib/cloud-design-load'
 import { cn } from '../../lib/cn'
@@ -282,6 +283,9 @@ export function HistoryPanel() {
     restoreKey.current ??= crypto.randomUUID()
     setBusy(true)
     setError(null)
+    // A reload that lands after a switch of design or account is dropped.
+    const stillSameAccount = accountGuard()
+    const isCurrent = () => stillSameAccount() && useEditorStore.getState().cloud?.designId === designId
     const outcome = await restoreFromHistory({
       fromSeq: restoring.seq,
       saveFirst: restoring.saveFirst,
@@ -289,7 +293,7 @@ export function HistoryPanel() {
       mutationKey: restoreKey.current,
       restore: (request) => restoreDesignVersion({ designId, request }),
       // One undo step, so Undo brings back what was there before.
-      reload: async () => (await loadCloudDesign({ designId, undoable: true })).ok,
+      reload: async () => (await loadCloudDesign({ designId, undoable: true, isCurrent })).ok,
     })
     setBusy(false)
 

@@ -1,4 +1,4 @@
-import { type SupabaseClient, createClient } from '@supabase/supabase-js'
+import { type SupabaseClient, createClient, isAuthRetryableFetchError } from '@supabase/supabase-js'
 
 import type { CanonicalDocument } from '../canonical-document.ts'
 import type { ContentHash } from '../canonical-hash.ts'
@@ -52,6 +52,7 @@ import {
 import { type FeedbackView, parseFeedbackAnswer, storedFeedbackAnswer, summarizeFeedback } from './feedback.ts'
 import { colourwayPickView, parseColourwayPick } from './colourway-picks.ts'
 import { publicColourways } from '../colourways.ts'
+import { json } from './http.ts'
 import { recordVoteSignal } from './vote-signals.ts'
 import {
   publishVersion,
@@ -206,7 +207,6 @@ type AssetRow = {
   storage_path: string | null
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ASSET_ID = /^asset_[A-Za-z0-9_-]{8,64}$/
 const MAX_BODY_BYTES = MAX_CONTENT_BYTES * 2
 const ASSET_BUCKET = 'design-assets'
@@ -227,13 +227,6 @@ export function flpServerEnv(
   return url && publishableKey && secretKey
     ? { url, publishableKey, secretKey, ai: aiEnv(source), community: source.FLP_COMMUNITY === 'true' }
     : null
-}
-
-function json({ status, body }: { status: number; body: unknown }) {
-  return Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
 }
 
 /** JSON response, or an empty one for 204. */
@@ -307,6 +300,29 @@ async function readJson({ request }: { request: Request }) {
   }
 }
 
+/**
+ * Thrown when Supabase Auth can't say whether a session is valid (a network
+ * failure, a 5xx). Answered once, in {@link handleFlpRequest}, with a 503:
+ * a 401 would make the browser drop a session that is still good, signing
+ * everyone out during an Auth outage.
+ */
+export class AuthUnavailable extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super('auth unavailable', options)
+    this.name = 'AuthUnavailable'
+  }
+}
+
+/** An Auth failure that says nothing about the token: it may work on a retry. */
+export function authOutage({ error }: { error: { name?: string; status?: number } }) {
+  return isAuthRetryableFetchError(error) || error.status === undefined || error.status === 0 || error.status >= 500
+}
+
+/**
+ * The account behind the request's bearer token, or null without one or
+ * with one Auth refuses. Throws {@link AuthUnavailable} when Auth can't be
+ * asked, so an outage is never read as "signed out".
+ */
 async function verifiedUser({
   request,
   admin,
@@ -321,8 +337,45 @@ async function verifiedUser({
     return null
   }
 
-  const { data, error } = await admin.auth.getUser(token)
+  let answer: Awaited<ReturnType<SupabaseClient['auth']['getUser']>>
+
+  try {
+    answer = await admin.auth.getUser(token)
+  } catch (error) {
+    throw new AuthUnavailable({ cause: error })
+  }
+
+  const { data, error } = answer
+
+  if (error && authOutage({ error })) {
+    throw new AuthUnavailable({ cause: error })
+  }
+
   return error || !data.user ? null : { userId: data.user.id, email: data.user.email ?? null, token }
+}
+
+/**
+ * The viewer on a route anyone may read: a GET answers as signed out when
+ * Auth can't be asked (the count, comments and feed stay up during an Auth
+ * outage); a write still gets {@link AuthUnavailable}'s 503.
+ */
+async function viewerOf({ request, admin }: { request: Request; admin: SupabaseClient }) {
+  try {
+    return await verifiedUser({ request, admin })
+  } catch (error) {
+    if (error instanceof AuthUnavailable && request.method === 'GET') {
+      return null
+    }
+
+    throw error
+  }
+}
+
+function authUnavailable() {
+  return Response.json(
+    { error: { code: 'unavailable', message: 'This isn’t available right now. Try again later.' } },
+    { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } },
+  )
 }
 
 async function callWrite({
@@ -655,6 +708,13 @@ async function handleAssetRequest({
     const { error } = await admin.from('assets').insert({ id, owner_id: userId })
 
     if (error) {
+      // Too many staged uploads waiting (FL429) is the account's limit, not a fault.
+      const mapped = apiErrorFromDatabase({ code: error.code, message: error.message, details: error.details })
+
+      if (mapped) {
+        return fromError({ error: mapped })
+      }
+
       console.error('flp asset reserve failed', { code: error.code })
       return internalError()
     }
@@ -934,6 +994,34 @@ async function updateDesign({
   return json({ status: 200, body: details })
 }
 
+/** Storage lists (and removes) at most this many entries per call. */
+const STORAGE_PAGE = 1000
+const FOLDER_LISTS_AT_ONCE = 8
+
+/**
+ * Every entry of one storage folder, a page at a time. A failed page is
+ * logged and ends the listing: whatever it missed stays for the retention
+ * sweep, as a failed removal does.
+ */
+async function listFolder({ admin, path, designId }: { admin: SupabaseClient; path: string; designId: string }) {
+  const entries: { id: string | null; name: string }[] = []
+
+  for (let offset = 0; ; offset += STORAGE_PAGE) {
+    const { data, error } = await admin.storage.from(ASSET_BUCKET).list(path, { limit: STORAGE_PAGE, offset })
+
+    if (error) {
+      console.error('flp storage list failed', { designId, message: error.message })
+      return entries
+    }
+
+    entries.push(...(data ?? []))
+
+    if (!data || data.length < STORAGE_PAGE) {
+      return entries
+    }
+  }
+}
+
 /** Every stored object under `<owner>/<design>/`, one folder level deep. */
 async function designObjectPaths({
   admin,
@@ -945,20 +1033,19 @@ async function designObjectPaths({
   designId: string
 }) {
   const root = `${userId}/${designId}`
-  const { data: entries } = await admin.storage.from(ASSET_BUCKET).list(root, { limit: 1000 })
-  const paths: string[] = []
+  const entries = await listFolder({ admin, path: root, designId })
+  // Folders (v<seq>) have no id; files directly under the design do.
+  const paths = entries.filter((entry) => entry.id).map((entry) => `${root}/${entry.name}`)
+  const folders = entries.filter((entry) => !entry.id).map((entry) => `${root}/${entry.name}`)
 
-  for (const entry of entries ?? []) {
-    // Folders (v<seq>) have no id; files directly under the design do.
-    if (entry.id) {
-      paths.push(`${root}/${entry.name}`)
-      continue
-    }
-
-    const { data: files } = await admin.storage
-      .from(ASSET_BUCKET)
-      .list(`${root}/${entry.name}`, { limit: 1000 })
-    paths.push(...(files ?? []).map((file) => `${root}/${entry.name}/${file.name}`))
+  // A few folders at a time: one design can have many versions with renders.
+  for (let start = 0; start < folders.length; start += FOLDER_LISTS_AT_ONCE) {
+    const listed = await Promise.all(
+      folders.slice(start, start + FOLDER_LISTS_AT_ONCE).map(async (folder) =>
+        (await listFolder({ admin, path: folder, designId })).map((file) => `${folder}/${file.name}`),
+      ),
+    )
+    paths.push(...listed.flat())
   }
 
   return paths
@@ -987,8 +1074,8 @@ async function deleteDesign({
 
   const paths = await designObjectPaths({ admin, userId, designId })
 
-  if (paths.length > 0) {
-    const removed = await admin.storage.from(ASSET_BUCKET).remove(paths)
+  for (let start = 0; start < paths.length; start += STORAGE_PAGE) {
+    const removed = await admin.storage.from(ASSET_BUCKET).remove(paths.slice(start, start + STORAGE_PAGE))
 
     // The rows are gone and the files are private, so a failed cleanup
     // exposes nothing; log it for the retention sweep (S09 #178).
@@ -1317,7 +1404,7 @@ async function handleVote({
   }
 
   // Signed out may read the count; a stale token reads as signed out.
-  const user = await verifiedUser({ request, admin })
+  const user = await viewerOf({ request, admin })
 
   if (write && !user) {
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
@@ -1411,7 +1498,7 @@ async function handleFeedback({
   }
 
   const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
-  const user = await verifiedUser({ request, admin })
+  const user = await viewerOf({ request, admin })
 
   if (request.method === 'POST' && !user) {
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
@@ -1593,7 +1680,7 @@ async function handleColourwayPick({
   }
 
   const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
-  const user = await verifiedUser({ request, admin })
+  const user = await viewerOf({ request, admin })
 
   if (request.method !== 'GET' && !user) {
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
@@ -1745,7 +1832,7 @@ async function handleComments({
     return json({ status: 405, body: { error: { code: 'method_not_allowed', message: 'Method not allowed' } } })
   }
 
-  const user = await verifiedUser({ request, admin })
+  const user = await viewerOf({ request, admin })
 
   if (method !== 'GET' && !user) {
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
@@ -1830,7 +1917,7 @@ async function handleFollow({ request, env, handle }: { request: Request; env: F
     return json({ status: 405, body: { error: { code: 'method_not_allowed', message: 'Method not allowed' } } })
   }
 
-  const user = await verifiedUser({ request, admin })
+  const user = await viewerOf({ request, admin })
 
   if (method !== 'GET' && !user) {
     return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
@@ -2265,7 +2352,18 @@ type FlpRequestArgs = {
  * counted here, once, by route (`public.ops_refusals`, for the admin).
  */
 export async function handleFlpRequest({ request, env = flpServerEnv(), limiter = sharedLimiter }: FlpRequestArgs): Promise<Response> {
-  const response = await routeFlpRequest({ request, env, limiter })
+  let response: Response
+
+  try {
+    response = await routeFlpRequest({ request, env, limiter })
+  } catch (error) {
+    if (!(error instanceof AuthUnavailable)) {
+      throw error
+    }
+
+    console.error('flp auth unavailable', { status: (error.cause as { status?: number } | undefined)?.status })
+    return authUnavailable()
+  }
 
   if (env && (await isQuotaRefusal(response))) {
     const admin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -2354,15 +2452,25 @@ async function routeFlpRequest({
       }
     }
 
-    // GET /public/feed — the Vote feed. A session, when sent, leaves out the
-    // viewer's own designs and says which they voted for; a stale token
-    // reads as signed out, as on the vote count.
+    // GET /public/compare — the next pair for the account; POST saves a pick
+    // and answers with the next pair.
     if (designId === 'compare' && !action && (request.method === 'GET' || request.method === 'POST')) {
       const compareAdmin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
       const compareUser = await verifiedUser({ request, admin: compareAdmin })
 
       if (!compareUser) {
         return fromError({ error: apiError({ code: 'unauthenticated', message: 'Sign in required' }) })
+      }
+
+      // A pick moves the board's ranking: held to the account's vote limit,
+      // as votes are. (Reads stay on the IP limit so a brisk session of
+      // picks never trips it.)
+      if (request.method === 'POST') {
+        const limited = await rateLimited({ admin: compareAdmin, userId: compareUser.userId, bucket: 'vote', env })
+
+        if (limited) {
+          return limited
+        }
       }
 
       let choice: { left: string; right: string; chosen: string } | null = null
@@ -2391,9 +2499,12 @@ async function routeFlpRequest({
       })
     }
 
+    // GET /public/feed — the Vote feed. A session, when sent, leaves out the
+    // viewer's own designs and says which they voted for; a stale token
+    // reads as signed out, as on the vote count.
     if (designId === 'feed' && !action && request.method === 'GET') {
       const feedAdmin = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } })
-      const user = await verifiedUser({ request, admin: feedAdmin })
+      const user = await viewerOf({ request, admin: feedAdmin })
 
       return readVoteFeed({
         admin: feedAdmin,
@@ -2480,7 +2591,7 @@ async function routeFlpRequest({
     collection !== 'designs' ||
     // Only `/designs/:id/versions/:seq` has a fourth segment.
     rest.length > (action === 'versions' ? 1 : 0) ||
-    (designId && !UUID.test(designId))
+    (designId && !isUuid(designId))
   ) {
     return fromError({ error: apiError({ code: 'not_found', message: 'Design not found' }) })
   }
@@ -2686,12 +2797,22 @@ async function routeFlpRequest({
       return fromError({ error: apiError({ code: 'not_found', message: 'Design not found' }) })
     }
 
-    const { data: head, error: headError } = await asUser
-      .from('design_versions')
-      .select('seq, kind, content, content_hash, created_at')
-      .eq('design_id', designId)
-      .eq('seq', design.head_seq)
-      .maybeSingle()
+    const remixed = design.remixed_from_seq !== null && design.remixed_from_seq !== undefined
+    // The head and a remix's credit and licence cap each need only the design row.
+    const [{ data: head, error: headError }, remix] = await Promise.all([
+      asUser
+        .from('design_versions')
+        .select('seq, kind, content, content_hash, created_at')
+        .eq('design_id', designId)
+        .eq('seq', design.head_seq)
+        .maybeSingle(),
+      remixed
+        ? Promise.all([
+            remixCredit({ admin, slug: (design.remixed_from_slug as string | null) ?? null }),
+            remixLicenceCap({ admin, designId }),
+          ]).then(([from, licenceCap]) => ({ from, licenceCap }))
+        : null,
+    ])
 
     if (headError) {
       console.error('flp read failed', { code: headError.code, message: headError.message })
@@ -2710,14 +2831,7 @@ async function routeFlpRequest({
         // A remix's credit: the original while it is public, else just that it
         // was one; and the freest licence it may be published under. Known by
         // the seq, which outlives the slug when the original's account goes.
-        ...(design.remixed_from_seq !== null && design.remixed_from_seq !== undefined
-          ? {
-              remix: {
-                from: await remixCredit({ admin, slug: (design.remixed_from_slug as string | null) ?? null }),
-                licenceCap: await remixLicenceCap({ admin, designId }),
-              },
-            }
-          : {}),
+        ...(remix ? { remix } : {}),
         head: head
           ? {
               seq: head.seq,

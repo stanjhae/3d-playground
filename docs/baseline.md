@@ -116,7 +116,7 @@ The 2D panels and the tee each redraw the atlas for every point of a live stroke
 
 Two changes, both pixel-identical (`atlas-goldens`, `stroke-cover.test.ts`, `live-atlas.test.ts`):
 - **Each stroke covers each pixel once** instead of stamping a full disc every 0.7 px; opaque ink and erasers set a pixel outright, so the overdraw changed nothing but time.
-- **What lies under a live stroke is cached at pen-down** (`createLiveAtlas`), so each frame copies it and draws only the stroke. `VITE_FLP_LIVE_STROKE_CACHE=false` turns the cache off.
+- **What lies under a live stroke is cached at pen-down** (`createLiveAtlas`), so each frame copies it and draws only the stroke. It is always on (the `VITE_FLP_LIVE_STROKE_CACHE` switch was retired).
 
 The numbers are atlas work only, before the canvas upload and the WebGL frame. Still to record: the same stroke on a real iPad, and frame time in the browser, both for the 1024 px decision (X1).
 

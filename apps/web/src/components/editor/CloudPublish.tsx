@@ -24,6 +24,7 @@ import {
   uploadRenders,
 } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
+import { reportCaught } from '../../lib/error-reporter'
 import type { OwnerPublication, PublicRenderKind, UploadRenderKind } from '../../lib/flp-api/publication'
 import { audienceOfStatus, isLivePublication, isPublicationLicence } from '../../lib/flp-api/contract'
 import { AUDIENCE_COPY, otherAudience } from '../../lib/publish-audience'
@@ -564,6 +565,9 @@ export function CloudPublish() {
       setFocusLive(true)
       setReviewing(false)
       await refreshStatus({ force: true })
+    } catch (error) {
+      reportCaught(error)
+      setMessage(failureSentence({ lead: refresh ? 'The pictures could not be refreshed' : 'Not published', reason: 'Something went wrong. Try again.' }))
     } finally {
       setProgress(null)
       setBusy((current) => (current === mode ? null : current))

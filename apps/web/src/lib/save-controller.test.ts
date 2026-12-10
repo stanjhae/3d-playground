@@ -15,12 +15,20 @@ function harness({ headSeq = 1, revision = 10 } = {}) {
   const requests: Pending[] = []
   const acks: number[] = []
   let keyCount = 0
+  /** The next save throws (or its key does) instead of answering. */
+  const fail = { save: 0, key: 0 }
 
   const controller = createSaveController({
     designId: 'd1',
     headSeq,
     revision,
-    newKey: () => `key-${++keyCount}`,
+    newKey: () => {
+      if (fail.key > 0) {
+        fail.key -= 1
+        throw new TypeError('crypto.randomUUID is not a function')
+      }
+      return `key-${++keyCount}`
+    },
     setTimer: (callback, ms) => {
       const timer = { callback, ms }
       timers.push(timer)
@@ -30,10 +38,15 @@ function harness({ headSeq = 1, revision = 10 } = {}) {
       const index = timers.indexOf(handle as (typeof timers)[number])
       if (index >= 0) timers.splice(index, 1)
     },
-    save: (request) =>
-      new Promise((resolve) => {
+    save: (request) => {
+      if (fail.save > 0) {
+        fail.save -= 1
+        return Promise.reject(new Error('session lookup failed'))
+      }
+      return new Promise((resolve) => {
         requests.push({ request, resolve })
-      }),
+      })
+    },
     onAcknowledged: ({ headSeq: seq }) => acks.push(seq),
   })
 
@@ -42,6 +55,7 @@ function harness({ headSeq = 1, revision = 10 } = {}) {
     requests,
     acks,
     timers,
+    fail,
     /** Fire every pending timer, as if time passed. */
     async tick() {
       const due = timers.splice(0)
@@ -360,5 +374,64 @@ describe('checkpoints, settle and hold (S07 #176, S08 #177)', () => {
     await h.tick()
     expect(h.requests).toHaveLength(2)
     expect(h.requests[1]?.request).toMatchObject({ revision: 12, baseSeq: 2 })
+  })
+})
+
+describe('a save that throws instead of answering', () => {
+  test('autosave reports offline, retries, and keeps working', async () => {
+    const h = harness()
+    h.fail.save = 1
+
+    h.controller.notify({ revision: 11, document: doc('a') })
+    await h.tick()
+    await flushMicrotasks()
+
+    expect(h.controller.getState().status).toBe('offline')
+    expect(h.timers).toHaveLength(1)
+    expect(h.timers[0]?.ms).toBe(4000)
+
+    await h.tick()
+    expect(h.requests).toHaveLength(1)
+    expect(h.requests[0]?.request).toMatchObject({ revision: 11, baseSeq: 1 })
+
+    h.requests[0]!.resolve(ok(2))
+    await flushMicrotasks()
+    expect(h.controller.getState()).toMatchObject({ status: 'saved', headSeq: 2, savedRevision: 11 })
+
+    h.controller.notify({ revision: 12, document: doc('ab') })
+    await h.tick()
+    expect(h.requests).toHaveLength(2)
+  })
+
+  test('a key that cannot be made (no crypto.randomUUID) never leaves a save stuck in flight', async () => {
+    const h = harness()
+    h.fail.key = 1
+
+    h.controller.notify({ revision: 11, document: doc('a') })
+    await h.tick()
+    await flushMicrotasks()
+
+    expect(h.controller.getState().status).toBe('offline')
+    expect(await h.controller.hold()).toMatchObject({ status: 'offline' })
+    h.controller.release()
+    await h.tick()
+    expect(h.requests).toHaveLength(1)
+  })
+
+  test('a checkpoint resolves as a network failure, and settle and hold do not hang', async () => {
+    const h = harness()
+    h.fail.save = 1
+
+    h.controller.notify({ revision: 11, document: doc('a') })
+    const result = await h.controller.checkpoint({ label: 'Named', revision: 11, document: doc('a') })
+
+    expect(result).toMatchObject({ ok: false, code: 'network' })
+    expect(h.controller.getState()).toMatchObject({ status: 'unsaved', headSeq: 1 })
+
+    const settled = h.controller.settle()
+    await flushMicrotasks()
+    h.requests[0]!.resolve(ok(2))
+    expect(await settled).toMatchObject({ status: 'saved', savedRevision: 11 })
+    expect(await h.controller.hold()).toMatchObject({ status: 'saved' })
   })
 })

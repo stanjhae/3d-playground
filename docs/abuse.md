@@ -23,10 +23,10 @@ Signed-out limits apply on Vercel deployments (`VERCEL_ENV` set) or where `FLP_R
 | `share_page` | 60 per min per address | `/s/:slug` (`api/og-share.ts`) | **Allow**. A shared link must keep working through a limiter outage. |
 | `public_read` | 360 per min per address | `/api/flp/public/:slug`, `/image` and `/vote` | **Allow**, for the same reason. One page is the design plus up to five views, two on the figure and a picture per colourway. Unknown links count too, so guessing costs the same as reading. |
 | `save` | 120 per min per account | create, save, restore | **Allow**. Blocking a save loses work; the account quotas still cap storage. |
-| `upload` | 20 per min per account | uploads | **Allow**. The 100 MB per-account quota is enforced in the database regardless. |
+| `upload` | 20 per min per account | uploads | **Allow**. The 100 MB per-account quota is enforced in the database regardless, and an account can hold at most 40 staged (reserved, unfinished) uploads from the last day (`20261210171000_flp_staged_asset_cap.sql`). |
 | `publish` | 10 per min per account | renders, publish, unpublish | **Refuse** (503). Publishing puts content in front of the public; a refused publish loses nothing and can be retried. |
 | `details` | 30 per min per account | rename, delete, public name | **Allow**. Cheap, and blocking a rename or delete helps no one. |
-| `vote` | 30 per min per account | cast or retract a vote (V1) | **Allow**. A vote is one per account and can be taken back, so a missed limit costs little. |
+| `vote` | 30 per min per account | cast or retract a vote (V1), a Compare two pick, a colourway pick, a "Would you wear it?" answer | **Allow**. A vote is one per account and can be taken back, so a missed limit costs little. |
 | `report` | 5 per min and 30 per day per account | `POST /api/flp/public/:slug/report` | **Allow**. One open report per account and design (or comment) caps what a missed limit can store. |
 | `comment` | 6 per min and 60 per day per account | `POST /api/flp/public/:slug/comments` (community) | **Refuse** (503). A comment is public text, like a publish. |
 | `follow` | 30 per min per account | follow or unfollow (community) | **Allow**. One row per pair, and it can be undone. |
@@ -34,7 +34,7 @@ Signed-out limits apply on Vercel deployments (`VERCEL_ENV` set) or where `FLP_R
 
 "Fails" means the database returned an error, gave no answer within 1.5 s twice in a row, or (signed out, on a deployment) the server has no Supabase settings. A call that gets no answer (a timeout or a dropped connection) is tried once more before the policy applies, so one slow moment doesn't refuse a publish; an error the database answers with isn't retried. A refused publish shows "This isn't available right now", and the studio doesn't retry it on its own. Each failure is logged as `flp request limit check failed` or `flp rate limit check failed`.
 
-The shared limits are generous on purpose: people behind one address (an office, a phone network's NAT) share a count. Over the limit, the share page comes back as a 429 with the plain app and no design embedded; the app then asks the public API itself and shows "This design can't load right now" if that is limited too, which never reads as the design being taken down.
+The shared limits are generous on purpose: people behind one address (an office, a phone network's NAT) share a count. An IPv6 caller counts by its /64, the block one subscriber is usually given (`limitAddress` in `src/lib/rate-limit.ts`). Over the limit, the share page comes back as a 429 with the plain app and no design embedded; the app then asks the public API itself and shows "This design can't load right now" if that is limited too, which never reads as the design being taken down.
 
 **What was refused is counted.** Every 429 or 503 from a limit, every quota refusal (a 409 `quota_exceeded`) and every AI budget, pause or failed spend check adds one to a daily count in `public.ops_refusals` (`src/lib/flp-api/refusals.ts`): by account when signed in, by the limiter's keyed hash when not (never the address), and by route for quotas. The count never changes the answer and gives up after 0.8 s. Rows go with the account and after 90 days. The admin's Abuse and limits tab reads them ([admin.md](admin.md)).
 

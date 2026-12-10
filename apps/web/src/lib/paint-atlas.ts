@@ -2468,10 +2468,9 @@ function redrawChangedMark({
  * new points would composite overlapping dots twice.
  *
  * Each view keeps its own instance, since they differ in `pendingText`.
- * `fontVersion` must change whenever a text face finishes loading. With
- * `enabled: false` every frame is a full redraw.
+ * `fontVersion` must change whenever a text face finishes loading.
  */
-export function createLiveAtlas({ enabled = true }: { enabled?: boolean } = {}) {
+export function createLiveAtlas() {
   let cache: LiveCache | null = null
   let edits: EditCache | null = null
 
@@ -2480,10 +2479,6 @@ export function createLiveAtlas({ enabled = true }: { enabled?: boolean } = {}) 
     const { document, extraStroke, extraStrokeLayerId, images, pendingText = 'fallback' } = raster
     const width = raster.width ?? ATLAS_SIZE
     const height = raster.height ?? ATLAS_SIZE
-
-    if (!enabled) {
-      return rasterizeLayers(raster)
-    }
 
     if (!extraStroke) {
       cache = null

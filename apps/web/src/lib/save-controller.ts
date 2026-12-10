@@ -68,6 +68,8 @@ const CONFLICT_MESSAGE =
 
 export const SERVER_FAILED_MESSAGE = 'The server could not save. Your work is kept here and will retry.'
 const MAX_RETRY_MS = 60_000
+/** What a save that threw instead of answering counts as. */
+const THREW: FlpResult<VersionResponse> = { ok: false, code: 'network', message: 'Could not reach the server' }
 
 /**
  * Library graphics ship with the app and uploads are placed only once
@@ -185,16 +187,25 @@ export function createSaveController(options: SaveControllerOptions) {
 
     const sent = latest
     const mine = generation
-    inFlight = true
-    emit({ status: 'saving', message: null })
+    let result: FlpResult<VersionResponse>
 
-    const result = await save({
-      designId,
-      baseSeq: state.headSeq,
-      mutationKey: keyFor(sent.revision),
-      revision: sent.revision,
-      document: sent.document,
-    })
+    // A throw (no crypto.randomUUID off HTTPS, a session lookup rejecting)
+    // counts as a network failure, so inFlight never sticks and it retries.
+    try {
+      const mutationKey = keyFor(sent.revision)
+      inFlight = true
+      emit({ status: 'saving', message: null })
+
+      result = await save({
+        designId,
+        baseSeq: state.headSeq,
+        mutationKey,
+        revision: sent.revision,
+        document: sent.document,
+      })
+    } catch {
+      result = THREW
+    }
 
     if (mine !== generation) {
       return
@@ -320,18 +331,25 @@ export function createSaveController(options: SaveControllerOptions) {
     }
 
     const mine = generation
-    inFlight = true
-    emit({ status: 'saving', message: null })
+    let result: FlpResult<VersionResponse>
 
-    const result = await save({
-      designId,
-      baseSeq: state.headSeq,
-      mutationKey: newKey(),
-      revision,
-      document,
-      kind: 'checkpoint',
-      label,
-    })
+    try {
+      const mutationKey = newKey()
+      inFlight = true
+      emit({ status: 'saving', message: null })
+
+      result = await save({
+        designId,
+        baseSeq: state.headSeq,
+        mutationKey,
+        revision,
+        document,
+        kind: 'checkpoint',
+        label,
+      })
+    } catch {
+      result = THREW
+    }
 
     if (mine !== generation) {
       return result

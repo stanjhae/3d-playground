@@ -73,7 +73,7 @@ function Backfill() {
     </Suspense>
   ) : null
 }
-// The flag (lib/sketch/flag.ts) is read inline so the build drops the chunk when it's off.
+// "Draw a garment" (beta) is off unless VITE_FLP_SKETCH=true; the flag is read inline so the build drops the chunk when it's off.
 const DrawGarment = import.meta.env.VITE_FLP_SKETCH === 'true' ? lazy(() => import('../components/sketch/DrawGarment')) : null
 
 export const Route = createFileRoute('/studio')({

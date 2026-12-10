@@ -89,6 +89,36 @@ describe('editor uploads (S01 #170)', () => {
     expect(store().revision).toBe(before)
   })
 
+  test('an upload or reuse that lands after an account switch frees its object URL', async () => {
+    const revoked: string[] = []
+    const switching = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await fakeServer().fetchImpl(input, init)
+
+      if (String(input) === READY.readUrl) {
+        useSessionStore.setState((state) => ({ account: { userId: 'user-b', email: null }, accountEpoch: state.accountEpoch + 1 }))
+      }
+
+      return response
+    }) as typeof fetch
+
+    const uploaded = await uploadForStudio({
+      file: new Blob(['png']),
+      fetchImpl: switching,
+      createUrl: () => 'blob:late',
+      revokeUrl: (url) => revoked.push(url),
+    })
+    expect(uploaded).toMatchObject({ ok: false, code: 'account-changed' })
+
+    const reused = await reuseUpload({
+      upload: READY,
+      fetchImpl: switching,
+      createUrl: () => 'blob:late-again',
+      revokeUrl: (url) => revoked.push(url),
+    })
+    expect(reused).toMatchObject({ ok: false, code: 'account-changed' })
+    expect(revoked).toEqual(['blob:late', 'blob:late-again'])
+  })
+
   test('the placed layer stores the real asset id and renders from the registered source', () => {
     store().addUploadedImage({ assetId: ASSET, aspect: 2, src: 'blob:x' })
 

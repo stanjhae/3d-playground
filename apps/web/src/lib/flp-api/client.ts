@@ -1,3 +1,5 @@
+import { isAuthRetryableFetchError } from '@supabase/auth-js'
+
 import type { CanonicalDocument } from '../canonical-document.ts'
 import {
   accountGuard,
@@ -81,7 +83,12 @@ export type FlpResult<T> =
       reason?: ImageRejectReason
     }
 
-/** A fresh access token for the same account, or null after signing out. */
+/**
+ * A fresh access token for the same account, or null after signing out.
+ * Throws when the auth server could not be reached or failed (offline, a
+ * 5xx): the session may still be good, so the call fails as `network` and
+ * retries instead of signing the person out.
+ */
 async function renewOrEnd(): Promise<string | null> {
   const client = getSupabaseClient()
 
@@ -94,6 +101,10 @@ async function renewOrEnd(): Promise<string | null> {
   if (!error && data.session) {
     applySession({ session: data.session })
     return data.session.access_token
+  }
+
+  if (error && (isAuthRetryableFetchError(error) || error.status === undefined || error.status >= 500)) {
+    throw error
   }
 
   await signOut({ client, expired: true })
@@ -207,6 +218,12 @@ async function callOnce<T>({
 
   if (!stillSameAccount()) {
     return { ok: false, code: 'account-changed', message: 'Account changed' }
+  }
+
+  // A 200 that isn't JSON came from something in between (a captive
+  // portal, a proxy), not the API: retry as if the server wasn't reached.
+  if (response.ok && response.status !== 204 && payload === null) {
+    return { ok: false, code: 'network', message: 'Could not reach the server' }
   }
 
   if (!response.ok) {

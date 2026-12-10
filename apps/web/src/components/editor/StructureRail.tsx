@@ -17,7 +17,7 @@ import {
 } from '../../lib/studio-chrome'
 
 const PatternEditor = lazy(() => import('../pattern/PatternEditor'))
-// The flag (lib/sketch/flag.ts) is read inline so the build drops the chunk when it's off.
+// "Draw a garment" (beta) is off unless VITE_FLP_SKETCH=true; the flag is read inline so the build drops the chunk when it's off.
 const SketchRailEntry = import.meta.env.VITE_FLP_SKETCH === 'true' ? lazy(() => import('../sketch/SketchRailEntry')) : null
 
 export function StructureRail() {
