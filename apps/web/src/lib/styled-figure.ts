@@ -148,6 +148,15 @@ function turnBone(bone: Bone, turn: Quaternion) {
  */
 export const ARM_JOINT_ALIGN: Readonly<Record<'male' | 'female', number>> = { male: 1, female: 0.75 }
 
+/**
+ * Each figure's upper arm against the house arm (`ARM_RADIUS`), in the body's
+ * base frame: the male's is a third thicker (5.4–5.9 cm round against 4.2,
+ * measured on the built model's upper-arm skin), the female's a little. The
+ * try-on fit eases a sleeve round an arm this thick, or the arm pokes through
+ * its hem (beta audit, 10 Dec: white notches where that skin was left out).
+ */
+export const STYLED_ARM_GIRTH: Readonly<Record<'male' | 'female', number>> = { male: 1.3, female: 1.08 }
+
 /** The head against the pack's (the figures are drawn with small, heroic heads). */
 export const HEAD_SCALE = 1.07
 /** Each finger joint bends this far (radians) from the T-pose's flat hand. */
@@ -217,6 +226,15 @@ export function poseStyledFigure({
     const own = bone.getWorldPosition(new Vector3())
     const origin = own.lerp(pointToFigure(frame.origin), ARM_JOINT_ALIGN[build])
     aimBone({ figure, bone, dir: toFigure(frame.dir).normalize(), origin })
+
+    // An arm hung on its own (`ArmPose.sides`, a short sleeve that hangs
+    // back) follows its sleeve with the upper arm only: the forearm hangs as
+    // the other arm's does, so the hand isn't left far behind the body.
+    const forearm = boneByName(figure, name.replace('upperarm', 'lowerarm'))
+    if (armPose.sides?.[side] && forearm) {
+      const shared = armFrame({ side, pose: { ...armPose, sides: undefined } })
+      aimBone({ figure, bone: forearm, dir: toFigure(shared.dir).normalize() })
+    }
   }
 
   for (const name of ['thigh_l', 'thigh_r']) {
@@ -315,9 +333,10 @@ function spineAxis(figure: Object3D) {
   return pelvis && head ? [pelvis.getWorldPosition(new Vector3()), head.getWorldPosition(new Vector3())] : null
 }
 
-function closestOnSegment(p: Vector3, a: Vector3, b: Vector3, target: Vector3) {
+/** The closest point to `p` on a→b; with `openStart`, on the line through a→b before a too. */
+function closestOnSegment(p: Vector3, a: Vector3, b: Vector3, target: Vector3, openStart = false) {
   const ab = tmpB.copy(b).sub(a)
-  const t = Math.min(1, Math.max(0, tmpA.copy(p).sub(a).dot(ab) / Math.max(ab.lengthSq(), 1e-12)))
+  const t = Math.min(1, Math.max(openStart ? -Infinity : 0, tmpA.copy(p).sub(a).dot(ab) / Math.max(ab.lengthSq(), 1e-12)))
   return target.copy(a).addScaledVector(ab, t)
 }
 
@@ -399,7 +418,11 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
     }
 
     if (segment) {
-      closestOnSegment(v, segment[0], segment[1], axis)
+      // A thigh's skin above its hip joint (the groin, the front of the hip) is
+      // measured square to the thigh: from the joint, its rays tilted up into a
+      // top's hem above it, and the skin below the hem was left out, opening
+      // holes onto the cloth's inside (beta audit, 10 Dec: the hoodie's hem).
+      closestOnSegment(v, segment[0], segment[1], axis, region[i] === 'leg' && /^thigh_/.test(bone[i].name))
       axes.set([axis.x, axis.y, axis.z], i * 3)
       hideable[i] = 1
     }
@@ -511,11 +534,13 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
   }
   covered.set(closed)
   wholeHands({ region, side: bone.map((entry) => (/_l$/.test(entry.name) ? 'l' : 'r')), inside: inHand, covered })
-  // A triangle with any corner still poking goes too, so no sliver of it is left at the edge.
+  // A triangle with any corner still poking goes too, so no sliver of it is left at the edge,
+  // but for an arm's across a sleeve's hem (`hemTriangle`): without it, a notch.
   const drawn = uncoveredIndex({ index: fullIndex, covered })
   const kept: number[] = []
   for (let t = 0; t + 2 < drawn.length; t += 3) {
-    if (!(poking[drawn[t]] || poking[drawn[t + 1]] || poking[drawn[t + 2]])) kept.push(drawn[t], drawn[t + 1], drawn[t + 2])
+    const corners = [drawn[t], drawn[t + 1], drawn[t + 2]]
+    if (!corners.some((corner) => poking[corner]) || hemTriangle({ corners, poking, covered, region, height: (i) => sunk[i * 3 + 1] })) kept.push(...corners)
   }
   drawIndex(body, kept)
   // Under a bodice the base layer's top loses its sides, which only showed through the armhole.
@@ -597,6 +622,35 @@ export function wholeHands({
       if (region[i] === 'hand' && side[i] === hand) covered[i] = hidden
     }
   }
+}
+
+/**
+ * Whether an arm's triangle with a corner poking through its sleeve is kept:
+ * one that crosses the sleeve's hem, from a corner the cloth leaves bare
+ * below every poking one. The low-poly arm's triangles are long; left out,
+ * one opened a white notch onto the sleeve's inside, just below its hem, on
+ * every figure (beta audit, 10 Dec). Kept, what crosses the hem is the arm
+ * going on into its sleeve. Over a shoulder (bare skin above the poking
+ * corner, not below) it still goes.
+ */
+export function hemTriangle({
+  corners,
+  poking,
+  covered,
+  region,
+  height,
+}: {
+  corners: readonly number[]
+  poking: ArrayLike<number>
+  covered: ArrayLike<number>
+  region: readonly SkinRegion[]
+  /** Each vertex's height, posed (metres). */
+  height: (vertex: number) => number
+}) {
+  if (!corners.every((corner) => region[corner] === 'arm')) return false
+  const pokes = corners.filter((corner) => poking[corner])
+  const lowest = Math.min(...pokes.map(height))
+  return corners.some((corner) => !poking[corner] && !covered[corner] && height(corner) < lowest)
 }
 
 /** The deepest a limb's skin pokes through its sleeve or trouser leg (metres). */

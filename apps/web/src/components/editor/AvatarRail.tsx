@@ -20,6 +20,7 @@ import {
   chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
+import { PATTERN_FIGURE_NOTE } from '../../lib/try-on'
 import { RadioGroup } from '../ui/RadioGroup'
 
 // Size & fit loads with the first figure tried on: the studio's first load doesn't carry it.
@@ -105,6 +106,8 @@ export function AvatarRail() {
   const display = useAvatarDisplay((state) => state.display)
   const setDisplay = useAvatarDisplay((state) => state.setDisplay)
   const setStudioEnv = useEditorStore((state) => state.setStudioEnv)
+  // A Pattern design isn't worn on a figure yet (`isTryOn`): the pick is still saved.
+  const pattern = useEditorStore((state) => Boolean(state.document.pattern))
   const avatars = useMemo(
     () =>
       visibleAvatarsForFilter({
@@ -126,6 +129,11 @@ export function AvatarRail() {
       <p className={chromeMutedClass()}>
         {FLV_COPY.visualFitNote} Your pick is saved and shown when you publish.
       </p>
+      {pattern ? (
+        <p className={chromeTextClass()} data-testid="avatar-pattern-note">
+          {PATTERN_FIGURE_NOTE}
+        </p>
+      ) : null}
       <RadioGroup
         className="flex flex-wrap gap-2"
         aria-label="Avatar filter"
