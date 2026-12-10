@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import MIGRATION from '../../../../supabase/migrations/20261202120000_flp_readable_slugs.sql?raw'
 // The latest flp_slug_base, with the untitled names of every garment.
-import SLUG_BASE from '../../../../supabase/migrations/20261210120000_flp_slug_base_zip_jacket.sql?raw'
+import SLUG_BASE from '../../../../supabase/migrations/20261210190000_flp_slug_base_zip_jacket.sql?raw'
 
 import { GARMENTS } from './garments'
 import { untitledTitle } from './my-studio-list'
