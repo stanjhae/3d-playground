@@ -5,6 +5,7 @@ import {
 } from '../src/lib/designs-store.ts'
 import { garmentCredit } from '../src/lib/garments.ts'
 import { lookRecipe, lookShareLine } from '../src/lib/look-recipe.ts'
+import { OG_IMAGE_PATH, OG_IMAGE_SIZE } from '../src/lib/landing-seo.ts'
 import { lookCardHtml, lookShareImage } from '../src/lib/og-card.ts'
 
 async function render(request?: Request) {
@@ -17,11 +18,14 @@ async function render(request?: Request) {
   const design = lookId ? getStoredDesign({ id: lookId }) : null
   const recipe = design ? lookRecipe({ design }) : ''
   const credit = design ? garmentCredit({ garmentId: design.garmentId }) : undefined
-  const shareImage = lookShareImage({
-    origin,
-    lookId,
-    thumbnailDataUrl: design?.thumbnailDataUrl,
-  })
+  // No look: the site card, never `/api/og?lookId=` with nothing after it.
+  const shareImage = lookId
+    ? lookShareImage({
+        origin,
+        lookId,
+        thumbnailDataUrl: design?.thumbnailDataUrl,
+      })
+    : { imageUrl: `${origin}${OG_IMAGE_PATH}`, imageType: 'image/png', imageWidth: OG_IMAGE_SIZE.width, imageHeight: OG_IMAGE_SIZE.height }
   const pageUrl = lookId
     ? `${origin}/look/${encodeURIComponent(lookId)}`
     : `${origin}/`
@@ -35,8 +39,7 @@ async function render(request?: Request) {
         author: design?.author || '',
         credit: credit ? `${credit.label}, ${credit.license}` : undefined,
       }),
-      imageUrl: shareImage.imageUrl,
-      imageType: shareImage.imageType,
+      ...shareImage,
       pageUrl,
     }),
     {

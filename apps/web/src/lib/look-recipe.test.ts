@@ -214,6 +214,13 @@ describe('pickSoonLooks', () => {
 })
 
 describe('lookShareLine', () => {
+  test('without an author it says what the site is, with one full stop (benchmark P2-4)', () => {
+    expect(lookShareLine({ recipe: '', author: '' })).toBe('Design garments in 3D and put them to the vote.')
+    expect(lookShareLine({ recipe: '', author: '', credit: 'Gown by Style3D CG, CC BY 4.0' })).toBe(
+      'Design garments in 3D and put them to the vote. Gown by Style3D CG, CC BY 4.0',
+    )
+  })
+
   test('puts the recipe before the author', () => {
     expect(
       lookShareLine({

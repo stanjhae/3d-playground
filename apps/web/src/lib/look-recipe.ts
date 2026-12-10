@@ -2,6 +2,7 @@ import type { StructuralParams } from './design-document.ts'
 import type { Design, MaterialOverride } from './design-schema.ts'
 import { getFabricForOverride } from './fabrics.ts'
 import { getGarment } from './garments.ts'
+import { SITE_TAGLINE } from './og-card.ts'
 import { rankDesigns } from './rank-designs.ts'
 
 function cutWords({
@@ -179,10 +180,9 @@ export function lookShareLine({
   author: string
   credit?: string
 }) {
-  const by = author.trim()
-    ? `By ${author.trim().slice(0, 40)}`
-    : 'The house is open.'
-  const tail = credit ? `${by}. ${credit}` : by
+  // Without an author, what the site is (benchmark P2-4); its full stop comes from the join.
+  const by = author.trim() ? `By ${author.trim().slice(0, 40)}` : SITE_TAGLINE.replace(/\.$/, '')
+  const tail = credit ? `${by}. ${credit}` : author.trim() ? by : `${by}.`
 
   if (!recipe) {
     return tail

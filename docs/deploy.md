@@ -172,14 +172,17 @@ In dev, the header names the local stack (`http://127.0.0.1:54321`) exactly. It 
 
 ## 4a. The prerendered landing and the app shell
 
-`pnpm build` ends with `scripts/prerender-landing.mjs`, which leaves two HTML files in `dist/`:
+`pnpm build` ends with `scripts/prerender-landing.mjs`, which leaves these HTML files in `dist/`:
 
 - `index.html` is the landing as real HTML (head, JSON-LD, every section) in front of the app's `#root`. Vercel serves it for `/` from the filesystem, and the app replaces it once the live landing mounts (`src/lib/static-shell.ts`).
 - `app.html` is the plain app shell, exactly what `index.html` used to be. The catch-all rewrite in `vercel.json` serves it for every other page, and the share page (`/s/:slug`) fetches it to inject its own head (`SHELL_PATH` in `share-page.ts`). `vite preview` does the same (`vite.config.ts`).
+- `vote.html` and `ranking.html` are the app shell with their own title, description, canonical and social tags (`src/lib/route-heads.ts`), served for `/vote` and `/ranking` by rewrites, so link previews and crawlers see more than the site's default head.
+
+Profiles (`/u/:handle`) get their head from `api/og-profile.ts`, which injects it into `app.html` as the share page does. Link previews of a listed design use `/s/:slug/card.jpg` (`api/og-card.ts`): a JPEG drawn on request with resvg's WebAssembly build, opentype.js and jpeg-js, from fonts in `@fontsource`. Vercel's file tracing ships the fonts and the `.wasm` with that function (`require.resolve` in `src/lib/flp-api/share-card-image.ts`); a card that answers 500 after a deploy most likely means one of those files was left out.
 
 The canonical URL, social image, `robots.txt` and `sitemap.xml` use `VITE_SITE_ORIGIN` if set, otherwise Vercel's production domain, otherwise `https://beta.fashionleadervote.com` (`src/lib/site-origin.ts`). Any deployment whose `VERCEL_ENV` isn't `production` gets a `robots.txt` that disallows everything. The script fails the build if the landing makes a forbidden claim, carries an inline `style` (blocked by the CSP), loses the CSP `<meta>` or ships JSON-LD that doesn't parse.
 
-The hero poster (`public/landing/hero-tee-*.webp`) is baked from the live scene by `pnpm poster`, and the social card (`public/og-default.png`) by `pnpm og`. Re-run both when the tee or the demo design changes. The FLV mark, favicon and app icons come from `pnpm brand` (`scripts/build-brand.mjs`); re-run `pnpm og` after it.
+The hero poster (`public/landing/hero-tee-*.webp`) is baked from the live scene by `pnpm poster`, and the social card (`public/og-default.png`) by `pnpm og`. Re-run both when the tee or the demo design changes. The FLV mark, favicon (`favicon.svg` and `favicon.ico`) and app icons come from `pnpm brand` (`scripts/build-brand.mjs`); re-run `pnpm og` after it.
 
 ## 5. Smoke checks (about 10 minutes)
 

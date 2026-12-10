@@ -46,7 +46,7 @@ export function robotsTxt({ origin, indexable }: { origin: string; indexable: bo
   ].join('\n')
 }
 
-export const SITEMAP_PATHS = ['/', '/privacy', '/terms'] as const
+export const SITEMAP_PATHS = ['/', '/vote', '/ranking', '/privacy', '/terms'] as const
 
 export function sitemapXml({ origin }: { origin: string }) {
   const urls = SITEMAP_PATHS.map((path) => `  <url><loc>${origin}${path}</loc></url>`).join('\n')

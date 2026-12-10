@@ -100,7 +100,7 @@ test('a design tried on its figure, in two colourways, publishes with their pict
   expect(await refused.text()).toContain('this version has no such colourway')
 })
 
-test('the share page leads with the figure, and its pictures follow the colourway picked', async ({ page }) => {
+test('the share page leads with the garment, and the figure’s pictures follow the colourway picked', async ({ page }) => {
   test.setTimeout(90_000)
   const payload = (await (await page.request.get(`/api/flp/public/${slug}`)).json()) as { renders: Record<string, string> }
   expect(Object.keys(payload.renders)).toEqual([
@@ -115,13 +115,13 @@ test('the share page leads with the figure, and its pictures follow the colourwa
     'colourway_2_back',
   ])
 
-  // The first paint (server-drawn) preloads the figure, and link previews fall back to it.
+  // The first paint (server-drawn) preloads the garment's front view, not the figure (beta audit, 10 Dec).
   const html = await (await page.request.get(`/s/${slug}`)).text()
-  expect(html).toContain(`rel="preload" as="image" href="${payload.renders.look_front!.replace('&', '&amp;')}"`)
+  expect(html).toContain(`rel="preload" as="image" href="${payload.renders.view_front!.replace('&', '&amp;')}"`)
 
   await page.goto(`/s/${slug}`)
   const poster = page.getByTestId('share-stage').locator('img').first()
-  await expect(poster).toHaveAttribute('src', payload.renders.look_front!)
+  await expect(poster).toHaveAttribute('src', payload.renders.view_front!)
 
   const looks = page.getByTestId('share-looks')
   await expect(looks.getByText('On the figure', { exact: true })).toBeVisible()
@@ -133,8 +133,9 @@ test('the share page leads with the figure, and its pictures follow the colourwa
 
   const swatches = page.getByTestId('share-colourways').getByRole('radiogroup', { name: 'Colourway shown' })
   await swatches.getByRole('radio', { name: /Midnight/ }).click()
-  await expect(poster).toHaveAttribute('src', payload.renders.colourway_2!)
   await expect(leadTile).toHaveAttribute('src', payload.renders.colourway_2!)
+  // The colourway's pictures are on the figure: the hero stays the garment as drawn.
+  await expect(poster).toHaveAttribute('src', payload.renders.view_front!)
   await expect(looks.getByText('On the figure · Midnight', { exact: true })).toBeVisible()
   // The back tile follows too, not only the lead.
   await expect(backTile).toHaveAttribute('src', payload.renders.colourway_2_back!)
