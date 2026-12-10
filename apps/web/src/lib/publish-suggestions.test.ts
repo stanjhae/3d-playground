@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DesignDocument } from './design-document'
-import { publishTitleLead, suggestedPublishTags, type PublishFacts } from './publish-suggestions'
+import { publishNameSuggestion, publishTitleLead, suggestedPublishTags, type PublishFacts } from './publish-suggestions'
 
 const text = (content: string, visible = true) =>
   ({ id: content, kind: 'text', content, visible }) as unknown as DesignDocument['layers'][number]
@@ -24,6 +24,27 @@ describe('publishTitleLead', () => {
     expect(publishTitleLead({ facts: facts() })).toBe('Tee')
     expect(publishTitleLead({ facts: facts({ bodyColor: '#1f2a44' }) })).toBe('Navy Tee')
     expect(publishTitleLead({ facts: facts({ bodyColor: '#123456' }) })).toBe('Tee')
+  })
+})
+
+describe('publishNameSuggestion', () => {
+  it('names the design from its own words first (beta audit, 10 Dec)', () => {
+    expect(publishNameSuggestion({ facts: facts({ layers: [text('QUEEN')] }) })).toBe('Queen tee')
+    // Whatever the colour: the words are what people remember.
+    expect(publishNameSuggestion({ facts: facts({ bodyColor: '#1f2a44', layers: [text('hello, lagos!')] }) })).toBe('Hello Lagos tee')
+    expect(publishNameSuggestion({ facts: facts({ garmentId: 'hoodie', layers: [text('Night shift crew 2026')] }) })).toBe(
+      'Night Shift Crew hoodie',
+    )
+  })
+
+  it('skips hidden and empty words, and doesn’t repeat the garment', () => {
+    expect(publishNameSuggestion({ facts: facts({ layers: [text('SECRET', false), text(' ! '), text('Bold')] }) })).toBe('Bold tee')
+    expect(publishNameSuggestion({ facts: facts({ layers: [text('MY TEE')] }) })).toBe('My Tee')
+  })
+
+  it('falls back to the colour and cloth without words', () => {
+    expect(publishNameSuggestion({ facts: facts({ fabricId: 'linen', bodyColor: '#F4EAD4' }) })).toBe('Ivory Linen')
+    expect(publishNameSuggestion({ facts: facts() })).toBe('Tee')
   })
 })
 

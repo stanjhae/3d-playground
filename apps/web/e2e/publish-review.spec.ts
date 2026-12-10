@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * "Publish…" opens the publish review every time. Twice on 1 Nov a click
@@ -145,4 +145,66 @@ test('a blank garment warns and publishes only after a deliberate tick (audit)',
   await expect(confirm).toBeDisabled()
   await page.getByRole('checkbox', { name: 'Publish it with nothing on it' }).check()
   await expect(confirm).toBeEnabled()
+
+  // Into Vote it says where a blank design would go, and asks again (beta audit, 10 Dec).
+  await page.getByRole('radio', { name: /^Everyone/ }).check()
+  await expect(page.getByText('It would go into Vote and Ranking as plain cloth')).toBeVisible()
+  await expect(confirm).toBeDisabled()
+  // Nothing to name it from: "Untitled tee" in Vote is nudged away from.
+  await expect(page.getByTestId('publish-name-nudge')).toHaveText('Give it a name people will remember.')
+  await page.getByLabel('Name your design').fill('Plain white')
+  await expect(page.getByTestId('publish-name-nudge')).toHaveCount(0)
+  await page.getByRole('checkbox', { name: 'Put it in Vote with nothing on it' }).check()
+  await expect(confirm).toBeEnabled()
+})
+
+test('the review says who can vote, and a link-only publish says it takes no votes until put in Vote (beta audit)', async ({ page }) => {
+  test.setTimeout(240_000)
+  const email = newEmail({ label: 'publish-payoff' })
+  emails.push(email)
+  await signIn({ page, email, hints: true })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
+  await chooseTool({ page, tool: 'Text' })
+  await page.getByPlaceholder('Your text').fill('QUEEN')
+  await page.getByPlaceholder('Your text').press('Enter')
+  await expectSaved({ page })
+  await openPanel({ page, name: 'Publish' })
+  await expect(page.locator('[data-hint-for="publishing"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Publish…' }).click()
+
+  // Named from its own words, not "Untitled tee".
+  await expect(page.getByLabel('Name your design')).toHaveAttribute('placeholder', 'Queen tee')
+  const audience = page.getByRole('group', { name: 'Who can vote on it' })
+  await expect(audience.getByRole('radio', { name: 'Just people I send it to — they can look, but can’t vote or comment' })).toBeChecked()
+  await expect(audience.getByRole('radio', { name: 'Everyone — it goes into Vote and Ranking, and people can vote and comment' })).not.toBeChecked()
+  await page.getByRole('button', { name: 'Confirm publish' }).click()
+
+  const live = page.getByTestId('publication-live')
+  await expect(live).toHaveAttribute('data-audience', 'link', { timeout: 120_000 })
+  await expect(live.getByRole('heading', { name: 'It’s live!' })).toBeVisible()
+  await expect(live.getByTestId('publish-live-audience')).toHaveText('Only people with the link can see it. It’s not in Vote, so it can’t get votes.')
+  await expect(live.getByTestId('publish-success-preview')).toHaveJSProperty('complete', true)
+  expect(await live.getByTestId('publish-success-preview').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  await expect(live.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue('Queen tee')
+  // Published, so "Private until you publish" has gone.
+  await expect(page.locator('[data-hint-for="publishing"]')).toHaveCount(0)
+
+  await live.getByRole('button', { name: 'Put it in Vote' }).click()
+  await expect(live).toHaveAttribute('data-audience', 'public')
+  await expect(live.getByTestId('publish-live-audience')).toHaveText('It’s in Vote and Ranking, where people can vote and comment.')
+  await expect(live.getByText('Send it to 3 friends')).toBeVisible()
+  await expect(live.getByRole('button', { name: 'Make it link-only' })).toBeVisible()
+
+  // Share copies the link where the browser has no share sheet of its own.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  const href = (await live.getByRole('link', { name: /\/s\// }).getAttribute('href'))!
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'share', { value: undefined, configurable: true })
+  })
+  await page.reload()
+  await page.getByTestId('publish-share').click()
+  await expect(page.getByTestId('publish-share')).toHaveText('Link copied')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(href)
 })

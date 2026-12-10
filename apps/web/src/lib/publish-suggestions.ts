@@ -43,6 +43,40 @@ export function publishTitleLead({ facts }: { facts: PublishFacts }) {
     .join(' ')
 }
 
+const MAX_NAME_WORDS = 3
+
+/** "QUEEN" → "Queen", "hello" → "Hello": a word as a name reads it. */
+function nameCase({ word }: { word: string }) {
+  return word.charAt(0).toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()
+}
+
+/**
+ * The name a design is offered when publishing (beta audit, 10 Dec): its
+ * own words first, as a person would name it ("QUEEN" on a tee → "Queen
+ * tee"), from the first visible text layer that has any; else the colour
+ * and cloth (`publishTitleLead`).
+ */
+export function publishNameSuggestion({ facts }: { facts: PublishFacts }) {
+  const garment = getGarment({ garmentId: facts.garmentId }).label
+  const words =
+    facts.layers
+      .map((layer) =>
+        layer.kind === 'text' && layer.visible
+          ? layer.content.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 2 && word.length <= 20)
+          : [],
+      )
+      .find((each) => each.length > 0)
+      ?.slice(0, MAX_NAME_WORDS) ?? []
+
+  if (words.length === 0) {
+    return publishTitleLead({ facts })
+  }
+
+  const name = words.map((word) => nameCase({ word })).join(' ')
+  // "My tee" stays "My tee", not "My tee tee".
+  return words.at(-1)!.toLowerCase() === garment.toLowerCase() ? name : `${name} ${garment.toLowerCase()}`
+}
+
 /** Words from the design's visible text layers, each 3–20 letters. */
 function designWords({ layers }: { layers: PublishFacts['layers'] }) {
   return layers

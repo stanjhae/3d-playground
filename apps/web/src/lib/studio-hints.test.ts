@@ -136,6 +136,12 @@ describe('hintsDoneBy', () => {
     expect(hintsDoneBy({ layers: [{ kind: 'graphic' }] })).toEqual(['panels', 'precise'])
   })
 
+  test('a published design retires "Private until you publish" (beta audit, 10 Dec)', () => {
+    expect(hintsDoneBy({ layers: [], published: true })).toEqual(['publishing'])
+    expect(nextHint({ step: 'share', dismissed: [] })?.id).toBe('publishing')
+    expect(nextHint({ step: 'share', dismissed: hintsDoneBy({ layers: [], published: true }) })).toBeNull()
+  })
+
   test('so the next hint skips what the design already shows', () => {
     const learnt = hintsDoneBy({ layers: [{ kind: 'paint', strokes: [{}] }] })
     expect(nextHint({ step: 'design', dismissed: learnt })?.id).toBe('precise')

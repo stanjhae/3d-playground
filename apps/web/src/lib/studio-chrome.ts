@@ -293,8 +293,14 @@ export function studioPhoneToolsClass({
   const base = 'pointer-events-auto flex max-h-[min(32vh,18rem)] min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 lg:max-h-none lg:px-0'
 
   // In a single-scroll column (`studioToolColumnClass`) the tools keep their
-  // own height and grow to fill a short column, so publishing stays at the bottom.
-  return singleScroll ? `${base} lg:shrink-0 lg:grow lg:overflow-visible` : `${base} lg:flex-1`
+  // own height and grow to fill a short column.
+  // Below lg on Preview & Publish (the hint and the description) they keep
+  // their own height too, unless the sheet was dragged to one: squeezed by
+  // the open review, "Add a description" was cut in half under it (beta
+  // audit, 10 Dec). The publish panel scrolls in what is left instead.
+  return singleScroll
+    ? `${base} max-lg:[&:not([style])]:shrink-0 lg:shrink-0 lg:grow lg:overflow-visible`
+    : `${base} lg:flex-1`
 }
 
 /**
@@ -307,16 +313,14 @@ export function studioPhonePublishClass({ singleScroll = false }: { singleScroll
   // Below lg the tool bar under it keeps clear of the phone's home indicator.
   const base = 'pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-2 empty:hidden lg:px-0 lg:pb-0'
 
-  // In a single-scroll column it is pinned to the column's bottom while the
-  // try-on cards scroll behind it: the button still never moves mid-click.
-  // A rule and a soft shadow along its top edge, so what scrolls behind it
-  // reads as going under a footer, not as overlapping it (visual audit, 6 Dec:
-  // "Sign in to save…" seemed to sit on the Download PNG button).
-  // While the publish review is open it joins the column's flow instead:
-  // with the audience choice it can be taller than the window, and pinned it
-  // covered every control above it (WCAG 2.4.11, focus not obscured).
+  // In a single-scroll column (Preview & Publish) it leads the column at lg,
+  // in its flow: nothing above it moves the button mid-click, and nothing
+  // scrolls under it. Pinned to the column's bottom it covered the controls
+  // behind it: the open review (WCAG 2.4.11), then the live panel over the
+  // figure picker (beta audit, 10 Dec). Below lg it gives up height to the
+  // tools above it (`studioPhoneToolsClass`) and scrolls.
   return singleScroll
-    ? `${base} lg:sticky lg:bottom-0 lg:z-10 lg:max-h-none lg:overflow-visible lg:border-t lg:border-flv-line lg:bg-flv-paper lg:pt-3 lg:shadow-[0_-14px_16px_-14px_rgb(11_13_18/0.18)] lg:has-[[data-publish-review]]:static`
+    ? `${base} max-lg:shrink lg:order-first lg:max-h-none lg:overflow-visible`
     : `${base} lg:max-h-[70%]`
 }
 

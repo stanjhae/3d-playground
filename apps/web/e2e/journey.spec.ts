@@ -71,7 +71,7 @@ test('create → edit → save → publish → view signed out → unpublish →
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Publish…' }).click()
   // Listed, so the link preview carries the call to vote.
-  await page.getByRole('radio', { name: 'Everyone' }).check()
+  await page.getByRole('radio', { name: /^Everyone/ }).check()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })

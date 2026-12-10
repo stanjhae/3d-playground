@@ -78,9 +78,18 @@ export function allHintsHidden() {
  * Hints whose lesson the design already shows (UX review, 26 Nov): a hint
  * about doing something goes once it's done, rather than staying up over
  * work that proves it was learnt. A stroke means a side was picked and
- * drawn on; a word, graphic or image means pieces were added.
+ * drawn on; a word, graphic or image means pieces were added. A published
+ * design has been published: "Private until you publish" stayed up over
+ * its live link and read as untrue (beta audit, 10 Dec).
  */
-export function hintsDoneBy({ layers }: { layers: ReadonlyArray<{ kind: string; strokes?: readonly unknown[] }> }) {
+export function hintsDoneBy({
+  layers,
+  published = false,
+}: {
+  layers: ReadonlyArray<{ kind: string; strokes?: readonly unknown[] }>
+  /** Whether the open design has a live publication (by link or in Vote). */
+  published?: boolean
+}) {
   const done: StudioHintId[] = []
   const drew = layers.some((layer) => layer.kind === 'paint' && (layer.strokes?.length ?? 0) > 0)
   const placed = layers.some((layer) => layer.kind === 'text' || layer.kind === 'graphic')
@@ -95,6 +104,10 @@ export function hintsDoneBy({ layers }: { layers: ReadonlyArray<{ kind: string; 
 
   if (placed) {
     done.push('precise')
+  }
+
+  if (published) {
+    done.push('publishing')
   }
 
   return done

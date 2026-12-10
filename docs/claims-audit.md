@@ -72,7 +72,7 @@ All landing copy is in `src/lib/landing-copy.ts`; the live page (`src/routes/ind
 
 | Claim | State | Evidence |
 | --- | --- | --- |
-| "From idea to garment to crowd." 01 Idea, 02 Garment, 03 Crowd | Working | Brush, eraser, fill, words, curated graphics and PNG/JPEG uploads; four panels; publishing with a page, share card and vote button. |
+| "From idea to garment to crowd." 01 Idea, 02 Garment, 03 Crowd ("Publish it to Vote and collect votes, or keep it to a private link.") | Working | Brush, eraser, fill, words, curated graphics and PNG/JPEG uploads; four panels; publishing with a page and link preview. Published to Vote ("Everyone") it has the share card and a vote button; link-only (the first-publish default since 9 Dec, `FIRST_PUBLISH_AUDIENCE`) has neither, and the publish review now says so ("Who can vote on it"). Until 10 Dec this row and the Voting and FAQ lines read "Publish a link. Collect votes" and "Each published design has a vote button", untrue for a link-only design (beta audit P0-2). |
 | Words: text layers in a choice of type faces, exact position and size | Working | `text-faces.ts`, `TechInspector.tsx`. |
 | Graphics: curated library or your own image | Working, with a concept badge | R1. |
 | Layers: reorder, lock, mirror, snap, undo and redo | Working | `editor-store.ts`, `PaintToolbar.tsx`. |
