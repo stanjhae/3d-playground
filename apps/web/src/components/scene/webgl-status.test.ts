@@ -147,4 +147,24 @@ describe('useWebglStore', () => {
     dispatch('probe-ok')
     expect(useWebglStore.getState().status).toBe('ready')
   })
+
+  it('a model that failed to download is retried, not blamed on the device (beta audit P1-2)', () => {
+    const { dispatch, retry } = useWebglStore.getState()
+    dispatch('probe-ok')
+    dispatch('load-failed')
+    expect(useWebglStore.getState()).toMatchObject({ status: 'load-failed', generation: 0 })
+    expect(publishBlockedReason({ status: 'load-failed' })).toBe(WEBGL_COPY.publishBlocked)
+
+    retry()
+    expect(useWebglStore.getState()).toMatchObject({ status: 'checking', generation: 1 })
+    dispatch('probe-ok')
+    expect(useWebglStore.getState().status).toBe('ready')
+  })
+
+  it('a device without WebGL stays unsupported whatever else fails', () => {
+    expect(nextWebglStatus({ status: 'unsupported', event: 'load-failed' })).toBe('unsupported')
+    expect(nextWebglStatus({ status: 'ready', event: 'canvas-failed' })).toBe('unsupported')
+    expect(WEBGL_COPY.loadFailed.title).toMatch(/load the garment/)
+    expect(WEBGL_COPY.loadFailed.lead).not.toMatch(/browser or device/)
+  })
 })

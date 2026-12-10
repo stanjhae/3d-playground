@@ -374,14 +374,17 @@ export function analyticsActive() {
 /**
  * Loads PostHog when a key is set and the browser hasn't asked not to be
  * tracked. The library and its recorder load only then, from this site's
- * own bundle.
+ * own bundle, and only after `wait` (the page has settled, so the download
+ * doesn't compete with the page's own). Events captured meanwhile queue.
  */
 export async function startAnalytics({
   env,
   load = loadPosthog,
+  wait,
 }: {
   env: AnalyticsEnv
   load?: typeof loadPosthog
+  wait?: () => Promise<unknown>
 }) {
   const config = analyticsConfig({ env })
 
@@ -392,6 +395,7 @@ export async function startAnalytics({
   starting = true
 
   try {
+    await wait?.()
     client = config.debug ? memoryClient() : await load({ key: config.key, host: config.host })
   } catch {
     client = null

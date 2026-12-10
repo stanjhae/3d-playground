@@ -8,6 +8,7 @@ To learn which features people use and where they struggle, the site sends anony
 | --- | --- |
 | Off unless `VITE_POSTHOG_KEY` is set: PostHog isn't even downloaded, and every call is a no-op | `analyticsConfig`, `startAnalytics` in `apps/web/src/lib/analytics.ts` |
 | Off when the browser sends Do Not Track or Global Privacy Control | `prefersNoTracking`, and `respect_dnt: true` |
+| Downloaded only once the first page has settled: its route loaded, the page idle, and a studio's 3D garment shown (or 10 s), so it never competes with the page. Events from before then queue (up to 100) and are sent when it starts | `startAnalytics` (`wait`), `whenPageSettles` in `apps/web/src/lib/page-settled.ts` |
 | Cookieless: `persistence: 'memory'`. Each page load is a new visitor with a random ID held in memory only | `posthogOptions` |
 | Anonymous: `person_profiles: 'never'`, `identify` is never called, `$set` / `$set_once` are stripped | `posthogOptions`, `scrubEvent` |
 | Properties are an allowlist of names (`tool`, `step`, `garment`, `fabric`, …) with short id-like values only. An email, a title, a word, a colour or anything with a space or `@` is dropped. A `route` property is reduced to its route (`/s/:slug`), never the path itself | `cleanProperties` |

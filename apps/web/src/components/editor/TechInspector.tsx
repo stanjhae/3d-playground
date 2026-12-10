@@ -9,8 +9,6 @@ import {
 
 import { LAYER_SCALE_RANGE } from '../../lib/layer-scale'
 import {
-  Suspense,
-  lazy,
   useEffect,
   useId,
   useRef,
@@ -19,6 +17,8 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { IMAGE_SATURATION_MAX, TEXT_CURVE_MAX } from '../../lib/canonical-document'
 import { cn } from '../../lib/cn'
@@ -52,7 +52,7 @@ import {
   type TransformKey,
 } from '../../lib/transform-fields'
 
-const FillInspector = lazy(() => import('./FillInspector'))
+const FillInspector = retryableLazy(() => import('./FillInspector'))
 
 function iconActionClass({ on }: { on: boolean }) {
   return cn(
@@ -301,9 +301,9 @@ export function TechInspector() {
   // A whole-side fill has its own settings (writer W).
   if (layer?.kind === 'fill') {
     return (
-      <Suspense fallback={null}>
+      <ToolSuspense>
         <FillInspector layer={layer} />
-      </Suspense>
+      </ToolSuspense>
     )
   }
 

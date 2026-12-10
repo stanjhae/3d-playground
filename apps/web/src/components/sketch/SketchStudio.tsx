@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { reportCaught } from '../../lib/error-reporter'
@@ -28,10 +28,12 @@ import { PAPER_CAPTURE } from '../../lib/studio-flags'
 import { PatternPreview } from './PatternPreview'
 import type { Traced } from './PhotoCapture'
 import { type HandleName, type HandlePhase, type SketchTool, SketchSurface } from './SketchSurface'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 // Paper capture's code (the photo panel, the trace worker's client) loads only when a photo is picked.
 // The flag (`PAPER_CAPTURE`, lib/studio-flags.ts) is written out here so the build drops the chunks when it's off.
-const PhotoCapture = import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true' ? lazy(() => import('./PhotoCapture')) : null
+const PhotoCapture = import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true' ? retryableLazy(() => import('./PhotoCapture')) : null
 
 /** A traced photo under the figure, and where its two handles are. */
 type Underlay = { href: string; width: number; height: number; anchors: Anchors; handles: Anchors; start: GarmentTop; visible: boolean }
@@ -252,9 +254,9 @@ export default function SketchStudio({
             onHandle={onHandle}
           />
           {PhotoCapture && photo ? (
-            <Suspense fallback={null}>
+            <ToolSuspense>
               <PhotoCapture file={photo} onTraced={traced} onCancel={() => setPhoto(null)} />
-            </Suspense>
+            </ToolSuspense>
           ) : null}
           {sketch.points.length === 0 && !photo ? (
             <p className="pointer-events-none absolute inset-x-3 bottom-3 mx-auto max-w-md bg-white/90 p-3 text-center font-body text-sm text-flv-ink shadow-sm">

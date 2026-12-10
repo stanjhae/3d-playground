@@ -22,8 +22,20 @@ import { createErrorReporter, installWindowHandlers, sendToTunnel } from './lib/
 import { sentryDsn } from './lib/sentry-config'
 import { installStudioAnalytics, watchErrorMessages } from './lib/studio-analytics'
 import { startWebVitals } from './lib/web-vitals'
+import { installChunkSkewReload } from './lib/chunk-skew-reload'
+import { whenPageSettles } from './lib/page-settled'
 import { routeTree } from './routeTree.gen'
 import './styles.css'
+
+// A tab left open across a deploy reloads once for the new build's chunks;
+// offline, the panel's own Retry handles it (`chunk-skew-reload.ts`).
+installChunkSkewReload({
+  target: window,
+  online: () => navigator.onLine,
+  fetch: (url, init) => fetch(url, init),
+  storage: () => window.sessionStorage,
+  reload: () => window.location.reload(),
+})
 
 const router = createRouter({
   routeTree,
@@ -72,7 +84,15 @@ if (import.meta.env.PROD) {
 // only when VITE_POSTHOG_KEY is set and the browser doesn't ask not to be
 // tracked. Without it, nothing loads and every event is counts only.
 if (analyticsConfig({ env: import.meta.env }) && !prefersNoTracking()) {
-  void startAnalytics({ env: import.meta.env })
+  // After the first page (and a studio's garment) has loaded: events queue until then.
+  const firstRoute = new Promise<void>((resolve) => {
+    const stop = router.subscribe('onResolved', () => {
+      stop()
+      resolve()
+    })
+    setTimeout(resolve, 15_000)
+  })
+  void startAnalytics({ env: import.meta.env, wait: () => whenPageSettles({ firstRoute }) })
   const send = (event: Parameters<typeof track>[0]) => void track(event)
   // When a page that edits loads the store, before anything uses it.
   whenEditorStoreLoads((store) =>

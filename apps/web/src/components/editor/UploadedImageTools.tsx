@@ -1,4 +1,6 @@
-import { Suspense, lazy, useState } from 'react'
+import { useState } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 import { CircleCheck, TriangleAlert, WandSparkles } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
@@ -9,7 +11,7 @@ import { panelPrintSize, printResolution, printWarning } from '../../lib/print-r
 import { chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 
 // The pixel work and its slider load only when someone opens the tool.
-const RemoveBackground = lazy(() => import('./RemoveBackground'))
+const RemoveBackground = retryableLazy(() => import('./RemoveBackground'))
 
 /**
  * What the inspector adds for an uploaded image: whether it prints sharp at
@@ -67,9 +69,9 @@ export function UploadedImageTools({
         )
       ) : null}
       {removing ? (
-        <Suspense fallback={<p className={chromeMutedClass()}>Loading…</p>}>
+        <ToolSuspense fallback={<p className={chromeMutedClass()}>Loading…</p>}>
           <RemoveBackground layerId={layer.id} src={layer.src} name={name} onClose={() => setRemoving(false)} />
-        </Suspense>
+        </ToolSuspense>
       ) : (
         <button
           type="button"

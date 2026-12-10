@@ -1,4 +1,6 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { cn } from '../../lib/cn'
 import { CLOTH_COLLAR_LABELS, CLOTH_COLLAR_STYLES, addClothCollar, clothCollarIds, removePiece } from '../../lib/pattern/collar-cloth'
@@ -11,7 +13,7 @@ import { buildSeam, describeSeam, measureSeam, removeSeam, setSeamEase, sidesFro
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 
 // Read here, not through studio-flags, so a build with it off leaves the readers out.
-const PatternImport = import.meta.env.VITE_FLP_PATTERN_IMPORT === 'true' ? lazy(() => import('./PatternImport')) : null
+const PatternImport = import.meta.env.VITE_FLP_PATTERN_IMPORT === 'true' ? retryableLazy(() => import('./PatternImport')) : null
 
 /**
  * Pattern build (2D-to-3D roadmap steps 2–4, behind
@@ -79,9 +81,9 @@ export default function PatternBuild({
         ) : null}
       </div>
       {PatternImport && importing ? (
-        <Suspense fallback={<p className={chromeMutedClass()}>Loading the pattern reader…</p>}>
+        <ToolSuspense fallback={<p className={chromeMutedClass()}>Loading the pattern reader…</p>}>
           <PatternImport pattern={pattern} onCommit={onCommit} onAnnounce={onAnnounce} onClose={() => setImporting(false)} />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
       {tool === 'draw' ? <DrawTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} /> : null}
       {tool === 'sew' ? <SewTools pattern={pattern} onCommit={onCommit} onRefuse={onRefuse} /> : null}

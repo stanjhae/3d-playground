@@ -1,5 +1,5 @@
 import { Link, createFileRoute, redirect, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
-import { type CSSProperties, type ReactNode, Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
@@ -10,6 +10,7 @@ import { CommandPalette, useCommandPalette } from '../components/editor/CommandP
 import { IS_APPLE_KEYBOARD, STUDIO_SHORTCUT } from '../lib/studio-keys'
 import { ChevronDown, Search } from 'lucide-react'
 import { StudioExit } from '../components/editor/StudioExit'
+import { StudioHeading } from '../components/editor/StudioHeading'
 import { UndoRedo } from '../components/editor/UndoRedo'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
@@ -119,6 +120,7 @@ import {
 import { track, trackAssumptionOnce } from '../lib/assumption-events'
 import { useStudioMode } from '../lib/studio-mode'
 import { useMoodBoard } from '../lib/mood-board-shared'
+import { toolPanel } from '../components/ui/ToolBoundary'
 import { layersDockCollapsed, useStudioChromePrefs } from '../lib/studio-chrome-prefs'
 import { MOOD_BOARD } from '../lib/studio-flags'
 import { cn } from '../lib/cn'
@@ -126,11 +128,11 @@ import { cn } from '../lib/cn'
 // The mood board loads only when it is opened: the studio's first load doesn't pay for it.
 // Only in a build with it on: `MOOD_BOARD` (studio-flags.ts) written out, since
 // only the literal env read is folded early enough to leave the chunk out.
-const MoodBoard = import.meta.env.VITE_FLP_MOOD_BOARD === 'true' ? lazy(() => import('../components/editor/MoodBoard')) : null
+const MoodBoard = import.meta.env.VITE_FLP_MOOD_BOARD === 'true' ? toolPanel(() => import('../components/editor/MoodBoard')) : null
 // Trims anywhere's panel, the same way: only in a build with `VITE_FLP_TRIMS`, and only once the tool is opened.
-const TrimsPanel = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => import('../components/trims/TrimsPanel')) : null
+const TrimsPanel = import.meta.env.VITE_FLP_TRIMS === 'true' ? toolPanel(() => import('../components/trims/TrimsPanel')) : null
 // The virtual shoot (FLV2-09 pilot), the same way: only in a build with `VITE_FLP_SHOOT`, loaded on Preview.
-const VirtualShoot = import.meta.env.VITE_FLP_SHOOT === 'true' ? lazy(() => import('../components/editor/VirtualShoot')) : null
+const VirtualShoot = import.meta.env.VITE_FLP_SHOOT === 'true' ? toolPanel(() => import('../components/editor/VirtualShoot')) : null
 
 export const Route = createFileRoute('/create')({
   validateSearch: (
@@ -778,6 +780,7 @@ function AtelierHome() {
         */}
         <div ref={headerRef} className={studioHeaderClass()} data-studio-part="header">
           <div className={studioBarStartClass()}>
+            <StudioHeading />
             <StudioExit />
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveStatus /> : null}

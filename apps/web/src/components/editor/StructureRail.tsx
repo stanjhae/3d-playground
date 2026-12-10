@@ -1,4 +1,6 @@
-import { lazy, Suspense } from 'react'
+// `lazy` that can retry a failed download (`retryable-lazy.ts`).
+import { retryableLazy as lazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { cn } from '../../lib/cn'
 import { nextCreateStep } from '../../lib/create-steps'
@@ -35,12 +37,12 @@ export function StructureRail() {
   if (patternable) {
     return (
       <div className="flex flex-col gap-3">
-        {SketchRailEntry ? <Suspense fallback={null}><SketchRailEntry /></Suspense> : null}
+        {SketchRailEntry ? <ToolSuspense><SketchRailEntry /></ToolSuspense> : null}
         <PatternSwitch />
         {inPattern ? (
-          <Suspense fallback={<p className={chromeMutedClass()}>Opening the pattern…</p>}>
+          <ToolSuspense fallback={<p className={chromeMutedClass()}>Opening the pattern…</p>}>
             <PatternEditor />
-          </Suspense>
+          </ToolSuspense>
         ) : shapeSpec ? (
           <ShapeRail key={garmentId ?? ''} spec={shapeSpec} />
         ) : null}

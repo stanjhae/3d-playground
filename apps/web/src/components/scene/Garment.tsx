@@ -1,6 +1,8 @@
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Suspense, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 import {
   BufferAttribute,
   CanvasTexture,
@@ -58,10 +60,11 @@ import { clearStudioGarment, setStudioGarment } from '../../lib/export/studio-ga
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 import { SelectableMesh } from './SelectableMesh'
 
-const PatternGarment = lazy(() => import('./PatternGarment'))
+// A failed download reaches the canvas's boundary, whose Retry loads it again.
+const PatternGarment = retryableLazy(() => import('./PatternGarment'))
 // Trims anywhere: their own chunk, fetched for a design with trims or while the Trims tool is open.
 // Only in a build with `VITE_FLP_TRIMS` (the literal env read, so the chunk is left out otherwise).
-const GarmentTrims = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => import('./GarmentTrims')) : null
+const GarmentTrims = import.meta.env.VITE_FLP_TRIMS === 'true' ? retryableLazy(() => import('./GarmentTrims')) : null
 
 const DRACO_DECODER_PATH = '/draco/'
 const DEFAULT_GARMENT_SRC = garmentSrc({ garmentId: 'gown' })
@@ -939,9 +942,9 @@ export function SeatedForm({
     <>
       <GarmentNode node={tree} picking={picking} />
       {GarmentTrims && trimsShown ? (
-        <Suspense fallback={null}>
+        <ToolSuspense quiet>
           <GarmentTrims root={tree.object} meshes={meshes} toGarment={toGarment} inkDocument={inkDocument} picking={picking} />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
     </>
   )

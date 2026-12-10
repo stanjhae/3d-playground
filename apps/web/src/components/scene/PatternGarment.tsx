@@ -1,4 +1,6 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { Group } from 'three'
 
@@ -25,7 +27,7 @@ import { pieceAtVertex } from '../../lib/pattern/pattern-link-mesh'
 
 // Where a piece being placed starts its drape (pattern build); only with its flag on.
 // Reads the env var directly so a build with the flag off drops the chunk.
-const PlacementGhost = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? lazy(() => import('./PlacementGhost')) : null
+const PlacementGhost = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? retryableLazy(() => import('./PlacementGhost')) : null
 
 /** A drape left alone this long is stored, so the next visit loads it instead of draping. */
 const STORE_AFTER_MS = 30_000
@@ -213,9 +215,9 @@ export default function PatternGarment({
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} /> : null}
       {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
       {PlacementGhost && picking ? (
-        <Suspense fallback={null}>
+        <ToolSuspense quiet>
           <PlacementGhost pattern={render.pattern} seat={seat} />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
     </>
   )

@@ -153,6 +153,23 @@ describe('track() fan-out with a key', () => {
     expect(sent.map(([name]) => name)).toEqual(['step_viewed', 'undo'])
   })
 
+  test('PostHog downloads only after the page settles; events from before then queue (beta audit P1-3)', async () => {
+    const { sent, load } = fakeLoad()
+    let settle: () => void = () => {}
+    const settled = new Promise<void>((resolve) => (settle = resolve))
+    const started = startAnalytics({ env: { VITE_POSTHOG_KEY: 'phc_test' }, load, wait: () => settled })
+
+    capture({ name: 'step_viewed', properties: { step: 'select' } })
+    await Promise.resolve()
+    expect(load).not.toHaveBeenCalled()
+    expect(analyticsActive()).toBe(true)
+
+    settle()
+    expect(await started).toBe(true)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(sent).toEqual([['step_viewed', { step: 'select' }]])
+  })
+
   test('Do Not Track: nothing loads', async () => {
     vi.stubGlobal('navigator', { doNotTrack: '1' })
     const { load } = fakeLoad()

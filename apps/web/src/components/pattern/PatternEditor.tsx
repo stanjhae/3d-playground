@@ -1,4 +1,6 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 import { createPortal } from 'react-dom'
 
 import { track } from '../../lib/assumption-events'
@@ -48,10 +50,10 @@ import { type PatternLink, linkKey, usePatternLink } from '../../lib/pattern/pat
 import { StrainMapControls } from './StrainMapControls'
 
 // The AI suggestion loads only with `VITE_AI_ASSIST`; the literal env read drops its chunk otherwise.
-const AiAssist = import.meta.env.VITE_AI_ASSIST === 'true' ? lazy(() => import('./AiAssist')) : null
+const AiAssist = import.meta.env.VITE_AI_ASSIST === 'true' ? retryableLazy(() => import('./AiAssist')) : null
 // Pattern build (pen, seams, placing) loads only with its flag on.
 // Reads the env var directly so a build with the flag off drops the chunk (as matchups do).
-const PatternBuild = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? lazy(() => import('./PatternBuild')) : null
+const PatternBuild = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? retryableLazy(() => import('./PatternBuild')) : null
 
 /** Picked edges while sewing: the first side, and what it's sewn to. */
 const PICK_COLOURS = { first: '#dc2626', second: '#2563eb' } as const
@@ -926,9 +928,9 @@ export default function PatternEditor() {
       ) : null}
 
       {PatternBuild ? (
-        <Suspense fallback={null}>
+        <ToolSuspense>
           <PatternBuild pattern={stored} onCommit={commit} onRefuse={refuse} onAnnounce={setAnnounce} />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
 
       <FabricChoice pattern={stored} onPicked={setAnnounce} />
@@ -936,9 +938,9 @@ export default function PatternEditor() {
       <QuickEdits pattern={stored} onPreview={setPreview} onCommit={commit} />
 
       {AiAssist ? (
-        <Suspense fallback={null}>
+        <ToolSuspense>
           <AiAssist pattern={stored} onPreview={setPreview} onApply={commit} />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
 
       <Presets pattern={stored} onCommit={commit} />

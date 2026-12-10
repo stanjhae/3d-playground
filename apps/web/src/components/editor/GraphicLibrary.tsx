@@ -1,4 +1,6 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
@@ -19,7 +21,7 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 
-const SectionFill = lazy(() => import('./SectionFill'))
+const SectionFill = retryableLazy(() => import('./SectionFill'))
 
 const CATEGORY_CHIPS: { id: GraphicCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -219,9 +221,9 @@ export function GraphicLibrary() {
       )}
       {/* A whole side in one click (writer W): the selected graphic, or stripes
           or a check. After the graphics, which are what this tab is for. */}
-      <Suspense fallback={null}>
+      <ToolSuspense>
         <SectionFill />
-      </Suspense>
+      </ToolSuspense>
     </aside>
   )
 }
