@@ -347,8 +347,9 @@ describe('seam partners grade alike', () => {
     for (const size of FIT_SIZES) {
       const graded = gradePattern({ pattern: base, size })
       expect(seamCheck({ pattern: graded, base }).filter((entry) => !entry.ok), size).toEqual([])
-      // The front's side point lands where the back's does: one rule for both.
-      expect(at(outlineOf(graded, 'front'), 'parmR')).toEqual({ ...at(outlineOf(graded, 'back'), 'armR'), id: 'parmR' })
+      // The front's side point lands where the back's does: one rule for both. (Its handle is its own: the front's armhole scoops deeper.)
+      const [front, back] = [at(outlineOf(graded, 'front'), 'parmR')!, at(outlineOf(graded, 'back'), 'armR')!]
+      expect([front.x, front.y]).toEqual([back.x, back.y])
     }
   })
 })

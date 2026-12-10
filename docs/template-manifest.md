@@ -181,7 +181,7 @@ Each garment's current template version has a **pattern template**: the sewing p
 
 | Template | Pieces |
 | --- | --- |
-| `tee-crew-short@4` | Front, back, two set-in sleeves |
+| `tee-crew-short@4` | Front, back, two set-in sleeves. From `@7`, new pattern designs start from pattern version 2, the tee drafted as a block: curved armholes (the front's 12 mm deeper) and a cap drafted from them, eased 3%; the same point ids and frames, so designs saved on version 1 are untouched |
 | `hoodie@1` | Front, back, two sleeves, two hood halves (`hood-left`, `hood-right`) |
 | `coat@1`, `suit@1`, `tailored@1` | A deep-V front, back, two sleeves. The suit adds trousers: a front and a back across both legs |
 | `mixed@1` | A shirt over a two-piece skirt |

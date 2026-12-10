@@ -1,5 +1,5 @@
 import { resolveTemplate } from '../template-manifest.ts'
-import { type BodiceSpec, type PatternFrame, type TrouserSpec, bodice, hood, layoutFrames, skirt, sleeves, trousers } from './families.ts'
+import { type BodiceSpec, type PatternFrame, type SleeveSpec, type TrouserSpec, bodice, hood, layoutFrames, skirt, sleeves, trousers } from './families.ts'
 import type { CanonicalPattern, PatternFabric, PatternPiece, PatternSeam } from './pattern-document.ts'
 
 /**
@@ -60,11 +60,18 @@ type Recipe = {
    * ids, so a preset is only a different pattern a design may start from.
    */
   presets?: Record<string, { label: string; build: () => Built }>
+  /**
+   * An earlier recipe whose frames this one keeps: its pieces are laid in
+   * those frames top-aligned, as a preset's are. A design saved on the
+   * earlier pattern keeps its own pieces and looks its frames up by
+   * template version, so its prints stay exactly where they were.
+   */
+  framesFrom?: Recipe
 }
 
 const SHIRT_NECK = { neck: 'round', armholeIn: 18 } as const
 
-function upper({ spec, sleeve, fabric, lift }: { spec: BodiceSpec; sleeve?: { length: number; cuffHalf: number; capHeight: number }; fabric?: PatternFabric; lift?: number }) {
+function upper({ spec, sleeve, fabric, lift }: { spec: BodiceSpec; sleeve?: SleeveSpec; fabric?: PatternFabric; lift?: number }) {
   const body = bodice({ spec, fabric, lift })
   const [front, back] = body.pieces as [PatternPiece, PatternPiece]
   const arms = sleeve ? sleeves({ spec: sleeve, front, back, fabric }) : { pieces: [], seams: [] }
@@ -79,6 +86,40 @@ const teeRecipe: Recipe = {
       sleeve: { length: 245, cuffHalf: 175, capHeight: 65 },
       fabric: 'jersey',
     }),
+}
+
+/**
+ * The tee drafted as a block (pattern-maker audit, 10 Dec): curved
+ * armholes, square to the shoulder at the top and to the side seam at the
+ * underarm, the front's 12 mm deeper than the back's; a sleeve cap drafted
+ * from them, each half eased 3% longer than its own armhole, the front
+ * half hollower. The cap stands 75 mm, about a third of the 200 mm armhole
+ * depth (at the rule's upper end: the taller caps measured least strain at
+ * the shoulder). The body, neck, hem and sleeve length are the first
+ * tee's; so are every point id and the frames, so a design saved on the
+ * first pattern is untouched.
+ */
+const teeBlockRecipe: Recipe = {
+  patternVersion: 2,
+  build: () =>
+    upper({
+      spec: {
+        hemHalf: 255,
+        armpitHalf: 255,
+        armpitY: 440,
+        shoulderHalf: 175,
+        shoulderY: 640,
+        neckHalf: 78,
+        neckY: 680,
+        frontNeckDip: 90,
+        backNeckDip: 25,
+        ...SHIRT_NECK,
+        armhole: { inset: 12, frontScoop: 12 },
+      },
+      sleeve: { length: 245, cuffHalf: 175, capHeight: 75, drafted: { ease: 0.03 } },
+      fabric: 'jersey',
+    }),
+  framesFrom: teeRecipe,
 }
 
 const TROUSER_SPEC: TrouserSpec = { length: 900, waistHalf: 165, hipHalf: 220, hipY: 810, crotchY: 660, cuffOuter: 205, cuffInner: 15, waistAt: 0.99 }
@@ -119,7 +160,8 @@ const RECIPES: Record<string, Recipe> = {
   // The same tee, its front and back wrapped round to the side seams (seam gaps, 17 Nov): wider body frames.
   'tee-crew-short@6': teeRecipe,
   // The same tee, both sleeves printing all round and laid out as mirror images (round 2): equal sleeve frames.
-  'tee-crew-short@7': teeRecipe,
+  // New pattern designs start from the drafted block (pattern version 2); saved ones keep their own pieces.
+  'tee-crew-short@7': teeBlockRecipe,
 
   'hoodie@1': {
     patternVersion: 1,
@@ -304,6 +346,27 @@ const RECIPES: Record<string, Recipe> = {
   },
 }
 
+/**
+ * Each piece placed where its namesake in `to` is, top-aligned (a waist or
+ * shoulder stays where the other's is, so a print there stays put).
+ */
+function alignTops({ pieces, to, what = 'A pattern' }: { pieces: PatternPiece[]; to: PatternPiece[]; what?: string }) {
+  const top = (piece: PatternPiece, among: PatternPiece[]) => {
+    const outline = piece.outline ?? among.find((candidate) => candidate.id === piece.mirrorOf)?.outline ?? []
+    return Math.max(...outline.map((point) => point.y))
+  }
+
+  for (const piece of pieces) {
+    const base = to.find((candidate) => candidate.id === piece.id)
+
+    if (!base) {
+      throw new Error(`${what} has a piece (${piece.id}) its template lacks`)
+    }
+
+    piece.panelOrigin = [base.panelOrigin[0], base.panelOrigin[1] + top(base, to) - top(piece, pieces)]
+  }
+}
+
 const cache = new Map<string, PatternTemplate>()
 
 /** The pattern template for a garment template version, if it has one. */
@@ -333,7 +396,14 @@ export function patternTemplateFor({ templateId, templateVersion }: { templateId
     }
   }
 
-  const frames = layoutFrames({ pieces, aspects })
+  const earlier = recipe.framesFrom?.build().pieces
+  const frames = layoutFrames({ pieces: earlier ?? pieces, aspects })
+
+  if (earlier) {
+    // `layoutFrames` placed the earlier pieces; these go top-aligned where those went.
+    alignTops({ pieces, to: earlier })
+  }
+
   const printFrames = PRINT_FRAMES[key]
   const template: PatternTemplate = {
     pattern: { v: 1, basis: { templateId, templateVersion, patternVersion: recipe.patternVersion }, pieces, seams },
@@ -377,17 +447,6 @@ export function patternPresetFor({ templateId, templateVersion, preset }: { temp
   }
 
   const { pieces, seams } = build()
-  const top = (piece: PatternPiece) => Math.max(...(piece.outline ?? []).map((point) => point.y))
-
-  for (const piece of pieces) {
-    const base = template.pattern.pieces.find((candidate) => candidate.id === piece.id)
-
-    if (!base) {
-      throw new Error(`Preset ${preset} has a piece (${piece.id}) its template lacks`)
-    }
-
-    piece.panelOrigin = [base.panelOrigin[0], base.panelOrigin[1] + top(base) - top(piece)]
-  }
-
+  alignTops({ pieces, to: template.pattern.pieces, what: `Preset ${preset}` })
   return { pattern: { ...template.pattern, pieces, seams }, frames: template.frames, ...(template.printFrames ? { printFrames: template.printFrames } : {}) }
 }
