@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { safeReturnPath } from './auth/return-path'
-import { guestPair, pendingPick, pickReturnPath } from './compare-pick'
+import { guestPair, guestPairCount, pendingPick, pickReturnPath } from './compare-pick'
 
 describe('pendingPick', () => {
   it('reads a whole pick', () => {
@@ -34,15 +34,32 @@ describe('pickReturnPath', () => {
 })
 
 describe('guestPair', () => {
-  const designs = ['a', 'b', 'c', 'd', 'e'].map((slug) => ({ slug }))
+  const tee = (slug: string) => ({ slug, garmentId: 'tee' })
+  const slugs = (pair: { left: { slug: string }; right: { slug: string } } | null) => (pair ? [pair.left.slug, pair.right.slug] : null)
 
-  it('takes the first two, then the next two', () => {
-    expect(guestPair({ designs })).toEqual({ left: { slug: 'a' }, right: { slug: 'b' } })
-    expect(guestPair({ designs, round: 1 })).toEqual({ left: { slug: 'c' }, right: { slug: 'd' } })
-    expect(guestPair({ designs, round: 2 })).toEqual({ left: { slug: 'e' }, right: { slug: 'a' } })
+  it('takes the feed in order, a pair at a time, and comes round again', () => {
+    const designs = ['a', 'b', 'c', 'd', 'e'].map(tee)
+
+    expect(slugs(guestPair({ designs }))).toEqual(['a', 'b'])
+    expect(slugs(guestPair({ designs, round: 1 }))).toEqual(['c', 'd'])
+    expect(slugs(guestPair({ designs, round: 2 }))).toEqual(['a', 'b'])
+    expect(guestPairCount({ designs })).toBe(2)
+  })
+
+  it('pairs a tee with a tee, not with the gown between them (expert review, 10 Dec)', () => {
+    const designs = [tee('a'), { slug: 'gown', garmentId: 'gown' }, tee('b'), { slug: 'dress', garmentId: 'dress' }]
+
+    expect(slugs(guestPair({ designs }))).toEqual(['a', 'b'])
+    // The gown and the dress share a family, so they come next.
+    expect(slugs(guestPair({ designs, round: 1 }))).toEqual(['gown', 'dress'])
+  })
+
+  it('falls back to any two when no two share a garment or family', () => {
+    expect(slugs(guestPair({ designs: [tee('a'), { slug: 'gown', garmentId: 'gown' }] }))).toEqual(['a', 'gown'])
   })
 
   it('needs two designs', () => {
-    expect(guestPair({ designs: [{ slug: 'a' }] })).toBeNull()
+    expect(guestPair({ designs: [tee('a')] })).toBeNull()
+    expect(guestPair({ designs: [tee('a'), tee('a')] })).toBeNull()
   })
 })

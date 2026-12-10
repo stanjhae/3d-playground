@@ -158,12 +158,47 @@ function runsOf({ piece, role, notched }: { piece: DrawnPiece; role: PieceRole; 
   return runs
 }
 
-/** Where a run is on its piece as drawn: "top", "bottom", "left edge", "upper right edge"… */
-function edgeWords(run: Run) {
+/** Where a run is on its piece as drawn, in place words: "top", "bottom", "left edge", "upper right edge"… */
+function placeWords(run: Run) {
   if (run.facing === 'up') return 'top'
   if (run.facing === 'down') return 'bottom'
   const side = run.across < 0 ? 'left edge' : 'right edge'
   return run.reachesBottom ? side : `upper ${side}`
+}
+
+/**
+ * What a run is, once its piece's role is known, as a pattern maker names
+ * it: "hem", "neckline", "shoulder", "left side seam", "right armhole",
+ * "cap", "underarm seam"… (left and right as drawn). A piece of no known
+ * role keeps the place words ("upper right edge").
+ */
+function edgeWords(run: Run) {
+  const side = run.across < 0 ? 'left' : 'right'
+
+  if (isBody(run.role)) {
+    if (isHem(run)) return 'hem'
+    if (isNeck(run)) return isUpper(run.role) ? 'neckline' : 'waist'
+    if (run.facing === 'up') return isUpper(run.role) ? `${side} shoulder` : 'top'
+    if (run.facing === 'side') return run.reachesBottom || !isUpper(run.role) ? `${side} side seam` : `${side} armhole`
+  }
+
+  if (run.role === 'sleeve') {
+    if (isHem(run)) return 'sleeve hem'
+    if (run.facing === 'side' && run.height <= 0.5) return 'underarm seam'
+    return run.across < 0 ? 'cap, left half' : 'cap, right half'
+  }
+
+  if (run.role === 'hood') {
+    if (run.longest) return 'crown'
+    if (run.facing === 'down') return 'neck edge'
+    return 'face edge'
+  }
+
+  if (run.role === 'collar') {
+    return run.facing === 'up' ? 'outer edge' : 'neck edge'
+  }
+
+  return placeWords(run)
 }
 
 const isBody = (role: PieceRole) => BODY_ROLES.includes(role)

@@ -76,10 +76,10 @@ test.beforeAll(async ({ browser }) => {
   // designer ticks it (owner, 9 Dec). A link-only design (the first choice) can't be remixed.
   await openPanel({ page, name: 'Publish' })
   await page.getByRole('button', { name: 'Publish…' }).click()
-  await expect(page.getByRole('radio', { name: 'Only people with the link' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /^Just people I send it to/ })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Let others remix this design' })).toHaveCount(0)
   await expect(page.getByTestId('publish-no-reuse')).toHaveText('People see pictures of it, never your design files. Link-only designs can’t be remixed.')
-  await page.getByRole('radio', { name: 'Everyone' }).check()
+  await page.getByRole('radio', { name: /^Everyone/ }).check()
   await expect(page.getByRole('checkbox', { name: 'Let others remix this design' })).not.toBeChecked()
   await page.getByRole('group', { name: 'Publish review' }).getByRole('button', { name: 'Cancel' }).click()
 

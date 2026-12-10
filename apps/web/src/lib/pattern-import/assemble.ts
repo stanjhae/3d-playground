@@ -96,9 +96,19 @@ function panelFor({ template, role, side }: { template: CanonicalPattern; role: 
   return template.pieces[0]!.panel
 }
 
-/** "Right sleeve" for a sleeve named only "Sleeve"; the file's name when it already says. */
-function sidedLabel(name: string, side: Side) {
-  return /\b(left|right)\b/i.test(name) ? name : `${side === 'left' ? 'Left' : 'Right'} ${name.charAt(0).toLowerCase()}${name.slice(1)}`.slice(0, PATTERN_LIMITS.labelLength)
+/**
+ * "Right sleeve" for a sleeve named only "Sleeve"; the file's name when it
+ * already says. A name in capitals keeps them ("Right SLEEVE"): lowering
+ * only its first letter made "Right sLEEVE" (pattern-maker audit, 10 Dec).
+ */
+export function sidedLabel(name: string, side: Side) {
+  if (/\b(left|right)\b/i.test(name)) {
+    return name
+  }
+
+  // A capitalised first word ("Sleeve", "Sleeve 2") reads on lower case after "Right"; anything else keeps the file's casing.
+  const capitalised = /^[A-Z][a-z]/.test(name)
+  return `${side === 'left' ? 'Left' : 'Right'} ${capitalised ? `${name.charAt(0).toLowerCase()}${name.slice(1)}` : name}`.slice(0, PATTERN_LIMITS.labelLength)
 }
 
 export type AssembleResult = { ok: true; assembled: Assembled } | { ok: false; message: string }

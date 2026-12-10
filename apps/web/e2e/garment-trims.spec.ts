@@ -39,7 +39,7 @@ async function openTrims({ page, label }: { page: Page; label: string }) {
   await signIn({ page, email })
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expectSaved({ page })
-  await chooseTool({ page, tool: 'Trims' })
+  await chooseTool({ page, tool: 'Pockets & buttons' })
   const panel = page.getByTestId('garment-trims')
   await expect(panel).toBeVisible()
   await expect(page.getByTestId('garment-trims-state')).toHaveText('No trims yet.')
@@ -167,7 +167,7 @@ test('by keyboard: add, nudge, resize, remove and undo a pocket and a button on 
   // Saved with both, and they come back after a reload.
   await expectSaved({ page })
   await page.reload()
-  await chooseTool({ page, tool: 'Trims' })
+  await chooseTool({ page, tool: 'Pockets & buttons' })
   await expect(trim(page, 'pocket-1')).toHaveCount(1)
   await expect(trim(page, 'button-1')).toHaveCount(1)
   await expect(page.getByTestId('garment-trims-state')).toHaveAttribute('data-pockets', '1', { timeout: 30_000 })

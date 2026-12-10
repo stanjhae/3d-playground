@@ -7,8 +7,8 @@ import { COMMUNITY, getFollowingBoard } from '../../lib/community'
 import { BOARD_WINDOWS, type BoardWindow } from '../../lib/flp-api/contract'
 import { getBoard } from '../../lib/flp-api/public-read'
 import type { BoardEntry } from '../../lib/flp-api/publication'
-import { tieLabel } from '../../lib/flp-api/compare'
-import { RANK_RULE, TIE_RULE, VOTE_RULE } from '../../lib/flp-api/votes'
+import { matchupLabel, rankActive, tieLabel } from '../../lib/flp-api/compare'
+import { RANK_RULE, TIE_RULE, UNRANKED_RULE, VOTE_RULE } from '../../lib/flp-api/votes'
 import { BOARD_WINDOW_LABEL } from '../../lib/board-view'
 import { getGarment } from '../../lib/garments'
 import { VoteTally } from '../share/VoteTally'
@@ -64,8 +64,14 @@ export function PublicationBoard() {
     ...(COMMUNITY && signedIn ? [{ id: 'following', label: 'Following', hint: 'Designers you follow, newest first' } as const] : []),
   ] as const
 
-  // The server ranks (ties share a place); Following is newest first.
-  const designs = useMemo(() => (load.state === 'ready' ? load.designs : []), [load])
+  // The server ranks (ties share a place); a design with no counted vote or
+  // matchup yet is left off and counted below instead of listed as "=5
+  // Tied" (beginner audit, 10 Dec). Following is newest first, all of it.
+  const { ranked, unranked } = useMemo(
+    () => (load.state !== 'ready' ? { ranked: [], unranked: [] } : following ? { ranked: load.designs, unranked: [] } : rankActive({ designs: load.designs })),
+    [load, following],
+  )
+  const designs = ranked
 
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-8 pb-16 sm:pt-10">
@@ -83,6 +89,7 @@ export function PublicationBoard() {
           <li data-testid="rank-rule">{RANK_RULE}</li>
           <li>{VOTE_RULE}</li>
           <li data-testid="tie-rule">{TIE_RULE}</li>
+          <li>{UNRANKED_RULE}</li>
         </HowVotesCount>
       </header>
 
@@ -153,10 +160,10 @@ export function PublicationBoard() {
           or in the rankings: their name on a design opens their profile.
         </p>
       ) : null}
-      {load.state === 'ready' && designs.length === 0 && !following && (garmentId || shownWindow !== 'all') ? (
+      {load.state === 'ready' && designs.length === 0 && unranked.length === 0 && !following && (garmentId || shownWindow !== 'all') ? (
         <p className="font-body text-sm text-flv-muted">No designs here for this {garmentId ? 'garment' : 'period'} yet.</p>
       ) : null}
-      {load.state === 'ready' && designs.length === 0 && !following && !garmentId && shownWindow === 'all' ? (
+      {load.state === 'ready' && designs.length === 0 && unranked.length === 0 && !following && !garmentId && shownWindow === 'all' ? (
         <p className="font-body text-sm text-flv-muted">
           Nothing is published yet. Publish a design from{' '}
           <Link to="/studio" className="underline">
@@ -174,34 +181,46 @@ export function PublicationBoard() {
             eager={index < 3}
             badge={
               following ? null : (
-                <>
-                  <span
-                    aria-label={design.tied ? `Tied for rank ${design.rank}` : `Rank ${design.rank}`}
-                    className="rounded-full bg-flv-ink px-2.5 py-1 font-body text-xs font-medium text-white"
-                  >
-                    {design.tied ? tieLabel({ rank: design.rank }) : `#${design.rank}`}
-                  </span>
-                  {design.tied ? (
-                    <span
-                      title={TIE_RULE}
-                      className="rounded-full border border-flv-ink bg-white px-2.5 py-1 font-body text-xs font-medium text-flv-ink"
-                    >
-                      Tied
-                    </span>
-                  ) : null}
-                </>
+                // One neutral marker; a tie reads "=2 tied", the rule on hover.
+                <span
+                  aria-label={design.tied ? `Tied for rank ${design.rank}` : `Rank ${design.rank}`}
+                  title={design.tied ? TIE_RULE : undefined}
+                  className={cn('rounded-full px-2.5 py-1 font-body text-xs font-medium', {
+                    'bg-flv-ink text-white': !design.tied,
+                    'border border-flv-line bg-white/95 text-flv-ink': design.tied,
+                  })}
+                >
+                  {design.tied ? `${tieLabel({ rank: design.rank })} tied` : `#${design.rank}`}
+                </span>
               )
             }
             votes={
-              <VoteTally
-                count={design.votes}
-                pending={design.pending}
-                suffix={sort === 'top' && shownWindow !== 'all' ? ` ${BOARD_WINDOW_LABEL[shownWindow].toLowerCase()}` : ''}
-              />
+              // What the place rests on, beside the votes: "1 vote · won 3 of 4 matchups" (beginner audit, 10 Dec).
+              <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                <VoteTally
+                  count={design.votes}
+                  pending={design.pending}
+                  suffix={sort === 'top' && shownWindow !== 'all' ? ` ${BOARD_WINDOW_LABEL[shownWindow].toLowerCase()}` : ''}
+                />
+                {!following && matchupLabel({ picks: design.picks }) ? (
+                  <span data-testid="matchup-record">· {matchupLabel({ picks: design.picks })}</span>
+                ) : null}
+              </span>
             }
           />
         ))}
       </ul>
+
+      {load.state === 'ready' && unranked.length > 0 ? (
+        <p data-testid="unranked-note" className="font-body text-sm text-flv-muted">
+          {unranked.length === 1 ? '1 more design isn’t' : `${unranked.length} more designs aren’t`} ranked yet. {UNRANKED_RULE} Find{' '}
+          {unranked.length === 1 ? 'it' : 'them'} on{' '}
+          <Link to="/vote" search={{}} className="text-flv-ink underline underline-offset-2 hover:text-flv-accent">
+            Vote
+          </Link>
+          .
+        </p>
+      ) : null}
     </section>
   )
 }

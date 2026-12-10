@@ -15,7 +15,7 @@ import {
 } from '../share-card.ts'
 import { publicColourways } from '../colourways.ts'
 import { garmentOfTemplate, READABLE_TEMPLATE_IDS, templateForGarment } from '../template-manifest.ts'
-import { orderedPair, pickComparison } from './compare.ts'
+import { type MatchupRecord, orderedPair, pickComparison } from './compare.ts'
 import { BOARD_WINDOWS, type BoardWindow, handleFromPath } from './contract.ts'
 import {
   BASE_PUBLIC_RENDER_KINDS,
@@ -1412,6 +1412,12 @@ export type BoardEntry = {
   publishedAt: string
   /** Our stable URL for its front view. */
   image: string
+  /**
+   * Counted head-to-head picks in the window, what its rank rests on before
+   * votes (the Ranking card says "won 3 of 4 matchups"). The board only;
+   * left out when they couldn't be read.
+   */
+  picks?: MatchupRecord
 }
 
 /** How many designs the board shows: the most voted, over every publication. */
@@ -1450,6 +1456,57 @@ function boardEntry(row: BoardRow): BoardEntry {
 }
 
 /**
+ * One byline per account (benchmark, 10 Dec: the same designer read "FLV
+ * Tester" on one card and "@flvtester1130" on the next). A design published
+ * without a name takes its designer's public profile name, so a card falls
+ * back to the @handle only when there is no name at all. Only public
+ * profiles have a handle on a row, so no private name is read. A failed
+ * read leaves the rows as they were.
+ */
+async function withPublicNames<T extends { display_name: string | null; owner_handle: string | null }>({
+  admin,
+  rows,
+}: {
+  admin: SupabaseClient
+  rows: T[]
+}): Promise<T[]> {
+  const handles = [...new Set(rows.flatMap((row) => (!row.display_name && row.owner_handle ? [row.owner_handle] : [])))]
+
+  if (handles.length === 0) {
+    return rows
+  }
+
+  const { data, error } = await admin.from('profiles').select('handle, display_name').in('handle', handles).eq('profile_public', true)
+
+  if (error || !data) {
+    return rows
+  }
+
+  const names = new Map((data as { handle: string; display_name: string | null }[]).map((profile) => [profile.handle, profile.display_name]))
+
+  return rows.map((row) =>
+    !row.display_name && row.owner_handle && names.get(row.owner_handle) ? { ...row, display_name: names.get(row.owner_handle)! } : row,
+  )
+}
+
+/**
+ * Each design's counted head-to-head record in the window: the picks
+ * `flp_board_ranked` scores (accounts at least a day old, the vote rule),
+ * so a card's "won 3 of 4 matchups" is what its rank rests on. One
+ * aggregate read (`flp_board_records`). Null when it can't be read; the
+ * board then shows votes only.
+ */
+async function matchupRecords({ admin, window }: { admin: SupabaseClient; window: BoardWindow }): Promise<Map<string, MatchupRecord> | null> {
+  const { data, error } = await admin.rpc('flp_board_records', { p_window: window })
+
+  if (error || !Array.isArray(data)) {
+    return null
+  }
+
+  return new Map((data as { slug: string; won: number; lost: number }[]).map((row) => [row.slug, { won: row.won, lost: row.lost }]))
+}
+
+/**
  * GET /public?window=week|month|all&garment=:id — the board: every published
  * design with its three base views, its garment (from the version's own
  * template) and its counted votes in the window, ranked within the garment
@@ -1484,7 +1541,14 @@ export async function readBoard({
       throw error
     }
 
-    const designs = ((data ?? []) as BoardRow[]).map(boardEntry)
+    const [rows, records] = await Promise.all([
+      withPublicNames({ admin, rows: (data ?? []) as BoardRow[] }),
+      matchupRecords({ admin, window: window as BoardWindow }),
+    ])
+    const designs = rows.map((row) => ({
+      ...boardEntry(row),
+      ...(records ? { picks: records.get(row.slug) ?? { won: 0, lost: 0 } } : {}),
+    }))
     return respond({ status: 200, body: { designs } })
   } catch (error) {
     console.error('flp board read failed', { error })
@@ -1512,7 +1576,8 @@ export async function readFollowingBoard({
     return respond({ status: 500, body: { error: { code: 'internal', message: 'Something went wrong' } } })
   }
 
-  return respond({ status: 200, body: { designs: ((data ?? []) as BoardRow[]).map(boardEntry) } })
+  const rows = await withPublicNames({ admin, rows: (data ?? []) as BoardRow[] })
+  return respond({ status: 200, body: { designs: rows.map(boardEntry) } })
 }
 
 /**
@@ -1619,7 +1684,7 @@ export async function readVoteFeed({
 
   // One row past the page says whether there is another.
   const rows = (data ?? []) as FeedRow[]
-  const page = rows.slice(0, FEED_PAGE)
+  const page = await withPublicNames({ admin, rows: rows.slice(0, FEED_PAGE) })
   const last = page.at(-1)
   const body: VoteFeedPage = {
     designs: page.map((row) => {
@@ -1799,11 +1864,15 @@ export async function readComparison({
     }
   }
 
+  // Paired within a garment, else its family (expert review, 10 Dec). The
+  // feed is read across every template (`p_template: null`) so the least
+  // seen design can be matched with its own kind, whatever that is.
   const pair = pickComparison({
     designs: rows.map((row) => ({
       slug: row.slug,
       impressions: impressions.get(row.slug) ?? 0,
       publishedAt: row.published_at,
+      garmentId: garmentOfTemplate({ id: row.template_id, version: row.template_version }),
     })),
   })
 
@@ -1817,7 +1886,8 @@ export async function readComparison({
     { onConflict: 'slug,viewer_id,shown_on', ignoreDuplicates: true },
   )
 
-  const bySlug = new Map(rows.map((row) => [row.slug, row]))
+  const named = await withPublicNames({ admin, rows: pair.map((slug) => rows.find((row) => row.slug === slug)!) })
+  const bySlug = new Map(named.map((row) => [row.slug, row]))
   const body: { pair: ComparisonPair | null } = {
     pair: {
       left: feedEntryFromRow({ row: bySlug.get(pair[0])! }),

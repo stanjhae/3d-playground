@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, localSql, newEmail, signIn } from './helpers'
 
 /**
  * Tester pass 3, votes and ranking: one honest count everywhere with held
@@ -67,6 +67,9 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
   const voterContext = await browser.newContext()
   const visitor = await voterContext.newPage()
   await signIn({ page: visitor, email: voter, returnTo: `/s/${slug}` })
+  // The rule is one tap away under How votes count, not a sentence under the button (beginner audit, 10 Dec).
+  await expect(visitor.getByText(/Votes from a new account count once the account is a day old/)).toBeHidden()
+  await visitor.getByTestId('how-votes-count').getByText('How votes count').click()
   await expect(visitor.getByText(/Votes from a new account count once the account is a day old/)).toBeVisible()
   const count = visitor.getByTestId('vote-count')
   await expect(count).toHaveText('0 votes')
@@ -78,15 +81,26 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
   await visitor.getByRole('button', { name: 'Accept and vote' }).click()
   await landed
   await expect(visitor.getByRole('button', { name: 'Voted', exact: true })).toBeVisible()
-  // Never "1 vote" here while Ranking says 0 (the tester's report).
+  // Never "1 vote" here while Ranking says 0 (the tester's report). The voter's
+  // own held vote is said once, in one short line, not again as "+1 pending".
   await expect(count).toHaveText('0 votes')
-  await expect(visitor.getByTestId('vote-pending')).toHaveText('+1 pending (counts within 24 h)')
+  await expect(visitor.getByText('Thanks!', { exact: true })).toBeVisible()
+  await expect(visitor.getByText(/^Counts on the ranking (from tomorrow|later today)\.$/)).toBeVisible()
+  await expect(visitor.getByTestId('vote-pending')).toHaveCount(0)
 
-  // Ranking: the same numbers.
+  // Ranking: with no counted vote or matchup yet it isn't ranked, and the page says so.
   await visitor.goto('/ranking')
-  const ranked = visitor.getByRole('listitem').filter({ has: visitor.locator(`a[href="/s/${slug}"]`) })
-  await expect(ranked.getByTestId('vote-count')).toHaveText('0 votes')
-  await expect(ranked.getByTestId('vote-pending')).toHaveText('+1 pending (counts within 24 h)')
+  await expect(visitor.getByText('Loading designs…')).toHaveCount(0)
+  await expect(visitor.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
+  await expect(visitor.getByTestId('unranked-note')).toContainText('joins the ranking with its first counted vote or matchup')
+
+  // Anyone else sees the held vote beside the count on the share page.
+  const stranger = await browser.newContext()
+  const strangerPage = await stranger.newPage()
+  await strangerPage.goto(`/s/${slug}`)
+  await expect(strangerPage.getByTestId('vote-count')).toHaveText('0 votes')
+  await expect(strangerPage.getByTestId('vote-pending')).toHaveText('+1 pending (counts within 24 h)')
+  await stranger.close()
 
   // My Studio: the same numbers, with the rule.
   await page.goto('/studio')
@@ -97,28 +111,49 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
   await voterContext.close()
 })
 
-test('ties on Ranking are marked and the rule is on the page', async ({ page }) => {
+test('ties on Ranking are marked, the rule is on the page, and designs with nothing counted wait off it', async ({ page, browser }) => {
   test.setTimeout(150_000)
   const owner = newEmail({ label: 'p3-ties' })
-  emails.push(owner)
+  const voter = newEmail({ label: 'p3-ties-voter' })
+  emails.push(owner, voter)
 
   await signIn({ page, email: owner })
   const first = await publishTee({ page })
   const second = await publishTee({ page })
+  const quiet = await publishTee({ page })
+
+  // A day-old account votes for the first two, so both count one vote and no matchups.
+  const voterContext = await browser.newContext()
+  const voterPage = await voterContext.newPage()
+  await signIn({ page: voterPage, email: voter })
+  localSql({ sql: `update auth.users set created_at = now() - interval '2 days' where email = '${voter}'` })
+  const token = await voterPage.evaluate(() => JSON.parse(localStorage.getItem('flp-auth')!).access_token as string)
+
+  for (const { slug } of [first, second]) {
+    const voted = await voterPage.request.post(`/api/flp/public/${slug}/vote`, { headers: { Authorization: `Bearer ${token}` } })
+    expect(voted.status()).toBe(200)
+  }
+
+  await voterContext.close()
 
   await page.goto('/ranking')
   await expect(page.getByTestId('tie-rule')).toContainText('share a rank, shown as =3')
 
-  // Both have no votes: the same rank, each marked tied.
+  // The same count and no picks: the same rank, each marked tied, saying what it rests on.
   const cards = [first, second].map(({ slug }) => page.getByRole('listitem').filter({ has: page.locator(`a[href="/s/${slug}"]`) }))
   const ranks = []
 
   for (const card of cards) {
-    await expect(card.getByText('Tied', { exact: true })).toBeVisible()
+    await expect(card.getByText(/^=\d+ tied$/)).toBeVisible()
+    await expect(card.getByTestId('vote-count')).toHaveText('1 vote')
     ranks.push(await card.getByLabel(/^Tied for rank \d+$/).getAttribute('aria-label'))
   }
 
   expect(ranks[0]).toBe(ranks[1])
+
+  // No vote and no matchup: not listed as tied last, but counted under the list.
+  await expect(page.locator(`a[href="/s/${quiet.slug}"]`)).toHaveCount(0)
+  await expect(page.getByTestId('unranked-note')).toBeVisible()
 })
 
 test('Vote says your own designs aren’t there, and My Studio keeps the picture while unpublishing', async ({ page }) => {

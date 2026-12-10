@@ -63,10 +63,16 @@ export function optimisticVote({ state }: { state: VoteState }): VoteState {
   return { ...rest, count: state.count + 1, voted: true }
 }
 
-/** Says when a new account's vote starts counting (docs/abuse.md). */
+/**
+ * When a new account's vote starts counting (docs/abuse.md), in one short
+ * line under "Voted" (beginner audit, 10 Dec: three sentences read as "your
+ * vote doesn't count"). The why is in How votes count (VOTE_RULE). The day
+ * is the voter's own: a vote held until 23:00 counts "later today".
+ */
 export function voteCountsLater({ countsFrom, now = new Date() }: { countsFrom: string; now?: Date }) {
-  const hours = Math.max(1, Math.ceil((Date.parse(countsFrom) - now.getTime()) / 3_600_000))
-  return `Your vote is saved. It counts once your account is a day old, in about ${hours} ${hours === 1 ? 'hour' : 'hours'}.`
+  const from = new Date(countsFrom)
+  const today = from.getFullYear() === now.getFullYear() && from.getMonth() === now.getMonth() && from.getDate() === now.getDate()
+  return `Counts on the ranking ${today ? 'later today' : 'from tomorrow'}.`
 }
 
 export function voteCountLabel({ count }: { count: number }) {
@@ -84,7 +90,10 @@ export const VOTE_RULE = 'Votes from a new account count once the account is a d
  * first, then counted votes. Picks follow the vote rule and the period.
  */
 export const RANK_RULE =
-  'Designs are ranked first by head-to-head picks from Compare two, then by votes. Picks, like votes, count only from accounts more than a day old, and This week or This month counts only the picks and votes made then.'
+  'Designs are ranked first by head-to-head picks from Compare two, then by votes, so a design that wins its matchups can rank above one with more votes. Each card says what its place rests on. Picks, like votes, count only from accounts more than a day old, and This week or This month counts only the picks and votes made then.'
+
+/** Why a design isn't on Ranking yet (beginner audit, 10 Dec: they were listed as "=5 Tied"). */
+export const UNRANKED_RULE = 'A design joins the ranking with its first counted vote or matchup.'
 
 /** How ties rank on Ranking, said on the page and on each Tied marker. */
 export const TIE_RULE =

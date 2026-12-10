@@ -1,7 +1,15 @@
+
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { FABRIC_MAP_SRC } from '../../lib/fabric-maps'
-import { BASE_FABRIC_IDS, type BaseFabricId, getFabricById, offeredFabricIds } from '../../lib/fabrics'
+import {
+  type BaseFabricId,
+  FABRIC_WEIGHT,
+  FABRIC_WEIGHT_LABELS,
+  FABRICS_BY_WEIGHT,
+  getFabricById,
+  offeredFabricIds,
+} from '../../lib/fabrics'
 import { useGarmentMaterialProbe } from '../../lib/garment-material-probe'
 import { chromeTextClass } from '../../lib/studio-chrome'
 
@@ -12,7 +20,7 @@ import { chromeTextClass } from '../../lib/studio-chrome'
  */
 export function fabricOptions({
   selected,
-  order = BASE_FABRIC_IDS,
+  order = FABRICS_BY_WEIGHT,
   more,
 }: {
   selected: BaseFabricId | null
@@ -43,7 +51,8 @@ export function fabricOptions({
  * colour.
  */
 export function FabricGrid({
-  order = BASE_FABRIC_IDS,
+  // Lightest to heaviest, as the pattern editor's "Drapes as" list: one choice, one order (expert audit P2-4).
+  order = FABRICS_BY_WEIGHT,
   onPicked,
 }: {
   order?: readonly BaseFabricId[]
@@ -57,11 +66,15 @@ export function FabricGrid({
   return (
     <div className="grid grid-cols-2 gap-2">
       {fabricOptions({ selected: baseFabricId, order }).map(({ id, preset, map, pressed: selected }) => {
+        const weight = FABRIC_WEIGHT_LABELS[FABRIC_WEIGHT[id]]
+
         return (
           <button
             key={id}
             type="button"
             aria-pressed={selected}
+            // Named by what it shows, cloth then weight ("Organza Light"), so
+            // voice control finds it by the words on screen (WCAG 2.5.3).
             data-fabric-id={id}
             onClick={() => {
               setBaseFabric({ fabricId: id })
@@ -81,7 +94,12 @@ export function FabricGrid({
                 ...(preset.opacity !== undefined ? { opacity: Math.max(0.5, preset.opacity) } : {}),
               }}
             />
-            {preset.name}
+            <span className="flex min-w-0 flex-col items-start leading-tight">
+              <span>{preset.name}</span>
+              <span className="font-body text-[0.6rem] tracking-[0.06em] text-flv-muted normal-case">
+                {weight}
+              </span>
+            </span>
             {selected ? <span aria-hidden className="absolute top-1 right-1.5 text-flv-accent">✓</span> : null}
           </button>
         )

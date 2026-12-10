@@ -1,6 +1,6 @@
 import { CapsuleGeometry, CylinderGeometry, Matrix4, Mesh, Vector3 } from 'three'
 
-import { type AvatarMeasurements, createProceduralAvatar, disposeAvatarGroup, type LegPose } from './avatar-geometry'
+import { type ArmPose, type AvatarMeasurements, createProceduralAvatar, disposeAvatarGroup, type LegPose } from './avatar-geometry'
 
 /**
  * Try-on fit (founder: the tee didn't sit naturally on the mannequin).
@@ -61,9 +61,9 @@ const OUTER_SLACK = 0.008
 const TORSO_PARTS = new Set(['avatar-torso', 'avatar-hips', 'avatar-bust-left', 'avatar-bust-right', 'avatar-shoulders'])
 const FIT_PARTS = new Set([...TORSO_PARTS, 'avatar-arm-left', 'avatar-arm-right', 'avatar-neck'])
 
-/** The body parts a garment must clear, in the avatar's own frame (the hips shaped by `legPose`'s seat, if given). */
-export function avatarFitShapes({ measurements, legPose }: { measurements: AvatarMeasurements; legPose?: LegPose }): FitShape[] {
-  const { root } = createProceduralAvatar({ measurements, legPose })
+/** The body parts a garment must clear, in the avatar's own frame (the hips shaped by `legPose`'s seat, the arms hung by `armPose`, if given). */
+export function avatarFitShapes({ measurements, legPose, armPose }: { measurements: AvatarMeasurements; legPose?: LegPose; armPose?: ArmPose }): FitShape[] {
+  const { root } = createProceduralAvatar({ measurements, legPose, armPose })
   const shapes: FitShape[] = []
 
   for (const child of root.children) {
@@ -309,14 +309,17 @@ export function fitGarment({
   measurements,
   parts: given,
   lift = 0,
+  armPose,
 }: {
   measurements: AvatarMeasurements
   parts: readonly FitPart[]
+  /** How the arms hang (`modelArmPose`): each sleeve eases round its own arm. */
+  armPose?: ArmPose
   /** How far the parts' frame stands above the body's (`modelShoulderLift`); positions come back in the parts' frame. */
   lift?: number
 }) {
   const parts = lift ? given.map((part) => ({ name: part.name, positions: raise(part.positions, -lift) })) : given
-  const shapes = avatarFitShapes({ measurements })
+  const shapes = avatarFitShapes({ measurements, armPose })
   const torsoShapes = shapes.filter((shape) => TORSO_PARTS.has(shape.name))
   const out = parts.map((part) => Float32Array.from(part.positions as ArrayLike<number>))
   const bodyParts = parts.flatMap((part, index) => (isSleeve(part.name) ? [] : [index]))
@@ -425,8 +428,18 @@ function raise(positions: ArrayLike<number>, by: number) {
  * How deep the outer cloth sinks into the body: the deepest point, in
  * metres (0: none does). `outer` marks which vertices are on the outside.
  */
-export function deepestClip({ measurements, parts, outer }: { measurements: AvatarMeasurements; parts: readonly FitPart[]; outer: readonly Uint8Array[] }) {
-  const shapes = avatarFitShapes({ measurements })
+export function deepestClip({
+  measurements,
+  parts,
+  outer,
+  armPose,
+}: {
+  measurements: AvatarMeasurements
+  parts: readonly FitPart[]
+  outer: readonly Uint8Array[]
+  armPose?: ArmPose
+}) {
+  const shapes = avatarFitShapes({ measurements, armPose })
   const point = new Vector3()
   let deepest = { depth: 0, part: '', at: [0, 0, 0] as number[] }
 

@@ -70,6 +70,9 @@ export function PaintToolbar({
   const garmentId = useEditorStore((state) => state.garmentId)
   // Clearing is confirmed and limited to one panel (#159).
   const [confirmingClear, setConfirmingClear] = useState(false)
+  const [customColourOpen, setCustomColourOpen] = useState(
+    () => !INK_COLORS.some((color) => color.value.toLowerCase() === paintColor.toLowerCase()),
+  )
   const panelLabel =
     garmentPanels({ garmentId }).find((panel) => panel.id === paintPanel)?.label ?? HOUSE_COPY.front
   const addGraphic = useEditorStore((state) => state.addGraphic)
@@ -303,15 +306,28 @@ export function PaintToolbar({
               />
             ))}
           </div>
-          {/* Any colour, an eyedropper and recent colours, for everyone (Pro folded in, 1 Dec). */}
-          <ProColour
-            label="Brush colour"
-            value={paintColor}
-            onChange={({ color }) => {
-              setPaintColor({ paintColor: color })
-              setPaintTool({ paintTool: 'brush' })
-            }}
-          />
+          {/*
+            Any colour, an eyedropper and recent colours, for everyone (Pro folded in, 1 Dec),
+            behind one press: a hex box under the swatches read as a form to a beginner
+            (beginner audit, 10 Dec, P2-1). Open already when the brush is a colour of its own.
+          */}
+          <details
+            open={customColourOpen}
+            onToggle={(event) => setCustomColourOpen(event.currentTarget.open)}
+            className="group flex flex-col gap-2"
+          >
+            <summary className={cn('min-h-9 cursor-pointer py-1', chromeMutedClass())}>{FLV_COPY.brushCustomColour}</summary>
+            <div className="pt-2">
+              <ProColour
+                label="Brush colour"
+                value={paintColor}
+                onChange={({ color }) => {
+                  setPaintColor({ paintColor: color })
+                  setPaintTool({ paintTool: 'brush' })
+                }}
+              />
+            </div>
+          </details>
           <label className="flex flex-col gap-1">
             <span className={cn('flex justify-between', chromeMutedClass())}>
               <span>{FLV_COPY.brushSize}</span>
@@ -352,18 +368,19 @@ export function PaintToolbar({
           </label>
           <label className="flex flex-col gap-1">
             <span className={cn('flex justify-between', chromeMutedClass())}>
-              <span>{FLV_COPY.brushHardness}</span>
-              <span aria-hidden className="tabular-nums">{Math.round(paintHardness * 100)}%</span>
+              <span>{FLV_COPY.brushSoftEdge}</span>
+              <span aria-hidden className="tabular-nums">{Math.round((1 - paintHardness) * 100)}%</span>
             </span>
+            {/* Soft edge is the brush's hardness turned round: more is softer. */}
             <input
               type="range"
               min={0}
               max={1}
               step={0.05}
-              value={paintHardness}
+              value={Math.round((1 - paintHardness) * 100) / 100}
               onChange={(event) => {
                 setPaintHardness({
-                  paintHardness: Number.parseFloat(event.target.value),
+                  paintHardness: Math.round((1 - Number.parseFloat(event.target.value)) * 100) / 100,
                 })
               }}
               className="w-full accent-flv-accent"

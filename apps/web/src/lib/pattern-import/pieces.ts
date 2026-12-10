@@ -2,7 +2,7 @@ import { flattenOutline, signedArea } from '../pattern/bezier.ts'
 import { splitEdge } from '../pattern/outline-edit.ts'
 import { PATTERN_FABRICS, PATTERN_LIMITS, type PatternFabric, type PatternPoint } from '../pattern/pattern-document.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
-import { cleanRing, fitOutline } from './fit.ts'
+import { CORNER_DEGREES, cleanRing, fitOutline, turnDegrees } from './fit.ts'
 import type { RawPiece, SeamHint } from './raw.ts'
 import type { Subpath } from './svg-path.ts'
 
@@ -254,6 +254,8 @@ export function fitPiece({ raw, taken }: { raw: RawPiece; taken: ReadonlySet<str
   let ringForBox: Point2[]
 
   const curves = 'curves' in raw.outline ? raw.outline.curves : null
+  // A balance notch marks a place along a seam, not a seam's end: it adds no point.
+  const endNotches = raw.notches.filter((notch) => !notch.balance)
 
   if (curves && curves.segments.length <= PATTERN_LIMITS.pointsPerPiece) {
     points = pointsFromCurves(curves)
@@ -278,11 +280,18 @@ export function fitPiece({ raw, taken }: { raw: RawPiece; taken: ReadonlySet<str
       return { ok: false, message: `${name} has too few points to be a piece.` }
     }
 
+    // A path starts on one of its points: at a corner there, keep it first, so
+    // a piece comes back in the file's own order (our exports start at the hem's
+    // left end, which a notch no longer marks).
+    if (!given.breaks && turnDegrees(ring[ring.length - 1]!.p, ring[0]!.p, ring[1]!.p) > CORNER_DEGREES) {
+      ring[0]!.mark = true
+    }
+
     if (signedArea(ring.map((entry) => entry.p)) < 0) {
       ring = ring.reverse()
     }
 
-    const landed = raw.notches.map((notch) => {
+    const landed = endNotches.map((notch) => {
       const index = landNotch(ring, notch)
       return index === null ? null : ring[index]!
     })
@@ -318,7 +327,7 @@ export function fitPiece({ raw, taken }: { raw: RawPiece; taken: ReadonlySet<str
 
   // Notches on a file of whole curves land on its points (or split an edge).
   if (curves && curves.segments.length <= PATTERN_LIMITS.pointsPerPiece) {
-    const result = landCurveNotches({ points: rounded, notches: raw.notches.map((notch) => notchPoint(notch, shift)) })
+    const result = landCurveNotches({ points: rounded, notches: endNotches.map((notch) => notchPoint(notch, shift)) })
     rounded = result.points
     notchAt = result.notchAt
   }

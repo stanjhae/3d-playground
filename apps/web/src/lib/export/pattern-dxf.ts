@@ -1,6 +1,6 @@
 import type { Point2 } from '../pattern/triangulate.ts'
 import { DEFAULT_FIT_SIZE } from '../fit-estimate.ts'
-import { NOTCH_DEPTH_MM, SEAM_ALLOWANCE_MM, type ExportPiece, type GradedCheck, gradedCheckLines, type SizedPieces } from './pattern-pieces.ts'
+import { ALLOWANCES, type Allowances, NOTCH_DEPTH_MM, type ExportPiece, type GradedCheck, gradedCheckLines, type SizedPieces } from './pattern-pieces.ts'
 import { pocketPrintText, sewnEdgesText } from '../pattern/trims.ts'
 import { SVG_GAP_MM } from './pattern-svg.ts'
 
@@ -95,7 +95,7 @@ export function patternDxf({
   sizes,
   sampleSize = DEFAULT_FIT_SIZE,
   title,
-  allowance = SEAM_ALLOWANCE_MM,
+  allowances = ALLOWANCES,
   check,
   copyright,
 }: {
@@ -103,7 +103,7 @@ export function patternDxf({
   sizes?: readonly SizedPieces[]
   sampleSize?: string
   title: string
-  allowance?: number
+  allowances?: Allowances
   check?: GradedCheck
   /** "© 2026 Ana, CC BY 4.0" (`exportCredit`): one more style annotation. */
   copyright?: string
@@ -152,7 +152,7 @@ export function patternDxf({
         out.polyline(DXF_LAYERS.sew, hole.sewLine, true)
       }
 
-      // A notch is a short cut in from the cut line, at a seam's end, short of the sew line.
+      // A notch is a short cut in from the cut line, short of the sew line: a balance mark, or a seam's end partway along an edge.
       for (const notch of piece.notches) {
         out.line(DXF_LAYERS.notch, notch.cut, [notch.cut[0] - notch.out[0] * NOTCH_DEPTH_MM, notch.cut[1] - notch.out[1] * NOTCH_DEPTH_MM])
       }
@@ -169,12 +169,18 @@ export function patternDxf({
       out.line(DXF_LAYERS.grain, piece.grain[0], piece.grain[1])
       const middle: Point2 = [(piece.bounds.minX + piece.bounds.maxX) / 2, (piece.bounds.minY + piece.bounds.maxY) / 2]
       // The keyword lines on layer 1, where AAMA readers look for them; the rest are notes.
-      const keywords = [`Piece Name: ${piece.label || piece.id}`, `Size: ${set.size}`, `Quantity: 1`, ...(piece.fabric ? [`Material: ${piece.fabric}`] : [])]
+      const keywords = [`Piece Name: ${piece.label || piece.id}`, `Size: ${set.size}`, `Quantity: ${piece.cut.quantity}`, ...(piece.fabric ? [`Material: ${piece.fabric}`] : [])]
+      // The seam allowance first: an importer reads that line (ours does); hem and neckline after it.
       const notes = [
-        `Seam allowance: ${allowance} mm`,
+        `Seam allowance: ${allowances.seam} mm`,
+        ...(allowances.hem !== allowances.seam ? [`Hem allowance: ${allowances.hem} mm`] : []),
+        ...(allowances.neck !== allowances.seam ? [`Neckline allowance: ${allowances.neck} mm`] : []),
+        piece.cut.note,
         ...(piece.sewnOnto ? [`Sew onto ${piece.sewnOnto.label}: ${sewnEdgesText(piece.sewnOnto.edges)}`, pocketPrintText({ print: piece.sewnOnto.print, host: piece.sewnOnto.label })] : []),
         ...piece.marks.buttons.map((button) => `Button at ${button.at[0]}, ${button.at[1]}: ${button.sizeMm} mm`),
         ...piece.seams.map((seam) => `Seam ${seam.label}: ${Math.round(seam.lengthMm * 10) / 10} mm to ${seam.joins}`),
+        // Which layer 4 notches are balance marks (where each starts on the cut line), so our importer matches them along a seam instead of ending one there.
+        ...piece.notches.filter((notch) => notch.balance).map((notch) => `Balance notch: ${Math.round(notch.cut[0] * 10) / 10}, ${Math.round(notch.cut[1] * 10) / 10}`),
       ]
       const lines = [...keywords.map((text) => ({ layer: DXF_LAYERS.cut, text })), ...notes.map((text) => ({ layer: DXF_LAYERS.note, text }))]
       lines.forEach(({ layer, text }, line) => out.text(layer, [middle[0], middle[1] - line * 8], 5, text))

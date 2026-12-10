@@ -66,8 +66,10 @@ test('Surface changes a plain tee too, and Cotton, Wool, Denim and Silk each loo
   const looks: string[] = []
 
   for (const name of ['Cotton', 'Wool', 'Denim', 'Silk']) {
-    await chooser.getByRole('button', { name, exact: true }).click()
-    await expect(chooser.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    // Named by what it shows: the cloth, then its weight.
+    const cloth = chooser.getByRole('button', { name: new RegExp(`^${name} `) })
+    await cloth.click()
+    await expect(cloth).toHaveAttribute('aria-pressed', 'true')
     await expect(material).not.toHaveAttribute('data-map-id', '')
     looks.push(
       [await material.getAttribute('data-detail'), await material.getAttribute('data-roughness'), await material.getAttribute('data-sheen')].join(' '),
@@ -135,17 +137,18 @@ test('the M6 cloths: velvet has sheen and its own grain, vinyl is coated, and th
   const chooser = page.getByTestId('fabric-chooser')
   const material = page.getByTestId('garment-material')
 
+  // Each is named by what it shows: the cloth, then its weight.
   for (const name of ['Velvet', 'Corduroy', 'Tweed', 'Organza', 'Crêpe', 'Vinyl']) {
-    await expect(chooser.getByRole('button', { name, exact: true })).toBeVisible()
+    await expect(chooser.getByRole('button', { name: new RegExp(`^${name} (Light|Medium|Heavy)$`) })).toBeVisible()
   }
 
-  await chooser.getByRole('button', { name: 'Velvet', exact: true }).click()
+  await chooser.getByRole('button', { name: /^Velvet / }).click()
   await expect(material).toHaveAttribute('data-map-id', 'velvet-pile')
   await expect(material).toHaveAttribute('data-sheen', '1')
   // Its relief is its own grain map, once the maps have loaded.
   await expect(material).toHaveAttribute('data-detail', 'grain', { timeout: 30_000 })
 
-  await chooser.getByRole('button', { name: 'Vinyl', exact: true }).click()
+  await chooser.getByRole('button', { name: /^Vinyl / }).click()
   await expect(material).toHaveAttribute('data-map-id', 'vinyl-gloss')
   await expect(material).toHaveAttribute('data-clearcoat', '1')
   await expectSaved({ page })

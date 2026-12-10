@@ -13,9 +13,10 @@ import { RadioGroup } from '../ui/RadioGroup'
 export function StudioViewToggle() {
   const studioView = useEditorStore((state) => state.studioView)
   const setStudioView = useEditorStore((state) => state.setStudioView)
+  // "Flat sides / 3D garment" read as jargon to a beginner (beginner audit, 10 Dec, P2-1).
   const choices = [
-    { view: 'draw', label: HOUSE_COPY.flatView, tip: HOUSE_COPY.flatViewTip, icon: Layers2 },
-    { view: 'cloth', label: HOUSE_COPY.garmentView, tip: HOUSE_COPY.garmentViewTip, icon: Box },
+    { view: 'draw', label: 'Flat view', tip: HOUSE_COPY.flatViewTip, icon: Layers2 },
+    { view: 'cloth', label: '3D view', tip: HOUSE_COPY.garmentViewTip, icon: Box },
   ] as const
 
   return (

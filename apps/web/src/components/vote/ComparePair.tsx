@@ -3,7 +3,8 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 
 import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
-import { guestPair, pendingPick, pickReturnPath, type ComparePick } from '../../lib/compare-pick'
+import { cn } from '../../lib/cn'
+import { guestPair, guestPairCount, pendingPick, pickReturnPath, type ComparePick } from '../../lib/compare-pick'
 import type { ComparisonPair, FeedEntry } from '../../lib/flp-api/publication'
 import { chooseComparison, getComparison, getVoteFeed } from '../../lib/flp-api/votes'
 import { getGarment } from '../../lib/garments'
@@ -166,31 +167,37 @@ export function ComparePair() {
             ? `${picked.title ? `Picked “${picked.title}”.` : 'Your pick counted.'} ${picked.count === 1 ? '1 pick' : `${picked.count} picks`} so far. Here’s the next pair.`
             : '')}
       </p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/*
+        Side by side at every width (beginner audit, 10 Dec: stacked on a
+        phone, the second option was below the fold), so a phone card is
+        the picture and the name; the garment shows from sm up.
+      */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         {[shown.left, shown.right].map((design) => (
-          <article key={design.slug} className="flv-panel flex flex-col gap-3 p-4">
-            {/* Capped so both pictures and their buttons fit one screen; the picture picks too. */}
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-hidden
-              disabled={busy}
-              onClick={() => void choose({ slug: design.slug })}
-              className="mx-auto block w-full max-w-[34vh] overflow-hidden rounded-xl border border-flv-line bg-flv-soft hover:border-flv-accent"
-            >
-              {/* The frame hugs the picture, so the still's own backdrop fills it edge to edge. */}
-              <img src={design.image} alt={`${design.title}, front view`} className="block aspect-[4/5] w-full object-cover" />
-            </button>
-            <h2 className="font-display text-2xl text-flv-ink [overflow-wrap:anywhere]">{design.title}</h2>
-            <p className="font-body text-sm text-flv-muted">{getGarment({ garmentId: design.garmentId }).label}</p>
+          <article key={design.slug} className="flv-panel flex min-w-0 flex-col p-2 sm:p-4">
+            {/*
+              The whole card is the one button: the picture, the name and the
+              Pick label all choose it. Named by what it shows, the design's
+              name then "Pick this one", so the two differ for a screen reader
+              and voice control finds either by its words (WCAG 2.5.3).
+            */}
             <button
               type="button"
               disabled={busy}
               onClick={() => void choose({ slug: design.slug })}
-              className={buttonClass()}
+              className="group flex min-w-0 flex-1 flex-col gap-2 rounded-xl text-left disabled:cursor-not-allowed disabled:opacity-60 sm:gap-3"
             >
-              {/* Named after its design, so the two buttons differ for a screen reader or voice control (audit). */}
-              Pick this one<span className="sr-only">: {design.title}</span>
+              {/* Capped so both pictures fit one screen; the frame hugs the picture, so the still's backdrop fills it. */}
+              <span className="mx-auto block w-full max-w-[34vh] overflow-hidden rounded-xl border border-flv-line bg-flv-soft group-hover:border-flv-accent">
+                <img src={design.image} alt="" className="block aspect-[4/5] w-full object-cover" />
+              </span>
+              <span className="line-clamp-2 font-display text-base leading-tight text-flv-ink [overflow-wrap:anywhere] sm:text-2xl">
+                {design.title}
+              </span>
+              <span className="hidden font-body text-sm text-flv-muted sm:block">{getGarment({ garmentId: design.garmentId }).label}</span>
+              <span className={cn(buttonClass(), 'mt-auto min-h-9 w-full px-3 sm:min-h-11')}>
+                Pick this one
+              </span>
             </button>
           </article>
         ))}
@@ -200,7 +207,7 @@ export function ComparePair() {
           <p data-testid="compare-guest-note" className="font-body text-sm text-flv-muted">
             You’ll sign in to make your pick count. It takes an email and a code.
           </p>
-          {guestDesigns.length > 2 ? (
+          {guestPairCount({ designs: guestDesigns }) > 1 ? (
             <button type="button" onClick={() => setRound((current) => current + 1)} className={buttonClass({ variant: 'secondary' })}>
               Show two others
             </button>

@@ -8,6 +8,8 @@ import {
   UnsignedByteType,
 } from 'three'
 
+import { physicalRepeat } from './fabric-scale.ts'
+
 /**
  * Cloth surface relief, made here rather than sourced, so it carries no
  * third-party rights (docs/asset-rights.md). Each detail is a height field
@@ -20,13 +22,18 @@ export const DETAIL_IDS = ['knit', 'twill', 'quilting', 'rib', 'satin', 'canvas'
 
 export type DetailId = (typeof DETAIL_IDS)[number]
 
+/**
+ * The Surface choice's names. Satin and canvas are named for their weave,
+ * not a cloth (expert audit P2-3): the Fabric list has a Satin and a
+ * Canvas of its own. The ids stay as stored.
+ */
 export const DETAIL_LABELS: Record<DetailId, string> = {
   knit: 'Knit',
   twill: 'Twill',
   quilting: 'Quilted',
   rib: 'Rib',
-  satin: 'Satin',
-  canvas: 'Canvas',
+  satin: 'Satin weave',
+  canvas: 'Plain weave',
 }
 
 /**
@@ -135,21 +142,27 @@ type Detail = {
   height: Height
   /** Slope multiplier: how strongly the relief tilts the normal. */
   steepness: number
-  /** Tiles across a garment's UV square. */
-  repeat: number
+  /** Texels from one stitch, wale, yarn or quilted cell to the next, across the tile. */
+  unitTexels: number
+  /** That unit on real cloth, mm (`fabric-scale.ts`); a fabric may set its own (`FabricPreset.detailMm`). */
+  unitMm: number
 }
 
 const DETAILS: Record<DetailId, Detail> = {
   /**
    * The tee's cloth: a knit stitch every 16 texels over soft crinkle. Finer
    * stitches averaged away to flat once the texture was minified (tester,
-   * 22 Nov: Surface changed nothing).
+   * 22 Nov: Surface changed nothing). At its real size (10 Dec) a stitch is
+   * under a pixel from across the room, so it reads as a fine grain there
+   * and as stitches close up, as real jersey does.
    */
   knit: {
     height: ({ x, y }) =>
       Math.sin((TAU * x) / 16) * Math.sin((TAU * y) / 16) * 0.9 + crinkle({ x, y }),
     steepness: 0.5,
-    repeat: 3,
+    // A fine jersey: about 11 wales a centimetre.
+    unitTexels: 16,
+    unitMm: 0.9,
   },
   /** Diagonal ribs of a 2/1 twill, as on denim and gabardine. */
   twill: {
@@ -158,7 +171,9 @@ const DETAILS: Record<DetailId, Detail> = {
       return Math.sign(rib) * Math.abs(rib) ** 0.6 * 1.9 + crinkle({ x, y, scale: 0.4 })
     },
     steepness: 0.6,
-    repeat: 4,
+    // A 3/1 denim wale: about 1.4 mm along the weft, 1 mm square to the wale.
+    unitTexels: 32,
+    unitMm: 1.4,
   },
   /** Diamond quilting: puffed cells between sunken stitch lines. */
   quilting: {
@@ -169,7 +184,9 @@ const DETAILS: Record<DetailId, Detail> = {
       return Math.sqrt(Math.max(puff, 0)) * 3
     },
     steepness: 0.5,
-    repeat: 2,
+    // A quilted diamond about 5 cm across.
+    unitTexels: 64,
+    unitMm: 50,
   },
   /** Upright ribs of a 1×1 rib knit. */
   rib: {
@@ -178,14 +195,17 @@ const DETAILS: Record<DetailId, Detail> = {
       return Math.abs(rib) ** 0.5 * 1.6 + crinkle({ x, y, scale: 0.3 })
     },
     steepness: 0.5,
-    repeat: 4,
+    // One knit-and-purl pair.
+    unitTexels: 32,
+    unitMm: 2.5,
   },
   /** Satin: smooth long floats, so only a faint horizontal ripple. */
   satin: {
     height: ({ x, y }) =>
       Math.sin((TAU * y) / 32) * 0.35 + (noise({ x, y, cellsX: 8, cellsY: 64, seed: 5 }) - 0.5) * 0.5,
     steepness: 0.4,
-    repeat: 2,
+    unitTexels: 32,
+    unitMm: 1.25,
   },
   /** Canvas duck: coarse over-under yarns with grit. */
   canvas: {
@@ -198,8 +218,16 @@ const DETAILS: Record<DetailId, Detail> = {
       return yarn * 2.4 + (noise({ x, y, cells: 64, seed: 31 }) - 0.5) * 0.6
     },
     steepness: 0.5,
-    repeat: 4,
+    // One yarn crossing of a plain weave: canvas duck, or linen.
+    unitTexels: 32,
+    unitMm: 1,
   },
+}
+
+/** How many millimetres of cloth one tile of `id` covers, with its unit `unitMm` across (the detail's own when unset). */
+export function detailTileMm({ id, unitMm }: { id: DetailId; unitMm?: number }) {
+  const detail = DETAILS[id]
+  return (SIZE / detail.unitTexels) * (unitMm ?? detail.unitMm)
 }
 
 /** RGBA normal-map texels for one tile of `id`, row by row. Same result every time. */
@@ -229,9 +257,9 @@ export function isDetailId(value: unknown): value is DetailId {
 }
 
 const cache = new Map<DetailId, DataTexture>()
+const repeats = new Map<string, DataTexture>()
 
-/** One texture per detail for the whole page; each renderer uploads its own copy. */
-export function detailNormalMap({ id }: { id: DetailId }) {
+function baseTexture({ id }: { id: DetailId }) {
   const cached = cache.get(id)
 
   if (cached) {
@@ -244,12 +272,43 @@ export function detailNormalMap({ id }: { id: DetailId }) {
   texture.colorSpace = NoColorSpace
   texture.wrapS = RepeatWrapping
   texture.wrapT = RepeatWrapping
-  texture.repeat.set(DETAILS[id].repeat, DETAILS[id].repeat)
   texture.magFilter = LinearFilter
+  // Trilinear and anisotropic: at its real size a weave is finer than a
+  // pixel from across the room, and must average to flat cloth there rather
+  // than beat against the pixels as moiré (expert audit P1-5).
   texture.minFilter = LinearMipmapLinearFilter
   texture.generateMipmaps = true
-  texture.anisotropy = 4
+  texture.anisotropy = 8
   texture.needsUpdate = true
   cache.set(id, texture)
   return texture
+}
+
+/**
+ * The normal map of `id`, tiled `repeat` times a fabric UV unit
+ * (`physicalRepeat` in fabric-scale.ts). One texture per detail and repeat
+ * for the whole page, all sharing one image, so the GPU holds one copy.
+ */
+export function detailNormalMap({ id, repeat = 1 }: { id: DetailId; repeat?: number }) {
+  const key = `${id}:${repeat}`
+  const cached = repeats.get(key)
+
+  if (cached) {
+    return cached
+  }
+
+  const base = baseTexture({ id })
+  const texture = repeat === 1 ? base : (base.clone() as DataTexture)
+  texture.repeat.set(repeat, repeat)
+  repeats.set(key, texture)
+  return texture
+}
+
+/**
+ * The normal map of `id` at its real size, on a piece whose fabric UVs span
+ * `uvMm` millimetres a unit (`measureFabricUvMm`), with a unit `unitMm`
+ * across when the fabric sets its own.
+ */
+export function detailNormalMapAt({ id, uvMm, unitMm }: { id: DetailId; uvMm?: number; unitMm?: number }) {
+  return detailNormalMap({ id, repeat: physicalRepeat({ uvMm, tileMm: detailTileMm({ id, unitMm }) }) })
 }

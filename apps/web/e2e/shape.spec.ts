@@ -183,7 +183,7 @@ const LATER = [
   { label: /^Slip/, button: 'Create a slip', sliders: ['Length', 'Width', 'Hem flare'], move: ['Length', '-0.4'], saved: { bodyLength: -0.4, bodyWidth: 0, hemFlare: 0 } },
   { label: /^Overall dress/, button: 'Create an overall dress', sliders: ['Length', 'Width', 'Hem flare'], move: ['Hem flare', '0.45'], saved: { bodyLength: 0, bodyWidth: 0, hemFlare: 0.45 } },
   { label: /^Gown/, button: 'Create a gown', sliders: ['Length', 'Width', 'Hem flare'], move: ['Length', '-0.5'], saved: { bodyLength: -0.5, bodyWidth: 0, hemFlare: 0 } },
-  { label: /^Coat/, button: 'Create a coat', sliders: ['Sleeves', 'Length', 'Width'], move: ['Sleeves', '-0.5'], saved: { leftSleeveLength: -0.5, rightSleeveLength: -0.5, bodyLength: 0, bodyWidth: 0 } },
+  { label: /^Zip jacket/, button: 'Create a zip jacket', sliders: ['Sleeves', 'Length', 'Width'], move: ['Sleeves', '-0.5'], saved: { leftSleeveLength: -0.5, rightSleeveLength: -0.5, bodyLength: 0, bodyWidth: 0 } },
   { label: /^Shorts suit/, button: 'Create a shorts suit', sliders: ['Sleeves', 'Shorts length', 'Width'], move: ['Shorts length', '1'], saved: { leftSleeveLength: 0, rightSleeveLength: 0, bodyLength: 1, bodyWidth: 0 } },
   { label: /^Trouser suit/, button: 'Create a trouser suit', sliders: ['Sleeves', 'Trouser length', 'Width'], move: ['Trouser length', '-0.7'], saved: { leftSleeveLength: 0, rightSleeveLength: 0, bodyLength: -0.7, bodyWidth: 0 } },
   { label: /^Shirt & skirt/, button: 'Create a shirt & skirt', sliders: ['Sleeves', 'Skirt length', 'Width'], move: ['Sleeves', '-0.6'], saved: { leftSleeveLength: -0.6, rightSleeveLength: -0.6, bodyLength: 0, bodyWidth: 0 } },
@@ -279,8 +279,8 @@ const EVIDENCE: { file: string; label: RegExp; button: string | RegExp; looks: R
   },
   {
     file: 'coat',
-    label: /^Coat/,
-    button: 'Create a coat',
+    label: /^Zip jacket/,
+    button: 'Create a zip jacket',
     looks: { long: { Sleeves: '0.15', Length: '0.3', Width: '0.2' }, short: { Sleeves: '-0.5', Length: '-0.3', Width: '-0.1' } },
   },
   {

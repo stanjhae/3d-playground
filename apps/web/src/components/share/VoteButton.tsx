@@ -11,7 +11,9 @@ import { voteSaid } from '../../lib/vote-said'
 import { voteDeviceId } from '../../lib/vote-device'
 import { TERMS_VERSION } from '../../lib/terms'
 import { buttonClass } from '../ui/Button'
+import { HowVotesCount } from '../vote/HowVotesCount'
 import { FeedbackPanel } from './FeedbackPanel'
+import { TermsStep } from './TermsStep'
 import { VoteTally } from './VoteTally'
 
 // Vote is the primary action on a design; once cast, Voted steps back to a
@@ -43,6 +45,8 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
   const [said, setSaid] = useState<string | null>(null)
   // Voting asks for the terms once, like the studio (P1).
   const [needsTerms, setNeedsTerms] = useState(false)
+  // A vote cast here and now is thanked (beginner audit, 10 Dec); one from an earlier visit just reads Voted.
+  const [thanked, setThanked] = useState(false)
   const pendingRef = useRef(false)
   const preloaded = initial !== undefined
 
@@ -90,6 +94,7 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
 
     if (result.ok) {
       setVote(result.data)
+      setThanked(result.data.voted)
       setSaid(voteSaid({ voted: result.data.voted, count: result.data.count, countsFrom: result.data.countsFrom }))
       void track({ name: before.voted ? 'vote_retracted' : 'vote_cast' })
     } else if (result.code === 'terms_required') {
@@ -123,12 +128,21 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
     }
   }
 
+  // The voter's own held vote is said once, in the line under Voted, not again as "+1 pending" beside it.
   const count = vote ? (
     <span className="font-body text-sm text-flv-muted">
-      <VoteTally count={vote.count} pending={vote.pending ?? 0} />
+      <VoteTally count={vote.count} pending={Math.max(0, (vote.pending ?? 0) - (vote.voted && vote.countsFrom ? 1 : 0))} />
     </span>
   ) : null
-  const rule = explain ? <p className="max-w-xs font-body text-xs text-balance text-flv-muted">{VOTE_RULE}</p> : null
+  // The rules fold away under one line on the share page, as on Vote and
+  // Ranking, rather than a sentence under every button (beginner audit, 10 Dec).
+  const rule = explain ? (
+    <HowVotesCount>
+      <li>One vote per account. Press Voted again to take yours back.</li>
+      <li>{VOTE_RULE}</li>
+      <li>You can’t vote for your own design.</li>
+    </HowVotesCount>
+  ) : null
 
   if (status === 'signed-out') {
     return (
@@ -196,32 +210,27 @@ export function VoteButton({ slug, initial, explain = false }: { slug: string; i
           {vote.voted ? <Check aria-hidden className="size-4 text-flv-accent" /> : null}
           {vote.voted ? 'Voted' : 'Vote'}
         </button>
+        {/* The voter's answer first: their vote went in (beginner audit, 10 Dec). Said aloud by the status line. */}
+        {vote.voted && thanked ? (
+          <span aria-hidden className="font-body text-sm font-medium text-flv-ink">
+            Thanks!
+          </span>
+        ) : null}
         {count}
       </div>
       {needsTerms ? (
-        <div className="flex flex-wrap items-center gap-2 font-body text-xs text-flv-ink">
-          <span>
-            To vote, accept the{' '}
-            <Link to="/terms" className="underline" target="_blank">
-              terms of use
-            </Link>
-            .
-          </span>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => void acceptAndVote()}
-            className={primaryClass}
-          >
-            Accept and vote
-          </button>
-        </div>
+        <TermsStep
+          action="vote"
+          accept="Accept and vote"
+          busy={pending}
+          onAccept={() => void acceptAndVote()}
+          onCancel={() => setNeedsTerms(false)}
+        />
       ) : null}
-      {vote.countsFrom ? (
+      {vote.voted && vote.countsFrom ? (
         <p className="max-w-xs font-body text-xs text-flv-muted">{voteCountsLater({ countsFrom: vote.countsFrom })}</p>
-      ) : (
-        rule
-      )}
+      ) : null}
+      {rule}
       <p role="status" className={error ? 'font-body text-xs text-flv-accent' : 'sr-only'}>
         {error ?? said ?? ''}
       </p>

@@ -66,7 +66,7 @@ export default function TrimsPanel() {
     return (
       <section className={railFrameClass()} aria-labelledby={headingId} data-testid="garment-trims">
         <h2 id={headingId} className={chromeKickerClass()}>
-          Trims
+          Pockets &amp; buttons
         </h2>
         <p className={chromeMutedClass()}>This design is in Pattern mode: add trims in the Pattern editor, where they’re sewn on as real cloth.</p>
       </section>
@@ -115,7 +115,7 @@ export default function TrimsPanel() {
   return (
     <section className={railFrameClass()} aria-labelledby={headingId} data-testid="garment-trims">
       <h2 id={headingId} className={chromeKickerClass()}>
-        Trims
+        Pockets &amp; buttons
       </h2>
       <p className={chromeMutedClass()}>Pockets, buttons and a collar, sewn onto the garment in 3D. Add one, then drag it on a side; the arrow keys nudge it.</p>
       <div className="flex flex-wrap gap-2">

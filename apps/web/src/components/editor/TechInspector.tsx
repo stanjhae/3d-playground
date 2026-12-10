@@ -9,8 +9,6 @@ import {
 
 import { LAYER_SCALE_RANGE } from '../../lib/layer-scale'
 import {
-  Suspense,
-  lazy,
   useEffect,
   useId,
   useRef,
@@ -19,6 +17,8 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { IMAGE_SATURATION_MAX, TEXT_CURVE_MAX } from '../../lib/canonical-document'
 import { cn } from '../../lib/cn'
@@ -30,6 +30,7 @@ import { MultiInspector } from './MultiInspector'
 import { TextStyleControls } from './TextStyleControls'
 import { GraphicRecolour } from './GraphicRecolour'
 import { UploadedImageTools } from './UploadedImageTools'
+import { PrintPosition, PrintSize } from './PrintMeasure'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { type PlaceableLayer, layerOffPanel, layerStretches, layerVoice } from '../../lib/layer-hit'
@@ -52,7 +53,7 @@ import {
   type TransformKey,
 } from '../../lib/transform-fields'
 
-const FillInspector = lazy(() => import('./FillInspector'))
+const FillInspector = retryableLazy(() => import('./FillInspector'))
 
 function iconActionClass({ on }: { on: boolean }) {
   return cn(
@@ -301,9 +302,9 @@ export function TechInspector() {
   // A whole-side fill has its own settings (writer W).
   if (layer?.kind === 'fill') {
     return (
-      <Suspense fallback={null}>
+      <ToolSuspense>
         <FillInspector layer={layer} />
-      </Suspense>
+      </ToolSuspense>
     )
   }
 
@@ -491,6 +492,16 @@ export function TechInspector() {
           </div>
         </div>
       ) : null}
+      {/* The size in cm or inches beside the share of the side (expert audit P1-4). */}
+      {selected.kind !== 'pattern' ? (
+        <PrintSize
+          layer={{ ...selected, ...pose } as PlaceableLayer}
+          onCommit={({ patch }) => {
+            setDraft((current) => (current && patch.scale !== undefined ? { ...current, scale: patch.scale } : current))
+            commitDraft({ patch })
+          }}
+        />
+      ) : null}
       <div className="flex flex-col gap-1">
         <span className={cn('text-flv-muted', chromeTextClass())}>
           {HOUSE_COPY.rotation}
@@ -663,6 +674,7 @@ export function TechInspector() {
           {numberField({ key: 'y' })}
         </div>
       </div>
+      {selected.kind !== 'pattern' ? <PrintPosition layer={{ ...selected, ...pose } as PlaceableLayer} /> : null}
         <label className="flex flex-col gap-1">
           <span className={cn('text-flv-muted', chromeTextClass())}>
             {HOUSE_COPY.opacity}

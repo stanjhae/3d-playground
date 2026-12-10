@@ -153,10 +153,15 @@ describe('studio phone chrome', () => {
     expect(studioPhonePublishClass()).not.toContain('calc(50%')
   })
 
-  test('on Preview & Publish it is pinned, but the open review joins the flow so it never covers the tools', () => {
+  test('on Preview & Publish it leads the column in its flow, so it never covers the tools (beta audit, 10 Dec)', () => {
     const classes = studioPhonePublishClass({ singleScroll: true }).split(' ')
-    expect(classes).toContain('lg:sticky')
-    expect(classes).toContain('lg:has-[[data-publish-review]]:static')
+    expect(classes).toContain('lg:order-first')
+    expect(classes).not.toContain('lg:sticky')
+    // Below lg it scrolls in what the tools leave, rather than squeezing them.
+    expect(classes).toContain('max-lg:shrink')
+    expect(studioPhoneToolsClass({ singleScroll: true }).split(' ')).toContain('max-lg:[&:not([style])]:shrink-0')
+    // A sheet dragged to a height keeps it: then both give way.
+    expect(studioPhoneToolsClass().split(' ')).not.toContain('max-lg:[&:not([style])]:shrink-0')
   })
 })
 

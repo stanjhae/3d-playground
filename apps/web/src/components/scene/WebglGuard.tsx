@@ -1,12 +1,15 @@
 import { useThree } from '@react-three/fiber'
-import { Component, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { buttonClass } from '../ui/Button'
 import { clothColorOf } from '../../lib/cloth-color'
 import { colourWords } from '../../lib/colour-words'
 import { useEditorStore } from '../../lib/editor-store'
 import { getGarment } from '../../lib/garments'
+import { isLoadError } from '../../lib/load-error'
+import { requestLazyRetry } from '../../lib/retryable-lazy'
 import { describeDesign, sceneName } from '../../lib/scene-description'
+import { forgetFailedModel } from './forget-failed-model'
 import {
   WEBGL_COPY,
   detectWebgl,
@@ -126,7 +129,7 @@ export function WebglContextWatcher() {
 }
 
 class CanvasErrorBoundary extends Component<
-  { children: ReactNode; onError: () => void },
+  { children: ReactNode; onError: (error: unknown) => void },
   { failed: boolean }
 > {
   state = { failed: false }
@@ -135,8 +138,8 @@ class CanvasErrorBoundary extends Component<
     return { failed: true }
   }
 
-  componentDidCatch() {
-    this.props.onError()
+  componentDidCatch(error: unknown) {
+    this.props.onError(error)
   }
 
   render() {
@@ -148,10 +151,12 @@ function PreviewNotice({
   title,
   lead,
   onRetry,
+  retryLabel = 'Try again',
 }: {
   title: string
   lead: string
   onRetry?: () => void
+  retryLabel?: string
 }) {
   return (
     <div
@@ -168,7 +173,7 @@ function PreviewNotice({
           onClick={onRetry}
           className={buttonClass({ variant: 'secondary' })}
         >
-          Try again
+          {retryLabel}
         </button>
       ) : null}
     </div>
@@ -197,6 +202,39 @@ export function WebglGuard({ children }: { children: ReactNode }) {
     }
   }, [available, dispatch])
 
+  // A download that failed (the model, a 3D chunk) is not the device's
+  // fault: say so, and retry on request or once the connection is back.
+  // Anything else thrown in the canvas means it can't draw here.
+  const failedLoad = useRef<unknown>(null)
+  const onCanvasError = useCallback(
+    (error: unknown) => {
+      if (isLoadError(error)) {
+        failedLoad.current = error
+        dispatch('load-failed')
+      } else {
+        dispatch('canvas-failed')
+      }
+    },
+    [dispatch],
+  )
+  const retryLoad = useCallback(() => {
+    // R3F keeps the failed download; without this the retry throws it again.
+    forgetFailedModel(failedLoad.current)
+    failedLoad.current = null
+    // A 3D chunk (Pattern's drape) that failed imports again.
+    requestLazyRetry()
+    retry()
+  }, [retry])
+
+  useEffect(() => {
+    if (status !== 'load-failed') {
+      return
+    }
+
+    window.addEventListener('online', retryLoad)
+    return () => window.removeEventListener('online', retryLoad)
+  }, [retryLoad, status])
+
   // The status belongs to this canvas; the next studio starts fresh.
   useEffect(
     () => () => {
@@ -217,10 +255,11 @@ export function WebglGuard({ children }: { children: ReactNode }) {
   return (
     <>
       <SceneDescription />
-      <CanvasErrorBoundary key={generation} onError={() => dispatch('canvas-failed')}>
+      <CanvasErrorBoundary key={generation} onError={onCanvasError}>
         {children}
       </CanvasErrorBoundary>
       {status === 'lost' ? <PreviewNotice {...WEBGL_COPY.lost} onRetry={retry} /> : null}
+      {status === 'load-failed' ? <PreviewNotice {...WEBGL_COPY.loadFailed} onRetry={retryLoad} /> : null}
     </>
   )
 }

@@ -22,10 +22,11 @@ import { cn } from '../../lib/cn'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { LANDING_COPY } from '../../lib/landing-copy'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
+import { useSmUp } from '../../lib/viewport'
 import { GownCredit } from '../editor/GownCredit'
 import { buttonClass } from '../ui/Button'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
-import { HeroPoster, HERO_POSTER } from './HeroPoster'
+import { HeroPoster, HERO_POSTER, heroPosterSrcSet } from './HeroPoster'
 import { HeroToolDock } from './HeroToolDock'
 import { CreateCta, type LandingMode } from './LandingLink'
 
@@ -114,6 +115,27 @@ export function LandingHeroSection({
             {hero.lead}{' '}
             <strong className="font-medium text-flv-ink">{hero.tryIt}</strong>
           </p>
+          {/*
+            Below lg the stage is a scroll away, so the first screen on a
+            phone was words only (beginner audit, 10 Dec, P2-7). The same
+            poster, cropped to the tee, sits right over Start creating; it is
+            short enough that the button stays above the fold at 390×844. It
+            asks for the stage's own size, so the browser fetches one file.
+          */}
+          <div aria-hidden data-hero-peek className="flv-rise flv-d4 relative mx-auto h-44 w-[17rem] max-w-full overflow-hidden rounded-[1.5rem] border border-flv-line bg-white shadow-[0_24px_48px_-28px_rgb(11_13_18_/0.35)] lg:hidden">
+            <img
+              src={HERO_POSTER.src(800)}
+              srcSet={heroPosterSrcSet()}
+              sizes={HERO_POSTER.sizes}
+              width={HERO_POSTER.width}
+              height={HERO_POSTER.height}
+              alt=""
+              fetchPriority="high"
+              decoding="async"
+              draggable={false}
+              className="absolute top-1/2 left-1/2 size-[17rem] max-w-none -translate-x-1/2 -translate-y-1/2 select-none"
+            />
+          </div>
           <div className="flv-rise flv-d5 flex flex-col gap-3 sm:flex-row sm:items-center">
             <CreateCta mode={mode}>{hero.cta}</CreateCta>
             <a
@@ -306,6 +328,9 @@ const FEATURE_ICONS = { words: Type, graphics: Sparkles, layers: Layers, live: R
 
 export function LandingFeatures() {
   const features = C.features
+  // Only a phone's rail scrolls; from sm up it is a grid taller than the
+  // screen, and a focus stop there sat half under the header (beta audit P2-10).
+  const railScrolls = !useSmUp()
 
   return (
     <section
@@ -324,7 +349,7 @@ export function LandingFeatures() {
         </div>
         {/* On a phone the cards scroll sideways, so the rail takes keyboard focus. */}
         <ul
-          tabIndex={0}
+          tabIndex={railScrolls ? 0 : undefined}
           aria-label={features.eyebrow}
           className="flv-rail -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0">
           {features.items.map((feature) => {

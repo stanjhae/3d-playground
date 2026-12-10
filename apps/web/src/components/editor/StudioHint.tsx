@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 
 import { useEditorStore } from '../../lib/editor-store'
+import { isLivePublication } from '../../lib/flp-api/contract'
+import { publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 import { sleevePanels } from '../../lib/garments'
 import {
   HINT_ANCHOR_ATTRIBUTE,
@@ -95,11 +97,24 @@ type Decision = {
 /** Below the studio's lg breakpoint hints dock in the tools, never float. */
 const DOCKED_BELOW_WIDTH = 1024
 
-export function StudioHint() {
+/**
+ * Hints that aren't true for a guest: nothing saves to an account until
+ * they sign in, and publishing starts with signing in.
+ */
+const NOT_FOR_GUESTS = ['saving', 'publishing']
+
+export function StudioHint({ guest = false }: { guest?: boolean } = {}) {
   const step = useEditorStore((state) => state.createStep)
-  const [dismissed, setDismissed] = useState(() => readDismissedHints({ storage: hintStorage() }))
+  const [stored, setDismissed] = useState(() => readDismissedHints({ storage: hintStorage() }))
+  const dismissed = guest ? [...stored, ...NOT_FOR_GUESTS] : stored
   // A hint whose lesson the design already shows is skipped, not just dismissed by hand.
-  const learnt = useEditorStore((state) => hintsDoneBy({ layers: state.document.layers }).join(' '))
+  // Published (by link or in Vote): "Private until you publish" no longer holds.
+  const designId = useEditorStore((state) => state.cloud?.designId ?? null)
+  const published = usePublicationStatus((state) => {
+    const status = publicationStatusFor({ current: state.current, designId })
+    return status.status === 'known' && isLivePublication({ status: status.publication?.status })
+  })
+  const learnt = useEditorStore((state) => hintsDoneBy({ layers: state.document.layers, published }).join(' '))
   const sleeves = useEditorStore((state) => sleevePanels({ garmentId: state.garmentId }).length > 0)
   // A hint about one tool waits until that tool is open.
   const tool = useEditorStore((state) => state.designTool)
@@ -273,7 +288,8 @@ export function StudioHint() {
     writeDismissedHints({ storage: hintStorage(), dismissed: next })
   }
 
-  const gotIt = () => update([...dismissed, hint.id])
+  // Only what was dismissed by hand is kept: a guest who signs in still gets the account's hints.
+  const gotIt = () => update([...stored, hint.id])
 
   return (
     <>

@@ -1,4 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { type AvatarDisplay, useAvatarDisplay } from '../../lib/avatar-display'
 import { avatarFigure, FIGURE_BOX } from '../../lib/avatar-figure'
@@ -20,10 +22,11 @@ import {
   chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
+import { PATTERN_FIGURE_NOTE } from '../../lib/try-on'
 import { RadioGroup } from '../ui/RadioGroup'
 
 // Size & fit loads with the first figure tried on: the studio's first load doesn't carry it.
-const FitPanel = lazy(() => import('./FitPanel'))
+const FitPanel = retryableLazy(() => import('./FitPanel'))
 
 /** The panel's id, so the virtual shoot can send the designer here to pick the figure it shoots. */
 export const AVATAR_RAIL_ID = 'studio-avatar'
@@ -105,6 +108,8 @@ export function AvatarRail() {
   const display = useAvatarDisplay((state) => state.display)
   const setDisplay = useAvatarDisplay((state) => state.setDisplay)
   const setStudioEnv = useEditorStore((state) => state.setStudioEnv)
+  // A Pattern design isn't worn on a figure yet (`isTryOn`): the pick is still saved.
+  const pattern = useEditorStore((state) => Boolean(state.document.pattern))
   const avatars = useMemo(
     () =>
       visibleAvatarsForFilter({
@@ -126,6 +131,11 @@ export function AvatarRail() {
       <p className={chromeMutedClass()}>
         {FLV_COPY.visualFitNote} Your pick is saved and shown when you publish.
       </p>
+      {pattern ? (
+        <p className={chromeTextClass()} data-testid="avatar-pattern-note">
+          {PATTERN_FIGURE_NOTE}
+        </p>
+      ) : null}
       <RadioGroup
         className="flex flex-wrap gap-2"
         aria-label="Avatar filter"
@@ -195,9 +205,9 @@ export function AvatarRail() {
         })}
       </div>
       {avatarId ? (
-        <Suspense fallback={null}>
+        <ToolSuspense>
           <FitPanel />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
       {/* Figure or Ghost only means something once a figure is chosen (MVP pass, 8 Dec). */}
       {avatarId ? (

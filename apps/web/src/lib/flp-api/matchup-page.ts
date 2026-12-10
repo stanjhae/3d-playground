@@ -30,6 +30,8 @@ export type MatchupPreview = {
   imageType: string
   /** The 1200×630 matchup card; false for a design's own picture. */
   isCard: boolean
+  /** No matchup card, but the design's own 1200×630 share card (`share-card-image.ts`): large, with its own alt. */
+  designCard?: boolean
 }
 
 /** "Midnight bloom or Sunday tee?", shortened to fit a preview's title line. */
@@ -66,7 +68,14 @@ export function matchupHead({ origin, preview }: { origin: string; preview: Matc
           imageAlt: `${title}: the two designs side by side`,
           twitterCard: 'summary_large_image' as const,
         }
-      : { imageAlt: `${preview.leftTitle ?? preview.rightTitle ?? 'A design'}, front view`, twitterCard: 'summary' as const }),
+      : preview.designCard
+        ? {
+            imageWidth: SHARE_CARD.width,
+            imageHeight: SHARE_CARD.height,
+            imageAlt: `${preview.leftTitle ?? preview.rightTitle ?? 'A design'}: its front view, with the call to vote`,
+            twitterCard: 'summary_large_image' as const,
+          }
+        : { imageAlt: `${preview.leftTitle ?? preview.rightTitle ?? 'A design'}, front view`, twitterCard: 'summary' as const }),
     pageUrl: `${origin}${matchupPath({ slug: preview.slug })}`,
   })
 
@@ -109,6 +118,7 @@ export async function matchupPreview({
     imageType: image.imageType,
     // A design's own share card is 1200×630 too, but shows one design: say so in its alt.
     isCard: Boolean(card),
+    ...(!card && image.isCard ? { designCard: true } : {}),
   }
 }
 

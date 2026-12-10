@@ -8,8 +8,11 @@ import { create } from 'zustand'
  * - `ready`: a WebGL context exists and is drawing.
  * - `unsupported`: the browser or GPU gave no WebGL context at all.
  * - `lost`: the context was lost; the browser may restore it.
+ * - `load-failed`: WebGL is fine, but the garment's model (or a 3D chunk)
+ *   didn't download: offline, or a flaky connection. Retry, or coming back
+ *   online, starts the canvas again (beta audit P1-2).
  */
-export type WebglStatus = 'checking' | 'ready' | 'unsupported' | 'lost'
+export type WebglStatus = 'checking' | 'ready' | 'unsupported' | 'lost' | 'load-failed'
 
 export type WebglEvent =
   | 'probe-ok'
@@ -17,6 +20,7 @@ export type WebglEvent =
   | 'context-lost'
   | 'context-restored'
   | 'canvas-failed'
+  | 'load-failed'
 
 export function nextWebglStatus({
   status,
@@ -36,6 +40,9 @@ export function nextWebglStatus({
       return status === 'unsupported' ? status : 'lost'
     case 'context-restored':
       return status === 'lost' ? 'ready' : status
+    case 'load-failed':
+      // A device without WebGL stays that way; anything else can try again.
+      return status === 'unsupported' ? status : 'load-failed'
   }
 }
 
@@ -43,6 +50,11 @@ export const WEBGL_COPY = {
   unsupported: {
     title: '3D preview unavailable',
     lead: 'This browser or device cannot show the 3D garment. You can keep drawing on the panels; your design still saves.',
+  },
+  loadFailed: {
+    title: 'Couldn’t load the garment',
+    lead: 'Check your connection. You can keep drawing on the panels; your design still saves.',
+    retryLabel: 'Retry',
   },
   lost: {
     title: '3D preview paused',
@@ -65,6 +77,7 @@ export function publishBlockedReason({ status }: { status: WebglStatus }) {
     case 'checking':
       return WEBGL_COPY.publishStarting
     case 'lost':
+    case 'load-failed':
       return WEBGL_COPY.publishBlocked
     case 'unsupported':
       return WEBGL_COPY.publishUnsupported
@@ -148,7 +161,7 @@ export const useWebglStore = create<WebglState>((set) => ({
             : state.generation,
       }
     }),
-  // Manual retry after a loss the browser never restores.
+  // Manual retry after a loss the browser never restores, or a failed download.
   retry: () =>
     set((state) => ({
       status: state.status === 'unsupported' ? state.status : 'checking',

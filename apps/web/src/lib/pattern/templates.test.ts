@@ -6,6 +6,7 @@ import { bodyColliders } from '../cloth/colliders'
 import { simulateCloth } from '../cloth/solver'
 import { TEMPLATE_IDS, currentTemplateFor, resolveTemplate } from '../template-manifest'
 import { clothFromPattern } from './build-cloth'
+import { runLength } from './families'
 import { hashPattern } from './pattern-hash'
 import { PATTERN_TEMPLATE_VERSIONS } from '../pattern-fit'
 import { PATTERN_TEMPLATE_KEYS, patternPresetFor, patternPresetsFor, patternTemplateFor, templateHasPattern } from './templates'
@@ -21,7 +22,8 @@ const PINNED: Record<string, [string, string]> = {
   'tee-crew-short@4': ['sha256:aa71694dfba4361d5197c0bfa8e083611f42b601aec501ec23cbaddd5aad791a', 'a73e50a157945d49'],
   'tee-crew-short@5': ['sha256:34bed812b0021336b151985a2233976555a91d7be7b94918d724dfa2b21e8545', '7b1afaeb9fa8bf76'],
   'tee-crew-short@6': ['sha256:45e5c26114f01b709f15a0e2e273d12ccc913498c9ab246cb12fd5a0b734e133', 'aef2844ebc09da4b'],
-  'tee-crew-short@7': ['sha256:0091ed543190058e6c1db8584a6689bc29e10e96f62115446e090545638e4559', 'f586272249a94451'],
+  // Pattern version 2, the drafted block (10 Dec); version 1 was sha256:0091ed543190058e…, and kept its frames.
+  'tee-crew-short@7': ['sha256:fa01168b1c45f4286320abb7a069f9f0ff08ea549655b70416b575391266ac98', 'f586272249a94451'],
   'hoodie@1': ['sha256:1f8de4e04d3425414556de1267298f837cb79720645e1f078f772f70f3e51a2a', '5fac893bb7f38b00'],
   'coat@1': ['sha256:26fd930d043100a2fd8930718cbdd7cdeea5444bbbe22b839a948b945115c5fb', '474342b408af5cd3'],
   'suit@1': ['sha256:ac4972c87e8e61d3e275ef500eb422cbeb9b0555e16a8da15cc4bc999102bc98', 'd663ffcb98f91ac0'],
@@ -66,6 +68,31 @@ describe('pattern templates', () => {
     const [patternHash, framesHash] = PINNED[key]!
     expect(await hashPattern({ pattern: template.pattern })).toBe(patternHash)
     expect((await sha256Hex({ text: serializeCanonicalValue({ value: template.frames }) })).slice(0, 16)).toBe(framesHash)
+  })
+
+  test('the tee block (tee @7, pattern version 2) keeps the first tee pattern’s point ids, seams and frames, so designs saved on it are untouched', () => {
+    const block = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 7 })!
+    const first = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 6 })!
+    expect(block.pattern.basis.patternVersion).toBe(2)
+    expect(first.pattern.basis.patternVersion).toBe(1)
+    const ids = (pattern: typeof block.pattern) => pattern.pieces.map((piece) => [piece.id, piece.outline?.map((point) => point.id) ?? piece.mirrorOf, piece.roles])
+    expect(ids(block.pattern)).toEqual(ids(first.pattern))
+    expect(block.pattern.seams).toEqual(first.pattern.seams)
+    // Its armholes curve; the front's narrowest point lies 12 mm further in than the back's.
+    const at = (piece: string, id: string) => block.pattern.pieces.find((entry) => entry.id === piece)!.outline!.find((point) => point.id === id)!
+    expect(at('front', 'armR').ho).toBeDefined()
+    expect(at('front', 'shR').hi).toBeDefined()
+    expect(at('back', 'armRm').x - at('front', 'armRm').x).toBe(12)
+    // Each cap half is its own armhole plus a little ease.
+    const sleeve = block.pattern.pieces.find((entry) => entry.id === 'sleeveR')!.outline!
+    const front = block.pattern.pieces.find((entry) => entry.id === 'front')!.outline!
+    const back = block.pattern.pieces.find((entry) => entry.id === 'back')!.outline!
+    const easeFront = runLength(sleeve, 'capR', 'capMid') / runLength(front, 'armR', 'shR') - 1
+    const easeBack = runLength(sleeve, 'capMid', 'capL') / runLength(back, 'shL', 'armL') - 1
+    expect(easeFront).toBeGreaterThan(0.02)
+    expect(easeFront).toBeLessThan(0.04)
+    expect(easeBack).toBeGreaterThan(0.02)
+    expect(easeBack).toBeLessThan(0.04)
   })
 
   test.each(PATTERN_TEMPLATE_KEYS)('%s is a valid document pattern that can be sewn, inside its frames', (key) => {

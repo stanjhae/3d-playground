@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { HAND_HIDDEN_SHARE, type SkinRegion, skinRegionForBone, wholeHands } from './styled-figure'
+import { HAND_HIDDEN_SHARE, hemTriangle, type SkinRegion, skinRegionForBone, wholeHands } from './styled-figure'
 
 /** Ten hand vertices a side, then an arm's and the torso's. */
 function skin() {
@@ -55,5 +55,28 @@ describe('wholeHands', () => {
 
   test('the rig names its hand and finger bones as hands', () => {
     for (const name of ['hand_l', 'index_01_r', 'thumb_02_l', 'pinky_03_r']) expect(skinRegionForBone(name)).toBe('hand')
+  })
+})
+
+describe('hemTriangle (beta audit, 10 Dec: white notches below a sleeve’s hem)', () => {
+  const arm: SkinRegion[] = ['arm', 'arm', 'arm']
+  // Vertex 0 pokes through the sleeve (and so is covered); 1 and 2 are bare.
+  const poking = [1, 0, 0]
+  const covered = [1, 0, 0]
+
+  test('an arm’s triangle from bare skin below the hem up into the sleeve stays', () => {
+    const heights = [1.3, 1.2, 1.25]
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: arm, height: (i) => heights[i]! })).toBe(true)
+  })
+
+  test('one with its bare skin above the poking corner (over a shoulder) goes', () => {
+    const heights = [1.3, 1.4, 1.35]
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: arm, height: (i) => heights[i]! })).toBe(false)
+  })
+
+  test('only an arm’s, and only with a bare corner', () => {
+    const heights = [1.3, 1.2, 1.25]
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['arm', 'torso', 'arm'], height: (i) => heights[i]! })).toBe(false)
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered: [1, 1, 1], region: arm, height: (i) => heights[i]! })).toBe(false)
   })
 })

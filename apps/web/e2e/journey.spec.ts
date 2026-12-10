@@ -71,7 +71,7 @@ test('create → edit → save → publish → view signed out → unpublish →
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Publish…' }).click()
   // Listed, so the link preview carries the call to vote.
-  await page.getByRole('radio', { name: 'Everyone' }).check()
+  await page.getByRole('radio', { name: /^Everyone/ }).check()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
   await expect(link).toBeVisible({ timeout: 120_000 })
@@ -93,16 +93,17 @@ test('create → edit → save → publish → view signed out → unpublish →
   expect(pageHtml).not.toContain(designId)
   expect(pageHtml).not.toContain(email)
   expect(pageHtml).toContain(`rel="preload" as="image" href="${payload.renders.view_front}"`)
-  // The link preview is the 1200×630 share card the studio drew at publish:
-  // title and maker first in the description, the card as the large image.
+  // The link preview is the 1200×630 card the server draws from the front view
+  // (beta audit, 10 Dec): the call to vote first in the description, the card as the large image.
   const ogImage = pageHtml.match(/<meta property="og:image" content="([^"]+)"/)?.[1]?.replaceAll('&amp;', '&')
-  expect(ogImage).toMatch(new RegExp(`/api/flp/public/${slug}/card\\?seq=${payload.seq}&c=[0-9a-f]{16}$`))
+  expect(ogImage).toMatch(new RegExp(`/s/${slug}/card\\.jpg\\?seq=${payload.seq}&c=[0-9a-f]{16}$`))
   expect(pageHtml).toContain(`<meta name="twitter:image" content="${ogImage!.replaceAll('&', '&amp;')}" />`)
   expect(pageHtml).toContain('<meta property="og:image:width" content="1200" />')
   expect(pageHtml).toContain('<meta property="og:image:height" content="630" />')
   expect(pageHtml).toContain('<meta name="twitter:card" content="summary_large_image" />')
   expect(pageHtml).toMatch(/<meta property="og:image:alt" content="E2E tee[^"]*Fashion Leader Vote" \/>/)
-  expect(pageHtml).toMatch(/<meta property="og:description" content="E2E tee( by [^"]+)?\. Vote for it on Fashion Leader Vote\./)
+  expect(pageHtml).toMatch(/<meta property="og:description" content="Vote for “E2E tee”( by [^"]+)? — designed in 3D on Fashion Leader Vote\." \/>/)
+  expect(pageHtml).toContain('<meta property="og:site_name" content="Fashion Leader Vote" />')
   const cardImage = await anonymous.request.get(ogImage!)
   expect(cardImage.status()).toBe(200)
   expect(cardImage.headers()['content-type']).toBe('image/jpeg')

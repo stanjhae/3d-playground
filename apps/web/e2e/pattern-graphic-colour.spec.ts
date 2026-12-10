@@ -130,6 +130,8 @@ test('the cloth pattern takes both colours, a size and an angle, and keeps them 
     .poll(async () => (await savedContent({ page })).base, { timeout: 30_000 })
     .toMatchObject({ kind: 'motif', motif: 'leopard', colors: [expect.any(String), '#6b1d2a'], period: 0.18 })
   expect((await savedContent({ page })).base.angle).toBeCloseTo(Math.PI / 4, 5)
+  // The repeat in cm on the cloth beside the share (expert audit P1-4).
+  await expect(controls).toContainText(/\d+\.\d cm repeat \(18% of the side\)/)
 
   await page.reload()
   await expect(page.getByTestId('base-pattern-controls').getByRole('slider', { name: 'Pattern size' })).toHaveValue('0.18')

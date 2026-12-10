@@ -1,5 +1,5 @@
 import type { Point2 } from '../pattern/triangulate.ts'
-import { SEAM_ALLOWANCE_MM, formatMm, type ExportPiece } from './pattern-pieces.ts'
+import { allowanceText, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import { A4_LANDSCAPE, PT_PER_MM, PdfDocument, type PdfPage, fitText } from './pdf-writer.ts'
 import { PIECE_CAPTION_PT, choosePatternScale, packPieces, wrapText } from './tech-pack-layout.ts'
 import { SAMPLING_STATUS } from './sampling-draft.ts'
@@ -205,7 +205,7 @@ function patternPages(pdf: PdfDocument, pieces: readonly ExportPiece[], frame: F
       page.line(MARGIN, barY, MARGIN + bar, barY, { width: 1.5 })
       page.line(MARGIN, barY - 4, MARGIN, barY + 4, { width: 1 })
       page.line(MARGIN + bar, barY - 4, MARGIN + bar, barY + 4, { width: 1 })
-      page.text(MARGIN + bar + 8, barY + 3, `100 mm at 1:${denominator} (print at 100%). Solid: cut line. Dashed: sew line, ${SEAM_ALLOWANCE_MM} mm allowance. Letters pair the edges sewn together.`, {
+      page.text(MARGIN + bar + 8, barY + 3, `100 mm at 1:${denominator} (print at 100%). Solid: cut line. Dashed: sew line (allowance ${allowanceText()}). Letters pair the edges sewn together.`, {
         size: 8,
         color: MUTED,
       })
@@ -225,7 +225,7 @@ function patternPages(pdf: PdfDocument, pieces: readonly ExportPiece[], frame: F
 
     for (const notch of piece.notches) {
       const [x1, y1] = toPage(notch.at)
-      const [x2, y2] = toPage([notch.at[0] + notch.out[0] * SEAM_ALLOWANCE_MM, notch.at[1] + notch.out[1] * SEAM_ALLOWANCE_MM])
+      const [x2, y2] = toPage(notch.cut)
       page.line(x1, y1, x2, y2, { width: 0.75 })
     }
 
@@ -255,6 +255,15 @@ function patternPages(pdf: PdfDocument, pieces: readonly ExportPiece[], frame: F
   }
 }
 
+/**
+ * The day as the person making the sheet sees it (YYYY-MM-DD), the same day
+ * as the file's name (`exportFileName`): the UTC day read "9 Dec" on a sheet
+ * made on the 10th east of Greenwich (expert audit P1-3).
+ */
+export function localDay(date: Date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
+}
+
 export function techPackPdf({
   title,
   date,
@@ -276,7 +285,7 @@ export function techPackPdf({
   pieces: readonly ExportPiece[]
 }) {
   const pdf = new PdfDocument({ title: `${title || 'Untitled design'}: spec sheet`, date })
-  const frame = { title, date: date.toISOString().slice(0, 10), designer }
+  const frame = { title, date: localDay(date), designer }
 
   if (views.length > 0) {
     picturesPage(pdf, views, '3D views', frame)

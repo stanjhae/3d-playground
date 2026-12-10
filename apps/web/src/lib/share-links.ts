@@ -37,9 +37,22 @@ export function shareTargets({ url, title, image }: { url: string; title: string
   return targets
 }
 
-/** The share card's absolute URL for a publication (`GET /api/flp/public/:slug/card`). */
+/**
+ * What a shared design's post says: the call to vote first, since X and
+ * WhatsApp put it before the link (benchmark P2-6). A link-only design
+ * takes no votes, so it is only named.
+ */
+export function designShareText({ title, linkOnly = false }: { title: string; linkOnly?: boolean }) {
+  const quoted = `“${title.trim() || 'Untitled design'}”`
+  return linkOnly ? `${quoted} on Fashion Leader Vote` : `Vote for ${quoted} on Fashion Leader Vote`
+}
+
+/**
+ * A listed design's 1200×630 card, as its link preview shows it
+ * (`/s/:slug/card.jpg`, drawn on the server from the front view).
+ */
 export function shareCardUrl({ origin, slug }: { origin: string; slug: string }) {
-  return `${origin}/api/flp/public/${encodeURIComponent(slug)}/card`
+  return `${origin}/s/${encodeURIComponent(slug)}/card.jpg`
 }
 
 /** Whether this browser offers its own share sheet for a link. */

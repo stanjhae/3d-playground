@@ -102,7 +102,7 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
   await expectSaved({ page })
 
   // The cloth colour, from Materials.
-  await tabTo({ page, target: page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Materials', exact: true }) })
+  await tabTo({ page, target: page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Colour & fabric', exact: true }) })
   await page.keyboard.press('Enter')
   const colourTab = page.getByRole('tablist', { name: 'Materials' }).getByRole('tab', { name: 'Colour', exact: true })
   await tabTo({ page, target: page.getByRole('tablist', { name: 'Materials' }).locator('[aria-selected="true"]') })
@@ -126,9 +126,9 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
   await tabTo({ page, target: page.getByRole('button', { name: 'Publish…' }) })
   await page.keyboard.press('Enter')
   // A first publish starts link-only; the arrow keys move it to Everyone, so it can take votes.
-  await tabTo({ page, target: page.getByRole('radio', { name: 'Only people with the link' }) })
+  await tabTo({ page, target: page.getByRole('radio', { name: /^Just people I send it to — they can look, but can’t vote/ }) })
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('radio', { name: 'Everyone' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /^Everyone — it goes into Vote and Ranking/ })).toBeChecked()
   await tabTo({ page, target: page.getByRole('button', { name: 'Confirm publish' }) })
   await page.keyboard.press('Enter')
   const link = page.getByRole('link', { name: /\/s\/(?:[a-f0-9]{16}|[a-z0-9-]+-[a-z0-9]{4})$/ })
@@ -155,7 +155,7 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
   }
 
   await expect(voted).toHaveAttribute('aria-pressed', 'true')
-  // The status line says what happened: a new account's vote is saved to count later.
-  await expect(voter.getByRole('status').filter({ hasText: /^Vote (saved|counted)\./ })).toBeAttached()
+  // The status line says what happened: thanks, and for a new account when it counts.
+  await expect(voter.getByRole('status').filter({ hasText: /^Voted, thanks!/ })).toBeAttached()
   await context.close()
 })

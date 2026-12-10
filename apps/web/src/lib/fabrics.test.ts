@@ -132,7 +132,7 @@ describe('the new cloths', () => {
 
       const head = fabric.mapId ? getFabricByMapId({ mapId: fabric.mapId }) : undefined
       expect(fabric.detailId, fabric.id).toBe(head?.detailId)
-      expect(fabric.mapRepeat, fabric.id).toBe(head?.mapRepeat)
+      expect(fabric.detailMm, fabric.id).toBe(head?.detailMm)
       expect(fabric.grainScale, fabric.id).toBe(head?.grainScale)
     }
   })

@@ -1,6 +1,18 @@
 import { describe, expect, test } from 'vitest'
 
-import { DETAIL_IDS, detailNormalMap, detailNormalTexels } from './fabric-detail'
+import { DETAIL_IDS, DETAIL_LABELS, detailNormalMap, detailNormalMapAt, detailNormalTexels, detailTileMm } from './fabric-detail'
+import { BASE_FABRIC_IDS, getFabricById } from './fabrics'
+
+test('no Surface name repeats a Fabric name (expert audit P2-3)', () => {
+  const fabrics = new Set(BASE_FABRIC_IDS.map((id) => getFabricById({ id })?.name))
+
+  for (const label of Object.values(DETAIL_LABELS)) {
+    expect(fabrics.has(label), label).toBe(false)
+  }
+
+  expect(DETAIL_LABELS.satin).toBe('Satin weave')
+  expect(DETAIL_LABELS.canvas).toBe('Plain weave')
+})
 
 describe.each(DETAIL_IDS)('%s normal map', (id) => {
   const { size, texels } = detailNormalTexels({ id })
@@ -60,8 +72,40 @@ describe.each(DETAIL_IDS)('%s normal map', (id) => {
     }
   })
 
-  test('is cached, one texture per detail', () => {
+  test('is cached, one texture per detail and repeat, all sharing one image', () => {
     expect(detailNormalMap({ id })).toBe(detailNormalMap({ id }))
+    expect(detailNormalMap({ id, repeat: 40 })).toBe(detailNormalMap({ id, repeat: 40 }))
+    expect(detailNormalMap({ id, repeat: 40 }).repeat.x).toBe(40)
+    expect(detailNormalMap({ id, repeat: 40 }).source).toBe(detailNormalMap({ id }).source)
+  })
+})
+
+describe('at the cloth’s real size (expert audit P1-5)', () => {
+  test('a denim wale is about a millimetre, not two centimetres', () => {
+    // 32 texels a wale, 8 a tile.
+    expect(detailTileMm({ id: 'twill' })).toBeCloseTo(11.2)
+    // The tee's body UVs span about 546 mm a unit (tee-real-v7.glb).
+    const wales = detailNormalMapAt({ id: 'twill', uvMm: 546 }).repeat.x * 8
+    expect(546 / wales).toBeGreaterThan(1)
+    expect(546 / wales).toBeLessThan(1.6)
+  })
+
+  test('a piece twice the size per UV unit tiles twice as often', () => {
+    const body = detailNormalMapAt({ id: 'canvas', uvMm: 550 }).repeat.x
+    const sleeve = detailNormalMapAt({ id: 'canvas', uvMm: 275 }).repeat.x
+    expect(body / sleeve).toBeCloseTo(2, 1)
+  })
+
+  test('a fabric’s own stitch size wins over the detail’s', () => {
+    expect(detailTileMm({ id: 'knit', unitMm: 2 })).toBeGreaterThan(detailTileMm({ id: 'knit' }))
+  })
+
+  test('quilting stays centimetres across, and a stitch or yarn about a millimetre', () => {
+    expect(detailTileMm({ id: 'quilting' }) / 4).toBeGreaterThanOrEqual(30)
+
+    for (const id of ['knit', 'twill', 'canvas', 'satin'] as const) {
+      expect(detailTileMm({ id }) / 8, id).toBeLessThan(3)
+    }
   })
 })
 
@@ -76,7 +120,6 @@ test('the knit stays the same texel for texel (coarser since 22 Nov, so it shows
   expect(await sha256({ texels })).toBe(
     '896a362c93ac78c6735c29d5450d3d1a8bdadab684013c978a3196627938c352',
   )
-  expect(detailNormalMap({ id: 'knit' }).repeat.x).toBe(3)
 })
 
 test('the details differ from one another', async () => {

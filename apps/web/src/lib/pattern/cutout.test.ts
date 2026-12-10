@@ -156,7 +156,8 @@ describe('patterns without holes are untouched', () => {
     'tee-crew-short@4': '69fc21de',
     'tee-crew-short@5': '69fc21de',
     'tee-crew-short@6': '69fc21de',
-    'tee-crew-short@7': '69fc21de',
+    // The drafted tee block (pattern version 2, 10 Dec): a new pattern, so new cloth; version 1 built 69fc21de.
+    'tee-crew-short@7': '2add8c09',
     'trousers@1': '7c759604',
     'vest@1': 'f64f48a2',
   }

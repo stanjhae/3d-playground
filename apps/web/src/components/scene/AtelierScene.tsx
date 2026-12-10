@@ -1,11 +1,13 @@
 import { ClothDropTarget } from './ClothDropTarget'
 import { ClothTwoFinger } from './ClothTwoFinger'
 import { Canvas } from '@react-three/fiber'
-import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { listDesigns } from '../../lib/designs-api'
 import { resolveGarmentId, type Design } from '../../lib/design-schema'
 import { useEditorStore } from '../../lib/editor-store'
+import { getGarment } from '../../lib/garments'
+import { markStageMounted, stageLoading, useStageStatus } from '../../lib/stage-status'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { studioStageBackdrop } from '../../lib/landing-demo'
 import { lookRecipe } from '../../lib/look-recipe'
@@ -14,12 +16,13 @@ import { isTryOn } from '../../lib/try-on'
 import { lookRenderDocument } from '../../lib/render-projection'
 import { AvatarBody } from './AvatarBody'
 import { EditRenderProbe } from './EditRenderProbe'
-import { FashionLoader } from './FashionLoader'
 import { Garment } from './Garment'
 import { STUDIO_CAMERA, StudioOrbit, StudioStage } from './StudioStage'
 import { AtlasStatusNote } from './AtlasStatusNote'
 import { PatternDrapeChip } from './PatternDrapeChip'
 import { GpuPacing } from './GpuPacing'
+import { GarmentShownMarker, StageLoader } from './StageLoader'
+import { useWebglStore } from './webgl-status'
 import { WebglContextWatcher, WebglGuard } from './WebglGuard'
 
 function HouseCaption({
@@ -76,6 +79,20 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
       ? 'garment'
       : 'figure'
 
+  // The loader over the stage until the garment has rendered (beta audit P1-3).
+  useLayoutEffect(() => {
+    markStageMounted({ mounted: true })
+    return () => markStageMounted({ mounted: false })
+  }, [])
+
+  const waiting = useStageStatus(stageLoading)
+  const webglStatus = useWebglStore((state) => state.status)
+  // A notice covers the stage when the canvas can't draw or its model failed.
+  const loaderShown = waiting && (webglStatus === 'checking' || webglStatus === 'ready')
+  const loaderLabel = isHouse
+    ? HOUSE_COPY.lookLoading
+    : `Loading the ${getGarment({ garmentId }).label.toLowerCase()}…`
+
   useEffect(() => {
     if (!isHouse) {
       return
@@ -102,7 +119,7 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
 
   // Below lg the stage can be shorter than 20rem; the scene class keeps it clear of the tools.
   return (
-    <div className="relative h-full min-h-48 w-full lg:min-h-80">
+    <div className="relative h-full min-h-48 w-full lg:min-h-80" aria-busy={loaderShown}>
       {isHouse ? (
         <HouseCaption
           title={leader?.title ?? 'The Leader'}
@@ -125,7 +142,8 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
           style={{ background: studioStageBackdrop() }}
         >
           <StudioStage picking={!isHouse} intro fit={!isHouse} framing={framing} modelFrame={isHouse ? leaderDocument?.modelFrame : tryOn ? undefined : modelFrame}>
-            <Suspense fallback={<FashionLoader />}>
+            {/* The DOM loader over the stage stands in while this suspends. */}
+            <Suspense fallback={null}>
               {isHouse ? (
                 leader && leaderDocument ? (
                   <Garment
@@ -141,6 +159,7 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
                   {children}
                 </>
               )}
+              <GarmentShownMarker />
             </Suspense>
           </StudioStage>
           <StudioOrbit intro turntable={isHouse} />
@@ -151,6 +170,7 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
           {isHouse ? null : <ClothTwoFinger />}
         </Canvas>
       </WebglGuard>
+      {loaderShown ? <StageLoader label={loaderLabel} /> : null}
       <AtlasStatusNote />
       <PatternDrapeChip />
     </div>

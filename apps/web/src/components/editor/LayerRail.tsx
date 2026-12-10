@@ -70,7 +70,7 @@ const iconClass =
  * renames in place, duplicates and deletes; "Hide others" and "Unhide all"
  * work on the whole list in one undo step.
  */
-export function LayerRail() {
+export function LayerRail({ starters = true }: { starters?: boolean } = {}) {
   const layers = useEditorStore((state) => state.document.layers)
   const trimmed = useEditorStore((state) => !state.document.pattern && hasTrims(state.document.trims))
   const garmentId = useEditorStore((state) => state.garmentId)
@@ -235,7 +235,8 @@ export function LayerRail() {
         <>
           <p className={chromeMutedClass()}>Nothing here yet. What you add shows up here.</p>
           {/* A blank garment is hard to start: a few layouts to begin from (1 Dec). */}
-          <StarterPicker />
+          {/* Not twice: a guest's first run shows them at the top of the tools. */}
+          {starters ? <StarterPicker /> : null}
         </>
       ) : null}
       <div ref={listRef} className="flex flex-col gap-3">

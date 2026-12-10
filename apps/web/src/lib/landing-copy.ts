@@ -28,7 +28,7 @@ export const LANDING_SEO = {
   /** The landing's tab label; `pageTitle` adds the brand. */
   label: 'Design garments in 3D',
   description:
-    'Try a T-shirt on this page, then design more garments in the studio. Publish a link and let people vote.',
+    'Try a T-shirt on this page, then design more garments in the studio. Publish it to Vote and see what people pick.',
   imageAlt: 'Fashion Leader Vote: sketch it, see it in 3D, put it to the vote.',
 } as const
 
@@ -109,8 +109,8 @@ export const LANDING_COPY = {
       {
         number: '03',
         name: 'Crowd',
-        title: 'Publish a link. Collect votes.',
-        body: 'When a version feels right, publish it. It gets its own page, a share card and a vote button.',
+        title: 'Publish it. Collect votes.',
+        body: 'When a version feels right, publish it to Vote and collect votes, or keep it to a private link. Either way it gets its own page to share.',
       },
     ],
   },
@@ -156,7 +156,7 @@ export const LANDING_COPY = {
     title: 'Make something.',
     titleAccent: 'Let people vote on it.',
     body:
-      'Publishing turns a saved version into a public page: front, back and sleeve views, a share card for chats and socials, and a vote button. Anyone with the link can look. Signed-in people vote once each, and can take it back. Unpublish whenever you like.',
+      'Publishing turns a saved version into a page of its own: front, back and sleeve views, and a preview for chats and socials. Publish it to Vote and it gets a vote button: signed-in people vote once each, and can take it back. Or keep it to a private link, just to show people. Unpublish whenever you like.',
     points: ['Its own page and link', 'A share card for chats and socials', 'One vote per account'],
     cardLabel: 'Illustration',
     cardTitle: 'Your design',
@@ -208,7 +208,7 @@ export const LANDING_COPY = {
       {
         question: 'How does voting work?',
         answer:
-          'Each published design has a vote button. Signed-in people get one vote per design and can take it back. Votes stay when you publish a new version.',
+          'A design published to Vote has a vote button. Signed-in people get one vote per design and can take it back. Votes stay when you publish a new version. A design kept to a private link can be looked at, not voted on.',
       },
       {
         question: 'Can I get my design printed?',

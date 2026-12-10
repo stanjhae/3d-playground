@@ -1,3 +1,5 @@
+import type { GarmentId } from './design-schema.ts'
+
 export const FLV_COPY = {
   brand: 'Fashion Leader Vote',
   brandMark: 'FLV',
@@ -103,8 +105,6 @@ export const FLV_COPY = {
   selectUseGarment: 'Use this garment',
   selectSampleSize: 'Size (sample)',
   selectFitOversized: 'Crew neck',
-  selectFitClassic: 'Classic Fit',
-  selectFitRelaxed: 'Relaxed Fit',
   fitEmptyTitle: 'Construction tools',
   fitEmptyLead:
     'Neck, hem, and sleeve are available on the tee. Other silhouettes keep their form.',
@@ -117,7 +117,9 @@ export const FLV_COPY = {
   fillTool: 'Fill',
   brushSize: 'Size',
   brushOpacity: 'Opacity',
-  brushHardness: 'Hardness',
+  // The brush's hardness, turned round and said plainly (beginner audit, 10 Dec, P2-1).
+  brushSoftEdge: 'Soft edge',
+  brushCustomColour: 'Custom colour',
   layerRename: 'Rename',
   layerDuplicate: 'Duplicate',
   layerDelete: 'Delete',
@@ -133,3 +135,24 @@ export const FLV_COPY = {
   attachVideo: 'Short Video',
   visualFitNote: 'A visual fit, not production sizing.',
 } as const
+
+/**
+ * Each garment's fit, as a pattern maker would name it from its block
+ * (expert audit P1-8, 10 Dec): one "Classic Fit" or "Relaxed Fit" for all
+ * said nothing about a tee next to a jacket. Each was named from its model.
+ */
+export const GARMENT_FIT_LABELS = {
+  tee: 'Regular fit',
+  crop: 'Boxy, cropped',
+  vest: 'Straight, deep V',
+  hoodie: 'Loose, drop shoulder',
+  coat: 'Boxy, drop shoulder',
+  dress: 'Fit-and-flare',
+  slip: 'Wrap bodice, tiered skirt',
+  overall: 'Gathered A-line',
+  gown: 'Column, empire waist',
+  mixed: 'Shirt, tie-wrap midi skirt',
+  suit: 'Long blazer, tailored shorts',
+  tailored: 'Single-breasted three-piece',
+  trousers: 'Straight wide leg',
+} as const satisfies Partial<Record<GarmentId, string>>

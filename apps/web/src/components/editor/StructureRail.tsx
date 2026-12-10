@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { cn } from '../../lib/cn'
 import { nextCreateStep } from '../../lib/create-steps'
@@ -16,9 +17,9 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 
-const PatternEditor = lazy(() => import('../pattern/PatternEditor'))
+const PatternEditor = retryableLazy(() => import('../pattern/PatternEditor'))
 // "Draw a garment" (beta) is off unless VITE_FLP_SKETCH=true; the flag is read inline so the build drops the chunk when it's off.
-const SketchRailEntry = import.meta.env.VITE_FLP_SKETCH === 'true' ? lazy(() => import('../sketch/SketchRailEntry')) : null
+const SketchRailEntry = import.meta.env.VITE_FLP_SKETCH === 'true' ? retryableLazy(() => import('../sketch/SketchRailEntry')) : null
 
 export function StructureRail() {
   const garmentId = useEditorStore((state) => state.garmentId)
@@ -35,12 +36,12 @@ export function StructureRail() {
   if (patternable) {
     return (
       <div className="flex flex-col gap-3">
-        {SketchRailEntry ? <Suspense fallback={null}><SketchRailEntry /></Suspense> : null}
+        {SketchRailEntry ? <ToolSuspense><SketchRailEntry /></ToolSuspense> : null}
         <PatternSwitch />
         {inPattern ? (
-          <Suspense fallback={<p className={chromeMutedClass()}>Opening the pattern…</p>}>
+          <ToolSuspense fallback={<p className={chromeMutedClass()}>Opening the pattern…</p>}>
             <PatternEditor />
-          </Suspense>
+          </ToolSuspense>
         ) : shapeSpec ? (
           <ShapeRail key={garmentId ?? ''} spec={shapeSpec} />
         ) : null}

@@ -13,7 +13,13 @@ export type FabricPreset = {
   sheenColor?: string
   clearcoat?: number
   clearcoatRoughness?: number
-  mapRepeat?: number
+  /**
+   * One stitch or yarn of its relief, mm, where this cloth's differs from
+   * the detail's own (a wool knit is coarser than jersey). Every map is
+   * laid at its real size (`fabric-scale.ts`): colour, roughness and grain
+   * at `FABRIC_MAP_TILE_MM`, the relief at its stitch or yarn.
+   */
+  detailMm?: number
   /**
    * Sheer cloth (chiffon): below 1, the cloth is drawn see-through. Opacity,
    * not transmission: transmission reads a garment's own back faces, so
@@ -82,6 +88,61 @@ export function offeredFabricIds<T extends BaseFabricId>({
   return order.filter((id) => more || !(M6_FABRIC_IDS as readonly string[]).includes(id))
 }
 
+export type FabricWeight = 'light' | 'medium' | 'heavy'
+
+/**
+ * Each base cloth's weight, in words: no gsm, which the alpha can't back
+ * (docs/claims-audit.md).
+ */
+export const FABRIC_WEIGHT: Record<BaseFabricId, FabricWeight> = {
+  organza: 'light',
+  chiffon: 'light',
+  silk: 'light',
+  satin: 'light',
+  crepe: 'light',
+  jersey: 'medium',
+  velvet: 'medium',
+  cotton: 'medium',
+  linen: 'medium',
+  wool: 'medium',
+  tweed: 'heavy',
+  corduroy: 'heavy',
+  denim: 'heavy',
+  canvas: 'heavy',
+  vinyl: 'heavy',
+  leather: 'heavy',
+}
+
+export const FABRIC_WEIGHT_LABELS: Record<FabricWeight, string> = {
+  light: 'Light',
+  medium: 'Medium',
+  heavy: 'Heavy',
+}
+
+/**
+ * The base cloths from lightest to heaviest: the Materials list's order,
+ * the same as the pattern editor's "Drapes as" list, since they are one
+ * choice (expert audit P2-4). `BASE_FABRIC_IDS` keeps the stored order.
+ */
+export const FABRICS_BY_WEIGHT = [
+  'organza',
+  'chiffon',
+  'silk',
+  'satin',
+  'crepe',
+  'jersey',
+  'velvet',
+  'cotton',
+  'linen',
+  'wool',
+  'tweed',
+  'corduroy',
+  'denim',
+  'canvas',
+  'vinyl',
+  'leather',
+] as const satisfies readonly BaseFabricId[]
+
 const FABRIC_PRESETS: readonly FabricPreset[] = [
   {
     id: 'cotton',
@@ -92,7 +153,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.95,
     metalness: 0,
     mapId: 'cotton-weave',
-    mapRepeat: 4,
     detailId: 'knit',
     detailScale: 0.7,
   },
@@ -106,7 +166,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 1,
     sheenRoughness: 0.28,
     sheenColor: '#fff6ea',
-    mapRepeat: 2,
     detailId: 'satin',
     detailScale: 0.6,
   },
@@ -121,9 +180,10 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.7,
     sheenRoughness: 0.9,
     sheenColor: '#ffffff',
-    mapRepeat: 3.4,
     detailId: 'knit',
     detailScale: 1.3,
+    // A 12-gauge knit, not a fine jersey.
+    detailMm: 2,
   },
   {
     id: 'denim',
@@ -132,7 +192,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.85,
     metalness: 0,
     mapId: 'denim-twill',
-    mapRepeat: 3.2,
     detailId: 'twill',
     detailScale: 1.4,
   },
@@ -145,7 +204,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     mapId: 'leather-grain',
     clearcoat: 0.22,
     clearcoatRoughness: 0.36,
-    mapRepeat: 4,
     grainScale: 0.45,
   },
   {
@@ -155,7 +213,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.9,
     metalness: 0,
     mapId: 'linen-slub',
-    mapRepeat: 4,
     detailId: 'canvas',
     detailScale: 0.35,
   },
@@ -169,7 +226,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 1,
     sheenRoughness: 0.35,
     sheenColor: '#fff8ec',
-    mapRepeat: 2,
     detailId: 'satin',
     detailScale: 0.12,
   },
@@ -183,7 +239,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.3,
     sheenRoughness: 0.6,
     sheenColor: '#ffffff',
-    mapRepeat: 5,
     detailId: 'knit',
     detailScale: 0.6,
   },
@@ -197,7 +252,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.5,
     sheenRoughness: 0.4,
     sheenColor: '#ffffff',
-    mapRepeat: 6,
     opacity: 0.62,
   },
   {
@@ -207,7 +261,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.97,
     metalness: 0,
     mapId: 'canvas-duck',
-    mapRepeat: 5,
     detailId: 'canvas',
     detailScale: 0.4,
   },
@@ -223,7 +276,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 1,
     sheenRoughness: 0.45,
     sheenColor: '#f3ece8',
-    mapRepeat: 1.5,
     grainScale: 0.9,
   },
   {
@@ -236,7 +288,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.4,
     sheenRoughness: 0.7,
     sheenColor: '#fff1e0',
-    mapRepeat: 3,
     grainScale: 1,
   },
   {
@@ -250,7 +301,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.25,
     sheenRoughness: 0.95,
     sheenColor: '#ffffff',
-    mapRepeat: 4,
     grainScale: 0.8,
   },
   {
@@ -263,7 +313,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.8,
     sheenRoughness: 0.25,
     sheenColor: '#ffffff',
-    mapRepeat: 6,
     // Crisper and more see-through than chiffon.
     opacity: 0.45,
     grainScale: 0.6,
@@ -278,7 +327,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.2,
     sheenRoughness: 0.6,
     sheenColor: '#ffffff',
-    mapRepeat: 4,
     grainScale: 0.7,
   },
   {
@@ -291,7 +339,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     mapId: 'vinyl-gloss',
     clearcoat: 1,
     clearcoatRoughness: 0.06,
-    mapRepeat: 3,
     grainScale: 0.5,
   },
   {
@@ -304,7 +351,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 1,
     sheenRoughness: 0.26,
     sheenColor: '#fff4e4',
-    mapRepeat: 2,
     detailId: 'satin',
     detailScale: 0.6,
   },
@@ -315,7 +361,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.85,
     metalness: 0,
     mapId: 'cotton-weave',
-    mapRepeat: 4,
     detailId: 'knit',
     detailScale: 0.7,
   },
@@ -326,7 +371,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.84,
     metalness: 0,
     mapId: 'cotton-weave',
-    mapRepeat: 4,
     detailId: 'knit',
     detailScale: 0.7,
   },
@@ -337,9 +381,9 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.9,
     metalness: 0,
     mapId: 'wool-nap',
-    mapRepeat: 3.4,
     detailId: 'knit',
     detailScale: 1.3,
+    detailMm: 2,
   },
   {
     id: 'brass-silk',
@@ -351,7 +395,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.85,
     sheenRoughness: 0.3,
     sheenColor: '#f3e2b0',
-    mapRepeat: 2,
     detailId: 'satin',
     detailScale: 0.6,
   },
@@ -365,7 +408,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 1,
     sheenRoughness: 0.3,
     sheenColor: '#ffe8dc',
-    mapRepeat: 2,
     detailId: 'satin',
     detailScale: 0.6,
   },
@@ -378,7 +420,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     mapId: 'leather-grain',
     clearcoat: 0.28,
     clearcoatRoughness: 0.32,
-    mapRepeat: 4,
     grainScale: 0.45,
   },
   {
@@ -390,7 +431,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     mapId: 'leather-grain',
     clearcoat: 0.2,
     clearcoatRoughness: 0.4,
-    mapRepeat: 4,
     grainScale: 0.45,
   },
   {
@@ -400,7 +440,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.76,
     metalness: 0,
     mapId: 'denim-twill',
-    mapRepeat: 3.2,
     detailId: 'twill',
     detailScale: 1.4,
   },
@@ -411,7 +450,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.86,
     metalness: 0,
     mapId: 'cotton-weave',
-    mapRepeat: 4,
     detailId: 'knit',
     detailScale: 0.7,
   },
@@ -422,7 +460,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.9,
     metalness: 0,
     mapId: 'linen-slub',
-    mapRepeat: 4,
     detailId: 'canvas',
     detailScale: 0.35,
   },
@@ -433,7 +470,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.9,
     metalness: 0,
     mapId: 'linen-slub',
-    mapRepeat: 4,
     detailId: 'canvas',
     detailScale: 0.35,
   },
@@ -447,7 +483,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 1,
     sheenRoughness: 0.35,
     sheenColor: '#fff8ec',
-    mapRepeat: 2,
     detailId: 'satin',
     detailScale: 0.12,
   },
@@ -461,7 +496,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 1,
     sheenRoughness: 0.35,
     sheenColor: '#fff8ec',
-    mapRepeat: 2,
     detailId: 'satin',
     detailScale: 0.12,
   },
@@ -475,7 +509,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.3,
     sheenRoughness: 0.6,
     sheenColor: '#ffffff',
-    mapRepeat: 5,
     detailId: 'knit',
     detailScale: 0.6,
   },
@@ -489,7 +522,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.3,
     sheenRoughness: 0.6,
     sheenColor: '#ffffff',
-    mapRepeat: 5,
     detailId: 'knit',
     detailScale: 0.6,
   },
@@ -503,7 +535,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.5,
     sheenRoughness: 0.4,
     sheenColor: '#ffffff',
-    mapRepeat: 6,
     opacity: 0.62,
   },
   {
@@ -516,7 +547,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     sheen: 0.5,
     sheenRoughness: 0.4,
     sheenColor: '#ffffff',
-    mapRepeat: 6,
     opacity: 0.62,
   },
   {
@@ -526,7 +556,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.97,
     metalness: 0,
     mapId: 'canvas-duck',
-    mapRepeat: 5,
     detailId: 'canvas',
     detailScale: 0.4,
   },
@@ -537,7 +566,6 @@ const FABRIC_PRESETS: readonly FabricPreset[] = [
     roughness: 0.97,
     metalness: 0,
     mapId: 'canvas-duck',
-    mapRepeat: 5,
     detailId: 'canvas',
     detailScale: 0.4,
   },

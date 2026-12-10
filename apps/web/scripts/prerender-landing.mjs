@@ -2,12 +2,13 @@
 //   dist/app.html    the plain app shell, served for the app's routes (vercel.json)
 //   dist/404.html    the same shell, served with a 404 for any other path
 //   dist/index.html  the shell with the landing's head and prerendered body
+//   dist/vote.html, dist/ranking.html  the plain shell with that page's own head
 //   dist/robots.txt, dist/sitemap.xml
 // The renderer is built with Vite's SSR mode into .flv-prerender/, outside
 // dist/, so it never ships or counts against the JS budgets. It refuses to
 // write a landing that makes a claim the alpha can't back, carries inline
 // styles (blocked by the CSP) or lost the page's CSP meta.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { build, loadEnv } from 'vite'
@@ -45,8 +46,23 @@ if (shell.includes('id="flv-static"')) {
 const { head, body } = landing.renderLanding({ origin })
 const poster = landing.HERO_POSTER
 const preload = `    <link rel="preload" as="image" href="${poster.src(800)}" imagesrcset="${landing.heroPosterSrcSet()}" imagesizes="${poster.sizes}" fetchpriority="high" />`
+// The faces the landing's first screen is set in (body Outfit 400 and 500,
+// headings Inter Tight 800). In before the first paint, the app's render over
+// the prerendered page repaints its largest text at the same size, so LCP is
+// that first paint: ~1.9 s, not ~5 s, on Slow 4G (beta audit P2-2). Only on
+// the landing: the app routes paint from script, and there these ~50 KiB held
+// the first paint back ~0.3 s. The fallbacks in styles.css keep any swap from
+// moving the text.
+const LANDING_FONTS = [/^outfit-latin-400-normal-[\w-]+\.woff2$/, /^outfit-latin-500-normal-[\w-]+\.woff2$/, /^inter-tight-latin-800-normal-[\w-]+\.woff2$/]
+const assets = readdirSync(new URL('assets/', dist))
+const fonts = LANDING_FONTS.map((pattern) => assets.find((file) => pattern.test(file)))
+if (fonts.some((file) => !file)) failures.push(`a landing font is missing from dist/assets: ${LANDING_FONTS.filter((_, i) => !fonts[i]).join(', ')}`)
+const fontPreloads = fonts
+  .filter(Boolean)
+  .map((file) => `    <link rel="preload" as="font" type="font/woff2" href="/assets/${file}" crossorigin />`)
+  .join('\n')
 const html = landing.injectBeforeRoot({
-  shell: landing.replaceSiteHead({ shell, head: `${head}\n${preload}` }),
+  shell: landing.replaceSiteHead({ shell, head: `${head}\n${preload}\n${fontPreloads}` }),
   html: body,
 })
 
@@ -83,6 +99,11 @@ writeFileSync(new URL('app.html', dist), appShell)
 // Paths that aren't app routes (vercel.json lists them) get this, with a
 // real 404 status: the app shell, which shows its own not-found page.
 writeFileSync(new URL('404.html', dist), appShell)
+// Vote and Ranking: the plain shell with their own title, description,
+// canonical and card (src/lib/route-heads.ts), routed in vercel.json.
+for (const path of landing.HEAD_ROUTES) {
+  writeFileSync(new URL(landing.routeHeadFile({ path }), dist), landing.replaceSiteHead({ shell: appShell, head: landing.routeHead({ origin, path }) }))
+}
 writeFileSync(new URL('index.html', dist), html)
 writeFileSync(new URL('robots.txt', dist), landing.robotsTxt({ origin, indexable }))
 writeFileSync(new URL('sitemap.xml', dist), landing.sitemapXml({ origin }))

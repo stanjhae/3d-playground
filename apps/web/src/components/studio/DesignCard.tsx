@@ -8,11 +8,11 @@ import { type DesignThumbnail, designThumbnail, keptThumbnail, thumbnailKey } fr
 import { onDraftThumbnailStored } from '../../lib/flp-api/thumbnail-client'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { type DesignSummary, deleteDesign, unpublishDesign, updateDesign } from '../../lib/flp-api/client'
-import { tieLabel } from '../../lib/flp-api/compare'
 import { VoteTally } from '../share/VoteTally'
 import { buttonClass } from '../ui/Button'
 import { STUDIO_BACKDROP_CLASS } from '../../lib/presentation-backdrop'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
+import { standingLabel } from '../../lib/studio-standing'
 
 /**
  * One owned design in My Studio: open, rename in place, duplicate, or delete
@@ -252,9 +252,10 @@ export function DesignCard({
         </span>
         {design.visibility === 'published' && standing ? (
           <span className="flex flex-col gap-0.5 font-body text-xs">
-            <span className="flex flex-wrap items-baseline gap-x-1 font-medium text-flv-accent">
+            {/* Neutral, in words: "=5 on the board" in red read as an error (beta audit, 10 Dec). */}
+            <span className="flex flex-wrap items-baseline gap-x-1 font-medium text-flv-ink" data-testid="studio-standing">
               <span>
-                {standing.tied ? `${tieLabel({ rank: standing.rank })}` : `#${standing.rank}`} on the board ·
+                <span title="Its place in Ranking">{standingLabel({ rank: standing.rank, tied: standing.tied })}</span> ·
               </span>
               <VoteTally count={standing.votes} pending={standing.pending} />
             </span>

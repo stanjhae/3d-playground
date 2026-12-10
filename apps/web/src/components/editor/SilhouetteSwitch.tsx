@@ -10,7 +10,7 @@ import { chipClass } from '../ui/Button'
 import type { GarmentId } from '../../lib/design-schema'
 import { resolveGarmentId } from '../../lib/design-schema'
 import { useEditorStore } from '../../lib/editor-store'
-import { FLV_COPY } from '../../lib/flv-copy'
+import { FLV_COPY, GARMENT_FIT_LABELS } from '../../lib/flv-copy'
 import { CONCEPT_FEATURES } from '../../lib/concept-flags'
 import { garmentCanPaint, garmentPanels, getGarment, printAreas } from '../../lib/garments'
 import {
@@ -33,20 +33,18 @@ import {
 import { RadioGroup } from '../ui/RadioGroup'
 import { FormGlyph, PlannedGlyph } from '../ui/GarmentGlyph'
 
-const FIT_LABEL: Partial<Record<GarmentId, string>> = {
-  tee: FLV_COPY.selectFitClassic,
-  slip: FLV_COPY.selectFitRelaxed,
-  gown: FLV_COPY.selectFitClassic,
-  mixed: FLV_COPY.selectFitClassic,
-  coat: FLV_COPY.selectFitClassic,
-  suit: FLV_COPY.selectFitClassic,
-  hoodie: FLV_COPY.selectFitRelaxed,
-  overall: FLV_COPY.selectFitRelaxed,
-  tailored: FLV_COPY.selectFitClassic,
-  vest: FLV_COPY.selectFitClassic,
-  crop: FLV_COPY.selectFitRelaxed,
-  dress: FLV_COPY.selectFitClassic,
-  trousers: FLV_COPY.selectFitClassic,
+/** Each garment's own fit (expert audit P1-8); none for a garment without one named. */
+function fitLabel({ garmentId }: { garmentId: GarmentId }): string | undefined {
+  return (GARMENT_FIT_LABELS as Partial<Record<GarmentId, string>>)[garmentId]
+}
+
+/** "a zip jacket", "an overall dress", "a pair of trousers" (as Create says it). */
+function withArticle({ noun }: { noun: string }) {
+  if (/(trousers|shorts)$/.test(noun)) {
+    return `a pair of ${noun}`
+  }
+
+  return `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`
 }
 
 function NewDesignLink() {
@@ -85,15 +83,15 @@ export function SilhouetteSwitch({
   const planned = listPlannedGarments({ category })
   // Only categories with a garment to pick: Coming soon pieces alone are a dead end.
   const categories = pickerCategories()
-  const selected =
-    garments.find((garment) => garment.id === current) ?? (locked ? undefined : garments[0])
+  // The details are always the garment you're on, whichever category is shown.
+  const selected = getGarment({ garmentId: current })
   const lockedNoteId = useId()
 
   return (
     <div className="flex w-full max-w-full flex-col gap-3">
       {locked ? (
         <p role="note" className="font-body text-sm text-flv-ink">
-          This design is a {getGarment({ garmentId: current }).label.toLowerCase()}. {LOCKED_GARMENT_NOTE}{' '}
+          This design is {withArticle({ noun: getGarment({ garmentId: current }).label.toLowerCase() })}. {LOCKED_GARMENT_NOTE}{' '}
           <NewDesignLink />
         </p>
       ) : null}
@@ -103,14 +101,10 @@ export function SilhouetteSwitch({
             key={entry.id}
             type="button"
             aria-pressed={category === entry.id}
-            onClick={() => {
-              setCategory(entry.id)
-              // A saved design keeps its garment: browsing a category picks nothing.
-              const first = locked ? undefined : listGarmentsByCategory({ category: entry.id })[0]
-              if (first) {
-                setGarmentId({ garmentId: first.id })
-              }
-            }}
+            // A tab only shows that category's garments; a card switches. Picking
+            // the first one on a tap made "just looking at Dresses" swap the tee
+            // and hide its artwork (beginner audit, 10 Dec, P2-2).
+            onClick={() => setCategory(entry.id)}
             className={chipClass({ selected: category === entry.id })}
           >
             {FLV_COPY[entry.labelKey]}
@@ -162,7 +156,7 @@ export function SilhouetteSwitch({
                   <FormGlyph garmentId={garment.id} />
                   <span>{garment.label}</span>
                   <span className="font-body text-[0.55rem] tracking-[0.08em] text-flv-muted normal-case">
-                    {FIT_LABEL[garment.id] ?? FLV_COPY.selectFitClassic}
+                    {fitLabel({ garmentId: garment.id })}
                   </span>
                 </span>
               </button>
@@ -207,7 +201,7 @@ export function SilhouetteSwitch({
         <aside className={railFrameClass()}>
           <p className={chromeKickerClass()}>{FLV_COPY.selectDetails}</p>
           <p className="font-display text-xl text-flv-ink">
-            {selected.label} / {FIT_LABEL[selected.id] ?? FLV_COPY.selectFitClassic}
+            {[selected.longLabel ?? selected.label, fitLabel({ garmentId: selected.id })].filter(Boolean).join(' / ')}
           </p>
           <p className={chromeMutedClass()}>
             {!canPaint

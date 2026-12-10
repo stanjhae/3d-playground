@@ -22,7 +22,7 @@ export const HOUSE_CHALLENGES: readonly HouseChallenge[] = [
   },
   {
     id: 'coat-brass',
-    title: 'Brass coat',
+    title: 'Brass zip jacket',
     garmentHint: 'coat',
     blurb: 'Hardware and weight. No soft silk.',
   },

@@ -1,4 +1,4 @@
-import { ExternalLink, Globe, Link2, Lock } from 'lucide-react'
+import { Check, ExternalLink, Globe, Link2, Lock, Share2 } from 'lucide-react'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -14,7 +14,7 @@ import { garmentOfTemplate } from '../../lib/template-manifest'
 import { useCopyStatus } from '../../lib/copy-text'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
 import { getGarment, publishedViewsPhrase } from '../../lib/garments'
-import { publishTitleLead } from '../../lib/publish-suggestions'
+import { publishNameSuggestion } from '../../lib/publish-suggestions'
 import { countUnavailableImages } from '../../lib/layer-images'
 import {
   getProfile,
@@ -36,8 +36,9 @@ import { STILL_RENDERER_VERSION } from '../../lib/still-version'
 import { isTryOn } from '../../lib/try-on'
 import { publishBlockedReason, useWebglStore } from '../scene/webgl-status'
 import { useCloudSaveStore } from './CloudSave'
-import { ShareButtons } from '../share/ShareButtons'
-import { shareCardUrl } from '../../lib/share-links'
+import { BrandGlyph } from '../share/BrandGlyph'
+import { canShareNatively, shareCardUrl, shareNatively, shareTargets } from '../../lib/share-links'
+import { PUBLISH_SUCCESS_COPY, livePreviewSrc } from '../../lib/publish-success'
 import { getStudioCanvas } from './PublishBar'
 import { BlankPublishWarning } from './BlankPublishWarning'
 import { documentHasInk } from '../../lib/design-document'
@@ -141,7 +142,11 @@ function withTimeout<T>({ ms, work }: { ms: number; work: Promise<T> }) {
 }
 
 const primaryClass = buttonClass({ wide: true })
+const secondaryClass = buttonClass({ variant: 'secondary' })
+const secondaryWideClass = buttonClass({ variant: 'secondary', wide: true })
 const quietClass = buttonClass({ variant: 'quiet' })
+// Managing a live design (Unpublish, link-only) sits under its sharing, smaller.
+const smallQuietClass = cn(quietClass, 'px-3 text-xs')
 
 
 export function shareUrl({ slug }: { slug: string }) {
@@ -194,11 +199,12 @@ export function CloudPublish() {
   )
   // An untitled design is named in the review; blank keeps the starting name.
   const [designName, setDesignName] = useState('')
-  // What a blank name publishes as: the colour and cloth ("Oxblood Linen"),
-  // as the guest publish suggests (UX review 26 Nov, item 2), rather than
+  // What a blank name publishes as: the design's own words ("Queen tee",
+  // beta audit 10 Dec), else the colour and cloth ("Oxblood Linen"), as the
+  // guest publish suggests (UX review 26 Nov, item 2), rather than
   // "Untitled tee". Only the garment's own name adds nothing, so that keeps the title.
   const suggestedName = useEditorStore((state) => {
-    const lead = publishTitleLead({
+    const lead = publishNameSuggestion({
       facts: {
         garmentId: state.garmentId,
         fabricId: state.baseFabricId,
@@ -221,6 +227,16 @@ export function CloudPublish() {
   const blank = useEditorStore((state) => !documentHasInk({ document: state.document }))
   const [blankConfirmed, setBlankConfirmed] = useState(false)
   const blankUnconfirmed = blank && !blankConfirmed
+  // Putting a live link-only design into Vote asks the same of a blank one.
+  const [confirmBlankSwitch, setConfirmBlankSwitch] = useState(false)
+  // The device's own share sheet, where it has one; known only after mount.
+  const [nativeShare, setNativeShare] = useState(false)
+  useEffect(() => {
+    setNativeShare(canShareNatively())
+  }, [])
+  const [previewFailed, setPreviewFailed] = useState<string | null>(null)
+  // Share fell back to copying: its own label says "Link copied" while that shows.
+  const [sharedByCopy, setSharedByCopy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   // Good news goes through the same status line, without the warning colour.
   const [notice, setNotice] = useState<string | null>(null)
@@ -561,6 +577,8 @@ export function CloudPublish() {
           : AUDIENCE_COPY[audience].published,
       )
       setChoices(NO_CHOICES)
+      // The next publish of a blank design asks again.
+      setBlankConfirmed(false)
       // The review closes; focus goes to the published state once it shows.
       setFocusLive(true)
       setReviewing(false)
@@ -580,14 +598,23 @@ export function CloudPublish() {
 
   /**
    * Moves the live version between link-only and public without new
-   * pictures: the same version, name and link, only who can find it.
+   * pictures: the same version, name and link, only who can find it. A
+   * blank design goes into Vote only once its owner confirms, as in the
+   * review (beta audit, 10 Dec: a plain garment led Ranking).
    */
-  async function switchAudience() {
+  async function switchAudience({ blankOk = false }: { blankOk?: boolean } = {}) {
     if (!designId || !publication || publication.seq === null || !liveAudience) {
       return
     }
 
     const next = otherAudience({ audience: liveAudience })
+
+    if (next === 'public' && blank && !blankOk) {
+      setConfirmBlankSwitch(true)
+      return
+    }
+
+    setConfirmBlankSwitch(false)
     setBusy('switching')
     setMessage(null)
     setNotice(null)
@@ -632,9 +659,35 @@ export function CloudPublish() {
     ;(reviewRef.current ?? openRef.current)?.focus()
   }
 
+  /**
+   * Share: the device's share sheet where it has one, else the link copied
+   * with a word that it was (beta audit, 10 Dec). Closing the sheet is a
+   * choice, not a failure; a sheet that fails falls back to copying.
+   */
+  async function shareLive({ url }: { url: string }) {
+    setSharedByCopy(false)
+
+    if (nativeShare) {
+      const result = await shareNatively({ url, title: cloud?.title ?? '' })
+
+      if (result === 'shared') {
+        void track({ name: 'shared', properties: { source: 'studio', via: 'device' } })
+        return
+      }
+
+      if (result === 'cancelled') {
+        return
+      }
+    }
+
+    void track({ name: 'share_link_copied', properties: { source: 'studio' } })
+    setSharedByCopy(true)
+    void copy(url)
+  }
+
   const copyFeedback =
     copyStatus === 'copied'
-      ? 'Link copied.'
+      ? PUBLISH_SUCCESS_COPY.copied
       : copyStatus === 'failed'
         ? 'The link could not be copied. Select it above and copy it yourself.'
         : null
@@ -646,6 +699,9 @@ export function CloudPublish() {
   // Pictures from an older studio: the live version can be re-drawn when it
   // is the saved one; otherwise publishing the newer edits draws new ones.
   const outdated = live && publication?.picturesOutdated === true
+  const liveUrl = publication ? shareUrl({ slug: publication.slug }) : ''
+  const previewSrc =
+    publication && liveAudience ? livePreviewSrc({ slug: publication.slug, seq: publication.seq, audience: liveAudience }) : ''
 
   return (
     <section className="flv-panel flex w-full flex-col gap-3 p-3" aria-label="Publish" data-hint-anchor="publishing">
@@ -673,7 +729,29 @@ export function CloudPublish() {
           data-audience={liveAudience ?? undefined}
           className="flex flex-col gap-2 outline-none"
         >
-          <p className="flex items-start gap-2 font-body text-sm font-medium text-flv-ink">
+          {/*
+            The payoff (beta audit, 10 Dec): the picture people will see, a
+            headline, one big Share. Link-only says plainly it takes no votes,
+            with the one tap that puts it in Vote.
+          */}
+          {publishedHead ? (
+            // Below lg the picture sits beside the headline, so Share stays in the short sheet's view.
+            <div className="flex items-center gap-3 lg:flex-col lg:items-stretch">
+              {liveAudience && previewFailed !== previewSrc ? (
+                <img
+                  src={previewSrc}
+                  alt={PUBLISH_SUCCESS_COPY.previewAlt[liveAudience]}
+                  data-testid="publish-success-preview"
+                  onError={() => setPreviewFailed(previewSrc)}
+                  className="h-20 w-auto max-w-[45%] shrink-0 rounded-xl border border-flv-line object-contain sm:h-24 lg:h-auto lg:max-h-40 lg:max-w-full lg:self-center"
+                />
+              ) : null}
+              <h2 className="font-display text-2xl font-bold tracking-tight text-flv-ink" data-testid="publish-success-headline">
+                {PUBLISH_SUCCESS_COPY.headline}
+              </h2>
+            </div>
+          ) : null}
+          <p className="flex items-start gap-2 font-body text-sm font-medium text-flv-ink" data-testid="publish-live-audience">
             {liveAudience === 'link' ? (
               <Link2 aria-hidden className="mt-0.5 size-4 shrink-0 text-flv-accent" />
             ) : (
@@ -688,6 +766,9 @@ export function CloudPublish() {
               </span>
             )}
           </p>
+          {liveAudience === 'public' ? (
+            <p className="font-body text-sm text-flv-muted">{PUBLISH_SUCCESS_COPY.sendToFriends}</p>
+          ) : null}
           {outdated && publishedHead ? (
             <div
               role="group"
@@ -709,62 +790,102 @@ export function CloudPublish() {
               </button>
             </div>
           ) : null}
-          <a
-            href={shareUrl({ slug: publication.slug })}
-            target="_blank"
-            rel="noreferrer"
-            className="font-body text-sm break-all text-flv-ink underline"
+          {liveAudience === 'link' ? (
+            <button
+              type="button"
+              className={secondaryWideClass}
+              disabled={busy !== null}
+              data-testid="switch-audience"
+              onClick={() => void switchAudience()}
+            >
+              <Globe aria-hidden className="size-4" />
+              {busy === 'switching' ? 'Putting it in Vote…' : AUDIENCE_COPY.public.switchTo}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={primaryClass}
+            data-testid="publish-share"
+            onClick={() => void shareLive({ url: liveUrl })}
           >
-            {shareUrl({ slug: publication.slug })}
-          </a>
+            {/* Without a share sheet, Share copies the link and says so. */}
+            {sharedByCopy && copyStatus === 'copied' ? <Check aria-hidden className="size-4" /> : <Share2 aria-hidden className="size-4" />}
+            {sharedByCopy && copyStatus === 'copied' ? 'Link copied' : PUBLISH_SUCCESS_COPY.share}
+          </button>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className={quietClass}
+              className={secondaryClass}
               onClick={() => {
+                setSharedByCopy(false)
                 void track({ name: 'share_link_copied', properties: { source: 'studio' } })
-                void copy(shareUrl({ slug: publication.slug }))
+                void copy(liveUrl)
               }}
             >
-              {copyStatus === 'copied' ? 'Link copied' : 'Copy link'}
+              {copyStatus === 'copied' && !sharedByCopy ? 'Link copied' : 'Copy link'}
             </button>
-            <a
-              href={shareUrl({ slug: publication.slug })}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(quietClass, 'gap-1.5')}
-            >
+            <a href={liveUrl} target="_blank" rel="noreferrer" className={cn(secondaryClass, 'gap-1.5')}>
               View page
               <ExternalLink aria-hidden className="size-3.5" />
             </a>
+          </div>
+          <a href={liveUrl} target="_blank" rel="noreferrer" className="font-body text-xs break-all text-flv-muted underline">
+            {liveUrl}
+          </a>
+          {/* Plain links to each network: nothing of theirs loads until one is clicked (`share-links.ts`). */}
+          <ul aria-label="Share on" className="flex flex-wrap items-center gap-2">
+            {shareTargets({
+              url: liveUrl,
+              title: cloud.title,
+              image: liveAudience === 'public' ? shareCardUrl({ origin: window.location.origin, slug: publication.slug }) : null,
+            }).map((target) => (
+              <li key={target.id}>
+                <a
+                  href={target.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Share on ${target.label} (opens in a new tab)`}
+                  className="inline-flex size-10 items-center justify-center rounded-full border border-flv-ink/30 bg-white text-flv-ink transition-colors hover:border-flv-ink hover:bg-flv-ink hover:text-white focus-visible:bg-flv-ink focus-visible:text-white"
+                  onClick={() => void track({ name: 'shared', properties: { source: 'studio', via: target.id } })}
+                >
+                  <BrandGlyph id={target.id} className="size-4 shrink-0" />
+                </a>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-x-2 border-t border-flv-line pt-2">
             <button
               type="button"
-              className={quietClass}
+              className={smallQuietClass}
               disabled={busy !== null}
               onClick={() => setConfirmUnpublish(true)}
             >
               {busy === 'unpublishing' ? 'Unpublishing…' : 'Unpublish'}
             </button>
-            {liveAudience ? (
+            {liveAudience === 'public' ? (
               <button
                 type="button"
-                className={quietClass}
+                className={smallQuietClass}
                 disabled={busy !== null}
                 data-testid="switch-audience"
                 onClick={() => void switchAudience()}
               >
-                {busy === 'switching' ? 'Changing…' : AUDIENCE_COPY[otherAudience({ audience: liveAudience })].switchTo}
+                {busy === 'switching' ? 'Changing…' : AUDIENCE_COPY.link.switchTo}
               </button>
             ) : null}
           </div>
-          <ShareButtons
-            url={shareUrl({ slug: publication.slug })}
-            title={cloud.title}
-            image={shareCardUrl({ origin: window.location.origin, slug: publication.slug })}
-            source="studio"
-            copy={false}
-            compact
-          />
+          <ConfirmDialog
+            open={confirmBlankSwitch}
+            title="Put a blank design in Vote?"
+            confirmLabel="Put it in Vote"
+            busyLabel="Putting it in Vote…"
+            cancelLabel="Keep it link-only"
+            busy={busy === 'switching'}
+            onConfirm={() => void switchAudience({ blankOk: true })}
+            onCancel={() => setConfirmBlankSwitch(false)}
+          >
+            <p>It has nothing on it yet: it would go into Vote and Ranking as plain cloth, with no words, images, prints or drawing.</p>
+          </ConfirmDialog>
           <ConfirmDialog
             open={confirmUnpublish}
             title="Unpublish this design?"
@@ -791,9 +912,9 @@ export function CloudPublish() {
       <UploadPrintNote />
 
       {/*
-        Above the actions: the panel is anchored to the bottom of the studio,
-        so a line below them coming or going (the 3D preview starting, Saved
-        to cloud) moved the button out from under a click in progress.
+        Above the actions: on a phone the panel is anchored to the bottom of
+        the tool sheet, so a line below them coming or going (the 3D preview
+        starting, Saved to cloud) moved the button out from under a click in progress.
       */}
       <p
         role="status"
@@ -852,6 +973,12 @@ export function CloudPublish() {
               <span id="publish-design-name-hint" className="text-xs text-flv-muted">
                 Shown on its public page. Leave it blank to publish as “{suggestedName ?? cloud.title}”.
               </span>
+              {/* Into Vote as "Untitled tee" is a name nobody remembers (beta audit, 10 Dec). */}
+              {audience === 'public' && !designName.trim() && !suggestedName ? (
+                <span className="text-xs font-medium text-flv-accent" data-testid="publish-name-nudge">
+                  {PUBLISH_SUCCESS_COPY.nameNudge}
+                </span>
+              ) : null}
             </div>
           ) : null}
           <fieldset className="flex flex-col gap-1 font-body text-sm" data-testid="publish-audience">
@@ -867,11 +994,18 @@ export function CloudPublish() {
                   aria-labelledby={`publish-audience-${option}-label`}
                   aria-describedby={`publish-audience-${option}-hint`}
                   // Link-only reserves all rights: a CC pick doesn't survive going there and back.
-                  onChange={() => setChoices(withAudience({ choices, audience: option }))}
+                  // A blank design's tick was for the other audience's words: asked again.
+                  onChange={() => {
+                    setChoices(withAudience({ choices, audience: option }))
+                    setBlankConfirmed(false)
+                  }}
                   className="mt-1 accent-[var(--color-flv-accent)]"
                 />
                 <span className="flex flex-col">
-                  <span id={`publish-audience-${option}-label`}>{AUDIENCE_COPY[option].label}</span>
+                  {/* What each means for votes, in the name itself (beta audit, 10 Dec). */}
+                  <span id={`publish-audience-${option}-label`}>
+                    <span className="font-medium">{AUDIENCE_COPY[option].label}</span> — {AUDIENCE_COPY[option].labelDetail}
+                  </span>
                   <span id={`publish-audience-${option}-hint`} className="text-xs text-flv-muted">
                     {AUDIENCE_COPY[option].hint}
                   </span>
@@ -953,6 +1087,7 @@ export function CloudPublish() {
           {blank ? (
             <BlankPublishWarning
               confirmed={blankConfirmed}
+              audience={audience}
               disabled={busy !== null}
               onConfirmedChange={({ confirmed }) => setBlankConfirmed(confirmed)}
             />

@@ -47,6 +47,18 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   await expect(page.getByTestId('shape-rail')).toHaveCount(0)
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
 
+  // Expanded, the pieces fill most of the screen: the tools scroll beside
+  // them and never squeeze the sheet away (it measured 0 px on beta, 10 Dec).
+  await editor.getByRole('button', { name: 'Expand' }).click()
+  await expect(editor).toHaveAttribute('data-expanded', 'true')
+  const sheet = page.getByTestId('pattern-sheet')
+  await expect.poll(async () => (await sheet.boundingBox())?.height ?? 0).toBeGreaterThan(300)
+  // The front piece is drawn large, not a thumbnail.
+  await expect.poll(async () => (await page.locator('[data-piece-fill="front"]').boundingBox())?.height ?? 0).toBeGreaterThan(150)
+  await test.info().attach('expanded editor', { body: await page.screenshot(), contentType: 'image/png' })
+  await editor.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByTestId('pattern-editor')).toHaveAttribute('data-expanded', 'false')
+
   // Deepen the neckline from the keyboard: 10 mm a press, each its own step.
   const neck = editor.locator('[data-point="front:neckC"]')
   await neck.focus()
@@ -183,6 +195,41 @@ test('an AI suggestion is previewed, then applied as one undoable edit', async (
   expect((await savedPattern({ page })).pattern.pieces[0].outline[0].y).toBe(0)
 })
 
+test('a typed edge length moves its end point, re-drapes and saves; quick edits read in mm', async ({ page }) => {
+  test.setTimeout(180_000)
+  const email = newEmail({ label: 'pattern-length' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expectSaved({ page })
+  const url = new URL(page.url())
+  url.searchParams.set('step', 'select')
+  await page.goto(url.toString())
+  await expectSaved({ page })
+  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  const editor = page.getByTestId('pattern-editor')
+  await expect(editor).toBeVisible({ timeout: 30_000 })
+  await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+  // At rest a quick edit reads as no change, in millimetres.
+  await expect(page.locator('[data-quick-value]').first()).toHaveText('+0 mm')
+
+  // The front hem, hemL to hemR: type a new length and press Enter.
+  await editor.locator('[data-edge="front:0"]').focus()
+  const tools = page.getByTestId('pattern-edge-tools')
+  const length = tools.getByRole('spinbutton', { name: 'Length, mm' })
+  const before = Number(await tools.locator('[data-edge-length]').getAttribute('data-edge-length'))
+  expect(before).toBeGreaterThan(400)
+  await length.fill(String(Math.round(before) + 20))
+  await length.press('Enter')
+  await expect(tools.locator('[data-edge-length]')).toHaveAttribute('data-edge-length', String(Math.round(before) + 20))
+  await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+  await expectSaved({ page })
+  const saved = (await savedPattern({ page })).pattern as { pieces: Array<{ id: string; outline: Array<{ id: string; x: number; y: number }> }> }
+  const front = saved.pieces.find((piece) => piece.id === 'front')!.outline
+  const [hemL, hemR] = ['hemL', 'hemR'].map((id) => front.find((point) => point.id === id)!)
+  expect(Math.hypot(hemR!.x - hemL!.x, hemR!.y - hemL!.y)).toBeCloseTo(Math.round(before) + 20, 0)
+})
+
 test('picking a fabric re-drapes the pattern in it and saves it on the pieces', async ({ page }) => {
   test.setTimeout(180_000)
   const email = newEmail({ label: 'pattern-fabric' })
@@ -312,7 +359,7 @@ test('the gown has no Pattern switch, and the coat says it is simplified before 
   await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).toHaveCount(0)
 
   // The coat's pieces are simpler than its model: it says so, and asks first.
-  await open({ label: /^Coat/, button: 'Create a coat' })
+  await open({ label: /^Zip jacket/, button: 'Create a zip jacket' })
   await expect(page.getByTestId('pattern-simplified')).toContainText('simplified')
   // It asks in the studio's own dialog (MVP pass, 8 Dec), not the browser's.
   const ask = page.getByRole('dialog', { name: 'Turn Pattern on?' })

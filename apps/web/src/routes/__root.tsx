@@ -8,6 +8,7 @@ import {
 import { useEffect, useRef } from 'react'
 
 import { activeNav } from '../lib/active-nav'
+import { cn } from '../lib/cn'
 import { navLinkClass } from '../lib/nav-link-class'
 import { AccountControl } from '../components/auth/AccountControl'
 import { BrandMark, LandingHeader, MENU_LINK_CLASS } from '../components/site/LandingHeader'
@@ -88,6 +89,7 @@ function RootShell() {
   // The studio is a workspace: its own slim bar replaces the site header,
   // so the garment and the tools get the whole screen (studio mode, 26 Nov).
   const isStudio = location.pathname === '/create'
+  const footer = showsSiteFooter({ pathname: location.pathname })
   const tab = activeNav({ pathname: location.pathname, search: location.search as Record<string, unknown> })
   const main = useRef<HTMLElement | null>(null)
   // The page actually on screen, unlike `location`, which moves first.
@@ -151,7 +153,8 @@ function RootShell() {
         />
       ) : isStudio ? null : (
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-flv-line bg-flv-paper/95 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-flv-ink backdrop-blur-sm sm:px-6 sm:pt-4 sm:pb-4">
-          <Link to="/" search={{}} className="flex shrink-0 items-center gap-2.5 text-flv-ink">
+          {/* As tall as the nav links beside it: a 44 px target on a phone (beta audit P2-7). */}
+          <Link to="/" search={{}} className="flex min-h-11 shrink-0 items-center gap-2.5 text-flv-ink">
             <BrandMark />
           </Link>
           <div className="flex min-w-0 items-center gap-2">
@@ -191,11 +194,14 @@ function RootShell() {
         id="main-content"
         tabIndex={-1}
         data-focus-target
-        className="relative flex-1 bg-flv-paper text-flv-ink"
+        // With the site footer, the page is at least a screen tall, so the
+        // footer starts below the fold and doesn't jump down as a list loads
+        // (beta audit P2-1: CLS up to 0.10 on /vote, /ranking, /u/:handle).
+        className={cn('relative flex-1 bg-flv-paper text-flv-ink', { 'min-h-dvh': footer })}
       >
         <Outlet />
       </main>
-      {showsSiteFooter({ pathname: location.pathname }) ? <SiteFooter /> : null}
+      {footer ? <SiteFooter /> : null}
       {/* Every page's `data-tip` controls, not only the studio's (MVP pass, 8 Dec). */}
       <TooltipLayer />
     </div>

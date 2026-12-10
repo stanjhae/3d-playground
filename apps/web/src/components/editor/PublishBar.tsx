@@ -18,6 +18,7 @@ import {
   sanitizePublishedDocument,
 } from '../../lib/design-document'
 import { saveDraft } from '../../lib/design-draft'
+import { currentGuestDraft } from '../../lib/guest-draft'
 import type { Design, DesignMethod } from '../../lib/design-schema'
 import { angleStripPreset } from '../../lib/paint-layout'
 import {
@@ -571,10 +572,8 @@ export function PublishBar({
           onClick={() => {
             setSavingDraft(true)
             setDraftSaved(false)
-            void saveDraft({
-              garmentId,
-              document: designDocument,
-            }).then((payload) => {
+            // With the canonical document, as the studio's autosave keeps it.
+            void saveDraft(currentGuestDraft()).then((payload) => {
               setSavingDraft(false)
               setDraftSaved(Boolean(payload))
             })

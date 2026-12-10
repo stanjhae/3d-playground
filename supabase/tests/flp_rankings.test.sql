@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(34);
+select plan(38);
 
 -- The hosted rule: a vote counts once the account is a day old.
 update public.vote_rules set min_account_age = interval '24 hours';
@@ -212,6 +212,32 @@ select 'eeeeeeee-1111-4111-8111-000000000005', slug_low, slug_high, tee_b from p
 select ok(
   (select all_a < all_b and week_a = week_b from tee_ranks),
   'a pick from an account under a day old does not move the board'
+);
+
+-- The cards' records come from the same counted picks the ranking scores.
+select is(
+  (select row(won, lost)::text from public.flp_board_records('all') where slug = (select tee_a from pick_pair)),
+  row(1, 0)::text,
+  'flp_board_records: the old account''s pick is a win for tee-a'
+);
+
+select is(
+  (select row(won, lost)::text from public.flp_board_records('all') where slug = (select tee_b from pick_pair)),
+  row(0, 1)::text,
+  'flp_board_records: and a loss for tee-b; the young account''s pick is left out'
+);
+
+select is(
+  (select count(*)::integer from public.flp_board_records('week') where slug in (select tee_a from pick_pair union select tee_b from pick_pair)),
+  0,
+  'flp_board_records: this week leaves out the 20-day-old pick'
+);
+
+select throws_ok(
+  $$ select * from public.flp_board_records('year') $$,
+  'FL422',
+  'window must be week, month or all',
+  'flp_board_records refuses an unknown window'
 );
 
 -- A day on, the young account's pick counts by itself, as its vote would.

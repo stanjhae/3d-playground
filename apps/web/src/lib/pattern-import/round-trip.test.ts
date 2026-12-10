@@ -106,17 +106,24 @@ describe('round trip of our own exports', () => {
     expect(read.ok && read.pattern.notes.join(' ')).toContain('took the M size')
   })
 
-  test('notches land on the seam ends', () => {
+  test("seam-end notches land on their points; balance notches add none", () => {
     const { pattern } = newestTemplates()[0]!
-    const read = readPatternFile({ name: 'tee.dxf', text: patternDxf({ pieces: exportPieces({ pattern }), title: 'Tee' }) })
+    const exported = exportPieces({ pattern })
+    const read = readPatternFile({ name: 'tee.dxf', text: patternDxf({ pieces: exported, title: 'Tee' }) })
 
     if (!read.ok) throw new Error(read.message)
 
-    const front = read.pattern.pieces[0]!
-    const source = drawnPieces(pattern)[0]!
-    const ends = new Set(pattern.seams.flatMap((seam) => [seam.a, seam.b, ...(seam.chain ?? [])]).filter((side) => side.piece === source.id).flatMap((side) => [side.from, side.to]))
-    const expected = source.outline.flatMap((point, index) => (ends.has(point.id) ? [`p${index + 1}`] : []))
-    expect([...front.notchIds].sort()).toEqual(expected.sort())
+    for (const index of [0, 1, 2]) {
+      const piece = read.pattern.pieces[index]!
+      const source = drawnPieces(pattern)[index]!
+      // Balance notches round the armhole and cap: one each side of the front, two each side of the back, three on a sleeve (one front, two back).
+      expect(exported[index]!.notches.filter((notch) => notch.balance)).toHaveLength([2, 4, 3][index]!)
+      const ends = exported[index]!.notches.filter((notch) => !notch.balance).map((notch) => notch.at)
+      const expected = source.outline.flatMap((point, at) => (ends.some(([x, y]) => Math.hypot(x - point.x, y - point.y) < 1e-6) ? [`p${at + 1}`] : []))
+      expect(expected).toHaveLength(ends.length)
+      expect([...piece.notchIds].sort()).toEqual(expected.sort())
+      expect(piece.outline).toHaveLength(source.outline.length)
+    }
   })
 
   test('flattened outlines agree to a hundredth of a millimetre', () => {

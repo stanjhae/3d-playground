@@ -1,6 +1,8 @@
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 import { type Group, type Material, Mesh, type Object3D } from 'three'
 
 import { proceduralFigureShown, styledBuild, useAvatarDisplay } from '../../lib/avatar-display'
@@ -18,7 +20,7 @@ import {
 import { avatarModelPath } from '../../lib/avatars'
 import { useEditorStore } from '../../lib/editor-store'
 import { useFitViewStore } from '../../lib/fit-view-store'
-import { clothTriangles, coverSkin, createStyledFigure, type StyledFigure, uncoverSkin } from '../../lib/styled-figure'
+import { clothTriangles, coverSkin, createStyledFigure, STYLED_ARM_GIRTH, type StyledFigure, uncoverSkin } from '../../lib/styled-figure'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 
 /** The group holding what the figure wears; the figure itself is `avatar-root`. */
@@ -33,7 +35,7 @@ export const AVATAR_GARMENT = 'avatar-garment'
 export const FIGURE_SETTLED = 'figureSettled'
 
 // The fit map loads when it is first turned on: it costs the studio's first load nothing.
-const FitMapOverlay = lazy(() => import('./FitMapOverlay'))
+const FitMapOverlay = retryableLazy(() => import('./FitMapOverlay'))
 
 useGLTF.setDecoderPath('/draco/')
 
@@ -199,8 +201,16 @@ export function AvatarBody({
   // The tee eases out over each figure's bust and hips (garment-fit.ts).
   const fitsTee = garmentId === 'tee'
   const fit = useMemo(
-    () => (realSeat && fitsTee ? { measurements: avatarMeasurements, lift: modelShoulderLift({ modelSrc }) } : null),
-    [avatarMeasurements, fitsTee, modelSrc, realSeat],
+    () =>
+      realSeat && fitsTee
+        ? {
+            measurements: avatarMeasurements,
+            lift: modelShoulderLift({ modelSrc }),
+            // Round the styled figure's arm, thicker than the house one.
+            armPose: { ...armPose, girth: armPose.girth * STYLED_ARM_GIRTH[build] },
+          }
+        : null,
+    [armPose, avatarMeasurements, build, fitsTee, modelSrc, realSeat],
   )
   const [mount, setMount] = useState<{
     root: Group
@@ -289,7 +299,7 @@ export function AvatarBody({
         </ClothingPoseContext.Provider>
       </group>
       {fitSize ? (
-        <Suspense fallback={null}>
+        <ToolSuspense quiet>
           <FitMapOverlay
             garment={garmentRef}
             body={mount.root}
@@ -298,7 +308,7 @@ export function AvatarBody({
             measurements={avatarMeasurements}
             armPose={armPose}
           />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
     </group>
   )

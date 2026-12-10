@@ -7,7 +7,7 @@ import { checkPattern } from '../pattern/pattern-document'
 import type { CanonicalPattern, PatternSeam, PatternSeamSide } from '../pattern/pattern-document'
 import { PATTERN_TEMPLATE_KEYS, patternTemplateFor } from '../pattern/templates'
 import { validateGeometry } from '../pattern/validate-geometry'
-import { assemblePattern } from './assemble'
+import { assemblePattern, sidedLabel } from './assemble'
 import { suggestSeams, withSeams } from './auto-sew'
 import { readPatternFile } from './read-pattern'
 import { suggestRoles } from './roles'
@@ -96,4 +96,24 @@ describe('auto-sew our own exports', () => {
       })
     }
   }
+})
+
+describe('names', () => {
+  test('a sided label keeps a name in capitals, and reads on in lower case after a capitalised one', () => {
+    expect(sidedLabel('SLEEVE', 'right')).toBe('Right SLEEVE')
+    expect(sidedLabel('Sleeve', 'left')).toBe('Left sleeve')
+    expect(sidedLabel('sleeve', 'right')).toBe('Right sleeve')
+    expect(sidedLabel('Left cuff', 'right')).toBe('Left cuff')
+  })
+
+  test('once roles are known, seams name the edges a pattern maker would: shoulder, side seam, armhole, cap, underarm', () => {
+    const { pattern } = newest()[0]!
+    const { seams } = importBack({ pattern, kind: 'dxf' })
+    const labels = seams.map((entry) => entry.label)
+    expect(labels).toContain('Front (left shoulder) to Back (right shoulder)')
+    expect(labels).toContain('Front (left side seam) to Back (right side seam)')
+    expect(labels.some((label) => /^Front \((left|right) armhole\) to (Left|Right) sleeve \(cap, (left|right) half\)$/.test(label))).toBe(true)
+    expect(labels).toContain('Right sleeve, closed')
+    expect(labels.join(' ')).not.toMatch(/\b(top|bottom|edge)\)/)
+  })
 })

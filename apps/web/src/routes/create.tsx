@@ -1,5 +1,5 @@
 import { Link, createFileRoute, redirect, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
-import { type CSSProperties, type ReactNode, Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
@@ -10,10 +10,12 @@ import { CommandPalette, useCommandPalette } from '../components/editor/CommandP
 import { IS_APPLE_KEYBOARD, STUDIO_SHORTCUT } from '../lib/studio-keys'
 import { ChevronDown, Search } from 'lucide-react'
 import { StudioExit } from '../components/editor/StudioExit'
+import { StudioHeading } from '../components/editor/StudioHeading'
 import { UndoRedo } from '../components/editor/UndoRedo'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
 import { StudioHint } from '../components/editor/StudioHint'
+import { AdvancedShape, GuestFirstRun, isGuestFirstRun, nothingOnGarment } from '../components/editor/GuestFirstRun'
 import { GraphicLibrary } from '../components/editor/GraphicLibrary'
 import { LayerRail } from '../components/editor/LayerRail'
 import { StudioAnnouncer } from '../components/editor/StudioAnnouncer'
@@ -74,6 +76,7 @@ import {
 } from '../lib/create-steps'
 import { parseCreateSearch, parseCreateStep } from '../lib/create-search'
 import { takeGuestAdoptFailure } from '../lib/guest-adopt'
+import { currentGuestDraft, openLandingHandoff, restoreGuestDraft } from '../lib/guest-draft'
 import { loadPublicationStatus, resetPublicationStatus } from '../lib/publication-status'
 import { loadDraft, saveDraft } from '../lib/design-draft'
 import { createDesign, getDesign } from '../lib/designs-api'
@@ -119,6 +122,7 @@ import {
 import { track, trackAssumptionOnce } from '../lib/assumption-events'
 import { useStudioMode } from '../lib/studio-mode'
 import { useMoodBoard } from '../lib/mood-board-shared'
+import { toolPanel } from '../components/ui/ToolBoundary'
 import { layersDockCollapsed, useStudioChromePrefs } from '../lib/studio-chrome-prefs'
 import { MOOD_BOARD } from '../lib/studio-flags'
 import { cn } from '../lib/cn'
@@ -126,11 +130,11 @@ import { cn } from '../lib/cn'
 // The mood board loads only when it is opened: the studio's first load doesn't pay for it.
 // Only in a build with it on: `MOOD_BOARD` (studio-flags.ts) written out, since
 // only the literal env read is folded early enough to leave the chunk out.
-const MoodBoard = import.meta.env.VITE_FLP_MOOD_BOARD === 'true' ? lazy(() => import('../components/editor/MoodBoard')) : null
+const MoodBoard = import.meta.env.VITE_FLP_MOOD_BOARD === 'true' ? toolPanel(() => import('../components/editor/MoodBoard')) : null
 // Trims anywhere's panel, the same way: only in a build with `VITE_FLP_TRIMS`, and only once the tool is opened.
-const TrimsPanel = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => import('../components/trims/TrimsPanel')) : null
+const TrimsPanel = import.meta.env.VITE_FLP_TRIMS === 'true' ? toolPanel(() => import('../components/trims/TrimsPanel')) : null
 // The virtual shoot (FLV2-09 pilot), the same way: only in a build with `VITE_FLP_SHOOT`, loaded on Preview.
-const VirtualShoot = import.meta.env.VITE_FLP_SHOOT === 'true' ? lazy(() => import('../components/editor/VirtualShoot')) : null
+const VirtualShoot = import.meta.env.VITE_FLP_SHOOT === 'true' ? toolPanel(() => import('../components/editor/VirtualShoot')) : null
 
 export const Route = createFileRoute('/create')({
   validateSearch: (
@@ -249,6 +253,8 @@ function AtelierHome() {
   const setStructural = useEditorStore((state) => state.setStructural)
   const studioView = useEditorStore((state) => state.studioView)
   const canPaint = garmentCanPaint({ garmentId })
+  const blank = useEditorStore((state) => nothingOnGarment({ layers: state.document.layers }))
+  const guestFirstRun = isGuestFirstRun({ signedIn, opened: Boolean(cloudId || remixId), step: createStep, canPaint, blank })
   const lgUp = useLgUp()
   const moodBoardOpen = useMoodBoard((state) => state.open)
   const cloudDesignId = useEditorStore((state) => state.cloud?.designId ?? null)
@@ -457,6 +463,11 @@ function AtelierHome() {
 
     landingHandoffApplied.current = true
 
+    // The tee a new design opens on, with the sketch's colour already on it.
+    if (openLandingHandoff({ handoff })) {
+      return
+    }
+
     useEditorStore.getState().hydrateDocument({
       document: handoff.document,
       garmentId: handoff.garmentId,
@@ -571,10 +582,7 @@ function AtelierHome() {
         }
 
         const step = useEditorStore.getState().createStep
-        useEditorStore.getState().hydrateDocument({
-          document: draft.document,
-          garmentId: draft.garmentId,
-        })
+        restoreGuestDraft({ draft })
         // Opening the draft keeps the step the link asked for.
         useEditorStore.getState().setCreateStep({ createStep: step })
       })
@@ -596,10 +604,8 @@ function AtelierHome() {
         return
       }
 
-      void saveDraft({
-        garmentId: state.garmentId,
-        document: state.document,
-      })
+      // The canonical document too, so a reload opens the same garment and marks.
+      void saveDraft(currentGuestDraft())
     }, 800)
 
     return () => {
@@ -778,6 +784,7 @@ function AtelierHome() {
         */}
         <div ref={headerRef} className={studioHeaderClass()} data-studio-part="header">
           <div className={studioBarStartClass()}>
+            <StudioHeading />
             <StudioExit />
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveStatus /> : null}
@@ -937,7 +944,10 @@ function AtelierHome() {
               data-hint-keep-clear
               data-studio-part="tools"
             >
-              {cloudStatus === 'loaded' ? <StudioHint /> : null}
+              {/* A guest's blank first run has its own one line; the hints follow once something is on. */}
+              {guestFirstRun ? <GuestFirstRun /> : null}
+              {/* Guests get the hints too (beginner audit, 10 Dec): only once an opened design has loaded. */}
+              {!guestFirstRun && (cloudStatus === 'loaded' || (!cloudId && !signedIn)) ? <StudioHint guest={!signedIn} /> : null}
               {showsSilhouetteRail({ step: createStep }) ? (
                 <SilhouetteSwitch />
               ) : null}
@@ -946,7 +956,14 @@ function AtelierHome() {
               ) : null}
               {showsStructureRail({ step: createStep }) &&
               (!isCanonicalGarment({ garmentId }) || shapeEditable || patternable) ? (
-                <StructureRail />
+                // Folded away for a guest; a signed-in designer keeps them open.
+                signedIn ? (
+                  <StructureRail />
+                ) : (
+                  <AdvancedShape>
+                    <StructureRail />
+                  </AdvancedShape>
+                )
               ) : null}
               {showsDesignRails({ step: createStep }) && canPaint ? (
                 <>
@@ -964,7 +981,7 @@ function AtelierHome() {
                   {/* At lg they hold the column's foot instead (`studioLayersDockClass`). */}
                   {lgUp ? null : (
                     <>
-                      <LayerRail />
+                      <LayerRail starters={!guestFirstRun} />
                       <HistoryPanel />
                     </>
                   )}
@@ -1024,7 +1041,7 @@ function AtelierHome() {
                 </button>
                 {layersDockFolded ? null : (
                   <div id={layersDockId} className={studioLayersDockBodyClass()}>
-                    <LayerRail />
+                    <LayerRail starters={!guestFirstRun} />
                     <HistoryPanel />
                   </div>
                 )}
@@ -1094,7 +1111,7 @@ function AtelierHome() {
                 />
               ) : null}
             </div>
-            {/* Below lg the tools are a bar along the bottom: four tools and More. */}
+            {/* Below lg the tools are a bar along the bottom: Colour, four tools and More. */}
             <div className={studioPhoneBarClass()} data-studio-part="bar">
               <StudioRail variant="bar" />
             </div>

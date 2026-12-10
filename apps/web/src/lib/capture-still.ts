@@ -190,6 +190,7 @@ export async function renderFromView({
   view,
   type = 'image/jpeg',
   quality = 0.72,
+  sharpen = false,
 }: {
   canvas: HTMLCanvasElement | null
   width: number
@@ -197,6 +198,12 @@ export async function renderFromView({
   view: ({ scene }: { scene: Object3D }) => { position: readonly [number, number, number]; target: readonly [number, number, number] } | null
   type?: 'image/jpeg' | 'image/png' | 'image/webp'
   quality?: number
+  /**
+   * When the canvas's middle holds fewer pixels than `width`×`height`, draw
+   * this one frame at a higher pixel ratio (`sharpenBoost`) rather than
+   * stretch it, so a large picture (the spec sheet's views) is sharp.
+   */
+  sharpen?: boolean
 }): Promise<string> {
   if (!canvas || !isLiveStudioCanvas({ canvas }) || typeof document === 'undefined') {
     return ''
@@ -227,6 +234,8 @@ export async function renderFromView({
   }
 
   const canvasAspect = canvas.width / canvas.height
+  const pixelRatio = gl.getPixelRatio()
+  const boost = sharpen ? sharpenBoost({ canvas, width, height }) : 1
   // A copy of the studio's camera, not `new PerspectiveCamera()`: importing
   // three here would load all of it, not just the classes the app renders.
   const camera = (live as PerspectiveCamera).clone()
@@ -252,6 +261,11 @@ export async function renderFromView({
       outline.visible = false
     }
 
+    if (boost > 1) {
+      // The drawing buffer only; the page's layout keeps its size.
+      gl.setPixelRatio(pixelRatio * boost)
+    }
+
     gl.render(scene, camera)
     const scale = Math.max(width / canvas.width, height / canvas.height)
     const cropWidth = width / scale
@@ -265,6 +279,10 @@ export async function renderFromView({
   } finally {
     for (const outline of outlines) {
       outline.visible = true
+    }
+
+    if (boost > 1) {
+      gl.setPixelRatio(pixelRatio)
     }
 
     // The person's own view, back before the browser shows anything.
@@ -284,6 +302,20 @@ export async function renderFromView({
   return type === 'image/png' ? frame.toDataURL('image/png') : frame.toDataURL(type, quality)
 }
 
+/** Most a sharpened frame multiplies the pixel ratio by, and the longest side its drawing buffer may reach. */
+const SHARPEN_MAX = { boost: 3, side: 4096 }
+
+/**
+ * How much to raise the canvas's pixel ratio for one frame so its middle
+ * holds a `width`×`height` picture: 1 when it already does, never past
+ * `SHARPEN_MAX`.
+ */
+export function sharpenBoost({ canvas, width, height }: { canvas: { width: number; height: number }; width: number; height: number }) {
+  const need = Math.max(width / canvas.width, height / canvas.height)
+  const room = SHARPEN_MAX.side / Math.max(canvas.width, canvas.height)
+  return Math.max(1, Math.min(need, SHARPEN_MAX.boost, room))
+}
+
 /** drei's `<Outlines>` (hover and selection): a mesh drawn with its own outline shader. */
 export function isSelectionOutline(object: Object3D) {
   const material = (object as { isMesh?: boolean; material?: { uniforms?: Record<string, unknown> } }).material
@@ -300,16 +332,21 @@ export function isSelectionOutline(object: Object3D) {
 export async function captureFittedStill({
   canvas,
   preset,
+  frame = STILL_FRAME,
 }: {
   canvas: HTMLCanvasElement | null
   preset: PresentationPreset
+  /** A larger picture of the same 4:5 (the spec sheet's), drawn sharp (`sharpen`) at a higher quality. */
+  frame?: { width: number; height: number }
 }): Promise<string> {
-  const { width, height } = STILL_FRAME
+  const { width, height } = frame
+  const large = frame !== STILL_FRAME
 
   return renderFromView({
     canvas,
     width,
     height,
+    ...(large ? { sharpen: true, quality: 0.86 } : {}),
     view: ({ scene }) => {
       const box = presentedBounds({ root: scene })
       return box ? presentationView({ box, preset, aspect: width / height }) : null
@@ -357,6 +394,7 @@ export async function captureAngleStills({
   presets = LOOK_STILL_PRESETS,
   settleMs = 220,
   onView,
+  frame,
 }: {
   canvas: HTMLCanvasElement | null
   setCameraPreset: ({
@@ -374,6 +412,8 @@ export async function captureAngleStills({
   settleMs?: number
   /** Called before each view is framed, for a progress line ("view 2 of 5"). */
   onView?: ({ index, total }: { index: number; total: number }) => void
+  /** Front, 3/4 and Back larger than the published stills (`captureFittedStill`). */
+  frame?: { width: number; height: number }
 }): Promise<string[]> {
   const stills: string[] = []
 
@@ -393,7 +433,7 @@ export async function captureAngleStills({
       // Front, 3/4 and Back frame the garment as measured, like the share
       // stage; the sleeve views frame their sleeve from the studio's seat.
       const still =
-        (isPresentationPreset(cameraPreset) ? await captureFittedStill({ canvas, preset: cameraPreset }) : '') ||
+        (isPresentationPreset(cameraPreset) ? await captureFittedStill({ canvas, preset: cameraPreset, ...(frame ? { frame } : {}) }) : '') ||
         (await captureFramedStill({ canvas }))
 
       if (still) {

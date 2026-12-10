@@ -28,7 +28,7 @@ import {
 } from '../../lib/shoot/shoot-presets'
 import { announce } from '../../lib/studio-announcer'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
-import { isTryOn } from '../../lib/try-on'
+import { isTryOn, PATTERN_FIGURE_NOTE } from '../../lib/try-on'
 import { buttonClass, chipClass } from '../ui/Button'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { RadioGroup } from '../ui/RadioGroup'
@@ -109,6 +109,7 @@ function goToAvatar() {
 export default function VirtualShoot() {
   const avatarId = useEditorStore((state) => state.avatarId)
   const wearable = useEditorStore((state) => state.garmentId === 'tee' || Boolean(state.document.modelFrame))
+  const pattern = useEditorStore((state) => Boolean(state.document.pattern))
   const ghost = useAvatarDisplay((state) => state.display === 'ghost')
   const [backdropId, setBackdropId] = useState<ShootBackdropId>('studio-white')
   const [picked, setPicked] = useState<ShootAngleId[]>([...DEFAULT_ANGLES])
@@ -240,11 +241,13 @@ export default function VirtualShoot() {
       <p className={chromeMutedClass()} data-testid="virtual-shoot-figure">
         {!wearable
           ? 'This garment is shot on its own.'
-          : !figure
-            ? 'No figure is set, so the garment is shot on its own.'
-            : ghost
-              ? `${figure.label}, but Mannequin is set to Ghost, so the figure is left out of the shots.`
-              : `Figure: ${figure.label}.`}
+          : pattern
+            ? PATTERN_FIGURE_NOTE
+            : !figure
+              ? 'No figure is set, so the garment is shot on its own.'
+              : ghost
+                ? `${figure.label}, but Mannequin is set to Ghost, so the figure is left out of the shots.`
+                : `Figure: ${figure.label}.`}
       </p>
 
       <p id="virtual-shoot-backdrop" className={chromeTextClass()}>

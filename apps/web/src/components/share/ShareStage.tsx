@@ -16,7 +16,10 @@ import { buttonClass, chipClass } from '../ui/Button'
 /**
  * The share page's big view: the front still as the poster, then, once the
  * stills have painted, the design in 3D over it (`ShareViewer`, its own
- * chunk). Without WebGL, or if anything in the 3D view fails, the poster
+ * chunk). On a touch screen the 3D view waits for the visitor's first touch,
+ * key or scroll, so a phone that only looks at the picture never pays for it
+ * (beta audit P2-4: 1.2 s of blocked main thread on a mid-range phone).
+ * Without WebGL, or if anything in the 3D view fails, the poster
  * stays and the stills below are the page. Reduced motion, Save-Data and
  * small devices get a button instead of loading 3D by themselves.
  *
@@ -26,6 +29,33 @@ import { buttonClass, chipClass } from '../ui/Button'
  */
 
 const ShareViewer = lazy(() => import('./ShareViewer'))
+
+/** A phone or tablet: no hover, a finger for a pointer. */
+function touchFirst() {
+  return window.matchMedia?.('(hover: none), (pointer: coarse)').matches ?? false
+}
+
+/** What counts as the visitor engaging with the page. */
+const ENGAGE_EVENTS = ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll'] as const
+
+/** Runs `run` once, on the first touch, key, wheel or scroll anywhere on the page. */
+function afterFirstEngagement({ run }: { run: () => void }) {
+  const stop = () => {
+    for (const type of ENGAGE_EVENTS) {
+      window.removeEventListener(type, start, true)
+    }
+  }
+  function start() {
+    stop()
+    run()
+  }
+
+  for (const type of ENGAGE_EVENTS) {
+    window.addEventListener(type, start, { capture: true, passive: true })
+  }
+
+  return stop
+}
 
 /**
  * Must match `SHARE_STAGE_CLASS` in `flp-api/share-page.ts`, so the poster doesn't move on load.
@@ -106,8 +136,22 @@ export function ShareStage({
       return
     }
 
-    // The 3D chunk waits for the stills, so it never competes with them.
-    return afterStillsPaint({ run: () => setStage((current) => (current === 'poster' ? 'loading' : current)) })
+    // The 3D chunk waits for the stills, so it never competes with them; on
+    // a touch screen it also waits for the visitor to engage.
+    let cancelIdle: (() => void) | null = null
+    const begin = () => {
+      cancelIdle = afterStillsPaint({ run: () => setStage((current) => (current === 'poster' ? 'loading' : current)) })
+    }
+    const stopWaiting = touchFirst() ? afterFirstEngagement({ run: begin }) : null
+
+    if (!stopWaiting) {
+      begin()
+    }
+
+    return () => {
+      stopWaiting?.()
+      cancelIdle?.()
+    }
   }, [])
 
   // A colourway without a picture exists only in 3D: picking one starts the 3D view where it waits for a press.

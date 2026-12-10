@@ -74,12 +74,17 @@ type CardInput = {
   pageUrl: string
   /** Longest description kept; look cards keep 160. */
   descriptionMax?: number
+  /** Adds `<link rel="canonical">` at `pageUrl`, for a page meant to be found by its own address. */
+  canonical?: boolean
 }
 
 const SITE_NAME = 'Fashion Leader Vote'
 
-/** A shared design's line leads with the title, maker and call to vote; the credit and disclaimer follow while they fit. */
-const SHARE_DESCRIPTION_MAX = 260
+/** What the site is, in one line: a preview's description when a page has nothing of its own to say. */
+export const SITE_TAGLINE = 'Design garments in 3D and put them to the vote.'
+
+/** A shared design's line: the call to vote and who made it, nothing else (benchmark P2-5). */
+const SHARE_DESCRIPTION_MAX = 200
 
 export function lookCardHtml(card: CardInput) {
   return `<!doctype html>
@@ -107,6 +112,7 @@ export function lookCardHead({
   twitterCard = 'summary_large_image',
   pageUrl,
   descriptionMax = 160,
+  canonical = false,
 }: CardInput) {
   const safeTitle = escapeHtml({
     value: title.slice(0, 80) || 'Fashion Leader Vote',
@@ -114,7 +120,7 @@ export function lookCardHead({
   const safeDescription = escapeHtml({
     value:
       (description ?? '').slice(0, descriptionMax) ||
-      (author ? `By ${author.slice(0, 40)}` : 'The house is open.'),
+      (author ? `By ${author.slice(0, 40)}` : SITE_TAGLINE),
   })
   const safeImage = escapeHtml({ value: imageUrl })
   const safePage = escapeHtml({ value: pageUrl })
@@ -128,6 +134,7 @@ export function lookCardHead({
     imageSize: imageWidth && imageHeight ? { width: imageWidth, height: imageHeight } : null,
     safeAlt: imageAlt ? escapeHtml({ value: imageAlt.slice(0, 420) }) : null,
     twitterCard,
+    canonical,
   })
 }
 
@@ -141,6 +148,7 @@ function cardHeadTags({
   imageSize,
   safeAlt,
   twitterCard,
+  canonical,
 }: {
   safeTitle: string
   safeDescription: string
@@ -150,6 +158,7 @@ function cardHeadTags({
   imageSize: { width: number; height: number } | null
   safeAlt: string | null
   twitterCard: 'summary' | 'summary_large_image'
+  canonical: boolean
 }) {
   const size = imageSize
     ? `
@@ -168,11 +177,13 @@ function cardHeadTags({
   return `    <title>${safeTitle === SITE_NAME ? SITE_NAME : `${safeTitle} · ${SITE_NAME}`}</title>
     <meta name="description" content="${safeDescription}" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="${SITE_NAME}" />
     <meta property="og:title" content="${safeTitle}" />
     <meta property="og:description" content="${safeDescription}" />
     <meta property="og:image" content="${safeImage}" />
     <meta property="og:image:type" content="${escapeHtml({ value: imageType })}" />${size}${alt}
-    <meta property="og:url" content="${safePage}" />
+    <meta property="og:url" content="${safePage}" />${canonical ? `
+    <link rel="canonical" href="${safePage}" />` : ''}
     <meta name="twitter:card" content="${twitterCard}" />
     <meta name="twitter:title" content="${safeTitle}" />
     <meta name="twitter:description" content="${safeDescription}" />
@@ -194,12 +205,10 @@ type SharedCard = {
   imageUrl: string
   imageType: string
   /**
-   * True when `imageUrl` is the design's 1200×630 share card
-   * (`share-card.ts`); false for the 4:5 front view older publications use.
+   * True when `imageUrl` is a 1200×630 card (`share-card.ts`, drawn by
+   * `og-card-image.ts`); false for the 4:5 front view a link-only design uses.
    */
   isCard?: boolean
-  /** The garment's CC BY credit, e.g. "Hoodie by Style3D CG, CC BY 4.0". */
-  credit?: string
   /** False for a link-only design: no call to vote. */
   listed?: boolean
 } | null
@@ -214,35 +223,25 @@ export function shareCardHead({ origin, shared }: { origin: string; shared: Shar
 }
 
 /**
- * The preview line: who made it and the call to vote first, since previews
- * show only the start. The credit and disclaimer follow while they fit
- * whole; the page itself always shows both (P02 #180).
+ * The preview line: the call to vote, the title and who made it, and what
+ * the site is (beta audit, 10 Dec). Previews show only the start of it, so
+ * the garment's CC BY credit and the preview disclaimer are on the page
+ * itself (P02 #180), where they are always shown in full, not here.
  */
 export function shareDescription({
   title,
   displayName,
-  credit,
   listed = true,
-  max = SHARE_DESCRIPTION_MAX,
 }: {
   title: string
   displayName: string | null
-  credit?: string
   /** False for a link-only design, which takes no votes. */
   listed?: boolean
-  max?: number
 }) {
-  const name = displayName?.slice(0, 40)
-  const lead = `${title.slice(0, 80).trim() || SITE_NAME}${name ? ` by ${name}` : ''}.`.replace(/([.!?])\.$/, '$1')
-  let line = listed ? `${lead} Vote for it on ${SITE_NAME}.` : `${lead} Shared on ${SITE_NAME}.`
+  const name = displayName?.trim().slice(0, 40)
+  const quoted = `“${title.slice(0, 80).trim() || 'Untitled design'}”${name ? ` by ${name}` : ''}`
 
-  for (const part of [...(credit ? [`${credit}.`] : []), PUBLIC_PREVIEW_DISCLAIMER]) {
-    if (`${line} ${part}`.length <= max) {
-      line = `${line} ${part}`
-    }
-  }
-
-  return line
+  return listed ? `Vote for ${quoted} — designed in 3D on ${SITE_NAME}.` : `${quoted}, designed in 3D on ${SITE_NAME}.`
 }
 
 function shareCard({ origin, shared }: { origin: string; shared: SharedCard }): CardInput {
@@ -264,7 +263,7 @@ function shareCard({ origin, shared }: { origin: string; shared: SharedCard }): 
   return {
     title: shared.title,
     author: shared.displayName ?? '',
-    description: shareDescription({ title: shared.title, displayName: shared.displayName, credit: shared.credit, listed: shared.listed }),
+    description: shareDescription({ title: shared.title, displayName: shared.displayName, listed: shared.listed }),
     descriptionMax: SHARE_DESCRIPTION_MAX,
     imageUrl: shared.imageUrl,
     imageType: shared.imageType,
@@ -276,7 +275,7 @@ function shareCard({ origin, shared }: { origin: string; shared: SharedCard }): 
           twitterCard: 'summary_large_image' as const,
         }
       : {
-          // A portrait still: the large card would crop the garment.
+          // A link-only design's portrait front view: the large card would crop the garment.
           imageAlt: `${byline}, front view`,
           twitterCard: 'summary' as const,
         }),
