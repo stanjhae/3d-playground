@@ -177,13 +177,13 @@ export function ComparePair() {
           <article key={design.slug} className="flv-panel flex min-w-0 flex-col p-2 sm:p-4">
             {/*
               The whole card is the one button: the picture, the name and the
-              Pick label all choose it. Named after its design, so the two
-              differ for a screen reader or voice control (audit).
+              Pick label all choose it. Named by what it shows, the design's
+              name then "Pick this one", so the two differ for a screen reader
+              and voice control finds either by its words (WCAG 2.5.3).
             */}
             <button
               type="button"
               disabled={busy}
-              aria-label={`Pick this one: ${design.title}`}
               onClick={() => void choose({ slug: design.slug })}
               className="group flex min-w-0 flex-1 flex-col gap-2 rounded-xl text-left disabled:cursor-not-allowed disabled:opacity-60 sm:gap-3"
             >
@@ -195,7 +195,7 @@ export function ComparePair() {
                 {design.title}
               </span>
               <span className="hidden font-body text-sm text-flv-muted sm:block">{getGarment({ garmentId: design.garmentId }).label}</span>
-              <span aria-hidden className={cn(buttonClass(), 'mt-auto min-h-9 w-full px-3 sm:min-h-11')}>
+              <span className={cn(buttonClass(), 'mt-auto min-h-9 w-full px-3 sm:min-h-11')}>
                 Pick this one
               </span>
             </button>

@@ -84,10 +84,11 @@ test('signed out, Compare two shows the pair; a pick asks for sign-in and is rec
   await visitor.goto('/vote?mode=compare')
 
   // Two designs with their pictures and names, and no sign-in prompts in the way.
-  const picks = visitor.getByRole('button', { name: /^Pick this one/ })
+  const picks = visitor.getByRole('button', { name: /Pick this one$/ })
   await expect(picks).toHaveCount(2)
-  // Each card is one button named after its design (picture, name and Pick label), side by side at any width.
-  await expect(picks.nth(0)).toHaveAccessibleName(/^Pick this one: .+/)
+  // Each card is one button named by what it shows, its design's name then the
+  // Pick label (so voice control finds it by either), side by side at any width.
+  await expect(picks.nth(0)).toHaveAccessibleName(/^.+ Pick this one$/)
   await expect(picks.nth(0).locator('img')).toHaveCount(1)
   await expect(picks.nth(1).locator('img')).toHaveCount(1)
   await expect(visitor.getByRole('link', { name: 'Sign in to vote' })).toHaveCount(0)

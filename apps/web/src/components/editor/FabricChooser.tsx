@@ -1,4 +1,3 @@
-import { useId } from 'react'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
@@ -63,7 +62,6 @@ export function FabricGrid({
   const baseFabricId = useEditorStore((state) => (state.baseCustomFabric ? null : state.baseFabricId))
   const setBaseFabric = useEditorStore((state) => state.setBaseFabric)
   const tint = useEditorStore((state) => state.overrides.find((entry) => entry.meshName === 'body')?.color ?? '#f3efe6')
-  const hintId = useId()
 
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -75,9 +73,8 @@ export function FabricGrid({
             key={id}
             type="button"
             aria-pressed={selected}
-            // Named for the cloth; its weight is said as a description.
-            aria-label={preset.name}
-            aria-describedby={`${hintId}-${id}`}
+            // Named by what it shows, cloth then weight ("Organza Light"), so
+            // voice control finds it by the words on screen (WCAG 2.5.3).
             data-fabric-id={id}
             onClick={() => {
               setBaseFabric({ fabricId: id })
@@ -99,7 +96,7 @@ export function FabricGrid({
             />
             <span className="flex min-w-0 flex-col items-start leading-tight">
               <span>{preset.name}</span>
-              <span id={`${hintId}-${id}`} className="font-body text-[0.6rem] tracking-[0.06em] text-flv-muted normal-case">
+              <span className="font-body text-[0.6rem] tracking-[0.06em] text-flv-muted normal-case">
                 {weight}
               </span>
             </span>
