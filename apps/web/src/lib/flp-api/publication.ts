@@ -1441,84 +1441,21 @@ async function withPublicNames<T extends { display_name: string | null; owner_ha
   )
 }
 
-/** Picks read for one board, at most: past it the records are left out rather than read slowly. */
-const RECORD_PICKS_LIMIT = 10_000
-const RECORD_PAGE = 1_000
-/** Distinct pickers looked up for one board, at most (one age read each). */
-const RECORD_PICKERS_LIMIT = 300
-
 /**
  * Each design's counted head-to-head record in the window: the picks
- * `flp_board_ranked` scores, from accounts at least a day old (the vote
- * rule), so a card's "won 3 of 4 matchups" is what its rank rests on.
- * Read here rather than in the ranking query, which has no columns for it.
- * Null when it can't be read in full; the board then shows votes only.
+ * `flp_board_ranked` scores (accounts at least a day old, the vote rule),
+ * so a card's "won 3 of 4 matchups" is what its rank rests on. One
+ * aggregate read (`flp_board_records`). Null when it can't be read; the
+ * board then shows votes only.
  */
-async function matchupRecords({ admin, since }: { admin: SupabaseClient; since: Date | null }): Promise<Map<string, MatchupRecord> | null> {
-  const picks: { voter_id: string; slug_low: string; slug_high: string; chosen_slug: string }[] = []
+async function matchupRecords({ admin, window }: { admin: SupabaseClient; window: BoardWindow }): Promise<Map<string, MatchupRecord> | null> {
+  const { data, error } = await admin.rpc('flp_board_records', { p_window: window })
 
-  for (let from = 0; from < RECORD_PICKS_LIMIT; from += RECORD_PAGE) {
-    let query = admin.from('publication_comparisons').select('voter_id, slug_low, slug_high, chosen_slug')
-
-    if (since) {
-      query = query.gte('created_at', since.toISOString())
-    }
-
-    const { data, error } = await query.order('created_at').order('voter_id').order('slug_low').order('slug_high').range(from, from + RECORD_PAGE - 1)
-
-    if (error || !data) {
-      return null
-    }
-
-    picks.push(...(data as typeof picks))
-
-    if (data.length < RECORD_PAGE) {
-      break
-    }
-
-    if (from + RECORD_PAGE >= RECORD_PICKS_LIMIT) {
-      return null
-    }
-  }
-
-  const pickers = [...new Set(picks.map((pick) => pick.voter_id))]
-
-  if (pickers.length > RECORD_PICKERS_LIMIT) {
+  if (error || !Array.isArray(data)) {
     return null
   }
 
-  const now = Date.now()
-  const counted = new Set<string>()
-
-  // A few at a time, so a busy board stays one short wait.
-  for (let start = 0; start < pickers.length; start += 20) {
-    const batch = pickers.slice(start, start + 20)
-    const reads = await Promise.all(batch.map((picker) => admin.rpc('flp_votes_count_from', { p_voter_id: picker })))
-
-    for (const [index, { data, error }] of reads.entries()) {
-      if (error) {
-        return null
-      }
-
-      // Auth always sets created_at; no time (or -infinity) reads as an old account, as in the ranking.
-      const from = typeof data === 'string' ? Date.parse(data) : Number.NaN
-
-      if (Number.isNaN(from) || from <= now) {
-        counted.add(batch[index]!)
-      }
-    }
-  }
-
-  const records = new Map<string, MatchupRecord>()
-  const record = (slug: string) => records.get(slug) ?? records.set(slug, { won: 0, lost: 0 }).get(slug)!
-
-  for (const pick of picks) {
-    if (!counted.has(pick.voter_id)) continue
-    record(pick.chosen_slug).won += 1
-    record(pick.chosen_slug === pick.slug_low ? pick.slug_high : pick.slug_low).lost += 1
-  }
-
-  return records
+  return new Map((data as { slug: string; won: number; lost: number }[]).map((row) => [row.slug, { won: row.won, lost: row.lost }]))
 }
 
 /**
@@ -1556,11 +1493,9 @@ export async function readBoard({
       throw error
     }
 
-    // The same windows as `flp_board_ranked`: the last 7 or 30 days.
-    const days = window === 'week' ? 7 : window === 'month' ? 30 : null
     const [rows, records] = await Promise.all([
       withPublicNames({ admin, rows: (data ?? []) as BoardRow[] }),
-      matchupRecords({ admin, since: days ? new Date(Date.now() - days * 24 * 60 * 60 * 1000) : null }),
+      matchupRecords({ admin, window: window as BoardWindow }),
     ])
     const designs = rows.map((row) => ({
       ...boardEntry(row),
