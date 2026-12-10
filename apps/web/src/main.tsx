@@ -20,7 +20,6 @@ import { track } from './lib/assumption-events'
 import { whenEditorStoreLoads } from './lib/editor-store-handle'
 import { createErrorReporter, installWindowHandlers, sendToTunnel } from './lib/error-reporter'
 import { sentryDsn } from './lib/sentry-config'
-import { installStaleChunkReload } from './lib/stale-chunk-reload'
 import { installStudioAnalytics, watchErrorMessages } from './lib/studio-analytics'
 import { startWebVitals } from './lib/web-vitals'
 import { routeTree } from './routeTree.gen'
@@ -53,8 +52,6 @@ const report = createErrorReporter({
   },
 })
 installWindowHandlers({ target: window, report })
-// A tab left open across a deploy reloads once for the new build's chunks.
-installStaleChunkReload({ target: window, storage: () => window.sessionStorage, reload: () => window.location.reload() })
 
 const dsn = sentryDsn({ env: import.meta.env })
 
