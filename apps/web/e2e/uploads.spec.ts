@@ -84,6 +84,20 @@ test('a small image placed large warns it may print blurry; a large one prints s
   await upload({ page, name: 'large.png', buffer: await pagePng({ page, size: 3000 }) })
   await expect(page.getByTestId('print-quality')).toHaveAttribute('data-quality', 'sharp')
   await expect(page.getByTestId('print-quality')).toContainText('Prints sharp at this size')
+
+  // Its real size and place beside the shares of the side (expert audit P1-4), in cm or inches.
+  const size = page.getByTestId('print-size')
+  await expect(size).toContainText(/On the cloth: W/)
+  await expect(size).toContainText(/× H \d+\.\d cm/)
+  await expect(page.getByTestId('print-position')).toContainText(/top edge \d+\.\d cm (below|above) the top of the side; (centred on|centre \d+\.\d cm (left|right) of) the side’s centre line/)
+  const width = size.getByRole('textbox', { name: 'Print width, centimetres' })
+  await width.fill('20')
+  await width.press('Enter')
+  await expect(size).toHaveAttribute('data-width-cm', /^(19\.[5-9]|20\.[0-4])$/)
+  await size.getByRole('button', { name: 'Inches' }).click()
+  await expect(size.getByRole('textbox', { name: 'Print width, inches' })).toHaveValue(/^7\.[7-9]$/)
+  // One setting for the studio, kept in this browser.
+  expect(await page.evaluate(() => window.localStorage.getItem('flv.studio.printUnit'))).toBe('in')
 })
 
 test('an earlier upload is placed again from the tray without uploading it twice', async ({ page, context }) => {

@@ -51,6 +51,10 @@ test('the 3D model, spec sheet and pattern pieces each download as their own fil
   expect(pack.head.startsWith('%PDF-1.4')).toBe(true)
   expect(pack.bytes.subarray(-6).toString('latin1')).toContain('%%EOF')
   await expect(files).toContainText('Spec sheet downloaded.')
+  // The placement table and a Pantone field per colour (expert audit P1-3); the PDF's text is plain.
+  const packText = pack.bytes.toString('latin1')
+  expect(packText).toContain('(Artwork placement) Tj')
+  expect(packText).toMatch(/Pantone TCX: _+/)
 
   // Pattern mode: the pieces drape, and the pattern files appear.
   const url = new URL(page.url())

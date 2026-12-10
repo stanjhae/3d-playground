@@ -2,12 +2,13 @@ import { describe, expect, test } from 'vitest'
 
 import { GOLDEN_DOCUMENT } from '../canonical-fixtures'
 import { fixtureTeePattern } from '../pattern/pattern-fixtures'
+import { artworkPlacements } from './artwork-placement'
 import { BAKE_BORDER, bakedPrintUv } from './garment-glb'
 import { exportPieces } from './pattern-pieces'
-import { A4_LANDSCAPE, PT_PER_MM, PdfDocument, fitText, jpegBytesOf, rgb, textWidth, winAnsiBytes } from './pdf-writer'
-import { techPackPdf } from './tech-pack'
+import { A4_LANDSCAPE, PT_PER_MM, PdfDocument, fitText, jpegBytesOf, jpegSize, rgb, textWidth, winAnsiBytes } from './pdf-writer'
+import { localDay, techPackPdf } from './tech-pack'
 import { PATTERN_SCALES, choosePatternScale, packPieces, wrapText } from './tech-pack-layout'
-import { designColors, shapeRows, techPackSpec } from './tech-pack-spec'
+import { designColors, placementSection, shapeRows, techPackSpec } from './tech-pack-spec'
 
 const latin1 = (bytes: Uint8Array) => Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
 
@@ -160,12 +161,48 @@ describe('tech pack spec', () => {
     const flat = sections.flatMap((section) => section.rows.map((row) => `${row.label}: ${row.value}`)).join('\n')
     expect(flat).toContain('T-shirt (template tee-crew-short v1)')
     expect(flat).toContain('Fabric: Cotton')
-    expect(flat).toContain('Stripes: #111318 / #f4ead4, every 8% of the side, at 45°')
+    expect(flat).toContain('Stripes: #111318 / #f4ead4, every 8% of the side (about 5.6 cm), at 45°')
     expect(flat).toContain('Front · Paint: 2 strokes, #1a1c22')
     expect(flat).toContain('Front · Image: Crest: Uploaded image asset_3f9a1c22b7')
     expect(flat).toMatch(/Back · Text: "Café 26", Serif \(Cormorant Garamond 600\), #c4a15a/)
     expect(flat).toContain('Serif: Cormorant Garamond 600, @fontsource/cormorant-garamond, OFL-1.1')
-    expect(sections[1]!.rows[0]!.swatches).toEqual(['#111318', '#f4ead4', '#abcdef', '#1a1c22', '#c4a15a'])
+    // One row per colour, each with its swatch and a Pantone TCX reference to write in.
+    expect(sections[1]!.rows.map((row) => row.swatches)).toEqual([['#111318'], ['#f4ead4'], ['#abcdef'], ['#1a1c22'], ['#c4a15a']])
+    expect(sections[1]!.rows[0]).toMatchObject({ label: 'Colour 1', value: expect.stringMatching(/^#111318 · Pantone TCX: _+$/) })
+  })
+
+  test('a stripe’s repeat in cm where the model measures it, beside the share of the side', () => {
+    const document = { ...GOLDEN_DOCUMENT, template: { id: 'tee-crew-short', version: 7 } }
+    const flat = techPackSpec({ document, garmentLabel: 'T-shirt' }).flatMap((section) => section.rows.map((row) => `${row.label}: ${row.value}`)).join('\n')
+    expect(flat).toContain('Stripes: #111318 / #f4ead4, every 9.3 cm (8% of the side), at 45°')
+  })
+
+  test('no fabric chosen: a Pattern-mode sheet says the cloth it is draped and cut in (expert audit P1-3)', () => {
+    const sections = techPackSpec({ document: { ...GOLDEN_DOCUMENT, pattern: fixtureTeePattern() }, garmentLabel: 'T-shirt' })
+    const rows = sections.flatMap((section) => section.rows)
+    expect(rows.find((row) => row.label === 'Fabric')!.value).toMatch(/^Not chosen \(draped and cut as [a-z, ]+\)$/)
+    expect(rows.find((row) => row.label === 'Main fabric')!.value).toMatch(/^Not chosen \(draped and cut as /)
+    // Without a pattern nothing is draped: just not chosen.
+    expect(techPackSpec({ document: GOLDEN_DOCUMENT, garmentLabel: 'T-shirt' })[0]!.rows.find((row) => row.label === 'Fabric')!.value).toBe('Not chosen')
+  })
+
+  test('artwork placement: each image and word by side, in cm, with its turn and an upload’s ppi', () => {
+    const section = placementSection({
+      document: GOLDEN_DOCUMENT,
+      placements: [
+        { layerId: 'image-front', placement: { widthCm: 28, heightCm: 21, belowTopCm: 7.5, fromCentreCm: 0, measured: true }, rotationDeg: 0, ppi: { dpi: 241, quality: 'sharp' }, vector: false },
+        { layerId: 'text-back', placement: { widthCm: 20.04, heightCm: 6, belowTopCm: 10, fromCentreCm: -3.2, measured: false }, rotationDeg: -15, ppi: null, vector: true },
+        { layerId: 'not-in-the-document', placement: { widthCm: 1, heightCm: 1, belowTopCm: 0, fromCentreCm: 0, measured: true }, rotationDeg: 0, ppi: null, vector: true },
+      ],
+    })
+    expect(section.title).toBe('Artwork placement')
+    expect(section.table!.rows).toEqual([
+      ['Front', 'Crest: Uploaded image asset_3f9a1c22b7', '28.0 × 21.0 cm (11.0 × 8.3 in)', '7.5 cm', 'Centred', '0°', '241 ppi'],
+      ['Back', expect.stringMatching(/^Text "Café 26"/), '~20.0 × 6.0 cm (7.9 × 2.4 in)', '~10.0 cm', '~3.2 cm left', '-15°', 'Vector: any size'],
+    ])
+    expect(placementSection({ document: GOLDEN_DOCUMENT, placements: [] }).rows[0]!.value).toBe('No images or words placed')
+    // Only with placements given: an old caller's sheet is unchanged.
+    expect(techPackSpec({ document: GOLDEN_DOCUMENT, garmentLabel: 'T-shirt' }).map((entry) => entry.title)).not.toContain('Artwork placement')
   })
 
   test('names library graphics with their credit', () => {
@@ -223,10 +260,52 @@ describe('tech pack PDF', () => {
     expect(text).toContain('(Specification) Tj')
     expect(text).toContain('(Pattern pieces \\267 scale 1:5) Tj')
     expect((text.match(/\/Subtype \/Image/g) ?? []).length).toBe(3)
+    // The footer's day is the maker's own (local), as in the file's name.
+    expect(text).toContain(`sampling draft \\267 ${localDay(new Date('2026-11-30T00:00:00Z'))}`)
     // The 100 mm scale bar is 100 mm / 5 long.
     const bar = Math.round(((100 * PT_PER_MM) / 5 + 36) * 100) / 100
     expect(text).toContain(`${bar} `)
   })
+})
+
+test('measures each placed upload, graphic and word on its side, an upload with its ppi', () => {
+  const template = { id: 'tee-crew-short', version: 7 }
+  const base = { panel: 'front', x: 0.5, y: 0.7, scale: 0.4, opacity: 1, visible: true }
+  const placements = artworkPlacements({
+    document: {
+      layers: [
+        { ...base, id: 'upload', kind: 'graphic', src: 'blob:u', rotation: Math.PI / 12 },
+        { ...base, id: 'library', kind: 'graphic', src: '/graphics/star.svg', rotation: -Math.PI },
+        { ...base, id: 'word', kind: 'text', content: 'HELLO', face: 'sans', color: '#000000', rotation: 0 },
+        { id: 'fill', kind: 'fill', panel: 'front', source: { kind: 'pattern', patternId: 'stripe', colors: ['#000000', '#ffffff'] }, tile: 0.1, rotation: 0, opacity: 1, visible: true },
+      ],
+    },
+    template,
+    uploads: new Map([['upload', { width: 2400, height: 2400 }]]),
+  })
+  expect(placements.map((entry) => entry.layerId)).toEqual(['upload', 'library', 'word'])
+  const [upload, library, word] = placements
+  // The tee's front is measured at 56.4 cm across.
+  expect(upload!.placement).toMatchObject({ measured: true })
+  expect(upload!.placement.widthCm).toBeCloseTo(0.4 * 56.4, 0)
+  expect(upload!.rotationDeg).toBe(15)
+  expect(upload!.ppi!.dpi).toBe(Math.round(Math.min(2400 / (upload!.placement.widthCm / 2.54), 2400 / (upload!.placement.heightCm / 2.54))))
+  expect(upload!.vector).toBe(false)
+  expect(library).toMatchObject({ vector: true, ppi: null, rotationDeg: 180 })
+  expect(word).toMatchObject({ vector: true, ppi: null })
+})
+
+test('the footer day is local, not UTC (expert audit P1-3)', () => {
+  // 23:30 on 9 Dec local is the 9th, whatever UTC says.
+  expect(localDay(new Date(2026, 11, 9, 23, 30))).toBe('2026-12-09')
+  expect(localDay(new Date(2026, 11, 10, 0, 30))).toBe('2026-12-10')
+})
+
+test('reads a JPEG’s size from its frame header', () => {
+  // SOI, an APP0 segment, then SOF0 of a 1200 × 1500 frame.
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x05, 0xdc, 0x04, 0xb0, 0x03, 0x01, 0x22, 0x00])
+  expect(jpegSize(bytes)).toEqual({ width: 1200, height: 1500 })
+  expect(jpegSize(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]))).toBeNull()
 })
 
 describe('GLB print UVs', () => {

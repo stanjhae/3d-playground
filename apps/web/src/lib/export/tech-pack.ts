@@ -255,6 +255,15 @@ function patternPages(pdf: PdfDocument, pieces: readonly ExportPiece[], frame: F
   }
 }
 
+/**
+ * The day as the person making the sheet sees it (YYYY-MM-DD), the same day
+ * as the file's name (`exportFileName`): the UTC day read "9 Dec" on a sheet
+ * made on the 10th east of Greenwich (expert audit P1-3).
+ */
+export function localDay(date: Date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
+}
+
 export function techPackPdf({
   title,
   date,
@@ -276,7 +285,7 @@ export function techPackPdf({
   pieces: readonly ExportPiece[]
 }) {
   const pdf = new PdfDocument({ title: `${title || 'Untitled design'}: spec sheet`, date })
-  const frame = { title, date: date.toISOString().slice(0, 10), designer }
+  const frame = { title, date: localDay(date), designer }
 
   if (views.length > 0) {
     picturesPage(pdf, views, '3D views', frame)

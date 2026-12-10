@@ -6,8 +6,10 @@ import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize } from '../fit-estimate.ts'
 import { shapeSpecFor } from '../garment-shape-params.ts'
 import { partLabel } from '../garments.ts'
 import { GRAPHIC_ASSETS } from '../graphics-library.ts'
+import { CM_PER_INCH, repeatCm } from '../print-resolution.ts'
 import { resolveTemplate } from '../template-manifest.ts'
 import { TEXT_FACE_CATALOGUE } from '../text-face-catalogue.ts'
+import type { ArtworkPlacement } from './artwork-placement.ts'
 import { SEAM_ALLOWANCE_MM, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import type { CanonicalPattern, PatternCollar } from '../pattern/pattern-document.ts'
 import { pocketPrintText, sewnEdgesText, trimName } from '../pattern/trims.ts'
@@ -104,23 +106,58 @@ function turnText({ angle }: { angle?: number }) {
   return angle ? `, at ${Math.round((angle * 180) / Math.PI)}°` : ''
 }
 
+/** One base repeat, in cm on the cloth beside the share of the side, where the template measures it. */
+function repeatText({ document, period }: { document: CanonicalDocument; period: number }) {
+  const share = `${Math.round(period * 100)}% of the side`
+  const repeat = repeatCm({ template: document.template, period, patternMode: Boolean(document.pattern) })
+  return !repeat ? share : repeat.measured ? `${cmText(repeat.cm)} (${share})` : `${share} (about ${cmText(repeat.cm)})`
+}
+
+/** Centimetres, one decimal; never "-0.0". */
+function cmText(cm: number) {
+  const rounded = Math.round(cm * 10) / 10
+  return `${(rounded === 0 ? 0 : rounded).toFixed(1)} cm`
+}
+
+/**
+ * The cloth each piece is draped and cut in, as the drape picks it: a
+ * piece's own, else the design's fabric, else jersey (`build-cloth.ts`).
+ */
+function drapedCloths({ document }: { document: CanonicalDocument }) {
+  const fallback = designPatternFabric({ fabricId: document.base.fabric }) ?? 'jersey'
+  return unique((document.pattern?.pieces ?? []).map((piece) => piece.fabric ?? fallback))
+}
+
+/**
+ * The fabric's name. With none chosen, a Pattern-mode design is still
+ * draped and cut in a cloth (jersey by default), so the sheet says which
+ * rather than leave "Not chosen" beside "Cut in Jersey" (expert audit P1-3).
+ */
+function fabricText({ document }: { document: CanonicalDocument }) {
+  if (document.base.fabric) {
+    return getFabricById({ id: document.base.fabric })?.name ?? document.base.fabric
+  }
+
+  const cloths = drapedCloths({ document })
+  return cloths.length ? `Not chosen (draped and cut as ${cloths.join(', ')})` : 'Not chosen'
+}
+
 function baseRows({ document }: { document: CanonicalDocument }): SpecRow[] {
   const { base } = document
-  const fabric = base.fabric ? (getFabricById({ id: base.fabric })?.name ?? base.fabric) : 'Not chosen'
-  const rows: SpecRow[] = [{ label: 'Fabric', value: fabric }]
+  const rows: SpecRow[] = [{ label: 'Fabric', value: fabricText({ document }) }]
 
   switch (base.kind) {
     case 'solid':
       rows.push({ label: 'Colour', value: base.color, swatches: [base.color] })
       break
     case 'stripes':
-      rows.push({ label: 'Stripes', value: `${base.colors.join(' / ')}, every ${Math.round(base.period * 100)}% of the side, at ${Math.round((base.angle * 180) / Math.PI)}°`, swatches: [...base.colors] })
+      rows.push({ label: 'Stripes', value: `${base.colors.join(' / ')}, every ${repeatText({ document, period: base.period })}, at ${Math.round((base.angle * 180) / Math.PI)}°`, swatches: [...base.colors] })
       break
     case 'check':
-      rows.push({ label: 'Check', value: `${base.colors.join(' / ')}, every ${Math.round(base.period * 100)}% of the side${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
+      rows.push({ label: 'Check', value: `${base.colors.join(' / ')}, every ${repeatText({ document, period: base.period })}${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
       break
     case 'motif':
-      rows.push({ label: 'Motif', value: `${MOTIF_LABELS[base.motif] ?? base.motif} ${base.colors.join(' / ')}, every ${Math.round(base.period * 100)}% of the side${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
+      rows.push({ label: 'Motif', value: `${MOTIF_LABELS[base.motif] ?? base.motif} ${base.colors.join(' / ')}, every ${repeatText({ document, period: base.period })}${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
       break
   }
 
@@ -244,7 +281,7 @@ function mainColor({ document }: { document: CanonicalDocument }) {
  * Care symbols are the designer's to choose: the sheet never picks them.
  */
 export function bomRows({ document, pattern = null, trimRows = [] }: { document: CanonicalDocument; pattern?: CanonicalPattern | null; trimRows?: readonly SpecRow[] }): SpecRow[] {
-  const preset = document.base.fabric ? (getFabricById({ id: document.base.fabric })?.name ?? document.base.fabric) : null
+  const preset = document.base.fabric ? fabricText({ document }) : null
   const fallback = designPatternFabric({ fabricId: document.base.fabric })
   const byCloth = new Map<string, string[]>()
 
@@ -258,7 +295,7 @@ export function bomRows({ document, pattern = null, trimRows = [] }: { document:
   const color = mainColor({ document })
   const lower = pattern ? !pattern.pieces.some((piece) => piece.place.anchor === 'front' || piece.place.anchor === 'back') : false
   return [
-    { label: 'Main fabric', value: `${preset ?? 'Not chosen'}${preset ? ' (the studio’s fabric)' : ''}. Composition and weight: to fill in`, swatches: [color] },
+    { label: 'Main fabric', value: `${preset ? `${preset} (the studio’s fabric)` : fabricText({ document })}. Composition and weight: to fill in`, swatches: [color] },
     ...[...byCloth].map(([cloth, labels]) => ({ label: `Cut in ${cloth}`, value: labels.join(', ') })),
     ...trimRows,
     { label: 'Thread', value: `Sewing thread matched to the main colour ${color}; type and ticket to agree with the factory`, swatches: [color] },
@@ -362,6 +399,80 @@ export function samplingSections({ pattern, fabricId = null, sizes = FIT_SIZES, 
   ]
 }
 
+/** A size in cm with inches after it, for a factory working in either. */
+function sizeText({ widthCm, heightCm }: { widthCm: number; heightCm: number }) {
+  const inches = (cm: number) => (Math.round((cm / CM_PER_INCH) * 10) / 10).toFixed(1)
+  return `${cmText(widthCm).replace(' cm', '')} × ${cmText(heightCm)} (${inches(widthCm)} × ${inches(heightCm)} in)`
+}
+
+/** What a placed image or word is, by name, for the placement table. */
+function artworkName({ layer }: { layer: CanonicalLayer }) {
+  const name = layer.name ? `${layer.name}: ` : ''
+  const hidden = layer.visible ? '' : ' (hidden)'
+
+  switch (layer.kind) {
+    case 'text':
+      return `${name}Text "${layer.content}"${hidden}`
+    case 'image':
+      return `${name}${imageName({ assetId: layer.assetId })}${hidden}`
+    default:
+      return `${name}${layer.kind}${hidden}`
+  }
+}
+
+/**
+ * Every placed image and word, measured on the cloth (expert audit P1-3):
+ * size, where its top edge and centre sit, its turn, and an upload's pixels
+ * per inch at that size. Measured on the side's print area, as you look at
+ * it, from the template's size for that side; estimated sizes say so.
+ */
+export function placementSection({ document, placements }: { document: CanonicalDocument; placements: readonly ArtworkPlacement[] }): SpecSection {
+  const template = resolveTemplate(document.template)
+  const regions = template.ok ? template.manifest.regions : {}
+  const found = new Map(
+    Object.entries(document.panels).flatMap(([panel, { layers }]) => layers.map((layer) => [layer.id, { panel, layer }] as const)),
+  )
+  const rows = placements.flatMap(({ layerId, placement, rotationDeg, ppi, vector }) => {
+    const entry = found.get(layerId)
+
+    if (!entry) {
+      return []
+    }
+
+    const about = placement.measured ? '' : '~'
+    const across = Math.abs(placement.fromCentreCm) < 0.05 ? 'Centred' : `${cmText(Math.abs(placement.fromCentreCm))} ${placement.fromCentreCm > 0 ? 'right' : 'left'}`
+    const below = placement.belowTopCm >= 0 ? cmText(placement.belowTopCm) : `${cmText(-placement.belowTopCm)} above`
+    const sharpness = vector
+      ? 'Vector: any size'
+      : ppi
+        ? `${ppi.dpi} ppi${ppi.quality === 'sharp' ? '' : ppi.quality === 'soft' ? ' (may print soft)' : ' (will print blurry)'}`
+        : 'Not measured'
+    return [[regions[entry.panel]?.label ?? entry.panel, artworkName({ layer: entry.layer }), `${about}${sizeText(placement)}`, `${about}${below}`, `${about}${across}`, `${rotationDeg}°`, sharpness]]
+  })
+
+  return {
+    title: 'Artwork placement',
+    note: 'On the cloth, as you look at each side, in its print area: each artwork’s own box before any turn. Top edge: measured down from the top of the side. Centre: across from the side’s centre line. ~ marks a side the template doesn’t measure (estimated). Print method: to agree with the factory.',
+    rows: rows.length ? [] : [{ label: '—', value: 'No images or words placed' }],
+    ...(rows.length
+      ? {
+          table: {
+            columns: [
+              { title: 'Side', width: 0.08 },
+              { title: 'Artwork', width: 0.27 },
+              { title: 'Size W × H', width: 0.2 },
+              { title: 'Top edge below the top', width: 0.11, align: 'right' as const },
+              { title: 'Centre from the centre line', width: 0.12, align: 'right' as const },
+              { title: 'Turn', width: 0.06, align: 'right' as const },
+              { title: 'Pixels per inch at size', width: 0.16 },
+            ],
+            rows,
+          },
+        }
+      : {}),
+  }
+}
+
 /** The approvals path, every sign-off left empty for a person to fill in on paper. */
 export function approvalsSection(): SpecSection {
   return {
@@ -389,6 +500,7 @@ export function techPackSpec({
   collar = null,
   garmentTrims = null,
   pattern = null,
+  placements = null,
 }: {
   document: CanonicalDocument
   /** The render document's part colours (`DesignDocument.overrides`). */
@@ -405,6 +517,8 @@ export function techPackSpec({
    * Without one (no Pattern mode) those are left out, with a note.
    */
   pattern?: CanonicalPattern | null
+  /** Each placed image and word measured on the cloth (`artwork-placement.ts`); null leaves the table out. */
+  placements?: readonly ArtworkPlacement[] | null
 }): SpecSection[] {
   const template = resolveTemplate(document.template)
   const regions = template.ok ? template.manifest.regions : {}
@@ -426,7 +540,11 @@ export function techPackSpec({
         ...parts.map((override) => ({ label: partLabel({ meshName: override.meshName }), value: override.color!, swatches: [override.color!] })),
       ],
     },
-    { title: 'Colours', rows: colors.length ? [{ label: `${colors.length} in all`, value: colors.join('  '), swatches: colors }] : [] },
+    {
+      title: 'Colours',
+      note: colors.length ? 'Screen colours (hex). Write in each colour’s Pantone TCX reference once matched to a lab dip.' : undefined,
+      rows: colors.map((color, index) => ({ label: `Colour ${index + 1}`, value: `${color} · Pantone TCX: ____________________`, swatches: [color] })),
+    },
     {
       title: 'Prints by side',
       rows: Object.entries(document.panels).flatMap(([panel, { layers: panelLayers }]) =>
@@ -436,6 +554,7 @@ export function techPackSpec({
         }),
       ),
     },
+    ...(placements ? [placementSection({ document, placements })] : []),
     {
       title: 'Text and fonts',
       rows: faces.map((face) => {
