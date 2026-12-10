@@ -24,6 +24,7 @@ import {
   listMeshes,
   neutraliseBakedCloth,
   stampAncestorNames,
+  stampFabricUvScale,
 } from '../../lib/apply-overrides'
 import {
   createEmptyDocument,
@@ -47,8 +48,9 @@ import { activeOutlineOpacity, ACTIVE_OUTLINE_HOLD_MS, usePanelPointer, watchPan
 import { LIVE_STROKE_CACHE } from '../../lib/studio-flags'
 import { hasTrims } from '../../lib/trims/garment-trims'
 import { textFacesVersion, useTextFacesVersion } from '../../lib/text-faces'
-import { detailNormalMap, resolveDetail } from '../../lib/fabric-detail'
+import { detailNormalMapAt, resolveDetail } from '../../lib/fabric-detail'
 import { useFabricTextures } from '../../lib/fabric-textures'
+import { removeSheerDepth, syncSheerDepth } from '../../lib/sheer-depth'
 import { readGarmentMaterial, useGarmentMaterialProbe } from '../../lib/garment-material-probe'
 import { createClothingMesh } from '../../lib/tee-geometry'
 import { createShapeRig, garmentSpacePositions, shapeMapFor } from '../../lib/garment-shape'
@@ -495,6 +497,7 @@ export function SeatedForm({
   const lerpClock = useRef(1)
   // On-demand rendering: each change below asks for a frame.
   const invalidate = useThree((state) => state.invalidate)
+  const stage = useThree((state) => state.scene)
   // Eight taps are plenty for cloth at the studio's angles, and cheap everywhere.
   const maxAnisotropy = useThree((state) => Math.min(8, state.gl.capabilities?.getMaxAnisotropy?.() ?? 1))
   const atlasRef = useRef<CanvasTexture | null>(null)
@@ -530,6 +533,8 @@ export function SeatedForm({
     root.updateMatrixWorld(true)
     const fromRoot = new Matrix4().copy(root.matrixWorld).invert()
     const toGarment = meshes.map((mesh) => new Matrix4().multiplyMatrices(fromRoot, mesh.matrixWorld))
+    // Each piece's fabric at the cloth's real size (`fabric-scale.ts`).
+    stampFabricUvScale({ meshes, toGarment })
     // Before the graph comes apart: the rig reads each mesh's place in it.
     const shapeRig = createShapeRig({ root, meshes, map: clothDetail ? null : shapeMap })
     const tree = detachChildren({ object: root })
@@ -630,8 +635,9 @@ export function SeatedForm({
         }
 
         const modelOwn = ownNormalMaps.get(material) ?? null
-        const own = modelOwn ?? (clothDetail ? detailNormalMap({ id: 'knit' }) : null)
-        const next = surface === 'preset' ? own : chosen ? detailNormalMap({ id: chosen.id }) : null
+        const uvMm = typeof mesh.userData.fabricUvMm === 'number' ? mesh.userData.fabricUvMm : undefined
+        const own = modelOwn ?? (clothDetail ? detailNormalMapAt({ id: 'knit', uvMm }) : null)
+        const next = surface === 'preset' ? own : chosen ? detailNormalMapAt({ id: chosen.id, uvMm }) : null
         const label = surface === 'preset' ? (modelOwn ? 'own' : own ? 'knit' : 'none') : (chosen?.id ?? 'none')
 
         if (material.normalMap !== next || material.userData.clothDetail !== label) {
@@ -643,6 +649,9 @@ export function SeatedForm({
       }
     }
 
+    // Sheer cloth shows the body behind it, not its own inside (`sheer-depth.ts`).
+    syncSheerDepth({ meshes, scene: stage })
+
     // The studio's garment reports its cloth, so the 3D look is checkable.
     if (picking) {
       useGarmentMaterialProbe.setState({ probe: readGarmentMaterial({ meshes }) })
@@ -650,7 +659,9 @@ export function SeatedForm({
 
     lerpClock.current = picking ? 0 : 1
     invalidate()
-  }, [baseMaterials, clothDetail, invalidate, loadedMaps, meshes, overrides, picking, surface])
+  }, [baseMaterials, clothDetail, invalidate, loadedMaps, meshes, overrides, picking, stage, surface])
+
+  useEffect(() => () => removeSheerDepth({ meshes }), [meshes])
 
   useLayoutEffect(() => {
     if (typeof document === 'undefined') {

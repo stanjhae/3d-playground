@@ -1,6 +1,7 @@
 import {
   BoxGeometry,
   Group,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
@@ -19,9 +20,12 @@ import {
   listMeshes,
   sealClothMaterial,
   stampAncestorNames,
+  stampFabricUvScale,
 } from './apply-overrides'
-import { detailNormalMap, type SurfaceChoice } from './fabric-detail'
-import { surfaceMapKey } from './fabric-maps'
+import type { MaterialOverride } from './design-schema'
+import { detailNormalMapAt, type SurfaceChoice } from './fabric-detail'
+import { FABRIC_MAP_TILE_MM, customMapKey, surfaceMapKey } from './fabric-maps'
+import { DEFAULT_FABRIC_UV_MM, physicalRepeat } from './fabric-scale'
 
 function createNamedMesh({ name }: { name: string }) {
   const mesh = new Mesh(
@@ -353,7 +357,7 @@ describe('surface detail', () => {
   test("a fabric brings its preset's relief and strength", () => {
     const material = dress({ mapId: 'denim-twill' })
 
-    expect(material.normalMap).toBe(detailNormalMap({ id: 'twill' }))
+    expect(material.normalMap).toBe(detailNormalMapAt({ id: 'twill' }))
     expect(material.normalScale.x).toBeCloseTo(1.4)
   })
 
@@ -376,10 +380,10 @@ describe('surface detail', () => {
     const meshes = listMeshes({ root })
 
     applyOverridesFromBases({ meshes, baseMaterials, overrides: [{ meshName: 'body', mapId: 'denim-twill' }] })
-    expect((body.material as MeshPhysicalMaterial).normalMap).toBe(detailNormalMap({ id: 'twill' }))
+    expect((body.material as MeshPhysicalMaterial).normalMap).toBe(detailNormalMapAt({ id: 'twill' }))
 
     applyOverridesFromBases({ meshes, baseMaterials, overrides: [{ meshName: 'body', mapId: 'canvas-duck' }] })
-    expect((body.material as MeshPhysicalMaterial).normalMap).toBe(detailNormalMap({ id: 'canvas' }))
+    expect((body.material as MeshPhysicalMaterial).normalMap).toBe(detailNormalMapAt({ id: 'canvas' }))
 
     applyOverridesFromBases({ meshes, baseMaterials, overrides: [{ meshName: 'body', mapId: 'chiffon-gauze' }] })
     expect((body.material as MeshPhysicalMaterial).normalMap).toBeNull()
@@ -392,7 +396,7 @@ describe('surface detail', () => {
 
   test('the Surface choice overrides or removes the relief', () => {
     expect(dress({ mapId: 'denim-twill', surface: 'none' }).normalMap).toBeNull()
-    expect(dress({ mapId: 'cotton-weave', surface: 'quilting' }).normalMap).toBe(detailNormalMap({ id: 'quilting' }))
+    expect(dress({ mapId: 'cotton-weave', surface: 'quilting' }).normalMap).toBe(detailNormalMapAt({ id: 'quilting' }))
   })
 
   test('chiffon is sheer; other cloth is not', () => {
@@ -437,7 +441,7 @@ describe('fabric surface maps', () => {
     expect(denim.roughnessMap?.repeat.x).toBe(denim.map?.repeat.x)
     expect(denim.roughnessMap?.colorSpace).toBe(NoColorSpace)
     // Its relief is still the twill detail.
-    expect(denim.normalMap).toBe(detailNormalMap({ id: 'twill' }))
+    expect(denim.normalMap).toBe(detailNormalMapAt({ id: 'twill' }))
   })
 
   test('a cloth without a detail takes its own grain, and its coat follows it', () => {
@@ -450,12 +454,85 @@ describe('fabric surface maps', () => {
   })
 
   test('a Surface choice replaces the grain, or takes it away', () => {
-    expect(dress({ mapId: 'velvet-pile', surface: 'quilting' }).normalMap).toBe(detailNormalMap({ id: 'quilting' }))
+    expect(dress({ mapId: 'velvet-pile', surface: 'quilting' }).normalMap).toBe(detailNormalMapAt({ id: 'quilting' }))
     expect(dress({ mapId: 'velvet-pile', surface: 'none' }).normalMap).toBeNull()
     expect(dress({ mapId: 'velvet-pile', surface: 'none' }).roughnessMap).not.toBeNull()
   })
 
   test('re-applying a fabric reuses its textures', () => {
     expect(dress({ mapId: 'velvet-pile' }).normalMap).toBe(dress({ mapId: 'velvet-pile' }).normalMap)
+  })
+})
+
+describe('fabric at its real size (expert audit P1-5)', () => {
+  const colour = new Texture()
+  const rough = new Texture()
+
+  /** A 1 m cube (UVs 0–1 a face, so 1000 mm a unit), scaled by `scale` into the garment frame. */
+  function piece({ scale = 1 }: { scale?: number } = {}) {
+    const body = createNamedMesh({ name: 'body' })
+    stampFabricUvScale({ meshes: [body], toGarment: [new Matrix4().makeScale(scale, scale, scale)] })
+    return body
+  }
+
+  function dress({ body, mapId, custom }: { body: Mesh; mapId: string; custom?: MaterialOverride['custom'] }) {
+    const root = new Group()
+    root.add(body)
+    applyDesignOverrides({
+      root,
+      overrides: [{ meshName: 'body', mapId, ...(custom ? { custom } : {}) }],
+      maps: {
+        [mapId]: colour,
+        [surfaceMapKey({ mapId, kind: 'rough' })]: rough,
+        ...(custom?.maps.color ? { [customMapKey({ url: custom.maps.color })]: colour } : {}),
+      },
+    })
+    return body.material as MeshPhysicalMaterial
+  }
+
+  test('each piece is measured in millimetres per fabric UV unit', () => {
+    expect(piece().userData.fabricUvMm).toBeCloseTo(1000)
+    expect(piece({ scale: 0.5 }).userData.fabricUvMm).toBeCloseTo(500)
+  })
+
+  test("denim's colour map and twill land at about a millimetre a wale, whatever the piece's UV scale", () => {
+    for (const scale of [0.25, 0.5, 1]) {
+      const denim = dress({ body: piece({ scale }), mapId: 'denim-twill' })
+      const uvMm = 1000 * scale
+      // 32 wales a colour tile; 8 a twill tile.
+      expect(uvMm / (denim.map!.repeat.x * 32)).toBeCloseTo(FABRIC_MAP_TILE_MM['denim-twill'] / 32, 1)
+      expect(uvMm / (denim.normalMap!.repeat.x * 8)).toBeCloseTo(1.4, 1)
+      expect(denim.roughnessMap!.repeat.x).toBe(denim.map!.repeat.x)
+    }
+  })
+
+  test('a larger piece per UV unit tiles more often', () => {
+    const small = dress({ body: piece({ scale: 0.25 }), mapId: 'canvas-duck' })
+    const large = dress({ body: piece({ scale: 1 }), mapId: 'canvas-duck' })
+    expect(large.map!.repeat.x / small.map!.repeat.x).toBeCloseTo(4, 1)
+    expect(large.normalMap!.repeat.x / small.normalMap!.repeat.x).toBeCloseTo(4, 1)
+  })
+
+  test("wool's knit is coarser than jersey's", () => {
+    const wool = dress({ body: piece(), mapId: 'wool-nap' })
+    const jersey = dress({ body: piece(), mapId: 'jersey-knit' })
+    expect(wool.userData.detailId).toBe('knit')
+    expect(wool.normalMap!.repeat.x).toBeLessThan(jersey.normalMap!.repeat.x)
+  })
+
+  test("an imported fabric's repeat keeps its real size on every piece", () => {
+    const custom = { maps: { color: 'blob:scan' }, repeat: [4, 4] as [number, number] }
+    // The stored repeat is per 400 mm (`customFabricRepeat`): 100 mm a repeat.
+    const material = dress({ body: piece({ scale: 0.8 }), mapId: 'denim-twill', custom })
+    expect(800 / material.map!.repeat.x).toBeCloseTo(100)
+  })
+
+  test('a piece without UVs falls back to the pattern scale', () => {
+    const body = createNamedMesh({ name: 'body' })
+    body.geometry.deleteAttribute('uv')
+    stampFabricUvScale({ meshes: [body], toGarment: [new Matrix4()] })
+    expect(body.userData.fabricUvMm).toBeUndefined()
+    const denim = dress({ body, mapId: 'denim-twill' })
+    expect(denim.map!.repeat.x).toBe(physicalRepeat({ uvMm: DEFAULT_FABRIC_UV_MM, tileMm: FABRIC_MAP_TILE_MM['denim-twill'] }))
   })
 })
