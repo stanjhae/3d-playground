@@ -198,9 +198,10 @@ describe('locking on the tee', () => {
   test('a locked item is not picked on the cloth; the click reaches what is under it', () => {
     store().addGraphic({ src: GRAPHIC })
     const below = store().selectedLayerId!
-    store().addGraphic({ src: GRAPHIC })
+    // Put on the same spot: placed for you it would go to the next free slot.
+    const at = rendered({ id: below }) as { x: number; y: number }
+    store().addGraphic({ src: GRAPHIC, panel: 'front', x: at.x, y: at.y })
     const top = store().selectedLayerId!
-    const at = rendered({ id: top }) as { x: number; y: number }
     const hit = () => hitPlaceableLayer({ document: store().document, panel: 'front', x: at.x, y: at.y })?.id
 
     expect(hit()).toBe(top)

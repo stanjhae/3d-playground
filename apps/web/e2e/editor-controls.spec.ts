@@ -186,6 +186,9 @@ test('both bundled faces are available, load from this site and draw differently
   })
   await openDesign({ page, label: 'faces' })
   await addWord({ page, word: 'FACE' })
+  // A new word starts in the bold condensed face (beginner audit, 10 Dec).
+  await saved({ read: async () => (await layers({ page, kind: 'text' }))[0]?.face }).toBe('condensed')
+  await page.getByRole('button', { name: 'Serif', exact: true }).click()
   await saved({ read: async () => (await layers({ page, kind: 'text' }))[0]?.face }).toBe('display')
   const display = await panelPixels({ page, panel: 'Front' })
 

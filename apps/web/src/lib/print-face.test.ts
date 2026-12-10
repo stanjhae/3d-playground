@@ -4,9 +4,24 @@ import { Matrix4, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 
 import { createEmptyCanonicalDocument, type CanonicalDocument } from './canonical-document'
-import type { DesignLayer, PanelId, TextLayer } from './design-document'
+import type { DesignLayer, GraphicLayer, PanelId, TextLayer } from './design-document'
 import { layerBox } from './layer-hit'
-import { acrossFace, faceMiddle, fitDocumentToPrintFaces, fitPanelToPrintFace, fitToPrintFace, layerReach, PRINT_FACES, printFace, type PrintFace } from './print-face'
+import {
+  acrossFace,
+  faceMiddle,
+  fitDocumentToPrintFaces,
+  fitPanelToPrintFace,
+  fitToPrintFace,
+  freeSlotShift,
+  layerExtent,
+  layerReach,
+  PRINT_FACES,
+  PRINT_SPOTS,
+  printFace,
+  printSpot,
+  SLOT_GAP,
+  type PrintFace,
+} from './print-face'
 import { renderPanelSurface, toRenderDocument } from './render-projection'
 import { STARTER_DESIGNS } from './starter-designs'
 import { resolveTemplate, type TemplateManifest } from './template-manifest'
@@ -321,5 +336,151 @@ describe('fitDocumentToPrintFaces: saved designs open and show on the front', ()
     expect(fitDocumentToPrintFaces({ document: fits })).toBe(fits)
     const procedural = statementOn({ template: { id: 'tee-crew-short', version: 3 } })
     expect(fitDocumentToPrintFaces({ document: procedural })).toBe(procedural)
+  })
+})
+
+/** The figure's chest, where a front print placed for you is centred (`PRINT_SPOTS`). */
+const CHEST_HEIGHT = 1.38
+
+/**
+ * A panel's spot, measured: on the body's centre line (|x| under 3 cm), the
+ * collar's and hem's heights; the chest at 1.38 m or 15 cm under the collar,
+ * whichever is lower; then each height read as panel y from the cloth there.
+ * Sleeves and hood sides: the middle of the cloth's reach up the panel.
+ */
+function measureSpot({ triangles, rect, body }: { triangles: PrintTriangles; rect: { u0: number; u1: number; v0: number; v1: number }; body: boolean }) {
+  const corners: { y: number; x: number; height: number }[] = []
+
+  for (let at = 0; at < triangles.uv.length; at += 2) {
+    const across = (triangles.uv[at]! - rect.u0) / (rect.u1 - rect.u0)
+    const up = (triangles.uv[at + 1]! - rect.v0) / (rect.v1 - rect.v0)
+
+    if (across >= 0 && across <= 1 && up >= 0 && up <= 1) {
+      corners.push({ y: up, x: triangles.positions[(at / 2) * 3]!, height: triangles.positions[(at / 2) * 3 + 1]! })
+    }
+  }
+
+  if (!body) {
+    const ups = corners.map((corner) => corner.y)
+    const [low, high] = [Math.min(...ups), Math.max(...ups)]
+    return { y: (low + high) / 2, top: high - 0.03, bottom: low + 0.03 }
+  }
+
+  const centre = corners.filter((corner) => Math.abs(corner.x) < 0.03)
+  const collar = Math.max(...centre.map((corner) => corner.height))
+  const hem = Math.min(...centre.map((corner) => corner.height))
+  const shareAt = (height: number) => {
+    const near = corners.filter((corner) => Math.abs(corner.x) < 0.04 && Math.abs(corner.height - height) < 0.02)
+    return near.reduce((sum, corner) => sum + corner.y, 0) / near.length
+  }
+
+  return { y: shareAt(Math.min(CHEST_HEIGHT, collar - 0.15)), top: shareAt(collar - 0.04), bottom: shareAt(hem + 0.04) }
+}
+
+describe('print spots: where a print placed for you sits up its side', () => {
+  for (const [key, spots] of Object.entries(PRINT_SPOTS)) {
+    test(`${key}: each spot is measured from the model`, async () => {
+      const [id, version] = key.split('@') as [string, string]
+      const resolved = resolveTemplate({ id, version: Number(version) })
+      expect(resolved.ok).toBe(true)
+      const { manifest } = resolved as { ok: true; manifest: TemplateManifest }
+      const triangles = await printTriangles({ file: manifest.geometry.file })
+
+      expect(Object.keys(spots).sort()).toEqual(Object.values(manifest.regions).map((region) => region.renderPanel).sort())
+
+      for (const [panel, spot] of Object.entries(spots) as [PanelId, { y: number; top: number; bottom: number }][]) {
+        const region = Object.values(manifest.regions).find((entry) => entry.renderPanel === panel)!
+        const measured = measureSpot({ triangles, rect: region.uv, body: panel === 'front' || panel === 'back' })
+
+        // To the hundredth the numbers are rounded to, and a little.
+        expect(Math.abs(spot.y - measured.y), `${panel} y`).toBeLessThan(0.015)
+        expect(Math.abs(spot.top - measured.top), `${panel} top`).toBeLessThan(0.015)
+        expect(Math.abs(spot.bottom - measured.bottom), `${panel} bottom`).toBeLessThan(0.015)
+        expect(spot.bottom).toBeLessThan(spot.y)
+        expect(spot.y).toBeLessThan(spot.top)
+      }
+    }, 30_000)
+  }
+
+  test('the real tee’s front print sits on the chest, a quarter of the way down from the collar, not on the belly', () => {
+    const spot = printSpot({ template: V7, panel: 'front' })!
+    // The procedural tee measured its chest at 0.691 (`template-manifest.ts`); the old default was 0.38.
+    expect(spot.y).toBeCloseTo(0.69, 2)
+    expect((spot.top - spot.y) / (spot.top - spot.bottom)).toBeGreaterThan(0.2)
+    expect((spot.top - spot.y) / (spot.top - spot.bottom)).toBeLessThan(0.3)
+    expect(printSpot({ template: V7, panel: 'left' })!.y).toBe(0.5)
+  })
+
+  test('trousers, the procedural tee and an unpinned design have no spot', () => {
+    expect(printSpot({ template: { id: 'trousers', version: 1 }, panel: 'front' })).toBeUndefined()
+    expect(printSpot({ template: { id: 'tee-crew-short', version: 3 }, panel: 'front' })).toBeUndefined()
+    expect(printSpot({ panel: 'front' })).toBeUndefined()
+  })
+})
+
+describe('freeSlotShift: the next free slot on a side', () => {
+  const spot = printSpot({ template: V7, panel: 'front' })!
+
+  function mark(overrides: Partial<GraphicLayer> = {}): GraphicLayer {
+    return {
+      id: 'mark',
+      kind: 'graphic',
+      panel: 'front',
+      src: '/graphics/crown.svg',
+      x: 0.6,
+      y: 0.5,
+      scale: 0.2,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      surface: renderPanelSurface({ panel: 'front', template: V7 })!,
+      ...overrides,
+    }
+  }
+
+  const landed = ({ layer, others }: { layer: GraphicLayer | TextLayer; others: (GraphicLayer | TextLayer)[] }) => {
+    const shift = freeSlotShift({ piece: [layer], others, spot })
+    return layerExtent({ layer: { ...layer, y: layer.y + shift } })
+  }
+
+  test('on a bare side it goes to the spot', () => {
+    expect(landed({ layer: mark(), others: [] })).toMatchObject({ bottom: expect.any(Number) })
+    expect(mark().y + freeSlotShift({ piece: [mark()], others: [], spot })).toBeCloseTo(spot.y, 9)
+  })
+
+  test('a word added after a crown goes under it, clear of it ("QUEEN" landed on the crown)', () => {
+    const crown = mark({ y: spot.y })
+    const queen = word({ content: 'QUEEN', scale: 0.08, x: 0.6, y: spot.y })
+    const box = landed({ layer: queen, others: [crown] })
+    const crownBox = layerExtent({ layer: crown })
+
+    expect(box.top).toBeLessThanOrEqual(crownBox.bottom - SLOT_GAP + 1e-9)
+    expect(box.bottom).toBeGreaterThanOrEqual(spot.bottom)
+  })
+
+  test('with no room under, it goes over; out of the column, nothing is in the way', () => {
+    const crown = mark({ y: spot.y - 0.05, scale: 0.06 })
+    const crownBox = layerExtent({ layer: crown })
+    // A tall mark fills the side from the crown down to the hem.
+    const filler = mark({ id: 'filler', scale: 0.3 })
+    const fillerHalf = (layerExtent({ layer: filler }).top - layerExtent({ layer: filler }).bottom) / 2
+    const low = { ...filler, y: crownBox.bottom - SLOT_GAP / 2 - fillerHalf }
+    expect(low.y - fillerHalf).toBeLessThan(spot.bottom + 0.1)
+    const queen = word({ content: 'QUEEN', scale: 0.04, x: 0.6, y: spot.y })
+    const box = landed({ layer: queen, others: [crown, low] })
+
+    expect(box.bottom).toBeGreaterThanOrEqual(crownBox.top + SLOT_GAP - 1e-9)
+    expect(box.top).toBeLessThanOrEqual(spot.top + 1e-9)
+
+    const aside = mark({ x: 0.1, y: spot.y, scale: 0.05 })
+    expect(freeSlotShift({ piece: [queen], others: [aside], spot }) + queen.y).toBeCloseTo(spot.y, 9)
+  })
+
+  test('a piece never starts across the collar', () => {
+    const big = mark({ scale: 0.3, y: spot.y })
+    const box = layerExtent({ layer: big })
+    expect(box.top - box.bottom).toBeLessThan(spot.top - spot.bottom)
+    expect(box.top).toBeGreaterThan(spot.top)
+    expect(landed({ layer: big, others: [] }).top).toBeCloseTo(spot.top, 9)
   })
 })

@@ -12,8 +12,8 @@ import { chooseTool, deleteAccounts, expectSaved, localSql, newEmail, signIn } f
 
 test.skip(Boolean(process.env.E2E_BASE_URL), 'fills quotas in the local database')
 
-// The display face is called Serif in the picker, and in the message too.
-const GLYPH_MESSAGE = /The serif face can.t draw “日”/
+// New words start in the condensed face (Oswald), named so in the picker and the message too.
+const GLYPH_MESSAGE = /The condensed face can.t draw “日”/
 
 const emails: string[] = []
 

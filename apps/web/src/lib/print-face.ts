@@ -35,6 +35,155 @@ export const PRINT_FACES: Readonly<Record<string, Partial<Record<PanelId, PrintF
   'tee-crew-short@7': { front: { x0: 0.376, x1: 0.825 }, back: { x0: 0.25, x1: 0.821 } },
 })
 
+/**
+ * Where a print placed for you sits up a panel, in render-panel y (0 the
+ * hem, 1 the top), and the band it is kept inside (beginner audit, 10 Dec:
+ * every word and graphic landed on the belly, at y 0.38 or 0.48, nothing
+ * like a real tee or a Printful mockup).
+ *
+ * - Front: the chest, and the back the upper back: centred 1.38 m up the
+ *   figure (about 17 cm under a tee's collar, a quarter of the way down its
+ *   front), or 15 cm under the collar where a neckline is lower than that
+ *   (a slip, a V-neck vest, a dress).
+ * - Sleeves and hood sides: their middle.
+ * - `top` and `bottom`: 4 cm inside the collar and hem on the body's centre
+ *   line (3% of a sleeve's or hood's length inside its ends): a print placed
+ *   for you never starts across the collar or off the hem.
+ *
+ * Measured, not tuned: `print-face.test.ts` measures every listed model
+ * again and checks these. Unlisted (trousers, the procedural tee, concept
+ * garments): placed as before.
+ */
+export type PrintSpot = { y: number; top: number; bottom: number }
+
+const SLEEVES = { right: { y: 0.5, top: 0.97, bottom: 0.03 }, left: { y: 0.5, top: 0.97, bottom: 0.03 } }
+const TEE_BODY = { front: { y: 0.69, top: 0.87, bottom: 0.08 }, back: { y: 0.69, top: 0.94, bottom: 0.06 } }
+
+export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintSpot>>>> = Object.freeze({
+  'tee-crew-short@4': { ...TEE_BODY, ...SLEEVES },
+  'tee-crew-short@5': { ...TEE_BODY, ...SLEEVES },
+  'tee-crew-short@6': { ...TEE_BODY, ...SLEEVES },
+  // @7's right sleeve prints all round, so its cloth stops short of the panel's ends.
+  'tee-crew-short@7': { ...TEE_BODY, ...SLEEVES, right: { y: 0.5, top: 0.94, bottom: 0.07 } },
+  'hoodie@1': {
+    front: { y: 0.67, top: 0.86, bottom: 0.08 },
+    back: { y: 0.65, top: 0.94, bottom: 0.07 },
+    ...SLEEVES,
+    'hood-left': { y: 0.5, top: 0.96, bottom: 0.03 },
+    'hood-right': { y: 0.5, top: 0.96, bottom: 0.03 },
+  },
+  'mixed@1': { front: { y: 0.8, top: 0.97, bottom: 0.03 }, back: { y: 0.8, top: 0.97, bottom: 0.04 }, ...SLEEVES },
+  'slip@1': { front: { y: 0.78, top: 0.86, bottom: 0.03 }, back: { y: 0.78, top: 0.86, bottom: 0.03 } },
+  'coat@1': { front: { y: 0.64, top: 0.94, bottom: 0.1 }, back: { y: 0.64, top: 0.94, bottom: 0.11 }, ...SLEEVES },
+  'overall@1': { front: { y: 0.74, top: 0.88, bottom: 0.04 }, back: { y: 0.74, top: 0.88, bottom: 0.04 } },
+  'gown@1': { front: { y: 0.84, top: 0.94, bottom: 0.02 }, back: { y: 0.83, top: 0.94, bottom: 0.02 } },
+  'suit@1': { front: { y: 0.74, top: 0.96, bottom: 0.04 }, back: { y: 0.74, top: 0.96, bottom: 0.04 }, ...SLEEVES },
+  'tailored@1': { front: { y: 0.82, top: 0.97, bottom: 0.26 }, back: { y: 0.83, top: 0.97, bottom: 0.26 }, ...SLEEVES },
+  'vest@1': { front: { y: 0.45, top: 0.57, bottom: 0.16 }, back: { y: 0.66, top: 0.8, bottom: 0.17 } },
+  'crop@1': {
+    front: { y: 0.48, top: 0.66, bottom: 0.2 },
+    back: { y: 0.55, top: 0.75, bottom: 0.2 },
+    right: { y: 0.5, top: 0.78, bottom: 0.23 },
+    left: { y: 0.5, top: 0.78, bottom: 0.23 },
+  },
+  'dress@1': { front: { y: 0.75, top: 0.81, bottom: 0.13 }, back: { y: 0.78, top: 0.85, bottom: 0.13 } },
+})
+
+/** Where a print placed for you sits on a render panel of a design's pinned template, if listed. */
+export function printSpot({
+  template,
+  panel,
+}: {
+  template?: { id: string; version: number }
+  panel: PanelId
+}): PrintSpot | undefined {
+  return template ? PRINT_SPOTS[`${template.id}@${template.version}`]?.[panel] : undefined
+}
+
+/** Clear space kept between a print placed for you and the one above or below it, in panel shares. */
+export const SLOT_GAP = 0.02
+
+/** A layer's box on its panel, turned as drawn: left and right in panel x, bottom and top in panel y. */
+export function layerExtent({ layer, measure = false }: { layer: GraphicLayer | TextLayer; measure?: boolean }) {
+  const box = layerBox({ layer, measure })
+  const aspect = panelTrueAspect({ layer })
+  const cos = Math.abs(Math.cos(layer.rotation))
+  const sin = Math.abs(Math.sin(layer.rotation))
+  // On the cloth a panel share up is 1 / aspect of one across.
+  const halfWidth = (box.width * cos + (box.height * sin) / aspect) / 2
+  const halfHeight = (box.height * cos + box.width * sin * aspect) / 2
+  return { left: layer.x - halfWidth, right: layer.x + halfWidth, bottom: layer.y - halfHeight, top: layer.y + halfHeight }
+}
+
+type Extent = ReturnType<typeof layerExtent>
+
+/**
+ * How far up to move a piece placed for you (one layer, or a word wrapped
+ * onto two lines) so it lands in the next free slot on its side, not on top
+ * of what is already there (beginner audit, 10 Dec: "QUEEN" landed on the
+ * crown and neither could be read). It goes at the spot if that is clear;
+ * else under everything in its column, if that stays above `bottom`; else
+ * over everything, if that stays under `top`; else under, as low as it fits.
+ * A piece taller than the band is centred on the spot.
+ */
+export function freeSlotShift({
+  piece,
+  others,
+  spot,
+  measure = false,
+}: {
+  piece: readonly (GraphicLayer | TextLayer)[]
+  /** What already shows on the same side. */
+  others: readonly (GraphicLayer | TextLayer)[]
+  spot: PrintSpot
+  measure?: boolean
+}): number {
+  if (piece.length === 0) {
+    return 0
+  }
+
+  const own = joined(piece.map((layer) => layerExtent({ layer, measure })))
+  const height = own.top - own.bottom
+  const middle = (own.top + own.bottom) / 2
+  // At the spot, kept under the top of the band and above its bottom.
+  const at = Math.max(spot.bottom + height / 2, Math.min(spot.y, spot.top - height / 2))
+  const placed = (centre: number) => ({ ...own, bottom: centre - height / 2, top: centre + height / 2 })
+
+  if (height >= spot.top - spot.bottom) {
+    return spot.y - middle
+  }
+
+  // Only what shares its column can be in the way.
+  const column = others.map((layer) => layerExtent({ layer, measure })).filter((extent) => extent.right > own.left && extent.left < own.right)
+  const clear = (box: Extent) => column.every((extent) => extent.top + SLOT_GAP / 2 <= box.bottom || extent.bottom - SLOT_GAP / 2 >= box.top)
+
+  if (clear(placed(at))) {
+    return at - middle
+  }
+
+  const under = Math.min(...column.map((extent) => extent.bottom)) - SLOT_GAP - height / 2
+  const over = Math.max(...column.map((extent) => extent.top)) + SLOT_GAP + height / 2
+
+  if (under - height / 2 >= spot.bottom) {
+    return under - middle
+  }
+
+  if (over + height / 2 <= spot.top) {
+    return over - middle
+  }
+
+  return spot.bottom + height / 2 - middle
+}
+
+function joined(extents: readonly Extent[]): Extent {
+  return {
+    left: Math.min(...extents.map((extent) => extent.left)),
+    right: Math.max(...extents.map((extent) => extent.right)),
+    bottom: Math.min(...extents.map((extent) => extent.bottom)),
+    top: Math.max(...extents.map((extent) => extent.top)),
+  }
+}
+
 /** The face of a render panel on a design's pinned template, if it has one. */
 export function printFace({
   template,
