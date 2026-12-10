@@ -12,10 +12,38 @@
 @import "@fontsource/inter-tight/800.css";
 @import "tailwindcss";
 
+/*
+ * Stand-ins while Outfit and Inter Tight download (`font-display: swap`):
+ * Arial (or its metric twins), scaled to the web font's average width and
+ * given its line metrics, so the swap doesn't rewrap a line (beta audit
+ * P2-2: /terms lost a line per paragraph, CLS 0.28 on a slow phone).
+ * size-adjust is the measured width ratio on English text; the overrides
+ * are the font's own ascent/descent (Outfit 1.000/0.260, Inter Tight
+ * 0.969/0.241 of the em) divided by it.
+ */
+@font-face {
+  font-family: "Outfit Fallback";
+  src: local("Arial"), local("ArialMT"), local("Arimo"), local("Liberation Sans");
+  size-adjust: 97.6%;
+  ascent-override: 102.46%;
+  descent-override: 26.64%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Tight Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Arimo Bold"), local("Liberation Sans Bold");
+  font-weight: 800;
+  size-adjust: 96.65%;
+  ascent-override: 100.23%;
+  descent-override: 24.96%;
+  line-gap-override: 0%;
+}
+
 @theme {
   /* UI headlines. Words on a garment use the template's fonts (text-faces.ts). */
-  --font-display: "Inter Tight", "Helvetica Neue", Arial, system-ui, sans-serif;
-  --font-body: "Outfit", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Inter Tight", "Inter Tight Fallback", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-body: "Outfit", "Outfit Fallback", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   --color-atelier: oklch(0.16 0.018 70);
   --color-atelier-raised: oklch(0.21 0.018 70);
   --color-atelier-line: oklch(0.32 0.02 70);
@@ -393,6 +421,17 @@ html {
     animation: flv-soft-rise 0.8s cubic-bezier(0.2, 0.7, 0.1, 1) both;
   }
 
+  /*
+   * Below md the lead paragraph is the page's largest text, so its paint is
+   * the LCP: there it rises by transform only, opaque from the first frame
+   * (beta audit P2-5: from opacity .001 it reported LCP 4 s on a slow phone).
+   */
+  @media (width < 48rem) {
+    .flv-intro .flv-rise {
+      animation-name: flv-rise-opaque;
+    }
+  }
+
   .flv-d1,
   .flv-d1 > * {
     animation-delay: 0.05s;
@@ -503,6 +542,15 @@ html {
   }
 }
 
+@keyframes flv-rise-opaque {
+  from {
+    transform: translateY(1.25rem);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
 @keyframes flv-draw {
   from {
     transform: scaleX(0);
@@ -522,6 +570,20 @@ html {
     background-color: rgb(252 252 253 / 0.92);
     border-bottom-color: var(--color-flv-line);
     backdrop-filter: blur(12px);
+  }
+}
+
+/* The 3D stage's loader (`StageLoader`): only after a moment, so a fast load never flashes it. */
+.flv-stage-loader {
+  animation: flv-stage-loader-in 0.2s ease-out 0.3s both;
+}
+
+@keyframes flv-stage-loader-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 

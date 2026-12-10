@@ -8,7 +8,7 @@
 // dist/, so it never ships or counts against the JS budgets. It refuses to
 // write a landing that makes a claim the alpha can't back, carries inline
 // styles (blocked by the CSP) or lost the page's CSP meta.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { build, loadEnv } from 'vite'
@@ -46,8 +46,23 @@ if (shell.includes('id="flv-static"')) {
 const { head, body } = landing.renderLanding({ origin })
 const poster = landing.HERO_POSTER
 const preload = `    <link rel="preload" as="image" href="${poster.src(800)}" imagesrcset="${landing.heroPosterSrcSet()}" imagesizes="${poster.sizes}" fetchpriority="high" />`
+// The faces the landing's first screen is set in (body Outfit 400 and 500,
+// headings Inter Tight 800). In before the first paint, the app's render over
+// the prerendered page repaints its largest text at the same size, so LCP is
+// that first paint: ~1.9 s, not ~5 s, on Slow 4G (beta audit P2-2). Only on
+// the landing: the app routes paint from script, and there these ~50 KiB held
+// the first paint back ~0.3 s. The fallbacks in styles.css keep any swap from
+// moving the text.
+const LANDING_FONTS = [/^outfit-latin-400-normal-[\w-]+\.woff2$/, /^outfit-latin-500-normal-[\w-]+\.woff2$/, /^inter-tight-latin-800-normal-[\w-]+\.woff2$/]
+const assets = readdirSync(new URL('assets/', dist))
+const fonts = LANDING_FONTS.map((pattern) => assets.find((file) => pattern.test(file)))
+if (fonts.some((file) => !file)) failures.push(`a landing font is missing from dist/assets: ${LANDING_FONTS.filter((_, i) => !fonts[i]).join(', ')}`)
+const fontPreloads = fonts
+  .filter(Boolean)
+  .map((file) => `    <link rel="preload" as="font" type="font/woff2" href="/assets/${file}" crossorigin />`)
+  .join('\n')
 const html = landing.injectBeforeRoot({
-  shell: landing.replaceSiteHead({ shell, head: `${head}\n${preload}` }),
+  shell: landing.replaceSiteHead({ shell, head: `${head}\n${preload}\n${fontPreloads}` }),
   html: body,
 })
 

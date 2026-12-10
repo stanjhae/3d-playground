@@ -39,7 +39,7 @@ export function ReportDesign({ slug }: { slug: string }) {
   // Signed out (a rights holder may have no account), reporting is by email.
   if (status !== 'signed-in') {
     return (
-      <a className="underline hover:text-flv-accent" href={reportDesignHref({ slug })}>
+      <a className="inline-flex min-h-6 items-center underline hover:text-flv-accent" href={reportDesignHref({ slug })}>
         Report this design
       </a>
     )

@@ -1,7 +1,5 @@
 import {
-  Suspense,
   createRef,
-  lazy,
   useEffect,
   useId,
   useMemo,
@@ -10,6 +8,9 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
+import { forgetFailedModel } from '../scene/forget-failed-model'
 
 import { documentHasInk } from '../../lib/design-document'
 import { trackAssumption } from '../../lib/assumption-events'
@@ -88,7 +89,7 @@ import {
 
 /** Older templates draw every panel at 6:7; `@3` at each region's own shape. */
 // Trims anywhere on each side (`VITE_FLP_TRIMS` builds only; its chunk loads with the first side).
-const TrimsOverlay = import.meta.env.VITE_FLP_TRIMS === 'true' ? lazy(() => import('../trims/TrimsOverlay')) : null
+const TrimsOverlay = import.meta.env.VITE_FLP_TRIMS === 'true' ? retryableLazy(() => import('../trims/TrimsOverlay')) : null
 
 const DEFAULT_PANEL_ASPECT = 6 / 7
 /** The garment's outline on a 2D side, in canvas pixels. */
@@ -1784,9 +1785,9 @@ function PaintSurface({
         />
         {guides ? <PanelGuideOverlay guides={guides} zoom={view.zoom} /> : null}
         {TrimsOverlay ? (
-          <Suspense fallback={null}>
+          <ToolSuspense quiet>
             <TrimsOverlay panel={panel} />
-          </Suspense>
+          </ToolSuspense>
         ) : null}
         {snapGuides.length ? <SnapGuideOverlay guides={snapGuides} zoom={view.zoom} /> : null}
         {marquee ? (
@@ -2056,9 +2057,9 @@ export function PaintCanvas({
     <aside className="flv-panel flex h-full min-h-80 flex-col gap-3 p-3" data-toolbar-bounds>
       {/* The sides' true shapes, even when no 3D view is mounted to read them from. */}
       {documentState.modelSrc && documentState.panelUv ? (
-        <Suspense fallback={null}>
+        <ToolSuspense quiet onRetry={forgetFailedModel}>
           <PanelShapeLoader modelSrc={documentState.modelSrc} panelUv={documentState.panelUv} />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3">

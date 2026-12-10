@@ -22,6 +22,7 @@ import { cn } from '../../lib/cn'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { LANDING_COPY } from '../../lib/landing-copy'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
+import { useSmUp } from '../../lib/viewport'
 import { GownCredit } from '../editor/GownCredit'
 import { buttonClass } from '../ui/Button'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
@@ -327,6 +328,9 @@ const FEATURE_ICONS = { words: Type, graphics: Sparkles, layers: Layers, live: R
 
 export function LandingFeatures() {
   const features = C.features
+  // Only a phone's rail scrolls; from sm up it is a grid taller than the
+  // screen, and a focus stop there sat half under the header (beta audit P2-10).
+  const railScrolls = !useSmUp()
 
   return (
     <section
@@ -345,7 +349,7 @@ export function LandingFeatures() {
         </div>
         {/* On a phone the cards scroll sideways, so the rail takes keyboard focus. */}
         <ul
-          tabIndex={0}
+          tabIndex={railScrolls ? 0 : undefined}
           aria-label={features.eyebrow}
           className="flv-rail -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0">
           {features.items.map((feature) => {

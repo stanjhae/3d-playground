@@ -116,13 +116,27 @@ test('the design turns in 3D, and the view buttons glide it round', async ({ bro
   await context.close()
 })
 
-test('on a phone it fits the width and lets a vertical swipe scroll the page', async ({ browser }) => {
+test('on a phone the 3D view waits for the first touch, fits the width and lets a vertical swipe scroll the page', async ({
+  browser,
+}) => {
   test.setTimeout(90_000)
   const { context, page } = await visit({
     browser,
     options: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
   })
+  let viewerRequested = false
+  page.on('request', (request) => {
+    if (/ShareViewer/.test(request.url())) viewerRequested = true
+  })
   await page.goto(`/s/${slug}`)
+  // A phone that only looks at the picture never pays for the 3D view (beta audit P2-4).
+  await expect(page.getByRole('heading', { name: '3D share tee' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('img')).toHaveCount(5)
+  await page.waitForTimeout(3_000)
+  await expect(page.getByTestId('share-stage')).toHaveAttribute('data-stage', 'poster')
+  expect(viewerRequested).toBe(false)
+
+  await page.getByRole('heading', { name: '3D share tee' }).tap()
   await expect(page.getByTestId('share-stage')).toHaveAttribute('data-stage', 'ready', { timeout: 60_000 })
   await expect(page.getByTestId('share-3d-canvas')).toHaveCSS('touch-action', 'pan-y')
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)

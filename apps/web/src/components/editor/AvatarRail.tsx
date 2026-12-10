@@ -1,4 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { type AvatarDisplay, useAvatarDisplay } from '../../lib/avatar-display'
 import { avatarFigure, FIGURE_BOX } from '../../lib/avatar-figure'
@@ -24,7 +26,7 @@ import { PATTERN_FIGURE_NOTE } from '../../lib/try-on'
 import { RadioGroup } from '../ui/RadioGroup'
 
 // Size & fit loads with the first figure tried on: the studio's first load doesn't carry it.
-const FitPanel = lazy(() => import('./FitPanel'))
+const FitPanel = retryableLazy(() => import('./FitPanel'))
 
 /** The panel's id, so the virtual shoot can send the designer here to pick the figure it shoots. */
 export const AVATAR_RAIL_ID = 'studio-avatar'
@@ -203,9 +205,9 @@ export function AvatarRail() {
         })}
       </div>
       {avatarId ? (
-        <Suspense fallback={null}>
+        <ToolSuspense>
           <FitPanel />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
       {/* Figure or Ghost only means something once a figure is chosen (MVP pass, 8 Dec). */}
       {avatarId ? (

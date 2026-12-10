@@ -430,7 +430,7 @@ function SharedDesign() {
         </p>
         <div className="flex flex-wrap items-start gap-4">
           <ReportDesign slug={slug} />
-          <Link to="/privacy" className="underline hover:text-flv-accent">
+          <Link to="/privacy" className="inline-flex min-h-6 items-center underline hover:text-flv-accent">
             Privacy
           </Link>
         </div>

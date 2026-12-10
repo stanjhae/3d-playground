@@ -146,7 +146,8 @@ export function ShapeRail({ spec }: { spec: ShapeSpec }) {
                 setShape({ shape: { [pair.fields[1]]: value(pair.fields[0]) } })
               }
             }}
-            className="accent-flv-accent"
+            // 24 px, the smallest tap target (WCAG 2.5.8; beta audit P2-7).
+            className="size-6 shrink-0 accent-flv-accent"
           />
           {pair.label}
         </label>

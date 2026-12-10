@@ -78,12 +78,50 @@ function scrubDescription(description: string) {
   return description.replace(/(^|\s)((?:https?:\/\/|\/)\S*)/g, (_match, space: string, url: string) => `${space}${scrubUrl(url)}`)
 }
 
+function scrubValue({ key, value }: { key: string; value: string }) {
+  return /url|href|from|to|path|target/i.test(key) && /^(https?:\/\/|\/)/.test(value) ? scrubUrl(value) : scrubText({ text: value })
+}
+
 function scrubData(data: Record<string, unknown>) {
   for (const [key, value] of Object.entries(data)) {
     if (typeof value !== 'string') continue
-    data[key] = /url|href|from|to/i.test(key) && /^(https?:\/\/|\/)/.test(value) ? scrubUrl(value) : scrubText({ text: value })
+    data[key] = scrubValue({ key, value })
   }
 }
+
+/** A span as the SDK streams it (`StreamedSpanJSON`): attributes are plain values or `{ value }`. */
+type StreamedSpanLike = { name?: string; attributes?: Record<string, unknown> }
+
+/**
+ * Strips identifiers from a span before it leaves (`beforeSendSpan`). With
+ * span streaming, the SDK's default, spans skip `beforeSendTransaction`, so
+ * without this a fetch span carried its raw URL in its name and in
+ * `url.full` / `url.path` (beta audit P2-3: share slugs, and design ids and
+ * handles when signed in).
+ */
+export function scrubSpan<T extends StreamedSpanLike>(span: T): T {
+  if (span.name) span.name = scrubText({ text: scrubDescription(span.name) })
+
+  const attributes = span.attributes ?? {}
+
+  for (const [key, raw] of Object.entries(attributes)) {
+    if (typeof raw === 'string') {
+      attributes[key] = scrubValue({ key, value: raw })
+    } else if (raw && typeof raw === 'object' && typeof (raw as { value?: unknown }).value === 'string') {
+      const holder = raw as { value: string }
+      holder.value = scrubValue({ key, value: holder.value })
+    }
+  }
+
+  return span
+}
+
+/**
+ * Spans not worth their weight: one per file the page loads (`resource.*`)
+ * made a sampled page load's upload 50 to 170 KB from the visitor's
+ * connection, and said nothing Web Vitals don't.
+ */
+export const IGNORE_SPANS = [{ op: /^resource\./ }]
 
 /** Noise that says nothing about this site's code, as the small reporter skips. */
 export const IGNORE_ERRORS = [/^Script error\.?$/, /ResizeObserver loop/, /^AbortError/]
@@ -116,7 +154,9 @@ export function sentryOptions({
     ignoreErrors: IGNORE_ERRORS,
     denyUrls: [/^(chrome|moz|safari(-web)?)-extension:\/\//],
     beforeSend: <T extends Scrubbable>(event: T) => scrubEvent(event),
-    beforeSendTransaction: <T extends Scrubbable>(event: T) => scrubEvent(event),
+    // Spans stream (the SDK's default), so they are scrubbed one by one, not as a transaction.
+    beforeSendSpan: <T extends StreamedSpanLike>(span: T) => scrubSpan(span),
+    ignoreSpans: IGNORE_SPANS,
     beforeBreadcrumb: <T extends { category?: string }>(crumb: T) => (crumb.category === 'console' ? null : crumb),
   }
 }

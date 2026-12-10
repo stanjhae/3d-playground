@@ -1,4 +1,6 @@
-import { lazy, Suspense, useMemo } from 'react'
+import { useMemo } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
@@ -8,7 +10,7 @@ import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/
 import { RadioGroup } from '../ui/RadioGroup'
 
 // A design with a pattern shows its strain map in place of the estimate.
-const StrainMapControls = lazy(() => import('../pattern/StrainMapControls').then((module) => ({ default: module.StrainMapControls })))
+const StrainMapControls = retryableLazy(() => import('../pattern/StrainMapControls').then((module) => ({ default: module.StrainMapControls })))
 
 /**
  * Size and fit, under the figures: pick a size and see how it would sit on
@@ -34,9 +36,9 @@ export default function FitPanel() {
     return (
       <div className="flex flex-col gap-2" data-testid="fit-panel">
         <p className={chromeKickerClass()}>Fit</p>
-        <Suspense fallback={null}>
+        <ToolSuspense>
           <StrainMapControls />
-        </Suspense>
+        </ToolSuspense>
       </div>
     )
   }

@@ -1,6 +1,8 @@
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { retryableLazy } from '../../lib/retryable-lazy'
+import { ToolSuspense } from '../ui/ToolBoundary'
 import { type Group, type Material, Mesh, type Object3D } from 'three'
 
 import { proceduralFigureShown, styledBuild, useAvatarDisplay } from '../../lib/avatar-display'
@@ -33,7 +35,7 @@ export const AVATAR_GARMENT = 'avatar-garment'
 export const FIGURE_SETTLED = 'figureSettled'
 
 // The fit map loads when it is first turned on: it costs the studio's first load nothing.
-const FitMapOverlay = lazy(() => import('./FitMapOverlay'))
+const FitMapOverlay = retryableLazy(() => import('./FitMapOverlay'))
 
 useGLTF.setDecoderPath('/draco/')
 
@@ -297,7 +299,7 @@ export function AvatarBody({
         </ClothingPoseContext.Provider>
       </group>
       {fitSize ? (
-        <Suspense fallback={null}>
+        <ToolSuspense quiet>
           <FitMapOverlay
             garment={garmentRef}
             body={mount.root}
@@ -306,7 +308,7 @@ export function AvatarBody({
             measurements={avatarMeasurements}
             armPose={armPose}
           />
-        </Suspense>
+        </ToolSuspense>
       ) : null}
     </group>
   )

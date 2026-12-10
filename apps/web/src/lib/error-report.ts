@@ -60,14 +60,16 @@ export function scrubText({ text }: { text: string }) {
 /** A path with every identifier-like segment replaced, so it names a page, not a design. */
 export function scrubRoute({ path }: { path: string }) {
   const clean = path.split(/[?#]/)[0] ?? '/'
-  const named: Record<string, string> = { look: ':lookId', s: ':slug', designs: ':id', public: ':slug' }
+  const named: Record<string, string> = { look: ':lookId', s: ':slug', m: ':slug', u: ':handle', designs: ':id', public: ':slug', matchups: ':slug' }
+  // Under `/api/flp/public/`, these name a kind of page, not a design.
+  const kinds = new Set(['u', 'matchups'])
   const parts = clean.split('/')
 
   return parts
     .map((part, index) => {
       const previous = parts[index - 1]
 
-      if (previous && named[previous] && part) {
+      if (previous && named[previous] && part && !(previous === 'public' && kinds.has(part))) {
         return named[previous]
       }
 

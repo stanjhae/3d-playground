@@ -48,7 +48,7 @@ export function StudioExit() {
         <Link
           to="/sign-in"
           search={{ returnTo: '/create' }}
-          className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-flv-line bg-white px-3 font-body text-sm text-flv-ink hover:border-flv-accent hover:text-flv-accent"
+          className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-flv-line bg-white px-3 font-body text-sm text-flv-ink hover:border-flv-accent hover:text-flv-accent"
         >
           {FLV_COPY.login}
         </Link>
