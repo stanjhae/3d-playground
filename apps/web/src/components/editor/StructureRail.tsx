@@ -1,5 +1,4 @@
-// `lazy` that can retry a failed download (`retryable-lazy.ts`).
-import { retryableLazy as lazy } from '../../lib/retryable-lazy'
+import { retryableLazy } from '../../lib/retryable-lazy'
 import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { cn } from '../../lib/cn'
@@ -18,9 +17,9 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 
-const PatternEditor = lazy(() => import('../pattern/PatternEditor'))
+const PatternEditor = retryableLazy(() => import('../pattern/PatternEditor'))
 // "Draw a garment" (beta) is off unless VITE_FLP_SKETCH=true; the flag is read inline so the build drops the chunk when it's off.
-const SketchRailEntry = import.meta.env.VITE_FLP_SKETCH === 'true' ? lazy(() => import('../sketch/SketchRailEntry')) : null
+const SketchRailEntry = import.meta.env.VITE_FLP_SKETCH === 'true' ? retryableLazy(() => import('../sketch/SketchRailEntry')) : null
 
 export function StructureRail() {
   const garmentId = useEditorStore((state) => state.garmentId)
