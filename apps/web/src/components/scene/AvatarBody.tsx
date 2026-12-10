@@ -18,7 +18,7 @@ import {
 import { avatarModelPath } from '../../lib/avatars'
 import { useEditorStore } from '../../lib/editor-store'
 import { useFitViewStore } from '../../lib/fit-view-store'
-import { clothTriangles, coverSkin, createStyledFigure, type StyledFigure, uncoverSkin } from '../../lib/styled-figure'
+import { clothTriangles, coverSkin, createStyledFigure, STYLED_ARM_GIRTH, type StyledFigure, uncoverSkin } from '../../lib/styled-figure'
 import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
 
 /** The group holding what the figure wears; the figure itself is `avatar-root`. */
@@ -199,8 +199,16 @@ export function AvatarBody({
   // The tee eases out over each figure's bust and hips (garment-fit.ts).
   const fitsTee = garmentId === 'tee'
   const fit = useMemo(
-    () => (realSeat && fitsTee ? { measurements: avatarMeasurements, lift: modelShoulderLift({ modelSrc }), armPose } : null),
-    [armPose, avatarMeasurements, fitsTee, modelSrc, realSeat],
+    () =>
+      realSeat && fitsTee
+        ? {
+            measurements: avatarMeasurements,
+            lift: modelShoulderLift({ modelSrc }),
+            // Round the styled figure's arm, thicker than the house one.
+            armPose: { ...armPose, girth: armPose.girth * STYLED_ARM_GIRTH[build] },
+          }
+        : null,
+    [armPose, avatarMeasurements, build, fitsTee, modelSrc, realSeat],
   )
   const [mount, setMount] = useState<{
     root: Group
