@@ -12,6 +12,8 @@ import { ChevronDown, Search } from 'lucide-react'
 import { StudioExit } from '../components/editor/StudioExit'
 import { StudioHeading } from '../components/editor/StudioHeading'
 import { UndoRedo } from '../components/editor/UndoRedo'
+import { SaveButton } from '../components/editor/SaveButton'
+import { BetaBadge } from '../components/ui/BetaBadge'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
 import { pageTitle } from '../lib/page-title'
@@ -796,8 +798,11 @@ function AtelierHome() {
           <div className={studioBarStartClass()}>
             <StudioHeading />
             <StudioExit />
+            <BetaBadge />
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveStatus /> : null}
+            {/* A visible Save beside the state (client photo 1, 11 Dec); it still saves by itself. */}
+            {cloudStatus === 'loaded' ? <SaveButton /> : null}
             {/* A guest's work is kept too, and they should know where (audit, 11 Dec). */}
             {AUTH_REQUIRED && !signedIn && !cloudId && !blank ? (
               <p

@@ -52,7 +52,7 @@ import { PLANNED_GARMENTS, groupByCategory, inPickerOrder } from '../lib/landing
 import { FLV_COPY } from '../lib/flv-copy'
 import { buttonClass } from '../components/ui/Button'
 import { ComingSoonBadge } from '../components/ui/ComingSoonBadge'
-import { FormGlyph, PlannedGlyph } from '../components/ui/GarmentGlyph'
+import { GarmentPicture, PlannedGlyph } from '../components/ui/GarmentGlyph'
 
 import type { CanonicalPattern } from '../lib/pattern/pattern-document'
 
@@ -577,7 +577,7 @@ function MyStudio() {
                     'text-flv-ink': newGarment !== garment.id,
                   })}
                 >
-                  <FormGlyph garmentId={garment.id} />
+                  <GarmentPicture garmentId={garment.id} />
                 </span>
                 <span className="font-display text-lg text-flv-ink">{garment.label}</span>
                 <span id={`garment-prints-${garment.id}`} className="font-body text-xs text-flv-muted">

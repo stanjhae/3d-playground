@@ -1,0 +1,3 @@
+// Written by scripts/bake-garment-thumbs.mjs. Do not edit.
+// Garments with a baked picture in public/garments/<id>.webp; any other shows its drawn FormGlyph.
+export const GARMENT_THUMBS: readonly string[] = ["coat","crop","dress","gown","hoodie","mixed","overall","slip","suit","tailored","tee","trousers","vest"]
