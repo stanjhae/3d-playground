@@ -51,8 +51,10 @@ test('take shots on a figure, compare them with the flat artwork, download, and 
   await expect(page.locator('#studio-avatar :focus')).toHaveCount(1)
   await page.getByRole('button', { name: 'Tall · Female' }).click()
   await expect(panel.getByTestId('virtual-shoot-figure')).toContainText('Tall · Female')
-  await panel.getByRole('radio', { name: 'Warm grey' }).click()
-  await expect(panel.getByRole('radio', { name: 'Warm grey' })).toHaveAttribute('aria-checked', 'true')
+  // The stage's own backgrounds (client clip 14, 11 Dec), starting on the design's: White.
+  await expect(panel.getByRole('radio', { name: 'White' })).toHaveAttribute('aria-checked', 'true')
+  await panel.getByRole('radio', { name: 'Grey' }).click()
+  await expect(panel.getByRole('radio', { name: 'Grey' })).toHaveAttribute('aria-checked', 'true')
   await panel.getByRole('checkbox', { name: 'Side' }).uncheck()
   await expect(panel).toContainText('4 shots')
 
