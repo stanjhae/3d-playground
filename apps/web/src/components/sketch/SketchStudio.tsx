@@ -8,7 +8,7 @@ import { type HistoryAction, sketchHistory, startHistory } from '../../lib/sketc
 import { FAMILY_LABELS, type Interpretation, interpretSketch } from '../../lib/sketch/interpret'
 import { type Pt, pathData } from '../../lib/sketch/path'
 import { type SketchMethod, availableMethods, methodInfo } from '../../lib/sketch/methods'
-import { type Sketch, emptySketch, sketchHalves, toggleMirror } from '../../lib/sketch/sketch'
+import { type Sketch, emptySketch, removeLoop, sketchHalves, toggleMirror } from '../../lib/sketch/sketch'
 import { SKETCH_STAGE } from '../../lib/sketch/stage'
 import {
   type Anchors,
@@ -335,7 +335,7 @@ export default function SketchStudio({
             build={build}
             labels={reading?.ok ? reading.labels : []}
             outline={halves?.ok ? halves.outline : null}
-            problem={reading && !reading.ok && reading.at ? reading.at : null}
+            problem={reading && !reading.ok && reading.at ? { at: reading.at, mark: reading.mark } : null}
             selected={selected}
             onSelect={setSelected}
             onBegin={() => act({ type: 'begin' })}
@@ -542,9 +542,34 @@ export default function SketchStudio({
                 <PatternPreview pattern={reading.pattern} />
               </>
             ) : (
-              <p className="font-body text-sm text-flv-accent" data-testid="sketch-refusal">
-                {reading.message}
-              </p>
+              <>
+                <p className="font-body text-sm text-flv-accent" data-testid="sketch-refusal">
+                  {reading.mark?.label ? <strong className="font-medium">{reading.mark.label}: </strong> : null}
+                  {reading.message}
+                </p>
+                {reading.mark?.crossings?.length ? (
+                  <ul className="flex flex-col gap-2" aria-label="Loops" data-testid="sketch-loops">
+                    {reading.mark.crossings.map((at, index, all) => (
+                      <li key={`${at[0]},${at[1]}`}>
+                        <button
+                          type="button"
+                          className={quietButton}
+                          onClick={() => {
+                            const fixed = removeLoop({ sketch, at })
+
+                            if (fixed) {
+                              act({ type: 'replace', sketch: fixed })
+                              setSelected(null)
+                            }
+                          }}
+                        >
+                          {all.length > 1 ? `${index + 1} · Remove the loop` : 'Remove the loop'}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
             )}
           </section>
 
