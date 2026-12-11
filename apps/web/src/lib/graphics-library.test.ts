@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import licences from '../../public/graphics/LICENSES.md?raw'
 import { GRAPHIC_IDS } from './graphics-ids.gen'
 import { GRAPHIC_ASSETS, GRAPHIC_CATEGORIES, listGraphicsByCategory, searchGraphics } from './graphics-library'
+import { canRecolor, svgColours } from './svg-recolor'
 
 const files = import.meta.glob('/public/graphics/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const ids = (assets: { id: string }[]) => assets.map((asset) => asset.id)
@@ -34,9 +35,10 @@ describe('graphics library', () => {
     }
   })
 
-  test('is a curated catalogue of 60 to 150 graphics, every category filled', () => {
+  // 170 since the plain shapes (Phase 4.3): nine one-colour icons joined the 148.
+  test('is a curated catalogue of 60 to 170 graphics, every category filled', () => {
     expect(GRAPHIC_ASSETS.length).toBeGreaterThanOrEqual(60)
-    expect(GRAPHIC_ASSETS.length).toBeLessThanOrEqual(150)
+    expect(GRAPHIC_ASSETS.length).toBeLessThanOrEqual(170)
     expect(new Set(ids([...GRAPHIC_ASSETS])).size).toBe(GRAPHIC_ASSETS.length)
 
     for (const category of GRAPHIC_CATEGORIES) {
@@ -144,5 +146,17 @@ describe('searchGraphics', () => {
 
   test('finds nothing for a word no graphic carries', () => {
     expect(searchGraphics({ query: 'spaceship' })).toEqual([])
+  })
+})
+
+describe('plain shapes (Phase 4.3)', () => {
+  const PLAIN = ['star', 'globe', 'sparkle', 'checker', 'flower', 'ring', 'flame', 'burst', 'chevrons'].map((name) => `icon-${name}`)
+
+  test('each is in Shapes and paints in one colour, black, so recolour offers one swatch', () => {
+    for (const id of PLAIN) {
+      expect(listGraphicsByCategory({ category: 'shapes' }).map((graphic) => graphic.id), id).toContain(id)
+      expect(svgColours({ svg: files[`/public/graphics/${id}.svg`]! }), id).toEqual(['#000000'])
+      expect(canRecolor({ src: `/graphics/${id}.svg` }), id).toBe(true)
+    }
   })
 })

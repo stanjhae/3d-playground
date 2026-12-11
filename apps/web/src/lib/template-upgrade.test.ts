@@ -45,6 +45,23 @@ function teeOn({ version }: { version: number }) {
 }
 
 describe('upgradeToCurrentTemplate', () => {
+  it('offers an overall @1 design the wrapped @2, keeping each mark\'s size and place on the cloth (client, overall dress photo)', () => {
+    const source = createEmptyCanonicalDocument({ templateId: 'overall' })
+    source.template = { id: 'overall', version: 1 }
+    source.panels.front!.layers.push({ id: 'word', kind: 'text', content: 'BIB', face: 'sans', color: '#111111', visible: true, opacity: 1, x: 0.5, y: 0.7, scale: 0.2, rotation: 0 })
+
+    expect(canUpgradeTemplate({ document: source })).toBe(true)
+    expect(upgradeKeepsSize({ document: source })).toBe(true)
+    const result = upgradeToCurrentTemplate({ document: source })
+    expect(result.ok && result.changed).toBe(true)
+    if (!result.ok) return
+    expect(result.document.template).toEqual({ id: 'overall', version: 2 })
+    // The panel is wider unrolled, so the same word is a smaller share of it.
+    const word = result.document.panels.front!.layers[0] as { x: number; scale: number }
+    expect(word.scale).toBeLessThan(0.2)
+    expect(word.x).toBeCloseTo(0.5, 1)
+  })
+
   it('moves an @1 tee onto the current real tee, keeping every mark on its side of the body', () => {
     const result = upgradeToCurrentTemplate({ document: teeOn({ version: 1 }) })
 

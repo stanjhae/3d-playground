@@ -103,7 +103,7 @@ export async function downloadDesignFile({ kind }: { kind: FileExport }) {
         : kind === 'tech-pack'
           ? await run.downloadTechPack({
               canvas: canDownloadDesignImage() ? getStudioCanvas() : null,
-              overlays: sheetOverlays(),
+              overlays: await sheetOverlays(),
               onProgress: (message) => useFileExport.setState({ message }),
             })
           : run.downloadPattern({ format, sizes })
@@ -348,7 +348,7 @@ export async function downloadDesignImage() {
           garmentId: state.garmentId,
           title,
           view,
-          overlays: sheetOverlays(),
+          overlays: await sheetOverlays(),
         })
       : view
     const saved = canvas

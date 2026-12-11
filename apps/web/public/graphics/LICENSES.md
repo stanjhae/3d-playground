@@ -97,6 +97,15 @@ and run `pnpm graphics`.
 | `orn-scroll.svg` | S-Scroll | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
 | `orn-rule.svg` | Diamond Rule | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
 | `orn-rosette.svg` | Rosette | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-star.svg` | Star | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-globe.svg` | Globe | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-sparkle.svg` | Sparkle | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-checker.svg` | Checker | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-flower.svg` | Flower | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-ring.svg` | Ring | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-flame.svg` | Flame | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-burst.svg` | Burst | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
+| `icon-chevrons.svg` | Chevrons | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
 | `shape-ring.svg` | Double Ring | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
 | `shape-hexagon.svg` | Bevel Hexagon | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |
 | `shape-triangle.svg` | Nested Triangles | Fashion Leader Vote studio | CC0-1.0 | Drawn in code, `scripts/build-graphics.mjs` |

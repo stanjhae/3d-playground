@@ -241,8 +241,12 @@ const SPECS: Record<string, ShapeSpec> = {
   'dress@1': DRESS_SPEC,
   'trousers@1': TROUSERS_SPEC,
   'slip@1': SLIP_SPEC,
+  'slip@2': SLIP_SPEC,
   'overall@1': OVERALL_SPEC,
+  // The same model, its print wrapped round the body.
+  'overall@2': OVERALL_SPEC,
   'gown@1': GOWN_SPEC,
+  'gown@2': GOWN_SPEC,
   'coat@1': COAT_SPEC,
   'suit@1': SUIT_SPEC,
   'tailored@1': TAILORED_SPEC,

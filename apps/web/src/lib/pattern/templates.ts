@@ -153,6 +153,73 @@ function waistedDress(): Built {
   }
 }
 
+const slipRecipe: Recipe = {
+  patternVersion: 1,
+  build: () =>
+    upper({
+      spec: {
+        hemHalf: 330,
+        waist: { half: 180, y: 760 },
+        armpitHalf: 210,
+        armpitY: 990,
+        shoulderHalf: 95,
+        shoulderY: 1210,
+        neckHalf: 70,
+        neckY: 1220,
+        frontNeckDip: 220,
+        backNeckDip: 200,
+        neck: 'v',
+        backNeck: 'v',
+        armholeIn: 10,
+      },
+      fabric: 'satin',
+    }),
+}
+
+const gownRecipe: Recipe = {
+  patternVersion: 1,
+  build: () =>
+    upper({
+      spec: {
+        hemHalf: 650,
+        waist: { half: 170, y: 920 },
+        armpitHalf: 230,
+        armpitY: 1160,
+        shoulderHalf: 150,
+        shoulderY: 1380,
+        neckHalf: 85,
+        neckY: 1420,
+        frontNeckDip: 120,
+        backNeckDip: 30,
+        neck: 'round',
+        armholeIn: 15,
+      },
+      fabric: 'satin',
+    }),
+}
+
+const overallRecipe: Recipe = {
+  patternVersion: 1,
+  build: () =>
+    upper({
+      spec: {
+        hemHalf: 330,
+        waist: { half: 210, y: 430 },
+        armpitHalf: 230,
+        armpitY: 560,
+        shoulderHalf: 140,
+        shoulderY: 860,
+        neckHalf: 100,
+        neckY: 880,
+        frontNeckDip: 220,
+        backNeckDip: 220,
+        neck: 'square',
+        armholeIn: 10,
+      },
+      fabric: 'denim',
+    }),
+}
+
 const RECIPES: Record<string, Recipe> = {
   'tee-crew-short@4': teeRecipe,
   // The same tee, its sleeve panels wrapped all round: wider sleeve frames.
@@ -239,72 +306,17 @@ const RECIPES: Record<string, Recipe> = {
     },
   },
 
-  'slip@1': {
-    patternVersion: 1,
-    build: () =>
-      upper({
-        spec: {
-          hemHalf: 330,
-          waist: { half: 180, y: 760 },
-          armpitHalf: 210,
-          armpitY: 990,
-          shoulderHalf: 95,
-          shoulderY: 1210,
-          neckHalf: 70,
-          neckY: 1220,
-          frontNeckDip: 220,
-          backNeckDip: 200,
-          neck: 'v',
-          backNeck: 'v',
-          armholeIn: 10,
-        },
-        fabric: 'satin',
-      }),
-  },
+  'slip@1': slipRecipe,
+  // The same slip, its front and back wrapped round to the side seams: wider body frames.
+  'slip@2': slipRecipe,
 
-  'overall@1': {
-    patternVersion: 1,
-    build: () =>
-      upper({
-        spec: {
-          hemHalf: 330,
-          waist: { half: 210, y: 430 },
-          armpitHalf: 230,
-          armpitY: 560,
-          shoulderHalf: 140,
-          shoulderY: 860,
-          neckHalf: 100,
-          neckY: 880,
-          frontNeckDip: 220,
-          backNeckDip: 220,
-          neck: 'square',
-          armholeIn: 10,
-        },
-        fabric: 'denim',
-      }),
-  },
+  'overall@1': overallRecipe,
+  // The same overall, its front and back wrapped round to the side seams (client, overall dress photo): wider body frames.
+  'overall@2': overallRecipe,
 
-  'gown@1': {
-    patternVersion: 1,
-    build: () =>
-      upper({
-        spec: {
-          hemHalf: 650,
-          waist: { half: 170, y: 920 },
-          armpitHalf: 230,
-          armpitY: 1160,
-          shoulderHalf: 150,
-          shoulderY: 1380,
-          neckHalf: 85,
-          neckY: 1420,
-          frontNeckDip: 120,
-          backNeckDip: 30,
-          neck: 'round',
-          armholeIn: 15,
-        },
-        fabric: 'satin',
-      }),
-  },
+  'gown@1': gownRecipe,
+  // The same gown, its front and back wrapped round to the side seams: wider body frames.
+  'gown@2': gownRecipe,
 
   // Roadmap D1: garments whose GLBs are baked from these recipes
   // (scripts/bake-pattern-glb.mjs), with no downloaded model.

@@ -18,6 +18,16 @@
 //   axis, seam on the inner side against the body, so filling the sleeve
 //   covers it all round (founder review, 16 Nov). Only the outer layer
 //   prints. Near the outer face it maps as the flat view did.
+// - Front and back may wrap round the body (`"wrap": "torso"`, tee @6),
+//   meeting at the side seams. Where both list the same pieces (a garment
+//   whose nodes mix front and back cloth, as the overall's do),
+//   `"torsoSplit": true` gives each triangle to the panel whose centre line
+//   it is nearer round the body: the front takes what lies within 90° of
+//   its centre line, the back the rest.
+//   `"torsoSmooth"` (2° bins either side, default 2) averages the body's
+//   outline before measuring arc length round it: a gathered skirt needs
+//   12. `"torsoLift"` (default 0.5) is how far "outward" tilts up above the
+//   garment's middle height; a floor-length gown needs 0.1.
 // - `"sleeveAxis": "normals"` (tee @7) finds each sleeve's axis from its
 //   surface normals instead of the spread of its vertices, and
 //   `"sleeveFolds": true` prints a one-layer sleeve's fold flanks too (see
@@ -375,7 +385,7 @@ function smoothstep({ from, to, value }) {
   return t * t * (3 - 2 * t)
 }
 
-function torsoFrame({ points }) {
+function torsoFrame({ points, smooth = 2, lift = 0.5 }) {
   let minX = Infinity
   let maxX = -Infinity
   let minY = Infinity
@@ -433,8 +443,8 @@ function torsoFrame({ points }) {
     const smoothAngle = (ring) =>
       Float64Array.from(ring, (_, bin) => {
         let sum = 0
-        for (let k = -2; k <= 2; k += 1) sum += ring[(bin + k + BINS) % BINS]
-        return sum / 5
+        for (let k = -smooth; k <= smooth; k += 1) sum += ring[(bin + k + BINS) % BINS]
+        return sum / (2 * smooth + 1)
       })
     const rings = radius.map((ring) => (ring.some((value) => value > 0) ? smoothAngle(ring) : null))
     const smoothed = rings.map((_, index) => {
@@ -482,7 +492,7 @@ function torsoFrame({ points }) {
 
   return {
     /** Toward the outside of the cloth here (flattened vertically, so shoulder tops count). */
-    outward: ([x, y, z]) => norm([x - cx, (y - cy) * 0.5, z - cz]),
+    outward: ([x, y, z]) => norm([x - cx, (y - cy) * lift, z - cz]),
     /** Angle around the body from the view's centre line, positive toward the viewer's right. */
     angle: (point, view) => viewAngle(point, view),
     project: (point, view) => {
@@ -694,6 +704,15 @@ async function build({ piecesFile }) {
   const torsoPanels = spec.panels.filter((panel) => panel.wrap === 'torso')
   const torso = torsoPanels.length
     ? torsoFrame({
+        // `"torsoSmooth"`: how many 2° bins either side the outline is
+        // averaged over (2 on the tee). A gathered skirt's folds make the
+        // outermost radius jump from bin to bin; summed into the arc, that
+        // jitter made its sides' print about twice the cloth's width.
+        smooth: spec.torsoSmooth ?? 2,
+        // How far up "outward" tilts above the garment's middle height (0.5 on
+        // the tee, so shoulder tops print). On a floor-length gown the middle
+        // is the hip, and that tilt read the bodice under the bust as facing in.
+        lift: spec.torsoLift ?? 0.5,
         points: torsoPanels.flatMap((panel) => [...keptTriangles({ panel })].flatMap(({ world, vertices }) => [...vertices].map((vertex) => point(world, vertex)))),
       })
     : null
@@ -783,6 +802,8 @@ async function build({ piecesFile }) {
           if (panel.wrap === 'torso') {
             // The outer layer only: sides, shoulder tops and underarms print.
             if (dot(normal, torso.outward(mid)) < facingMin) continue
+            // Shared pieces: each side takes its own half, split at the side seams.
+            if (spec.torsoSplit && Math.abs(torso.angle(mid, view)) > Math.PI / 2) continue
             const angles = [a, b, c].map((vertex) => torso.angle(point(world, vertex), view))
             if (Math.max(...angles) - Math.min(...angles) > Math.PI) continue
           } else if (frame) {

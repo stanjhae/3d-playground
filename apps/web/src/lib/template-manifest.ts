@@ -7,9 +7,12 @@ import { TEE_CREW_SHORT_V6 } from './templates/tee-v6.ts'
 import { TEE_CREW_SHORT_V7 } from './templates/tee-v7.ts'
 import { MIXED_V1 } from './templates/mixed.ts'
 import { SLIP_V1 } from './templates/slip.ts'
+import { SLIP_V2 } from './templates/slip-v2.ts'
 import { COAT_V1 } from './templates/coat.ts'
 import { OVERALL_V1 } from './templates/overall.ts'
+import { OVERALL_V2 } from './templates/overall-v2.ts'
 import { GOWN_V1 } from './templates/gown.ts'
+import { GOWN_V2 } from './templates/gown-v2.ts'
 import { SUIT_V1 } from './templates/suit.ts'
 import { TAILORED_V1 } from './templates/tailored.ts'
 import { VEST_V1 } from './templates/vest.ts'
@@ -283,10 +286,10 @@ const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   'tee-crew-short': { 1: TEE_CREW_SHORT_V1, 2: TEE_CREW_SHORT_V2, 3: TEE_CREW_SHORT_V3, 4: TEE_CREW_SHORT_V4, 5: TEE_CREW_SHORT_V5, 6: TEE_CREW_SHORT_V6, 7: TEE_CREW_SHORT_V7 },
   hoodie: { 1: HOODIE_V1 },
   mixed: { 1: MIXED_V1 },
-  slip: { 1: SLIP_V1 },
+  slip: { 1: SLIP_V1, 2: SLIP_V2 },
   coat: { 1: COAT_V1 },
-  overall: { 1: OVERALL_V1 },
-  gown: { 1: GOWN_V1 },
+  overall: { 1: OVERALL_V1, 2: OVERALL_V2 },
+  gown: { 1: GOWN_V1, 2: GOWN_V2 },
   suit: { 1: SUIT_V1 },
   tailored: { 1: TAILORED_V1 },
   // Roadmap D1: baked from their pattern recipes (scripts/bake-pattern-glb.mjs).
