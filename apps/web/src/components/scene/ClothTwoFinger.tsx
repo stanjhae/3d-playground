@@ -55,6 +55,8 @@ export function ClothTwoFinger() {
 
   useEffect(() => {
     const element = gl.domElement
+    // Fingers are counted on the canvas's box, so one on a 3D corner handle (CornerHandles, over the canvas) is half a pinch too.
+    const area = element.parentElement ?? element
     const touches = new Map<number, Point>()
     let gesture: Gesture | null = null
     let wheelTimer: number | null = null
@@ -212,14 +214,14 @@ export function ClothTwoFinger() {
       }, WHEEL_SETTLE_MS)
     }
 
-    element.addEventListener('pointerdown', onPointerDown, { capture: true })
+    area.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('pointermove', onPointerMove, { capture: true })
     window.addEventListener('pointerup', onPointerUp, { capture: true })
     window.addEventListener('pointercancel', onPointerUp, { capture: true })
     element.addEventListener('wheel', onWheel, { capture: true, passive: false })
 
     return () => {
-      element.removeEventListener('pointerdown', onPointerDown, { capture: true })
+      area.removeEventListener('pointerdown', onPointerDown, { capture: true })
       window.removeEventListener('pointermove', onPointerMove, { capture: true })
       window.removeEventListener('pointerup', onPointerUp, { capture: true })
       window.removeEventListener('pointercancel', onPointerUp, { capture: true })

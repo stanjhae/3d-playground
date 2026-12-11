@@ -2,17 +2,22 @@ import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
-import { pocketOutline, pocketStitchRuns } from '../../lib/pattern/trims'
+import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketOutline, pocketStitchRuns } from '../../lib/pattern/trims'
 import { announce } from '../../lib/studio-announcer'
 import {
   type GarmentButton,
   type GarmentPocket,
   type PanelScale,
-  TRIM_LIMITS,
+  cornerRatio,
   describeGarmentTrim,
   editTrims,
+  isLabel,
   newTrimId,
+  placePocketEdit,
+  placedName,
   pocketHalfExtent,
+  resizeTrimFromCorner,
+  trimCornerPoints,
   trimName,
 } from '../../lib/trims/garment-trims'
 import { useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
@@ -35,8 +40,13 @@ type Drag = {
   /** The panel point under the pointer at the start, and the trim's centre then. */
   start: { x: number; y: number }
   origin: { x: number; y: number; w: number; h: number; size: number }
+  /** The trim as it was at the press. */
+  entry: GarmentPocket | GarmentButton
   moved: boolean
 }
+
+/** The flat side's one resize handle: the bottom-right corner (`TRIM_CORNERS`). */
+const HANDLE_CORNER = 2
 
 const STEP_MM = 1
 const BIG_STEP_MM = 10
@@ -83,11 +93,12 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
 
     const point = pointOf(event)
     const id = newTrimId({ trims: stored, kind: placing })
+    const preset = useTrimPlacing.getState().preset
     const ok = commit(
-      placing === 'pocket' ? { type: 'addPocket', id, panel, ...point, scale } : { type: 'addButton', id, panel, ...point, scale },
-      `${placing === 'pocket' ? 'Pocket' : 'Button'} added on ${panelLabelOf({ panel })}.`,
+      placing === 'pocket' ? placePocketEdit({ id, panel, ...point, scale, preset }) : { type: 'addButton', id, panel, ...point, scale },
+      `${placedName({ kind: placing, preset })} added on ${panelLabelOf({ panel })}.`,
     )
-    useTrimPlacing.setState({ kind: null })
+    useTrimPlacing.setState({ kind: null, preset: null })
 
     if (ok) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-garment-trim="${CSS.escape(id)}"]`)?.focus())
@@ -111,12 +122,17 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
       mode,
       start: pointOf(event),
       origin: { x: entry.x, y: entry.y, w: pocket?.w ?? 0, h: pocket?.h ?? 0, size: 'size' in entry ? entry.size : 0 },
+      entry,
       moved: false,
     }
   }
 
-  /** The drag's edit at this pointer: a move, or a new size from the corner held. */
-  function dragEdit(drag: Drag, event: { clientX: number; clientY: number }) {
+  /**
+   * The drag's edit at this pointer: a move, or a resize from the corner
+   * held about the opposite corner, the 3D garment's maths
+   * (`resizeTrimFromCorner`). Proportions hold; Shift frees them.
+   */
+  function dragEdit(drag: Drag, event: { clientX: number; clientY: number; shiftKey?: boolean }) {
     const point = pointOf(event)
     const dx = point.x - drag.start.x
     const dy = point.y - drag.start.y
@@ -125,15 +141,20 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
       return { type: 'move' as const, id: drag.id, x: drag.origin.x + dx, y: drag.origin.y + dy, scale }
     }
 
-    // The bottom-right corner: wider to the right, taller downward, the centre following half way.
-    if (drag.origin.size) {
-      const size = drag.origin.size + Math.max(dx * scale.mmX, -dy * scale.mmY) * 2
-      return { type: 'button' as const, id: drag.id, patch: { size }, scale }
-    }
-
-    const w = drag.origin.w + dx * scale.mmX
-    const h = drag.origin.h - dy * scale.mmY
-    return { type: 'pocket' as const, id: drag.id, patch: { w, h }, scale }
+    // Measured in millimetres, so the panel's own shape doesn't skew it.
+    const mm = (at: { x: number; y: number }) => ({ x: at.x * scale.mmX, y: at.y * scale.mmY })
+    const anchor = mm(trimCornerPoints({ entry: drag.entry, scale })[(HANDLE_CORNER + 2) % 4]!)
+    const from = mm(drag.start)
+    const to = mm(point)
+    const free = Boolean(event.shiftKey) && 'w' in drag.entry
+    const axis = (key: 'x' | 'y') => Math.abs(to[key] - anchor[key]) / Math.max(1e-6, Math.abs(from[key] - anchor[key]))
+    return resizeTrimFromCorner({
+      entry: drag.entry,
+      corner: HANDLE_CORNER,
+      ratio: free ? axis('x') : cornerRatio({ anchor, from, to }),
+      ...(free ? { ratioY: axis('y') } : {}),
+      scale,
+    })
   }
 
   function moveDrag(event: ReactPointerEvent<HTMLElement>) {
@@ -150,19 +171,7 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     }
 
     drag.moved = true
-    const edit = dragEdit(drag, event)
-
-    // A resize keeps the top-left corner where it was.
-    if (edit.type === 'pocket') {
-      const before = pocketHalfExtent({ pocket: { w: drag.origin.w, h: drag.origin.h }, scale })
-      const after = pocketHalfExtent({ pocket: { w: Math.min(TRIM_LIMITS.pocketMm.max, Math.max(TRIM_LIMITS.pocketMm.min, edit.patch.w)), h: Math.min(TRIM_LIMITS.pocketMm.max, Math.max(TRIM_LIMITS.pocketMm.min, edit.patch.h)) }, scale })
-      const moved = editTrims({ trims: stored, edit: { type: 'move', id: drag.id, x: drag.origin.x - before.hx + after.hx, y: drag.origin.y + before.hy - after.hy, scale } })
-      const resized = moved.ok ? editTrims({ trims: moved.trims, edit }) : moved
-      useTrimPreview.setState({ trims: resized.ok ? (resized.trims ?? null) : null })
-      return
-    }
-
-    const result = editTrims({ trims: stored, edit })
+    const result = editTrims({ trims: stored, edit: dragEdit(drag, event) })
     useTrimPreview.setState({ trims: result.ok ? (result.trims ?? null) : null })
   }
 
@@ -192,10 +201,9 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     if (drag.mode === 'move') {
       commit({ type: 'move', id: drag.id, x: entry.x, y: entry.y, scale }, `${trimName({ trims: stored, id: drag.id })} moved.`)
     } else if ('w' in entry) {
-      commit({ type: 'pocket', id: drag.id, patch: { w: entry.w, h: entry.h }, scale })
-      commit({ type: 'move', id: drag.id, x: entry.x, y: entry.y, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.w / 10).toFixed(1)} by ${(entry.h / 10).toFixed(1)} cm.`)
+      commit({ type: 'pocket', id: drag.id, patch: { w: entry.w, h: entry.h, x: entry.x, y: entry.y }, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.w / 10).toFixed(1)} by ${(entry.h / 10).toFixed(1)} cm.`)
     } else {
-      commit({ type: 'button', id: drag.id, patch: { size: entry.size }, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.size / 10).toFixed(1)} cm across.`)
+      commit({ type: 'button', id: drag.id, patch: { size: entry.size, x: entry.x, y: entry.y }, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.size / 10).toFixed(1)} cm across.`)
     }
   }
 
@@ -297,14 +305,27 @@ function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: 
 
   if (pocket) {
     // Drawn in the pocket's own millimetres, as the pattern's pockets are.
-    const flat = { id: pocket.id, piece: pocket.panel, x: 0, y: 0, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: pocket.sewn }
+    const flat = { id: pocket.id, piece: pocket.panel, x: 0, y: 0, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: pocket.sewn, ...(pocket.flap ? { flap: pocket.flap } : {}) }
     const path = (ring: readonly (readonly [number, number])[]) => `M ${ring.map(([x, y]) => `${x + pocket.w / 2} ${pocket.h / 2 - y}`).join(' L ')}`
+    const flap = flapShape(flat)
+    const ink = pocket.color ? 'rgb(255 255 255 / 0.75)' : 'rgb(40 34 30 / 0.65)'
+    const stitch = (run: readonly (readonly [number, number])[], key: string | number) => (
+      <path key={key} d={path(run)} fill="none" stroke={ink} strokeWidth={1} strokeDasharray="3 2.5" vectorEffect="non-scaling-stroke" data-garment-trim-stitch={pocket.id} />
+    )
     art = (
       <svg viewBox={`0 0 ${pocket.w} ${pocket.h}`} preserveAspectRatio="none" className="block size-full overflow-visible" aria-hidden>
-        <path d={`${path(pocketOutline(flat))} Z`} fill="rgb(255 255 255 / 0.35)" stroke={selected ? 'var(--color-flv-accent)' : 'rgb(40 34 30 / 0.7)'} strokeWidth={selected ? 2 : 1.2} vectorEffect="non-scaling-stroke" />
-        {pocketStitchRuns(flat, 5).map((run, index) => (
-          <path key={index} d={path(run)} fill="none" stroke="rgb(40 34 30 / 0.65)" strokeWidth={1} strokeDasharray="3 2.5" vectorEffect="non-scaling-stroke" data-garment-trim-stitch={pocket.id} />
-        ))}
+        <path d={`${path(pocketOutline(flat))} Z`} fill={pocket.color ?? 'rgb(255 255 255 / 0.35)'} fillOpacity={pocket.color ? 0.9 : 1} stroke={selected ? 'var(--color-flv-accent)' : 'rgb(40 34 30 / 0.7)'} strokeWidth={selected ? 2 : 1.2} vectorEffect="non-scaling-stroke" />
+        {pocketStitchRuns(flat, isLabel(pocket) ? 2.5 : 5).map((run, index) => stitch(run, index))}
+        {pocket.pleat
+          ? [-1, 1].map((side) => stitch([[side * pocket.w * 0.17, pocket.h / 2 - 2], [side * pocket.w * 0.17, -pocket.h / 2 + 8]], `pleat-${side}`))
+          : null}
+        {pocket.pleat ? <path d={path([[0, pocket.h / 2], [0, -pocket.h / 2]])} stroke="rgb(40 34 30 / 0.45)" strokeWidth={1} vectorEffect="non-scaling-stroke" /> : null}
+        {flap ? (
+          <g data-garment-trim-flap={pocket.id}>
+            <path d={`${path(pocketOutline(flap))} Z`} fill={pocket.color ?? 'rgb(255 255 255 / 0.6)'} stroke="rgb(40 34 30 / 0.7)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+            {flapButtonAt(flat) ? <circle cx={pocket.w / 2 + flapButtonAt(flat)![0]} cy={pocket.h / 2 - flapButtonAt(flat)![1]} r={FLAP_BUTTON_MM / 2} fill="#2b2622" /> : null}
+          </g>
+        ) : null}
       </svg>
     )
   }

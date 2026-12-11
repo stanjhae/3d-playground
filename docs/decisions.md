@@ -30,6 +30,19 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Flag:** `VITE_FLP_STUDIO_LAYOUT`, on unless `false`. Off restores the old bar (Colour, four tools, More), the 32% panel and the single split at 1024 px. It is left out of the e2e flag profiles, so every profile tests the new layout.
 - **Not done here:** the guided "Next" buttons, per-tool lines and hint rewrites (they follow Phase 2). The client's mockup pictures were not to hand, so the rail restyle follows the plan's words (icon with label, current row tinted).
 
+## 11 Dec 2026: corner handles in 3D and made-looking trims (Phase 6)
+
+**Decided by:** the client feedback plan, Phase 6 (items 6.1 to 6.3), from the client's clips of 11 Dec. 6.4 (avatar body and joints) waits for the client to say which spots.
+
+- **One resize rule in 2D and 3D.** The 3D corner handles use the flat panel's corner maths (`scaleLayerByRatio`, `resizeTrimFromCorner`), so both keep proportions by default. On a flat side Shift frees them; the 3D handles have no free mode.
+- **Handles are page elements over the canvas**, 44 px, the same size at any zoom. They hide when the cloth faces away or something stands in front. A drag never starts an orbit and is one undo step.
+- **Handles only on ready-made garments' 3D view**, not on a pattern drape.
+- **The landing tee gets the handle only.** A drag scales the logo as Smaller / Larger do; the landing has no undo, as before.
+- **Pocket and button shadows are screen shading only.** They stay out of the model download (GLB) and the tech pack.
+- **Presets are pockets with a look**, not new trim kinds: a woven label is a pocket sewn all round with `style: 'label'`, so it moves, mirrors, duplicates and exports like one. A label is left out of the pattern pieces (it is bought in, not cut) and listed in the tech pack.
+- **A cargo pocket's pleat** is drawn and listed in the tech pack, but the pattern piece doesn't add the pleat's cloth yet.
+- **Drawstrings, zips and belt loops are later tasks**, each its own trim kind: a drawstring needs a channel along an edge and eyelets (a path trim); a zip needs a line trim with a puller and tape and a pattern opening; belt loops need repeated small tabs placed along the waistband.
+
 ## 11 Dec 2026: what the client's phone clips changed (Phase 1)
 
 **Decided by:** the client feedback plan, Phase 1, from the client's clips of 11 Dec.

@@ -268,6 +268,66 @@ test('two fingers on the 3D garment resize the selected graphic', async ({ page 
   await expect.poll(async () => (await scale())! > before * 1.3, { timeout: 30_000 }).toBe(true)
 })
 
+test('a finger dragging a corner handle on the 3D garment resizes the selected graphic, and one undo puts it back', async ({ page }) => {
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-corner' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+
+  // A tapped graphic lands mid-front and is selected.
+  await chooseTool({ page, tool: 'Graphics' })
+  await page.locator('button[draggable="true"]').first().tap()
+  const scale = async () => {
+    await expectSaved({ page })
+    const designId = new URL(page.url()).searchParams.get('cloud')!
+    return page.evaluate(async (id) => {
+      const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
+      const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+      const { head } = await response.json()
+      type Layer = { kind: string; scale?: number }
+      return (head.content.panels.front.layers as Layer[]).find((layer) => layer.kind === 'image')?.scale ?? null
+    }, designId)
+  }
+  await expect.poll(scale, { timeout: 30_000 }).not.toBeNull()
+  const before = (await scale())!
+
+  // Its corners carry handles on the garment, a finger's width each.
+  const handles = page.locator('[data-resize-handle]:visible')
+  await expect.poll(() => handles.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+  const handle = handles.first()
+  const box = (await handle.boundingBox())!
+  // A finger's width (a scaled screen can give 43.99998).
+  expect(Math.round(box.width)).toBeGreaterThanOrEqual(44)
+  expect(Math.round(box.height)).toBeGreaterThanOrEqual(44)
+  const all = await handles.evaluateAll((each) =>
+    each.map((element) => {
+      const rect = element.getBoundingClientRect()
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+    }),
+  )
+  const middle = all.reduce((sum, at) => ({ x: sum.x + at.x / all.length, y: sum.y + at.y / all.length }), { x: 0, y: 0 })
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  // Out from the graphic's middle, half as far again.
+  const out = { x: start.x + (start.x - middle.x) * 0.5, y: start.y + (start.y - middle.y) * 0.5 }
+
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start.x, y: start.y, id: 1 }] })
+  for (let step = 1; step <= 10; step += 1) {
+    const t = step / 10
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x + (out.x - start.x) * t, y: start.y + (out.y - start.y) * t, id: 1 }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+
+  await expect.poll(async () => (await scale())! > before * 1.2, { timeout: 30_000 }).toBe(true)
+  // The whole drag is one undo step.
+  await page.getByRole('button', { name: 'Undo' }).first().click()
+  await expect.poll(async () => (await scale())!, { timeout: 30_000 }).toBeCloseTo(before, 4)
+})
+
 test('two fingers on a selected mark on a 2D panel resize and turn it, as one undo step; with Draw they leave it and no stroke', async ({ page }) => {
   test.setTimeout(150_000)
   const email = newEmail({ label: 'touch-panel-pinch' })

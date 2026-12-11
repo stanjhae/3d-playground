@@ -296,3 +296,57 @@ export function interpolate({ array, itemSize, hit }: { array: ArrayLike<number>
 
   return out
 }
+
+export type SurfaceReach = {
+  /** The point on the cloth: the target itself, or the last point on the way to it. */
+  point: [number, number, number]
+  normal: [number, number, number]
+  /**
+   * How much further the target is than `point`, along the line from
+   * `from`: 1 when it is on the cloth. A caller carries the rest on in its
+   * own space (a handle, on screen).
+   */
+  past: number
+}
+
+/**
+ * Where a panel point lands on the garment, even past the printable cloth:
+ * a resize handle sits on a corner of the selected item, and a large
+ * item's corner may run off its panel, past a seam or into the air beside
+ * the garment. Located directly where the garment prints there; otherwise
+ * the last point on the cloth on the way out from `from` (the item's
+ * centre), and how much further the target is. Null only when `from`
+ * itself is off the cloth.
+ */
+export function reachOnSurface({ map, panel, from, to }: { map: SurfaceMap; panel: string; from: { x: number; y: number }; to: { x: number; y: number } }): SurfaceReach | null {
+  // A point off the panel would be clamped to its edge (`panelPointToUv`): it isn't there.
+  const on = (x: number, y: number) => (x >= 0 && x <= 1 && y >= 0 && y <= 1 ? map.locate(panel, x, y) : null)
+  const direct = on(to.x, to.y)
+
+  if (direct) {
+    return { point: direct.point, normal: direct.normal, past: 1 }
+  }
+
+  let last = on(from.x, from.y)
+
+  if (!last) {
+    return null
+  }
+
+  let low = 0
+  let high = 1
+
+  for (let step = 0; step < 14; step += 1) {
+    const middle = (low + high) / 2
+    const hit = on(from.x + (to.x - from.x) * middle, from.y + (to.y - from.y) * middle)
+
+    if (hit) {
+      low = middle
+      last = hit
+    } else {
+      high = middle
+    }
+  }
+
+  return { point: last.point, normal: last.normal, past: low > 1e-3 ? 1 / low : Number.POSITIVE_INFINITY }
+}

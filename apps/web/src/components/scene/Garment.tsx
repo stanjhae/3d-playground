@@ -67,6 +67,8 @@ const PatternGarment = retryableLazy(() => import('./PatternGarment'))
 // Trims anywhere: their own chunk, fetched for a design with trims or while the Trims tool is open.
 // Only in a build with `VITE_FLP_TRIMS` (the literal env read, so the chunk is left out otherwise).
 const GarmentTrims = import.meta.env.VITE_FLP_TRIMS === 'true' ? retryableLazy(() => import('./GarmentTrims')) : null
+// Corner handles on the 3D garment: their own chunk, fetched once something is selected to resize.
+const StudioResizeHandles = retryableLazy(() => import('./StudioResizeHandles'))
 
 const DRACO_DECODER_PATH = '/draco/'
 const DEFAULT_GARMENT_SRC = garmentSrc({ garmentId: 'gown' })
@@ -545,6 +547,14 @@ export function SeatedForm({
   // Trims anywhere, on a design that has them, or while the Trims tool is open to add some.
   const trimsTool = useEditorStore((state) => picking && state.createStep === 'design' && state.designTool === 'trims')
   const trimsShown = !inkDocument.pattern && (hasTrims(inkDocument.trims) || trimsTool)
+  // Something to resize by its corners on the garment: a picked image or word, or a pocket or button in the Trims tool.
+  const resizing = useEditorStore(
+    (state) =>
+      picking &&
+      state.mode === 'design' &&
+      state.createStep === 'design' &&
+      (state.designTool === 'trims' ? Boolean(GarmentTrims && state.selectedTrimId && state.selectedTrimId !== 'collar') : Boolean(state.selectedLayerId)),
+  )
 
   // Parametric shape: the studio's slider preview while dragging, else the document's.
   const shapePreview = useEditorStore((state) => state.shapePreview)
@@ -956,6 +966,11 @@ export function SeatedForm({
       {GarmentTrims && trimsShown ? (
         <ToolSuspense quiet>
           <GarmentTrims root={tree.object} meshes={meshes} toGarment={toGarment} inkDocument={inkDocument} picking={picking} />
+        </ToolSuspense>
+      ) : null}
+      {resizing && !inkDocument.pattern ? (
+        <ToolSuspense quiet>
+          <StudioResizeHandles root={tree.object} meshes={meshes} toGarment={toGarment} inkDocument={inkDocument} />
         </ToolSuspense>
       ) : null}
     </>
