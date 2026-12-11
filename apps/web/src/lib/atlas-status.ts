@@ -148,3 +148,24 @@ export function waitForCurrentAtlas({
     })
   })
 }
+
+/**
+ * How long a load runs before the 3D view says so. A graphic fetched over
+ * the network took longer than the old 400 ms on beta, and the note came
+ * up after every add (client clip 4, 11 Dec).
+ */
+export const ATLAS_LOADING_NOTE_DELAY_MS = 1500
+
+/** What the 3D view says while it isn't the whole design (R01 #164). */
+export function atlasNoteMessage({ state, showLoading }: { state: ArtworkState; showLoading: boolean }) {
+  switch (state) {
+    case 'error':
+      return 'Some artwork could not load, so the 3D preview is incomplete. Reload the page to try again.'
+    case 'fallback':
+      return 'A font could not load, so some words use a stand-in. Reload the page to try again.'
+    case 'loading':
+      return showLoading ? 'Loading artwork…' : null
+    default:
+      return null
+  }
+}

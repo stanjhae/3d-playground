@@ -20,6 +20,8 @@ import {
 import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
 import { defaultSpot, panelLabelOf, panelScaleOf } from './trim-scale'
+import { PLACEMENT_COPY } from '../../lib/placement-copy'
+import { useTouchFirst } from '../../lib/viewport'
 
 /**
  * The Trims tool (trims anywhere, behind `VITE_FLP_TRIMS`): add a patch
@@ -34,6 +36,7 @@ export default function TrimsPanel() {
   const selectedTrimId = useEditorStore((state) => state.selectedTrimId)
   const paintPanel = useEditorStore((state) => state.paintPanel)
   const placing = useTrimPlacing((state) => state.kind)
+  const touch = useTouchFirst()
   const view = useGarmentTrimView()
   const [notice, setNotice] = useState('')
   const headingId = useId()
@@ -90,7 +93,7 @@ export default function TrimsPanel() {
     if (!fromKeyboard) {
       useTrimPlacing.setState({ kind })
       setNotice('')
-      announce({ message: `Click or tap where the ${kind} goes, on a side or on the garment. Esc cancels.` })
+      announce({ message: PLACEMENT_COPY.trimPrompt({ kind, touch }) })
       return
     }
 
@@ -117,7 +120,7 @@ export default function TrimsPanel() {
       <h2 id={headingId} className={chromeKickerClass()}>
         Pockets &amp; buttons
       </h2>
-      <p className={chromeMutedClass()}>Pockets, buttons and a collar, sewn onto the garment in 3D. Add one, then drag it on a side; the arrow keys nudge it.</p>
+      <p className={chromeMutedClass()}>{PLACEMENT_COPY.trimsIntro({ touch })}</p>
       <div className="flex flex-wrap gap-2">
         {(['pocket', 'button'] as const).map((kind) => (
           <button
@@ -130,13 +133,13 @@ export default function TrimsPanel() {
             onClick={(event) => add(kind, event.detail === 0)}
             className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': placing === kind })}
           >
-            {placing === kind ? 'Click where it goes…' : kind === 'pocket' ? 'Add pocket' : 'Add button'}
+            {placing === kind ? PLACEMENT_COPY.trimPlacing({ touch }) : kind === 'pocket' ? 'Add pocket' : 'Add button'}
           </button>
         ))}
       </div>
       <p className={chromeMutedClass()} aria-live="polite">
         {placing
-          ? `Click or tap where the ${placing} goes, on a side or on the garment. Esc cancels.`
+          ? PLACEMENT_COPY.trimPrompt({ kind: placing, touch })
           : notice || (full ? `${full} is the most a garment takes.` : '')}
       </p>
       <fieldset className="flex flex-col gap-2">

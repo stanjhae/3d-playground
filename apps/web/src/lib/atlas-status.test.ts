@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { type AtlasBuild, ATLAS_COMPILER_VERSION, artworkState, atlasBuildState, atlasStamp, useAtlasBuild, waitForCurrentAtlas } from './atlas-status'
+import {
+  type AtlasBuild,
+  ATLAS_COMPILER_VERSION,
+  ATLAS_LOADING_NOTE_DELAY_MS,
+  artworkState,
+  atlasBuildState,
+  atlasNoteMessage,
+  atlasStamp,
+  useAtlasBuild,
+  waitForCurrentAtlas,
+} from './atlas-status'
 import { createEmptyCanonicalDocument } from './canonical-document'
 import { hashCanonicalDocument } from './canonical-hash'
 import { type DesignDocument, createEmptyDocument } from './design-document'
@@ -152,5 +162,22 @@ describe('the atlas itself', () => {
     const before = JSON.stringify(document)
     rasterizeLayers({ document, width: 128, height: 128 })
     expect(JSON.stringify(document)).toBe(before)
+  })
+})
+
+describe('atlasNoteMessage (client clip 4, 11 Dec)', () => {
+  test('a load in progress reads as a load, not as missing artwork', () => {
+    expect(atlasNoteMessage({ state: 'loading', showLoading: true })).toBe('Loading artwork…')
+    expect(atlasNoteMessage({ state: 'loading', showLoading: false })).toBeNull()
+    expect(atlasNoteMessage({ state: 'ready', showLoading: true })).toBeNull()
+  })
+
+  test('a real failure still says what to do', () => {
+    expect(atlasNoteMessage({ state: 'error', showLoading: false })).toMatch(/could not load.*Reload the page/)
+    expect(atlasNoteMessage({ state: 'fallback', showLoading: false })).toMatch(/stand-in/)
+  })
+
+  test('waits long enough that a graphic fetched over the network does not flash it', () => {
+    expect(ATLAS_LOADING_NOTE_DELAY_MS).toBeGreaterThanOrEqual(1500)
   })
 })

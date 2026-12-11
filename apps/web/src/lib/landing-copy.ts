@@ -59,9 +59,12 @@ export const LANDING_COPY = {
       left: 'It lands on the left sleeve.',
       right: 'It lands on the right sleeve.',
     },
-    graphicsHint: 'Tap one, or drag it onto the tee.',
+    graphicsHint: 'Click one, or drag it onto the tee.',
+    /** On touch: tap to add, drag to move (client clip 4, 11 Dec). */
+    graphicsHintTouch: 'Tap one to add it to the tee.',
     /** Shown under the graphics, not only as a tooltip. */
     graphicsCaption: 'Drag onto the tee or the pad',
+    graphicsCaptionTouch: 'Tap one to add it to the tee',
     inkLabel: 'Ink',
     graphicsLabel: 'Drop a graphic',
     viewsLabel: 'Turn it',

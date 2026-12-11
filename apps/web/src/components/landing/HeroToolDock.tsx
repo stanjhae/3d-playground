@@ -28,6 +28,8 @@ import {
 } from '../../lib/landing-demo'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
 import { INK_COLORS } from '../../lib/paint-colors'
+import { PLACEMENT_COPY } from '../../lib/placement-copy'
+import { useTouchFirst } from '../../lib/viewport'
 
 const COPY = LANDING_COPY.hero
 
@@ -93,6 +95,7 @@ function removeSelectedLogo() {
  * of the same controls until the app takes over.
  */
 export function HeroToolDock({ live }: { live: boolean }) {
+  const touch = useTouchFirst()
   const ink = useLandingDemoStore((state) => state.ink)
   const cameraView = useLandingDemoStore((state) => state.cameraView)
   const side = useLandingDemoStore((state) => state.side)
@@ -393,7 +396,7 @@ export function HeroToolDock({ live }: { live: boolean }) {
         <div className="flex flex-col">
           <p className="font-body text-xs text-flv-ink">{COPY.graphicsLabel}</p>
           <p className="font-body text-xs text-flv-muted" data-graphics-caption>
-            {COPY.graphicsCaption}
+            {PLACEMENT_COPY.landingGraphicsCaption({ touch })}
           </p>
         </div>
         <div className="flex gap-1.5">
@@ -402,7 +405,7 @@ export function HeroToolDock({ live }: { live: boolean }) {
               key={asset.id}
               type="button"
               aria-label={`Add ${asset.label}`}
-              title={COPY.graphicsHint}
+              title={PLACEMENT_COPY.landingGraphicsHint({ touch })}
               draggable
               onDragStart={(event) => {
                 startGraphicDrag({ dataTransfer: event.dataTransfer, src: asset.src })

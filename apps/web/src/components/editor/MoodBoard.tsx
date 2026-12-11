@@ -50,7 +50,7 @@ import { isTypingTarget } from '../../lib/studio-keys'
 import { chromeMutedClass, chromeTextClass, moodBoardDockClass } from '../../lib/studio-chrome'
 import { uploadablePng } from '../../lib/uploadable-png'
 import { reuseUpload, uploadForStudio } from '../../lib/uploaded-images'
-import { useLgUp } from '../../lib/viewport'
+import { useLgUp, useTouchFirst } from '../../lib/viewport'
 import { ProColour } from './ProColour'
 
 /**
@@ -882,6 +882,8 @@ function SelectedTools({
   onNoteBlur: () => void
 }) {
   const src = useImageSource({ assetId: item.kind === 'image' ? item.assetId : '' })
+  // A finger places with the button: dragging onto the garment is a mouse extra (client clip 4).
+  const touch = useTouchFirst()
 
   return (
     <div role="group" aria-label="Selected on the board" className="flex flex-col gap-2 rounded-lg bg-flv-soft p-2">
@@ -907,7 +909,7 @@ function SelectedTools({
               <Shirt aria-hidden className="size-4" />
               Place on garment
             </button>
-            {src ? (
+            {src && !touch ? (
               <span
                 draggable
                 role="img"
