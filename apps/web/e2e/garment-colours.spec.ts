@@ -19,7 +19,7 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
-type Counts = { oxblood: number; ink: number; cream: number; green: number; total: number }
+type Counts = { oxblood: number; ink: number; cream: number; green: number; off: number; total: number }
 
 const color = (name: string) => INK_COLORS.find((ink) => ink.name === name)!.value
 
@@ -61,10 +61,15 @@ function countsOf({ page, picture }: { page: Page; picture: string }): Promise<C
     const context = canvas.getContext('2d')!
     context.drawImage(image, 0, 0)
     const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height)
-    const counts = { oxblood: 0, ink: 0, cream: 0, green: 0, total: pixels.length / 4 }
+    const counts = { oxblood: 0, ink: 0, cream: 0, green: 0, off: 0, total: pixels.length / 4 }
 
     for (let at = 0; at < pixels.length; at += 4) {
       const [r, g, b] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!]
+      // A flat panel's plain neutral outside the garment (`OFF_GARMENT`, #e6e4df): not cloth.
+      if (Math.abs(r - 0xe6) <= 2 && Math.abs(g - 0xe4) <= 2 && Math.abs(b - 0xdf) <= 2) {
+        counts.off += 1
+        continue
+      }
       counts.oxblood += r > g + 35 && r > b + 25 && g < 90 ? 1 : 0
       counts.ink += r < 60 && g < 60 && b < 70 ? 1 : 0
       counts.cream += r > 225 && g > 220 && b > 205 && r - b > 6 ? 1 : 0
@@ -76,7 +81,7 @@ function countsOf({ page, picture }: { page: Page; picture: string }): Promise<C
   }, picture)
 }
 
-/** A flat panel's own pixels, as drawn (ground, ink and the off-shape veil). */
+/** A flat panel's own pixels, as drawn (ground and ink inside the garment, a plain neutral outside). */
 async function panelPicture({ page, name }: { page: Page; name: string }) {
   const canvas = page.locator(`canvas[aria-label^="Design panel ${name}"]`)
   await expect(canvas).toBeVisible()
@@ -99,10 +104,13 @@ test('a striped hoodie shows the same two colours on its flat panels and in 3D',
     await page.screenshot({ path: '../../docs/evidence/tester3-hoodie-stripes-after.png' })
   }
 
-  // The flat front: oxblood ground and ink stripes, no cream.
-  expect(flat.oxblood / flat.total).toBeGreaterThan(0.2)
-  expect(flat.ink / flat.total).toBeGreaterThan(0.2)
-  expect(flat.cream / flat.total).toBeLessThan(0.01)
+  // The flat front: oxblood ground and ink stripes on the cloth, no cream;
+  // outside the garment, the plain neutral and no colour (Phase 4.1).
+  const cloth = flat.total - flat.off
+  expect(flat.off / flat.total).toBeGreaterThan(0.05)
+  expect(flat.oxblood / cloth).toBeGreaterThan(0.2)
+  expect(flat.ink / cloth).toBeGreaterThan(0.2)
+  expect(flat.cream / cloth).toBeLessThan(0.01)
   // The 3D garment: the same two colours.
   expect(scene.oxblood / scene.total).toBeGreaterThan(0.03)
   expect(scene.ink / scene.total).toBeGreaterThan(0.01)
