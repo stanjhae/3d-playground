@@ -163,7 +163,7 @@ export function SilhouetteSwitch({
                 setGarmentId({ garmentId: garment.id })
                 setCategory(garmentCategory({ garmentId: garment.id }))
               }}
-              className={cn(choiceClass({ selected: isCurrent, shape: 'tile' }), 'relative flex min-h-28 w-full flex-col items-center justify-center gap-1.5 px-2 py-2')}
+              className={cn(choiceClass({ selected: isCurrent, shape: 'tile', padded: false }), 'relative flex min-h-28 w-full flex-col items-center justify-center gap-1.5 px-2 py-2')}
             >
               {isCurrent ? (
                 <span aria-hidden className="absolute top-2 right-2 text-flv-accent">

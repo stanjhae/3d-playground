@@ -18,7 +18,7 @@ import { ComparePair } from './ComparePair'
 import { HowVotesCount } from './HowVotesCount'
 import { VoteButton } from '../share/VoteButton'
 import { VoteTally } from '../share/VoteTally'
-import { buttonClass, chipClass } from '../ui/Button'
+import { buttonClass, chipClass, flareChipClass } from '../ui/Button'
 import { FeedFailed, FeedLoading } from './FeedStates'
 
 /** Top of the list feed: "Can't choose?" with a way into Compare two. Dismissed once, gone for good. */
@@ -202,14 +202,16 @@ export function VoteFeed() {
             to="/vote"
             search={comparing ? {} : { mode: 'compare' }}
             data-testid="compare-toggle"
-            className={chipClass({ selected: false })}
+            // The orange accent (client mockup, 11 Dec): it reads as the way in.
+            className={comparing ? chipClass({ selected: false }) : flareChipClass()}
+            data-accent={comparing ? undefined : 'flare'}
             onClick={() => {
               if (!comparing) {
                 void track({ name: 'compare_opened', properties: { source: 'vote_header' } })
               }
             }}
           >
-            {comparing ? <ArrowLeft aria-hidden className="mr-2 size-4" /> : <Columns2 aria-hidden className="mr-2 size-4 text-flv-accent" />}
+            {comparing ? <ArrowLeft aria-hidden className="mr-2 size-4" /> : <Columns2 aria-hidden className="mr-2 size-4" />}
             {comparing ? 'Back to the list' : 'Compare two'}
           </Link>
           {/* Compare asks for sign-in when a design is picked, so it has no prompt of its own up here. */}

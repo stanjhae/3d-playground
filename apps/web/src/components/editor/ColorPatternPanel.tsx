@@ -254,7 +254,7 @@ export function ColorPatternPanel() {
                   onClick={() => {
                     setBasePattern({ patternId: pattern.id })
                   }}
-                  className={cn(choiceClass({ selected: basePatternId === pattern.id, shape: 'tile' }), 'relative flex min-h-14 items-end px-2 py-2')}
+                  className={cn(choiceClass({ selected: basePatternId === pattern.id, shape: 'tile', padded: false }), 'relative flex min-h-14 items-end px-2 py-2')}
                 >
                   {basePatternId === pattern.id ? (
                     <span className="absolute top-1 right-1 text-flv-accent">✓</span>
@@ -297,7 +297,7 @@ export function ColorPatternPanel() {
                   onClick={() => {
                     setBaseFinish({ finishId: finishOption.id })
                   }}
-                  className={cn(choiceClass({ selected: baseFinishId === finishOption.id, shape: 'tile' }), 'relative flex min-h-12 items-end px-2 py-2')}
+                  className={cn(choiceClass({ selected: baseFinishId === finishOption.id, shape: 'tile', padded: false }), 'relative flex min-h-12 items-end px-2 py-2')}
                 >
                   {baseFinishId === finishOption.id ? (
                     <span className="absolute top-1 right-1 text-flv-accent">✓</span>

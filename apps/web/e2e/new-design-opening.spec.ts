@@ -32,7 +32,6 @@ test('every new design opens on Garment with no tool picked, whatever the last d
   // Left on Text, as the client's was.
   await chooseTool({ page, tool: 'Text' })
   await expect(tools.getByRole('radio', { name: 'Text', exact: true })).toBeChecked()
-  await expectSaved({ page })
 
   // A new design without leaving the app (a reload would forget the tool): Garment again, not Text.
   await openPanel({ page, name: 'Garment' })

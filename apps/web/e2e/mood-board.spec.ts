@@ -214,8 +214,8 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
 
   // Every colour picker offers the board's colours.
   await openPanel({ page, name: 'Colour & fabric' })
-  const fromBoard = page.getByRole('list', { name: /from your mood board/ }).first()
-  await expect(fromBoard.getByRole('button', { name: 'Mood board colour #2b6e4f' })).toBeVisible()
+  // In the one colour grid, as swatches of their own (client photos 7 and 8, 11 Dec).
+  await expect(page.locator('[data-colour-choice]').first().getByRole('button', { name: 'Mood board colour #2b6e4f' })).toBeVisible()
 
   // Placed on the garment in one action.
   await board({ page }).getByRole('button', { name: 'Image on the mood board' }).click()

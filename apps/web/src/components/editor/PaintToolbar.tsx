@@ -569,7 +569,7 @@ export function PaintToolbar({
                     }
                   }}
                   style={{ fontFamily: `"${info.family}", ${info.fallback}`, fontWeight: info.weight }}
-                  className={cn(choiceClass({ selected: textFace === face }), 'px-2 text-base')}
+                  className={cn(choiceClass({ selected: textFace === face, padded: false }), 'px-2 text-base')}
                 >
                   {info.label}
                 </button>
@@ -593,7 +593,7 @@ export function PaintToolbar({
                     })
                   }
                 }}
-                className={cn(choiceClass({ selected: textScale === size.scale }), 'flex-1 px-1')}
+                className={cn(choiceClass({ selected: textScale === size.scale, padded: false }), 'flex-1 px-1')}
               >
                 {size.label}
               </button>

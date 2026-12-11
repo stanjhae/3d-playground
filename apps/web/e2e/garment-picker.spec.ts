@@ -38,7 +38,7 @@ test('in a saved design, the Garment step shows the garment it is, one way to st
   // Client photo 4 (11 Dec): no gallery of garments it can't switch to.
   const chosen = page.getByTestId('garment-chosen')
   await expect(chosen.getByRole('heading', { name: 'Garment' })).toBeVisible()
-  await expect(chosen).toContainText('T-shirt')
+  await expect(chosen).toContainText('Tee')
   await expect(page.getByRole('navigation', { name: 'Garment gallery' })).toHaveCount(0)
   await expect(page.getByLabel('Locked')).toHaveCount(0)
   await expect(chosen.locator('[data-beta-note]')).toContainText('Beta: still in development')

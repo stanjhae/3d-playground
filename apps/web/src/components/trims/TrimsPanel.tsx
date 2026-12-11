@@ -19,6 +19,7 @@ import {
   trimName,
 } from '../../lib/trims/garment-trims'
 import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
+import { CollarGlyph } from './CollarGlyph'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
 import { defaultSpot, panelLabelOf, panelScaleOf } from './trim-scale'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
@@ -158,7 +159,7 @@ export default function TrimsPanel() {
             {view.collarRefusal}
           </p>
         ) : null}
-        <div role="radiogroup" aria-label="Collar" className="flex flex-wrap gap-2">
+        <div role="radiogroup" aria-label="Collar" className="grid grid-cols-4 gap-1.5">
           {(['none', ...COLLAR_STYLES] as const).map((style) => {
             const on = collarStyle === style
             const refused = style !== 'none' && Boolean(view.collarRefusal)
@@ -190,8 +191,9 @@ export default function TrimsPanel() {
                   }
                 }}
                 tabIndex={on ? 0 : -1}
-                className={choiceClass({ selected: on })}
+                className={cn(choiceClass({ selected: on, shape: 'tile', padded: false }), 'flex flex-col items-center gap-0.5 px-1 py-1.5')}
               >
+                <CollarGlyph style={style} />
                 {style[0]!.toUpperCase() + style.slice(1)}
               </button>
             )

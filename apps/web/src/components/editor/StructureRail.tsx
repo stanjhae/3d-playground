@@ -1,7 +1,6 @@
 import { retryableLazy } from '../../lib/retryable-lazy'
 import { ToolSuspense } from '../ui/ToolBoundary'
 
-import { cn } from '../../lib/cn'
 import { nextCreateStep } from '../../lib/create-steps'
 import { useEditorStore, usePatternAvailable, useShapeSpec } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
@@ -11,8 +10,8 @@ import { PatternSwitch } from '../pattern/PatternSwitch'
 import { ShapeRail } from './ShapeRail'
 import {
   chromeKickerClass,
+  choiceClass,
   chromeMutedClass,
-  chromeTextClass,
   emptyStepClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
@@ -92,17 +91,13 @@ export function StructureRail() {
                 <button
                   key={option.id}
                   type="button"
+                  aria-pressed={selected === option.id}
                   onClick={() => {
                     setStructural({
                       structural: { [field.id]: option.id },
                     })
                   }}
-                  className={cn('min-h-11 border px-3', chromeTextClass(), {
-                    'border-flv-accent text-flv-accent':
-                      selected === option.id,
-                    'border-flv-line text-flv-muted hover:text-flv-accent':
-                      selected !== option.id,
-                  })}
+                  className={choiceClass({ selected: selected === option.id })}
                 >
                   {option.label}
                 </button>

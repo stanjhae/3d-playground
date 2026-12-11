@@ -71,7 +71,7 @@ export function TextStyleControls({
               onCommit={({ value }) => onCommit({ patch: { outline: { ...outline, width: value } } })}
             />
             <ColourChoice
-              label="Outline colour"
+              label={`Outline colour of ${name}`}
               value={outline.color}
               disabled={disabled}
               presetName={({ preset }) => `Outline ${preset.name}`}
