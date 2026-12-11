@@ -10,7 +10,7 @@ import { usePrintUnit } from '../../lib/print-units'
 import { legibilityNote, letterHeightCm, panelPrintSize, smallestLegibleTextScale } from '../../lib/print-resolution'
 import { announce } from '../../lib/studio-announcer'
 import { type GarmentButton, type GarmentPocket, type GarmentTrims, editTrims, fallbackPanelScale, resizeTrimFromCorner, trimCornerPoints, trimName, type TrimEdit } from '../../lib/trims/garment-trims'
-import { useGarmentTrimView, useTrimPreview } from '../../lib/trims/trim-view'
+import { useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
 import { CornerHandles, type CornerDrag, type HandleTarget } from './CornerHandles'
 import { buildSurface } from './garment-surface'
 
@@ -57,6 +57,9 @@ export default function StudioResizeHandles({
   const selectedTrimId = useEditorStore((state) => state.selectedTrimId)
   const trimsTool = useEditorStore((state) => state.designTool === 'trims')
   const capturing = useEditorStore((state) => state.capturingAngles)
+  // With Tap to place armed, or a trim waiting to be placed, a tap on the garment places: no handle stands in its way.
+  const placingText = useEditorStore((state) => state.paintTool === 'type')
+  const placingTrim = useTrimPlacing((state) => state.kind !== null)
   const preview = useTrimPreview((state) => state.trims)
   const scales = useGarmentTrimView((state) => state.scales)
 
@@ -85,7 +88,7 @@ export default function StudioResizeHandles({
 
   let target: HandleTarget | null = null
 
-  if (capturing) {
+  if (capturing || placingText || placingTrim) {
     target = null
   } else if (trim) {
     target = { key: `trim:${trim.id}`, panel: trim.panel, centre: { x: trim.x, y: trim.y }, corners: trimCornerPoints({ entry: trim, scale: scaleOf(trim.panel) }), pivot: 'opposite' }

@@ -27,8 +27,12 @@ export type CornerDrag = { corner: number; ratio: number }
 export const HANDLE_TARGET_PX = 44
 /** The dot drawn at the corner. */
 const HANDLE_DOT_PX = 16
-/** Handles of a small item are kept at least this far from its centre on screen, so they don't sit on each other. */
-const HANDLE_SPREAD_PX = 30
+/**
+ * Handles of a small item are kept at least this far from its centre on
+ * screen, so they don't sit on each other and a pinch started on the item's
+ * middle lands on the item, not on a handle (about 40 px each way on a diagonal).
+ */
+const HANDLE_SPREAD_PX = 56
 /** How far past side-on (cosine) the cloth under a handle may turn before it hides. */
 const FACING_SLACK = 0.2
 /** How much nearer than a handle's corner other cloth may be before it hides the handle (the scene's units, metres). */
@@ -144,6 +148,8 @@ export function CornerHandles({
   // stops here, so the canvas (orbit, cloth, pointer-missed) never hears it.
   useEffect(() => {
     const made = handles.current
+    // Fingers down anywhere, seen first (window, capture).
+    const fingers = new Set<number>()
     const stop = (event: Event) => {
       event.stopPropagation()
     }
@@ -156,7 +162,8 @@ export function CornerHandles({
       const { target: current } = latest.current
       const { corners, centre } = placed.current
 
-      if (event.button > 0 || drag.current || !current) {
+      // A finger landing while another is down is half of a pinch (ClothTwoFinger's), not a resize.
+      if (event.button > 0 || drag.current || !current || (event.pointerType === 'touch' && fingers.size > 1)) {
         return
       }
 
@@ -223,6 +230,38 @@ export function CornerHandles({
     const onUp = (event: PointerEvent) => finish(event, false)
     const onCancel = (event: PointerEvent) => finish(event, true)
 
+    // A second finger while a handle is held lets the handle go, so the pinch takes over.
+
+    function onFingerDown(event: PointerEvent) {
+      if (event.pointerType !== 'touch') {
+        return
+      }
+
+      fingers.add(event.pointerId)
+      const held = drag.current
+
+      if (held && held.pointerId !== event.pointerId) {
+        drag.current = null
+
+        try {
+          held.element.releasePointerCapture(held.pointerId)
+        } catch {
+          // Already let go.
+        }
+
+        latest.current.onEnd({ cancelled: true })
+        invalidate()
+      }
+    }
+
+    function onFingerUp(event: PointerEvent) {
+      fingers.delete(event.pointerId)
+    }
+
+    window.addEventListener('pointerdown', onFingerDown, { capture: true })
+    window.addEventListener('pointerup', onFingerUp, { capture: true })
+    window.addEventListener('pointercancel', onFingerUp, { capture: true })
+
     for (const handle of made) {
       handle.addEventListener('pointerdown', onDown)
       handle.addEventListener('pointermove', onMove)
@@ -235,6 +274,10 @@ export function CornerHandles({
     }
 
     return () => {
+      window.removeEventListener('pointerdown', onFingerDown, { capture: true })
+      window.removeEventListener('pointerup', onFingerUp, { capture: true })
+      window.removeEventListener('pointercancel', onFingerUp, { capture: true })
+
       for (const handle of made) {
         handle.removeEventListener('pointerdown', onDown)
         handle.removeEventListener('pointermove', onMove)

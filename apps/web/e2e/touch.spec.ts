@@ -230,8 +230,9 @@ test('a finger dragging a corner handle on the 3D garment resizes the selected g
   await expect.poll(() => handles.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
   const handle = handles.first()
   const box = (await handle.boundingBox())!
-  expect(box.width).toBeGreaterThanOrEqual(44)
-  expect(box.height).toBeGreaterThanOrEqual(44)
+  // A finger's width (a scaled screen can give 43.99998).
+  expect(Math.round(box.width)).toBeGreaterThanOrEqual(44)
+  expect(Math.round(box.height)).toBeGreaterThanOrEqual(44)
   const all = await handles.evaluateAll((each) =>
     each.map((element) => {
       const rect = element.getBoundingClientRect()
