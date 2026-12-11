@@ -52,19 +52,29 @@ export function AccountControl({
         {FLV_COPY.myStudio}
       </Link>
       {menu ? (
-        <span className="truncate px-3 py-1 text-xs text-flv-muted" title={email ?? undefined}>
-          {email}
-        </span>
+        <>
+          <Link to="/studio" hash="account" className={menuLinkClass({ current: false })}>
+            Account settings
+          </Link>
+          <span className="truncate px-3 py-1 text-xs text-flv-muted" title={email ?? undefined}>
+            {email}
+          </span>
+        </>
       ) : email ? (
         // The bar shows who is signed in as an initial, not the address: it
         // stays tidy and keeps the email out of screenshots and screen shares.
-        <span
-          className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-flv-soft font-medium text-flv-accent uppercase sm:inline-flex"
+        // It opens the account settings too: they sit under the designs in My
+        // Studio, where nothing pointed at them (audit, 11 Dec).
+        <Link
+          to="/studio"
+          hash="account"
+          data-tip="Account settings"
+          className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-flv-soft font-medium text-flv-accent uppercase hover:bg-flv-accent hover:text-white sm:inline-flex"
           title={`Signed in as ${email}`}
         >
           <span aria-hidden>{email.trim().charAt(0)}</span>
-          <span className="sr-only">Signed in as {email}</span>
-        </span>
+          <span className="sr-only">Account settings. Signed in as {email}</span>
+        </Link>
       ) : null}
       <button
         type="button"

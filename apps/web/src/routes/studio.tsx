@@ -188,6 +188,7 @@ function MyStudio() {
   const startNew = search.new === true
   const accountEpoch = useSessionStore((state) => state.accountEpoch)
   const ownerId = useSessionStore((state) => state.account?.userId ?? null)
+  const accountEmail = useSessionStore((state) => state.account?.email ?? null)
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
   // Every garment with a template can be designed; the tee stays the default.
@@ -686,13 +687,15 @@ function MyStudio() {
           ) : null}
         </div>
         <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
+          {/* One row: what to make, and the button that makes it (audit, 11 Dec: they were a ragged stack). */}
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {conversion?.fromLanding ? null : (
             <label className="flex items-center gap-2 font-body text-sm text-flv-muted">
               Garment
               <select
                 value={newGarment}
                 onChange={(event) => setNewGarment(event.target.value)}
-                className="min-h-9 rounded-full border border-flv-line bg-flv-paper px-3 text-flv-ink"
+                className="min-h-11 rounded-full border border-flv-line bg-flv-paper px-3 text-flv-ink"
               >
                 {/* Under their categories, as the Create picker shows them (2 Dec audit). */}
                 {groupByCategory({ garments: designableGarments() }).map(({ category, garments }) => (
@@ -721,10 +724,13 @@ function MyStudio() {
                   ? 'Create a T-shirt'
                   : `Create ${withArticle({ noun: getGarment({ garmentId: newGarment }).label.toLowerCase() })}`}
           </button>
+          </div>
           {conversion?.fromLanding ? startFreshButton : null}
+          {/* The other ways to start, side by side. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end">
           <button
             type="button"
-            className="min-h-9 font-body text-sm text-flv-muted underline underline-offset-2 hover:text-flv-ink disabled:opacity-50"
+            className="min-h-9 pointer-coarse:min-h-11 font-body text-sm text-flv-muted underline underline-offset-2 hover:text-flv-ink disabled:opacity-50"
             disabled={creating || !TEE.ok}
             onClick={() => void openExample()}
           >
@@ -736,6 +742,7 @@ function MyStudio() {
             </Suspense>
           ) : null}
           {DrawGarment ? <Suspense fallback={null}><DrawGarment disabled={creating || !TEE.ok} /></Suspense> : null}
+          </div>
           {newTemplate ? (
             <p className="font-body text-xs text-flv-muted">Prints on: {printAreas({ garmentId: newGarment })}</p>
           ) : null}
@@ -999,12 +1006,17 @@ function MyStudio() {
       )}
 
       {/* Account settings, apart from the designs: names, profile, deletion. */}
-      <section aria-labelledby="account-heading" className="mt-8 flex flex-col gap-6 border-t-2 border-flv-ink pt-8">
+      <section id="account" aria-labelledby="account-heading" className="mt-8 flex scroll-mt-24 flex-col gap-6 border-t-2 border-flv-ink pt-8">
         <div className="flex flex-col gap-1">
           <h2 id="account-heading" className="font-display text-3xl leading-none uppercase">
             Account
           </h2>
           <p className="font-body text-sm text-flv-muted">How you appear on designs you publish, and your account.</p>
+          {accountEmail ? (
+            <p className="font-body text-sm text-flv-muted">
+              Signed in as <span className="text-flv-ink [overflow-wrap:anywhere]">{accountEmail}</span>
+            </p>
+          ) : null}
         </div>
         <PublicName />
         <PublicProfile />

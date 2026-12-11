@@ -14,6 +14,7 @@ import { StudioHeading } from '../components/editor/StudioHeading'
 import { UndoRedo } from '../components/editor/UndoRedo'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
+import { pageTitle } from '../lib/page-title'
 import { StudioFileDrop } from '../components/editor/StudioFileDrop'
 import { StudioHint } from '../components/editor/StudioHint'
 import { AdvancedShape, GuestFirstRun, isGuestFirstRun, nothingOnGarment } from '../components/editor/GuestFirstRun'
@@ -224,6 +225,14 @@ function AtelierHome() {
   const navigate = useNavigate()
   const location = useLocation()
   const signedIn = useSessionStore((state) => state.status === 'signed-in')
+  // The tab names the open design, so several designs in several tabs can
+  // be told apart (audit, 11 Dec: every one read "Create").
+  const openTitle = useEditorStore((state) => state.cloud?.title ?? null)
+  useEffect(() => {
+    if (openTitle) {
+      document.title = pageTitle({ label: openTitle })
+    }
+  }, [openTitle])
   const [adoptError] = useState(() => takeGuestAdoptFailure())
   const search = Route.useSearch()
   const {

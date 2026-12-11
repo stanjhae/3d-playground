@@ -53,6 +53,7 @@ test('cards show the design, and can be searched, sorted and copied', async ({ p
   const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Example design' }) })
   await expect(card.locator('[data-thumbnail]')).toHaveAttribute('data-thumbnail', /^(draft|still)$/)
 
+  await card.getByRole('button', { name: /^More actions for / }).click()
   await card.getByRole('button', { name: 'Duplicate Example design' }).click()
   await expect(page.getByRole('link', { name: 'Example design copy' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Copied as Example design copy.' })).toBeAttached()

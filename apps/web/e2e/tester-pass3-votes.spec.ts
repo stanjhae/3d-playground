@@ -104,7 +104,7 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
 
   // My Studio: the same numbers, with the rule.
   await page.goto('/studio')
-  const card = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Unpublish / }) })
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'View page' }) })
   await expect(card.getByTestId('vote-count')).toHaveText('0 votes')
   await expect(card.getByTestId('vote-pending')).toHaveText('+1 pending (counts within 24 h)')
 
@@ -173,7 +173,7 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
   await expect(page).toHaveURL(/\/studio$/)
 
   // The published card shows its stored picture; unpublishing never drops it to the placeholder.
-  const card = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Unpublish / }) })
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'View page' }) })
   const picture = card.locator('[data-thumbnail]')
   await expect(picture).toHaveAttribute('data-thumbnail', 'render')
   await picture.evaluate((element) => {
@@ -185,6 +185,7 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
     })
   })
 
+  await card.getByRole('button', { name: /^More actions for / }).click()
   await card.getByRole('button', { name: /^Unpublish / }).click()
   await page.getByRole('button', { name: 'Yes, unpublish' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Unpublished / })).toBeAttached()
