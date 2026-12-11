@@ -35,15 +35,32 @@ export const FEEDBACK_COPY = {
 
 export const MESSAGE_MAX = 1000
 
+/**
+ * Feedback asked about one feature, beside it, rather than through the
+ * Feedback tab: its own question, words only (no rating). Stored with the
+ * topic so the admin can read each feature's answers apart. The question
+ * lives here, once: the client may change it.
+ */
+export const FEEDBACK_TOPICS = {
+  'draw-a-garment': {
+    question: 'Would you use this in your design process, and what would you change?',
+  },
+} as const
+
+export type FeedbackTopic = keyof typeof FEEDBACK_TOPICS
+
 export type FeedbackRow = {
   account_id: string | null
-  rating: number
+  /** 1 to 5 from the Feedback tab; null for a topic's question, which has no rating. */
+  rating: number | null
   message: string | null
   contact_ok: boolean
   route: string
   garment: string | null
   viewport_width: number | null
   viewport_height: number | null
+  /** Only on a topic's answer: a row without it is the Feedback tab's, so it still sends where the column isn't there yet. */
+  topic?: FeedbackTopic
 }
 
 const GARMENT_ID = /^[a-z0-9_-]{1,40}$/
@@ -59,8 +76,10 @@ export function feedbackRow({
   garmentId,
   viewport,
   accountId,
+  topic,
 }: {
-  rating: number
+  /** Null only with a topic. */
+  rating: number | null
   message: string
   contactOk: boolean
   pathname: string
@@ -68,13 +87,15 @@ export function feedbackRow({
   garmentId: string | null
   viewport: { width: number; height: number }
   accountId: string | null
+  topic?: FeedbackTopic
 }): FeedbackRow {
   const route = routeOfPath({ pathname })
   const words = message.trim().slice(0, MESSAGE_MAX)
 
   return {
     account_id: accountId,
-    rating: Math.min(5, Math.max(1, Math.round(rating))),
+    // The table takes a missing rating only with a topic.
+    rating: rating === null && topic ? null : Math.min(5, Math.max(1, Math.round(rating ?? 3))),
     message: words || null,
     // Without an account there is no address to write back to.
     contact_ok: Boolean(accountId) && contactOk,
@@ -83,6 +104,7 @@ export function feedbackRow({
     garment: route === '/create' && garmentId && GARMENT_ID.test(garmentId) ? garmentId : null,
     viewport_width: dimension(viewport.width),
     viewport_height: dimension(viewport.height),
+    ...(topic ? { topic } : {}),
   }
 }
 

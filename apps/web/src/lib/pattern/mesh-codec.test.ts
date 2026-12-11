@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { DRAPE_ENGINE_VERSION } from '../cloth/solver'
 
 import { type DrapeMessage, type DrapedMesh, runDrapeJob } from '../cloth/drape-job'
 import { MESH_MAX_BYTES, decodeMesh, encodeMesh, readMeshHeader } from './mesh-codec'
@@ -44,7 +45,7 @@ describe('stored meshes (FLPM v2)', () => {
     })
 
     const back = decodeMesh(bytes)
-    expect(back.engineVersion).toBe(2)
+    expect(back.engineVersion).toBe(DRAPE_ENGINE_VERSION)
     expect(back.pieceIds).toEqual(mesh.pieceIds)
     expect(Array.from(back.indices)).toEqual(Array.from(mesh.indices))
     expect(Array.from(back.pieceOf)).toEqual(Array.from(mesh.pieceOf))

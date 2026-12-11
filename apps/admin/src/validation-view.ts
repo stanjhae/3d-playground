@@ -39,10 +39,22 @@ export function presetOf({ range, now = new Date() }: { range: DateRange; now?: 
   })?.id ?? null
 }
 
-export function sectionPath({ section, range, csv = false }: { section: Section; range: DateRange; csv?: boolean }) {
+export function sectionPath({
+  section,
+  range,
+  csv = false,
+  topic = null,
+}: {
+  section: Section
+  range: DateRange
+  csv?: boolean
+  /** The feedback section's topic filter; null is every answer. */
+  topic?: string | null
+}) {
   const params = new URLSearchParams({ section })
   if (range.from) params.set('from', range.from)
   if (range.to) params.set('to', range.to)
+  if (topic) params.set('topic', topic)
   if (csv) params.set('format', 'csv')
   return `/api/validation?${params}`
 }

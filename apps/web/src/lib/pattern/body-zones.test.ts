@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { armAxis, BODY_LANDMARKS, bodyColliders } from '../cloth/colliders'
+import { DRAPE_SHAPE, armAxis, BODY_LANDMARKS, bodyColliders } from '../cloth/colliders'
 import { simulateCloth } from '../cloth/solver'
 import { BODY_ZONES, describePlacement, nudgePlacement, placeInZone, startMesh, zoneOf, zonePlacement } from './body-zones'
 import { clothFromPattern } from './build-cloth'
@@ -103,7 +103,8 @@ describe('body zones', () => {
     expect(back.pieces.filter((piece) => piece.id !== 'piece1')).toEqual(pattern.pieces.filter((piece) => piece.id !== 'piece1'))
   })
 
-  test('a nudge moves the start across, up and out by whole millimetres, and a turn wraps round', () => {
+  // Pinned to the flat drape body's numbers (engine 2): `round-drape.test.ts` holds the round one.
+  test.skipIf(DRAPE_SHAPE === 'round')('a nudge moves the start across, up and out by whole millimetres, and a turn wraps round', () => {
     const pattern = withPiece()
     const before = startOf(pattern)
     const nudged = nudgePlacement({ pattern, pieceId: 'piece1', dx: 50, dy: -20, dz: 30 })

@@ -153,13 +153,13 @@ describe('stitch normal map (scripts/clean-normal-map.mjs)', () => {
 
   test("the bake body is as deep as the avatar at chest and hips, with a waist where the dress's waist seam hangs", () => {
     const trunk = (capsules: readonly Capsule[]) => capsules.filter((c) => !/^(arm|hand|leg|neck|head|shoulders|bust)/.test(c.name))
-    const bake = trunk(bakeColliders({ colliders: bodyColliders() }))
+    const bake = trunk(bakeColliders({ colliders: bodyColliders({ shape: 'flat' }) }))
     const at = (y: number) => section({ capsules: bake, y })
 
     // About 20 cm deep at the chest and hips, against the live drape's 12 cm.
     expect(at(1.25).halfDepth).toBeGreaterThan(0.1)
     expect(at(0.86).halfDepth).toBeGreaterThan(0.1)
-    expect(section({ capsules: trunk(bodyColliders()), y: 1.25 }).halfDepth).toBeLessThan(0.06)
+    expect(section({ capsules: trunk(bodyColliders({ shape: 'flat' })), y: 1.25 }).halfDepth).toBeLessThan(0.06)
 
     // The dress's 70 cm waist seam hangs at about 0.98 m: the body fits it
     // there, a hair larger. At 86 cm it held the seam 25% stretched (beta, 7 Dec).
