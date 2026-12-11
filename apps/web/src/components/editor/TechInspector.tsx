@@ -23,11 +23,12 @@ import { ToolSuspense } from '../ui/ToolBoundary'
 import { IMAGE_SATURATION_MAX, TEXT_CURVE_MAX } from '../../lib/canonical-document'
 import { cn } from '../../lib/cn'
 import type { LayerPatch } from '../../lib/design-commands'
-import { Swatch } from '../ui/Swatch'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 import { activeTemplate, useEditorStore, useSelectionIds } from '../../lib/editor-store'
-import { legibilityNote, letterHeightCm, panelPrintSize, smallestLegibleTextScale } from '../../lib/print-resolution'
-import { usePrintUnit } from '../../lib/print-units'
+import { legibilityNote, letterHeightCm, panelPrintSize, printPlacement, smallestLegibleTextScale } from '../../lib/print-resolution'
+import { formatLength, usePrintUnit } from '../../lib/print-units'
+import { InfoTip } from '../ui/InfoTip'
+import { ColourSummary, OptionGroup } from '../ui/OptionGroup'
 import { MultiInspector } from './MultiInspector'
 import { TextStyleControls } from './TextStyleControls'
 import { GraphicRecolour } from './GraphicRecolour'
@@ -344,6 +345,7 @@ export function TechInspector() {
   const legibleMin = selected.kind === 'text' ? smallestLegibleTextScale({ layer: selected, panelSize }) : LAYER_SCALE_RANGE.min
   const letterNote =
     selected.kind === 'text' ? legibilityNote({ letterCm: letterHeightCm({ layer: { ...selected, scale: pose.scale } as PlaceableLayer, panelSize }), unit: printUnit }) : null
+  const printed = selected.kind === 'pattern' ? null : printPlacement({ layer: { ...selected, ...pose } as PlaceableLayer, panelSize })
   // Only the tee's chest is measured.
   const chest = garmentId === 'tee' && !realModel && selected.kind !== 'pattern' ? chestLineY({ panel: selected.panel }) : null
 
@@ -433,11 +435,10 @@ export function TechInspector() {
           Part of this runs past the panel’s print edge and will be cut off. Make it smaller or move it in.
         </p>
       ) : null}
-      <p className="font-body text-xs font-medium text-flv-ink">Size and angle</p>
+      {/* Size, Printed size, Rotate, Text shape, Colour, Align and flip, Position: one group each,
+          Size open, each with a divider (client photo 10, 11 Dec). */}
+      <OptionGroup id="item.size" title={HOUSE_COPY.size} summary={`${Math.round(pose.scale * 100)}%`} defaultOpen>
       <div className="flex flex-col gap-1">
-        <span className={cn('text-flv-muted', chromeTextClass())}>
-          {HOUSE_COPY.size}
-        </span>
         <div className="flex items-start gap-2">
           <input
             type="range"
@@ -508,23 +509,36 @@ export function TechInspector() {
                 {keepProportions ? 'On' : 'Off'}
               </span>
             </button>
+            <InfoTip label="Keep proportions">
+              On, changing the width changes the height with it, so the item keeps its shape. Off, you can stretch it wider or taller.
+            </InfoTip>
           </div>
         </div>
       ) : null}
+      </OptionGroup>
       {/* The size in cm or inches beside the share of the side (expert audit P1-4). */}
-      {selected.kind !== 'pattern' ? (
-        <PrintSize
-          layer={{ ...selected, ...pose } as PlaceableLayer}
-          onCommit={({ patch }) => {
-            setDraft((current) => (current && patch.scale !== undefined ? { ...current, scale: patch.scale } : current))
-            commitDraft({ patch })
-          }}
-        />
+      {selected.kind !== 'pattern' && printed ? (
+        <OptionGroup
+          id="item.printed"
+          title="Printed size"
+          summary={`${formatLength({ cm: printed.widthCm, unit: printUnit })} wide`}
+          action={
+            <InfoTip label="Printed size">
+              How big this prints on the real garment, measured on the cloth. Type a width to resize it; the height follows.
+            </InfoTip>
+          }
+        >
+          <PrintSize
+            layer={{ ...selected, ...pose } as PlaceableLayer}
+            onCommit={({ patch }) => {
+              setDraft((current) => (current && patch.scale !== undefined ? { ...current, scale: patch.scale } : current))
+              commitDraft({ patch })
+            }}
+          />
+        </OptionGroup>
       ) : null}
+      <OptionGroup id="item.rotate" title="Rotate" summary={`${Math.round((pose.rotation * 180) / Math.PI)}°`}>
       <div className="flex flex-col gap-1">
-        <span className={cn('text-flv-muted', chromeTextClass())}>
-          {HOUSE_COPY.rotation}
-        </span>
         <div className="flex items-start gap-2">
           <input
             type="range"
@@ -538,7 +552,9 @@ export function TechInspector() {
           {numberField({ key: 'rotation' })}
         </div>
       </div>
+      </OptionGroup>
       {selected.kind === 'text' && isCanonicalGarment({ garmentId }) ? (
+        <OptionGroup id="item.textShape" title="Text shape" summary={(selected.curve ?? 0) === 0 ? 'Straight' : 'Arched'}>
         <TextArc
           key={selected.id}
           name={layerVoice({ layer: selected })}
@@ -546,8 +562,6 @@ export function TechInspector() {
           disabled={locked}
           onCommit={({ curve }) => commitDraft({ patch: { curve } })}
         />
-      ) : null}
-      {selected.kind === 'text' && isCanonicalGarment({ garmentId }) ? (
         <TextStyleControls
           key={`${selected.id}-style`}
           name={layerVoice({ layer: selected })}
@@ -556,6 +570,7 @@ export function TechInspector() {
           disabled={locked}
           onCommit={({ patch }) => commitDraft({ patch })}
         />
+        </OptionGroup>
       ) : null}
       {selected.kind === 'graphic' ? (
         <UploadedImageTools layer={{ ...selected, ...pose }} name={layerVoice({ layer: selected })} locked={locked} />
@@ -563,7 +578,7 @@ export function TechInspector() {
       {/* An image on the tee keeps its own colours: swatches there did nothing.
           Its colour can be turned down to black and white, or up (tester, 22 Nov). */}
       {selected.kind === 'graphic' && isCanonicalGarment({ garmentId }) ? (
-        <>
+        <OptionGroup id="item.imageColour" title="Colour">
           {/* A library graphic's own colours, each swappable (2 Dec). */}
           <GraphicRecolour
             key={`${selected.id}-recolour`}
@@ -580,35 +595,20 @@ export function TechInspector() {
             disabled={locked}
             onCommit={({ saturation }) => commitDraft({ patch: { saturation } })}
           />
-        </>
+        </OptionGroup>
       ) : (
-      <div className="flex flex-col gap-2 border-t border-flv-line pt-3">
-        <span className="font-body text-xs font-medium text-flv-ink">Colour</span>
-        <div className="flex flex-wrap gap-2">
-          {INK_COLORS.map((ink) => (
-            <Swatch
-              key={ink.id}
-              name={ink.name}
-              color={ink.value}
-              selected={color.toLowerCase() === ink.value.toLowerCase()}
-              onClick={() => {
-                commitDraft({ patch: { color: ink.value } })
-              }}
-            />
-          ))}
-        </div>
-        {/* Any colour, not only the swatches (tester, 22 Nov). */}
-        <ProColour
+      <OptionGroup id="item.colour" title="Colour" summary={<ColourSummary color={color} />}>
+        {/* Any colour, not only the swatches (tester, 22 Nov), in the one colour grid (client photos 7, 8). */}
+        <ColourChoice
           label={`${selected.kind === 'text' ? 'Word' : 'Item'} colour`}
           value={color}
           onChange={({ color: next }) => commitDraft({ patch: { color: next } })}
         />
-      </div>
+      </OptionGroup>
       )}
       {selected.kind !== 'pattern' ? (
         // Align and flip as one row of icons; each says what it does on hover and to screen readers.
-        <div className="flex flex-col gap-1">
-          <span className={cn('text-flv-muted', chromeTextClass())}>Align and flip</span>
+        <OptionGroup id="item.align" title="Align and flip">
           <div className="flex gap-1.5">
             <div role="group" aria-label="Align" className="flex flex-1 gap-1.5">
               <button
@@ -655,10 +655,9 @@ export function TechInspector() {
               ))}
             </div>
           </div>
-        </div>
+        </OptionGroup>
       ) : null}
-      <div className="flex flex-col gap-3 border-t border-flv-line pt-3">
-          <span className="font-body text-xs font-medium text-flv-ink">Position</span>
+      <OptionGroup id="item.position" title="Position" summary={`${Math.round(pose.x * 100)}, ${Math.round(pose.y * 100)}`}>
       <div className="flex flex-col gap-1">
         <span className={cn('text-flv-muted', chromeTextClass())}>
           {HOUSE_COPY.position} X
@@ -707,7 +706,7 @@ export function TechInspector() {
             {...bindRange({ key: 'opacity' })}
           />
         </label>
-      </div>
+      </OptionGroup>
       </fieldset>
     </aside>
   )

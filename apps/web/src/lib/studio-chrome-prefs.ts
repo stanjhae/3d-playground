@@ -144,3 +144,56 @@ export function materialsTabForKey({ tab, key }: { tab: MaterialsTab; key: strin
 
   return null
 }
+
+/**
+ * Option groups (client mockups, 11 Dec: "group options under one button"):
+ * each tool shows a few titled groups, one open by default. A group opened
+ * or closed by hand stays that way on this device, so a designer who keeps
+ * Rotate open finds it open on the next item too.
+ */
+export const OPTION_GROUPS_KEY = 'flv.studio.optionGroups'
+
+export type OptionGroupsSaved = Record<string, boolean>
+
+export function parseOptionGroups({ value }: { value: string | null }): OptionGroupsSaved {
+  if (!value) {
+    return {}
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(value)
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {}
+    }
+
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'),
+    )
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Whether a group shows its options: as last left by hand, else its default.
+ * `*` stands for every group not set one by one (the browser tests open them
+ * all, as they hold the Layers dock open).
+ */
+export function optionGroupOpen({ saved, id, defaultOpen }: { saved: OptionGroupsSaved; id: string; defaultOpen: boolean }) {
+  return saved[id] ?? saved['*'] ?? defaultOpen
+}
+
+type OptionGroupsPrefs = {
+  saved: OptionGroupsSaved
+  setOpen: ({ id, open }: { id: string; open: boolean }) => void
+}
+
+export const useOptionGroups = create<OptionGroupsPrefs>((set, get) => ({
+  saved: parseOptionGroups({ value: read({ key: OPTION_GROUPS_KEY, storage: deviceStorage() }) }),
+  setOpen: ({ id, open }) => {
+    const saved = { ...get().saved, [id]: open }
+    write({ key: OPTION_GROUPS_KEY, value: JSON.stringify(saved), storage: deviceStorage() })
+    set({ saved })
+  },
+}))

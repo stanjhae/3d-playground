@@ -17,13 +17,13 @@ import { useEditorStore } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import {
-  chromeKickerClass,
   chromeMutedClass,
   chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { PATTERN_FIGURE_NOTE } from '../../lib/try-on'
 import { RadioGroup } from '../ui/RadioGroup'
+import { OptionGroup } from '../ui/OptionGroup'
 
 // Size & fit loads with the first figure tried on: the studio's first load doesn't carry it.
 const FitPanel = retryableLazy(() => import('./FitPanel'))
@@ -127,7 +127,8 @@ export function AvatarRail() {
     <aside id={AVATAR_RAIL_ID} className={railFrameClass()}>
       {/* The figure is saved with the design (`CanonicalDocument.avatar`): the
           published pictures and the share page's 3D view wear it. */}
-      <p className={chromeKickerClass()}>{HOUSE_COPY.avatar}</p>
+      {/* Avatar, Size & fit, Mannequin, Background: one group each, Avatar open (client mockups, 11 Dec). */}
+      <OptionGroup id="publish.avatar" title={HOUSE_COPY.avatar} summary={getAvatarById({ avatarId })?.label ?? 'None'} defaultOpen divider={false}>
       <p className={chromeMutedClass()}>
         {FLV_COPY.visualFitNote} Your pick is saved and shown when you publish.
       </p>
@@ -204,16 +205,18 @@ export function AvatarRail() {
           )
         })}
       </div>
+      </OptionGroup>
       {avatarId ? (
-        <ToolSuspense>
-          <FitPanel />
-        </ToolSuspense>
+        <OptionGroup id="publish.fit" title="Size & fit">
+          <ToolSuspense>
+            <FitPanel />
+          </ToolSuspense>
+        </OptionGroup>
       ) : null}
       {/* Figure or Ghost only means something once a figure is chosen (MVP pass, 8 Dec). */}
       {avatarId ? (
-      <div className="flex flex-col gap-2">
+      <OptionGroup id="publish.mannequin" title="Mannequin" summary={DISPLAY_OPTIONS.find((entry) => entry.id === display)?.label}>
         {/* A viewing choice on this device: published pictures always show the figure. */}
-        <p className={chromeKickerClass()}>Mannequin</p>
         <p className={chromeMutedClass()}>Ghost hides the figure and keeps the garment's shape.</p>
         <RadioGroup className="flex flex-wrap gap-2" aria-label="Mannequin">
           {DISPLAY_OPTIONS.map((entry) => (
@@ -231,12 +234,11 @@ export function AvatarRail() {
             </button>
           ))}
         </RadioGroup>
-      </div>
+      </OptionGroup>
       ) : null}
-      <div className="flex flex-col gap-2">
+      <OptionGroup id="publish.background" title="Background" summary={ENV_OPTIONS.find((entry) => entry.id === studioEnv)?.label}>
         {/* It lights the stage and is the backdrop of the published pictures,
             so it is a real setting, not a concept preview (UX review 26 Nov). */}
-        <p className={chromeKickerClass()}>Environment</p>
         <p className={chromeMutedClass()}>The light and backdrop of your published pictures.</p>
         <RadioGroup
           className="flex flex-wrap gap-2"
@@ -257,7 +259,7 @@ export function AvatarRail() {
             </button>
           ))}
         </RadioGroup>
-      </div>
+      </OptionGroup>
     </aside>
   )
 }

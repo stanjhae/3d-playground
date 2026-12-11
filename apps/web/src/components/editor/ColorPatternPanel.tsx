@@ -2,7 +2,6 @@ import { type KeyboardEvent, useId, useRef, useState } from 'react'
 
 import { MOTIF_IDS, MOTIF_LABELS, type MotifId, isMotifId, motifInk } from '../../lib/base-motifs'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
-import { Swatch } from '../ui/Swatch'
 import { cn } from '../../lib/cn'
 import { buttonClass } from '../ui/Button'
 import { isCanonicalGarment } from '../../lib/concept-flags'
@@ -25,13 +24,14 @@ import {
 import {
   choiceClass,
   chromeKickerClass,
+  panelTitleClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { BasePatternControls } from './BasePatternControls'
 import { ColourwaysPanel } from './ColourwaysPanel'
 import { FabricGrid, GarmentMaterialHint } from './FabricChooser'
 import { FabricImport } from './FabricImport'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 import { SurfaceChooser } from './SurfaceChooser'
 
 const PATTERN_OPTIONS: { id: BasePatternId; label: string }[] = [
@@ -177,8 +177,8 @@ export function ColorPatternPanel() {
 
   return (
     <aside className={cn(railFrameClass(), 'gap-4 lg:max-w-80')} aria-labelledby={`${ids}-heading`}>
-      <h2 id={`${ids}-heading`} className={chromeKickerClass()}>
-        Materials & colours
+      <h2 id={`${ids}-heading`} className={panelTitleClass()}>
+        Colour & fabric
       </h2>
       {/* One part at a time (collaborator, 5 Dec, point 15): the panel was one long scroll. */}
       <div
@@ -222,21 +222,8 @@ export function ColorPatternPanel() {
         {tab === 'colour' ? (
           <>
             <p className={chromeKickerClass()}>{HOUSE_COPY.baseColor}</p>
-            <div className="grid grid-cols-4 gap-2">
-              {INK_COLORS.map((ink) => (
-                <Swatch
-                  key={ink.id}
-                  name={ink.name}
-                  color={ink.value}
-                  selected={activeColor?.toLowerCase() === ink.value.toLowerCase()}
-                  onClick={() => {
-                    applyBaseColor({ color: ink.value })
-                  }}
-                />
-              ))}
-            </div>
-            {/* Any colour, as words and ink have (audit): the swatches are a start, not the limit. */}
-            <ProColour
+            {/* The house colours, any colour, the eyedropper and recent ones in one grid (client photos 7, 8). */}
+            <ColourChoice
               label={HOUSE_COPY.baseColor}
               value={activeColor ?? '#ffffff'}
               onChange={({ color }) => applyBaseColor({ color })}

@@ -13,8 +13,7 @@ import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
 import { placeToolbar } from '../../lib/toolbar-place'
-import { Swatch } from '../ui/Swatch'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 
 export const BUTTON =
   'inline-flex size-9 shrink-0 items-center justify-center rounded-full text-flv-ink hover:bg-flv-soft hover:text-flv-accent aria-expanded:bg-flv-soft'
@@ -455,19 +454,7 @@ export function SelectionToolbar({
       {open === 'colour' && colour && colourButton.current ? (
         <ToolbarPopover anchor={colourButton.current} label={`Colour of ${name}`} above={!below} onClose={close}>
           <div id={colourId} className="flex w-64 flex-col gap-3">
-            <div className="flex flex-wrap gap-2">
-              {INK_COLORS.map((ink) => (
-                <Swatch
-                  key={ink.id}
-                  name={ink.name}
-                  color={ink.value}
-                  selected={colour.toLowerCase() === ink.value.toLowerCase()}
-                  className="size-9"
-                  onClick={() => updateLayer({ layerId: layer.id, patch: { color: ink.value } })}
-                />
-              ))}
-            </div>
-            <ProColour
+            <ColourChoice
               label={`${layer.kind === 'text' ? 'Word' : 'Item'} colour`}
               value={colour}
               onChange={({ color }) => updateLayer({ layerId: layer.id, patch: { color } })}
