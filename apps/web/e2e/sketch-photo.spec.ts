@@ -59,6 +59,9 @@ test('a photo of a tee drawn on the sketch sheet traces, reads as a tee and drap
   await signIn({ page, email })
   const studio = await openStudio(page)
 
+  // Methods open one at a time: the upload is under "Draw on paper", below the sheet sizes.
+  await studio.getByRole('button', { name: 'Draw on paper' }).click()
+  await expect(studio.getByRole('button', { name: 'Sheet (A4)' })).toBeVisible()
   await studio.getByTestId('sketch-photo-input').setInputFiles({ name: 'tee-on-paper.png', mimeType: 'image/png', buffer: await teePhoto() })
 
   // Traced over the photo: the outline's points to edit, the two handles, and the reading.
@@ -102,6 +105,7 @@ test('a photo without the sheet’s markers asks for the page’s corners', asyn
   await signIn({ page, email })
   const studio = await openStudio(page)
 
+  await studio.getByRole('button', { name: 'Upload a photo' }).click()
   await studio.getByTestId('sketch-photo-input').setInputFiles({ name: 'plain-paper.png', mimeType: 'image/png', buffer: await teePhoto({ markers: false }) })
   const capture = studio.getByTestId('photo-capture')
   await expect(capture.getByTestId('photo-corners')).toBeVisible({ timeout: 30_000 })

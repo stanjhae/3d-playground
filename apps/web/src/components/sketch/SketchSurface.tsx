@@ -13,7 +13,7 @@ import { type Sketch, clampPoint, maxPoints } from '../../lib/sketch/sketch'
  * By keyboard, each point is a stop: arrows move it (Shift for bigger
  * steps), S toggles smooth, Delete removes it.
  */
-export type SketchTool = 'draw' | 'points'
+export type SketchTool = 'draw' | 'points' | 'edit'
 
 /** A photo of a paper sketch under the figure, and the two handles that place it (`lib/sketch/underlay.ts`). */
 export type SurfaceUnderlay = {
@@ -191,6 +191,12 @@ export function SketchSurface({
       return
     }
 
+    // Editing a traced outline: the empty canvas only lets go of the point.
+    if (tool === 'edit') {
+      onSelect(null)
+      return
+    }
+
     const at = toSketch(event)
 
     if (tool === 'points') {
@@ -282,7 +288,7 @@ export function SketchSurface({
       viewBox={`${-W / 2} 0 ${W} ${H}`}
       preserveAspectRatio="xMidYMid meet"
       className="h-full w-full touch-none select-none"
-      style={{ cursor: tool === 'draw' ? 'crosshair' : 'copy' }}
+      style={{ cursor: tool === 'draw' ? 'crosshair' : tool === 'points' ? 'copy' : 'default' }}
       role="group"
       aria-label={`Drawing surface: ${mirror ? 'draw the right half of the garment; the left half mirrors it' : 'draw the whole outline'}. ${points.length} points.`}
       data-testid="sketch-surface"
