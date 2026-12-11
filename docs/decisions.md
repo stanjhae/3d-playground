@@ -3,6 +3,18 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 11 Dec 2026: what the client's phone clips changed (Phase 1)
+
+**Decided by:** the client feedback plan, Phase 1, from the client's clips of 11 Dec.
+
+- **One placement rule on touch: tap to add, drag to move.** A phone or tablet with no hardware keyboard seen is "touch first" (`useTouchFirst()`, `lib/viewport.ts`). It gets touch wording, no key badges and no Keyboard shortcuts entry.
+- **Draw on the 3D garment picks a fixed view.** Choosing Draw on Orbit turns to the nearest of Front, 3/4 and Back. By touch, one finger draws and two fingers turn.
+- **Text places on a tap, not a press.** With Tap to place armed, a word goes down on pointer-up after a short, still press. A swipe that starts on the garment no longer places it. Add text is the main button.
+- **Words get their own size floor: 1.5%,** below the 5% kept for graphics. There is an Extra small preset at 3%, and a note when letters would print under 1 cm. The slider stops where letters would print under 0.5 cm (`MIN_LETTER_HEIGHT_CM`).
+- **Your own designs show on Vote under Yours,** marked and not votable. Each says whether it is in Vote, waiting for Ranking or link-only. This needs the `flp_own_feed` migration (`20261211120000_flp_vote_yours.sql`), pushed to beta by hand. Until it is pushed, the row is simply absent.
+- **Ranking lists unranked designs at the foot** as "Waiting for its first vote". It no longer just counts them.
+- **Unchanged:** a first publish is still link-only (`FIRST_PUBLISH_AUDIENCE`). That is the client's decision to make.
+
 ## 10 Dec 2026: link previews are drawn on the server from the front view
 
 **Decided by:** the beta audit's fixes (benchmark P1-2, P1-3 and P2; beginner P1-9, P1-10 and P2-6).

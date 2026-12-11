@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed (client feedback, phone clips of 11 Dec)
+- **Landing tee:** a picked logo drags at once under a finger and keeps following past the tee. Remove has its own place, apart from Smaller / Larger.
+- **Draw on the 3D garment:** choosing Draw on Orbit turns to the nearest fixed view. By touch, one finger draws and two fingers turn. A line on the stage says so.
+- **Text:** Add text is the main button and says where the word went. Tap to place shows "Tap the garment where the text goes" on the stage, and places on a tap, not on a swipe.
+- **One placement rule on touch:** tap to add, drag to move, worded the same everywhere. The artwork note no longer covers the Flat / 3D switch.
+- **No keyboard shortcuts on touch:** no key badges, and no Keyboard shortcuts entry or button.
+- **Smaller text:** words go down to 1.5%, with an Extra small preset. A note shows when letters would print under 1 cm, and Printed size is true for small words.
+- **Your designs on Vote:** a Yours row lists your live designs, marked and not votable, saying whether each is in Vote, waiting for Ranking or link-only. Needs the `20261211120000_flp_vote_yours.sql` migration.
+- **Ranking** lists designs without a counted vote at the foot, as "Waiting for its first vote".
+- **It's live!** says the design is in Vote and under Yours, and that it joins Ranking with its first counted vote.
+
 ## 0.9.0-rc.7: alpha release candidate (11 Nov 2026)
 
 The studio depth and trust candidate. Faster painting, keyboard editing, snapping, restacking and Pro colour; flips, pencil pressure and locks saved in designs; account votes; terms, self-serve account deletion and takedowns; error tracking, a health check and nightly backups. Delivered by #322–#354.
