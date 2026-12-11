@@ -13,22 +13,15 @@ import { HOUSE_COPY } from '../../lib/house-copy'
 import { TEXT_FACES } from '../../lib/design-document'
 import { selectedTextLayer } from '../../lib/layer-hit'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
-import { isSafeLayerSrc } from '../../lib/look-thumbnail'
 import { INK_COLORS, TYPE_SIZES } from '../../lib/paint-colors'
 import {
   chromeMutedClass,
   chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
-import { uploadForStudio } from '../../lib/uploaded-images'
-import { uploadablePng } from '../../lib/uploadable-png'
+import { placeUpload } from '../../lib/place-upload'
 import {
-  CLOUD_UPLOAD_LIMITS,
-  GUEST_UPLOAD_LIMITS,
   UPLOAD_ACCEPT,
-  UPLOAD_MESSAGES,
-  blobDataUrl,
-  prepareUpload,
 } from '../../lib/prepare-upload'
 import { UploadsTray } from './UploadsTray'
 import { ImportNotice } from './ImportNotice'
@@ -75,8 +68,6 @@ export function PaintToolbar({
   )
   const panelLabel =
     garmentPanels({ garmentId }).find((panel) => panel.id === paintPanel)?.label ?? HOUSE_COPY.front
-  const addGraphic = useEditorStore((state) => state.addGraphic)
-  const addUploadedImage = useEditorStore((state) => state.addUploadedImage)
   const addPattern = useEditorStore((state) => state.addPattern)
   const v2Tee = useEditorStore((state) => isCanonicalGarment({ garmentId: state.garmentId }))
   const textFace = useEditorStore((state) => state.textFace)
@@ -106,62 +97,21 @@ export function PaintToolbar({
   const [dropping, setDropping] = useState(false)
   const uploadHelpId = useId()
 
-  /**
-   * One path for every picked or dropped image: SVGs drawn to PNG, anything
-   * too big or of a type the store won't keep redrawn to fit (prepare-upload),
-   * then a cloud design uploads it and a guest's draft keeps it inline.
-   */
+  /** A picked or dropped image, by the studio's one upload path (`placeUpload`). */
   async function placeFile({ file }: { file: File }) {
     setArtworkError(null)
     setUploadNote(null)
     setUploading(true)
 
     try {
-      const drawn = await uploadablePng({ file })
+      const placed = await placeUpload({ file })
 
-      if (!drawn.ok) {
-        setArtworkError(cloudDesign ? `Upload failed: ${drawn.message}` : drawn.message)
-        return
+      if (placed.ok) {
+        setUploadNote(placed.note)
+        setUploadsSeen((count) => count + 1)
+      } else if (placed.message) {
+        setArtworkError(placed.message)
       }
-
-      const prepared = await prepareUpload({
-        file: drawn.file,
-        name: file.name,
-        limits: cloudDesign ? CLOUD_UPLOAD_LIMITS : GUEST_UPLOAD_LIMITS,
-      })
-
-      if (!prepared.ok) {
-        // Worded like every other refusal on a cloud design.
-        setArtworkError(cloudDesign ? `Upload failed: ${prepared.message}` : prepared.message)
-        return
-      }
-
-      const note = prepared.resized ? `Made smaller to fit: ${prepared.width} × ${prepared.height} px.` : null
-
-      // A cloud design stores only finalized uploads (S01 #170):
-      // upload first, then place the ready asset.
-      if (cloudDesign) {
-        const result = await uploadForStudio({ file: prepared.file })
-
-        if (result.ok) {
-          addUploadedImage(result.data)
-          setUploadsSeen((count) => count + 1)
-          setUploadNote(note)
-        } else if (result.code !== 'account-changed') {
-          setArtworkError(`Upload failed: ${result.message}`)
-        }
-        return
-      }
-
-      const src = await blobDataUrl({ blob: prepared.file })
-
-      if (!src || !isSafeLayerSrc({ src })) {
-        setArtworkError(UPLOAD_MESSAGES.tooBig)
-        return
-      }
-
-      addGraphic({ src, aspect: prepared.width / Math.max(1, prepared.height) })
-      setUploadNote(note)
     } finally {
       setUploading(false)
     }

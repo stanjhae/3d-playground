@@ -14,6 +14,7 @@ import { StudioHeading } from '../components/editor/StudioHeading'
 import { UndoRedo } from '../components/editor/UndoRedo'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
+import { StudioFileDrop } from '../components/editor/StudioFileDrop'
 import { StudioHint } from '../components/editor/StudioHint'
 import { AdvancedShape, GuestFirstRun, isGuestFirstRun, nothingOnGarment } from '../components/editor/GuestFirstRun'
 import { GraphicLibrary } from '../components/editor/GraphicLibrary'
@@ -1132,6 +1133,7 @@ function AtelierHome() {
       )}
       <StudioAnnouncer />
       {mode === 'design' ? <CommandPalette /> : null}
+      {mode === 'design' ? <StudioFileDrop /> : null}
     </section>
   )
 }

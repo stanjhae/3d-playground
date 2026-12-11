@@ -288,6 +288,27 @@ export function createSaveController(options: SaveControllerOptions) {
     void send()
   }
 
+  /**
+   * The studio is closing with this design still open (a link to My Studio,
+   * Back): edits newer than the last save are sent before stopping, so the
+   * last couple of seconds of work reach the account, not only this
+   * browser's recovery copy. Nothing pending: the same as `cancel`.
+   */
+  async function finish() {
+    const pending =
+      latest !== null && latest.revision > state.savedRevision && state.status !== 'conflict' && !held
+
+    if (pending || inFlight) {
+      try {
+        await settle()
+      } catch {
+        // Stopping regardless.
+      }
+    }
+
+    cancel()
+  }
+
   /** Stop without marking anything saved; late responses are ignored. */
   function cancel() {
     generation += 1
@@ -433,6 +454,7 @@ export function createSaveController(options: SaveControllerOptions) {
   return {
     notify,
     flush,
+    finish,
     cancel,
     checkpoint,
     settle,

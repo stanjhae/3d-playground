@@ -43,6 +43,9 @@ import {
 import { extractPalette } from '../../lib/mood-board-palette'
 import { useMoodBoard } from '../../lib/mood-board-shared'
 import { announce } from '../../lib/studio-announcer'
+import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
+import { useSessionStore } from '../../lib/auth/session-store'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { isTypingTarget } from '../../lib/studio-keys'
 import { chromeMutedClass, chromeTextClass, moodBoardDockClass } from '../../lib/studio-chrome'
 import { uploadablePng } from '../../lib/uploadable-png'
@@ -260,6 +263,9 @@ export default function MoodBoard({ designId }: { designId: string }) {
     setScale(node.clientWidth / MOOD_BOARD.width)
     return () => observer.disconnect()
   }, [loadState])
+
+  const ownerId = useSessionStore((state) => state.account?.userId ?? null)
+  const [askingRights, setAskingRights] = useState<MoodImage | null>(null)
 
   function change(next: (board: MoodBoardContent) => MoodBoardContent) {
     setHistory((current) => commit({ history: current, next: next(current.present) }))
@@ -662,13 +668,38 @@ export default function MoodBoard({ designId }: { designId: string }) {
                 {notice}
               </p>
             ) : null}
+            {/* A board image going onto the garment is an upload like any other: the rights question first (audit, 11 Dec). */}
+            <ConfirmDialog
+              open={askingRights !== null}
+              title={ARTWORK_RIGHTS_COPY.title}
+              confirmLabel={ARTWORK_RIGHTS_COPY.confirm}
+              cancelLabel={ARTWORK_RIGHTS_COPY.cancel}
+              onConfirm={() => {
+                const item = askingRights
+                confirmArtworkRights({ ownerId })
+                setAskingRights(null)
+
+                if (item) {
+                  void placeOnGarment({ item })
+                }
+              }}
+              onCancel={() => setAskingRights(null)}
+            >
+              <p>{ARTWORK_RIGHTS_COPY.body}</p>
+            </ConfirmDialog>
             {selected ? (
               <SelectedTools
                 key={selected.id}
                 item={selected}
                 noteRef={noteRef}
                 buttonClass={buttonClass}
-                onPlace={(item) => void placeOnGarment({ item })}
+                onPlace={(item) => {
+                  if (artworkRightsConfirmed({ ownerId })) {
+                    void placeOnGarment({ item })
+                  } else {
+                    setAskingRights(item)
+                  }
+                }}
                 onColours={async (item) => {
                   const src = await sourceFor({ assetId: item.assetId })
 

@@ -64,11 +64,22 @@ export function useCloudAutosave() {
   const cloudLoad = useEditorStore((state) => state.cloudLoad)
   const accountEpoch = useSessionStore((state) => state.accountEpoch)
 
+  // Set before the autosave effect's cleanup runs (cleanups run in order):
+  // tells leaving the studio apart from a reload, another design or account.
+  const leaving = useRef(false)
+  useEffect(
+    () => () => {
+      leaving.current = true
+    },
+    [],
+  )
+
   useEffect(() => {
     if (!designId) {
       return
     }
 
+    leaving.current = false
     const autosave = startCloudAutosave({
       designId,
       onState: (state, controller) => useCloudSaveStore.setState({ state, controller }),
@@ -81,7 +92,9 @@ export function useCloudAutosave() {
     window.addEventListener('beforeunload', warnBeforeLeaving)
 
     return () => {
-      autosave.stop()
+      // Leaving by a link inside the app: `beforeunload` never fires, so the
+      // edits of the last two seconds are sent now (audit, 11 Dec).
+      void autosave.stop({ saveFirst: leaving.current })
       window.removeEventListener('beforeunload', warnBeforeLeaving)
       useCloudSaveStore.setState({ state: null, controller: null })
     }

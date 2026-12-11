@@ -240,6 +240,34 @@ describe('save controller', () => {
     expect(h.acks).toEqual([])
   })
 
+  test('finishing (leaving the studio) sends the edits still waiting, then stops', async () => {
+    const h = harness()
+    h.controller.notify({ revision: 11, document: doc('a') })
+    expect(h.requests).toHaveLength(0)
+
+    const finished = h.controller.finish()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(h.requests).toHaveLength(1)
+    expect(h.requests[0]?.request.revision).toBe(11)
+
+    h.requests[0]?.resolve(ok(2))
+    await finished
+    expect(h.acks).toEqual([2])
+    expect(h.timers).toHaveLength(0)
+
+    // Stopped: nothing further is sent.
+    h.controller.notify({ revision: 12, document: doc('ab') })
+    h.controller.cancel()
+    expect(h.requests).toHaveLength(1)
+  })
+
+  test('finishing with nothing waiting sends nothing', async () => {
+    const h = harness()
+    await h.controller.finish()
+    expect(h.requests).toHaveLength(0)
+  })
+
   test('an account change reported by the client cancels without saving', async () => {
     const h = harness()
 

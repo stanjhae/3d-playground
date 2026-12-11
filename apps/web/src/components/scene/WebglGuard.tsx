@@ -260,6 +260,7 @@ export function WebglGuard({ children }: { children: ReactNode }) {
       </CanvasErrorBoundary>
       {status === 'lost' ? <PreviewNotice {...WEBGL_COPY.lost} onRetry={retry} /> : null}
       {status === 'load-failed' ? <PreviewNotice {...WEBGL_COPY.loadFailed} onRetry={retryLoad} /> : null}
+      {status === 'crashed' ? <PreviewNotice {...WEBGL_COPY.crashed} onRetry={retry} /> : null}
     </>
   )
 }

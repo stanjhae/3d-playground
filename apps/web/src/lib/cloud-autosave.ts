@@ -66,6 +66,13 @@ export function startCloudAutosave({
       return result
     },
     onAcknowledged: ({ headSeq, savedAt }) => {
+      // A save that lands after the studio closed (`stop({ saveFirst })`)
+      // must not move another open design's head.
+      if (useEditorStore.getState().cloud?.designId !== designId) {
+        trackAssumptionOnce({ name: 'design_saved', scope: designId })
+        return
+      }
+
       useEditorStore.getState().setCloudHead({ headSeq })
       if (savedAt) {
         useEditorStore.getState().setCloudSavedAt({ savedAt })
@@ -94,12 +101,23 @@ export function startCloudAutosave({
 
   return {
     controller,
-    stop() {
+    /**
+     * `saveFirst`: the studio is closing on this design (not a reload,
+     * another design or another account), so pending edits are sent before
+     * the controller stops. Resolves when it has stopped.
+     */
+    stop({ saveFirst = false }: { saveFirst?: boolean } = {}) {
       // Before the save is cancelled: a still due for the saved head is taken as the studio closes.
       stills?.stop()
-      controller.cancel()
       stopState()
       stopEditor()
+
+      if (saveFirst) {
+        return controller.finish()
+      }
+
+      controller.cancel()
+      return Promise.resolve()
     },
   }
 }

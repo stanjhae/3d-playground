@@ -24,9 +24,15 @@ describe('nextWebglStatus', () => {
     expect(nextWebglStatus({ status: lost, event: 'context-restored' })).toBe('ready')
   })
 
-  it('treats a failed probe or canvas as unsupported for good', () => {
+  it('a view that was drawing and then threw can be tried again', () => {
+    expect(nextWebglStatus({ status: 'ready', event: 'canvas-failed' })).toBe('crashed')
+    expect(publishBlockedReason({ status: 'crashed' })).toBe(WEBGL_COPY.publishBlocked)
+    expect(WEBGL_COPY.crashed.lead).not.toMatch(/browser or device/)
+  })
+
+  it('treats a failed probe, or a canvas that never drew, as unsupported for good', () => {
     expect(nextWebglStatus({ status: 'checking', event: 'probe-failed' })).toBe('unsupported')
-    expect(nextWebglStatus({ status: 'ready', event: 'canvas-failed' })).toBe('unsupported')
+    expect(nextWebglStatus({ status: 'checking', event: 'canvas-failed' })).toBe('unsupported')
     expect(nextWebglStatus({ status: 'unsupported', event: 'context-lost' })).toBe('unsupported')
     expect(nextWebglStatus({ status: 'unsupported', event: 'context-restored' })).toBe(
       'unsupported',
@@ -163,7 +169,7 @@ describe('useWebglStore', () => {
 
   it('a device without WebGL stays unsupported whatever else fails', () => {
     expect(nextWebglStatus({ status: 'unsupported', event: 'load-failed' })).toBe('unsupported')
-    expect(nextWebglStatus({ status: 'ready', event: 'canvas-failed' })).toBe('unsupported')
+    expect(nextWebglStatus({ status: 'unsupported', event: 'canvas-failed' })).toBe('unsupported')
     expect(WEBGL_COPY.loadFailed.title).toMatch(/load the garment/)
     expect(WEBGL_COPY.loadFailed.lead).not.toMatch(/browser or device/)
   })
