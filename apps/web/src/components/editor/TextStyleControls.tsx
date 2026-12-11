@@ -2,9 +2,8 @@ import { TEXT_OUTLINE_WIDTH, TEXT_TRACKING } from '../../lib/canonical-document'
 import { cn } from '../../lib/cn'
 import { INK_COLORS } from '../../lib/paint-colors'
 import { chromeTextClass } from '../../lib/studio-chrome'
-import { Swatch } from '../ui/Swatch'
 import { CommitSlider } from './CommitSlider'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 
 /**
  * Letter spacing and an outline for a word (1 Dec): the type controls a
@@ -71,22 +70,11 @@ export function TextStyleControls({
               shown={(value) => `${Math.round(value * 100)}%`}
               onCommit={({ value }) => onCommit({ patch: { outline: { ...outline, width: value } } })}
             />
-            <div className="flex flex-wrap gap-2" role="group" aria-label={`Outline colour of ${name}`}>
-              {INK_COLORS.map((ink) => (
-                <Swatch
-                  key={ink.id}
-                  name={`Outline ${ink.name}`}
-                  color={ink.value}
-                  selected={outline.color.toLowerCase() === ink.value.toLowerCase()}
-                  className="size-9"
-                  disabled={disabled}
-                  onClick={() => onCommit({ patch: { outline: { ...outline, color: ink.value } } })}
-                />
-              ))}
-            </div>
-            <ProColour
-              label="Outline colour"
+            <ColourChoice
+              label={`Outline colour of ${name}`}
               value={outline.color}
+              disabled={disabled}
+              presetName={({ preset }) => `Outline ${preset.name}`}
               onChange={({ color }) => onCommit({ patch: { outline: { ...outline, color } } })}
             />
           </>

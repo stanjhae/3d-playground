@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs'
 
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /** The Logos category: its marks list, search finds them, and one lands on the 3D tee. */
 
@@ -18,7 +18,7 @@ test('the Logos category lists the marks, search finds a crest, and it prints on
   const email = newEmail({ label: 'logos' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Graphics' })

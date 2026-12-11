@@ -99,7 +99,20 @@ function canvasOf({ width, height }: { width: number; height: number }) {
 }
 
 /** The backdrop's sweep, and its glow behind the figure, filling the canvas. */
-export function drawBackdrop({ context, backdrop, width, height }: { context: CanvasRenderingContext2D; backdrop: ShootBackdrop; width: number; height: number }) {
+export function drawBackdrop({
+  context,
+  backdrop,
+  width,
+  height,
+  picture = null,
+}: {
+  context: CanvasRenderingContext2D
+  backdrop: ShootBackdrop
+  width: number
+  height: number
+  /** The backdrop's picture, loaded (`loadBackdropPicture`); without it, the sweep alone. */
+  picture?: HTMLImageElement | null
+}) {
   const sweep = context.createLinearGradient(0, 0, 0, height)
 
   for (const [at, color] of backdrop.stops) {
@@ -108,6 +121,14 @@ export function drawBackdrop({ context, backdrop, width, height }: { context: Ca
 
   context.fillStyle = sweep
   context.fillRect(0, 0, width, height)
+
+  if (picture && picture.naturalWidth > 0) {
+    // Cropped to fill the shot, as CSS `cover` would.
+    const scale = Math.max(width / picture.naturalWidth, height / picture.naturalHeight)
+    const drawnWidth = picture.naturalWidth * scale
+    const drawnHeight = picture.naturalHeight * scale
+    context.drawImage(picture, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight)
+  }
 
   if (backdrop.glow) {
     const radius = Math.max(width, height) * 0.55 * backdrop.glow.strength
@@ -224,5 +245,22 @@ export async function drawContactSheet({
     return sheet
   } finally {
     flatsImage?.close()
+  }
+}
+
+/** A backdrop's picture, loaded and decoded; null for a plain one or one that didn't load (its sweep stands in). */
+export async function loadBackdropPicture({ backdrop }: { backdrop: ShootBackdrop }): Promise<HTMLImageElement | null> {
+  if (!backdrop.image) {
+    return null
+  }
+
+  const picture = new Image()
+  picture.src = backdrop.image
+
+  try {
+    await picture.decode()
+    return picture
+  } catch {
+    return null
   }
 }

@@ -3,6 +3,7 @@ import { Copy, EyeOff, Globe, Link2, Lock, MoreHorizontal, Pencil, Shirt, Trash2
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
+import { cn } from '../../lib/cn'
 import { clearRecovery, indexedDbRecoveryStorage } from '../../lib/cloud-recovery'
 import { type DesignThumbnail, designThumbnail, keptThumbnail, thumbnailKey } from '../../lib/design-thumbnail'
 import { onDraftThumbnailStored } from '../../lib/flp-api/thumbnail-client'
@@ -308,16 +309,28 @@ export function DesignCard({
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 font-body text-xs text-flv-muted">
-          {design.visibility === 'published' ? (
-            <Globe aria-hidden className="size-3.5 text-flv-accent" />
-          ) : design.visibility === 'unlisted' ? (
-            <Link2 aria-hidden className="size-3.5 text-flv-accent" />
-          ) : (
-            <Lock aria-hidden className="size-3.5" />
-          )}
-          {design.visibility === 'published' ? 'Published · ' : design.visibility === 'unlisted' ? 'Link only · ' : 'Private · '}
-          edited {new Date(design.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+        {/* Private / Link only / Published as a chip (client mockup, 11 Dec), then when it was edited. */}
+        <span className="flex flex-wrap items-center gap-2 font-body text-xs text-flv-muted">
+          <span
+            data-testid="design-visibility"
+            className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium', {
+              'border-flv-accent/30 bg-flv-soft text-flv-ink': design.visibility === 'published',
+              'border-flv-line bg-white text-flv-ink': design.visibility !== 'published',
+            })}
+          >
+            {design.visibility === 'published' ? (
+              <Globe aria-hidden className="size-3.5 text-flv-accent" />
+            ) : design.visibility === 'unlisted' ? (
+              <Link2 aria-hidden className="size-3.5 text-flv-accent" />
+            ) : (
+              <Lock aria-hidden className="size-3.5" />
+            )}
+            {design.visibility === 'published' ? 'Published' : design.visibility === 'unlisted' ? 'Link only' : 'Private'}
+          </span>
+          <span>
+            <span className="sr-only">· </span>
+            edited {new Date(design.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          </span>
         </span>
         {design.visibility === 'published' && standing ? (
           <span className="flex flex-col gap-0.5 font-body text-xs">

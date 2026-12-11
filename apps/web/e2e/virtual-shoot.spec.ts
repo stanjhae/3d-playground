@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * The virtual shoot (FLV2-09 pilot): on Preview, take shots of the design on
@@ -29,7 +29,7 @@ test('take shots on a figure, compare them with the flat artwork, download, and 
   const email = newEmail({ label: 'shoot' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // Some artwork on the front, so there is a print to compare.
@@ -51,8 +51,10 @@ test('take shots on a figure, compare them with the flat artwork, download, and 
   await expect(page.locator('#studio-avatar :focus')).toHaveCount(1)
   await page.getByRole('button', { name: 'Tall · Female' }).click()
   await expect(panel.getByTestId('virtual-shoot-figure')).toContainText('Tall · Female')
-  await panel.getByRole('radio', { name: 'Warm grey' }).click()
-  await expect(panel.getByRole('radio', { name: 'Warm grey' })).toHaveAttribute('aria-checked', 'true')
+  // The stage's own backgrounds (client clip 14, 11 Dec), starting on the design's: White.
+  await expect(panel.getByRole('radio', { name: 'White' })).toHaveAttribute('aria-checked', 'true')
+  await panel.getByRole('radio', { name: 'Grey' }).click()
+  await expect(panel.getByRole('radio', { name: 'Grey' })).toHaveAttribute('aria-checked', 'true')
   await panel.getByRole('checkbox', { name: 'Side' }).uncheck()
   await expect(panel).toContainText('4 shots')
 

@@ -65,7 +65,7 @@ import type {
   MaterialOverride,
 } from './design-schema'
 import { resolveGarmentId } from './design-schema'
-import type { StudioEnvMode } from './landing-demo'
+import { DEFAULT_BACKGROUND, isBackgroundId, type BackgroundId } from './backgrounds'
 import {
   listSnapshots,
   rememberSnapshot,
@@ -265,7 +265,8 @@ type EditorState = {
   avatarMeasurements: AvatarMeasurements
   cameraPreset: CameraPreset
   capturingAngles: boolean
-  studioEnv: StudioEnvMode
+  /** The stage's background (`backgrounds.ts`), saved with a canonical design. */
+  background: BackgroundId
   basePatternId: BasePatternId
   baseFinishId: BaseFinishId
   /**
@@ -424,7 +425,7 @@ type EditorState = {
   }: {
     capturingAngles: boolean
   }) => void
-  setStudioEnv: ({ studioEnv }: { studioEnv: StudioEnvMode }) => void
+  setBackground: ({ background }: { background: BackgroundId }) => void
   setBasePattern: ({ patternId }: { patternId: BasePatternId }) => void
   /**
    * A patterned base's two colours, size (repeat as a share of the side) or
@@ -931,6 +932,12 @@ function avatarFromDocument({ document }: { document: CanonicalDocument }) {
   return measurements ? { avatarId: document.avatar!.id, avatarMeasurements: measurements } : { avatarId: null }
 }
 
+/** The store's background from a canonical document's `background` (none, or one this build doesn't know: White). */
+function backgroundFromDocument({ document }: { document: CanonicalDocument }) {
+  const id = document.background?.id
+  return { background: isBackgroundId(id) ? id : DEFAULT_BACKGROUND }
+}
+
 function syncFromStack({
   extra,
 }: {
@@ -962,6 +969,7 @@ function syncFromStack({
       colourwayShown: shown,
       // The figure is saved with the design, so undo and reopening keep it too.
       ...avatarFromDocument({ document: tee.stack.document }),
+      ...backgroundFromDocument({ document: tee.stack.document }),
       ...extra,
     }
   }
@@ -1312,7 +1320,7 @@ const INITIAL_EDITOR_STATE = {
   },
   cameraPreset: 'threeQuarter' as CameraPreset,
   capturingAngles: false,
-  studioEnv: 'studio' as StudioEnvMode,
+  background: DEFAULT_BACKGROUND as BackgroundId,
   basePatternId: 'solid' as BasePatternId,
   baseFinishId: 'matte' as BaseFinishId,
   baseFabricId: null as CanonicalFabricId | null,
@@ -2263,8 +2271,19 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   setCapturingAngles: ({ capturingAngles }) => {
     set({ capturingAngles })
   },
-  setStudioEnv: ({ studioEnv }) => {
-    set({ studioEnv })
+  setBackground: ({ background }) => {
+    // On a canonical garment the background is part of the design: saved, shared, one undo step.
+    if (teeActive()) {
+      const step = runTeeCommand({
+        engine: tee,
+        command: { type: 'setBackground', background: background === DEFAULT_BACKGROUND ? null : { id: background } },
+      })
+      tee = step.engine
+      set(syncFromStack())
+      return
+    }
+
+    set({ background })
   },
   setSurface: ({ surface }) => {
     set({ surface })
@@ -3433,6 +3452,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const pushed =
       undoable && teeActive() && garment === activeGarment ? replaceDocumentUndoable({ stack: tee.stack, document }) : null
 
+    // Another design than the one open: it starts with no tool of the last
+    // one's (client photo 3, 11 Dec: a new design opened on Text because the
+    // previous one was left there). A restore of the same design keeps it.
+    const another = get().cloud?.designId !== cloud.designId
     canonicalShelves.clear()
     activeGarment = garment
     tee = pushed?.ok
@@ -3443,6 +3466,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       cloud,
       cloudLoad: get().cloudLoad + 1,
       title: cloud.title,
+      ...(another ? { designTool: 'draw' as DesignTool, paintTool: 'brush' as StrokeTool, rotateView: false } : {}),
       importNotes: [],
       // The last import's swatch belongs to the design it was made on.
       recentImport: null,

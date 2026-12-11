@@ -1,12 +1,10 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Link } from '@tanstack/react-router'
-import { Lock } from 'lucide-react'
 
 import { ComingSoonBadge } from '../ui/ComingSoonBadge'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { cn } from '../../lib/cn'
-import { chipClass } from '../ui/Button'
 import type { GarmentId } from '../../lib/design-schema'
 import { resolveGarmentId } from '../../lib/design-schema'
 import { useEditorStore } from '../../lib/editor-store'
@@ -25,13 +23,16 @@ import {
   type SampleSizeId,
 } from '../../lib/landing-demo'
 import {
+  choiceClass,
   chromeKickerClass,
   chromeMutedClass,
   chromeTextClass,
+  panelTitleClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
-import { FormGlyph, PlannedGlyph } from '../ui/GarmentGlyph'
+import { GarmentPicture, PlannedGlyph } from '../ui/GarmentGlyph'
+import { BETA_NOTE } from '../ui/BetaBadge'
 
 /** Each garment's own fit (expert audit P1-8); none for a garment without one named. */
 function fitLabel({ garmentId }: { garmentId: GarmentId }): string | undefined {
@@ -49,10 +50,21 @@ function withArticle({ noun }: { noun: string }) {
 
 function NewDesignLink() {
   return (
-    <Link to="/studio" search={{ new: true }} className="text-flv-accent underline underline-offset-2">
+    <Link to="/studio" search={{ new: true }} className="inline-flex min-h-11 items-center font-body text-sm text-flv-ink underline underline-offset-4 hover:text-flv-accent">
       Start a new design
     </Link>
   )
+}
+
+/** What a garment is made of, as the details say it. */
+function garmentSummary({ garmentId, canPaint }: { garmentId: GarmentId; canPaint: boolean }) {
+  if (!canPaint) {
+    return 'Seated Style3D form for colour, preview and publish. Print studio is on the tee.'
+  }
+
+  return garmentId === 'tee'
+    ? 'A crew-neck, short-sleeve tee with four print areas: front, back and both sleeves.'
+    : `${garmentPanels({ garmentId }).length} print areas: ${printAreas({ garmentId })}.`
 }
 
 export function SilhouetteSwitch({
@@ -85,16 +97,40 @@ export function SilhouetteSwitch({
   const categories = pickerCategories()
   // The details are always the garment you're on, whichever category is shown.
   const selected = getGarment({ garmentId: current })
-  const lockedNoteId = useId()
+
+  // A saved design keeps its garment: no gallery of tiles it can't pick
+  // (client photo 4, 11 Dec), only the garment it is, its details and one
+  // quiet way to start another.
+  if (locked) {
+    const garment = getGarment({ garmentId: current })
+    return (
+      <div className={railFrameClass()} data-testid="garment-chosen">
+        <h2 className={panelTitleClass()}>Garment</h2>
+        <div className="flex items-center gap-3">
+          <span className="flex shrink-0 justify-center rounded-xl bg-flv-soft p-2 text-flv-ink">
+            <GarmentPicture garmentId={current} size="lg" />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="font-display text-lg font-extrabold text-flv-ink">
+              {[garment.longLabel ?? garment.label, fitLabel({ garmentId: current })].filter(Boolean).join(' / ')}
+            </p>
+            <p className={chromeMutedClass()}>{garmentSummary({ garmentId: current, canPaint })}</p>
+          </div>
+        </div>
+        <p role="note" className="font-body text-sm text-flv-ink">
+          This design is {withArticle({ noun: garment.label.toLowerCase() })}. {LOCKED_GARMENT_NOTE}
+        </p>
+        <NewDesignLink />
+        <p className="rounded-lg bg-flv-line/40 px-3 py-2 font-body text-xs text-flv-muted" data-beta-note>
+          {BETA_NOTE}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="flex w-full max-w-full flex-col gap-3">
-      {locked ? (
-        <p role="note" className="font-body text-sm text-flv-ink">
-          This design is {withArticle({ noun: getGarment({ garmentId: current }).label.toLowerCase() })}. {LOCKED_GARMENT_NOTE}{' '}
-          <NewDesignLink />
-        </p>
-      ) : null}
+      <h2 className={panelTitleClass()}>Garment</h2>
       <div className="flex flex-wrap gap-2">
         {categories.map((entry) => (
           <button
@@ -105,7 +141,7 @@ export function SilhouetteSwitch({
             // the first one on a tap made "just looking at Dresses" swap the tee
             // and hide its artwork (beginner audit, 10 Dec, P2-2).
             onClick={() => setCategory(entry.id)}
-            className={chipClass({ selected: category === entry.id })}
+            className={choiceClass({ selected: category === entry.id })}
           >
             {FLV_COPY[entry.labelKey]}
           </button>
@@ -117,58 +153,29 @@ export function SilhouetteSwitch({
       >
         {garments.map((garment) => {
           const isCurrent = current === garment.id
-          const isLocked = locked && !isCurrent
 
           return (
-            <div key={garment.id} className="group relative">
-              <button
-                type="button"
-                // Focusable while locked, so a keyboard reaches the reason too.
-                aria-disabled={isLocked ? 'true' : undefined}
-                aria-describedby={isLocked ? lockedNoteId : undefined}
-                aria-pressed={isCurrent ? 'true' : 'false'}
-                onClick={() => {
-                  if (isLocked) {
-                    return
-                  }
-                  setGarmentId({ garmentId: garment.id })
-                  setCategory(garmentCategory({ garmentId: garment.id }))
-                }}
-                className={cn(
-                  'relative flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border px-3 py-3',
-                  chromeTextClass(),
-                  {
-                    'border-flv-accent text-flv-accent': isCurrent,
-                    'border-flv-line text-flv-muted hover:text-flv-accent': !isCurrent && !isLocked,
-                    'cursor-not-allowed border-dashed border-flv-line text-flv-muted': isLocked,
-                  },
-                )}
-              >
-                {isCurrent ? (
-                  <span aria-hidden className="absolute top-2 right-2 text-flv-accent">
-                    ✓
-                  </span>
-                ) : null}
-                {isLocked ? (
-                  <Lock aria-label="Locked" className="absolute top-2 right-2 size-3.5 text-flv-muted" />
-                ) : null}
-                <span className={cn('flex flex-col items-center gap-2', { 'opacity-45': isLocked })}>
-                  <FormGlyph garmentId={garment.id} />
-                  <span>{garment.label}</span>
-                  <span className="font-body text-[0.55rem] tracking-[0.08em] text-flv-muted normal-case">
-                    {fitLabel({ garmentId: garment.id })}
-                  </span>
+            <button
+              key={garment.id}
+              type="button"
+              aria-pressed={isCurrent ? 'true' : 'false'}
+              onClick={() => {
+                setGarmentId({ garmentId: garment.id })
+                setCategory(garmentCategory({ garmentId: garment.id }))
+              }}
+              className={cn(choiceClass({ selected: isCurrent, shape: 'tile', padded: false }), 'relative flex min-h-28 w-full flex-col items-center justify-center gap-1.5 px-2 py-2')}
+            >
+              {isCurrent ? (
+                <span aria-hidden className="absolute top-2 right-2 text-flv-accent">
+                  ✓
                 </span>
-              </button>
-              {isLocked ? (
-                <div
-                  data-locked-hint
-                  className="pointer-events-none invisible absolute inset-x-1 top-full z-20 -mt-2 rounded-lg border border-flv-line bg-flv-paper p-2 font-body text-[0.7rem] leading-snug text-flv-ink normal-case opacity-0 shadow-md transition-opacity group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100"
-                >
-                  {LOCKED_GARMENT_NOTE} <NewDesignLink />
-                </div>
               ) : null}
-            </div>
+              <GarmentPicture garmentId={garment.id} />
+              <span>{garment.label}</span>
+              <span className="font-body text-[0.6rem] font-normal tracking-[0.04em] text-flv-muted">
+                {fitLabel({ garmentId: garment.id })}
+              </span>
+            </button>
           )
         })}
         {planned.map((piece) => (
@@ -191,25 +198,13 @@ export function SilhouetteSwitch({
           </button>
         ))}
       </nav>
-      {/* The locked tiles' reason, for screen readers (aria-describedby). */}
-      {locked ? (
-        <p id={lockedNoteId} className="sr-only">
-          {LOCKED_GARMENT_NOTE}
-        </p>
-      ) : null}
       {selected ? (
         <aside className={railFrameClass()}>
           <p className={chromeKickerClass()}>{FLV_COPY.selectDetails}</p>
           <p className="font-display text-xl text-flv-ink">
             {[selected.longLabel ?? selected.label, fitLabel({ garmentId: selected.id })].filter(Boolean).join(' / ')}
           </p>
-          <p className={chromeMutedClass()}>
-            {!canPaint
-              ? 'Seated Style3D form for colour, preview and publish. Print studio is on the tee.'
-              : selected.id === 'tee'
-                ? 'A crew-neck, short-sleeve tee with four print areas: front, back and both sleeves.'
-                : `${garmentPanels({ garmentId: selected.id }).length} print areas: ${printAreas({ garmentId: selected.id })}.`}
-          </p>
+          <p className={chromeMutedClass()}>{garmentSummary({ garmentId: selected.id, canPaint })}</p>
           {/*
             No Fit choice: each garment has one fit built, named above. The
             others showed as Coming soon (2 Dec audit); options that can't be

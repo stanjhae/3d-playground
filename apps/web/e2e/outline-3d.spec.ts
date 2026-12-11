@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * The side being edited is outlined on the 3D cloth (tester, 22 Nov), but a
@@ -54,7 +54,7 @@ test('the side being edited is outlined on the cloth only while its 2D panel is 
   const email = newEmail({ label: 'outline3d' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Draw' })
   await focusSide({ page, panel: 'Front' })

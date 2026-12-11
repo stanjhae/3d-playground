@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * Tester, 22 Nov: a mark can go behind another right on the canvas, and an
@@ -65,7 +65,7 @@ test('an uploaded image turns black and white, and a mark is sent backward from 
   const email = newEmail({ label: 'image-colour' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Upload' })
 

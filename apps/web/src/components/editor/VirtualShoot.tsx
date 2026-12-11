@@ -1,13 +1,14 @@
 import { Camera, Download, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { backgroundCss } from '../../lib/backgrounds'
 import { track } from '../../lib/assumption-events'
 import { useAvatarDisplay } from '../../lib/avatar-display'
 import { getAvatarById } from '../../lib/avatars'
 import { designSheetCanvas, downloadBlob } from '../../lib/design-export'
 import { useEditorStore } from '../../lib/editor-store'
 import { waitForDrape } from '../../lib/pattern-drape-status'
-import { canvasBlob, drawContactSheet, releaseCanvas } from '../../lib/shoot/contact-sheet'
+import { canvasBlob, drawContactSheet, loadBackdropPicture, releaseCanvas } from '../../lib/shoot/contact-sheet'
 import { openShoot, waitForFigure } from '../../lib/shoot/render-shot'
 import { runShots, type TakenShot } from '../../lib/shoot/run-shots'
 import {
@@ -111,7 +112,8 @@ export default function VirtualShoot() {
   const wearable = useEditorStore((state) => state.garmentId === 'tee' || Boolean(state.document.modelFrame))
   const pattern = useEditorStore((state) => Boolean(state.document.pattern))
   const ghost = useAvatarDisplay((state) => state.display === 'ghost')
-  const [backdropId, setBackdropId] = useState<ShootBackdropId>('studio-white')
+  // The design's own background first (client clip 14, 11 Dec): one list for the stage and the shoot.
+  const [backdropId, setBackdropId] = useState<ShootBackdropId>(() => useEditorStore.getState().background)
   const [picked, setPicked] = useState<ShootAngleId[]>([...DEFAULT_ANGLES])
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<ShootResult | null>(null)
@@ -162,6 +164,8 @@ export default function VirtualShoot() {
       }
 
       const shoot = await openShoot({ canvas: getStudioCanvas(), print: frontPrintSpot({ layers: useEditorStore.getState().document.layers }) })
+      // Forest and Beach: their picture, loaded once for every shot.
+      const picture = await loadBackdropPicture({ backdrop })
 
       if (signal.aborted) {
         return
@@ -170,7 +174,7 @@ export default function VirtualShoot() {
       const shots = shoot
         ? await runShots({
             angles,
-            take: (angle) => shoot.take({ angle, backdrop }),
+            take: (angle) => shoot.take({ angle, backdrop, picture }),
             encode: async (canvas) => {
               const blob = await canvasBlob({ canvas })
               releaseCanvas({ canvas })
@@ -268,7 +272,7 @@ export default function VirtualShoot() {
               aria-hidden
               className="mr-2 inline-block size-4 rounded-full border border-flv-line"
               // Its own sweep, small: a swatch says more than a name.
-              style={{ background: `linear-gradient(180deg, ${backdrop.stops.map(([at, color]) => `${color} ${at * 100}%`).join(', ')})` }}
+              style={{ background: backgroundCss({ id: backdrop.id }) }}
             />
             {backdrop.label}
           </button>

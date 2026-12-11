@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Per-panel Clear (E05 #159, #249): it asks first, Cancel changes
@@ -36,7 +36,7 @@ test('Cancel leaves the document byte-identical; Clear then Undo restores identi
   emails.push(email)
 
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 

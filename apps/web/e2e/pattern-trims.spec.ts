@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * 3D trims (collaborator, 5 Dec, point 4): in the Pattern editor, add a
@@ -85,7 +85,7 @@ test('add a pocket and a button to the tee, see them in 3D, and reload to find t
   const email = newEmail({ label: 'trims' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const url = new URL(page.url())

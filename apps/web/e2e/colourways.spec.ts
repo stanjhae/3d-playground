@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /**
  * Colourways (2 Dec): a designer offers one design in more than one
@@ -23,7 +23,7 @@ test('a designer adds, names and switches colourways, then publishes them', asyn
   const email = newEmail({ label: 'colourways-owner' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   const title = page.getByRole('textbox', { name: 'Design name' })
   await title.fill('Colourway tee')

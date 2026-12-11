@@ -2,7 +2,6 @@ import { type KeyboardEvent, useId, useRef, useState } from 'react'
 
 import { MOTIF_IDS, MOTIF_LABELS, type MotifId, isMotifId, motifInk } from '../../lib/base-motifs'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
-import { Swatch } from '../ui/Swatch'
 import { cn } from '../../lib/cn'
 import { buttonClass } from '../ui/Button'
 import { isCanonicalGarment } from '../../lib/concept-flags'
@@ -23,15 +22,16 @@ import {
   writeMaterialsTab,
 } from '../../lib/studio-chrome-prefs'
 import {
+  choiceClass,
   chromeKickerClass,
-  chromeTextClass,
+  panelTitleClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { BasePatternControls } from './BasePatternControls'
 import { ColourwaysPanel } from './ColourwaysPanel'
 import { FabricGrid, GarmentMaterialHint } from './FabricChooser'
 import { FabricImport } from './FabricImport'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 import { SurfaceChooser } from './SurfaceChooser'
 
 const PATTERN_OPTIONS: { id: BasePatternId; label: string }[] = [
@@ -177,14 +177,14 @@ export function ColorPatternPanel() {
 
   return (
     <aside className={cn(railFrameClass(), 'gap-4 lg:max-w-80')} aria-labelledby={`${ids}-heading`}>
-      <h2 id={`${ids}-heading`} className={chromeKickerClass()}>
-        Materials & colours
+      <h2 id={`${ids}-heading`} className={panelTitleClass()}>
+        Colour & fabric
       </h2>
       {/* One part at a time (collaborator, 5 Dec, point 15): the panel was one long scroll. */}
       <div
         role="tablist"
         aria-label="Materials"
-        className="grid grid-cols-3 gap-1 rounded-xl border border-flv-line p-1"
+        className="grid grid-cols-3 gap-1.5"
         onKeyDown={(event: KeyboardEvent) => {
           const next = materialsTabForKey({ tab, key: event.key })
 
@@ -207,10 +207,7 @@ export function ColorPatternPanel() {
             aria-controls={`${ids}-panel`}
             tabIndex={tab === id ? 0 : -1}
             onClick={() => choose({ tab: id })}
-            className={cn('min-h-10 rounded-lg font-body text-sm transition-colors', {
-              'bg-flv-soft font-medium text-flv-accent': tab === id,
-              'text-flv-muted hover:text-flv-ink': tab !== id,
-            })}
+            className={choiceClass({ selected: tab === id })}
           >
             {MATERIALS_TAB_LABELS[id]}
           </button>
@@ -225,21 +222,8 @@ export function ColorPatternPanel() {
         {tab === 'colour' ? (
           <>
             <p className={chromeKickerClass()}>{HOUSE_COPY.baseColor}</p>
-            <div className="grid grid-cols-4 gap-2">
-              {INK_COLORS.map((ink) => (
-                <Swatch
-                  key={ink.id}
-                  name={ink.name}
-                  color={ink.value}
-                  selected={activeColor?.toLowerCase() === ink.value.toLowerCase()}
-                  onClick={() => {
-                    applyBaseColor({ color: ink.value })
-                  }}
-                />
-              ))}
-            </div>
-            {/* Any colour, as words and ink have (audit): the swatches are a start, not the limit. */}
-            <ProColour
+            {/* The house colours, any colour, the eyedropper and recent ones in one grid (client photos 7, 8). */}
+            <ColourChoice
               label={HOUSE_COPY.baseColor}
               value={activeColor ?? '#ffffff'}
               onChange={({ color }) => applyBaseColor({ color })}
@@ -270,16 +254,7 @@ export function ColorPatternPanel() {
                   onClick={() => {
                     setBasePattern({ patternId: pattern.id })
                   }}
-                  className={cn(
-                    'relative flex min-h-14 items-end rounded-xl border px-2 py-2',
-                    chromeTextClass(),
-                    {
-                      'border-flv-accent text-flv-accent':
-                        basePatternId === pattern.id,
-                      'border-flv-line text-flv-muted hover:text-flv-accent':
-                        basePatternId !== pattern.id,
-                    },
-                  )}
+                  className={cn(choiceClass({ selected: basePatternId === pattern.id, shape: 'tile', padded: false }), 'relative flex min-h-14 items-end px-2 py-2')}
                 >
                   {basePatternId === pattern.id ? (
                     <span className="absolute top-1 right-1 text-flv-accent">✓</span>
@@ -322,16 +297,7 @@ export function ColorPatternPanel() {
                   onClick={() => {
                     setBaseFinish({ finishId: finishOption.id })
                   }}
-                  className={cn(
-                    'relative flex min-h-12 items-end rounded-xl border px-2 py-2',
-                    chromeTextClass(),
-                    {
-                      'border-flv-accent text-flv-accent':
-                        baseFinishId === finishOption.id,
-                      'border-flv-line text-flv-muted hover:text-flv-accent':
-                        baseFinishId !== finishOption.id,
-                    },
-                  )}
+                  className={cn(choiceClass({ selected: baseFinishId === finishOption.id, shape: 'tile', padded: false }), 'relative flex min-h-12 items-end px-2 py-2')}
                 >
                   {baseFinishId === finishOption.id ? (
                     <span className="absolute top-1 right-1 text-flv-accent">✓</span>

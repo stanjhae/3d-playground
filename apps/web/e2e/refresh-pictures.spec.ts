@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, publishWithPlaceholders, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /**
  * Refresh pictures: a design published before the studio's current look
@@ -25,7 +25,7 @@ test('an owner refreshes old published pictures without changing the link, versi
   const email = newEmail({ label: 'refresh-pictures' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   const designId = new URL(page.url()).searchParams.get('cloud')!
   await drawStroke({ page, panel: 'Front' })

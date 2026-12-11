@@ -1,6 +1,6 @@
 import { cn } from '../../lib/cn'
 import { POCKET_EDGES, type PocketEdge } from '../../lib/pattern/pattern-document'
-import { chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { choiceClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 
 /**
  * Fields both kinds of trims use: the Pattern editor's (`TrimTools.tsx`,
@@ -9,7 +9,8 @@ import { chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
  * edges.
  */
 
-export const trimButtonClass = cn('min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent disabled:opacity-50', chromeTextClass())
+/** A trim choice in the studio's one choice style (`choiceClass`, client photo 11). */
+export const trimButtonClass = choiceClass({ selected: false })
 export const trimFieldClass = cn('min-h-11 w-24 border border-flv-line bg-flv-paper px-2 text-flv-ink', chromeTextClass())
 
 export const EDGE_LABELS: Record<PocketEdge, string> = { top: 'Top', right: 'Right side', bottom: 'Bottom', left: 'Left side' }

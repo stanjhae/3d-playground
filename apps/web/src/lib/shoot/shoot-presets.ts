@@ -1,3 +1,4 @@
+import { type BackgroundId, DEFAULT_BACKGROUND, stageBackground } from '../backgrounds'
 import { exportFileName } from '../design-export'
 import { type Box, type FittedView, type Vec3, boxCentre, fitCameraToBox } from '../fit-camera'
 import { STUDIO_CAMERA } from '../studio-camera'
@@ -176,27 +177,65 @@ export type LightRig = {
   rim: RigLight
 }
 
-export type ShootBackdropId = 'studio-white' | 'warm-grey' | 'soft-gradient' | 'sky'
+export type ShootBackdropId = BackgroundId
 
 export type ShootBackdrop = {
   id: ShootBackdropId
   label: string
   /** Top to bottom, as a sweep: there's no floor edge or horizon. */
   stops: readonly (readonly [number, string])[]
+  /** A blurred picture (Forest, Beach) drawn over the sweep, filling the shot. */
+  image?: string
   /** A soft pool of light behind the figure, or none. */
   glow: { color: string; strength: number } | null
   rig: LightRig
 }
 
+/** The studio's own light, for the plain backdrops. */
+const STUDIO_RIG: LightRig = {
+  exposure: 0.84,
+  environment: 0.72,
+  hemisphere: { sky: '#ffffff', ground: '#d8d6d2', intensity: 0.4 },
+  key: { color: '#fffaf2', intensity: 1.9, azimuth: 38, elevation: 42 },
+  fill: { color: '#eef1f6', intensity: 1.0, azimuth: -55, elevation: 12 },
+  rim: { color: '#ffffff', intensity: 1.1, azimuth: 165, elevation: 35 },
+}
+
+/** Daylight, for the outdoor pictures: sun from high up, sky in the shade. */
+const DAYLIGHT_RIG: LightRig = {
+  exposure: 0.92,
+  environment: 1.05,
+  hemisphere: { sky: '#cfe3f5', ground: '#8f9a7c', intensity: 0.6 },
+  key: { color: '#fff4de', intensity: 2.4, azimuth: 55, elevation: 58 },
+  fill: { color: '#9ec7ea', intensity: 0.65, azimuth: -70, elevation: 15 },
+  rim: { color: '#ffe2b0', intensity: 0.7, azimuth: 150, elevation: 25 },
+}
+
+function shootLabel({ id }: { id: BackgroundId }) {
+  return stageBackground({ id }).label
+}
+
 /**
- * The backdrops, each with its light. Drawn in 2D under the render (the
- * scene is drawn see-through), so they cost nothing to add and need no
- * image files.
+ * The backdrops, each with its light: the stage's own five (`backgrounds.ts`,
+ * client clip 14, 11 Dec), so a shoot can be taken on the background the
+ * design was saved with. The sweeps are drawn in 2D under the render (the
+ * scene is drawn see-through); Forest and Beach draw their picture over it.
  */
 export const SHOOT_BACKDROPS: readonly ShootBackdrop[] = [
   {
-    id: 'studio-white',
-    label: 'Studio white',
+    id: 'black',
+    label: shootLabel({ id: 'black' }),
+    stops: [
+      [0, '#3a3a3d'],
+      [1, '#151517'],
+    ],
+    // A little light behind the figure, so a dark garment keeps its edge.
+    glow: { color: 'rgba(255, 255, 255, 0.16)', strength: 0.7 },
+    rig: { ...STUDIO_RIG, rim: { color: '#ffffff', intensity: 1.6, azimuth: 165, elevation: 35 } },
+  },
+  {
+    id: 'white',
+    label: shootLabel({ id: 'white' }),
     // Not pure white: a white garment would lose its edges (as on the stage).
     stops: [
       [0, '#fbfbfa'],
@@ -204,74 +243,52 @@ export const SHOOT_BACKDROPS: readonly ShootBackdrop[] = [
       [1, '#e4e4e1'],
     ],
     glow: null,
-    rig: {
-      exposure: 0.84,
-      environment: 0.72,
-      hemisphere: { sky: '#ffffff', ground: '#d8d6d2', intensity: 0.4 },
-      key: { color: '#fffaf2', intensity: 1.9, azimuth: 38, elevation: 42 },
-      fill: { color: '#eef1f6', intensity: 1.0, azimuth: -55, elevation: 12 },
-      rim: { color: '#ffffff', intensity: 1.1, azimuth: 165, elevation: 35 },
-    },
+    rig: STUDIO_RIG,
   },
   {
-    id: 'warm-grey',
-    label: 'Warm grey',
+    id: 'grey',
+    label: shootLabel({ id: 'grey' }),
     stops: [
-      [0, '#cfc9c1'],
-      [0.7, '#bdb6ad'],
-      [1, '#a8a097'],
+      [0, '#c9cacb'],
+      [0.7, '#b4b6b8'],
+      [1, '#9fa1a3'],
     ],
-    glow: { color: 'rgba(255, 246, 232, 0.55)', strength: 0.6 },
+    glow: { color: 'rgba(255, 255, 255, 0.45)', strength: 0.6 },
     rig: {
       exposure: 0.8,
       environment: 0.6,
-      hemisphere: { sky: '#f4e6d0', ground: '#a8a097', intensity: 0.34 },
-      key: { color: '#ffe9cc', intensity: 2.1, azimuth: 45, elevation: 38 },
-      fill: { color: '#e6e2dc', intensity: 0.7, azimuth: -60, elevation: 10 },
-      rim: { color: '#fff1dc', intensity: 1.4, azimuth: -150, elevation: 40 },
+      hemisphere: { sky: '#eef0f2', ground: '#9fa1a3', intensity: 0.34 },
+      key: { color: '#fff8ee', intensity: 2.1, azimuth: 45, elevation: 38 },
+      fill: { color: '#e4e6e8', intensity: 0.7, azimuth: -60, elevation: 10 },
+      rim: { color: '#ffffff', intensity: 1.4, azimuth: -150, elevation: 40 },
     },
   },
   {
-    id: 'soft-gradient',
-    label: 'Soft gradient',
+    id: 'forest',
+    label: shootLabel({ id: 'forest' }),
     stops: [
-      [0, '#e9dfe6'],
-      [0.55, '#ece6e0'],
-      [1, '#d9d3cc'],
+      [0, '#7fae70'],
+      [1, '#2f4a29'],
     ],
-    glow: { color: 'rgba(255, 255, 255, 0.7)', strength: 0.75 },
-    rig: {
-      exposure: 0.82,
-      environment: 0.8,
-      hemisphere: { sky: '#f6eef4', ground: '#d9d3cc', intensity: 0.45 },
-      key: { color: '#fff6f8', intensity: 1.6, azimuth: 25, elevation: 30 },
-      fill: { color: '#f2f0ff', intensity: 1.15, azimuth: -40, elevation: 18 },
-      rim: { color: '#ffffff', intensity: 0.9, azimuth: 175, elevation: 30 },
-    },
-  },
-  {
-    id: 'sky',
-    label: 'Sky',
-    // Outdoor-ish: a clear sky fading to haze at the bottom, sunlight from high up.
-    stops: [
-      [0, '#7ea6c8'],
-      [0.62, '#b9cfde'],
-      [1, '#e3e6df'],
-    ],
+    image: stageBackground({ id: 'forest' }).image,
     glow: null,
-    rig: {
-      exposure: 0.92,
-      environment: 1.05,
-      hemisphere: { sky: '#cfe3f5', ground: '#8f9a7c', intensity: 0.6 },
-      key: { color: '#fff4de', intensity: 2.4, azimuth: 55, elevation: 58 },
-      fill: { color: '#9ec7ea', intensity: 0.65, azimuth: -70, elevation: 15 },
-      rim: { color: '#ffe2b0', intensity: 0.7, azimuth: 150, elevation: 25 },
-    },
+    rig: { ...DAYLIGHT_RIG, hemisphere: { sky: '#e4f0d8', ground: '#5a7a44', intensity: 0.6 } },
+  },
+  {
+    id: 'beach',
+    label: shootLabel({ id: 'beach' }),
+    stops: [
+      [0, '#4a8fcf'],
+      [1, '#e6c36c'],
+    ],
+    image: stageBackground({ id: 'beach' }).image,
+    glow: null,
+    rig: { ...DAYLIGHT_RIG, hemisphere: { sky: '#cfe3f5', ground: '#e6c36c', intensity: 0.6 } },
   },
 ] as const
 
 export function shootBackdrop({ id }: { id: string }): ShootBackdrop {
-  return SHOOT_BACKDROPS.find((backdrop) => backdrop.id === id) ?? SHOOT_BACKDROPS[0]!
+  return SHOOT_BACKDROPS.find((backdrop) => backdrop.id === id) ?? SHOOT_BACKDROPS.find((backdrop) => backdrop.id === DEFAULT_BACKGROUND)!
 }
 
 /**

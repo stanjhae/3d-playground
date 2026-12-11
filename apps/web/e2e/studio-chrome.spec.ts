@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * Studio chrome from the collaborator's review (5 Dec), at their laptop's
@@ -35,7 +35,7 @@ async function newTee({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 }
 
@@ -95,7 +95,7 @@ test('Materials has Colour, Fabric and Surface tabs, and the last one is kept', 
   await newTee({ page, label: 'chrome-materials' })
   await openPanel({ page, name: 'Colour & fabric' })
 
-  await expect(page.getByRole('heading', { name: 'Materials & colours' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Colour & fabric' })).toBeVisible()
   const tabs = page.getByRole('tablist', { name: 'Materials' }).getByRole('tab')
   await expect(tabs).toHaveText(['Colour', 'Fabric', 'Surface'])
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')

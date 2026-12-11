@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * A word added just before publishing is in the published pictures
@@ -47,7 +47,7 @@ test('a word typed just before publishing is in the published front picture and 
   const email = newEmail({ label: 'lastword' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // Type a big word and go straight on to publish: no wait for the save,
@@ -79,7 +79,7 @@ test('a word in a face still loading when publish is pressed is in the published
   const email = newEmail({ label: 'lastface' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // The script face's file is held, as on a slow connection.

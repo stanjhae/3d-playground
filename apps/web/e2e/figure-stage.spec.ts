@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { confirmBlankPublish, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { confirmBlankPublish, deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * A design worn on the figure, on its share page at 1366×768 (beta audit,
@@ -72,7 +72,7 @@ test('a tee worn on the figure: base layer, stage above the fold, Runway whole',
   emails.push(email)
   await page.setViewportSize(LAPTOP)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'share')

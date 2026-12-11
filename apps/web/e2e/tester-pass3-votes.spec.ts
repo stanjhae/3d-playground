@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, localSql, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, localSql, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Tester pass 3, votes and ranking: one honest count everywhere with held
@@ -20,7 +20,7 @@ test.afterAll(async () => {
 /** Creates and publishes a tee from My Studio; returns its id and slug. */
 async function publishTee({ page }: { page: Page }) {
   await page.goto('/studio')
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
 

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * The command palette (⌘K, 1 Dec): every studio action by name. It opens
@@ -20,7 +20,7 @@ test('a search runs a command, and the selected word’s commands come and go wi
   emails.push(email)
   await page.setViewportSize({ width: 1366, height: 768 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const palette = page.getByRole('dialog', { name: 'Commands' })
@@ -83,7 +83,7 @@ test('the design itself from the palette: rename in place, duplicate, shortcuts 
   emails.push(email)
   await page.setViewportSize({ width: 1366, height: 768 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const palette = page.getByRole('dialog', { name: 'Commands' })

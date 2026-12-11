@@ -11,7 +11,7 @@ import {
   offeredFabricIds,
 } from '../../lib/fabrics'
 import { useGarmentMaterialProbe } from '../../lib/garment-material-probe'
-import { chromeTextClass } from '../../lib/studio-chrome'
+import { choiceClass } from '../../lib/studio-chrome'
 
 /**
  * The picker's buttons: each base fabric in `order` that this build offers
@@ -64,7 +64,8 @@ export function FabricGrid({
   const tint = useEditorStore((state) => state.overrides.find((entry) => entry.meshName === 'body')?.color ?? '#f3efe6')
 
   return (
-    <div className="grid grid-cols-2 gap-2">
+    // Picture rows (client mockup, 11 Dec): the cloth large enough to see, its name, and its weight on a line of its own.
+    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
       {fabricOptions({ selected: baseFabricId, order }).map(({ id, preset, map, pressed: selected }) => {
         const weight = FABRIC_WEIGHT_LABELS[FABRIC_WEIGHT[id]]
 
@@ -80,14 +81,11 @@ export function FabricGrid({
               setBaseFabric({ fabricId: id })
               onPicked?.({ name: preset.name })
             }}
-            className={cn('relative flex min-h-11 items-center gap-2 rounded-xl border px-2 py-1.5', chromeTextClass(), {
-              'border-flv-accent text-flv-accent': selected,
-              'border-flv-line text-flv-ink hover:text-flv-accent': !selected,
-            })}
+            className={cn(choiceClass({ selected, shape: 'tile', padded: false }), 'relative flex items-center gap-3 px-2 py-1.5 text-left')}
           >
             <span
               aria-hidden
-              className="size-7 shrink-0 rounded-full border border-black/10"
+              className="size-10 shrink-0 rounded-md border border-black/10"
               style={{
                 backgroundColor: tint,
                 ...(map ? { backgroundImage: `url(${map})`, backgroundSize: '200%', backgroundBlendMode: 'multiply' } : {}),
@@ -96,7 +94,7 @@ export function FabricGrid({
             />
             <span className="flex min-w-0 flex-col items-start leading-tight">
               <span>{preset.name}</span>
-              <span className="font-body text-[0.6rem] tracking-[0.06em] text-flv-muted normal-case">
+              <span className="font-body text-xs font-normal text-flv-muted normal-case">
                 {weight}
               </span>
             </span>

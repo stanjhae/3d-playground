@@ -9,6 +9,7 @@ import {
   publishWithPlaceholders,
   savedStrokes,
   signIn,
+  createTee,
 } from './helpers'
 
 /** Findings from the third outside test pass (studio flow). */
@@ -22,7 +23,7 @@ async function openDesign({ page, label, hints = false }: { page: Page; label: s
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email, hints })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 }
 
@@ -169,7 +170,7 @@ test('a legacy or unknown ?step= opens the studio instead of crashing', async ({
   const email = newEmail({ label: 'legacystep' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   for (const value of ['garment', 'nonsense']) {
@@ -188,7 +189,7 @@ test('reloading the publish step of a published design never offers Publish befo
   const email = newEmail({ label: 'pubreload' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await publishWithPlaceholders({ page })
 

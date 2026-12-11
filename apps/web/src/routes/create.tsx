@@ -2,6 +2,7 @@ import { Link, createFileRoute, redirect, useLocation, useNavigate, useRouter } 
 import { type CSSProperties, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { AvatarRail } from '../components/editor/AvatarRail'
+import { BackgroundChoice } from '../components/editor/BackgroundChoice'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
 import { ColourwaySwitch } from '../components/editor/ColourwaysPanel'
@@ -12,6 +13,8 @@ import { ChevronDown, Search } from 'lucide-react'
 import { StudioExit } from '../components/editor/StudioExit'
 import { StudioHeading } from '../components/editor/StudioHeading'
 import { UndoRedo } from '../components/editor/UndoRedo'
+import { SaveButton } from '../components/editor/SaveButton'
+import { BetaBadge } from '../components/ui/BetaBadge'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
 import { pageTitle } from '../lib/page-title'
@@ -88,6 +91,7 @@ import {
   STUDIO_CHROME_BOTTOM_VAR,
   STUDIO_TOOLS_HEIGHT_VAR,
   STUDIO_TOP_VAR,
+  panelTitleClass,
   railFrameClass,
   studioBarEndClass,
   studioBarStartClass,
@@ -796,8 +800,11 @@ function AtelierHome() {
           <div className={studioBarStartClass()}>
             <StudioHeading />
             <StudioExit />
+            <BetaBadge />
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveStatus /> : null}
+            {/* A visible Save beside the state (client photo 1, 11 Dec); it still saves by itself. */}
+            {cloudStatus === 'loaded' ? <SaveButton /> : null}
             {/* A guest's work is kept too, and they should know where (audit, 11 Dec). */}
             {AUTH_REQUIRED && !signedIn && !cloudId && !blank ? (
               <p
@@ -1029,6 +1036,15 @@ function AtelierHome() {
               ) : null}
               {lgUp && showsPreviewRails({ step: createStep }) ? (
                 <AvatarRail />
+              ) : null}
+              {/* On a phone the figure picker stays off (it would push publishing
+                  away), but the background shows: it is one row and changes the
+                  stage you are looking at (client clip 14, 11 Dec). */}
+              {!lgUp && showsPreviewRails({ step: createStep }) ? (
+                <section aria-label="Background" className={railFrameClass()}>
+                  <h2 className={panelTitleClass()}>Background</h2>
+                  <BackgroundChoice />
+                </section>
               ) : null}
               {/*
                 The downloads (a PNG of the look, the 3D model, the spec sheet,

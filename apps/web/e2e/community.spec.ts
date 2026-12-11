@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Comments and follows (community). Off in production until the owner
@@ -23,7 +23,7 @@ test('comment on a design, hide it as its owner, and follow its designer', async
   emails.push(owner, fan)
 
   await signIn({ page, email: owner })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
   const { token, seq } = await page.evaluate(async (id) => {

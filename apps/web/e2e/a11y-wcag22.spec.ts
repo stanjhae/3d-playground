@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { A11Y_VIEWPORTS, publishTee, walkFocus, wcagViolations } from './a11y'
-import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * WCAG 2.2 AA across the product (workstream K, 6 Dec): every main page and
@@ -101,7 +101,7 @@ for (const viewport of A11Y_VIEWPORTS) {
       const email = newEmail({ label: `a11y-studio-${viewport.width}` })
       emails.push(email)
       await signIn({ page, email })
-      await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+      await createTee({ page })
       await expectSaved({ page })
       const designId = new URL(page.url()).searchParams.get('cloud')!
       const bar = page.getByTestId('selection-actions')

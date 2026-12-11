@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Pattern import (2D-to-3D Phase C): in Pattern build, import a skirt from
@@ -44,7 +44,7 @@ test('import a DXF, confirm roles and seams, and drape it', async ({ page }) => 
   const email = newEmail({ label: 'pattern-import' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const url = new URL(page.url())

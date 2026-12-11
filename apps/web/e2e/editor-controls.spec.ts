@@ -4,7 +4,7 @@ import { type PlaceableLayer, canvasLayerFrame } from '../src/lib/layer-hit'
 import { INK_COLORS } from '../src/lib/paint-colors'
 import { SELECTION_COLOR } from '../src/lib/selection-chrome'
 import { currentTemplateFor } from '../src/lib/template-manifest'
-import { deleteAccounts, drawStroke, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, showPanels, signIn, chooseTool, graphicTile, openLayerMenu } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, showPanels, signIn, chooseTool, graphicTile, openLayerMenu, createTee } from './helpers'
 
 /**
  * What the editor's controls do on screen, not only in the saved document
@@ -44,7 +44,7 @@ async function openDesign({ page, label, tech = true }: { page: Page; label: str
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   if (tech) {
@@ -208,7 +208,7 @@ test('a word takes any font, any colour, and bends along an arc', async ({ page 
   const email = newEmail({ label: 'word-arc' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   // A new design opens on Draw already; the address says so either way.
   const url = new URL(page.url())
@@ -223,7 +223,8 @@ test('a word takes any font, any colour, and bends along an arc', async ({ page 
   await fonts.getByRole('button', { name: 'Script', exact: true }).click()
   await saved({ read: async () => (await word())?.face }).toBe('script')
 
-  // Any colour, not only the swatches.
+  // Any colour, not only the swatches: the hex code waits behind its toggle (client photos 7, 8).
+  await page.getByRole('button', { name: 'Word colour: hex code' }).click()
   const hex = page.getByRole('textbox', { name: 'Word colour: hex' })
   await hex.fill('#2a7f62')
   await hex.press('Enter')
@@ -382,7 +383,7 @@ test('width and height take exact values, together or on their own', async ({ pa
   const start = (await layers({ page, kind: 'text' }))[0]!
   const width = page.getByRole('textbox', { name: 'Width, percent' })
   const height = page.getByRole('textbox', { name: 'Height, percent' })
-  const keep = page.getByRole('button', { name: 'Keep proportions' })
+  const keep = page.getByRole('button', { name: 'Keep proportions', exact: true })
   await expect(width).toHaveValue(String(Math.round(start.scale * 1000) / 10))
   await expect(keep).toHaveAttribute('aria-pressed', 'true')
 

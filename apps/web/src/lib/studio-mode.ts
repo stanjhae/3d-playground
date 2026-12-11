@@ -127,8 +127,9 @@ export const useStudioMode = create<StudioModeState>((set) => ({
 }))
 
 /**
- * Where a design made in My Studio opens: on Draw, ready to design. Its
- * garment was picked there (UX review 26 Nov, item 1), and Colour is one
- * press away on the rail.
+ * Where a design made in My Studio opens: on Garment, with no tool picked
+ * (client photo 3, 11 Dec). It used to open on Draw, and showed whichever
+ * tool the last design was left on (Text, for the client): the first thing
+ * seen is now the garment chosen, and the rail's next step.
  */
-export const FIRST_CREATE_STEP = 'design' as const
+export const FIRST_CREATE_STEP = 'select' as const

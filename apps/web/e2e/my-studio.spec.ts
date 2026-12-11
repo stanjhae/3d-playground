@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /** My Studio cards: pictures, search, sort and copies (P3). */
 
@@ -96,7 +96,7 @@ test('the list filters by clothing and status, shows a list view, and remembers 
   await signIn({ page, email })
 
   // A tee and a hoodie, so there is something to filter between.
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await page.goto('/studio')
   await page.getByRole('main').getByRole('combobox', { name: 'Garment', exact: true }).selectOption('hoodie')

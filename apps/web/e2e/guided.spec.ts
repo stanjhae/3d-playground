@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /** Every tool is on hand: there is no Guided or Pro mode (folded in, 1 Dec). */
 
@@ -24,17 +24,17 @@ test('a new design from My Studio opens on Draw, and every tool is there without
   emails.push(email)
   await page.setViewportSize({ width: 1366, height: 768 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await expect(page).toHaveURL(/step=design/)
 
   // The brush: any colour, one Size slider, opacity and a soft edge (Pro folded in, 1 Dec).
-  // Any colour sits behind "Custom colour" (beginner audit, 10 Dec).
+  // The hex code sits behind a small toggle in the colour grid (client photos 7, 8, 11 Dec).
   await expect(page.getByRole('switch', { name: 'Pro tools' })).toHaveCount(0)
   const hex = page.getByRole('textbox', { name: 'Brush colour: hex' })
   await expect(hex).toBeHidden()
-  await page.getByText('Custom colour', { exact: true }).click()
+  await page.getByRole('button', { name: 'Brush colour: hex code' }).click()
   await expect(hex).toBeVisible()
   for (const name of ['Size', 'Opacity', 'Soft edge']) {
     await expect(page.getByRole('slider', { name, exact: true })).toBeVisible()

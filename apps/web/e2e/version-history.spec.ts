@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Version history in the studio (2 Dec): each version with a small picture
@@ -29,7 +29,7 @@ test('versions show a picture and a time, can be named, and a restore can be und
   emails.push(email)
   await page.setViewportSize({ width: 1366, height: 768 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
 
@@ -76,7 +76,7 @@ test('two versions, or a version and the draft, compare side by side without tou
   emails.push(email)
   await page.setViewportSize({ width: 1366, height: 1200 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Text' })

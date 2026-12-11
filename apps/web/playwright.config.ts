@@ -28,7 +28,7 @@ const TOUCH_SPECS = ['touch.spec.ts', 'smoke.spec.ts', 'landing-demo.spec.ts']
 
 /** Hints start hidden, as after "Hide all hints": they would sit over the controls a test drives. `signIn({ hints: true })` brings them back. */
 /**
- * Hints dismissed, and the Layers dock held open: opening Graphics folds it
+ * Hints dismissed, the option groups open, and the Layers dock held open: opening Graphics folds it
  * the first time (collaborator, 5 Dec), which would hide the layer rows most
  * specs read. `studio-chrome.spec.ts` starts from a fresh device instead.
  */
@@ -41,6 +41,9 @@ function storageFor({ url }: { url: string }) {
         localStorage: [
           { name: 'flp-hints-dismissed', value: '["all"]' },
           { name: 'flv.studio.layersDock', value: 'open' },
+          // Every option group open (client mockups, 11 Dec), as the dock is: most specs drive their controls.
+          // `option-groups.spec.ts` starts from a fresh device to check what a first visit sees.
+          { name: 'flv.studio.optionGroups', value: '{"*":true}' },
         ],
       },
     ],

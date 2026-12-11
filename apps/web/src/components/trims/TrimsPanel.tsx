@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
-import { railFrameClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { choiceClass, railFrameClass, chromeKickerClass, chromeMutedClass, chromeTextClass, panelTitleClass } from '../../lib/studio-chrome'
+import { OptionGroup } from '../ui/OptionGroup'
 import { announce } from '../../lib/studio-announcer'
 import {
   BUTTON_SWATCHES,
@@ -18,6 +19,7 @@ import {
   trimName,
 } from '../../lib/trims/garment-trims'
 import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
+import { CollarGlyph } from './CollarGlyph'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
 import { defaultSpot, panelLabelOf, panelScaleOf } from './trim-scale'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
@@ -117,12 +119,19 @@ export default function TrimsPanel() {
 
   return (
     <section className={railFrameClass()} aria-labelledby={headingId} data-testid="garment-trims">
-      <h2 id={headingId} className={chromeKickerClass()}>
+      <h2 id={headingId} className={panelTitleClass()}>
         Pockets &amp; buttons
       </h2>
       <p className={chromeMutedClass()}>{PLACEMENT_COPY.trimsIntro({ touch })}</p>
-      <div className="flex flex-wrap gap-2">
-        {(['pocket', 'button'] as const).map((kind) => (
+      {/* Pockets, Buttons, Collar types: one group each, Pockets open (client mockups, 11 Dec). */}
+      {(['pocket', 'button'] as const).map((kind) => (
+        <OptionGroup
+          key={kind}
+          id={`trims.${kind}`}
+          title={kind === 'pocket' ? 'Pockets' : 'Buttons'}
+          summary={kind === 'pocket' ? count(pockets, 'pocket') : count(buttons, 'button')}
+          defaultOpen={kind === 'pocket'}
+        >
           <button
             key={kind}
             type="button"
@@ -131,25 +140,26 @@ export default function TrimsPanel() {
             data-trim-add={kind}
             // A keyboard press (no pointer, so `detail` 0) places it at once; a click waits for one on a side or the garment.
             onClick={(event) => add(kind, event.detail === 0)}
-            className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': placing === kind })}
+            className={choiceClass({ selected: placing === kind })}
           >
             {placing === kind ? PLACEMENT_COPY.trimPlacing({ touch }) : kind === 'pocket' ? 'Add pocket' : 'Add button'}
           </button>
-        ))}
-      </div>
+        </OptionGroup>
+      ))}
       <p className={chromeMutedClass()} aria-live="polite">
         {placing
           ? PLACEMENT_COPY.trimPrompt({ kind: placing, touch })
           : notice || (full ? `${full} is the most a garment takes.` : '')}
       </p>
+      <OptionGroup id="trims.collar" title="Collar types" summary={collarStyle === 'none' ? 'None' : collarName(collarStyle)}>
       <fieldset className="flex flex-col gap-2">
-        <legend className={chromeMutedClass()}>Collar</legend>
+        <legend className="sr-only">Collar</legend>
         {view.collarRefusal ? (
           <p className={chromeMutedClass()} data-testid="collar-refusal">
             {view.collarRefusal}
           </p>
         ) : null}
-        <div role="radiogroup" aria-label="Collar" className="flex flex-wrap gap-2">
+        <div role="radiogroup" aria-label="Collar" className="grid grid-cols-4 gap-1.5">
           {(['none', ...COLLAR_STYLES] as const).map((style) => {
             const on = collarStyle === style
             const refused = style !== 'none' && Boolean(view.collarRefusal)
@@ -181,8 +191,9 @@ export default function TrimsPanel() {
                   }
                 }}
                 tabIndex={on ? 0 : -1}
-                className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': on })}
+                className={cn(choiceClass({ selected: on, shape: 'tile', padded: false }), 'flex flex-col items-center gap-0.5 px-1 py-1.5')}
               >
+                <CollarGlyph style={style} />
                 {style[0]!.toUpperCase() + style.slice(1)}
               </button>
             )
@@ -192,7 +203,7 @@ export default function TrimsPanel() {
           <div className="flex flex-wrap items-end gap-2">
             <MmField
               name="collar-height"
-              label={collar.style === 'rib' ? 'Stands, mm' : 'Falls, mm'}
+              label={collar.style === 'rib' ? 'Collar height (mm)' : 'Collar fall (mm)'}
               value={collar.height}
               limits={TRIM_LIMITS.collarMm}
               step={1}
@@ -227,6 +238,7 @@ export default function TrimsPanel() {
           </div>
         ) : null}
       </fieldset>
+      </OptionGroup>
       {selectedTrimId ? <SelectedTrim id={selectedTrimId} run={run} /> : null}
       <p
         className={chromeMutedClass()}

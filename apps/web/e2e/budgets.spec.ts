@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Editor budgets that need a browser (R06 #169, P4): every byte the editor
@@ -62,7 +62,7 @@ test('the editor stays inside its byte and frame budgets', async ({ page, browse
   const email = newEmail({ label: 'budgets' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 

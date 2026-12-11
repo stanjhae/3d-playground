@@ -24,6 +24,21 @@
 ### Changed
 - **Colour only inside the garment** (client, red dress): the flat sides, Download image's sheet, the tech pack and the virtual shoot's flats clip cloth colour, pattern and prints to each side's shape, with a plain neutral outside instead of a veil over a filled box. A stroke drawn off the edge shows as a faint grey shadow while drawing and goes when it ends. Every side's outline is now stored per template (`public/panel-outlines.json`), so a sheet clips even before the model loads.
 
+### Changed (client feedback, Phase 2: clarity and less at once)
+- **Grouped options:** each tool panel has one bold title and a few groups that open and close, one open at first; a closed group shows its current choice. Text: Your text, Font, Size, Colour. Draw: Brush, Colour, Size and edge. Pattern settings: Ground, Pattern, Size and angle. Pockets & buttons: Pockets, Buttons, Collar types. Publish: Avatar, Size & fit, Mannequin, Background. The selected item: Size, Printed size, Rotate, Text shape and more. Groups you open stay open.
+- **"i" notes** explain Printed size and Keep proportions, by tap or hover.
+- **Things you can click look clickable:** one bordered, lightly filled choice style; the chosen one is solid red. Tabs, fonts, sizes, trims, sketch tools, garment cut and fit sizes all use it.
+- **One colour control** for cloth, ground, pattern, brush and words: smaller swatches, recent colours in the same grid, a clear ring on the one in use, the eyedropper as its own button, the hex code behind a toggle with the colour's name.
+- **Pockets & buttons:** "Collar types" in bold, with a small picture of each; "Collar height (mm)".
+- **Header:** a Save button beside the save state, then "Saved ✓"; larger undo and redo arrows; a small Beta badge.
+- **Garment step on a saved design:** the garment it is, its details, one "Start a new design" link and a Beta note; no locked tiles.
+- **Every new design opens on Garment** with no tool picked, whatever the last design was left on.
+- **Real garment pictures** in the garment pickers (`pnpm garment-thumbs`).
+- **Background:** Black, White, Grey, Forest or Beach, on the Publish step and on phones. It changes the stage at once, is saved with the design, and shows on the share page and in the Virtual shoot. Forest and Beach are drawn in-house (`pnpm backgrounds`).
+- **Publish and Save privately** sit below the Publish step's options; the header's Publish stays.
+- **Fit map key** in proportion to the fit, with Tight, Snug, Easy, Relaxed and Loose under it.
+- **Compare two** on Vote in the orange accent; fabrics as picture rows; My Studio cards show Private, Link only or Published as a chip.
+
 ## 0.9.0-rc.7: alpha release candidate (11 Nov 2026)
 
 The studio depth and trust candidate. Faster painting, keyboard editing, snapping, restacking and Pro colour; flips, pencil pressure and locks saved in designs; account votes; terms, self-serve account deletion and takedowns; error tracking, a health check and nightly backups. Delivered by #322–#354.

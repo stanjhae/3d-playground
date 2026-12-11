@@ -50,6 +50,15 @@ export function buttonClass({
  * 44px height and pill shape as the buttons; chosen reads as filled ink, so
  * the red stays for the primary action.
  */
+/**
+ * A chip in the orange accent (client mockup, 11 Dec: "Compare two" on
+ * Vote): a filled tint with orange words, `flv-flare-ink` so they read at
+ * 4.5:1 on the tint. For one way in on a page, not for every choice.
+ */
+export function flareChipClass() {
+  return 'inline-flex min-h-11 items-center justify-center rounded-full border border-flv-flare/40 bg-flv-flare/10 px-4 font-body text-sm font-semibold text-flv-flare-ink transition-colors duration-150 hover:border-flv-flare-ink hover:bg-flv-flare/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-flv-flare-ink'
+}
+
 export function chipClass({ selected = false }: { selected?: boolean } = {}) {
   return cn(
     'inline-flex min-h-11 items-center justify-center rounded-full border px-4 font-body text-sm transition-[border-color,color,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-50',

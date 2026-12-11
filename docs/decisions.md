@@ -3,6 +3,20 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 11 Dec 2026: clarity and less at once (Phase 2)
+
+**Decided by:** the client feedback plan, Phase 2, from the client's mockups and photos of 11 Dec.
+
+- **One `OptionGroup` for every panel:** a real button with `aria-expanded` that shows the current choice when closed; its options are not in the page while it is closed. One group per tool is open at first; a group opened or closed by hand stays that way (`flv.studio.optionGroups` in local storage, a view setting, not saved with a design).
+- **One choice style (`choiceClass`)** for every choice you can click: bordered and lightly filled; the chosen one is solid accent, or an accent ring on a picture tile so the picture still reads.
+- **One colour control (`ColourChoice`)** replaces the swatch rows and `ProColour` everywhere. Each swatch is a 44 px button round a 28 px dot.
+- **A new design always opens on Garment with no tool picked.** The tool was kept from the last design in the same tab; the store now resets it when a different design loads. The guest first run from the landing still opens on Graphics, as before.
+- **The background is part of the design.** `CanonicalDocument.background` (`{ id }`, left out for White) is saved, undone and published like the figure; no migration, as the document is stored as JSON. An id this build doesn't know reads as White and is kept. White is the old studio sweep, so older designs look the same. The old Studio / Outdoor choice is gone; the landing and thumbnails keep their fixed studio look.
+- **Forest and Beach are drawn, not photographed:** shapes and gradients on a canvas, blurred (`scripts/build-backgrounds.mjs`), 21 KiB together, so there is no third-party picture to clear.
+- **The Virtual shoot uses the same five backdrops**, starting on the design's own. Its `shoot_taken` event now reports those ids (`black`, `white`, `grey`, `forest`, `beach`) in place of `studio-white`, `warm-grey`, `soft-gradient` and `sky`.
+- **Publish follows the options at lg,** in the column's flow, not pinned, so it still never covers them.
+- **Out of Phase 2, for the client notes:** bold, italic and alignment for text; Ranking's Following tab (built, behind `VITE_FLP_COMMUNITY`; turning it on is the client's call; This week / This month / All time are already there); new garments; the spec sheet; a pocket-type choice before Add pocket (Phase 6 adds pocket presets); "Edit sketch" and "Pattern" as two buttons under the garment and compact dropdowns for its details; a "Photos" group joining background and shots (Phase 3 rearranges the Publish column).
+
 ## 11 Dec 2026: what the client's phone clips changed (Phase 1)
 
 **Decided by:** the client feedback plan, Phase 1, from the client's clips of 11 Dec.

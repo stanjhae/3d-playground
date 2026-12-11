@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /** Letter spacing and an outline on a word (1 Dec), saved with the design. */
 
@@ -16,7 +16,7 @@ test('a word takes letter spacing and an outline, and both come back after a rel
   emails.push(email)
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Text' })

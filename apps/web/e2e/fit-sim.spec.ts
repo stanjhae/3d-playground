@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Size & fit on the try-on: pick a size, read the estimate, and colour the
@@ -53,7 +53,7 @@ test('try-on: a size gives a plain fit estimate, and the fit map colours the gar
   const email = newEmail({ label: 'fitsim' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'share')

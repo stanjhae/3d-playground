@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, materialsTab, newEmail, publishWithPlaceholders, signIn, visualMasks } from './helpers'
+import { deleteAccounts, expectSaved, materialsTab, newEmail, publishWithPlaceholders, signIn, visualMasks, createTee } from './helpers'
 
 /**
  * Visual baselines (Q2) for the studio chrome and the public share page.
@@ -26,7 +26,7 @@ test('studio chrome and share page match their baselines', async ({ page, browse
   const email = newEmail({ label: 'visual' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   const title = page.getByRole('textbox', { name: 'Design name' })
   await title.fill('Visual tee')
@@ -68,7 +68,7 @@ test('the fabric picker matches its baseline', async ({ page }) => {
   const email = newEmail({ label: 'visual-fabrics' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'color')

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, openLayerMenu } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, openLayerMenu, createTee } from './helpers'
 
 /**
  * Tester pass 3, the Layers panel: a library graphic is named for itself,
@@ -20,7 +20,7 @@ test('layers are named, shown, renamed and filled under as the tester expects', 
   const email = newEmail({ label: 'layers3' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Graphics' })

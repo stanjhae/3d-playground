@@ -4,9 +4,9 @@ import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
-import { easeLegend, estimateFit, FIT_SIZES, fitSummary } from '../../lib/fit-estimate'
+import { easeLegendBands, easeLegendGradient, estimateFit, FIT_SIZES, fitSummary } from '../../lib/fit-estimate'
 import { useFitViewStore } from '../../lib/fit-view-store'
-import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { choiceClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
 
 // A design with a pattern shows its strain map in place of the estimate.
@@ -29,7 +29,7 @@ export default function FitPanel() {
     () => fitSummary({ fits: estimateFit({ garmentId, size, measurements }), size }),
     [garmentId, measurements, size],
   )
-  const legend = useMemo(() => easeLegend(), [])
+  const legend = useMemo(() => ({ gradient: easeLegendGradient(), bands: easeLegendBands() }), [])
   const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
 
   if (hasPattern) {
@@ -54,10 +54,7 @@ export default function FitPanel() {
             role="radio"
             aria-checked={size === entry}
             onClick={() => setSize(entry)}
-            className={cn('min-h-9 min-w-10 rounded-full border px-2.5', chromeTextClass(), {
-              'border-flv-accent text-flv-accent': size === entry,
-              'border-flv-line text-flv-muted hover:text-flv-accent': size !== entry,
-            })}
+            className={cn(choiceClass({ selected: size === entry, padded: false }), 'min-w-11 px-2.5')}
           >
             {entry}
           </button>
@@ -70,19 +67,20 @@ export default function FitPanel() {
         type="button"
         aria-pressed={fitMap}
         onClick={() => setFitMap(!fitMap)}
-        className={cn('min-h-9 self-start rounded-full border px-3', chromeTextClass(), {
-          'border-flv-accent text-flv-accent': fitMap,
-          'border-flv-line text-flv-muted hover:text-flv-accent': !fitMap,
-        })}
+        className={cn(choiceClass({ selected: fitMap }), 'self-start')}
       >
         Fit map
       </button>
       {fitMap ? (
         <div className="flex flex-col gap-1" role="group" aria-label="Fit map key">
-          <div className="h-2 rounded-full" style={{ background: `linear-gradient(to right, ${legend.join(', ')})` }} />
-          <div className={cn('flex justify-between', chromeMutedClass())}>
-            <span>Tight</span>
-            <span>Loose</span>
+          {/* In proportion: each colour at its own ease, each word as wide as its share. */}
+          <div className="h-2 rounded-full" style={{ background: legend.gradient }} data-testid="fit-legend" />
+          <div className={cn('flex', chromeMutedClass())}>
+            {legend.bands.map((band) => (
+              <span key={band.feel} className="truncate text-center text-xs leading-tight" style={{ width: `${band.width}%` }}>
+                {band.label}
+              </span>
+            ))}
           </div>
         </div>
       ) : null}

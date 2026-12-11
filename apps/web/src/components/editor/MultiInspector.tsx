@@ -2,11 +2,9 @@ import { AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter } from '
 
 import { useEditorStore } from '../../lib/editor-store'
 import type { PlaceableLayer } from '../../lib/layer-hit'
-import { INK_COLORS } from '../../lib/paint-colors'
 import { chromeKickerClass, railFrameClass } from '../../lib/studio-chrome'
-import { Swatch } from '../ui/Swatch'
 import { ALIGN_ACTIONS, arrangeSelection } from './MultiSelectionToolbar'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 import { selectionColour } from './SelectionToolbar'
 
 /** The panel's height over its width, from its canvas on screen (6:7 when it isn't drawn). */
@@ -84,18 +82,7 @@ export function MultiInspector({ layers }: { layers: readonly PlaceableLayer[] }
       {colour ? (
         <div className="flex flex-col gap-2 border-t border-flv-line pt-3">
           <span className="font-body text-xs font-medium text-flv-ink">Colour of all</span>
-          <div className="flex flex-wrap gap-2">
-            {INK_COLORS.map((ink) => (
-              <Swatch
-                key={ink.id}
-                name={ink.name}
-                color={ink.value}
-                selected={colours.every((value) => value?.toLowerCase() === ink.value.toLowerCase())}
-                onClick={() => store().updateLayers({ layerIds: ids, patch: { color: ink.value } })}
-              />
-            ))}
-          </div>
-          <ProColour label="Colour of all" value={colour} onChange={({ color }) => store().updateLayers({ layerIds: ids, patch: { color } })} />
+          <ColourChoice label="Colour of all" value={colour} onChange={({ color }) => store().updateLayers({ layerIds: ids, patch: { color } })} />
         </div>
       ) : null}
 

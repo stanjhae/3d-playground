@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * What a screen reader hears in the studio (workstream K, 6 Dec): the 3D
@@ -22,7 +22,7 @@ test('the 3D stage and the flat sides say what they show, and a drag says where 
   const email = newEmail({ label: 'reader' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // Saving is said politely, without moving focus.

@@ -15,6 +15,7 @@ import {
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
+import { stageBackground, type BackgroundId } from '../../lib/backgrounds'
 import type { ModelFrame } from '../../lib/design-document'
 import { onClothHold } from '../../lib/cloth-pointer'
 import { useEditorStore } from '../../lib/editor-store'
@@ -76,30 +77,76 @@ function RenderOnEditorChange() {
 /**
  * The seamless backdrop: a screen-fixed gradient, so no floor edge or horizon
  * shows from any angle. An sRGB background skips tone mapping, so these are
- * the exact colours on screen and in a still.
+ * the exact colours on screen and in a still. A background with a picture
+ * (Forest, Beach) shows the gradient until the picture loads, then the
+ * picture cropped to fill the stage, as CSS `cover` would.
  */
 function StudioBackdrop({
   top,
   bottom,
+  image,
 }: {
   top: string
   bottom: string
+  image?: string
 }) {
   const scene = useThree((state) => state.scene)
   const invalidate = useThree((state) => state.invalidate)
+  const width = useThree((state) => state.size.width)
+  const height = useThree((state) => state.size.height)
+  const [picture, setPicture] = useState<HTMLImageElement | null>(null)
+  // The picture's crop follows the stage's shape; a gradient doesn't need to.
+  const cropAspect = picture && width > 0 && height > 0 ? width / height : 1
+
+  useEffect(() => {
+    setPicture(null)
+
+    if (!image) {
+      return
+    }
+
+    let live = true
+    const element = new Image()
+    element.decoding = 'async'
+    element.src = image
+    element
+      .decode()
+      .then(() => {
+        if (live) {
+          setPicture(element)
+        }
+      })
+      // No picture: the gradient stays, in the picture's own colours.
+      .catch(() => {})
+
+    return () => {
+      live = false
+    }
+  }, [image])
 
   useLayoutEffect(() => {
     const canvas = document.createElement('canvas')
-    canvas.width = 2
-    canvas.height = 256
     const context = canvas.getContext('2d')
 
-    if (context) {
-      const gradient = context.createLinearGradient(0, 0, 0, canvas.height)
-      gradient.addColorStop(0, top)
-      gradient.addColorStop(1, bottom)
-      context.fillStyle = gradient
-      context.fillRect(0, 0, canvas.width, canvas.height)
+    if (picture) {
+      // The stage's shape, the picture cropped to fill it.
+      canvas.height = 512
+      canvas.width = Math.max(2, Math.min(2048, Math.round(512 * cropAspect)))
+      const scale = Math.max(canvas.width / picture.naturalWidth, canvas.height / picture.naturalHeight)
+      const drawnWidth = picture.naturalWidth * scale
+      const drawnHeight = picture.naturalHeight * scale
+      context?.drawImage(picture, (canvas.width - drawnWidth) / 2, (canvas.height - drawnHeight) / 2, drawnWidth, drawnHeight)
+    } else {
+      canvas.width = 2
+      canvas.height = 256
+
+      if (context) {
+        const gradient = context.createLinearGradient(0, 0, 0, canvas.height)
+        gradient.addColorStop(0, top)
+        gradient.addColorStop(1, bottom)
+        context.fillStyle = gradient
+        context.fillRect(0, 0, canvas.width, canvas.height)
+      }
     }
 
     const texture = new CanvasTexture(canvas)
@@ -111,7 +158,7 @@ function StudioBackdrop({
       scene.background = null
       texture.dispose()
     }
-  }, [bottom, invalidate, scene, top])
+  }, [bottom, cropAspect, invalidate, scene, top, picture])
 
   return null
 }
@@ -696,11 +743,30 @@ function LandingCameraSeat({
   return null
 }
 
+/** What the stage shows: a fixed look when one is asked for, else the background. */
+function stageLook({ envMode, background }: { envMode?: StudioEnvMode; background?: string | null }) {
+  if (envMode) {
+    const fixed = studioEnvAppearance({ envMode })
+    return {
+      top: fixed.background,
+      bottom: fixed.backgroundLow,
+      image: undefined,
+      light: envMode,
+      exposure: fixed.exposure,
+      environmentIntensity: fixed.environmentIntensity,
+      keyIntensity: fixed.keyIntensity,
+    }
+  }
+
+  return stageBackground({ id: background })
+}
+
 export function StudioStage({
   children,
   picking = false,
   intro = false,
   envMode,
+  background,
   framing = 'garment',
   modelFrame,
   cameraHeld = false,
@@ -709,7 +775,10 @@ export function StudioStage({
   children?: ReactNode
   picking?: boolean
   intro?: boolean
+  /** A fixed look (the landing, thumbnails): the studio's own, whatever the design's background. */
   envMode?: StudioEnvMode
+  /** The design's background, where it isn't the studio's (the share page). */
+  background?: BackgroundId | string | null
   framing?: StageFraming
   modelFrame?: ModelFrame
   /** A landing view seats the camera itself (`StudioOrbit`'s `cameraView`). */
@@ -717,18 +786,17 @@ export function StudioStage({
   /** The studio's stage frames what it shows as measured (`StudioCamera`'s `fit`). */
   fit?: boolean
 }) {
-  const storeEnv = useEditorStore((state) => state.studioEnv)
-  const resolvedEnv = envMode ?? storeEnv
-  const appearance = studioEnvAppearance({ envMode: resolvedEnv })
+  const storeBackground = useEditorStore((state) => state.background)
+  const look = stageLook({ envMode, background: background === undefined ? storeBackground : background })
 
   return (
     <>
-      <StudioBackdrop top={appearance.background} bottom={appearance.backgroundLow} />
-      <StudioRenderer exposure={appearance.exposure} />
-      <StudioEnvironment intensity={appearance.environmentIntensity} />
+      <StudioBackdrop top={look.top} bottom={look.bottom} image={look.image} />
+      <StudioRenderer exposure={look.exposure} />
+      <StudioEnvironment intensity={look.environmentIntensity} />
       <StudioLights
-        keyIntensity={appearance.keyIntensity}
-        envMode={resolvedEnv}
+        keyIntensity={look.keyIntensity}
+        envMode={look.light}
         framing={framing}
       />
       <StudioFloor picking={picking} framing={framing} />

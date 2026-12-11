@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, chooseTool, graphicTile } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, chooseTool, graphicTile, createTee } from './helpers'
 
 /**
  * R04: an image that can't load stops publishing, instead of a placeholder
@@ -18,7 +18,7 @@ test('an image that fails to load blocks publishing, with a reason', async ({ pa
   const email = newEmail({ label: 'missingimage' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Graphics' })

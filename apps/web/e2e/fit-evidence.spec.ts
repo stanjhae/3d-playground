@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { PATTERN_FIGURE_NOTE } from '../src/lib/try-on'
 
-import { deleteAccounts, newEmail, signIn } from './helpers'
+import { deleteAccounts, newEmail, signIn, createTee } from './helpers'
 
 /**
  * The tee on each figure.
@@ -61,7 +61,7 @@ async function openTeeOnFigures({ page, label }: { page: Page; label: string }) 
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectOpened({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'share')
@@ -227,7 +227,7 @@ test('a pattern design is shown on its own, and says why', async ({ page }) => {
   const email = newEmail({ label: 'fit-pattern' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectOpened({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'select')

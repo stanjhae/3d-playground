@@ -2,7 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectNoCspViolations, expectSaved, localSql, newEmail, signIn, watchCsp } from './helpers'
+import { deleteAccounts, expectNoCspViolations, expectSaved, localSql, newEmail, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * Account votes on a shared design (V1): signed out the page offers
@@ -25,7 +25,7 @@ test('sign in to vote, vote once, take it back, and keep votes across a republis
 
   // The owner publishes directly: what's checked here is voting.
   await signIn({ page, email: owner })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
   const { token, seq } = await page.evaluate(async (id) => {
@@ -178,7 +178,7 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
   emails.push(owner, voter)
 
   await signIn({ page, email: owner })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
   const { token, seq } = await page.evaluate(async (id) => {
