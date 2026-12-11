@@ -6,18 +6,44 @@ import { garmentPanels } from '../../lib/garments'
 import { layerVoice } from '../../lib/layer-hit'
 import { isLockableLayer, isLockedLayer } from '../../lib/design-document'
 import {
-  layerDeletedMessage,
   layerEdgeMessage,
   layerLockedMessage,
   layerLockMessage,
   layerMovedMessage,
 } from '../../lib/layer-list'
 import { placementVoice } from '../../lib/placement-voice'
-import { announce } from '../../lib/studio-announcer'
+import { LOCKED_NOTICE, announce, flashNotice } from '../../lib/studio-announcer'
+import { useCloudSaveStore } from './CloudSave'
 import { useShortcutsHelp } from '../../lib/shortcuts-help'
 import { type StudioKeyAction, isTypingTarget } from '../../lib/studio-keys'
 import { panelViewOf, stepZoom, usePanelViews, zoomLabel } from '../../lib/panel-zoom'
 import { canDownloadDesignImage, downloadDesignImage } from './DownloadImage'
+
+/**
+ * ⌘S. A cloud design sends what is waiting and says how it went; a guest's
+ * sketch is already kept in this browser, and is told how to keep it for good.
+ */
+function saveNow() {
+  const { controller, state } = useCloudSaveStore.getState()
+
+  if (!controller || !state) {
+    flashNotice({ message: 'Kept on this device. Sign in to save it to your account.' })
+    return
+  }
+
+  if (state.status === 'saved') {
+    flashNotice({ message: 'Saved' })
+    return
+  }
+
+  flashNotice({ message: 'Saving…' })
+  void controller.settle().then((after) => {
+    flashNotice({ message: after.status === 'saved' ? 'Saved' : (after.message ?? 'Not saved yet. It will keep trying.') })
+  })
+}
+
+/** "Undo" on the notice a delete shows. */
+const UNDO_ACTION = { label: 'Undo', run: () => useEditorStore.getState().undoLast() }
 
 const TOOL_NAMES = { brush: 'Brush', eraser: 'Eraser', text: 'Text', graphics: 'Graphics' } as const
 
@@ -126,6 +152,11 @@ export function runStudioAction({ action, target = null }: { action: StudioKeyAc
     return
   }
 
+  if (action.type === 'save') {
+    saveNow()
+    return
+  }
+
   if (action.type === 'help') {
     useShortcutsHelp.getState().toggle()
     return
@@ -229,6 +260,18 @@ export function runStudioAction({ action, target = null }: { action: StudioKeyAc
     return
   }
 
+  if (action.type === 'cut') {
+    if (isLockedLayer({ layer: placeable })) {
+      flashNotice({ message: LOCKED_NOTICE })
+      return
+    }
+
+    state.copyLayer({ layerId: placeable.id })
+    state.removeLayer({ layerId: placeable.id })
+    flashNotice({ message: `${layerVoice({ layer: placeable })} cut. Paste puts it back.` })
+    return
+  }
+
   if (action.type === 'nudge' || action.type === 'resize') {
     if (action.type === 'nudge') {
       state.nudgeLayer({ layerId: placeable.id, dx: action.dx, dy: action.dy })
@@ -250,7 +293,8 @@ export function runStudioAction({ action, target = null }: { action: StudioKeyAc
 
   if (action.type === 'delete') {
     state.removeLayer({ layerId: placeable.id })
-    announce({ message: layerDeletedMessage({ name: layerVoice({ layer: placeable }) }) })
+    // On screen too, with the way back: a slip of Backspace is easy (audit, 11 Dec).
+    flashNotice({ message: `${layerVoice({ layer: placeable })} deleted`, action: UNDO_ACTION })
     // Focus was on the deleted row's controls: keep it in the list.
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) {
@@ -274,7 +318,7 @@ function runOnSelection({ action, selection }: { action: StudioKeyAction; select
 
   if (action.type === 'delete') {
     state.removeLayers({ layerIds: selection })
-    announce({ message: `${count} removed. Undo brings them back.` })
+    flashNotice({ message: `${count} removed`, action: UNDO_ACTION })
     return true
   }
 
@@ -287,6 +331,13 @@ function runOnSelection({ action, selection }: { action: StudioKeyAction; select
   if (action.type === 'copy') {
     state.copyLayers({ layerIds: selection })
     announce({ message: `${count} copied. Paste puts them on the side you're working on.` })
+    return true
+  }
+
+  if (action.type === 'cut') {
+    state.copyLayers({ layerIds: selection })
+    state.removeLayers({ layerIds: selection })
+    flashNotice({ message: `${count} cut. Paste puts them back.` })
     return true
   }
 

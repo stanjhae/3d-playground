@@ -141,6 +141,22 @@ describe('studioKeyAction (#163)', () => {
   })
 })
 
+describe('studioKeyAction, save and cut (audit, 11 Dec)', () => {
+  test('⌘S or Ctrl+S saves now, from a text field too', () => {
+    expect(studioKeyAction({ key: 's', metaKey: true, target: button, hasSelection: false })).toEqual({ type: 'save' })
+    expect(studioKeyAction({ key: 'S', ctrlKey: true, target: { tagName: 'INPUT' }, hasSelection: false })).toEqual({ type: 'save' })
+    // ⇧⌘S and a bare S are not Save.
+    expect(studioKeyAction({ key: 's', metaKey: true, shiftKey: true, target: button, hasSelection: false })).toBeNull()
+    expect(studioKeyAction({ key: 's', target: button, hasSelection: false })).toBeNull()
+  })
+
+  test('⌘X cuts the selection, and keeps its meaning without one', () => {
+    expect(studioKeyAction({ key: 'x', metaKey: true, target: button, hasSelection: true })).toEqual({ type: 'cut' })
+    expect(studioKeyAction({ key: 'x', metaKey: true, target: button, hasSelection: false })).toBeNull()
+    expect(studioKeyAction({ key: 'x', metaKey: true, target: { tagName: 'INPUT' }, hasSelection: true })).toBeNull()
+  })
+})
+
 describe('studioKeyAction, A3 keys', () => {
   test('Cmd/Ctrl+D duplicates and Cmd/Ctrl+C copies the selection', () => {
     expect(studioKeyAction({ key: 'd', metaKey: true, hasSelection: true })).toEqual({ type: 'duplicate' })

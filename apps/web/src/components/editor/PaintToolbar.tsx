@@ -413,6 +413,7 @@ export function PaintToolbar({
             title={ARTWORK_RIGHTS_COPY.title}
             confirmLabel={ARTWORK_RIGHTS_COPY.confirm}
             cancelLabel={ARTWORK_RIGHTS_COPY.cancel}
+            tone="plain"
             onConfirm={() => {
               const dropped = askingRights?.file ?? null
               confirmArtworkRights({ ownerId })

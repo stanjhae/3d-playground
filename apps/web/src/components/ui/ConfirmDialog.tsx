@@ -15,6 +15,7 @@ export function ConfirmDialog({
   busyLabel,
   cancelLabel = 'Cancel',
   busy = false,
+  tone = 'danger',
   onConfirm,
   onCancel,
 }: {
@@ -25,6 +26,11 @@ export function ConfirmDialog({
   busyLabel?: string
   cancelLabel?: string
   busy?: boolean
+  /**
+   * `danger` (red) for what destroys or unpublishes; `plain` for a yes that
+   * harms nothing ("I own it or may use it"), which red made look risky.
+   */
+  tone?: 'danger' | 'plain'
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -67,7 +73,7 @@ export function ConfirmDialog({
             </button>
             <button
               type="button"
-              className={buttonClass({ variant: 'danger' })}
+              className={buttonClass(tone === 'danger' ? { variant: 'danger' } : undefined)}
               disabled={busy}
               onClick={onConfirm}
             >

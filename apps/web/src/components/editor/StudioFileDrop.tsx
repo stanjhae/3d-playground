@@ -166,6 +166,7 @@ export function StudioFileDrop() {
         title={ARTWORK_RIGHTS_COPY.title}
         confirmLabel={ARTWORK_RIGHTS_COPY.confirm}
         cancelLabel={ARTWORK_RIGHTS_COPY.cancel}
+        tone="plain"
         onConfirm={() => {
           const file = asking
           confirmArtworkRights({ ownerId })
