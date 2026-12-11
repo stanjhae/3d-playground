@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * "Publish…" opens the publish review every time. Twice on 1 Nov a click
@@ -23,7 +23,7 @@ async function createSavedDesign({ page, label }: { page: Page; label: string })
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   const designId = new URL(page.url()).searchParams.get('cloud')!
   await drawStroke({ page, panel: 'Front' })
@@ -135,7 +135,7 @@ test('a blank garment warns and publishes only after a deliberate tick (audit)',
   const email = newEmail({ label: 'publish-blank' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await openPanel({ page, name: 'Publish' })
   await page.getByRole('button', { name: 'Publish…' }).click()
@@ -163,7 +163,7 @@ test('the review says who can vote, and a link-only publish says it takes no vot
   const email = newEmail({ label: 'publish-payoff' })
   emails.push(email)
   await signIn({ page, email, hints: true })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   await chooseTool({ page, tool: 'Text' })
   await page.getByPlaceholder('Your text').fill('QUEEN')

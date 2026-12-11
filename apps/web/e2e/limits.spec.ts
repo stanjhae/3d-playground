@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { IMAGE_LIMITS } from '../src/lib/image-validate'
 import { TINY_JPEG, ascii, concatBytes, pngChunk, rgbaPng } from '../src/lib/image-fixtures'
-import { chooseTool, deleteAccounts, expectSaved, localSql, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, localSql, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Upload and account limits as a person meets them: through the real file
@@ -27,7 +27,7 @@ async function openNewDesign({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Graphics' })
   return { email, designId: new URL(page.url()).searchParams.get('cloud')! }
@@ -216,7 +216,7 @@ test('the 21st design is refused with a message in My Studio', async ({ page }) 
   expect(new Set(statuses)).toEqual(new Set([201]))
 
   await page.goto('/studio')
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page.getByRole('main')).toContainText('You have 20 designs, the most an account can keep. Delete one to create another.')
   await expect(page).toHaveURL(/\/studio$/)
 })

@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Recolouring a library graphic, and the cloth pattern's colours, size and
@@ -34,7 +34,7 @@ async function newTee({ page, label }: { page: Page; label: string }) {
   emails.push(email)
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 }
 

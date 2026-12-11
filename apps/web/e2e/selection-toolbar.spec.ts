@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * The toolbar beside a selected word (1 Dec): its words, font and colour
@@ -20,7 +20,7 @@ test('a word is restyled, retyped and locked from the toolbar beside it', async 
   emails.push(email)
   await page.setViewportSize({ width: 1366, height: 768 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Text' })
@@ -55,7 +55,7 @@ test('a word is restyled, retyped and locked from the toolbar beside it', async 
   // Colour: the swatches and any colour.
   await bar.getByRole('button', { name: 'Colour of ATELIER' }).click()
   const colours = page.getByRole('dialog', { name: 'Colour of ATELIER' })
-  await expect(colours.getByRole('textbox', { name: 'Word colour: hex' })).toBeVisible()
+  await expect(colours.getByRole('button', { name: 'Word colour: hex code' })).toBeVisible()
   await colours.getByRole('button', { name: 'Navy', exact: true }).click()
   await expect(colours.getByRole('button', { name: 'Navy', exact: true })).toHaveAttribute('aria-pressed', 'true')
   // A press elsewhere closes it.

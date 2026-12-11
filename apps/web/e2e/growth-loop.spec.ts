@@ -2,7 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, latestCode, newEmail, openPanel, signIn } from './helpers'
+import { deleteAccounts, expectSaved, latestCode, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * Collaborator feedback, 5 Dec (points 9–12): the ⓘ beside each download,
@@ -19,7 +19,7 @@ test.afterAll(async () => {
 
 /** A signed-in owner's new tee, published through the API with tiny renders. */
 async function publishTee({ page, request }: { page: Page; request: APIRequestContext }) {
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
   const { token, seq } = await page.evaluate(async (id) => {
@@ -123,7 +123,7 @@ test('each download has an ⓘ that opens by click or keyboard and gives focus b
   const email = newEmail({ label: 'download-info' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await openPanel({ page, name: 'Publish' })
 

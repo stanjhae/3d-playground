@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, chooseTool } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, chooseTool, createTee } from './helpers'
 
 /**
  * Numeric transform fields in the Tech inspector (#156): typing commits on
@@ -20,7 +20,7 @@ test('typed, stepped and dragged placement are one undo step each', async ({ pag
   emails.push(email)
   await signIn({ page, email })
 
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Text' })
   await page.getByPlaceholder('Your text').fill('NUM')

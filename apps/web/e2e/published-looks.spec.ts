@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /**
  * Published looks: a design tried on a figure and offered in colourways is
@@ -45,7 +45,7 @@ test('a design tried on its figure, in two colourways, publishes with their pict
   const email = newEmail({ label: 'looks-owner' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await openPanel({ page, name: 'Colour & fabric' })

@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Pocket flaps: in the Pattern editor, give a pocket on the tee a flap and
@@ -34,7 +34,7 @@ test('give a pocket a buttoned flap and see it draped over the pocket in 3D', as
   const email = newEmail({ label: 'flaps' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const url = new URL(page.url())

@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * Trims anywhere (the studio's Trims tool): pockets and buttons added,
@@ -37,7 +37,7 @@ async function openTrims({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Pockets & buttons' })
   const panel = page.getByTestId('garment-trims')

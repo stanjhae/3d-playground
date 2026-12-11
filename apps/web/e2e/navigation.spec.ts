@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /** The main tabs say where you are, and Create is not My Studio (tester feedback, Phase 2). */
 
@@ -59,7 +59,7 @@ test('Save privately returns to My Studio, where the card offers Edit and Publis
   const email = newEmail({ label: 'save-privately' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
 

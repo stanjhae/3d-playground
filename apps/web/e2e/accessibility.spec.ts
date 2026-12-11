@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { expectWcag as expectAccessible, tabTo, walkFocus } from './a11y'
-import { confirmBlankPublish, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn } from './helpers'
+import { confirmBlankPublish, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn, createTee } from './helpers'
 
 /**
  * Automated accessibility scan of the alpha's pages (Q06 #191). Fails on
@@ -51,7 +51,7 @@ test('sign-in, My Studio, studio, shared page and privacy meet WCAG 2.2 AA', asy
   await signIn({ page, email })
   await expectAccessible({ page, name: 'studio list' })
 
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await expectAccessible({ page, name: 'editor' })
 
@@ -92,7 +92,7 @@ test('the code step, history, publish review and published state meet WCAG 2.2 A
   await expect(page).toHaveURL(/\/studio$/)
   await passTermsGate({ page })
 
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await page.getByRole('button', { name: 'Show' }).click()
   await page.getByRole('button', { name: 'Save checkpoint' }).click()
@@ -215,7 +215,7 @@ test('whatever the keyboard reaches shows where focus is, and is not hidden', as
   await passTermsGate({ page })
   await walkFocus({ page, name: 'studio list', problems })
 
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await walkFocus({ page, name: 'editor', problems })
@@ -234,7 +234,7 @@ test('the steps over the dark scene keep their header on a solid background', as
   const email = newEmail({ label: 'dark-steps' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')
 
@@ -262,7 +262,7 @@ test('long names and messages never push the page sideways (#163)', async ({ pag
   const email = newEmail({ label: 'overflow' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // The longest title the API accepts, with no spaces to wrap on.

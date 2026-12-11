@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * The virtual shoot (FLV2-09 pilot): on Preview, take shots of the design on
@@ -29,7 +29,7 @@ test('take shots on a figure, compare them with the flat artwork, download, and 
   const email = newEmail({ label: 'shoot' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // Some artwork on the front, so there is a print to compare.

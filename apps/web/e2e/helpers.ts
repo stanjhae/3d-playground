@@ -230,6 +230,28 @@ export async function materialsTab({ page, name }: { page: Page; name: 'Colour' 
   await expect(tab).toHaveAttribute('aria-selected', 'true')
 }
 
+/**
+ * "Create a T-shirt" in My Studio. A new design opens on Garment with no
+ * tool picked (client photo 3, 11 Dec); most specs go on to design, so this
+ * picks `tool` (Draw by default) as a designer would. `tool: null` stays on
+ * Garment.
+ */
+export async function createTee({
+  page,
+  tool = 'Draw',
+}: {
+  page: Page
+  tool?: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Pockets & buttons' | null
+}) {
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+
+  if (tool) {
+    await chooseTool({ page, tool })
+    await expect(page).toHaveURL(/step=design/)
+  }
+}
+
 /** Picks a design tool from the rail. Picking the current one changes nothing. */
 export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Pockets & buttons' }) {
   await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: tool, exact: true }).click()

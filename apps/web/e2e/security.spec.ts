@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectNoCspViolations, focusSide, newEmail, signIn, watchCsp, chooseTool } from './helpers'
+import { deleteAccounts, expectNoCspViolations, focusSide, newEmail, signIn, watchCsp, chooseTool, createTee } from './helpers'
 
 /**
  * Browser security controls (Q02 #187): the headers every page gets, the
@@ -92,7 +92,7 @@ test('a design title and words show as text in the editor and My Studio', async 
   emails.push(email)
   await signIn({ page, email })
 
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   const title = page.getByRole('textbox', { name: 'Design name' })
   await title.fill(XSS_TITLE)

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 const emails: string[] = []
 
@@ -24,43 +24,31 @@ test('Create shows the pieces still to come as Coming soon, and none of them can
   await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeEnabled()
 })
 
-test('in a saved design, the other garments say why they are locked, and Accessories (nothing to pick yet) is hidden', async ({ page }) => {
+test('in a saved design, the Garment step shows the garment it is, one way to start another and a Beta note, with no locked tiles', async ({ page }) => {
   const email = newEmail({ label: 'picker-locked' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+/)
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
   await page.goto(`/create?cloud=${designId}&step=select`)
   await expectSaved({ page })
 
-  const gallery = page.getByRole('navigation', { name: 'Garment gallery' })
-  await expect(gallery.getByRole('button', { name: /Tee/, pressed: true })).toBeVisible()
+  // Client photo 4 (11 Dec): no gallery of garments it can't switch to.
+  const chosen = page.getByTestId('garment-chosen')
+  await expect(chosen.getByRole('heading', { name: 'Garment' })).toBeVisible()
+  await expect(chosen).toContainText('T-shirt')
+  await expect(page.getByRole('navigation', { name: 'Garment gallery' })).toHaveCount(0)
+  await expect(page.getByLabel('Locked')).toHaveCount(0)
+  await expect(chosen.locator('[data-beta-note]')).toContainText('Beta: still in development')
+  // The header says so too.
+  await expect(page.locator('[data-beta-badge]')).toBeVisible()
 
-  // Another garment: locked, with a lock, and the reason on hover and on focus.
-  const hoodie = gallery.getByRole('button', { name: /Hoodie/ })
-  await expect(hoodie).toHaveAttribute('aria-disabled', 'true')
-  await expect(hoodie.getByLabel('Locked')).toBeVisible()
-  await expect(hoodie).toHaveAccessibleDescription('Saved designs keep their garment. Start a new design to switch.')
-  const hint = hoodie.locator('xpath=..').locator('[data-locked-hint]')
-  await expect(hint).toBeHidden()
-  await hoodie.hover()
-  await expect(hint).toBeVisible()
-  await expect(hint).toContainText('Saved designs keep their garment. Start a new design to switch.')
-  await hoodie.click({ force: true })
-  // Clicking it changes nothing: the design is still a tee.
-  await expect(gallery.getByRole('button', { name: /Tee/, pressed: true })).toBeVisible()
-  await page.mouse.move(0, 0)
-  await hoodie.focus()
-  await expect(hint).toBeVisible()
-  await expect(hint.getByRole('link', { name: 'Start a new design' })).toHaveAttribute('href', /^\/studio\?new=/)
-
-  // Accessories has no garment yet: it isn't offered, so no tab opens on nothing (beta audit, 6 Dec).
-  await expect(page.getByRole('button', { name: 'Tops' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Accessories' })).toHaveCount(0)
-
-  // The note's link starts a new design.
-  await page.getByRole('note').getByRole('link', { name: 'Start a new design' }).click()
+  // The one link starts a new design.
+  await expect(chosen.getByRole('link', { name: 'Start a new design' })).toHaveCount(1)
+  await chosen.getByRole('link', { name: 'Start a new design' }).click()
   await expect(page.getByRole('heading', { name: 'Start a new design' })).toBeVisible()
+  // The picker shows each garment's picture (client photo 2).
+  await expect(page.getByRole('radiogroup', { name: 'Garment' }).locator('[data-garment-picture="tee"]')).toBeVisible()
 })

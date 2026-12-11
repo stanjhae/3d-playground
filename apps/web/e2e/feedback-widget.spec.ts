@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { loadEnv } from 'vite'
 
-import { deleteAccounts, newEmail, signIn } from './helpers'
+import { deleteAccounts, newEmail, signIn, createTee } from './helpers'
 
 /**
  * The Feedback tab (MVP validation, collaborator 5 Dec): on every page, by
@@ -144,7 +144,7 @@ test('on a phone the tab gives way: Feedback is in the header’s menu and the s
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
 
   // The studio: nothing over the stage; Feedback is under More on the bottom bar.
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expect(page.locator('[data-feedback-button]')).toBeHidden()
   const rail = page.getByRole('navigation', { name: 'Studio' })

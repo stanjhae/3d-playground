@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /** Owner isolation in the browser (A04 #148, S05 #174, Q03 #188). */
 
@@ -16,7 +16,7 @@ test("another account can neither open a design nor see its unsaved local copy",
   emails.push(owner, other)
 
   await signIn({ page, email: owner })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   const designUrl = page.url()
   await expectSaved({ page })

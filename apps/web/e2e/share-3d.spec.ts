@@ -1,6 +1,6 @@
 import { type Browser, type BrowserContextOptions, type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, publishWithPlaceholders, signIn, watchCsp } from './helpers'
+import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, publishWithPlaceholders, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * The share page's 3D view: the published version turns in 3D over its
@@ -53,7 +53,7 @@ test.beforeAll(async ({ browser }) => {
   emails.push(email)
   const page = await browser.newPage()
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   const title = page.getByRole('textbox', { name: 'Design name' })
   await title.fill('3D share tee')

@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, watchCsp } from './helpers'
+import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * Mood boards (4 Dec): beside the garment, a designer collects images,
@@ -73,7 +73,7 @@ async function openDesign({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 }
 
@@ -176,6 +176,7 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
 
   // A swatch from the picker.
   await board({ page }).getByText('Add a colour').click()
+  await board({ page }).getByRole('button', { name: 'Board colour: hex code' }).click()
   const hex = board({ page }).getByRole('textbox', { name: 'Board colour: hex' })
   await hex.fill('#2b6e4f')
   await hex.press('Enter')

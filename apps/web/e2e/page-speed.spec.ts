@@ -1,6 +1,6 @@
 import { type Browser, type BrowserContextOptions, type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /**
  * Page speed on a phone (P4, 6 Dec): LCP, CLS, TBT, INP and bytes over the
@@ -251,7 +251,7 @@ test('public pages load fast on a throttled phone', async ({ page, browser }) =>
   const email = newEmail({ label: 'pagespeed' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   const title = page.getByRole('textbox', { name: 'Design name' })
   await title.fill('Page speed tee')

@@ -2,7 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { chooseTool, createExistingAccount, deleteAccounts, drawStroke, expectSaved, expireSentCode, latestCode, newEmail, openLayerMenu, panelCanvas, passTermsGate, signIn } from './helpers'
+import { chooseTool, createExistingAccount, deleteAccounts, drawStroke, expectSaved, expireSentCode, latestCode, newEmail, openLayerMenu, panelCanvas, passTermsGate, signIn, createTee } from './helpers'
 
 /**
  * What docs/evidence/requirements-rc.md found proven only below the UI:
@@ -262,7 +262,7 @@ test('no code or token reaches the console, the address bar, analytics or other 
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/studio$/)
   await passTermsGate({ page })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await expect.poll(() => analytics).toContainEqual(JSON.stringify({ name: 'signed_in' }))
 
@@ -288,7 +288,7 @@ test('a second browser signed in by code lists and opens the same design; anothe
   emails.push(email, other)
 
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Text' })
   await page.getByPlaceholder('Your text').fill('TWICE')
@@ -336,7 +336,7 @@ test('a failed unpublish shows the error, says it is still published, and can be
   const email = newEmail({ label: 'unpubfail' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const { slug } = await publishHead({ page, request })
 
@@ -376,7 +376,7 @@ test('undo and redo never change what is published', async ({ page, request }) =
   const email = newEmail({ label: 'undopub' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await drawStroke({ page, panel: 'Front' })
   await expect.poll(async () => strokes({ head: await savedHead({ page }), panel: 'front' }).length, { timeout: 20_000 }).toBe(1)
@@ -407,7 +407,7 @@ test('base colour and patterns keep the artwork, and undo, redo and reload bring
   const email = newEmail({ label: 'pattern' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await drawStroke({ page, panel: 'Front' })
@@ -443,7 +443,7 @@ test('drawing on both sleeves, erasing, and the layer list work from the editor'
   const email = newEmail({ label: 'layers' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await drawStroke({ page, panel: 'Right sleeve' })
@@ -539,7 +539,7 @@ test('the preview offers every camera side, and History says what it keeps', asy
   const email = newEmail({ label: 'camera' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const history = page.getByRole('complementary', { name: 'Version history' })
@@ -584,7 +584,7 @@ test('every garment with a template is on offer, the T-shirt first, and the serv
   await expect(main.getByRole('button', { name: 'Create an overall dress' })).toBeVisible()
   await garment.selectOption('tee')
 
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const head = await savedHead({ page })
   // New tees pin the real T-shirt.
@@ -630,7 +630,7 @@ test('a design on a template version this app cannot open says so, offers nothin
   const email = newEmail({ label: 'version' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const head = await savedHead({ page })
 
@@ -663,7 +663,7 @@ test('a rename survives leaving the page straight after', async ({ page }) => {
   const email = newEmail({ label: 'renameleave' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const title = page.getByRole('textbox', { name: 'Design name' })
@@ -698,7 +698,7 @@ test('publishing and the privacy page say what stays out of reach after unpublis
   const email = newEmail({ label: 'disclose' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'share')

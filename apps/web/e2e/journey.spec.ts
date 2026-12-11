@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, panelCanvas, signIn, watchCsp } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, panelCanvas, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * The alpha journey end to end (Q04 #189): sign in, create, edit, save,
@@ -25,7 +25,7 @@ test('create → edit → save → publish → view signed out → unpublish →
   await signIn({ page, email })
 
   // Create a tee from My Studio.
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   const designId = new URL(page.url()).searchParams.get('cloud')!
   await expect(panelCanvas({ page, panel: 'Front' })).toBeVisible()

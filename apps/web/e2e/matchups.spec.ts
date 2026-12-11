@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, latestCode, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, latestCode, newEmail, signIn, createTee } from './helpers'
 
 /**
  * This or that (collaborator feedback, 5 Dec, point 11; `VITE_FLP_MATCHUPS`,
@@ -31,7 +31,7 @@ async function accessToken({ page }: { page: Page }) {
 /** A new tee named `title`, published through the API with tiny renders. */
 async function publishTee({ page, title }: { page: Page; title: string }) {
   await page.goto('/studio')
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+/)
   const name = page.getByRole('textbox', { name: 'Design name' })
   await name.fill(title)

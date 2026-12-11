@@ -3,7 +3,7 @@ import { type Page, expect, test } from '@playwright/test'
 import { FORBIDDEN_CLAIMS } from '../src/lib/claims-patterns'
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * What the public pages and the studio say, read as a visitor reads them
@@ -84,7 +84,7 @@ test('the studio, shared page and privacy page make no such claim, and the page 
   const email = newEmail({ label: 'claims' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
 
@@ -142,7 +142,7 @@ test('deleting a design names it, can be backed out of, and then removes it', as
   const email = newEmail({ label: 'deletename' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const renamed = page.waitForResponse((response) => response.request().method() === 'PATCH')
   await page.getByRole('textbox', { name: 'Design name' }).fill('Keep or not')

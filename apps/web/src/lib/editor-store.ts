@@ -3433,6 +3433,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const pushed =
       undoable && teeActive() && garment === activeGarment ? replaceDocumentUndoable({ stack: tee.stack, document }) : null
 
+    // Another design than the one open: it starts with no tool of the last
+    // one's (client photo 3, 11 Dec: a new design opened on Text because the
+    // previous one was left there). A restore of the same design keeps it.
+    const another = get().cloud?.designId !== cloud.designId
     canonicalShelves.clear()
     activeGarment = garment
     tee = pushed?.ok
@@ -3443,6 +3447,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       cloud,
       cloudLoad: get().cloudLoad + 1,
       title: cloud.title,
+      ...(another ? { designTool: 'draw' as DesignTool, paintTool: 'brush' as StrokeTool, rotateView: false } : {}),
       importNotes: [],
       // The last import's swatch belongs to the design it was made on.
       recentImport: null,

@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { confirmBlankPublish, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp } from './helpers'
+import { confirmBlankPublish, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * Pattern, Workflow 1: turn it on, reshape a piece, open a slit, cut a hole, see it drape and save, publish it
@@ -30,7 +30,7 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   const email = newEmail({ label: 'pattern' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const url = new URL(page.url())
@@ -160,7 +160,7 @@ test('an AI suggestion is previewed, then applied as one undoable edit', async (
   })
 
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'select')
@@ -200,7 +200,7 @@ test('a typed edge length moves its end point, re-drapes and saves; quick edits 
   const email = newEmail({ label: 'pattern-length' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'select')
@@ -235,7 +235,7 @@ test('picking a fabric re-drapes the pattern in it and saves it on the pieces', 
   const email = newEmail({ label: 'pattern-fabric' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'select')

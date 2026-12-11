@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * One pointer owns a drawing gesture: what a tablet sends when a palm lands
@@ -75,7 +75,7 @@ test('a palm never ends, joins or starts a pen stroke', async ({ page }) => {
   const email = newEmail({ label: 'pointer-ownership' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   // Ink only goes down with Draw on; any other tool turns the garment instead.
   await chooseTool({ page, tool: 'Draw' })

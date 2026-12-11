@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * Starter layouts (1 Dec): a blank garment offers a few to start from; one
@@ -19,7 +19,7 @@ test('a blank tee offers layouts; one is added grouped, saved, and undone in one
   emails.push(email)
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const layouts = page.getByRole('region', { name: 'Start from a layout' })
@@ -53,7 +53,7 @@ test('a layout’s words open from the canvas, and clicking away from them never
   emails.push(email)
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // A new design starts on Draw; a layout is words and marks, so the text tools show.

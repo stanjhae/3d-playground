@@ -3,7 +3,7 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
 import { type PlaceableLayer, canvasLayerFrame, rotateHandleBelow } from '../src/lib/layer-hit'
 import { SELECTION_COLOR } from '../src/lib/selection-chrome'
 import { currentTemplateFor } from '../src/lib/template-manifest'
-import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, graphicTile } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, graphicTile, createTee } from './helpers'
 
 /**
  * Drag-and-drop in the studio (S-B): a mark dragged on the 3D cloth, across
@@ -29,7 +29,7 @@ async function openDesign({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Graphics' })
 }

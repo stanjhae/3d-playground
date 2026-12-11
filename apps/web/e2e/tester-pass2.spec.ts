@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Findings from the second outside test pass: drawing on a striped garment
@@ -36,7 +36,7 @@ test('Draw draws on a striped garment, Undo takes it back, and Back walks the st
   const email = newEmail({ label: 'stripedraw' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const url = new URL(page.url())

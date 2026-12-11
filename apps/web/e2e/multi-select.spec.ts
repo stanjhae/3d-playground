@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * Several items at once (multi-select, 1 Dec): Shift-click adds one, a
@@ -39,7 +39,7 @@ test('Shift-click, a drag-box and a group drag pick and move several items, and 
   emails.push(email)
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Text' })
@@ -121,7 +121,7 @@ test('a group is saved, comes back after a reload, copies whole, and a click pic
   emails.push(email)
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Text' })

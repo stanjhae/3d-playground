@@ -1,7 +1,7 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
 import { publishTee, settle } from './a11y'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Reduced motion (WCAG 2.3.3, workstream K, 6 Dec): with the setting on,
@@ -97,7 +97,7 @@ test('the studio’s 3D view and a figure tried on hold still, and its controls 
   const email = newEmail({ label: 'motion-studio' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   // No intro swing: the view is already settled.
   const scene = page.getByRole('img', { name: /^3D preview: / })

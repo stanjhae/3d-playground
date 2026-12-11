@@ -1,6 +1,6 @@
 import { type CDPSession, type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * How long the 3D view takes to show a graphic being dragged on its 2D
@@ -186,7 +186,7 @@ async function graphicOnTheFront({ page }: { page: Page }) {
   const email = newEmail({ label: 'dragperf' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Graphics' })
   await graphicTile({ page, label: 'Simple Cross' }).click()

@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, graphicTile, watchCsp } from './helpers'
+import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, graphicTile, watchCsp, createTee } from './helpers'
 
 /** The description field, off-panel warning, tool hints and example design. */
 
@@ -14,7 +14,7 @@ async function openDesign({ page, label, hints = false }: { page: Page; label: s
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email, hints })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 }
 
@@ -182,7 +182,7 @@ test('garment details are in the graphics library, and a zip goes on the tee', a
   const email = newEmail({ label: 'details' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Graphics' })
 
