@@ -367,8 +367,9 @@ export type TrimEdit =
   | { type: 'addButton'; id: string; panel: string; x: number; y: number; scale: PanelScale; size?: number; color?: `#${string}` }
   | { type: 'move'; id: string; x: number; y: number; scale: PanelScale }
   /** A pocket's size and corner, or a button's size and colour. */
-  | { type: 'pocket'; id: string; patch: Partial<Pick<GarmentPocket, 'w' | 'h' | 'r' | 'sewn'>>; scale: PanelScale }
-  | { type: 'button'; id: string; patch: Partial<Pick<GarmentButton, 'size' | 'color'>>; scale: PanelScale }
+  /** With `x` and `y`, a resize that keeps a corner in place, as one step. */
+  | { type: 'pocket'; id: string; patch: Partial<Pick<GarmentPocket, 'w' | 'h' | 'r' | 'sewn' | 'x' | 'y'>>; scale: PanelScale }
+  | { type: 'button'; id: string; patch: Partial<Pick<GarmentButton, 'size' | 'color' | 'x' | 'y'>>; scale: PanelScale }
   | { type: 'remove'; id: string }
   /** A copy beside it (`dx`, `dy` a share of the panel), with its own id. */
   | { type: 'duplicate'; id: string; newId: string; dx: number; dy: number; scale: PanelScale }
@@ -526,4 +527,73 @@ export function newTrimId({ trims, kind }: { trims: GarmentTrims | undefined; ki
   }
 
   return `${kind}-${n}`
+}
+
+/** A trim's corners, in the order the resize handles use: top-left, top-right, bottom-right, bottom-left. */
+export const TRIM_CORNERS = [
+  [-1, 1],
+  [1, 1],
+  [1, -1],
+  [-1, -1],
+] as const
+
+/** A pocket's or button's half-size as a share of its panel (a button's square round its disc). */
+export function trimHalfExtent({ entry, scale }: { entry: GarmentPocket | GarmentButton; scale: PanelScale }) {
+  return 'w' in entry ? pocketHalfExtent({ pocket: entry, scale }) : { hx: entry.size / 2 / scale.mmX, hy: entry.size / 2 / scale.mmY }
+}
+
+/** A trim's four corners as panel points (`TRIM_CORNERS` order). */
+export function trimCornerPoints({ entry, scale }: { entry: GarmentPocket | GarmentButton; scale: PanelScale }) {
+  const { hx, hy } = trimHalfExtent({ entry, scale })
+  return TRIM_CORNERS.map(([sx, sy]) => ({ x: entry.x + sx * hx, y: entry.y + sy * hy })) as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }]
+}
+
+/**
+ * How far a corner drag has gone: the pointer's distance from the fixed
+ * point now over its distance at the press. Any units, as long as both
+ * are the same: millimetres on a flat side, pixels on the 3D garment.
+ */
+export function cornerRatio({ anchor, from, to }: { anchor: { x: number; y: number }; from: { x: number; y: number }; to: { x: number; y: number } }) {
+  return Math.hypot(to.x - anchor.x, to.y - anchor.y) / Math.max(1e-6, Math.hypot(from.x - anchor.x, from.y - anchor.y))
+}
+
+/**
+ * A pocket or button resized from one corner while the opposite corner
+ * stays put, on a flat side and on the 3D garment alike. Proportions hold
+ * (`ratio`), clamped so neither side leaves its range; with `ratioY` the
+ * width and height follow separately (Shift on a flat side). One edit, so
+ * the drag is one undo step.
+ */
+export function resizeTrimFromCorner({
+  entry,
+  corner,
+  ratio,
+  ratioY,
+  scale,
+}: {
+  entry: GarmentPocket | GarmentButton
+  /** Index into `TRIM_CORNERS`: the corner being dragged. */
+  corner: number
+  ratio: number
+  ratioY?: number
+  scale: PanelScale
+}): TrimEdit {
+  const [sx, sy] = TRIM_CORNERS[corner] ?? TRIM_CORNERS[2]
+  const before = trimHalfExtent({ entry, scale })
+  const anchor = { x: entry.x - sx * before.hx, y: entry.y - sy * before.hy }
+  const k = Number.isFinite(ratio) ? Math.max(0, ratio) : 1
+
+  if ('w' in entry) {
+    const { min, max } = TRIM_LIMITS.pocketMm
+    const fit = (value: number, side: number) => Math.min(max / side, Math.max(min / side, value))
+    const kx = ratioY === undefined ? Math.min(max / Math.max(entry.w, entry.h), Math.max(min / Math.min(entry.w, entry.h), k)) : fit(k, entry.w)
+    const ky = ratioY === undefined ? kx : fit(Number.isFinite(ratioY) ? ratioY : 1, entry.h)
+    const w = Math.round(entry.w * kx)
+    const h = Math.round(entry.h * ky)
+    const after = pocketHalfExtent({ pocket: { w, h }, scale })
+    return { type: 'pocket', id: entry.id, patch: { w, h, x: anchor.x + sx * after.hx, y: anchor.y + sy * after.hy }, scale }
+  }
+
+  const size = Math.round(Math.min(TRIM_LIMITS.buttonMm.max, Math.max(TRIM_LIMITS.buttonMm.min, entry.size * k)))
+  return { type: 'button', id: entry.id, patch: { size, x: anchor.x + sx * (size / 2 / scale.mmX), y: anchor.y + sy * (size / 2 / scale.mmY) }, scale }
 }

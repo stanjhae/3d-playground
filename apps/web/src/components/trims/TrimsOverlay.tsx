@@ -8,11 +8,13 @@ import {
   type GarmentButton,
   type GarmentPocket,
   type PanelScale,
-  TRIM_LIMITS,
+  cornerRatio,
   describeGarmentTrim,
   editTrims,
   newTrimId,
   pocketHalfExtent,
+  resizeTrimFromCorner,
+  trimCornerPoints,
   trimName,
 } from '../../lib/trims/garment-trims'
 import { useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
@@ -35,8 +37,13 @@ type Drag = {
   /** The panel point under the pointer at the start, and the trim's centre then. */
   start: { x: number; y: number }
   origin: { x: number; y: number; w: number; h: number; size: number }
+  /** The trim as it was at the press. */
+  entry: GarmentPocket | GarmentButton
   moved: boolean
 }
+
+/** The flat side's one resize handle: the bottom-right corner (`TRIM_CORNERS`). */
+const HANDLE_CORNER = 2
 
 const STEP_MM = 1
 const BIG_STEP_MM = 10
@@ -111,12 +118,17 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
       mode,
       start: pointOf(event),
       origin: { x: entry.x, y: entry.y, w: pocket?.w ?? 0, h: pocket?.h ?? 0, size: 'size' in entry ? entry.size : 0 },
+      entry,
       moved: false,
     }
   }
 
-  /** The drag's edit at this pointer: a move, or a new size from the corner held. */
-  function dragEdit(drag: Drag, event: { clientX: number; clientY: number }) {
+  /**
+   * The drag's edit at this pointer: a move, or a resize from the corner
+   * held about the opposite corner, the 3D garment's maths
+   * (`resizeTrimFromCorner`). Proportions hold; Shift frees them.
+   */
+  function dragEdit(drag: Drag, event: { clientX: number; clientY: number; shiftKey?: boolean }) {
     const point = pointOf(event)
     const dx = point.x - drag.start.x
     const dy = point.y - drag.start.y
@@ -125,15 +137,20 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
       return { type: 'move' as const, id: drag.id, x: drag.origin.x + dx, y: drag.origin.y + dy, scale }
     }
 
-    // The bottom-right corner: wider to the right, taller downward, the centre following half way.
-    if (drag.origin.size) {
-      const size = drag.origin.size + Math.max(dx * scale.mmX, -dy * scale.mmY) * 2
-      return { type: 'button' as const, id: drag.id, patch: { size }, scale }
-    }
-
-    const w = drag.origin.w + dx * scale.mmX
-    const h = drag.origin.h - dy * scale.mmY
-    return { type: 'pocket' as const, id: drag.id, patch: { w, h }, scale }
+    // Measured in millimetres, so the panel's own shape doesn't skew it.
+    const mm = (at: { x: number; y: number }) => ({ x: at.x * scale.mmX, y: at.y * scale.mmY })
+    const anchor = mm(trimCornerPoints({ entry: drag.entry, scale })[(HANDLE_CORNER + 2) % 4]!)
+    const from = mm(drag.start)
+    const to = mm(point)
+    const free = Boolean(event.shiftKey) && 'w' in drag.entry
+    const axis = (key: 'x' | 'y') => Math.abs(to[key] - anchor[key]) / Math.max(1e-6, Math.abs(from[key] - anchor[key]))
+    return resizeTrimFromCorner({
+      entry: drag.entry,
+      corner: HANDLE_CORNER,
+      ratio: free ? axis('x') : cornerRatio({ anchor, from, to }),
+      ...(free ? { ratioY: axis('y') } : {}),
+      scale,
+    })
   }
 
   function moveDrag(event: ReactPointerEvent<HTMLElement>) {
@@ -150,19 +167,7 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     }
 
     drag.moved = true
-    const edit = dragEdit(drag, event)
-
-    // A resize keeps the top-left corner where it was.
-    if (edit.type === 'pocket') {
-      const before = pocketHalfExtent({ pocket: { w: drag.origin.w, h: drag.origin.h }, scale })
-      const after = pocketHalfExtent({ pocket: { w: Math.min(TRIM_LIMITS.pocketMm.max, Math.max(TRIM_LIMITS.pocketMm.min, edit.patch.w)), h: Math.min(TRIM_LIMITS.pocketMm.max, Math.max(TRIM_LIMITS.pocketMm.min, edit.patch.h)) }, scale })
-      const moved = editTrims({ trims: stored, edit: { type: 'move', id: drag.id, x: drag.origin.x - before.hx + after.hx, y: drag.origin.y + before.hy - after.hy, scale } })
-      const resized = moved.ok ? editTrims({ trims: moved.trims, edit }) : moved
-      useTrimPreview.setState({ trims: resized.ok ? (resized.trims ?? null) : null })
-      return
-    }
-
-    const result = editTrims({ trims: stored, edit })
+    const result = editTrims({ trims: stored, edit: dragEdit(drag, event) })
     useTrimPreview.setState({ trims: result.ok ? (result.trims ?? null) : null })
   }
 
@@ -192,10 +197,9 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     if (drag.mode === 'move') {
       commit({ type: 'move', id: drag.id, x: entry.x, y: entry.y, scale }, `${trimName({ trims: stored, id: drag.id })} moved.`)
     } else if ('w' in entry) {
-      commit({ type: 'pocket', id: drag.id, patch: { w: entry.w, h: entry.h }, scale })
-      commit({ type: 'move', id: drag.id, x: entry.x, y: entry.y, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.w / 10).toFixed(1)} by ${(entry.h / 10).toFixed(1)} cm.`)
+      commit({ type: 'pocket', id: drag.id, patch: { w: entry.w, h: entry.h, x: entry.x, y: entry.y }, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.w / 10).toFixed(1)} by ${(entry.h / 10).toFixed(1)} cm.`)
     } else {
-      commit({ type: 'button', id: drag.id, patch: { size: entry.size }, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.size / 10).toFixed(1)} cm across.`)
+      commit({ type: 'button', id: drag.id, patch: { size: entry.size, x: entry.x, y: entry.y }, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.size / 10).toFixed(1)} cm across.`)
     }
   }
 

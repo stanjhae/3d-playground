@@ -22,6 +22,7 @@ import { useLandingDemoStore } from '../../lib/landing-demo-store'
 import { LANDING_BRUSH_WIDTH, toSketchPoint } from '../../lib/landing-real-tee'
 import { hitPlaceableLayer } from '../../lib/layer-hit'
 import { DEFAULT_PANEL_UV, uvToPanelPoint } from '../../lib/panel-uv'
+import { LandingLogoHandles } from '../scene/LandingLogoHandles'
 
 export type LiveStroke = { panel: PanelId; points: { x: number; y: number }[]; color: string }
 
@@ -430,6 +431,7 @@ export function LandingTeeSurface({
       }}
     >
       {children}
+      <LandingLogoHandles group={group} document={document} />
     </group>
   )
 }

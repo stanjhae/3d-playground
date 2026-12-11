@@ -886,3 +886,41 @@ export function scaleCorner({
     ? { ...pose, scale, scaleY: layer.scaleY * k }
     : { ...pose, scale }
 }
+
+/**
+ * A layer's four corners as panel points, in the order the 3D handles use:
+ * top-left, top-right, bottom-right, bottom-left (in the layer's own turn).
+ * Each is where the flat panel draws that corner of the frame.
+ */
+export function layerCornerPoints({ layer }: { layer: PlaceableLayer }): [Point, Point, Point, Point] {
+  const box = layerBox({ layer })
+  const aspect = panelTrueAspect({ layer })
+  const cos = Math.cos(layer.rotation)
+  const sin = Math.sin(layer.rotation)
+  const halfX = (box.width * aspect) / 2
+  const halfY = box.height / 2
+  const at = (sx: number, sy: number) => {
+    const lx = sx * halfX
+    const ly = sy * halfY
+    return { x: layer.x + (lx * cos - ly * sin) / aspect, y: layer.y + lx * sin + ly * cos }
+  }
+
+  return [at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)]
+}
+
+type Point = { x: number; y: number }
+
+/**
+ * A corner dragged on the 3D garment, as the flat panel's corner drag
+ * (`scaleCorner`) with the same clamps: uniform, about the centre, so the
+ * proportions hold. `ratio` is how far the pointer is from the centre now
+ * over how far it was at the press, measured on screen. A word never goes
+ * below `least` (its smallest legible size) unless it already was.
+ */
+export function scaleLayerByRatio({ layer, ratio, least }: { layer: PlaceableLayer; ratio: number; least?: number }): Omit<LayerEdit, 'layerId'> {
+  const tall = layer.kind === 'pattern' ? layer.scale : (layer.scaleY ?? layer.scale)
+  const floor = least === undefined ? 0 : Math.min(1, least / Math.max(1e-6, tall))
+  const k = Number.isFinite(ratio) ? Math.max(floor, ratio) : 1
+  // Distances 1 and k from the centre: `scaleCorner`'s ratio is exactly k.
+  return scaleCorner({ layer, from: { x: layer.x + 1, y: layer.y }, to: { x: layer.x + k, y: layer.y } })
+}
