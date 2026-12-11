@@ -8,6 +8,7 @@ import { type HistoryAction, sketchHistory, startHistory } from '../../lib/sketc
 import { FAMILY_LABELS, type Interpretation, interpretSketch } from '../../lib/sketch/interpret'
 import { type Pt, pathData } from '../../lib/sketch/path'
 import { type Sketch, emptySketch, sketchHalves, toggleMirror } from '../../lib/sketch/sketch'
+import { SKETCH_STAGE } from '../../lib/sketch/stage'
 import {
   type Anchors,
   type GarmentTop,
@@ -25,6 +26,7 @@ import {
 } from '../../lib/sketch/underlay'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { PAPER_CAPTURE } from '../../lib/studio-flags'
+import { TopicFeedback } from '../feedback/TopicFeedback'
 import { PatternPreview } from './PatternPreview'
 import type { Traced } from './PhotoCapture'
 import { type HandleName, type HandlePhase, type SketchTool, SketchSurface } from './SketchSurface'
@@ -69,7 +71,7 @@ function ExampleThumb({ example }: { example: SketchExample }) {
 }
 
 /**
- * "Draw a garment" (beta): the drawing surface beside what the sketch reads
+ * "Draw a garment" (in development, `SKETCH_STAGE`): the drawing surface beside what the sketch reads
  * as (the garment, what was changed to make it wearable, the pattern it
  * makes) and "Make it 3D". A full-screen modal: Escape or Close leaves,
  * and the drawing is kept for next time (`onDraft`).
@@ -275,7 +277,10 @@ export default function SketchStudio({
               <h2 id={titleId} className="font-display text-2xl leading-none uppercase">
                 Draw a garment
               </h2>
-              <p className={chromeMutedClass()}>Beta. Draw the front on the figure; we cut the pattern and sew it in 3D.</p>
+              <p className="self-start border border-flv-line bg-flv-paper px-2 py-0.5 font-body text-xs font-medium text-flv-ink" data-testid="sketch-stage">
+                {SKETCH_STAGE}
+              </p>
+              <p className={chromeMutedClass()}>Draw the front on the figure; we cut the pattern and sew it in 3D.</p>
             </div>
             <button type="button" className={quietButton} onClick={onClose}>
               Close
@@ -480,6 +485,7 @@ export default function SketchStudio({
               </p>
             ) : null}
           </footer>
+          <TopicFeedback topic="draw-a-garment" />
         </aside>
       </div>
     </dialog>
