@@ -405,9 +405,13 @@ test('two fingers on a 2D panel with nothing selected zoom and pan it, and draw 
   await page.getByRole('button', { name: 'Fit Front' }).tap()
   await expect(readout).toHaveText('100%')
 
-  // On a touch screen, Download image rides the 3D stage in Publish.
+  // On a phone, Download image rides the 3D stage in Publish; a tablet's wide layout has it in the panel.
   await openPanel({ page, name: 'Publish', tap: true })
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-image-button').tap()])
+  const downloadButton =
+    page.viewportSize()!.width >= 768
+      ? page.getByTestId('download-image').getByRole('button', { name: 'Download PNG' })
+      : page.getByTestId('download-image-button')
+  const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.tap()])
   expect(download.suggestedFilename()).toMatch(/^fashion-leader-.+-3d-\d{4}-\d{2}-\d{2}\.png$/)
 })
 
@@ -652,8 +656,11 @@ test('on a phone the command search shows no key badges and no keyboard shortcut
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
-  await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'More' }).tap()
-  await page.getByRole('button', { name: 'Search commands' }).tap()
+  // A phone's search is under More; a tablet's wide layout has it in the header.
+  if (page.viewportSize()!.width < 640) {
+    await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'More' }).tap()
+  }
+  await page.getByRole('button', { name: 'Search commands' }).filter({ visible: true }).first().tap()
   const palette = page.getByRole('dialog', { name: 'Commands' })
   await expect(palette.getByRole('option').first()).toBeVisible()
   await expect(palette.locator('kbd')).toHaveCount(0)
