@@ -97,8 +97,7 @@ export const LANDING_COPY = {
     spin: 'Spin it in 3D',
     drag: 'Drag to turn it',
     loading: 'Loading 3D…',
-    posterAlt:
-      'A white T-shirt on a mannequin with a red gothic cross and flames printed on the front',
+    posterAlt: 'A white T-shirt with a small gold crown printed on the chest',
     noWebgl: 'This browser can’t show 3D. You can still sketch, and the studio explains what it needs.',
     sceneFailed: 'The 3D preview couldn’t start here. Your sketch still works, and Start creating opens the full studio.',
     sceneSlow: 'The 3D preview took too long to load, so here’s the still picture. Your sketch still works, and Start creating opens the full studio.',
