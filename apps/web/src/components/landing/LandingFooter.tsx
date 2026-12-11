@@ -28,7 +28,7 @@ export function LandingFooter({ mode }: { mode: LandingMode }) {
         </nav>
         <nav aria-label={footer.studio} className="flex flex-col">
           <p className="mb-1 text-xs tracking-[0.18em] text-flv-ink uppercase">{footer.studio}</p>
-          <CreateLink mode={mode} className={linkClass}>
+          <CreateLink mode={mode} source="footer" className={linkClass}>
             {LANDING_COPY.hero.cta}
           </CreateLink>
           <a href="#waitlist" className={linkClass}>

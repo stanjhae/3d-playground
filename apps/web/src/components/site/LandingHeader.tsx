@@ -72,7 +72,7 @@ export function LandingHeader({
       </nav>
       <div className="flex items-center gap-2 sm:gap-3">
         {account}
-        <CreateCta mode={mode} size="md" className="hidden sm:inline-flex">
+        <CreateCta mode={mode} source="header" size="md" className="hidden sm:inline-flex">
           {LANDING_COPY.hero.cta}
         </CreateCta>
         <SiteMenu>

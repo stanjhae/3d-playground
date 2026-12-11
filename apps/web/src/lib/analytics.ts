@@ -56,6 +56,8 @@ export const ALLOWED_PROPERTIES = [
   'pattern',
   'preset',
   'rating',
+  // Why a drawn garment was refused (`sketch_refused`): the refusal's code, never its message.
+  'reason',
   'result',
   'route',
   'seconds',
@@ -118,6 +120,32 @@ export type MatchupEvent = (typeof MATCHUP_EVENTS)[number]
 export const SHOOT_EVENTS = ['shoot_taken', 'shoot_rated'] as const
 
 export type ShootEvent = (typeof SHOOT_EVENTS)[number]
+
+/**
+ * The landing demo (docs/analytics.md): what visitors do with the tee on
+ * the home page, and which Start creating they follow. Never the word they
+ * typed, a colour or where they drew.
+ * - `landing_demo_used` (`action`: drew, graphic_added, logo_moved,
+ *   logo_resized, logo_removed, word_typed), once per action per page load
+ * - `landing_cta_clicked` (`source`: hero, strip, final, header, footer)
+ */
+export const LANDING_EVENTS = ['landing_demo_used', 'landing_cta_clicked'] as const
+
+export type LandingEvent = (typeof LANDING_EVENTS)[number]
+
+/**
+ * Friction this round's client feedback exposed (11 Dec), each a moment a
+ * first-time designer got stuck:
+ * - `sketch_refused` (`reason`: the refusal's code, such as crosses-itself)
+ * - `draw_on_orbit`: a drag on the 3D garment with Draw on and the view on
+ *   Orbit, by mouse, which turns it instead of drawing
+ * - `text_place_abandoned`: a word typed with Tap to place on, then left
+ *   without placing it
+ * - `backdrop_picked` (`backdrop`: its id)
+ */
+export const FRICTION_EVENTS = ['sketch_refused', 'draw_on_orbit', 'text_place_abandoned', 'backdrop_picked'] as const
+
+export type FrictionEvent = (typeof FRICTION_EVENTS)[number]
 
 /** A catalogue id or enum value: no spaces, no `@`, nothing long. */
 const ID_LIKE = /^[a-z0-9][a-z0-9_.:-]{0,39}$/i

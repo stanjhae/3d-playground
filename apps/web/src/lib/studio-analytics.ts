@@ -101,6 +101,30 @@ export const FRICTION = {
   abandonMinMs: 1500,
   /** No input or change for this long on a step is one `step_idle`. */
   idleMs: 60_000,
+  /** A press on the 3D garment that moves this far (px) is a drag, not a click. */
+  orbitDragPx: 6,
+  /** At most one `draw_on_orbit` per this many ms. */
+  orbitThrottleMs: 10_000,
+  /** A refusal shown this long, unchanged, is one `sketch_refused`: the person stopped to read it. */
+  refusalSettleMs: 2500,
+}
+
+/** Draw on, the view on Orbit, nothing held: a mouse drag here turns the garment instead of drawing. */
+export function drawsOnOrbit(state: Record<string, unknown>) {
+  return state.designTool === 'draw' && state.cameraPreset === 'orbit' && !state.rotateView && !state.capturingAngles
+}
+
+/** The Text tool with Tap to place on and a word typed: the next tap on a side places it. */
+export function textArmed(state: Record<string, unknown>) {
+  return state.designTool === 'text' && state.paintTool === 'type' && typeof state.typeDraft === 'string' && state.typeDraft.trim().length > 0
+}
+
+/**
+ * The 3D stage's canvas, told from the flat sides' drawing canvases: three.js
+ * marks its own (`data-engine`). The flat sides never orbit, so only this one counts.
+ */
+export function isGarmentCanvas(target: EventTarget | null) {
+  return typeof Element !== 'undefined' && target instanceof Element && target.tagName === 'CANVAS' && target.hasAttribute('data-engine')
 }
 
 type StoreLike = {
@@ -146,6 +170,11 @@ export function installStudioAnalytics({
   let openTool: { tool: string; at: number; changed: boolean } | null = null
   let idleTimer: unknown = null
   let idleSentFor: string | null = null
+  // A word armed for Tap to place, and whether it (or any word) was placed since.
+  let armed = textArmed(state)
+  let placed = false
+  let orbitPress: { x: number; y: number; pointerId: number } | null = null
+  let orbitSentAt: number | null = null
 
   const send = (name: string, properties?: AnalyticsProperties) => track({ name, properties })
 
@@ -207,6 +236,9 @@ export function installStudioAnalytics({
       }
     },
     undoLast: onUndo,
+    addText: () => {
+      placed = true
+    },
   }
 
   const wrapped: Record<string, unknown> = {}
@@ -246,23 +278,75 @@ export function installStudioAnalytics({
 
   store.setState(wrapped)
 
+  /** The armed word was let go: switched off Tap to place, another tool or step, or the page hidden, still unplaced. */
+  const leaveArmed = (next: Record<string, unknown> | null) => {
+    const wordLeft = next === null || (typeof next.typeDraft === 'string' && next.typeDraft.trim().length > 0)
+
+    if (armed && !placed && wordLeft) {
+      send('text_place_abandoned')
+    }
+
+    armed = false
+  }
+
   const unsubscribe = store.subscribe((next, previous) => {
     if (next.document !== previous.document && openTool) {
       openTool.changed = true
+    }
+
+    const nowArmed = textArmed(next)
+
+    if (nowArmed && !armed) {
+      armed = true
+      placed = false
+    } else if (!nowArmed && armed) {
+      leaveArmed(next)
     }
 
     armIdle()
   })
 
   const onInput = () => armIdle()
+  const onPointerDown = (event: PointerEvent) => {
+    onInput()
+    orbitPress =
+      event.pointerType !== 'touch' && isGarmentCanvas(event.target) && drawsOnOrbit(store.getState())
+        ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId }
+        : null
+  }
+  const onPointerMove = (event: PointerEvent) => {
+    if (!orbitPress || event.pointerId !== orbitPress.pointerId) {
+      return
+    }
+
+    if (Math.hypot(event.clientX - orbitPress.x, event.clientY - orbitPress.y) >= FRICTION.orbitDragPx) {
+      orbitPress = null
+      const time = clock.now()
+
+      if (orbitSentAt === null || time - orbitSentAt >= FRICTION.orbitThrottleMs) {
+        orbitSentAt = time
+        send('draw_on_orbit')
+      }
+    }
+  }
+  const onPointerUp = () => {
+    orbitPress = null
+  }
   const onHide = () => {
     if (typeof document !== 'undefined' && document.hidden) {
       closeTool()
+
+      if (armed) {
+        leaveArmed(null)
+      }
     }
   }
 
   if (typeof window !== 'undefined') {
-    window.addEventListener('pointerdown', onInput, { passive: true })
+    window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true })
+    window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true })
+    window.addEventListener('pointerup', onPointerUp, { passive: true, capture: true })
+    window.addEventListener('pointercancel', onPointerUp, { passive: true, capture: true })
     window.addEventListener('keydown', onInput, { passive: true })
     document.addEventListener('visibilitychange', onHide)
   }
@@ -276,10 +360,55 @@ export function installStudioAnalytics({
     store.setState(originals)
 
     if (typeof window !== 'undefined') {
-      window.removeEventListener('pointerdown', onInput)
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true })
+      window.removeEventListener('pointermove', onPointerMove, { capture: true })
+      window.removeEventListener('pointerup', onPointerUp, { capture: true })
+      window.removeEventListener('pointercancel', onPointerUp, { capture: true })
       window.removeEventListener('keydown', onInput)
       document.removeEventListener('visibilitychange', onHide)
     }
+  }
+}
+
+/**
+ * `sketch_refused` for Draw a garment: the outline is read again as it is
+ * drawn, so a refusal comes and goes with each point. One is sent when it
+ * has stood unchanged for `refusalSettleMs` (the person stopped to read
+ * it), or is still showing when the drawing closes; once per reason per
+ * opening. Only the refusal's code is sent, never its message or the sketch.
+ */
+export function createSketchRefusalReporter({ track, clock = realClock }: { track: Track; clock?: Clock }) {
+  const sent = new Set<string>()
+  let shown: string | null = null
+  let timer: unknown = null
+
+  const report = () => {
+    if (shown && !sent.has(shown)) {
+      sent.add(shown)
+      track({ name: 'sketch_refused', properties: { reason: shown } })
+    }
+  }
+
+  return {
+    /** The refusal now on screen, by code, or null when the sketch reads. */
+    show(code: string | null) {
+      if (code === shown) {
+        return
+      }
+
+      clock.clearTimeout(timer)
+      shown = code
+
+      if (code && !sent.has(code)) {
+        timer = clock.setTimeout(report, FRICTION.refusalSettleMs)
+      }
+    },
+    /** The drawing closed: a refusal still showing counts. */
+    close() {
+      clock.clearTimeout(timer)
+      report()
+      shown = null
+    },
   }
 }
 

@@ -137,7 +137,7 @@ export function LandingHeroSection({
             />
           </div>
           <div className="flv-rise flv-d5 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <CreateCta mode={mode}>{hero.cta}</CreateCta>
+            <CreateCta mode={mode} source="hero">{hero.cta}</CreateCta>
             <a
               href="#flow"
               className="inline-flex min-h-12 items-center justify-center gap-2 px-3 font-body text-sm text-flv-muted underline-offset-4 hover:text-flv-ink hover:underline"
@@ -627,7 +627,7 @@ export function LandingFinalCta({ mode }: { mode: LandingMode }) {
           <span className="flv-text-gradient block">{final.titleAccent}</span>
         </h2>
         <div className="flex flex-col items-center gap-3">
-          <CreateCta mode={mode}>{final.cta}</CreateCta>
+          <CreateCta mode={mode} source="final">{final.cta}</CreateCta>
           <p className="font-body text-sm text-white/70">{final.note}</p>
         </div>
         <div id="waitlist" className="mt-6 flex w-full scroll-mt-24 flex-col items-center gap-3 border-t border-white/10 pt-10">

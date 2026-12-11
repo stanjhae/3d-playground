@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 
+import { track } from '../../lib/assumption-events'
 import { cn } from '../../lib/cn'
 import { reportCaught } from '../../lib/error-reporter'
 import { SKETCH_EXAMPLES, type SketchExample } from '../../lib/sketch/examples'
@@ -23,6 +24,7 @@ import {
   placement,
   svgTransform,
 } from '../../lib/sketch/underlay'
+import { createSketchRefusalReporter } from '../../lib/studio-analytics'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { PAPER_CAPTURE } from '../../lib/studio-flags'
 import { PatternPreview } from './PatternPreview'
@@ -126,6 +128,12 @@ export default function SketchStudio({
   useEffect(() => {
     onDraft?.(sketch)
   }, [onDraft, sketch])
+
+  // `sketch_refused` (docs/analytics.md): a refusal the person stopped to read, by its code only.
+  const [refusals] = useState(() => createSketchRefusalReporter({ track: (event) => void track(event) }))
+  const refusedCode = reading && !reading.ok ? reading.code : null
+  useEffect(() => refusals.show(refusedCode), [refusals, refusedCode])
+  useEffect(() => () => refusals.close(), [refusals])
 
   // The traced picture is an object URL: let it go with the underlay.
   const underlayHref = underlay?.href
