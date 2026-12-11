@@ -28,8 +28,12 @@ export const TRIM_LIMITS = {
   pocketMm: { min: 40, max: 300 },
   /** Its bottom corners' radius; at most half its smaller side. */
   pocketRadiusMm: { min: 0, max: 60 },
-  /** A button's diameter. */
-  buttonMm: { min: 8, max: 40 },
+  /** A button's diameter: a coat's toggle-sized button is 40 mm and more. */
+  buttonMm: { min: 8, max: 50 },
+  /** How far a pocket's flap hangs down from where it's sewn, as Pattern mode's. */
+  flapMm: { min: 30, max: 100 },
+  /** A woven label's width and height. */
+  labelMm: { min: 15, max: 120 },
   /** How tall a collar stands (rib) or how deep it falls (shirt, polo). */
   collarMm: { min: 10, max: 90 },
 } as const
@@ -45,9 +49,23 @@ export type GarmentPocket = {
   h: number
   /** The bottom corners' radius, millimetres; left out when square. */
   r?: number
-  /** Edges sewn down (two or three), in `POCKET_EDGES` order; the rest are its mouth. */
+  /**
+   * Edges sewn down (two or three), in `POCKET_EDGES` order; the rest are
+   * its mouth. A woven label is sewn on all four.
+   */
   sewn: PocketEdge[]
+  /** Its own cloth colour; left out, it is cut from the garment's cloth (and wears its print). */
+  color?: `#${string}`
+  /** A flap over its open top, sewn along the flap's top edge (a cargo pocket's). */
+  flap?: PocketFlap
+  /** A box pleat down its middle, for room (a cargo pocket's). */
+  pleat?: true
+  /** `label`: a small woven label, sewn all round, not a pocket. Left out for a pocket. */
+  style?: 'label'
 }
+
+/** A flap's drop and whether a button holds it shut, as Pattern mode's (`PocketFlap`). */
+export type PocketFlap = { h: number; button?: true }
 
 export type GarmentButton = {
   id: string
@@ -78,10 +96,35 @@ export type TrimKind = 'pocket' | 'button'
 
 export const DEFAULT_POCKET_MM = { w: 120, h: 140, r: 15 } as const
 export const DEFAULT_SEWN: PocketEdge[] = ['right', 'bottom', 'left']
-export const DEFAULT_BUTTON = { size: 15, color: '#2b2622' } as const
+/** 20 mm: a shirt button is 11 to 15, but on a phone's view of a whole garment 15 read as a dot (client clip 5). */
+export const DEFAULT_BUTTON = { size: 20, color: '#2b2622' } as const
 export const DEFAULT_COLLAR_MM: Record<CollarStyle, number> = { rib: 22, shirt: 60, polo: 55 }
 /** A button colour picked in a tap: horn, bone, navy, red, brass, white. */
 export const BUTTON_SWATCHES = ['#2b2622', '#d9cdb4', '#1f2a44', '#b3261e', '#b08d3c', '#f6f3ec'] as const
+/** A pocket or label in its own cloth, picked in a tap: navy, khaki, olive, black, oxblood, ecru. */
+export const POCKET_SWATCHES = ['#1f2a44', '#b9a77f', '#5b6340', '#1d1b19', '#6e2028', '#efe8d8'] as const
+/** Every edge: how a woven label is sewn. */
+export const ALL_EDGES: PocketEdge[] = [...POCKET_EDGES]
+
+export function isLabel(pocket: Pick<GarmentPocket, 'style'>) {
+  return pocket.style === 'label'
+}
+
+/**
+ * Ready-made trims (client feedback, 11 Dec): a tee's chest pocket, a
+ * trouser's cargo pocket with flap, button and pleat, and a woven label.
+ * Each is a pocket with a look; placed as a pocket is.
+ */
+export const TRIM_PRESETS = {
+  'chest-pocket': { label: 'Chest pocket', look: { w: 100, h: 115, r: 10, sewn: ['right', 'bottom', 'left'] } },
+  'cargo-pocket': { label: 'Cargo pocket', look: { w: 170, h: 190, r: 0, sewn: ['right', 'bottom', 'left'], flap: { h: 55, button: true }, pleat: true } },
+  'woven-label': { label: 'Woven label', look: { w: 50, h: 22, r: 0, sewn: ALL_EDGES, color: '#1f2a44', style: 'label' } },
+} as const satisfies Record<string, { label: string; look: PocketLook }>
+
+export type TrimPresetId = keyof typeof TRIM_PRESETS
+
+/** What a preset sets on a pocket. */
+export type PocketLook = Partial<Pick<GarmentPocket, 'w' | 'h' | 'r' | 'sewn' | 'color' | 'flap' | 'pleat' | 'style'>>
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/
@@ -160,14 +203,15 @@ export function checkGarmentTrims({ value, path, panels, report }: { value: unkn
   if ('pockets' in trims) {
     list(trims.pockets, `${path}.pockets`, TRIM_LIMITS.pockets)?.forEach((entry, index) => {
       const at = `${path}.pockets[${index}]`
-      const pocket = fields(entry, at, ['id', 'panel', 'x', 'y', 'w', 'h', 'sewn'], ['r'])
+      const pocket = fields(entry, at, ['id', 'panel', 'x', 'y', 'w', 'h', 'sewn'], ['r', 'color', 'flap', 'pleat', 'style'])
 
       if (!pocket) {
         return
       }
 
       placed(pocket, at)
-      const sized = number(pocket.w, `${at}.w`, TRIM_LIMITS.pocketMm.min, TRIM_LIMITS.pocketMm.max) && number(pocket.h, `${at}.h`, TRIM_LIMITS.pocketMm.min, TRIM_LIMITS.pocketMm.max)
+      const range = pocket.style === 'label' ? TRIM_LIMITS.labelMm : TRIM_LIMITS.pocketMm
+      const sized = number(pocket.w, `${at}.w`, range.min, range.max) && number(pocket.h, `${at}.h`, range.min, range.max)
 
       if ('r' in pocket && number(pocket.r, `${at}.r`, TRIM_LIMITS.pocketRadiusMm.min, TRIM_LIMITS.pocketRadiusMm.max) && sized) {
         if ((pocket.r as number) * 2 > Math.min(pocket.w as number, pocket.h as number)) {
@@ -176,8 +220,43 @@ export function checkGarmentTrims({ value, path, panels, report }: { value: unkn
       }
 
       const sewn = pocket.sewn
+      const label = pocket.style === 'label'
 
-      if (!Array.isArray(sewn) || sewn.length < 2 || sewn.length > 3 || sewn.some((edge) => !POCKET_EDGES.includes(edge as PocketEdge))) {
+      if ('style' in pocket && pocket.style !== 'label') {
+        report(`${at}.style`, 'expected label, or leave it out for a pocket')
+      }
+
+      if ('color' in pocket && (typeof pocket.color !== 'string' || !COLOR_PATTERN.test(pocket.color))) {
+        report(`${at}.color`, 'expected #rrggbb')
+      }
+
+      if ('pleat' in pocket && (pocket.pleat !== true || label)) {
+        report(`${at}.pleat`, label ? 'a label has no pleat' : 'expected true, or leave it out')
+      }
+
+      if ('flap' in pocket) {
+        const flap = fields(pocket.flap, `${at}.flap`, ['h'], ['button'])
+
+        if (flap) {
+          if (number(flap.h, `${at}.flap.h`, TRIM_LIMITS.flapMm.min, TRIM_LIMITS.flapMm.max) && sized && (flap.h as number) > (pocket.h as number)) {
+            report(`${at}.flap.h`, 'longer than the pocket')
+          }
+
+          if ('button' in flap && flap.button !== true) {
+            report(`${at}.flap.button`, 'expected true, or leave it out')
+          }
+        }
+
+        if (label || (Array.isArray(sewn) && sewn.includes('top'))) {
+          report(`${at}.flap`, label ? 'a label has no flap' : 'a flap needs the pocket open at the top')
+        }
+      }
+
+      if (label) {
+        if (!Array.isArray(sewn) || sewn.length !== POCKET_EDGES.length || POCKET_EDGES.some((edge, k) => sewn[k] !== edge)) {
+          report(`${at}.sewn`, `expected every edge, in the order ${POCKET_EDGES.join(', ')}: a label is sewn all round`)
+        }
+      } else if (!Array.isArray(sewn) || sewn.length < 2 || sewn.length > 3 || sewn.some((edge) => !POCKET_EDGES.includes(edge as PocketEdge))) {
         report(`${at}.sewn`, 'expected two or three edges')
       } else if (sewn.some((edge, k) => k > 0 && POCKET_EDGES.indexOf(edge as PocketEdge) <= POCKET_EDGES.indexOf(sewn[k - 1] as PocketEdge))) {
         report(`${at}.sewn`, `expected distinct edges in the order ${POCKET_EDGES.join(', ')}`)
@@ -287,10 +366,12 @@ export function mapTrimPanels({
 
 /** "Pocket 2", "Button 5": a trim as the studio names it, by its place in its list. */
 export function trimName({ trims, id }: { trims: GarmentTrims | undefined; id: string }) {
-  const pocket = trims?.pockets?.findIndex((entry) => entry.id === id) ?? -1
+  const pocket = trims?.pockets?.find((entry) => entry.id === id)
 
-  if (pocket >= 0) {
-    return `Pocket ${pocket + 1}`
+  if (pocket) {
+    // Labels and pockets are counted apart: "Label 1" beside "Pocket 2".
+    const same = (trims?.pockets ?? []).filter((entry) => isLabel(entry) === isLabel(pocket))
+    return `${isLabel(pocket) ? 'Label' : 'Pocket'} ${same.indexOf(pocket) + 1}`
   }
 
   const button = trims?.buttons?.findIndex((entry) => entry.id === id) ?? -1
@@ -319,8 +400,13 @@ const cm = (mm: number) => (mm / 10).toFixed(1)
 export function describeGarmentTrim({ trims, id, panelLabel }: { trims: GarmentTrims | undefined; id: string; panelLabel: (panel: string) => string }) {
   const pocket = trims?.pockets?.find((entry) => entry.id === id)
 
+  if (pocket && isLabel(pocket)) {
+    return `${trimName({ trims, id })} on ${panelLabel(pocket.panel)}, ${cm(pocket.w)} by ${cm(pocket.h)} cm, woven, stitched all round`
+  }
+
   if (pocket) {
-    return `${trimName({ trims, id })} on ${panelLabel(pocket.panel)}, ${cm(pocket.w)} by ${cm(pocket.h)} cm, sewn on the ${sewnEdgesWords(pocket.sewn)}`
+    const extras = [pocket.flap ? `a ${cm(pocket.flap.h)} cm flap${pocket.flap.button ? ' and button' : ''}` : '', pocket.pleat ? 'a box pleat' : ''].filter(Boolean)
+    return `${trimName({ trims, id })} on ${panelLabel(pocket.panel)}, ${cm(pocket.w)} by ${cm(pocket.h)} cm, sewn on the ${sewnEdgesWords(pocket.sewn)}${extras.length ? `, with ${extras.join(' and ')}` : ''}`
   }
 
   const button = trims?.buttons?.find((entry) => entry.id === id)
@@ -343,6 +429,11 @@ export function fallbackPanelScale({ aspect }: { aspect: number }): PanelScale {
   return { mmX: 520, mmY: 520 / Math.max(0.2, aspect) }
 }
 
+/** How small and large a pocket may be, or a woven label. */
+export function pocketSizeLimits(pocket: Pick<GarmentPocket, 'style'>) {
+  return isLabel(pocket) ? TRIM_LIMITS.labelMm : TRIM_LIMITS.pocketMm
+}
+
 /** A pocket's half-size as a share of its panel. */
 export function pocketHalfExtent({ pocket, scale }: { pocket: Pick<GarmentPocket, 'w' | 'h'>; scale: PanelScale }) {
   return { hx: pocket.w / 2 / scale.mmX, hy: pocket.h / 2 / scale.mmY }
@@ -363,12 +454,14 @@ function clampMm(value: number, { min, max }: { min: number; max: number }) {
 }
 
 export type TrimEdit =
-  | { type: 'addPocket'; id: string; panel: string; x: number; y: number; scale: PanelScale }
+  /** `look` makes it a preset's (`TRIM_PRESETS`). */
+  | { type: 'addPocket'; id: string; panel: string; x: number; y: number; scale: PanelScale; look?: PocketLook }
   | { type: 'addButton'; id: string; panel: string; x: number; y: number; scale: PanelScale; size?: number; color?: `#${string}` }
   | { type: 'move'; id: string; x: number; y: number; scale: PanelScale }
   /** A pocket's size and corner, or a button's size and colour. */
   /** With `x` and `y`, a resize that keeps a corner in place, as one step. */
-  | { type: 'pocket'; id: string; patch: Partial<Pick<GarmentPocket, 'w' | 'h' | 'r' | 'sewn' | 'x' | 'y'>>; scale: PanelScale }
+  /** A `null` colour, flap or pleat takes it off. */
+  | { type: 'pocket'; id: string; patch: Partial<Pick<GarmentPocket, 'w' | 'h' | 'r' | 'sewn' | 'x' | 'y'>> & { color?: `#${string}` | null; flap?: PocketFlap | null; pleat?: true | null }; scale: PanelScale }
   | { type: 'button'; id: string; patch: Partial<Pick<GarmentButton, 'size' | 'color' | 'x' | 'y'>>; scale: PanelScale }
   | { type: 'remove'; id: string }
   /** A copy beside it (`dx`, `dy` a share of the panel), with its own id. */
@@ -394,12 +487,14 @@ export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; ed
   let collar = trims?.collar
   const done = (id: string | null): TrimEditResult => ({ ok: true, trims: normalizeTrims({ pockets, buttons, ...(collar ? { collar } : {}) }), id })
   const pocketFits = (pocket: GarmentPocket, scale: PanelScale): GarmentPocket => {
-    const w = clampMm(pocket.w, TRIM_LIMITS.pocketMm)
-    const h = clampMm(pocket.h, TRIM_LIMITS.pocketMm)
+    const w = clampMm(pocket.w, pocketSizeLimits(pocket))
+    const h = clampMm(pocket.h, pocketSizeLimits(pocket))
     const r = pocket.r === undefined ? undefined : Math.min(clampMm(pocket.r, TRIM_LIMITS.pocketRadiusMm), Math.floor(Math.min(w, h) / 2))
     const { hx, hy } = pocketHalfExtent({ pocket: { w, h }, scale })
-    const { r: _r, ...rest } = pocket
-    return { ...rest, w, h, ...(r ? { r } : {}), ...clampOnPanel({ x: pocket.x, y: pocket.y, hx, hy }) }
+    const { r: _r, flap: _flap, ...rest } = pocket
+    // A flap hangs no longer than its pocket, within its own range.
+    const flap = pocket.flap ? { ...pocket.flap, h: Math.min(h, clampMm(pocket.flap.h, TRIM_LIMITS.flapMm)) } : undefined
+    return { ...rest, w, h, ...(r ? { r } : {}), ...(flap ? { flap } : {}), ...clampOnPanel({ x: pocket.x, y: pocket.y, hx, hy }) }
   }
   const buttonFits = (button: GarmentButton, scale: PanelScale): GarmentButton => {
     const size = clampMm(button.size, TRIM_LIMITS.buttonMm)
@@ -415,7 +510,7 @@ export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; ed
   switch (edit.type) {
     case 'addPocket': {
       if (fullPockets()) return { ok: false, reason: POCKETS_FULL }
-      pockets.push(pocketFits({ id: edit.id, panel: edit.panel, x: edit.x, y: edit.y, ...DEFAULT_POCKET_MM, sewn: [...DEFAULT_SEWN] }, edit.scale))
+      pockets.push(pocketFits({ id: edit.id, panel: edit.panel, x: edit.x, y: edit.y, ...DEFAULT_POCKET_MM, sewn: [...DEFAULT_SEWN], ...structuredClone(edit.look ?? {}) } as GarmentPocket, edit.scale))
       return done(edit.id)
     }
     case 'addButton': {
@@ -443,15 +538,44 @@ export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; ed
       if (p < 0) return { ok: false, reason: 'That pocket has gone.' }
 
       const sewn = edit.patch.sewn
+      const label = isLabel(pockets[p]!)
+
+      if (sewn && label) {
+        return { ok: false, reason: 'A woven label is sewn on all round.' }
+      }
 
       if (sewn && (sewn.length < 2 || sewn.length > 3)) {
         return { ok: false, reason: sewn.length < 2 ? 'A pocket is sewn on at least two edges.' : 'Leave one edge open, or it isn’t a pocket.' }
       }
 
-      const next = { ...pockets[p]!, ...edit.patch, ...(sewn ? { sewn: POCKET_EDGES.filter((edge) => sewn.includes(edge)) } : {}) }
+      const { color, flap, pleat, ...plain } = edit.patch
+      const next: GarmentPocket = { ...pockets[p]!, ...plain, ...(sewn ? { sewn: POCKET_EDGES.filter((edge) => sewn.includes(edge)) } : {}) }
 
       if (edit.patch.r === 0) {
         delete next.r
+      }
+
+      if (color === null) delete next.color
+      else if (color !== undefined) {
+        if (!COLOR_PATTERN.test(color)) return { ok: false, reason: 'Pick a colour as #rrggbb.' }
+        next.color = color
+      }
+
+      if (flap === null) delete next.flap
+      else if (flap !== undefined) {
+        if (label) return { ok: false, reason: 'A label has no flap.' }
+        next.flap = flap
+      }
+
+      if (pleat === null) delete next.pleat
+      else if (pleat !== undefined) {
+        if (label) return { ok: false, reason: 'A label has no pleat.' }
+        next.pleat = true
+      }
+
+      // A flap covers the mouth: the top stays open under it.
+      if (next.flap && next.sewn.includes('top')) {
+        return { ok: false, reason: 'A flap needs the pocket open at the top.' }
       }
 
       pockets[p] = pocketFits(next, edit.scale)
@@ -584,7 +708,7 @@ export function resizeTrimFromCorner({
   const k = Number.isFinite(ratio) ? Math.max(0, ratio) : 1
 
   if ('w' in entry) {
-    const { min, max } = TRIM_LIMITS.pocketMm
+    const { min, max } = pocketSizeLimits(entry)
     const fit = (value: number, side: number) => Math.min(max / side, Math.max(min / side, value))
     const kx = ratioY === undefined ? Math.min(max / Math.max(entry.w, entry.h), Math.max(min / Math.min(entry.w, entry.h), k)) : fit(k, entry.w)
     const ky = ratioY === undefined ? kx : fit(Number.isFinite(ratioY) ? ratioY : 1, entry.h)
@@ -596,4 +720,18 @@ export function resizeTrimFromCorner({
 
   const size = Math.round(Math.min(TRIM_LIMITS.buttonMm.max, Math.max(TRIM_LIMITS.buttonMm.min, entry.size * k)))
   return { type: 'button', id: entry.id, patch: { size, x: anchor.x + sx * (size / 2 / scale.mmX), y: anchor.y + sy * (size / 2 / scale.mmY) }, scale }
+}
+
+/**
+ * Adding a pocket waiting to be placed: a plain one, or a preset's
+ * (`TRIM_PRESETS`) when one was picked. Every placer (a side, the
+ * garment, the keyboard) adds through this, so they agree.
+ */
+export function placePocketEdit({ id, panel, x, y, scale, preset }: { id: string; panel: string; x: number; y: number; scale: PanelScale; preset?: TrimPresetId | null }): TrimEdit {
+  return { type: 'addPocket', id, panel, x, y, scale, ...(preset ? { look: TRIM_PRESETS[preset].look as PocketLook } : {}) }
+}
+
+/** What a preset is called once placed, for the announcer: "Cargo pocket added on Front." */
+export function placedName({ kind, preset }: { kind: TrimKind; preset?: TrimPresetId | null }) {
+  return preset ? TRIM_PRESETS[preset].label : kind === 'pocket' ? 'Pocket' : 'Button'
 }

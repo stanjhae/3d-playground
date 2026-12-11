@@ -10,6 +10,7 @@ import {
   type Material,
   type Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
   RepeatWrapping,
@@ -21,9 +22,9 @@ import { useEditorStore } from '../../lib/editor-store'
 import { clearStudioTrims, setStudioTrims } from '../../lib/export/studio-garment'
 import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { announce } from '../../lib/studio-announcer'
-import { type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, trimName } from '../../lib/trims/garment-trims'
+import { DEFAULT_BUTTON, type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, placePocketEdit, trimName } from '../../lib/trims/garment-trims'
 import { findNeckline } from '../../lib/trims/neckline'
-import { type BuiltPocket, buildPocket, buttonMatrix, buttonShapes, collarGeometry, onPocket, threadColorFor } from '../../lib/trims/trim-geometry'
+import { type BuiltPocket, FLAP_BUTTON_LIFT, buildPocket, buttonMatrix, buttonShapes, collarGeometry, onPocket, threadColorFor } from '../../lib/trims/trim-geometry'
 import { EMPTY_GARMENT_TRIM_VIEW, useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
 import { buildSurface } from './garment-surface'
 import { createPanelPointAt } from './panel-point-at'
@@ -54,6 +55,37 @@ export function collarRefusalFor({ garmentId }: { garmentId: string }) {
 
 /** Trim such as a tee's own neckband, which a collar takes the place of. */
 const OWN_COLLAR = /collar/i
+/** A pocket's geometries, its flap's with them, let go. */
+function disposePocket(built: BuiltPocket | null | undefined) {
+  if (!built) {
+    return
+  }
+
+  built.patch.dispose()
+  built.lip?.dispose()
+  built.shadow?.dispose()
+  disposePocket(built.flap)
+}
+
+/** A soft round shadow fading from the middle: under each button. */
+function roundShadowMap() {
+  const size = 32
+  const data = new Uint8Array(size * size * 4)
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const d = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)
+      // Full under the button (radius 1/1.55 of the square), then fading out.
+      const a = d < 0.62 ? 1 : Math.max(0, 1 - (d - 0.62) / 0.38)
+      data[(y * size + x) * 4 + 3] = Math.round(a * a * 150)
+    }
+  }
+
+  const texture = new DataTexture(data, size, size, RGBAFormat)
+  texture.needsUpdate = true
+  return texture
+}
+
 /** A tangent-space normal map of vertical ribs, one per repeat. */
 function ribNormalMap() {
   const width = 32
@@ -143,10 +175,7 @@ export default function GarmentTrims({
   useEffect(() => {
     const cache = pocketCache.current
     return () => {
-      cache.forEach((built) => {
-        built?.patch.dispose()
-        built?.lip?.dispose()
-      })
+      cache.forEach((built) => disposePocket(built))
       cache.clear()
     }
   }, [surface])
@@ -159,18 +188,31 @@ export default function GarmentTrims({
       holes: new MeshStandardMaterial({ color: '#2a241e', roughness: 0.9 }),
       buttonThread: new MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }),
       collar: new MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, side: DoubleSide }),
+      // Contact shadows: black with each vertex's alpha, drawn over the cloth without hiding what's behind.
+      shadow: new MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      buttonShadow: new MeshBasicMaterial({ color: '#000000', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       ribs: ribNormalMap(),
+      round: roundShadowMap(),
     }),
     [],
   )
+  // Each own-colour pocket's cloth, its lip and its thread, by colour.
+  const pocketLooks = useRef(new Map<string, { cloth: MeshStandardMaterial; lip: MeshStandardMaterial; thread: MeshStandardMaterial }>())
+  useLayoutEffect(() => {
+    materials.buttonShadow.map = materials.round
+    materials.buttonShadow.needsUpdate = true
+  }, [materials])
   const shapes = useMemo(() => buttonShapes(), [])
   const buttonLooks = useRef(new Map<string, { body: MeshStandardMaterial; thread: MeshStandardMaterial }>())
   const dash = useMemo(() => new BoxGeometry(1, 1, 1), [])
 
   useEffect(
     () => () => {
-      const { ribs, ...rest } = materials
+      const { ribs, round, ...rest } = materials
       ribs.dispose()
+      round.dispose()
+      pocketLooks.current.forEach((look) => Object.values(look).forEach((material) => material.dispose()))
+      pocketLooks.current.clear()
       Object.values(rest).forEach((material) => material.dispose())
       Object.values(shapes).forEach((geometry) => geometry.dispose())
       buttonLooks.current.forEach((look) => {
@@ -189,10 +231,70 @@ export default function GarmentTrims({
     const cache = pocketCache.current
     const keep = new Set<string>()
     const patches: { mesh: Mesh; host: Mesh }[] = []
-    const dashes: Matrix4[] = []
+    // Topstitching by thread colour: the garment's cloth's, or an own-colour pocket's.
+    const dashes = new Map<string, Matrix4[]>()
     const pockets: GarmentPocket[] = trims?.pockets ?? []
+    const flapButtons: { button: Pick<GarmentButton, 'panel' | 'x' | 'y' | 'size'>; color: string }[] = []
     let pocketCount = 0
+    let stitchCount = 0
     const offCloth: string[] = []
+
+    const lookOf = (color: string) => {
+      let look = pocketLooks.current.get(color)
+
+      if (!look) {
+        look = {
+          cloth: new MeshStandardMaterial({ color, roughness: 0.88 }),
+          lip: new MeshStandardMaterial({ color, roughness: 0.88, side: DoubleSide }),
+          thread: new MeshStandardMaterial({ color: threadColorFor(color), roughness: 0.6 }),
+        }
+        pocketLooks.current.set(color, look)
+      }
+
+      return look
+    }
+
+    const addPocket = (pocket: GarmentPocket, made: BuiltPocket, name: string) => {
+      const host = surface.meshes[made.part]!
+      const own = pocket.color ? lookOf(pocket.color) : null
+      const patch = new Mesh(made.patch, own ? own.cloth : firstMaterial(host))
+      patch.name = name
+      patch.castShadow = host.castShadow
+      patch.receiveShadow = host.receiveShadow
+      group.add(patch)
+
+      // Cut from the garment's cloth, it wears its material as that changes (`useFrame` below).
+      if (!own) {
+        patches.push({ mesh: patch, host })
+      }
+
+      if (made.lip) {
+        const lip = new Mesh(made.lip, own ? own.lip : materials.lip)
+        lip.name = `${name}-lip`
+        group.add(lip)
+      }
+
+      if (made.shadow) {
+        const shadow = new Mesh(made.shadow, materials.shadow)
+        shadow.name = `${name}-shadow`
+        shadow.renderOrder = 1
+        // A shade for the screen, not a part: the model download leaves it out.
+        shadow.userData.notExported = true
+        group.add(shadow)
+      }
+
+      const key = pocket.color ?? 'cloth'
+      dashes.set(key, [...(dashes.get(key) ?? []), ...made.dashes])
+      stitchCount += made.dashes.length
+
+      if (made.flap) {
+        addPocket({ ...pocket, flap: undefined }, made.flap, `${name}-flap`)
+      }
+
+      if (made.flapButton) {
+        flapButtons.push({ button: { panel: pocket.panel, x: made.flapButton.x, y: made.flapButton.y, size: made.flapButton.size }, color: DEFAULT_BUTTON.color })
+      }
+    }
 
     for (const pocket of pockets) {
       const scale = scaleOf(pocket.panel)
@@ -210,44 +312,29 @@ export default function GarmentTrims({
         continue
       }
 
-      const host = surface.meshes[made.part]!
-      const patch = new Mesh(made.patch, firstMaterial(host))
-      patch.name = `trim-${pocket.id}`
-      patch.userData.printable = false
-      patch.castShadow = host.castShadow
-      patch.receiveShadow = host.receiveShadow
-      group.add(patch)
-      patches.push({ mesh: patch, host })
-
-      if (made.lip) {
-        const lip = new Mesh(made.lip, materials.lip)
-        lip.name = `trim-${pocket.id}-lip`
-        group.add(lip)
-      }
-
-      dashes.push(...made.dashes)
+      addPocket(pocket, made, `trim-${pocket.id}`)
       pocketCount += 1
     }
 
     // Pockets no longer drawn go.
     for (const [key, made] of cache) {
       if (!keep.has(key)) {
-        made?.patch.dispose()
-        made?.lip?.dispose()
+        disposePocket(made)
         cache.delete(key)
       }
     }
 
-    if (dashes.length) {
-      const stitches = new InstancedMesh(dash, materials.thread, dashes.length)
-      dashes.forEach((matrix, k) => stitches.setMatrixAt(k, matrix))
+    for (const [key, matrices] of dashes) {
+      if (!matrices.length) continue
+      const stitches = new InstancedMesh(dash, key === 'cloth' ? materials.thread : lookOf(key).thread, matrices.length)
+      matrices.forEach((matrix, k) => stitches.setMatrixAt(k, matrix))
       stitches.instanceMatrix.needsUpdate = true
       stitches.computeBoundingSphere()
-      stitches.name = 'trim-topstitch'
+      stitches.name = key === 'cloth' ? 'trim-topstitch' : `trim-topstitch-${key.slice(1)}`
       group.add(stitches)
     }
 
-    const placed: { button: GarmentButton; matrix: Matrix4 }[] = []
+    const placed: { button: Pick<GarmentButton, 'color'>; matrix: Matrix4 }[] = []
 
     for (const button of trims?.buttons ?? []) {
       const raised = onPocket({ pockets, panel: button.panel, x: button.x, y: button.y, scale: scaleOf })
@@ -260,9 +347,29 @@ export default function GarmentTrims({
       }
     }
 
+    const shown = placed.length
+
+    // A cargo pocket's flap button stands on its flap.
+    for (const { button, color } of flapButtons) {
+      const matrix = buttonMatrix({ button, map: surface.map, scale: scaleOf(button.panel), raised: true, lift: FLAP_BUTTON_LIFT })
+      if (matrix) placed.push({ button: { color: color as `#${string}` }, matrix })
+    }
+
     // One set of meshes per button colour, each with its own material, so the GLB carries the colours.
     const byColor = new Map<string, Matrix4[]>()
     placed.forEach(({ button, matrix }) => byColor.set(button.color, [...(byColor.get(button.color) ?? []), matrix]))
+
+    if (placed.length) {
+      // Each button's soft shadow on the cloth under it.
+      const shadows = new InstancedMesh(shapes.shadow, materials.buttonShadow, placed.length)
+      placed.forEach(({ matrix }, k) => shadows.setMatrixAt(k, matrix))
+      shadows.instanceMatrix.needsUpdate = true
+      shadows.computeBoundingSphere()
+      shadows.name = 'trim-button-shadows'
+      shadows.renderOrder = 1
+      shadows.userData.notExported = true
+      group.add(shadows)
+    }
 
     for (const [color, matrices] of byColor) {
       let look = buttonLooks.current.get(color)
@@ -305,7 +412,7 @@ export default function GarmentTrims({
       object.raycast = () => {}
     })
 
-    return { group, patches, collar, view: { pockets: pocketCount, buttons: placed.length, stitches: dashes.length, collar: collar !== null, offCloth } }
+    return { group, patches, collar, view: { pockets: pocketCount, buttons: shown, stitches: stitchCount, collar: collar !== null, offCloth } }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `scaleOf` reads `scales`
   }, [dash, materials, neckline, scales, shapes, surface, trims])
 
@@ -431,10 +538,11 @@ function PlaceOnGarment({ scales, panelUv }: { scales: Record<string, PanelScale
       const store = useEditorStore.getState()
       const id = newTrimId({ trims: store.document.trims, kind })
       const scale = scales[point.panel] ?? fallbackPanelScale({ aspect: 6 / 7 })
+      const preset = useTrimPlacing.getState().preset
       const result = store.editGarmentTrims({
-        edit: kind === 'pocket' ? { type: 'addPocket', id, panel: point.panel, x: point.x, y: point.y, scale } : { type: 'addButton', id, panel: point.panel, x: point.x, y: point.y, scale },
+        edit: kind === 'pocket' ? placePocketEdit({ id, panel: point.panel, x: point.x, y: point.y, scale, preset }) : { type: 'addButton', id, panel: point.panel, x: point.x, y: point.y, scale },
       })
-      useTrimPlacing.setState({ kind: null })
+      useTrimPlacing.setState({ kind: null, preset: null })
       announce({ message: result.ok ? `${trimName({ trims: useEditorStore.getState().document.trims, id })} added.` : result.reason })
     }
 

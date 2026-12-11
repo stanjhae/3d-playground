@@ -7,6 +7,7 @@ import {
   CylinderGeometry,
   Float32BufferAttribute,
   LatheGeometry,
+  PlaneGeometry,
   Matrix4,
   Quaternion,
   Vector2,
@@ -14,9 +15,9 @@ import {
 } from 'three'
 
 import type { PatternPocket, PocketEdge } from '../pattern/pattern-document.ts'
-import { pocketOutline, pocketStitchRuns } from '../pattern/trims.ts'
+import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketOutline, pocketStitchRuns } from '../pattern/trims.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
-import type { CollarStyle, GarmentButton, GarmentPocket, PanelScale } from './garment-trims.ts'
+import { type CollarStyle, type GarmentButton, type GarmentPocket, type PanelScale, isLabel } from './garment-trims.ts'
 import { type SurfaceHit, type SurfaceMap, interpolate } from './surface-map.ts'
 
 /**
@@ -25,19 +26,39 @@ import { type SurfaceHit, type SurfaceMap, interpolate } from './surface-map.ts'
  * along the cloth's normals, with a wall down to the cloth, a rolled lip
  * along its open mouth and dashes of topstitching along its sewn edges; it
  * carries the cloth's own UVs, so it wears the same fabric and print as
- * what it covers, as a pocket cut on grain does. Buttons are one instanced
- * shape for the whole garment. A collar is a profile swept round the
- * neckline the model's edges give (`neckline.ts`).
+ * what it covers, as a pocket cut on grain does (or its own colour). A soft
+ * contact shadow round its edge and inside its mouth makes it read as a
+ * part sewn on, not an outline, from a phone's distance (client clip 5).
+ * A flap is a second patch over the mouth; a pleat, two stitched folds
+ * down the middle; a woven label, a thin patch stitched all round. Buttons
+ * are one instanced shape for the whole garment, with a bevelled rim, a
+ * dished face, four holes and a shadow. A collar is a profile swept round
+ * the neckline the model's edges give (`neckline.ts`).
  */
 
-/** How far a pocket stands off the cloth, metres: two layers of jersey. */
-export const POCKET_LIFT = 0.0016
+/** How far a pocket stands off the cloth, metres: two layers of cloth and the seam allowance turned under. */
+export const POCKET_LIFT = 0.0026
 /** The middle of a pocket stands a little prouder, as a patch does over the body. */
-const POCKET_PUFF = 0.0009
+const POCKET_PUFF = 0.0016
+/** A woven label is thin and flat. */
+const LABEL_LIFT = 0.0009
+const LABEL_PUFF = 0.0002
 const STITCH_INSET_MM = 5
+const LABEL_STITCH_INSET_MM = 2.5
 const HEM_INSET_MM = 12
-const STITCH_PITCH_MM = 4.2
-const DASH_MM = 2.7
+const STITCH_PITCH_MM = 4.6
+const DASH_MM = 3
+/** A topstitch thread's width and height on the cloth, metres: a heavy contrast thread. */
+const THREAD_WIDE = 0.0012
+const THREAD_HIGH = 0.0009
+/** How far the contact shadow spreads out from the edge, and its depth there. */
+const SHADOW_MM = 9
+const SHADOW_ALPHA = 0.5
+/** How far the shadow inside an open mouth reaches down, and its depth at the edge. */
+const MOUTH_SHADOW_MM = 10
+const MOUTH_SHADOW_ALPHA = 0.32
+/** A pleat's folds either side of the middle, as a share of the pocket's width. */
+const PLEAT_SHARE = 0.17
 /** Points round a pocket's edge, and rings in to its middle. */
 const EDGE_POINTS = 72
 const RINGS = 6
@@ -84,7 +105,7 @@ export function resampleRing(ring: readonly Point2[], count: number): Point2[] {
 
 /** The pocket in its own millimetre frame, centred, as the pattern's pockets are drawn. */
 function mmPocket(pocket: GarmentPocket): PatternPocket {
-  return { id: pocket.id, piece: pocket.panel, x: 0, y: 0, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: pocket.sewn }
+  return { id: pocket.id, piece: pocket.panel, x: 0, y: 0, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: pocket.sewn, ...(pocket.flap ? { flap: pocket.flap } : {}) }
 }
 
 /** Which edge a point on the pocket's ring lies on: the top is its mouth unless sewn. */
@@ -98,26 +119,49 @@ function edgeOf({ pocket, p }: { pocket: GarmentPocket; p: Point2 }): PocketEdge
 }
 
 export type BuiltPocket = {
-  /** The patch and its wall, with the host's attributes; drawn in the host's own material. */
+  /** The patch and its wall, with the host's attributes; drawn in the host's own material (or its own colour). */
   patch: BufferGeometry
   /** The rolled lip along its open mouth, or null when it has none showing. */
   lip: BufferGeometry | null
+  /** The soft shadow round its edge and inside its mouth (RGBA vertex colours); never exported. */
+  shadow: BufferGeometry | null
   /** The cloth part it sits on (whose material it wears). */
   part: number
   /** Thread dashes along its sewn edges and its hem. */
   dashes: Matrix4[]
+  /** Its flap, built as a patch of its own over the mouth, or null. */
+  flap: BuiltPocket | null
+  /** Where the flap's button goes (a panel point), or null. */
+  flapButton: { x: number; y: number; size: number } | null
 }
 
 /**
  * A pocket laid on the garment. Null when its middle isn't on printable
  * cloth (a panel point off the model).
  */
-export function buildPocket({ pocket, scale, map, hosts }: { pocket: GarmentPocket; scale: PanelScale; map: SurfaceMap; hosts: readonly HostPart[] }): BuiltPocket | null {
+export function buildPocket({
+  pocket,
+  scale,
+  map,
+  hosts,
+  base = 0,
+}: {
+  pocket: GarmentPocket
+  scale: PanelScale
+  map: SurfaceMap
+  hosts: readonly HostPart[]
+  /** Stood off the cloth this much more (a flap over its pocket), metres. */
+  base?: number
+}): BuiltPocket | null {
   const middle = map.locate(pocket.panel, pocket.x, pocket.y)
 
   if (!middle) {
     return null
   }
+
+  const label = isLabel(pocket)
+  const edgeLift = base + (label ? LABEL_LIFT : POCKET_LIFT)
+  const puff = label ? LABEL_PUFF : POCKET_PUFF
 
   const host = hosts[middle.part]!
   const ring = resampleRing(pocketOutline(mmPocket(pocket)), EDGE_POINTS)
@@ -145,11 +189,11 @@ export function buildPocket({ pocket, scale, map, hosts }: { pocket: GarmentPock
 
   for (let k = 0; k < RINGS; k += 1) {
     const s = 1 - k / RINGS
-    const lift = POCKET_LIFT + POCKET_PUFF * (1 - s * s)
+    const lift = edgeLift + puff * (1 - s * s)
     rings.push(ring.map(([mx, my]) => push([mx * s, my * s], lift)))
   }
 
-  const centre = push([0, 0], POCKET_LIFT + POCKET_PUFF)
+  const centre = push([0, 0], edgeLift + puff)
 
   for (let k = 0; k < RINGS - 1; k += 1) {
     for (let n = 0; n < EDGE_POINTS; n += 1) {
@@ -167,8 +211,8 @@ export function buildPocket({ pocket, scale, map, hosts }: { pocket: GarmentPock
     indices.push(inner[n]!, inner[(n + 1) % EDGE_POINTS]!, centre)
   }
 
-  // The wall: the edge down to just above the cloth, all round.
-  const foot = ring.map((mm) => push(mm, 0.0002))
+  // The wall: the edge down to just above the cloth (or the pocket under a flap), all round.
+  const foot = ring.map((mm) => push(mm, base + 0.0002))
 
   for (let n = 0; n < EDGE_POINTS; n += 1) {
     const a = rings[0]![n]!
@@ -184,8 +228,116 @@ export function buildPocket({ pocket, scale, map, hosts }: { pocket: GarmentPock
   const facing = faceOut({ positions, normals, a: rings[1]![0]!, b: rings[1]![1]!, c: rings[2]![1]! })
   patch.setIndex(facing ? indices : flipWinding(indices))
 
-  const lip = lipGeometry({ pocket, ring, rings, positions, normals })
-  return { patch, lip, part: middle.part, dashes: pocketStitches({ pocket, scale, map, part: middle.part }) }
+  const lip = label ? null : lipGeometry({ pocket, ring, rings, positions, normals })
+  const shadow = shadowGeometry({ pocket, ring, scale, map, part: middle.part, base, edgeLift, puff })
+  const flapAt = !label && pocket.flap ? flapShape(mmPocket(pocket)) : null
+  // The flap: a patch of its own over the mouth, standing on the pocket, sewn along its top.
+  const flap = flapAt
+    ? buildPocket({
+        pocket: { id: `${pocket.id}-flap`, panel: pocket.panel, ...onPanelPoint({ pocket, scale, mm: [flapAt.x, flapAt.y] }), w: flapAt.w, h: flapAt.h, ...(flapAt.r ? { r: flapAt.r } : {}), sewn: ['top'], ...(pocket.color ? { color: pocket.color } : {}) },
+        scale,
+        map,
+        hosts,
+        base: base + POCKET_LIFT + puff * 0.6,
+      })
+    : null
+  const buttonMm = flapAt ? flapButtonAt(mmPocket(pocket)) : null
+  const flapButton = buttonMm ? { ...onPanelPoint({ pocket, scale, mm: buttonMm }), size: FLAP_BUTTON_MM + 3 } : null
+  return { patch, lip, shadow, part: middle.part, dashes: pocketStitches({ pocket, scale, map, part: middle.part, lift: edgeLift }), flap, flapButton }
+}
+
+function onPanelPoint({ pocket, scale, mm }: { pocket: Pick<GarmentPocket, 'x' | 'y'>; scale: PanelScale; mm: Point2 }) {
+  const [x, y] = onPanel({ pocket, scale, mm })
+  return { x, y }
+}
+
+/**
+ * The soft shadow a sewn-on pocket throws: a band on the cloth out from its
+ * edge, dark at the edge and gone a few millimetres out, and a band down
+ * inside each open edge, where the mouth falls into shade. Black with alpha
+ * in RGBA vertex colours.
+ */
+function shadowGeometry({ pocket, ring, scale, map, part, base, edgeLift, puff }: { pocket: GarmentPocket; ring: Point2[]; scale: PanelScale; map: SurfaceMap; part: number; base: number; edgeLift: number; puff: number }) {
+  const positions: number[] = []
+  const colors: number[] = []
+  const indices: number[] = []
+  const at = (mm: Point2, lift: number, alpha: number) => {
+    const [x, y] = onPanel({ pocket, scale, mm })
+    const hit = map.locate(pocket.panel, x, y)
+
+    if (!hit || hit.part !== part) {
+      return -1
+    }
+
+    positions.push(hit.point[0] + hit.normal[0] * lift, hit.point[1] + hit.normal[1] * lift, hit.point[2] + hit.normal[2] * lift)
+    colors.push(0, 0, 0, alpha)
+    return positions.length / 3 - 1
+  }
+  const quad = (a: number, b: number, c: number, d: number) => {
+    if (a >= 0 && b >= 0 && c >= 0 && d >= 0) indices.push(a, b, c, a, c, d)
+  }
+  // Out from each edge point, across the ring's own direction there.
+  const outward = ring.map((p, n) => {
+    const before = ring[(n - 1 + ring.length) % ring.length]!
+    const after = ring[(n + 1) % ring.length]!
+    const tx = after[0] - before[0]
+    const ty = after[1] - before[1]
+    const length = Math.hypot(tx, ty) || 1
+    // The ring winds anticlockwise: its outside is to the right of the way it runs.
+    const out: Point2 = [ty / length, -tx / length]
+    return out[0] * p[0] + out[1] * p[1] >= 0 ? out : ([-out[0], -out[1]] as Point2)
+  })
+  const edge = ring.map((p) => at(p, base + 0.00035, SHADOW_ALPHA))
+  const far = ring.map((p, n) => at([p[0] + outward[n]![0] * SHADOW_MM, p[1] + outward[n]![1] * SHADOW_MM], base + 0.00025, 0))
+
+  for (let n = 0; n < ring.length; n += 1) {
+    const m = (n + 1) % ring.length
+    quad(edge[n]!, far[n]!, far[m]!, edge[m]!)
+  }
+
+  // Inside the mouth: a band on the pocket's top just below each open edge.
+  if (!isLabel(pocket)) {
+    const open = ring.map((p) => !pocket.sewn.includes(edgeOf({ pocket, p })))
+    const depth = Math.min(MOUTH_SHADOW_MM, Math.min(pocket.w, pocket.h) / 3)
+    const rim = ring.map((p, n) => (open[n] ? at(p, edgeLift + 0.00015, MOUTH_SHADOW_ALPHA) : -1))
+    const inner = ring.map((p, n) => {
+      if (!open[n]) return -1
+      const s = Math.max(0, 1 - depth / Math.max(1, Math.hypot(p[0], p[1])))
+      return at([p[0] - outward[n]![0] * depth, p[1] - outward[n]![1] * depth], edgeLift + puff * (1 - s * s) + 0.00015, 0)
+    })
+
+    for (let n = 0; n < ring.length; n += 1) {
+      const m = (n + 1) % ring.length
+      if (open[n] && open[m]) quad(rim[n]!, rim[m]!, inner[m]!, inner[n]!)
+    }
+  }
+
+  // A pleat's crease down the middle, in the fold's own shade.
+  if (pocket.pleat) {
+    const top = pocket.h / 2 - (pocket.flap ? 0 : HEM_INSET_MM)
+    const steps = 12
+    const width = 2.2
+    const lift = (s: number) => edgeLift + puff * (1 - s * s) + 0.00015
+
+    for (let k = 0; k < steps; k += 1) {
+      const y0 = top - ((top + pocket.h / 2) * k) / steps
+      const y1 = top - ((top + pocket.h / 2) * (k + 1)) / steps
+      const s0 = Math.abs(y0) / (pocket.h / 2)
+      const s1 = Math.abs(y1) / (pocket.h / 2)
+      quad(at([-width, y0], lift(s0), 0), at([0, y0], lift(s0), 0.38), at([0, y1], lift(s1), 0.38), at([-width, y1], lift(s1), 0))
+      quad(at([0, y0], lift(s0), 0.38), at([width, y0], lift(s0), 0), at([width, y1], lift(s1), 0), at([0, y1], lift(s1), 0.38))
+    }
+  }
+
+  if (!indices.length) {
+    return null
+  }
+
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 4))
+  geometry.setIndex(indices)
+  return geometry
 }
 
 function faceOut({ positions, normals, a, b, c }: { positions: number[]; normals: number[]; a: number; b: number; c: number }) {
@@ -233,12 +385,13 @@ function lipGeometry({ pocket, ring, rings, positions, normals }: { pocket: Garm
   const at = (i: number) => new Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2])
   const normalAt = (i: number) => new Vector3(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2])
   // The fold's cross-section: up off the top, over, and down the outside (normal, inward) metres.
+  // Fuller than a single turn (client clip 5): a hem folded twice reads at a phone's distance.
   const fold: [number, number][] = [
-    [0, 0.0022],
-    [0.0008, 0.0015],
-    [0.0011, 0.0004],
-    [0.0007, -0.0004],
-    [0, -0.0006],
+    [0, 0.0034],
+    [0.0013, 0.0024],
+    [0.0018, 0.0007],
+    [0.0012, -0.0006],
+    [0, -0.0009],
   ]
 
   for (const indices of runs.filter((entry) => entry.length >= 2)) {
@@ -303,9 +456,18 @@ function hemLines(pocket: PatternPocket): Point2[][] {
 }
 
 /** Thread dashes along a pocket's sewn edges and its hem, on its top surface. */
-function pocketStitches({ pocket, scale, map, part }: { pocket: GarmentPocket; scale: PanelScale; map: SurfaceMap; part: number }) {
+function pocketStitches({ pocket, scale, map, part, lift }: { pocket: GarmentPocket; scale: PanelScale; map: SurfaceMap; part: number; lift: number }) {
   const flat = mmPocket(pocket)
-  const lines = [...pocketStitchRuns(flat, STITCH_INSET_MM), ...hemLines(flat)]
+  const label = isLabel(pocket)
+  const pleat = pocket.pleat
+    ? [-1, 1].map((side): Point2[] => [
+        [side * pocket.w * PLEAT_SHARE, pocket.h / 2 - 2],
+        [side * pocket.w * PLEAT_SHARE, -pocket.h / 2 + 8],
+      ])
+    : []
+  // A flap sewn along its top only: its free edges are topstitched too, as a flap's are.
+  const flapEdges = pocket.sewn.length === 1 && pocket.sewn[0] === 'top' ? pocketStitchRuns({ ...flat, sewn: ['right', 'bottom', 'left'] }, STITCH_INSET_MM) : []
+  const lines = label ? pocketStitchRuns(flat, LABEL_STITCH_INSET_MM) : [...pocketStitchRuns(flat, STITCH_INSET_MM), ...hemLines(flat), ...pleat, ...flapEdges]
   const dashes: Matrix4[] = []
   const surface = (mm: Point2) => {
     const [x, y] = onPanel({ pocket, scale, mm })
@@ -327,7 +489,7 @@ function pocketStitches({ pocket, scale, map, part }: { pocket: GarmentPocket; s
       const b = surface(pointAlong(line, cumulative, d + DASH_MM))
 
       if (a && b) {
-        dashes.push(dashMatrix({ a, b, lift: POCKET_LIFT + 0.0004 }))
+        dashes.push(dashMatrix({ a, b, lift: lift + 0.0004 }))
       }
     }
   }
@@ -346,7 +508,7 @@ export function dashMatrix({ a, b, lift }: { a: SurfaceHit; b: SurfaceHit; lift:
   const side = new Vector3().crossVectors(normal, along).normalize()
   const up = new Vector3().crossVectors(along, side)
   const centre = p0.add(p1).multiplyScalar(0.5)
-  return new Matrix4().compose(centre, new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(along, side, up)), new Vector3(length, 0.0007, 0.0006))
+  return new Matrix4().compose(centre, new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(along, side, up)), new Vector3(length, THREAD_WIDE, THREAD_HIGH))
 }
 
 function pointAlong(line: readonly Point2[], cumulative: number[], d: number): Point2 {
@@ -372,24 +534,41 @@ export function onPocket({ pockets, panel, x, y, scale }: { pockets: readonly Ga
   })
 }
 
-export type ButtonShapes = { body: BufferGeometry; holes: BufferGeometry; thread: BufferGeometry }
+export type ButtonShapes = { body: BufferGeometry; holes: BufferGeometry; thread: BufferGeometry; shadow: BufferGeometry }
 
-/** One four-hole button, 15 mm across, its face up +y: the body, its holes and the thread crossing them. */
+/**
+ * The lathe profile of a four-hole button 15 mm across, (radius, height)
+ * metres: a dished face, a raised rim and a bevel down to a rounded foot,
+ * so light catches the rim and the face sits in its shade.
+ */
+export const BUTTON_PROFILE: readonly (readonly [number, number])[] = [
+  [0, 0.0009],
+  [0.0036, 0.00095],
+  [0.0047, 0.0013],
+  [0.0056, 0.002],
+  [0.0063, 0.0023],
+  [0.0069, 0.0021],
+  [0.0074, 0.0015],
+  [0.0076, 0.0007],
+  [0.0073, 0.0001],
+  [0.0066, 0],
+]
+
+/** One four-hole button, 15 mm across, its face up +y: the body, its holes, the thread crossing them and the shadow under it. */
 export function buttonShapes(): ButtonShapes {
-  const profile = [
-    [0, 0.0011],
-    [0.0045, 0.001],
-    [0.0062, 0.0018],
-    [0.0072, 0.0016],
-    [0.0075, 0.0004],
-    [0.0069, 0],
-  ].map(([r, h]) => new Vector2(r, h))
-  const body = new LatheGeometry(profile, 28)
-  const hole = (x: number, z: number) => new CylinderGeometry(0.0007, 0.0007, 0.0003, 10).translate(x, 0.00115, z)
+  const body = new LatheGeometry(
+    BUTTON_PROFILE.map(([r, h]) => new Vector2(r, h)),
+    36,
+  )
+  // Holes sunk into the dish: dark wells wide enough to read.
+  const hole = (x: number, z: number) => new CylinderGeometry(0.00085, 0.00085, 0.0003, 12).translate(x, 0.00085, z)
   const holes = merged([hole(0.0018, 0.0018), hole(-0.0018, 0.0018), hole(0.0018, -0.0018), hole(-0.0018, -0.0018)])
-  const bar = (angle: number) => new BoxGeometry(0.0052, 0.0005, 0.0006).rotateY(angle).translate(0, 0.0013, 0)
+  const bar = (angle: number) => new BoxGeometry(0.0054, 0.0006, 0.0007).rotateY(angle).translate(0, 0.00115, 0)
   const thread = merged([bar(Math.PI / 4), bar(-Math.PI / 4)])
-  return { body, holes, thread }
+  // A square under the button, a little larger; its texture fades from the middle.
+  const size = 0.0076 * 2 * 1.55
+  const shadow = new PlaneGeometry(size, size).rotateX(-Math.PI / 2).translate(0, -0.0002, 0)
+  return { body, holes, thread, shadow }
 }
 
 /** Indexed shapes as one (positions and normals), instead of three's BufferGeometryUtils for two calls. */
@@ -417,7 +596,10 @@ function merged(parts: BufferGeometry[]) {
  * Where a button goes: on the cloth (or the pocket under it), its face along
  * the cloth's normal and its holes square to the panel. Null off the cloth.
  */
-export function buttonMatrix({ button, map, scale, raised }: { button: GarmentButton; map: SurfaceMap; scale: PanelScale; raised: boolean }) {
+/** How far a flap's button stands off the cloth: on the flap, on the pocket. */
+export const FLAP_BUTTON_LIFT = POCKET_LIFT * 2 + POCKET_PUFF * 1.1
+
+export function buttonMatrix({ button, map, scale, raised, lift }: { button: Pick<GarmentButton, 'panel' | 'x' | 'y' | 'size'>; map: SurfaceMap; scale: PanelScale; raised: boolean; lift?: number }) {
   const hit = map.locate(button.panel, button.x, button.y)
 
   if (!hit) {
@@ -436,7 +618,7 @@ export function buttonMatrix({ button, map, scale, raised }: { button: GarmentBu
   tangent.normalize()
   const side = new Vector3().crossVectors(tangent, normal).normalize()
   const s = button.size / 15
-  const position = new Vector3(...hit.point).addScaledVector(normal, (raised ? POCKET_LIFT + POCKET_PUFF : 0) + 0.0003)
+  const position = new Vector3(...hit.point).addScaledVector(normal, (lift ?? (raised ? POCKET_LIFT + POCKET_PUFF : 0)) + 0.0003)
   return new Matrix4().compose(position, new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(tangent, normal, side)), new Vector3(s, 1, s))
 }
 
