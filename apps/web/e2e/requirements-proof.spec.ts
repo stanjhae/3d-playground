@@ -84,7 +84,8 @@ test('sign-in by keyboard: a wrong code is recoverable, a used one is refused, s
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/studio$/)
   await passTermsGate({ page })
-  await expect(page.getByText(email)).toBeVisible()
+  // In the header menu and under Account settings.
+  await expect(page.getByText(email).first()).toBeVisible()
 
   // Sign-out ends the local session and takes the account off the screen.
   await page.getByRole('button', { name: 'Sign out' }).click()

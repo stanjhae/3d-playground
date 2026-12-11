@@ -86,7 +86,8 @@ test('Shift-click, a drag-box and a group drag pick and move several items, and 
   await expect(all).toBeVisible()
 
   // A drag on one of them moves them all, as one undo step.
-  const undo = page.getByRole('button', { name: /^Undo/ })
+  // The toolbar's Undo, not the one a delete notice offers.
+  const undo = page.locator('button:not([data-studio-notice] *)').and(page.getByRole('button', { name: /^Undo/ }))
   const two = await onFront({ page, x: 50, y: 55 })
   await page.mouse.move(two.x, two.y)
   await page.mouse.down()

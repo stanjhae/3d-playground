@@ -219,6 +219,8 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
   // Placed on the garment in one action.
   await board({ page }).getByRole('button', { name: 'Image on the mood board' }).click()
   await board({ page }).getByRole('button', { name: 'Place on garment' }).click()
+  // A board image going onto the garment asks the rights question once, like any upload.
+  await page.getByRole('button', { name: 'I own it or may use it' }).click()
   await poll(async () => (await headContent({ page })).panels.front!.layers.filter((layer) => layer.assetId === image.assetId).length).toBe(1)
 
   // Or dragged onto the cloth.
