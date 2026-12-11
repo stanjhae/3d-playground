@@ -118,7 +118,9 @@ test('a session the server ended is explained; signing out is not', async ({ pag
 
   await account({ page, label: 'chose' })
   await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page).toHaveURL(/\/sign-in/)
+  // Signing out on purpose ends on the home page, not the sign-in form.
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
   await expect(page.getByText('Your session ended.')).toHaveCount(0)
 })
 
