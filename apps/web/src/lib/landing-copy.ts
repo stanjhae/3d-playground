@@ -166,7 +166,8 @@ export const LANDING_COPY = {
       },
       {
         id: 'graphics',
-        claim: 'concept' as ClaimState,
+        // Working: the curated library and uploads are in the studio and on the hero (R1, settled 11 Dec).
+        claim: 'working' as ClaimState,
         name: 'Graphics',
         title: 'Start from a mark.',
         body: 'A curated library of crosses, flames and shapes, or upload your own image.',

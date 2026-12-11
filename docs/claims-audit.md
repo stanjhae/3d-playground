@@ -44,7 +44,7 @@ Listed top to bottom, as a visitor sees them with the flag off. Copy lives in `s
 
 ### Landing (rebuilt 12 Nov 2026)
 
-All landing copy is in `src/lib/landing-copy.ts`; the live page (`src/routes/index.tsx`) and the prerendered HTML (`src/prerender/landing.tsx`, written into `dist/index.html` by `scripts/prerender-landing.mjs`) render the same components. The prerender refuses to write a page that matches the forbidden claims (`src/lib/claims-patterns.ts`, shared with `e2e/claims.spec.ts`), and `src/lib/landing.test.ts` checks every string. Blocks marked `data-claim="concept"` must carry the Concept preview badge, which both tests check.
+All landing copy is in `src/lib/landing-copy.ts`; the live page (`src/routes/index.tsx`) and the prerendered HTML (`src/prerender/landing.tsx`, written into `dist/index.html` by `scripts/prerender-landing.mjs`) render the same components. The prerender refuses to write a page that matches the forbidden claims (`src/lib/claims-patterns.ts`, shared with `e2e/claims.spec.ts`), and `src/lib/landing.test.ts` checks every string. Blocks marked `data-claim="concept"` must carry the Concept preview badge, which both tests check. Since 11 Dec the landing has none: the last, the Features Graphics card, was working, so its badge went, and the tests now also check that no working block wears one.
 
 #### Header and footer (`src/components/site/LandingHeader.tsx`, `src/components/landing/LandingFooter.tsx`)
 
@@ -61,20 +61,23 @@ All landing copy is in `src/lib/landing-copy.ts`; the live page (`src/routes/ind
 | --- | --- | --- |
 | "3D T-shirt studio · Early alpha" | Working | |
 | "Sketch it. See it in 3D. Put it to the vote." | Working | Drawing and 3D: WA0008. Voting: one vote per account on a published design (WA0028). |
-| "Draw, type or drop a graphic on a T-shirt and watch it change in 3D as you go. No pattern-making, nothing to install. Try it right here, no sign-up." | Working | Typing is in the studio; the hero pad draws and drops graphics without an account. "Realistic" is gone (R4 settled by removal). |
+| "Draw, type or drop a graphic on a T-shirt and watch it change in 3D as you go. No pattern-making, nothing to install. Try it right here, no sign-up." | Working | Since 11 Dec the hero does all three without an account: the pad draws, "Type a word" types, the tiles drop graphics (`HeroToolDock.tsx`, `e2e/landing-demo.spec.ts`). "Realistic" is gone (R4 settled by removal). |
 | "Start creating" + "Sign in with an email code. Your sketch comes with you." | Working | A visitor who drew or dropped a graphic hands it over (`handOffLandingDesign`, `landing-handoff.ts`); My Studio offers "Create from your landing design" (`e2e/landing-import.spec.ts`). |
 | Proof row: "Front, back and both sleeves · Private until you publish · Runs in your browser" | Working | WA0008, WA0022. |
 | Pad "Draw here — it lands on the front of the tee", five inks, Front/Back/Right sleeve/Left sleeve (the studio's names and order), "Live", "Drag to turn it", "Spin it in 3D" | Working | The pad writes strokes to the document the hero renders. |
-| "Drop a graphic" (three marks), "Drag onto the tee or the pad" (touch: "Tap one to add it to the tee", 11 Dec) | Working | Curated SVGs, not AI. A drop lands where it is let go on the 3D tee or the pad. The hero's badge was removed on 18 Nov (founder feedback: it works); R1 still stands for the studio's panel. |
-| Poster image | Working | Baked from the live scene by `pnpm poster`; project-made. |
+| "Drop a graphic" (three marks), "Drag onto the tee or the pad" (touch: "Tap one to add it to the tee", 11 Dec) | Working | Curated SVGs, not AI. A drop lands where it is let go on the 3D tee or the pad. The hero's badge was removed on 18 Nov (founder feedback: it works), and the Features card's on 11 Dec; R1 still stands for the studio's panel. |
+| "Type a word" (11 Dec): "It goes on the front, in the ink picked." (and each side) | Working | `setLandingWord` (`landing-demo.ts`): one word a side, up to 16 letters, in the ink picked, on the side in view; Start creating carries it into the studio (`visitorAdditions`). Pinned in `e2e/landing-demo.spec.ts`. The word stays in the page: no event carries it (`landing_demo_used` says only `word_typed`). |
+| Strip "This is a taste. In the studio:" (11 Dec): "Brush, eraser and fill", "Fabrics, stripes and check", "Pockets and buttons", "N garments to start from", "Your own images", "Draw your own garment · In development", Start creating | Working | Each picture is a real capture of the editor (`e2e/landing-strip-captures.spec.ts`, `public/landing/studio-*.webp`). The count is the studio's own list (`listRailGarments`). Pockets and buttons show only where `VITE_FLP_TRIMS` is on, and Draw your own garment only where `VITE_FLP_SKETCH` is on (`studioStripItems`), both on for beta; Draw your own garment says "In development", as the studio does. |
+| Poster image | Working | Baked from the live scene by `pnpm poster`; project-made. Since 11 Dec the demo starts calmer (`cross-flame-demo.ts`): a small crown on the chest and FLV at the back of the neck, in place of the cross, flames and FLV across the front. |
 
 #### How it works (`#flow`), Features (`#features`), Voting (`#vote`)
 
 | Claim | State | Evidence |
 | --- | --- | --- |
+| "How it works" clip (11 Dec): a 20 s recording of the studio, two lines and the word MAISON drawn on the flat front reaching the 3D tee, which then turns; "Recorded in the studio: …" | Working | Recorded by `e2e/demo-recording.spec.ts` (`RECORD=landing`) in the studio as it is, baked by `scripts/bake-landing-clip.mjs`. No sound track; it plays muted, only in view, and not under reduced motion until Play. |
 | "From idea to garment to crowd." 01 Idea, 02 Garment, 03 Crowd ("Publish it to Vote and collect votes, or keep it to a private link.") | Working | Brush, eraser, fill, words, curated graphics and PNG/JPEG uploads; four panels; publishing with a page and link preview. Published to Vote ("Everyone") it has the share card and a vote button; link-only (the first-publish default since 9 Dec, `FIRST_PUBLISH_AUDIENCE`) has neither, and the publish review now says so ("Who can vote on it"). Until 10 Dec this row and the Voting and FAQ lines read "Publish a link. Collect votes" and "Each published design has a vote button", untrue for a link-only design (beta audit P0-2). |
 | Words: text layers in a choice of type faces, exact position and size | Working | `text-faces.ts`, `TechInspector.tsx`. |
-| Graphics: curated library or your own image | Working, with a concept badge | R1. |
+| Graphics: curated library or your own image | Working | The Concept preview badge was removed on 11 Dec, in the client feedback round: the feature works. R1 settled for the landing. |
 | Layers: reorder, lock, mirror, snap, undo and redo | Working | `editor-store.ts`, `PaintToolbar.tsx`. |
 | Live 3D: every side, solid/stripes/check, versions save as you go | Working | WA0003, autosave and `VersionRail.tsx`. |
 | Voting section text and illustrated share card ("By you · version 1", a Vote button with **no** count) | Working; card labelled "Illustration" | WA0022, WA0028. "Vote counts come from real accounts, never seeded." The card's Vote button toggles locally and sends nothing. |
@@ -147,6 +150,12 @@ Each asks for an honest Pass or Fail from the founder on the live URL. This docu
 - **6 Nov:** UI overhaul. No new claims. The tee is no longer called oversized or drop-shouldered.
 - **11 Nov:** this refresh. See below.
 
+## Changed on 11 Dec 2026 (client feedback, Phase 7)
+
+- The hero demo stays, and says more of what the studio does: "Type a word" in the dock, the strip "This is a taste. In the studio:" with real captures and its own Start creating, and a recorded clip in How it works. Each is a row above.
+- The demo starts calmer (a small crown, FLV at the back), and the poster was baked again from it; its description says so.
+- The Features Graphics card lost its Concept preview badge (R1, landing).
+
 ## Changed on 12 Nov 2026
 
 - The landing was rebuilt around one story for aspiring designers (sketch → 3D → vote), with every word in `landing-copy.ts` and a prerendered copy for search engines and first paint. See "Landing" above for each claim. "Realistic" was dropped (R4).
@@ -173,7 +182,7 @@ The eight questions from the first audit, as the code now stands:
 
 ## Still open for the owner
 
-- **R1. Badges on working graphics.** The hero's Graphics panel and the studio's Graphics panel carry a Concept preview badge, but both work. Keep the badges until the graphics rights are cleared (R3), then remove them?
+- **R1. Badges on working graphics.** The studio's Graphics panel carries a Concept preview badge, but it works. Keep it until the graphics rights are cleared (R3), then remove it? On the landing it is settled: the hero's badge went on 18 Nov and the Features card's on 11 Dec, in the client feedback round.
 - **R2. Waitlist wording.** Accept "Leave your email to hear when there's news. There's no invite or date yet.", or give new wording.
 - **R3. Rights to `public/graphics/*`** (#138). They are shown on the landing and in the studio.
 - ~~**R4. "Realistic 3D garment"**~~ Settled 12 Nov by removal: the rebuilt landing never says "realistic".

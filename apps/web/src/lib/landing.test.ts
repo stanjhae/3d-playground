@@ -171,9 +171,12 @@ describe('prerendered landing', () => {
     expect(body).not.toContain('href="/studio"')
   })
 
-  it('badges every concept', () => {
+  it('badges every concept, and no working feature', () => {
     const concepts = body.split('data-claim="concept"').slice(1)
-    expect(concepts.length).toBeGreaterThan(0)
+    // Every landing feature works today (the Graphics badge went on 11 Dec, R1); a concept added later must wear its badge.
+    if (concepts.length === 0) {
+      expect(body).not.toMatch(/Concept Preview/i)
+    }
 
     for (const after of concepts) {
       expect(after.slice(0, 4000)).toMatch(/Concept Preview/i)

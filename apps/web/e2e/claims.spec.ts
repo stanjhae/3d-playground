@@ -57,8 +57,9 @@ test('the landing and all its sections make no claim the alpha cannot back, and 
   await expectNoClaims({ page, name: 'landing' })
 
   // Every concept on the page wears its badge (docs/claims-audit.md, R1).
+  // None today (the Graphics card's badge went on 11 Dec); a concept added later must wear its badge.
   const concepts = page.locator('[data-claim="concept"]')
-  expect(await concepts.count()).toBeGreaterThan(0)
+  await expect(page.locator('[data-claim="working"]').getByText('Concept preview')).toHaveCount(0)
 
   for (const concept of await concepts.all()) {
     await expect(concept.getByText('Concept preview')).toBeVisible()
