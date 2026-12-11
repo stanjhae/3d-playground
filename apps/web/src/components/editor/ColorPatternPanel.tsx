@@ -23,8 +23,8 @@ import {
   writeMaterialsTab,
 } from '../../lib/studio-chrome-prefs'
 import {
+  choiceClass,
   chromeKickerClass,
-  chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { BasePatternControls } from './BasePatternControls'
@@ -184,7 +184,7 @@ export function ColorPatternPanel() {
       <div
         role="tablist"
         aria-label="Materials"
-        className="grid grid-cols-3 gap-1 rounded-xl border border-flv-line p-1"
+        className="grid grid-cols-3 gap-1.5"
         onKeyDown={(event: KeyboardEvent) => {
           const next = materialsTabForKey({ tab, key: event.key })
 
@@ -207,10 +207,7 @@ export function ColorPatternPanel() {
             aria-controls={`${ids}-panel`}
             tabIndex={tab === id ? 0 : -1}
             onClick={() => choose({ tab: id })}
-            className={cn('min-h-10 rounded-lg font-body text-sm transition-colors', {
-              'bg-flv-soft font-medium text-flv-accent': tab === id,
-              'text-flv-muted hover:text-flv-ink': tab !== id,
-            })}
+            className={choiceClass({ selected: tab === id })}
           >
             {MATERIALS_TAB_LABELS[id]}
           </button>
@@ -270,16 +267,7 @@ export function ColorPatternPanel() {
                   onClick={() => {
                     setBasePattern({ patternId: pattern.id })
                   }}
-                  className={cn(
-                    'relative flex min-h-14 items-end rounded-xl border px-2 py-2',
-                    chromeTextClass(),
-                    {
-                      'border-flv-accent text-flv-accent':
-                        basePatternId === pattern.id,
-                      'border-flv-line text-flv-muted hover:text-flv-accent':
-                        basePatternId !== pattern.id,
-                    },
-                  )}
+                  className={cn(choiceClass({ selected: basePatternId === pattern.id, shape: 'tile' }), 'relative flex min-h-14 items-end px-2 py-2')}
                 >
                   {basePatternId === pattern.id ? (
                     <span className="absolute top-1 right-1 text-flv-accent">✓</span>
@@ -322,16 +310,7 @@ export function ColorPatternPanel() {
                   onClick={() => {
                     setBaseFinish({ finishId: finishOption.id })
                   }}
-                  className={cn(
-                    'relative flex min-h-12 items-end rounded-xl border px-2 py-2',
-                    chromeTextClass(),
-                    {
-                      'border-flv-accent text-flv-accent':
-                        baseFinishId === finishOption.id,
-                      'border-flv-line text-flv-muted hover:text-flv-accent':
-                        baseFinishId !== finishOption.id,
-                    },
-                  )}
+                  className={cn(choiceClass({ selected: baseFinishId === finishOption.id, shape: 'tile' }), 'relative flex min-h-12 items-end px-2 py-2')}
                 >
                   {baseFinishId === finishOption.id ? (
                     <span className="absolute top-1 right-1 text-flv-accent">✓</span>

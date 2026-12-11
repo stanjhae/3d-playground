@@ -11,7 +11,7 @@ import {
   offeredFabricIds,
 } from '../../lib/fabrics'
 import { useGarmentMaterialProbe } from '../../lib/garment-material-probe'
-import { chromeTextClass } from '../../lib/studio-chrome'
+import { choiceClass } from '../../lib/studio-chrome'
 
 /**
  * The picker's buttons: each base fabric in `order` that this build offers
@@ -80,10 +80,7 @@ export function FabricGrid({
               setBaseFabric({ fabricId: id })
               onPicked?.({ name: preset.name })
             }}
-            className={cn('relative flex min-h-11 items-center gap-2 rounded-xl border px-2 py-1.5', chromeTextClass(), {
-              'border-flv-accent text-flv-accent': selected,
-              'border-flv-line text-flv-ink hover:text-flv-accent': !selected,
-            })}
+            className={cn(choiceClass({ selected, shape: 'tile' }), 'relative flex items-center gap-2 px-2 py-1.5')}
           >
             <span
               aria-hidden

@@ -15,6 +15,7 @@ import { selectedTextLayer } from '../../lib/layer-hit'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
 import { INK_COLORS, TYPE_SIZES } from '../../lib/paint-colors'
 import {
+  choiceClass,
   chromeMutedClass,
   chromeTextClass,
   railFrameClass,
@@ -36,13 +37,6 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
 import { track } from '../../lib/assumption-events'
-
-function toolButtonClass({ selected }: { selected: boolean }) {
-  return cn('min-h-11 border px-3', chromeTextClass(), {
-    'border-flv-accent text-flv-accent': selected,
-    'border-flv-line text-flv-muted hover:text-flv-accent': !selected,
-  })
-}
 
 export function PaintToolbar({
   tools = 'all',
@@ -165,7 +159,7 @@ export function PaintToolbar({
       {showInk ? (
         <>
           {/* One segmented bar of icons; each names itself on hover, by keyboard and to screen readers. */}
-          <div role="toolbar" aria-label="Brush tools" className="flex items-center gap-1 rounded-xl border border-flv-line bg-white p-1">
+          <div role="toolbar" aria-label="Brush tools" className="flex items-center gap-1 rounded-xl border border-flv-field-line/70 bg-flv-line/40 p-1">
             {(
               [
                 {
@@ -226,9 +220,9 @@ export function PaintToolbar({
                   data-tip={tool.tip}
                   data-shortcut={tool.shortcut}
                   onClick={tool.press}
-                  className={cn('flex min-h-10 flex-1 items-center justify-center rounded-lg transition-colors', {
-                    'bg-flv-soft text-flv-accent': tool.on,
-                    'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !tool.on,
+                  className={cn('flex min-h-11 flex-1 items-center justify-center rounded-lg transition-colors', {
+                    'bg-flv-accent text-white': tool.on,
+                    'text-flv-ink hover:bg-flv-soft': !tool.on,
                   })}
                 >
                   <Icon aria-hidden className="size-5" />
@@ -242,7 +236,7 @@ export function PaintToolbar({
               aria-expanded={confirmingClear}
               data-tip={`Clear ink on the ${panelLabel.toLowerCase()}`}
               onClick={() => setConfirmingClear(true)}
-              className="flex min-h-10 flex-1 items-center justify-center rounded-lg text-flv-muted transition-colors hover:bg-flv-soft hover:text-flv-accent"
+              className="flex min-h-11 flex-1 items-center justify-center rounded-lg text-flv-ink transition-colors hover:bg-flv-soft hover:text-flv-accent"
             >
               <Trash2 aria-hidden className="size-5" />
             </button>
@@ -260,7 +254,7 @@ export function PaintToolbar({
                 type="button"
                 autoFocus
                 onClick={() => setConfirmingClear(false)}
-                className={toolButtonClass({ selected: false })}
+                className={choiceClass({ selected: false })}
               >
                 Cancel
               </button>
@@ -270,7 +264,7 @@ export function PaintToolbar({
                   clearInk({ panel: paintPanel })
                   setConfirmingClear(false)
                 }}
-                className={toolButtonClass({ selected: true })}
+                className={choiceClass({ selected: true })}
               >
                 Clear {panelLabel.toLowerCase()}
               </button>
@@ -481,10 +475,7 @@ export function PaintToolbar({
               onClick={() => {
                 addPattern({ patternId: 'stripe' })
               }}
-              className={cn(
-                'min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent',
-                chromeTextClass(),
-              )}
+              className={choiceClass({ selected: false })}
             >
               {HOUSE_COPY.stripe}
             </button>
@@ -493,10 +484,7 @@ export function PaintToolbar({
               onClick={() => {
                 addPattern({ patternId: 'check' })
               }}
-              className={cn(
-                'min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent',
-                chromeTextClass(),
-              )}
+              className={choiceClass({ selected: false })}
             >
               {HOUSE_COPY.check}
             </button>
@@ -538,7 +526,7 @@ export function PaintToolbar({
               type="button"
               disabled={!typeDraft.trim()}
               onClick={addWord}
-              className={cn(buttonClass({ variant: 'primary' }), 'flex-1 rounded-none')}
+              className={cn(buttonClass({ variant: 'primary' }), 'flex-1 rounded-lg')}
             >
               {HOUSE_COPY.addText}
             </button>
@@ -549,7 +537,7 @@ export function PaintToolbar({
               }}
               aria-pressed={paintTool === 'type'}
               className={cn(
-                'inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 border-2 px-3 font-body text-sm font-medium',
+                'inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border-2 px-3 font-body text-sm font-medium',
                 paintTool === 'type' ? 'border-flv-accent bg-flv-soft text-flv-accent' : 'border-flv-ink bg-white text-flv-ink hover:border-flv-accent hover:text-flv-accent',
               )}
             >
@@ -592,10 +580,7 @@ export function PaintToolbar({
                     }
                   }}
                   style={{ fontFamily: `"${info.family}", ${info.fallback}`, fontWeight: info.weight }}
-                  className={cn('min-h-11 border px-2 text-base', {
-                    'border-flv-accent text-flv-accent': textFace === face,
-                    'border-flv-line text-flv-ink hover:text-flv-accent': textFace !== face,
-                  })}
+                  className={cn(choiceClass({ selected: textFace === face }), 'px-2 text-base')}
                 >
                   {info.label}
                 </button>
@@ -617,10 +602,7 @@ export function PaintToolbar({
                     })
                   }
                 }}
-                className={cn('min-h-11 flex-1 border', chromeTextClass(), {
-                  'border-flv-accent text-flv-accent': textScale === size.scale,
-                  'border-flv-line text-flv-muted': textScale !== size.scale,
-                })}
+                className={cn(choiceClass({ selected: textScale === size.scale }), 'flex-1 px-1')}
               >
                 {size.label}
               </button>

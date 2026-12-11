@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
-import { railFrameClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { choiceClass, railFrameClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { announce } from '../../lib/studio-announcer'
 import {
   BUTTON_SWATCHES,
@@ -131,7 +131,7 @@ export default function TrimsPanel() {
             data-trim-add={kind}
             // A keyboard press (no pointer, so `detail` 0) places it at once; a click waits for one on a side or the garment.
             onClick={(event) => add(kind, event.detail === 0)}
-            className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': placing === kind })}
+            className={choiceClass({ selected: placing === kind })}
           >
             {placing === kind ? PLACEMENT_COPY.trimPlacing({ touch }) : kind === 'pocket' ? 'Add pocket' : 'Add button'}
           </button>
@@ -181,7 +181,7 @@ export default function TrimsPanel() {
                   }
                 }}
                 tabIndex={on ? 0 : -1}
-                className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': on })}
+                className={choiceClass({ selected: on })}
               >
                 {style[0]!.toUpperCase() + style.slice(1)}
               </button>

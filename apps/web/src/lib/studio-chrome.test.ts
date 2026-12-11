@@ -25,6 +25,7 @@ import {
   STUDIO_RIGHT_BOARD,
   moodBoardDockClass,
   studioCameraBarClass,
+  choiceClass,
 } from './studio-chrome'
 
 describe('nextClothOpen', () => {
@@ -216,5 +217,28 @@ describe('the studio workspace (2 Dec)', () => {
     expect(studioLayersDockClass({ collapsed: true })).toContain('h-10')
     expect(studioLayersDockClass({ collapsed: true })).not.toContain('min-h-28')
     expect(studioLayersDockHeaderClass()).toContain('h-10')
+  })
+})
+
+describe('choiceClass (client photos 6, 9, 11)', () => {
+  test('an unchosen choice is bordered and lightly filled, so it reads as clickable', () => {
+    const plain = choiceClass({ selected: false })
+    expect(plain).toContain('border')
+    expect(plain).toContain('bg-flv-line/40')
+    expect(plain).toContain('min-h-11')
+    expect(plain).not.toContain('bg-flv-accent')
+  })
+
+  test('the chosen one is solid accent with white words', () => {
+    const chosen = choiceClass({ selected: true })
+    expect(chosen).toContain('bg-flv-accent')
+    expect(chosen).toContain('text-white')
+  })
+
+  test('a picture tile keeps its picture readable when chosen: accent ring, light fill', () => {
+    const tile = choiceClass({ selected: true, shape: 'tile' })
+    expect(tile).toContain('ring-flv-accent')
+    expect(tile).not.toContain('bg-flv-accent ')
+    expect(tile).not.toContain('text-white')
   })
 })

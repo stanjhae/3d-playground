@@ -23,7 +23,7 @@ import {
   placement,
   svgTransform,
 } from '../../lib/sketch/underlay'
-import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { choiceClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { PAPER_CAPTURE } from '../../lib/studio-flags'
 import { PatternPreview } from './PatternPreview'
 import type { Traced } from './PhotoCapture'
@@ -386,7 +386,7 @@ export default function SketchStudio({
                     key={id}
                     type="button"
                     aria-pressed={tool === id}
-                    className={cn(quietButton, tool === id && 'border-flv-accent text-flv-accent')}
+                    className={choiceClass({ selected: tool === id })}
                     onClick={() => setTool(id)}
                   >
                     {label}
