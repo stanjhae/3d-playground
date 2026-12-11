@@ -61,11 +61,21 @@ export function panelTriangles({
 export const usePanelShapes = create<{
   src: string | null
   shapes: Partial<Record<PanelId, number[]>>
+  /**
+   * The model whose shapes are on their way (`PanelShapeLoader` waiting on
+   * it), so a flat side shows no cloth until it can clip it, rather than
+   * colour filling the whole box for the seconds a model takes to load.
+   * Cleared when it loads, and when it fails (the side then shows the box).
+   */
+  pending: string | null
   setShapes: ({ src, shapes }: { src: string; shapes: Partial<Record<PanelId, number[]>> }) => void
+  setPending: ({ src }: { src: string | null }) => void
 }>()((set) => ({
   src: null,
   shapes: {},
+  pending: null,
   setShapes: ({ src, shapes }) => set({ src, shapes }),
+  setPending: ({ src }) => set({ pending: src }),
 }))
 
 /**

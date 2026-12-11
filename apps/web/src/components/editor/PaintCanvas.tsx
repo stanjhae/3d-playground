@@ -20,7 +20,7 @@ import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
 import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { pickTappedLayer } from '../../lib/tap-pick'
 import { OFF_GARMENT, panelOutline, panelShapeMask, usePanelShapes } from '../../lib/panel-shape'
-import { PanelShapeLoader } from './PanelShapeLoader'
+import { PanelShapeLoader, PanelShapePending } from './PanelShapeLoader'
 import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, carriesUpload, droppedGraphic, droppedUpload } from '../../lib/graphic-drag'
 import { type PanelGuides, panelGuides } from '../../lib/panel-guides'
 import { SNAP_PIXELS, type SnapGuide, snapMove, snapRotation, snapTargets } from '../../lib/panel-snap'
@@ -305,6 +305,7 @@ function paintPanelSurface({
   rects,
   ground,
   mask = null,
+  shapePending = false,
   stroke = null,
   outline = null,
   outlineColor,
@@ -323,6 +324,12 @@ function paintPanelSurface({
    * are clipped to it, with a plain neutral off the garment.
    */
   mask?: HTMLCanvasElement | null
+  /**
+   * The garment's shape is still loading: the side shows the plain neutral
+   * and no cloth yet, so colour never fills the whole box first (CI trace,
+   * 12 Dec: a striped hoodie's front painted edge to edge until its model loaded).
+   */
+  shapePending?: boolean
   /** The stroke being drawn on this side: where it runs off the garment it shows faintly, as not printed. */
   stroke?: Stroke | null
   /** The garment's silhouette line (`panelOutline`); absent, the panel's edge is outlined. */
@@ -348,7 +355,10 @@ function paintPanelSurface({
     rects,
   })
 
-  if (mask) {
+  if (shapePending && !mask) {
+    context.fillStyle = OFF_GARMENT
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  } else if (mask) {
     // Off the garment, a plain neutral; on it, the cloth and its prints,
     // clipped to the shape, so no colour lies outside it (client, red dress).
     context.fillStyle = OFF_GARMENT
@@ -794,6 +804,10 @@ function PaintSurface({
   const [readoutAt, setReadoutAt] = useState<{ x: number; y: number } | null>(null)
   const shapes = usePanelShapes((state) => state.shapes)
   const shapeSrc = usePanelShapes((state) => state.src)
+  const pendingShapeSrc = usePanelShapes((state) => state.pending)
+  const modelShape = documentState.modelSrc && shapeSrc === documentState.modelSrc ? shapes[panel] : undefined
+  // The garment's shape: clipped to it, still loading it (no cloth shown yet), or none (the panel's box).
+  const shapeState = modelShape ? 'shaped' : documentState.modelSrc && pendingShapeSrc === documentState.modelSrc ? 'pending' : 'box'
   const liveStroke = useEditorStore((state) => (state.activeStroke?.panel === panel ? state.activeStroke : null))
   const outlineOnly = useEditorStore((state) => state.outlineOnly)
   const ground = outlineOnly ? OUTLINE_GROUND : clothColorOf({ document: documentState })
@@ -918,6 +932,7 @@ function PaintSurface({
       multi: multiLayers,
       rects: documentState.panelUv,
       ground,
+      shapePending: !triangles && shapeState === 'pending',
       mask:
         modelSrc && triangles
           ? panelShapeMask({ src: modelSrc, panel, triangles, width: canvas.width, height: canvas.height })
@@ -938,7 +953,7 @@ function PaintSurface({
       outlineColor,
       hover: hoverHandle,
     })
-  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, hoverHandle, liveStroke, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapes])
+  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, hoverHandle, liveStroke, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapeState, shapes])
 
   // Two fingers on a selected mark resize and turn it, as on the cloth
   // (`ClothTwoFinger`). Whatever the first finger began (a stroke, a drag)
@@ -1841,6 +1856,7 @@ function PaintSurface({
           height={canvasSize.height * resolution}
           role="img"
           data-panel-target={panel}
+          data-garment-shape={shapeState}
           aria-label={`${HOUSE_COPY.designPanel} ${label}${active ? ', active' : ''}`}
           aria-describedby={sideDescriptionId}
           // A tab stop per panel (#163): focusing one makes it the panel a
@@ -2184,7 +2200,7 @@ export function PaintCanvas({
     <aside className="flv-panel flex h-full min-h-80 flex-col gap-3 p-3" data-toolbar-bounds>
       {/* The sides' true shapes, even when no 3D view is mounted to read them from. */}
       {documentState.modelSrc && documentState.panelUv ? (
-        <ToolSuspense quiet onRetry={forgetFailedModel}>
+        <ToolSuspense quiet onRetry={forgetFailedModel} fallback={<PanelShapePending modelSrc={documentState.modelSrc} />}>
           <PanelShapeLoader modelSrc={documentState.modelSrc} panelUv={documentState.panelUv} />
         </ToolSuspense>
       ) : null}

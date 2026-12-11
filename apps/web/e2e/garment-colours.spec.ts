@@ -85,6 +85,10 @@ function countsOf({ page, picture }: { page: Page; picture: string }): Promise<C
 async function panelPicture({ page, name }: { page: Page; name: string }) {
   const canvas = page.locator(`canvas[aria-label^="Design panel ${name}"]`)
   await expect(canvas).toBeVisible()
+  // Once the model's shape has come, so the cloth is clipped to it; until
+  // then the side shows only the neutral (the hoodie's model can take
+  // seconds to load on CI).
+  await expect(canvas).toHaveAttribute('data-garment-shape', 'shaped', { timeout: 30_000 })
   return canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL('image/png').split(',')[1]!)
 }
 
