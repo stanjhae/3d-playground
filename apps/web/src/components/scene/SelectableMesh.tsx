@@ -60,7 +60,7 @@ let strokeTapPick: string | null = null
  * press lets go without moving (`isPlacementTap`), so a finger that drags
  * turns the garment instead (client clip 3, 11 Dec). The word stays armed.
  */
-let pendingPlace: { pointerId: number; x: number; y: number; at: number; panel: PanelId; px: number; py: number } | null = null
+let pendingPlace: { pointerId: number; x: number; y: number; /** The press's `timeStamp`. */ at: number; panel: PanelId; px: number; py: number } | null = null
 
 /** Places the waiting word if this release was a tap on the spot it was pressed. */
 function finishPlacement(event: PointerEvent) {
@@ -76,7 +76,9 @@ function finishPlacement(event: PointerEvent) {
     return
   }
 
-  if (!isPlacementTap({ from: pending, to: { x: event.clientX, y: event.clientY }, elapsedMs: performance.now() - pending.at })) {
+  // Timed by the events themselves, when the finger landed and lifted: a
+  // slow frame between the two handlers is not a long press (CI's iPad run, 11 Dec).
+  if (!isPlacementTap({ from: pending, to: { x: event.clientX, y: event.clientY }, elapsedMs: event.timeStamp - pending.at })) {
     return
   }
 
@@ -307,7 +309,7 @@ export function SelectableMesh({
             pointerId: event.nativeEvent.pointerId,
             x: event.nativeEvent.clientX,
             y: event.nativeEvent.clientY,
-            at: performance.now(),
+            at: event.nativeEvent.timeStamp,
             panel: point.panel,
             px: point.x,
             py: point.y,
