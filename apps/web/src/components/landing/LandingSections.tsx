@@ -20,8 +20,9 @@ import { useState, type ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
 import { HOUSE_COPY } from '../../lib/house-copy'
-import { LANDING_COPY } from '../../lib/landing-copy'
+import { LANDING_COPY, studioStripItems } from '../../lib/landing-copy'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
+import { SKETCH, TRIMS } from '../../lib/studio-flags'
 import { useSmUp } from '../../lib/viewport'
 import { GownCredit } from '../editor/GownCredit'
 import { buttonClass } from '../ui/Button'
@@ -176,8 +177,56 @@ export function LandingHeroSection({
             <HeroToolDock live={mode === 'live'} />
           </div>
           <DragHint>{hero.drag}</DragHint>
+          <div className="relative z-10 mx-auto w-full max-w-md lg:max-w-[30rem]">
+            <StudioStrip mode={mode} />
+          </div>
         </div>
       </div>
+    </section>
+  )
+}
+
+/** A picture of the studio in the strip: 4:3, baked at twice its shown size. */
+export const STRIP_PICTURE = { width: 320, height: 240, src: (id: string) => `/landing/studio-${id}.webp` }
+
+/**
+ * "This is a taste. In the studio:": what the editor adds to the demo
+ * above, each with a real capture of it, so the tee isn't taken for all
+ * there is (client feedback, 11 Dec). Pictures load lazily: they sit
+ * below the fold on a phone, and never compete with the hero's poster.
+ */
+export function StudioStrip({ mode }: { mode: LandingMode }) {
+  const strip = C.strip
+  const items = studioStripItems({ trims: TRIMS, sketch: SKETCH })
+
+  return (
+    <section aria-labelledby="studio-strip-title" className="flex flex-col gap-3 rounded-3xl border border-flv-line bg-white/85 p-3 backdrop-blur sm:p-4" data-studio-strip>
+      <h2 id="studio-strip-title" className="font-display text-base text-flv-ink">
+        {strip.title}
+      </h2>
+      <ul className="grid grid-cols-3 gap-2">
+        {items.map((item) => (
+          <li key={item.id} data-claim="working" className="flex flex-col gap-1">
+            <img
+              src={STRIP_PICTURE.src(item.id)}
+              alt=""
+              width={STRIP_PICTURE.width}
+              height={STRIP_PICTURE.height}
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              className="aspect-[4/3] w-full rounded-lg border border-flv-line bg-flv-soft object-cover select-none"
+            />
+            <p className="font-body text-xs leading-snug text-flv-ink">
+              {item.label}
+              {item.note ? <span className="block text-flv-muted">{item.note}</span> : null}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <CreateCta mode={mode} source="strip" size="md" className="self-start">
+        {strip.cta}
+      </CreateCta>
     </section>
   )
 }

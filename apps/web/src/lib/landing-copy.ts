@@ -10,6 +10,7 @@ function englishList({ items }: { items: readonly string[] }) {
 }
 
 const STUDIO_GARMENTS = englishList({ items: listRailGarments().map((garment) => garment.label) })
+const STUDIO_GARMENT_COUNT = listRailGarments().length
 
 /**
  * Every word on the landing page, in one place (docs/claims-audit.md). The
@@ -101,6 +102,23 @@ export const LANDING_COPY = {
     noWebgl: 'This browser can’t show 3D. You can still sketch, and the studio explains what it needs.',
     sceneFailed: 'The 3D preview couldn’t start here. Your sketch still works, and Start creating opens the full studio.',
     sceneSlow: 'The 3D preview took too long to load, so here’s the still picture. Your sketch still works, and Start creating opens the full studio.',
+  },
+  /**
+   * Under the hero's dock: what the studio adds to this demo, each with a
+   * real capture of the editor (`pnpm e2e landing-strip-captures`). `flag`
+   * items show only where that feature is on (`studioStripItems`).
+   */
+  strip: {
+    title: 'This is a taste. In the studio:',
+    cta: 'Start creating',
+    items: [
+      { id: 'draw', label: 'Brush, eraser and fill' },
+      { id: 'fabrics', label: 'Fabrics, stripes and check' },
+      { id: 'trims', label: 'Pockets and buttons', flag: 'trims' },
+      { id: 'garments', label: `${STUDIO_GARMENT_COUNT} garments to start from` },
+      { id: 'uploads', label: 'Your own images' },
+      { id: 'sketch', label: 'Draw your own garment', note: 'In development', flag: 'sketch' },
+    ] as ReadonlyArray<{ id: string; label: string; note?: string; flag?: 'trims' | 'sketch' }>,
   },
   steps: {
     eyebrow: 'How it works',
@@ -259,6 +277,12 @@ export const LANDING_COPY = {
     credits: 'Credits',
   },
 } as const
+
+/** The strip's pictures, for the features this build has on. */
+export function studioStripItems({ trims, sketch }: { trims: boolean; sketch: boolean }) {
+  const on = { trims, sketch }
+  return LANDING_COPY.strip.items.filter((item) => !item.flag || on[item.flag])
+}
 
 /** Every visible string, for the claims test and the prerender guard. */
 export function allLandingStrings(): string[] {

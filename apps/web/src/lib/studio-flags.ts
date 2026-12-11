@@ -51,3 +51,10 @@ export const PATTERN_IMPORT = import.meta.env.VITE_FLP_PATTERN_IMPORT === 'true'
  * A sketch made from a photo is an ordinary sketch and opens without it.
  */
 export const PAPER_CAPTURE = import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true'
+
+/**
+ * "Draw a garment" (`VITE_FLP_SKETCH`), for what only names it (the
+ * landing's studio strip). Its own entry points read the flag inline, so a
+ * build without it drops the chunk.
+ */
+export const SKETCH = import.meta.env.VITE_FLP_SKETCH === 'true'
