@@ -43,7 +43,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | History | `undo`, `redo`, `version_restored`, `template_upgraded` |
 | Pattern | `pattern_beta_enabled`, `pattern_beta_disabled`, `pattern_edit` (`action`: point_added, point_moved, cutout_added, slit_opened, preset, reset, pattern_imported, quick_edit, …), `pattern_edit_refused` (`action`), `pattern_exported` (`format`: svg, dxf; `sizes`: one = the sample size, all = graded XS to XXL, a draft from the studio's own grade rules, docs/grading.md) |
 | Draw a garment (`VITE_FLP_SKETCH`) | `sketch_refused` (`reason`: the refusal's code: too-few-points, crosses-itself, crosses-centre, one-sided, too-small, touches-centre, strapless, too-low, sleeve-unclear, side-unclear, too-narrow, sleeve-too-big, unsewable; never its message or the sketch). The outline is read again with every point, so a refusal is sent only once it has stood for 2.5 s or is still showing when the drawing closes, once per reason per opening (`createSketchRefusalReporter`) |
-| Background | `backdrop_picked` (`backdrop`: the backdrop's id). Defined for the studio's background picker (Phase 2 of the 11 Dec round): call `trackBackdropPicked({ backdrop })` from `assumption-events.ts` when the person picks one, not when a design loads with one. Until that picker ships nothing sends it |
+| Background | `backdrop_picked` (`backdrop`: the backdrop's id). Sent by the studio's Background picker (`BackgroundChoice.tsx`, Phase 2 of the 11 Dec round) through `trackBackdropPicked({ backdrop })` when the person picks a different one, not when a design loads with one. Ids: black, white, grey, forest, beach |
 | Start from a sketch (`VITE_AI_ASSIST`) | `ai_start_opened`, `ai_start_requested` (`sketch`, `words`), `ai_start_result` (`result`), `ai_start_closed` |
 | Feedback | `feedback_opened` (`route`, `entry`: tab, menu), `feedback_sent` (`rating`, `route`, `garment`, `kind`: words, rating_only) |
 | AI suggestion | `ai_assist_opened`, `ai_assist_requested` (`sketch`, `words`: booleans), `ai_assist_result` (`result`: suggested, no_changes, unsewable, failed, unreadable), `ai_assist_applied`, `ai_assist_discarded`, `ai_assist_closed` |
@@ -52,7 +52,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Vote | `vote_cast`, `vote_retracted`, `compare_chosen`, `viewed_demo`, `compare_opened` (`source`: vote_header, promo), `compare_promo_dismissed` |
 | Growth loop | `shared` (`source`, `via`: device, x, whatsapp, pinterest, facebook), `make_your_own_clicked` (`source`: share_page), `download_info_opened` (`kind`: png, glb, pdf, svg, dxf). Names in `GROWTH_EVENTS` (`analytics.ts`) |
 | This or that (`VITE_FLP_MATCHUPS`) | `matchup_created` (`source`: compare, share_page), `matchup_viewed` (`result`: open, ended; `step`: signed_in, signed_out), `matchup_picked` (`via`: tap, button, after_sign_in), `matchup_shared` (`via`: device, copy, x, whatsapp, pinterest, facebook), `matchup_make_your_own` (`source`: matchup). The route is `/m/:slug`, never the slug. Names in `MATCHUP_EVENTS` (`analytics.ts`) |
-| Virtual shoot (`VITE_FLP_SHOOT`, FLV2-09 pilot) | `shoot_taken` (`shots`: how many; `backdrop`: studio-white, warm-grey, soft-gradient, sky; `figure`: a body preset id, or `none`), `shoot_rated` (`rating`: useful, needs_realism, not_useful). The pilot's measure: the share of shoots rated `useful`, and how often `needs_realism` comes up. Never the design or its title. Names in `SHOOT_EVENTS` (`analytics.ts`) |
+| Virtual shoot (`VITE_FLP_SHOOT`, FLV2-09 pilot) | `shoot_taken` (`shots`: how many; `backdrop`: black, white, grey, forest, beach (the studio's backgrounds, 11 Dec); `figure`: a body preset id, or `none`), `shoot_rated` (`rating`: useful, needs_realism, not_useful). The pilot's measure: the share of shoots rated `useful`, and how often `needs_realism` comes up. Never the design or its title. Names in `SHOOT_EVENTS` (`analytics.ts`) |
 
 ### Friction signals
 
@@ -114,7 +114,7 @@ Each with "View recordings" for sessions that have the event (replays are masked
 
 **D. Draw a garment.** Funnel: `$pageview` where `route = /create` → (the drawing opens; there is no event, so read from replays for now) → `sketch_refused` or `design_created` where `source = sketch`. Plus a bar chart of `sketch_refused` broken down by `reason`, unique sessions: which refusals people meet most.
 
-**E. Background** (once Phase 2's picker ships): `backdrop_picked` broken down by `backdrop`.
+**E. Background:** `backdrop_picked` broken down by `backdrop`.
 
 **Before and after.** The 11 Dec fixes landed on beta in phases. To compare, put each trend on "Compare to previous period", or annotate the chart on the day each phase deployed.
 

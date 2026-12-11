@@ -1066,10 +1066,12 @@ function AtelierHome() {
               {(lgUp || STUDIO_LAYOUT) && showsPreviewRails({ step: createStep }) ? (
                 <AvatarRail />
               ) : null}
-              {/* On a phone the figure picker stays off (it would push publishing
-                  away), but the background shows: it is one row and changes the
-                  stage you are looking at (client clip 14, 11 Dec). */}
-              {!lgUp && showsPreviewRails({ step: createStep }) ? (
+              {/* With the 11 Dec layout off, a phone's figure picker stays off (it
+                  would push publishing away), but the background shows: it is one
+                  row and changes the stage you are looking at (client clip 14,
+                  11 Dec). With the layout on, AvatarRail above carries Background
+                  as one of its groups, so it isn't shown twice. */}
+              {!lgUp && !STUDIO_LAYOUT && showsPreviewRails({ step: createStep }) ? (
                 <section aria-label="Background" className={railFrameClass()}>
                   <h2 className={panelTitleClass()}>Background</h2>
                   <BackgroundChoice />

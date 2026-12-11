@@ -1,3 +1,4 @@
+import { trackBackdropPicked } from '../../lib/assumption-events'
 import { backgroundCss, STAGE_BACKGROUNDS, stageBackground } from '../../lib/backgrounds'
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
@@ -31,7 +32,12 @@ export function BackgroundChoice({ className }: { className?: string }) {
               role="radio"
               aria-checked={on}
               data-testid={`background-${entry.id}`}
-              onClick={() => setBackground({ background: entry.id })}
+              onClick={() => {
+                if (on) return
+                setBackground({ background: entry.id })
+                // Usage event (Phase 7, docs/analytics.md): which backgrounds get picked.
+                trackBackdropPicked({ backdrop: entry.id })
+              }}
               className={cn(choiceClass({ selected: on, shape: 'tile', padded: false }), 'flex flex-col items-stretch gap-1 px-1.5 py-1.5')}
             >
               <span aria-hidden className="block h-9 rounded-md border border-black/10" style={{ background: backgroundCss({ id: entry.id }) }} />
