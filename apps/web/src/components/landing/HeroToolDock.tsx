@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import {
@@ -294,9 +295,11 @@ export function HeroToolDock({ live }: { live: boolean }) {
 
       {selectedLogo ? (
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={COPY.logoSelected} data-logo-selected>
-          <p className="mr-auto font-body text-xs text-flv-ink" title={COPY.logoHint}>
+          <p className="mr-auto font-body text-xs text-flv-ink">
             {COPY.logoSelected}
-            <span className="sr-only"> {COPY.logoHint}</span>
+            <span className="block text-flv-muted" data-logo-hint>
+              {COPY.logoHint}
+            </span>
           </p>
           <button
             type="button"
@@ -312,7 +315,15 @@ export function HeroToolDock({ live }: { live: boolean }) {
           >
             {COPY.logoLarger}
           </button>
-          <button type="button" onClick={removeSelectedLogo} className={cn(chip, 'px-3', chipState(false))}>
+          {/* Kept apart from the size buttons, so a resize never removes the logo (client, 11 Dec). */}
+          <span aria-hidden className="mx-1 h-7 w-px bg-flv-line" />
+          <button
+            type="button"
+            onClick={removeSelectedLogo}
+            className={cn(chip, 'gap-1.5 border-flv-accent/40 bg-white px-3 text-flv-accent hover:border-flv-accent')}
+            data-logo-remove
+          >
+            <Trash2 aria-hidden className="size-4" />
             {COPY.logoRemove}
           </button>
         </div>

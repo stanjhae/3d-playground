@@ -1,20 +1,18 @@
 import { Html, Outlines, useCursor } from '@react-three/drei'
 import { type ThreeEvent, useThree } from '@react-three/fiber'
 import { useEffect, useState, type ReactNode } from 'react'
-import { type Mesh, Raycaster, Vector2 } from 'three'
+import type { Mesh } from 'three'
 
 import {
   clothDrag,
   clothPaintActive,
-  crossClothDrag,
   endClothDrag,
   endClothPaint,
-  moveClothDrag,
   startClothDrag,
   clothGestureActive,
   startClothPaint,
 } from '../../lib/cloth-pointer'
-import { anchorFromHit, clothDragStep } from '../../lib/cloth-drag-ray'
+import { followClothDrag } from '../../lib/cloth-drag-follow'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
 import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
@@ -74,99 +72,6 @@ function finishClothStroke({ cancel, pointerType }: { cancel: boolean; pointerTy
   } else {
     state.endStroke()
   }
-}
-
-/**
- * Follows a graphic dragged on the cloth from window pointer moves, so it
- * keeps moving when the pointer leaves the cloth or crosses a strip that
- * doesn't print (`cloth-drag-ray.ts`), and goes to another panel when the
- * drag crosses a seam onto it. Ends with the drag; returns the stop.
- */
-function followClothDrag({
-  pointerId,
-  element,
-  camera,
-  printUv,
-  start,
-}: {
-  pointerId: number
-  element: HTMLElement
-  camera: () => Parameters<Raycaster['setFromCamera']>[1]
-  printUv: boolean
-  start: ThreeEvent<PointerEvent>
-}) {
-  const raycaster = new Raycaster()
-  const pointer = new Vector2()
-  let anchor = anchorFromHit({ hit: start, printUv })
-
-  // Every move of this pointer comes to the canvas, on or off the garment.
-  try {
-    element.setPointerCapture(pointerId)
-  } catch {
-    // A pointer the browser no longer tracks; the window still hears it.
-  }
-
-  function onMove(event: PointerEvent) {
-    const drag = clothDrag()
-
-    if (event.pointerId !== pointerId) {
-      return
-    }
-
-    const state = useEditorStore.getState()
-
-    // An undo or redo mid-drag ended the edit: the drag ends with it.
-    if (!drag || state.activeLayerEdit?.layerId !== drag.layerId) {
-      endClothDrag()
-      stop()
-      return
-    }
-
-    const rect = element.getBoundingClientRect()
-    pointer.set(
-      ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
-      -((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
-    )
-    raycaster.setFromCamera(pointer, camera())
-    const step = clothDragStep({
-      hits: raycaster.intersectObjects([...clothMeshes], false),
-      ray: raycaster.ray,
-      panel: drag.panel,
-      anchor,
-      printUv,
-      rects: state.document.panelUv ?? DEFAULT_PANEL_UV,
-    })
-
-    if (step.kind === 'none') {
-      return
-    }
-
-    anchor = step.anchor
-    const edit = step.kind === 'cross' ? crossClothDrag(step) : moveClothDrag(step)
-
-    if (edit) {
-      event.preventDefault()
-      state.moveLayerEdit({ edit })
-    }
-  }
-
-  function onEnd(event: PointerEvent) {
-    if (event.pointerId === pointerId) {
-      stop()
-    }
-  }
-
-  function stop() {
-    window.removeEventListener('pointermove', onMove)
-    window.removeEventListener('pointerup', onEnd)
-    window.removeEventListener('pointercancel', onEnd)
-  }
-
-  // Not passive: `onMove` holds the page still while the mark moves.
-  window.addEventListener('pointermove', onMove, { passive: false })
-  window.addEventListener('pointerup', onEnd)
-  window.addEventListener('pointercancel', onEnd)
-  return stop
 }
 
 export function SelectableMesh({
@@ -410,8 +315,13 @@ export function SelectableMesh({
             pointerId: event.nativeEvent.pointerId,
             element: getThree().gl.domElement,
             camera: () => getThree().camera,
+            meshes: () => [...clothMeshes],
+            rects: () => useEditorStore.getState().document.panelUv ?? DEFAULT_PANEL_UV,
             printUv: Boolean(panelUv),
             start: event,
+            // An undo or redo mid-drag ended the edit: the drag ends with it.
+            alive: (drag) => useEditorStore.getState().activeLayerEdit?.layerId === drag.layerId,
+            onEdit: (edit) => useEditorStore.getState().moveLayerEdit({ edit }),
           })
           return
         }

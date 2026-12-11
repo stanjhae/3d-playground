@@ -71,14 +71,15 @@ export const LANDING_COPY = {
     surfaceDraw: 'Draw',
     /** What one and two fingers do, by mode (touch screens). */
     surfaceTouchHint: {
-      turn: 'Swipe sideways to turn it. Hold a logo to move it.',
+      turn: 'Swipe sideways to turn it. Tap a logo, then drag it.',
       draw: 'One finger draws. Two fingers turn it.',
     },
     logoSelected: 'Logo selected',
     logoSmaller: 'Smaller',
     logoLarger: 'Larger',
     logoRemove: 'Remove',
-    logoHint: 'Drag it on the tee to move it (on touch, hold it first). Delete removes it.',
+    /** Shown under "Logo selected" (client clip 1, 11 Dec: the hint was only a tooltip). */
+    logoHint: 'Tap a logo, then drag it.',
     live: 'Live',
     spin: 'Spin it in 3D',
     drag: 'Drag to turn it',
