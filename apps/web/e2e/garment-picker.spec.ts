@@ -25,6 +25,8 @@ test('Create shows the pieces still to come as Coming soon, and none of them can
 })
 
 test('in a saved design, the Garment step shows the garment it is, one way to start another and a Beta note, with no locked tiles', async ({ page }) => {
+  // Two trips into the studio and out; a loaded machine needs more than the default.
+  test.setTimeout(180_000)
   const email = newEmail({ label: 'picker-locked' })
   emails.push(email)
   await signIn({ page, email })

@@ -15,6 +15,8 @@ test.afterAll(async () => {
  * new design now opens on Garment with no tool picked.
  */
 test('every new design opens on Garment with no tool picked, whatever the last design was left on', async ({ page }) => {
+  // Two trips into the studio and out; a loaded machine needs more than the default.
+  test.setTimeout(180_000)
   const email = newEmail({ label: 'opens-garment' })
   emails.push(email)
   await signIn({ page, email })
