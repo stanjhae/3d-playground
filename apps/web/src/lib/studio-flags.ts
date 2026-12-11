@@ -62,3 +62,10 @@ export const PAPER_CAPTURE = import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true'
  * (Colour, four tools and More) and the single split at 1024 px.
  */
 export const STUDIO_LAYOUT = import.meta.env.VITE_FLP_STUDIO_LAYOUT !== 'false'
+
+/**
+ * "Draw a garment" (`VITE_FLP_SKETCH`), for what only names it (the
+ * landing's studio strip). Its own entry points read the flag inline, so a
+ * build without it drops the chunk.
+ */
+export const SKETCH = import.meta.env.VITE_FLP_SKETCH === 'true'

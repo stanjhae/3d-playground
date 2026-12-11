@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import {
   armTouchGraphicDrag,
@@ -20,10 +20,13 @@ import {
   LANDING_SCALE_STEP,
   LANDING_VIEW_LABEL,
   LANDING_VIEW_PANEL,
+  LANDING_WORD_MAX,
+  landingWordOn,
   latestLandingGraphicId,
   padToSketch,
   removeLandingGraphic,
   scaleLandingGraphic,
+  setLandingWord,
   stampLandingGraphic,
 } from '../../lib/landing-demo'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
@@ -90,7 +93,60 @@ function removeSelectedLogo() {
 }
 
 /**
- * The hero's floating tools: draw, pick an ink, drop a graphic, turn the
+ * "Type a word": the visitor's word goes on the side in view as they type,
+ * in the ink picked (the hero promises typing). One word a side; clearing
+ * the field takes it off. The field shows the word of the side in view.
+ */
+function WordField({ live }: { live: boolean }) {
+  const id = useId()
+  const side = useLandingDemoStore((state) => state.side)
+  const ink = useLandingDemoStore((state) => state.ink)
+  const apply = useLandingDemoStore((state) => state.apply)
+  const panel = LANDING_VIEW_PANEL[side]
+  const onSide = useLandingDemoStore((state) => (state.document ? landingWordOn({ document: state.document, panel }) : ''))
+  const [draft, setDraft] = useState(onSide)
+
+  // Turning to another side shows that side's word.
+  useEffect(() => setDraft(onSide), [panel]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A new ink recolours the word on this side.
+  useEffect(() => {
+    if (live && onSide) apply((previous) => setLandingWord({ document: previous, word: onSide, panel, color: ink }))
+  }, [ink]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="flex flex-col gap-1" data-word-field>
+      <label htmlFor={id} className="font-body text-xs text-flv-ink">
+        {COPY.wordLabel}
+      </label>
+      <input
+        id={id}
+        type="text"
+        // Never sent anywhere: it stays on this page, and goes to the studio only with Start creating.
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        maxLength={LANDING_WORD_MAX}
+        disabled={!live}
+        placeholder={COPY.wordPlaceholder}
+        value={live ? draft : ''}
+        onChange={(event) => {
+          const word = event.target.value
+          setDraft(word)
+          apply((previous) => setLandingWord({ document: previous, word, panel, color: ink }))
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur()
+        }}
+        className="min-h-11 w-full rounded-full border border-flv-line bg-white px-4 font-body text-base text-flv-ink placeholder:text-flv-muted focus:border-flv-accent disabled:opacity-60"
+      />
+      <p className="font-body text-xs text-flv-muted">{COPY.wordHint[side]}</p>
+    </div>
+  )
+}
+
+/**
+ * The hero's floating tools: draw, pick an ink, type a word, drop a graphic, turn the
  * tee. `live` is false in the prerendered HTML, where it is a still picture
  * of the same controls until the app takes over.
  */
@@ -390,6 +446,10 @@ export function HeroToolDock({ live }: { live: boolean }) {
             </p>
           </div>
         ) : null}
+      </div>
+
+      <div className="border-t border-flv-line pt-3">
+        <WordField live={live} />
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-flv-line pt-3">

@@ -6,7 +6,7 @@ import { LANDING_HANDOFF_KEY } from './landing-handoff'
 
 /**
  * The landing hands over only what the visitor added (beginner audit, 10
- * Dec, P0-1): the house art (cross, flames, FLV, crown) stays on the landing.
+ * Dec, P0-1): the house art (the chest mark and the FLV word) stays on the landing.
  */
 describe('what the landing hands over', () => {
   // Tests run in Node; give the module the Storage it would get in a tab.

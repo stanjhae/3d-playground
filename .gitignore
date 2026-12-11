@@ -37,3 +37,5 @@ backups/
 
 # The format validators' Python venv (ezdxf, pikepdf); docs/format-validation.md
 apps/web/.venv-dxf/
+/apps/web/landing-clip.webm
+/apps/web/landing-clip.json

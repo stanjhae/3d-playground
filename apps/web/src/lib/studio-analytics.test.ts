@@ -1,6 +1,13 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { FRICTION, STUDIO_ACTION_EVENTS, installStudioAnalytics, patternEditAction } from './studio-analytics'
+import {
+  FRICTION,
+  STUDIO_ACTION_EVENTS,
+  createSketchRefusalReporter,
+  installStudioAnalytics,
+  isGarmentCanvas,
+  patternEditAction,
+} from './studio-analytics'
 
 type State = Record<string, unknown>
 
@@ -191,6 +198,136 @@ describe('friction signals', () => {
       { name: 'step_idle', properties: { step: 'select', seconds: 60 } },
       { name: 'step_idle', properties: { step: 'color', seconds: 60 } },
     ])
+  })
+})
+
+describe('friction from the 11 Dec client round', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  test('a word typed with Tap to place on, then left unplaced, is text_place_abandoned', () => {
+    const { sent, store } = setup()
+    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: '' })
+    store.setState({ typeDraft: 'Hello' })
+    store.setState({ paintTool: 'brush' })
+    expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toEqual([{ name: 'text_place_abandoned', properties: undefined }])
+    // The word itself never leaves.
+    expect(JSON.stringify(sent)).not.toContain('Hello')
+  })
+
+  test('a word placed, or deleted on purpose, is not abandoned', () => {
+    const { sent, store, run } = setup()
+    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: 'Hello' })
+    run('addText', { content: 'Hello' })
+    store.setState({ typeDraft: '' })
+    store.setState({ typeDraft: 'Bye' })
+    store.setState({ typeDraft: '' })
+    store.setState({ designTool: 'draw', paintTool: 'brush' })
+    expect(sent.some(({ name }) => name === 'text_place_abandoned')).toBe(false)
+  })
+
+  test('a word armed, placed, then a second one left on another tool counts once', () => {
+    const { sent, store, run } = setup()
+    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: 'One' })
+    run('addText', { content: 'One' })
+    store.setState({ typeDraft: '' })
+    store.setState({ typeDraft: 'Two' })
+    store.setState({ designTool: 'graphics' })
+    expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toHaveLength(1)
+  })
+
+  function withWindow() {
+    class FakeElement {
+      tagName: string
+      attributes: Set<string>
+      constructor(tagName: string, attributes: string[] = []) {
+        this.tagName = tagName
+        this.attributes = new Set(attributes)
+      }
+      hasAttribute(name: string) {
+        return this.attributes.has(name)
+      }
+    }
+    const win = new EventTarget()
+    vi.stubGlobal('Element', FakeElement)
+    vi.stubGlobal('window', win)
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+    const pointer = (type: string, target: unknown, x: number, pointerType = 'mouse') => {
+      const event = Object.assign(new Event(type), { clientX: x, clientY: 0, pointerId: 1, pointerType })
+      Object.defineProperty(event, 'target', { value: target })
+      win.dispatchEvent(event)
+    }
+    return { FakeElement, pointer }
+  }
+
+  test('a mouse drag on the 3D garment with Draw on Orbit is draw_on_orbit, at most once per throttle', () => {
+    const { FakeElement, pointer } = withWindow()
+    const { sent, store, clock } = setup()
+    const garment = new FakeElement('CANVAS', ['data-engine'])
+    const side = new FakeElement('CANVAS')
+    const drag = (target: unknown, pointerType = 'mouse') => {
+      pointer('pointerdown', target, 0, pointerType)
+      pointer('pointermove', target, FRICTION.orbitDragPx + 1, pointerType)
+      pointer('pointerup', target, FRICTION.orbitDragPx + 1, pointerType)
+    }
+    const count = () => sent.filter(({ name }) => name === 'draw_on_orbit').length
+
+    store.setState({ designTool: 'draw', cameraPreset: 'front' })
+    drag(garment)
+    expect(count()).toBe(0)
+
+    store.setState({ cameraPreset: 'orbit' })
+    drag(side)
+    drag(garment, 'touch')
+    pointer('pointerdown', garment, 0)
+    pointer('pointerup', garment, 0)
+    expect(count()).toBe(0)
+
+    drag(garment)
+    drag(garment)
+    expect(count()).toBe(1)
+    clock.advance(FRICTION.orbitThrottleMs)
+    drag(garment)
+    expect(count()).toBe(2)
+  })
+
+  test('the 3D canvas is told from the flat sides by three.js’s own mark', () => {
+    const { FakeElement } = withWindow()
+    expect(isGarmentCanvas(new FakeElement('CANVAS', ['data-engine']) as unknown as EventTarget)).toBe(true)
+    expect(isGarmentCanvas(new FakeElement('CANVAS') as unknown as EventTarget)).toBe(false)
+    expect(isGarmentCanvas(new FakeElement('DIV', ['data-engine']) as unknown as EventTarget)).toBe(false)
+  })
+
+  test('a sketch refusal is sent once it settles, by code, once per reason', () => {
+    const sent: Array<{ name: string; properties?: Record<string, unknown> }> = []
+    const clock = fakeClock()
+    const reporter = createSketchRefusalReporter({ track: (event) => void sent.push(event), clock })
+
+    // Refusals that come and go while drawing aren't sent.
+    reporter.show('too-few-points')
+    clock.advance(500)
+    reporter.show('crosses-itself')
+    clock.advance(500)
+    reporter.show(null)
+    expect(sent).toEqual([])
+
+    reporter.show('crosses-itself')
+    clock.advance(FRICTION.refusalSettleMs)
+    reporter.show(null)
+    reporter.show('crosses-itself')
+    clock.advance(FRICTION.refusalSettleMs)
+    expect(sent).toEqual([{ name: 'sketch_refused', properties: { reason: 'crosses-itself' } }])
+  })
+
+  test('a refusal still showing when the drawing closes counts', () => {
+    const sent: Array<{ name: string; properties?: Record<string, unknown> }> = []
+    const clock = fakeClock()
+    const reporter = createSketchRefusalReporter({ track: (event) => void sent.push(event), clock })
+    reporter.show('too-narrow')
+    reporter.close()
+    clock.advance(FRICTION.refusalSettleMs)
+    expect(sent).toEqual([{ name: 'sketch_refused', properties: { reason: 'too-narrow' } }])
   })
 })
 

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   DEFAULT_POSTHOG_HOST,
+  FRICTION_EVENTS,
   GROWTH_EVENTS,
+  LANDING_EVENTS,
   MATCHUP_EVENTS,
   SHOOT_EVENTS,
   analyticsActive,
@@ -19,7 +21,7 @@ import {
   scrubEvent,
   startAnalytics,
 } from './analytics'
-import { track, trackFabricImported } from './assumption-events'
+import { track, trackBackdropPicked, trackFabricImported } from './assumption-events'
 
 const fetchMock = vi.fn(async () => new Response('{}', { status: 201 }))
 
@@ -133,6 +135,20 @@ describe('track() fan-out with a key', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  test('a backdrop picked sends its id only, to PostHog alone', async () => {
+    const { sent, load } = fakeLoad()
+    await startAnalytics({ env: { VITE_POSTHOG_KEY: 'phc_test' }, load })
+
+    await trackBackdropPicked({ backdrop: 'sky' })
+    await trackBackdropPicked({ backdrop: 'My holiday photo.jpg' })
+
+    expect(sent).toEqual([
+      ['backdrop_picked', { backdrop: 'sky' }],
+      ['backdrop_picked', {}],
+    ])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   test('events before PostHog loads wait, then go in order', async () => {
     const { sent, load } = fakeLoad()
     let release: () => void = () => {}
@@ -219,6 +235,21 @@ describe('no PII', () => {
     expect(route('/somewhere/else/entirely')).toBe('/:other')
     expect(route('studio')).toBeUndefined()
     expect(route('a@b.co')).toBeUndefined()
+  })
+
+  test('a refused sketch keeps its reason code, never its message', () => {
+    expect(cleanProperties({ properties: { reason: 'crosses-itself' } })).toEqual({ reason: 'crosses-itself' })
+    expect(cleanProperties({ properties: { reason: 'The outline crosses over itself here.' } })).toEqual({})
+  })
+
+  test('the landing and friction events carry only allowlisted, id-like properties', () => {
+    expect(LANDING_EVENTS).toEqual(['landing_demo_used', 'landing_cta_clicked'])
+    expect(FRICTION_EVENTS).toEqual(['sketch_refused', 'draw_on_orbit', 'text_place_abandoned', 'backdrop_picked'])
+    expect(cleanProperties({ properties: { action: 'word_typed', source: 'strip' } })).toEqual({ action: 'word_typed', source: 'strip' })
+    // The visitor's word never rides along, whatever it is called.
+    expect(cleanProperties({ properties: { action: 'word_typed', word: 'HELLO', content: 'HELLO', text: 'HELLO' } })).toEqual({
+      action: 'word_typed',
+    })
   })
 
   test('a publish keeps its audience and licence', () => {

@@ -33,6 +33,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Area | Events (properties) |
 | --- | --- |
 | Pages | `$pageview`, `$pageleave` (`route`), `$autocapture` clicks |
+| Landing demo (11 Dec) | `viewed_demo`, `landing_demo_used` (`action`: drew, graphic_added, logo_moved, logo_resized, logo_removed, word_typed; once per action per page load, read from the demo's design by `watchLandingDemo` in `landing-analytics.ts`, never the word, colour or place), `landing_cta_clicked` (`source`: hero, strip = under the demo's "This is a taste" pictures, final, header, footer). Names in `LANDING_EVENTS` (`analytics.ts`) |
 | Create | `sign_in_prompted` (`source`: vote, publish, remix, comment: a signed-out person sent to sign in), `design_created` (`garment`; `source`: new, example, copy, landing, sketch, guest = a signed-out sketch saved to the account at sign-in), `design_limit_reached` (`source`: a create refused at the 20-design cap), `signed_in`, `recovery_offered`, `recovery_used`. |
 | Steps | `step_viewed` (`step`: select, color, design, share), `view_changed` (`view`), `camera_preset` (`preset`; not the turns publishing makes to photograph each angle), `mode_changed` |
 | Garment | `garment_picked` (`garment`), `neck_picked` (`neck`), `shape_edited`, `avatar_picked`, `avatar_measured` |
@@ -41,6 +42,8 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Layers | `layer_edited`, `layer_transformed`, `layer_removed`, `layer_duplicated`, `layer_mirrored`, `layer_copied`, `layer_pasted`, `layer_reordered`, `layer_moved_panel` (`panel`), `layer_visibility` |
 | History | `undo`, `redo`, `version_restored`, `template_upgraded` |
 | Pattern | `pattern_beta_enabled`, `pattern_beta_disabled`, `pattern_edit` (`action`: point_added, point_moved, cutout_added, slit_opened, preset, reset, pattern_imported, quick_edit, …), `pattern_edit_refused` (`action`), `pattern_exported` (`format`: svg, dxf; `sizes`: one = the sample size, all = graded XS to XXL, a draft from the studio's own grade rules, docs/grading.md) |
+| Draw a garment (`VITE_FLP_SKETCH`) | `sketch_refused` (`reason`: the refusal's code: too-few-points, crosses-itself, crosses-centre, one-sided, too-small, touches-centre, strapless, too-low, sleeve-unclear, side-unclear, too-narrow, sleeve-too-big, unsewable; never its message or the sketch). The outline is read again with every point, so a refusal is sent only once it has stood for 2.5 s or is still showing when the drawing closes, once per reason per opening (`createSketchRefusalReporter`) |
+| Background | `backdrop_picked` (`backdrop`: the backdrop's id). Defined for the studio's background picker (Phase 2 of the 11 Dec round): call `trackBackdropPicked({ backdrop })` from `assumption-events.ts` when the person picks one, not when a design loads with one. Until that picker ships nothing sends it |
 | Start from a sketch (`VITE_AI_ASSIST`) | `ai_start_opened`, `ai_start_requested` (`sketch`, `words`), `ai_start_result` (`result`), `ai_start_closed` |
 | Feedback | `feedback_opened` (`route`, `entry`: tab, menu), `feedback_sent` (`rating`, `route`, `garment`, `kind`: words, rating_only) |
 | AI suggestion | `ai_assist_opened`, `ai_assist_requested` (`sketch`, `words`: booleans), `ai_assist_result` (`result`: suggested, no_changes, unsewable, failed, unreadable), `ai_assist_applied`, `ai_assist_discarded`, `ai_assist_closed` |
@@ -62,6 +65,9 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | `$rageclick`, `$dead_click` | PostHog's own: repeated clicks on one spot, clicks that changed nothing |
 | `pattern_edit_refused` | A pattern edit that couldn't be sewn |
 | `design_limit_reached` (`source`) | A create refused because the account has 20 designs |
+| `sketch_refused` (`reason`) | Draw a garment refused the outline and the person stopped to read why (above). By `reason`, the refusals people meet most |
+| `draw_on_orbit` | With Draw on and the 3D view on Orbit, a mouse drag of 6 px or more on the 3D garment: it turns the garment instead of drawing (the client's clip 2, 11 Dec). At most one per 10 s. Touch draws on Orbit, so it's mouse only |
+| `text_place_abandoned` | A word typed with Tap to place on, then left unplaced: Tap to place switched off, another tool or step, or the page hidden, with the word still in the box (the client's clip 3). Placing it, by tap or Add, or clearing the box isn't |
 
 ## Suggested funnels and insights
 
@@ -77,6 +83,40 @@ Build these in PostHog (the admin links to them). Each visitor is one page load,
 8. **AI suggestion:** `ai_assist_opened` → `ai_assist_requested` → `ai_assist_result` = suggested → `ai_assist_applied`.
 9. **Friction board:** trends of `undo_burst`, `tool_abandoned` by `tool`, `step_idle` by `step`, `error_shown` by `route`, `$rageclick` by `route`, `save_failed`, `publish_failed`, `design_limit_reached`. Open the replays of sessions with these events.
 10. **Web Vitals:** `vital_lcp`, `vital_inp`, `vital_cls` broken down by `rating`, and by `route`.
+
+## Dashboards to build (11 Dec round)
+
+To be built in PostHog by the owner; nothing in the PostHog project was changed from here. Every funnel is **within a session** (a page load), conversion window 1 hour, unless it says otherwise. "Route" is the `route` property (or `$pathname`, the same value).
+
+**A. Tester funnel** (the client's first minute, phone and laptop). Insight type Funnel, ordered steps, breakdown by `$device_type`:
+
+1. `$pageview` where `route = /`
+2. `landing_demo_used` (any `action`), or `$pageview` where `route = /create` (a visitor who skips the demo counts here)
+3. `landing_cta_clicked` (any `source`)
+4. `$pageview` where `route = /create`
+5. `tool_opened`
+6. `stroke_drawn` or `text_added` or `graphic_added` or `image_uploaded` (something on the garment)
+7. `design_saved`
+8. `publish_succeeded`
+
+Also as a second breakdown: step 3 by `source`, to see which Start creating people use (the strip's against the hero's).
+
+**B. Landing demo.** Trends, daily: `viewed_demo` (total), `landing_demo_used` broken down by `action`, and `landing_cta_clicked` broken down by `source`. Formula: share of demo visitors who try something = unique sessions with `landing_demo_used` ÷ unique sessions with `viewed_demo`.
+
+**C. First-minute friction** (the client's three phone blockers). Trends, daily, each also as unique sessions:
+
+- `draw_on_orbit` (total), and as a ratio of unique sessions with `tool_opened` where `tool = draw`;
+- `text_place_abandoned` (total), against `paint_tool_picked` where `tool = type` (Tap to place turned on);
+- `tool_abandoned` broken down by `tool`, against `tool_opened` by `tool`;
+- `undo_burst`, `step_idle` by `step`, `error_shown` by `route`, `$rageclick` by `route`.
+
+Each with "View recordings" for sessions that have the event (replays are masked: layout and clicks only).
+
+**D. Draw a garment.** Funnel: `$pageview` where `route = /create` → (the drawing opens; there is no event, so read from replays for now) → `sketch_refused` or `design_created` where `source = sketch`. Plus a bar chart of `sketch_refused` broken down by `reason`, unique sessions: which refusals people meet most.
+
+**E. Background** (once Phase 2's picker ships): `backdrop_picked` broken down by `backdrop`.
+
+**Before and after.** The 11 Dec fixes landed on beta in phases. To compare, put each trend on "Compare to previous period", or annotate the chart on the day each phase deployed.
 
 ## Setting it up
 

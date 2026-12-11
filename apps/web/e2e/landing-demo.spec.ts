@@ -17,6 +17,7 @@ import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
 type HandoffLayer = {
   id: string
   kind: string
+  content?: string
   panel?: string
   src?: string
   x?: number
@@ -77,7 +78,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
  * loads, so it is read as it is written: the link navigates in the page, so
  * the copy kept on `window` survives.
  */
-async function handoffLayers(page: Page) {
+async function handoffLayers(page: Page, link?: Locator) {
   await page.evaluate((key) => {
     const write = Storage.prototype.setItem
     Storage.prototype.setItem = function (this: Storage, name: string, value: string) {
@@ -88,13 +89,77 @@ async function handoffLayers(page: Page) {
       write.call(this, name, value)
     }
   }, LANDING_HANDOFF_KEY)
-  await page.getByRole('link', { name: 'Start creating' }).first().click()
+  await (link ?? page.getByRole('link', { name: 'Start creating' }).first()).click()
   await expect.poll(() => page.evaluate(() => (window as { handedOff?: string }).handedOff ?? null)).not.toBeNull()
   const handoff = await page.evaluate(() => JSON.parse((window as { handedOff?: string }).handedOff!))
   return handoff.document.layers as HandoffLayer[]
 }
 
 const crowns = (layers: HandoffLayer[]) => layers.filter((layer) => layer.kind === 'graphic' && layer.src?.endsWith('logo-crown.svg'))
+
+test.describe('typing a word and the studio strip (client feedback, 11 Dec)', () => {
+  test('a word typed in the dock goes on the side in view, one a side, and into the studio', async ({ page }) => {
+    const { dock } = await openHero(page)
+    const field = dock.getByRole('textbox', { name: 'Type a word' })
+
+    await field.fill('Hello')
+    await expect(dock.getByText('It goes on the front, in the ink picked.')).toBeVisible()
+    // Typing again changes the word rather than stacking another.
+    await field.fill('Hi there')
+
+    await dock.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(field).toHaveValue('')
+    await field.fill('Back')
+    await dock.getByRole('button', { name: 'Front', exact: true }).click()
+    await expect(field).toHaveValue('Hi there')
+
+    const words = (await handoffLayers(page)).filter((layer) => layer.kind === 'text')
+    expect(words.map((layer) => [layer.panel, layer.content]).sort()).toEqual([
+      ['back', 'Back'],
+      ['front', 'Hi there'],
+    ])
+  })
+
+  test('the strip shows what the studio adds, and its Start creating opens the studio with the sketch', async ({ page }) => {
+    const { dock } = await openHero(page)
+    const strip = page.locator('[data-studio-strip]')
+
+    await expect(strip.getByRole('heading', { name: 'This is a taste. In the studio:' })).toBeVisible()
+    for (const label of ['Brush, eraser and fill', 'Fabrics, stripes and check', 'Your own images']) {
+      await expect(strip.getByText(label)).toBeVisible()
+    }
+    await expect(strip.getByText(/^\d+ garments to start from$/)).toBeVisible()
+
+    // Each picture is a real file, loaded once the strip is near.
+    await strip.scrollIntoViewIfNeeded()
+    const pictures = strip.locator('img')
+    expect(await pictures.count()).toBeGreaterThanOrEqual(4)
+    for (const picture of await pictures.all()) {
+      await expect(picture).toHaveAttribute('loading', 'lazy')
+      await expect.poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(320)
+    }
+
+    await dock.getByRole('button', { name: 'Add Crown' }).click()
+    const layers = await handoffLayers(page, strip.getByRole('link', { name: 'Start creating' }))
+    await expect(page).toHaveURL(/\/create\?step=design/)
+    expect(crowns(layers)).toHaveLength(1)
+  })
+
+  test('the How it works clip has no sound and stays still under reduced motion until Play', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    const clip = page.locator('[data-how-it-works-clip]')
+    const video = clip.locator('video')
+    await clip.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(1_500)
+
+    expect(await video.evaluate((element: HTMLVideoElement) => ({ muted: element.muted, paused: element.paused }))).toEqual({ muted: true, paused: true })
+    await clip.getByRole('button', { name: 'Play' }).click()
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.paused && element.currentTime > 0)).toBe(true)
+    await clip.getByRole('button', { name: 'Pause' }).click()
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true)
+  })
+})
 
 test.describe('with a mouse', () => {
   test.skip(({ hasTouch }) => hasTouch, 'Mouse journeys; the touch ones are below.')

@@ -2,8 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { track } from '../../lib/assumption-events'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { cn } from '../../lib/cn'
+import type { LandingCtaSource } from '../../lib/landing-analytics'
 import { handOffLandingDesign } from '../../lib/landing-demo-store'
 import { buttonClass } from '../ui/Button'
 
@@ -17,11 +19,14 @@ export type LandingMode = 'static' | 'live'
  */
 export function CreateCta({
   mode,
+  source,
   children,
   className,
   size = 'lg',
 }: {
   mode: LandingMode
+  /** Which Start creating this is (`landing_cta_clicked`). */
+  source: LandingCtaSource
   children: ReactNode
   className?: string
   size?: 'md' | 'lg'
@@ -33,7 +38,7 @@ export function CreateCta({
   )
 
   return (
-    <CreateLink mode={mode} className={classes} data-cta="create">
+    <CreateLink mode={mode} source={source} className={classes} data-cta="create">
       <span>{children}</span>
       <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
     </CreateLink>
@@ -47,16 +52,22 @@ export function CreateCta({
  */
 export function CreateLink({
   mode,
+  source,
   className,
   children,
   'data-cta': dataCta,
 }: {
   mode: LandingMode
+  source: LandingCtaSource
   className?: string
   children: ReactNode
   'data-cta'?: string
 }) {
   const signedIn = useSessionStore((state) => state.status === 'signed-in')
+  const onClick = () => {
+    void track({ name: 'landing_cta_clicked', properties: { source } })
+    handOffLandingDesign()
+  }
 
   // Signed out, the studio opens on Design with the starters first (beginner
   // audit, 10 Dec, P1-3), not on the garment picker's pattern tools.
@@ -76,9 +87,7 @@ export function CreateLink({
         viewTransition
         className={className}
         data-cta={dataCta}
-        onClick={() => {
-          handOffLandingDesign()
-        }}
+        onClick={onClick}
       >
         {children}
       </Link>
@@ -101,9 +110,7 @@ export function CreateLink({
       viewTransition
       className={className}
       data-cta={dataCta}
-      onClick={() => {
-        handOffLandingDesign()
-      }}
+      onClick={onClick}
     >
       {children}
     </Link>

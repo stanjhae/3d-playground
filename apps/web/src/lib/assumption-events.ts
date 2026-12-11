@@ -153,6 +153,16 @@ export function trackFabricImported({ result }: { result: FabricImportResult }) 
   return track({ name: 'fabric_imported', properties: { result } })
 }
 
+/**
+ * A background picked for the 3D view (`backdrop_picked`, docs/analytics.md).
+ * For the studio's background picker: call it with the backdrop's id
+ * (`studio-white`, `sky`, …) when the person picks one, not when a design
+ * loads with one. Only an id-like value is kept (`cleanProperties`).
+ */
+export function trackBackdropPicked({ backdrop }: { backdrop: string }) {
+  return track({ name: 'backdrop_picked', properties: { backdrop } })
+}
+
 export async function trackAssumption({
   name,
 }: {

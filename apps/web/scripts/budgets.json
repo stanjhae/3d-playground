@@ -4,5 +4,7 @@
   "jsChunkGzipKiB": 310,
   "glbPerTemplateKiB": 1228.8,
   "editorFirstLoadKiB": 2048,
+  "landingPictureKiB": 40,
+  "landingClipKiB": 400,
   "ciFrameCostP95Ms": 8
 }

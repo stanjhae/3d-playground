@@ -607,3 +607,74 @@ export function addLandingStroke({
     },
   }).document
 }
+
+/** The longest word the landing's "Type a word" takes: one that still fits across the front. */
+export const LANDING_WORD_MAX = 16
+
+/** Where the visitor's word sits on each side: under the chest mark on the front, high on the back, mid-sleeve. */
+const LANDING_WORD_SPOT: Record<string, { y: number; scale: number }> = {
+  front: { y: 0.5, scale: 0.1 },
+  back: { y: 0.62, scale: 0.1 },
+}
+
+/**
+ * The visitor's word on a side: one per side, so typing again changes it
+ * rather than stacking words on one spot, and an empty word takes it off.
+ * Long words get smaller, so they stay on the panel.
+ */
+export function setLandingWord({
+  document,
+  word,
+  panel,
+  color,
+}: {
+  document: DesignDocument
+  word: string
+  panel: PanelId
+  color: string
+}): DesignDocument {
+  const content = word.replace(/\s+/g, ' ').trim().slice(0, LANDING_WORD_MAX)
+  const existing = document.layers.find((layer) => layer.kind === 'text' && layer.panel === panel && layer.id.startsWith('word-'))
+  const stack = createCommandStack({ document })
+
+  if (!content) {
+    return existing ? applyCommand({ stack, command: { type: 'removeLayer', layerId: existing.id } }).document : document
+  }
+
+  const spot = LANDING_WORD_SPOT[panel] ?? { y: 0.5, scale: 0.08 }
+  // About 0.6 em a letter, within the half of the panel that faces the
+  // viewer (the rest wraps round the side): a word of more than about six
+  // letters shrinks to fit.
+  const scale = Math.min(spot.scale, 0.36 / content.length)
+
+  if (existing) {
+    return applyCommand({ stack, command: { type: 'updateLayer', layerId: existing.id, patch: { content, color, scale } } }).document
+  }
+
+  return applyCommand({
+    stack,
+    command: {
+      type: 'addText',
+      layer: {
+        id: createObjectId({ prefix: 'word' }),
+        kind: 'text',
+        panel,
+        content,
+        face: 'display',
+        color,
+        x: 0.5,
+        y: spot.y,
+        scale,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+      },
+    },
+  }).document
+}
+
+/** The visitor's word on a side, if they typed one. */
+export function landingWordOn({ document, panel }: { document: DesignDocument; panel: PanelId }) {
+  const layer = document.layers.find((entry) => entry.kind === 'text' && entry.panel === panel && entry.id.startsWith('word-'))
+  return layer?.kind === 'text' ? layer.content : ''
+}

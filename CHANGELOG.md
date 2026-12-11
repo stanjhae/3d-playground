@@ -12,6 +12,8 @@
 - **Your designs on Vote:** a Yours row lists your live designs, marked and not votable, saying whether each is in Vote, waiting for Ranking or link-only. Needs the `20261211120000_flp_vote_yours.sql` migration.
 - **Ranking** lists designs without a counted vote at the foot, as "Waiting for its first vote".
 - **It's live!** says the design is in Vote and under Yours, and that it joins Ranking with its first counted vote.
+- **Landing demo:** "Type a word" in the demo's tools puts your word on the side in view. Under the tools, "This is a taste. In the studio:" shows real pictures of what the studio adds, with its own Start creating. How it works has a short silent clip of the studio, still under reduced motion until Play. The demo starts calmer, with a small crown, and the Graphics card no longer says Concept preview.
+- **Usage insight:** anonymous events for a refused garment drawing (`sketch_refused`, by reason), a draw attempt on Orbit, a word left unplaced with Tap to place, a background picked, and the landing demo. Never the words or drawings. The dashboards to build are in `docs/analytics.md`.
 
 ### Added
 - **The overall dress's sides print** (`overall@2`, client): front and back wrap round the body to the side seams as the tee's do, so a stroke, fill or pattern carries round the side instead of being squeezed or left bare there. Designs on `@1` keep their look until upgraded.

@@ -1,6 +1,6 @@
 // Byte budgets checked after `pnpm build` (R06 #169, P4): all JS and the
-// largest chunk (gzip) in dist/assets, and each garment GLB in
-// public/models. Limits live in scripts/budgets.json; docs/baseline.md
+// largest chunk (gzip) in dist/assets, each garment GLB in public/models,
+// and each picture and clip in public/landing. Limits live in scripts/budgets.json; docs/baseline.md
 // records what they were measured against.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
@@ -33,6 +33,14 @@ check({ label: `Largest JS chunk, gzip (${largest.name})`, value: largest.size, 
 const models = new URL('public/models/', root)
 for (const name of readdirSync(models).filter((n) => n.endsWith('.glb')).sort()) {
   check({ label: `GLB ${name}`, value: kib(statSync(new URL(name, models)).size), limit: budgets.glbPerTemplateKiB })
+}
+
+// The landing's own pictures (poster, studio strip, clip poster) and its
+// clip: each loads on the home page, so each has a ceiling.
+const landing = new URL('public/landing/', root)
+for (const name of readdirSync(landing).sort()) {
+  const limit = name.endsWith('.mp4') || name.endsWith('.webm') ? budgets.landingClipKiB : budgets.landingPictureKiB
+  check({ label: `Landing ${name}`, value: kib(statSync(new URL(name, landing)).size), limit })
 }
 
 if (failures.length > 0) {
