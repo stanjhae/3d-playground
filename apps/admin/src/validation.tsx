@@ -72,24 +72,30 @@ function SectionCard<S extends Section>({
   title,
   description,
   initial = { from: null, to: null },
+  topic = null,
+  filter,
   children,
 }: {
   section: S
   title: string
   description: ReactNode
   initial?: DateRange
+  /** The feedback section's topic filter. */
+  topic?: string | null
+  /** A control beside the dates, such as the topic filter. */
+  filter?: ReactNode
   children: (body: SectionBody[S], range: DateRange) => ReactNode
 }) {
   const [range, setRange] = useState<DateRange>(initial)
   const [downloading, setDownloading] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-  const { result, reload } = useAdminGet<SectionBody[S] & { range: DateRange }>(sectionPath({ section, range }))
+  const { result, reload } = useAdminGet<SectionBody[S] & { range: DateRange }>(sectionPath({ section, range, topic }))
   const headingId = useId()
 
   async function download() {
     setDownloading(true)
     setMessage(null)
-    const done = await adminDownload(sectionPath({ section, range, csv: true }))
+    const done = await adminDownload(sectionPath({ section, range, csv: true, topic }))
     setDownloading(false)
     if (!done.ok) setMessage(done.message)
   }
@@ -104,6 +110,7 @@ function SectionCard<S extends Section>({
           <div className={`text-sm ${muted}`}>{description}</div>
         </div>
         <div className="flex flex-wrap items-end gap-2">
+          {filter}
           <RangePicker range={range} onChange={setRange} />
           <button type="button" className={quietButton} onClick={download} disabled={downloading}>
             {downloading ? 'Preparing…' : 'Download CSV'}
@@ -386,41 +393,71 @@ function WearNotes() {
   )
 }
 
+/** Where an answer was asked, for the filter and each answer's badge. */
+const FEEDBACK_TOPIC_LABELS: Record<string, string> = {
+  general: 'Feedback tab',
+  'draw-a-garment': 'Draw a garment',
+}
+
 function AppFeedback() {
+  const [topic, setTopic] = useState('')
+  const topicId = useId()
+
   return (
     <SectionCard
       section="feedback"
       title="In-app feedback"
-      description="From the Feedback tab on every page of the site: “How’s it going?” (1 to 5) and “What would make it better?”. The email shows only when the sender asked to be emailed back."
+      description="From the Feedback tab on every page of the site: “How’s it going?” (1 to 5) and “What would make it better?”; and from a feature’s own question, such as Draw a garment’s “Would you use this in your design process?”, which has words but no rating. The email shows only when the sender asked to be emailed back."
+      topic={topic || null}
+      filter={
+        <label htmlFor={topicId} className="flex flex-col gap-1 text-sm">
+          <span className={muted}>Asked from</span>
+          <select id={topicId} value={topic} onChange={(event) => setTopic(event.target.value)} className={input} data-testid="feedback-topic">
+            <option value="">Everywhere</option>
+            {Object.entries(FEEDBACK_TOPIC_LABELS).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
     >
       {({ total, average, ratings, items }) => {
-        if (total === 0) return <Empty>No feedback in these dates.</Empty>
+        if (total === 0 && items.length === 0) return <Empty>No feedback in these dates.</Empty>
         const most = Math.max(...ratings.map((row) => row.answers))
 
         return (
           <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
-              <div>
-                <p className="text-3xl font-semibold tabular-nums">{average ?? '—'}</p>
-                <p className={`text-sm ${muted}`}>
-                  average of {total} {total === 1 ? 'answer' : 'answers'}
-                </p>
+            {/* Ratings are the Feedback tab's; a feature's question has none. */}
+            {topic === '' || topic === 'general' ? (
+              <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
+                <div>
+                  <p className="text-3xl font-semibold tabular-nums">{average ?? '—'}</p>
+                  <p className={`text-sm ${muted}`}>
+                    average of {total} {total === 1 ? 'answer' : 'answers'}
+                  </p>
+                </div>
+                <ul className="space-y-1 text-sm" aria-label="Answers per rating">
+                  {[...ratings].reverse().map((row) => (
+                    <li key={row.rating} className="grid grid-cols-[2.5rem_1fr_2.5rem] items-center gap-2">
+                      <span>{row.rating} / 5</span>
+                      <Bar value={most ? (row.answers / most) * 100 : 0} tone={row.rating <= 2 ? 'bad' : row.rating >= 4 ? 'good' : 'ink'} />
+                      <span className="text-right tabular-nums">{row.answers}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="space-y-1 text-sm" aria-label="Answers per rating">
-                {[...ratings].reverse().map((row) => (
-                  <li key={row.rating} className="grid grid-cols-[2.5rem_1fr_2.5rem] items-center gap-2">
-                    <span>{row.rating} / 5</span>
-                    <Bar value={most ? (row.answers / most) * 100 : 0} tone={row.rating <= 2 ? 'bad' : row.rating >= 4 ? 'good' : 'ink'} />
-                    <span className="text-right tabular-nums">{row.answers}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            ) : null}
             <ul className="space-y-3">
               {items.map((item) => (
                 <li key={item.id} className="space-y-1 border-l-2 border-neutral-300 pl-3 dark:border-neutral-700">
                   <p>
-                    <Badge tone={item.rating <= 2 ? 'bad' : item.rating >= 4 ? 'good' : 'neutral'}>{item.rating} / 5</Badge>{' '}
+                    {item.rating === null ? (
+                      <Badge tone="neutral">{FEEDBACK_TOPIC_LABELS[item.topic ?? 'general'] ?? item.topic}</Badge>
+                    ) : (
+                      <Badge tone={item.rating <= 2 ? 'bad' : item.rating >= 4 ? 'good' : 'neutral'}>{item.rating} / 5</Badge>
+                    )}{' '}
                     {item.message ? <span className="[overflow-wrap:anywhere]">{item.message}</span> : <span className={muted}>No words</span>}
                   </p>
                   <p className={`text-xs ${muted}`}>

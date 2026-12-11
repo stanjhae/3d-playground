@@ -2,13 +2,14 @@ import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 
 import { emptySketch } from '../../lib/sketch/sketch'
+import { SKETCH_STAGE } from '../../lib/sketch/stage'
 import { DRAFT_SKETCH, loadSketch, saveSketch } from '../../lib/sketch/store'
 import type { Sketch } from '../../lib/sketch/sketch'
 import SketchStudio, { type MadeSketch } from './SketchStudio'
 import { createSketchedDesign } from './create-design'
 
 /**
- * "Draw a garment (beta)" in My Studio: opens the drawing surface; "Make
+ * "Draw a garment (in development)" in My Studio: opens the drawing surface; "Make
  * it 3D" creates the design on the garment the sketch reads as and opens
  * it on the Garment step, where it drapes and can be designed and redrawn.
  */
@@ -38,7 +39,7 @@ export default function DrawGarment({ disabled }: { disabled: boolean }) {
         onClick={() => setOpen(true)}
         className="min-h-9 font-body text-sm text-flv-muted underline underline-offset-2 hover:text-flv-ink disabled:opacity-50"
       >
-        Draw a garment (beta)
+        Draw a garment ({SKETCH_STAGE.toLowerCase()})
       </button>
       {open ? (
         <SketchStudio

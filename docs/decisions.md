@@ -3,6 +3,15 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 11 Dec 2026: Draw a garment drapes on a rounder body, behind a flag
+
+**Decided by:** client feedback, 11 Dec (clip 11: "the 3D looks flat from the side").
+
+- **A dress form, not a board.** With `VITE_FLP_ROUND_DRAPE=true` the drape body is the GLB bake's dress form (`BAKE_WAIST`, `scripts/pattern-bake-finish.mjs`): a chest 20 cm and hips 22 cm deep, against 12 and 13 cm before, with a 71 cm waist between. Deepening the capsules alone made an 86 cm waist that held the dress's 70 cm waist seam stretched (beta, 7 Dec), so the chest tapers to a waist capsule and the hips flare below it (`bodyColliders({ shape })`, `colliders.ts`). Front and back torso pieces start wrapped round it rather than flat in front of it (`place.ts`), and normals are averaged across seams so a seam isn't a crease of light (`drape-job.ts`).
+- **Drape engine 3.** The round body is a new engine (`DRAPE_ENGINE_VERSION`), so its meshes are stored apart. Meshes stored by engine 2 keep loading (`findReady` reads any engine up to the current one), so existing designs keep their flat drape until they are draped again. The publish check accepts up to `DRAPE_ENGINE_LATEST`, because the API never sees a `VITE_` flag.
+- **Girth follows the body.** Draw a garment's fit check (`minHalfWidthAt`) reads the drape body, so on the round body a drawing has to go round an 87 cm chest and 90 cm hips. The starter sketches were widened a little to fit both bodies without a warning.
+- **Off by default.** The GLB bake keeps its own dress form built from the flat body. Tests that pin engine 2's numbers (hashes, plane slide, print fit, the slit's gap) run only with the flag off; `round-drape.test.ts` and `sketch-drape.test.ts` cover the round body. With the flag on, a 40 cm front slit hangs about 9 mm open at the hem rather than 15 mm or more, and the tee's sleeve print is not yet checked against the model.
+
 ## 10 Dec 2026: link previews are drawn on the server from the front view
 
 **Decided by:** the beta audit's fixes (benchmark P1-2, P1-3 and P2; beginner P1-9, P1-10 and P2-6).

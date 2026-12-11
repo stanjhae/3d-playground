@@ -1,9 +1,9 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 
-import { FIGURE, FIGURE_GUIDES, FIGURE_SHAPES, type FigureShape } from '../../lib/sketch/figure'
+import { FIGURE, FIGURE_GUIDES, type FigureBuild, type FigureShape, figureShapes } from '../../lib/sketch/figure'
 import type { PartLabel } from '../../lib/sketch/interpret'
 import { type Pt, type SketchPoint, pathData, strokeToPoints } from '../../lib/sketch/path'
-import { type Sketch, clampPoint, maxPoints } from '../../lib/sketch/sketch'
+import { type RefusalMark, type Sketch, clampPoint, maxPoints } from '../../lib/sketch/sketch'
 
 /**
  * The drawing surface: the figure to scale, guide lines at the shoulder,
@@ -13,7 +13,7 @@ import { type Sketch, clampPoint, maxPoints } from '../../lib/sketch/sketch'
  * By keyboard, each point is a stop: arrows move it (Shift for bigger
  * steps), S toggles smooth, Delete removes it.
  */
-export type SketchTool = 'draw' | 'points'
+export type SketchTool = 'draw' | 'points' | 'edit'
 
 /** A photo of a paper sketch under the figure, and the two handles that place it (`lib/sketch/underlay.ts`). */
 export type SurfaceUnderlay = {
@@ -46,23 +46,109 @@ const STEPS: readonly { label: string; at: Pt }[] = [
   { label: '5 Hem', at: [90, 760] },
 ]
 
-function FigureShapeView({ shape }: { shape: FigureShape }) {
+/** One of the body's shapes, `grow` mm larger all round (for the silhouette's outline). */
+function FigureShapeView({ shape, grow = 0 }: { shape: FigureShape; grow?: number }) {
   if (shape.kind === 'ellipse') {
     const [cx, cy] = map(shape.cx, shape.cy)
-    return <ellipse cx={cx} cy={cy} rx={shape.rx} ry={shape.ry} />
+    return <ellipse cx={cx} cy={cy} rx={shape.rx + grow} ry={shape.ry + grow} />
   }
 
   const { ax, ay, bx, by, r, sx } = shape
 
   if (ax === bx) {
     // Upright: a rounded box, wider by its squash.
-    const top = map(0, Math.max(ay, by) + r)[1]
-    return <rect x={ax - r * sx} y={top} width={2 * r * sx} height={Math.abs(by - ay) + 2 * r} rx={r * sx} ry={r} />
+    const top = map(0, Math.max(ay, by) + r)[1] - grow
+    return (
+      <rect x={ax - r * sx - grow} y={top} width={2 * (r * sx + grow)} height={Math.abs(by - ay) + 2 * (r + grow)} rx={r * sx + grow} ry={r + grow} />
+    )
   }
 
   const [x1, y1] = map(ax, ay)
   const [x2, y2] = map(bx, by)
-  return <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={2 * r} strokeLinecap="round" stroke="currentColor" />
+  return <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={2 * (r + grow)} strokeLinecap="round" stroke="currentColor" />
+}
+
+/** The silhouette's outline, mm: drawn as each shape grown by this, under the shapes themselves, so only the body's edge shows. */
+const SILHOUETTE_EDGE = 5
+
+const PROBLEM = '#e0141f'
+
+/** A label on the canvas with a white halo, so it reads over lines and the figure. */
+function HaloText({ x, y, children, size = 30, anchor = 'start' }: { x: number; y: number; children: string; size?: number; anchor?: 'start' | 'end' }) {
+  return (
+    <text x={x} y={y} fontSize={size} fontWeight={600} textAnchor={anchor} className="font-body" fill={PROBLEM} stroke="#ffffff" strokeWidth={9} paintOrder="stroke">
+      {children}
+    </text>
+  )
+}
+
+/**
+ * Where a refusal is (client feedback, 11 Dec, clips 9 and 10): the stretch
+ * of outline at fault highlighted and named, every crossing numbered, and a
+ * dashed line to reach where there is one (the hem's least width, the waist).
+ */
+function ProblemMark({ at, mark }: { at: Pt; mark?: RefusalMark }) {
+  const [x, y] = map(...at)
+  // Labels go to the outside of the figure, away from the centre line.
+  const outward = at[0] < 0 ? -1 : 1
+  const crossings = mark?.crossings ?? []
+
+  return (
+    <g aria-hidden="true" data-testid="sketch-problem" data-label={mark?.label ?? ''}>
+      {mark?.ghost ? (
+        <g data-testid="sketch-problem-ghost">
+          <line
+            x1={mark.ghost[0][0]}
+            y1={H - mark.ghost[0][1]}
+            x2={mark.ghost[1][0]}
+            y2={H - mark.ghost[1][1]}
+            stroke={PROBLEM}
+            strokeOpacity={0.75}
+            strokeWidth={5}
+            strokeDasharray="16 12"
+          />
+          <circle cx={mark.ghost[1][0]} cy={H - mark.ghost[1][1]} r={10} fill="none" stroke={PROBLEM} strokeWidth={4} />
+          <HaloText x={mark.ghost[1][0] + (mark.ghost[1][0] < 0 ? -20 : 20)} y={H - mark.ghost[1][1] + 44} size={26} anchor={mark.ghost[1][0] < 0 ? 'end' : 'start'}>
+            Reach here
+          </HaloText>
+        </g>
+      ) : null}
+      {mark?.span && mark.span.length > 1 ? (
+        <polyline
+          points={mark.span.map(([px, py]) => `${px.toFixed(1)},${(H - py).toFixed(1)}`).join(' ')}
+          fill="none"
+          stroke={PROBLEM}
+          strokeOpacity={0.3}
+          strokeWidth={26}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          data-testid="sketch-problem-span"
+        />
+      ) : null}
+      {crossings.length > 0 ? (
+        crossings.map(([cx, cy], index) => (
+          <g key={`${cx},${cy}`} data-testid="sketch-problem-crossing">
+            <circle cx={cx} cy={H - cy} r={30} fill="#ffffff" stroke={PROBLEM} strokeWidth={6} />
+            <text x={cx} y={H - cy + 11} fontSize={32} fontWeight={700} textAnchor="middle" className="font-body" fill={PROBLEM}>
+              {String(index + 1)}
+            </text>
+          </g>
+        ))
+      ) : (
+        <>
+          <circle cx={x} cy={y} r={30} fill="none" stroke={PROBLEM} strokeWidth={6} />
+          <circle cx={x} cy={y} r={8} fill={PROBLEM} />
+        </>
+      )}
+      {mark?.label ? (
+        <g data-testid="sketch-problem-label">
+          <HaloText x={x + outward * 44} y={y - 34} anchor={outward < 0 ? 'end' : 'start'}>
+            {mark.label}
+          </HaloText>
+        </g>
+      ) : null}
+    </g>
+  )
 }
 
 function describePoint(point: SketchPoint, index: number, count: number) {
@@ -73,6 +159,7 @@ function describePoint(point: SketchPoint, index: number, count: number) {
 export function SketchSurface({
   sketch,
   tool,
+  build = 'female',
   labels,
   outline,
   problem,
@@ -87,12 +174,14 @@ export function SketchSurface({
 }: {
   sketch: Sketch
   tool: SketchTool
+  /** The figure drawn under the sketch. */
+  build?: FigureBuild
   /** Parts of the outline as read, labelled on the right half. */
   labels: PartLabel[]
   /** The whole outline, when it reads as one, to shade. */
   outline: Pt[] | null
-  /** Where a refusal points. */
-  problem: Pt | null
+  /** Where a refusal points, and what it marks there. */
+  problem: { at: Pt; mark?: RefusalMark } | null
   selected: number | null
   onSelect: (index: number | null) => void
   /** Before a drag: the sketch as it was, for undo. */
@@ -115,6 +204,7 @@ export function SketchSurface({
   // Millimetres per screen pixel, so a point's finger target stays 44 px across on a phone.
   const [mmPerPx, setMmPerPx] = useState(2)
   const { mirror, points } = sketch
+  const shapes = useMemo(() => figureShapes(build), [build])
 
   useEffect(() => {
     const node = svg.current
@@ -188,6 +278,12 @@ export function SketchSurface({
       onSelect(index)
       onBegin()
       setDragging(index)
+      return
+    }
+
+    // Editing a traced outline: the empty canvas only lets go of the point.
+    if (tool === 'edit') {
+      onSelect(null)
       return
     }
 
@@ -282,7 +378,7 @@ export function SketchSurface({
       viewBox={`${-W / 2} 0 ${W} ${H}`}
       preserveAspectRatio="xMidYMid meet"
       className="h-full w-full touch-none select-none"
-      style={{ cursor: tool === 'draw' ? 'crosshair' : 'copy' }}
+      style={{ cursor: tool === 'draw' ? 'crosshair' : tool === 'points' ? 'copy' : 'default' }}
       role="group"
       aria-label={`Drawing surface: ${mirror ? 'draw the right half of the garment; the left half mirrors it' : 'draw the whole outline'}. ${points.length} points.`}
       data-testid="sketch-surface"
@@ -291,17 +387,35 @@ export function SketchSurface({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      <g className="text-[#e6e8ec]" fill="#e6e8ec" aria-hidden="true">
-        {FIGURE_SHAPES.map((shape) => (
-          <FigureShapeView key={shape.name} shape={shape} />
-        ))}
+      {/* The body as one silhouette: every shape grown a little in the edge colour, then the shapes on top. */}
+      <g aria-hidden="true" data-testid="sketch-figure" data-build={build}>
+        <g className="text-[#9ba1ab]" fill="#9ba1ab">
+          {shapes.map((shape) => (
+            <FigureShapeView key={shape.name} shape={shape} grow={SILHOUETTE_EDGE} />
+          ))}
+        </g>
+        <g className="text-[#e9ebef]" fill="#e9ebef">
+          {shapes.map((shape) => (
+            <FigureShapeView key={shape.name} shape={shape} />
+          ))}
+        </g>
       </g>
-      <g aria-hidden="true" className="font-body" fontSize={26}>
-        <line x1={0} y1={0} x2={0} y2={H} stroke="#c9cdd4" strokeWidth={2} strokeDasharray="12 10" />
+      <g aria-hidden="true" className="font-body" fontSize={30}>
+        <line x1={0} y1={0} x2={0} y2={H} stroke="#a3a9b3" strokeWidth={2} strokeDasharray="12 10" />
         {FIGURE_GUIDES.map((guide) => (
-          <g key={guide.id}>
-            <line x1={-W / 2} x2={W / 2} y1={H - guide.y} y2={H - guide.y} stroke="#d5d8de" strokeWidth={1.5} strokeDasharray="4 8" />
-            <text x={-W / 2 + 14} y={H - guide.y - 8} fill="#7a808c">
+          <g key={guide.id} data-testid={`sketch-level-${guide.id}`}>
+            <line x1={-W / 2} x2={W / 2} y1={H - guide.y} y2={H - guide.y} stroke="#8a909b" strokeWidth={2} strokeDasharray="10 8" />
+            {/* On the right edge: the left is where Undo, Redo and Clear sit. */}
+            <text
+              x={W / 2 - 14}
+              y={H - guide.y - 10}
+              textAnchor="end"
+              fill="#3d434e"
+              fontWeight={500}
+              stroke="#ffffff"
+              strokeWidth={8}
+              paintOrder="stroke"
+            >
               {guide.label}
             </text>
           </g>
@@ -357,12 +471,7 @@ export function SketchSurface({
           {label.part}
         </text>
       ))}
-      {problem ? (
-        <g aria-hidden="true" data-testid="sketch-problem">
-          <circle cx={problem[0]} cy={H - problem[1]} r={34} fill="none" stroke="#e0141f" strokeWidth={6} />
-          <circle cx={problem[0]} cy={H - problem[1]} r={8} fill="#e0141f" />
-        </g>
-      ) : null}
+      {problem ? <ProblemMark at={problem.at} mark={problem.mark} /> : null}
       {points.map((point, index) => {
         const [x, y] = map(point.x, point.y)
         const active = selected === index

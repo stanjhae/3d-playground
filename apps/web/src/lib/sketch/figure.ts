@@ -1,4 +1,4 @@
-import { BODY_LANDMARKS, type Capsule, bodyColliders } from '../cloth/colliders.ts'
+import { BODY_LANDMARKS, type Capsule, type ColliderBuild, bodyColliders } from '../cloth/colliders.ts'
 
 /**
  * The figure a garment is sketched on: the drape body itself (the cloth
@@ -31,6 +31,23 @@ const NEUTRAL = bodyColliders({ build: 'neutral' })
 
 export const FIGURE_SHAPES: readonly FigureShape[] = NEUTRAL.map(shapeOf)
 
+/** The builds the canvas offers to draw on (client feedback, 11 Dec, clip 9). */
+export type FigureBuild = Extract<ColliderBuild, 'female' | 'male'>
+
+export const FIGURE_BUILDS: readonly { id: FigureBuild; label: string }[] = [
+  { id: 'female', label: 'Female' },
+  { id: 'male', label: 'Male' },
+]
+
+/**
+ * A build's shapes, for the silhouette on the canvas: the drape body's
+ * female or male proportions (`bodyColliders`), drawn as one body. Only a
+ * guide: the sketch is read, and the garment draped, on the drape body.
+ */
+export function figureShapes(build: FigureBuild): readonly FigureShape[] {
+  return bodyColliders({ build }).map(shapeOf)
+}
+
 /** Where things are on the figure, millimetres. */
 export const FIGURE = {
   /** Shoulder line: placed garments hang from it. */
@@ -46,7 +63,7 @@ export const FIGURE = {
   height: 1900,
 } as const
 
-/** Guide lines drawn across the figure, top to bottom. */
+/** Guide lines drawn across the figure, top to bottom: the levels a garment is measured at. */
 export const FIGURE_GUIDES: readonly { id: string; label: string; y: number }[] = [
   { id: 'shoulder', label: 'Shoulder', y: FIGURE.shoulderY },
   { id: 'underarm', label: 'Underarm', y: FIGURE.underarmY },
@@ -60,15 +77,16 @@ function ellipsePerimeter(a: number, b: number) {
   return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))
 }
 
-/** An upright capsule's radius at height `y` (metres), or 0 off it. */
+/** An upright capsule's radius at height `y` (metres), or 0 off it; its ends squashed by its vertical scale. */
 function radiusAt(capsule: Capsule, y: number) {
   const low = Math.min(capsule.a[1], capsule.b[1])
   const high = Math.max(capsule.a[1], capsule.b[1])
-  const d = y < low ? low - y : y > high ? y - high : 0
+  const d = (y < low ? low - y : y > high ? y - high : 0) / capsule.s[1]
   return d >= capsule.r ? 0 : Math.sqrt(capsule.r * capsule.r - d * d)
 }
 
-const TRUNK = NEUTRAL.filter((capsule) => capsule.name === 'torso' || capsule.name === 'hips' || capsule.name === 'neck')
+/** The trunk: on the round drape body, its tapering chest and its waist too. */
+const TRUNK = NEUTRAL.filter((capsule) => ['torso', 'taper', 'waist', 'hips', 'neck'].includes(capsule.name))
 const LEG = NEUTRAL.find((capsule) => capsule.name === 'leg-left')!
 
 /**

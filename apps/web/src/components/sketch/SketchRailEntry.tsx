@@ -7,6 +7,7 @@ import { patternTemplateFor } from '../../lib/pattern/templates'
 import { carryTrims, droppedTrimsText } from '../../lib/sketch/carry-trims'
 import { sketchFromPattern } from '../../lib/sketch/from-pattern'
 import { type Sketch, emptySketch } from '../../lib/sketch/sketch'
+import { SKETCH_STAGE } from '../../lib/sketch/stage'
 import { DRAFT_SKETCH, loadSketch, saveSketch } from '../../lib/sketch/store'
 import { garmentOfTemplate } from '../../lib/template-manifest'
 import { chromeKickerClass, chromeMutedClass } from '../../lib/studio-chrome'
@@ -73,7 +74,7 @@ export default function SketchRailEntry() {
 
   return (
     <section className="flex flex-col gap-1 border-b border-flv-line pb-3" data-testid="sketch-entry">
-      <p className={chromeKickerClass()}>Sketch (beta)</p>
+      <p className={chromeKickerClass()}>Sketch ({SKETCH_STAGE.toLowerCase()})</p>
       <p className={chromeMutedClass()}>
         {hasSketch ? 'Change the drawing this garment was made from, and it drapes again.' : 'Draw this garment’s outline your way; the pattern is cut and draped for you.'}
       </p>

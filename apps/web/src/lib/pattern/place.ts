@@ -1,4 +1,4 @@
-import { BODY_LANDMARKS, type BodySide, type Vec3, armAxis } from '../cloth/colliders.ts'
+import { BODY_DEPTH, BODY_LANDMARKS, type BodySide, DRAPE_SHAPE, type DrapeShape, type Vec3, armAxis } from '../cloth/colliders.ts'
 import type { PatternPlacement } from './pattern-document.ts'
 import type { Point2 } from './triangulate.ts'
 
@@ -26,6 +26,19 @@ const PLANES: Record<string, Frame> = {
   'hip-front': { origin: [0, hipY, 0], right: [1, 0, 0], up: [0, 1, 0], out: [0, 0, 1] },
   'hip-back': { origin: [0, hipY, 0], right: [-1, 0, 0], up: [0, 1, 0], out: [0, 0, -1] },
 }
+
+/**
+ * The round drape body's torso start (`DrapeShape`): a front or back piece
+ * bends round an upright half-ellipse this wide each side of the centre,
+ * metres, and at least this far clear of the chest, instead of starting as
+ * a flat sheet (which settled into a flat garment, client clip 11).
+ */
+const TORSO_WRAP_HALF_WIDTH = 0.21
+const TORSO_WRAP_CLEARANCE = 0.03
+/** The torso's half-depth on the round body: its radius by its depth share. */
+const ROUND_TORSO_HALF_DEPTH = 0.17 * BODY_DEPTH.round.torso
+/** Round past the side no further than this, so a front never reaches round to the back. */
+const MAX_WRAP_ANGLE = 0.8 * Math.PI
 
 /** Upright axes: the piece wraps round them, its middle at the front. */
 const UPRIGHT: Record<string, Vec3> = {
@@ -80,13 +93,47 @@ function quantise(v: Vec3): Vec3 {
 }
 
 /**
+ * A front or back bent round the torso: across the piece becomes round an
+ * upright half-ellipse (`TORSO_WRAP_HALF_WIDTH` across, the piece's own
+ * offset or the chest plus clearance deep), so it starts already round the
+ * body and the side seams start close. Arc length round the ellipse is at
+ * most the flat width, so the cloth starts slack, never stretched. Heights
+ * are as on the plane.
+ */
+function torsoWrap({ frame, offset: [ox, oy, oz], rot }: { frame: Frame; offset: readonly [number, number, number]; rot: number }): Placement {
+  const a = TORSO_WRAP_HALF_WIDTH
+  const b = Math.max(oz / 1000, ROUND_TORSO_HALF_DEPTH + TORSO_WRAP_CLEARANCE)
+  const base = add(frame.origin, frame.up, oy / 1000)
+
+  return (point) => {
+    const [x, y] = rotate(point, rot)
+    const across = (ox + x) / 1000
+    const phi = Math.max(-MAX_WRAP_ANGLE, Math.min(MAX_WRAP_ANGLE, across / a))
+    return quantise(add(add(add(base, frame.up, y / 1000), frame.right, a * Math.sin(phi)), frame.out, b * Math.cos(phi)))
+  }
+}
+
+/**
  * A placement for one piece. `outline` is its flattened outline in
  * millimetres, which a wrap needs to measure the piece's girth. On a
  * wrap, `offset[0]` turns the piece round the axis by that much arc.
  */
-export function placementFor({ place, outline }: { place: PatternPlacement; outline: readonly Point2[] }): Placement {
+export function placementFor({
+  place,
+  outline,
+  shape = DRAPE_SHAPE,
+}: {
+  place: PatternPlacement
+  outline: readonly Point2[]
+  /** The drape body: on the round one, a front or back starts wrapped round the torso. */
+  shape?: DrapeShape
+}): Placement {
   const [ox, oy, oz] = place.offset
   const plane = PLANES[place.anchor]
+
+  if (shape === 'round' && place.wrap === 'plane' && (place.anchor === 'front' || place.anchor === 'back')) {
+    return torsoWrap({ frame: plane!, offset: place.offset, rot: place.rot })
+  }
 
   if (place.wrap === 'plane' || (!plane && !UPRIGHT[place.anchor] && !place.anchor.startsWith('arm-'))) {
     const frame = plane ?? PLANES.front!

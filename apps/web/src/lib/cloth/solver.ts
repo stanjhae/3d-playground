@@ -1,4 +1,4 @@
-import type { Capsule } from './colliders.ts'
+import { type Capsule, DRAPE_SHAPE } from './colliders.ts'
 import { type SelfCollisionMode, createSelfCollision } from './self-collision.ts'
 
 /**
@@ -28,8 +28,18 @@ export const SOLVER_VERSION = 2
  * 1. Unconstrained Bowyer–Watson meshing, trimmed by triangle centroid.
  * 2. Constrained Delaunay (Delaunator and Constrainautor): every outline
  *    and hole edge is a mesh edge, so narrow notches and spikes stay open.
+ * 3. The round drape body (`DrapeShape`, behind `VITE_FLP_ROUND_DRAPE`): a
+ *    dress form's chest and hip depth, torso pieces wrapped round it at the
+ *    start, normals shared across seams. Off, the engine stays 2.
  */
-export const DRAPE_ENGINE_VERSION = 2
+export const DRAPE_ENGINE_VERSION = DRAPE_SHAPE === 'round' ? 3 : 2
+
+/**
+ * The newest engine any client may drape with. The API server never
+ * drapes, and runs without the build's flags, so it accepts a stored mesh
+ * from any engine up to this one (publishing checks one is ready).
+ */
+export const DRAPE_ENGINE_LATEST = 3
 
 export type ClothInput = {
   /** Start positions, metres, xyz per particle. */

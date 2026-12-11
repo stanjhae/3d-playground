@@ -608,6 +608,32 @@ describe('the Validation view', () => {
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
   })
 
+  test('feedback by topic: the filter reaches SQL, a topic answer has no rating, the CSV names the topic', async () => {
+    const calls: Call[] = []
+    const data = {
+      ...rows,
+      rpcs: {
+        flp_admin_app_feedback_ratings: [],
+        flp_admin_app_feedback: [
+          { id: 'f2', created_at: '2026-12-11T10:00:00Z', rating: null, message: 'Yes, for first drafts', route: '/studio', garment: null, viewport_width: 392, viewport_height: 850, account_id: 'u1', contact_email: null, topic: 'draw-a-garment' },
+        ],
+      },
+    }
+    const body = await (await call('/api/validation?section=feedback&topic=draw-a-garment', 'boss', { data, calls })).json()
+    expect(body.items[0]).toMatchObject({ rating: null, topic: 'draw-a-garment', message: 'Yes, for first drafts' })
+    expect(calls).toContainEqual({ kind: 'rpc', fn: 'flp_admin_app_feedback', args: { p_from: null, p_to: null, p_limit: 500, p_topic: 'draw-a-garment' } })
+
+    const csv = (await (await call('/api/validation?section=feedback&topic=draw-a-garment&format=csv', 'boss', { data })).text()).replace('\uFEFF', '')
+    expect(csv.split('\r\n')[0]).toBe('sent_at,topic,rating,message,page,garment,viewport,account_id,email_me_back')
+    expect(csv).toContain('draw-a-garment,,"Yes, for first drafts"')
+
+    // No filter: no p_topic, so the read still works before the topic migration is pushed.
+    const all: Call[] = []
+    await call('/api/validation?section=feedback', 'boss', { data, calls: all })
+    expect(all).toContainEqual({ kind: 'rpc', fn: 'flp_admin_app_feedback', args: { p_from: null, p_to: null, p_limit: 500 } })
+    expect((await call('/api/validation?section=feedback&topic=everything', 'boss', { data })).status).toBe(400)
+  })
+
   test('wear: the overall share and the tags pivoted by answer', async () => {
     const data = {
       ...rows,
