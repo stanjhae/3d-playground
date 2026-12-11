@@ -10,6 +10,7 @@ import { listFilesUnder } from '../src/lib/flp-api/storage-tree.mjs'
 import {
   createExistingAccount,
   deleteAccounts,
+  createTee,
   expectSaved,
   newEmail,
   publishWithPlaceholders,
@@ -132,8 +133,7 @@ test('deleting your account needs your email, removes designs, publications and 
   await signIn({ page, email })
 
   // A saved design with a public link and stored pictures.
-  await myStudio(page).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
+  await createTee({ page })
   await expectSaved({ page })
   const slug = await publishWithPlaceholders({ page })
   const id = (await userIdFor({ email }))!

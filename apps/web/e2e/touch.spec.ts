@@ -218,6 +218,8 @@ test('a tablet takes the wide layout: the rail and panel at the left, the garmen
   expect(stage.x).toBeGreaterThan(railBox.x + railBox.width + 200)
 
   // Flat sides start folded away below xl, with a clear way to show them.
+  // A new design opens on Garment (Phase 2); the sides belong to Design.
+  await chooseTool({ page, tool: 'Draw' })
   const show = page.getByRole('button', { name: 'Show flat sides', exact: true })
   await expect(show).toBeVisible()
   await show.tap()
