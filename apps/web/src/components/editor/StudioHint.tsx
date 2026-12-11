@@ -16,11 +16,14 @@ import {
   nextHint,
   placeHint,
   HINTS_RESET_EVENT,
+  STUDIO_HINTS,
+  type StudioHintId,
   readDismissedHints,
   writeDismissedHints,
 } from '../../lib/studio-hints'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { cn } from '../../lib/cn'
+import { useTouchFirst } from '../../lib/viewport'
 
 function hintStorage() {
   try {
@@ -104,10 +107,19 @@ const DOCKED_BELOW_WIDTH = 1024
  */
 const NOT_FOR_GUESTS = ['saving', 'publishing']
 
-export function StudioHint({ guest = false }: { guest?: boolean } = {}) {
+export function StudioHint({
+  guest = false,
+  only,
+}: {
+  guest?: boolean
+  /** Just this hint (a guest's first run shows the Draw hint alone). */
+  only?: StudioHintId
+} = {}) {
   const step = useEditorStore((state) => state.createStep)
   const [stored, setDismissed] = useState(() => readDismissedHints({ storage: hintStorage() }))
-  const dismissed = guest ? [...stored, ...NOT_FOR_GUESTS] : stored
+  const others = only ? STUDIO_HINTS.filter((each) => each.id !== only).map((each) => each.id) : []
+  const dismissed = [...stored, ...(guest ? NOT_FOR_GUESTS : []), ...others]
+  const touch = useTouchFirst()
 
   // "Show hints again" (command palette) while the studio is open.
   useEffect(() => {
@@ -126,7 +138,7 @@ export function StudioHint({ guest = false }: { guest?: boolean } = {}) {
   const sleeves = useEditorStore((state) => sleevePanels({ garmentId: state.garmentId }).length > 0)
   // A hint about one tool waits until that tool is open.
   const tool = useEditorStore((state) => state.designTool)
-  const hint = nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed, sleeves, tool })
+  const hint = nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed, sleeves, tool, touch })
   // On a phone the docked card is one line until opened (beta audit: it took half the tool sheet).
   const [expanded, setExpanded] = useState(false)
   const textId = useId()

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, touchStroke } from './helpers'
+import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, STUDIO_STAGE, touchStroke } from './helpers'
 
 /**
  * Touch input on a phone-sized and an iPad-sized Chromium (Q2): a finger
@@ -466,4 +466,50 @@ test('on a phone the camera views fit one row on Design, and a two-finger turn l
   for (const panel of ['front', 'back'] as const) {
     expect(await savedStrokes({ page, panel })).toHaveLength(0)
   }
+})
+
+test('Draw on the 3D garment: choosing it on Orbit picks a view, two fingers turn, one finger draws', async ({ page }) => {
+  // Client clip 2 (11 Dec): on a phone, drawing would not start on the 3D garment.
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-draw-3d' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+  const garment = page.getByRole('radio', { name: '3D view' })
+
+  if (await garment.isVisible()) {
+    await garment.tap()
+  }
+
+  await expect(page.locator(STUDIO_STAGE)).toBeVisible()
+  const camera = page.getByRole('radiogroup', { name: 'Camera' })
+
+  // On Orbit, picking Draw turns the garment to the nearest fixed view.
+  await camera.getByRole('radio', { name: 'Orbit', exact: true }).tap()
+  await chooseTool({ page, tool: 'Draw' })
+  await expect(camera.getByRole('radio', { name: 'Orbit', exact: true })).toHaveAttribute('aria-checked', 'false')
+  // A clear line on the stage says what a finger does.
+  await expect(page.locator('[data-draw-stage-note]')).toContainText('Two fingers turn the garment')
+  await page.waitForTimeout(1200)
+
+  // Two fingers turn it a little.
+  const stage = (await page.locator(STUDIO_STAGE).boundingBox())!
+  const touch = await fingers({ page })
+  const mid = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 }
+  await touch.swipe([
+    { from: { x: mid.x - 40, y: mid.y }, to: { x: mid.x - 10, y: mid.y } },
+    { from: { x: mid.x + 20, y: mid.y }, to: { x: mid.x + 50, y: mid.y } },
+  ])
+  await page.waitForTimeout(600)
+
+  // Then one finger draws on the front.
+  const from = await clothPoint({ page, panel: 'front', x: 0.35, y: 0.45 })
+  const to = await clothPoint({ page, panel: 'front', x: 0.65, y: 0.5 })
+  expect(from, 'the front is in view').not.toBeNull()
+  expect(to, 'the front is in view').not.toBeNull()
+  await touch.swipe([{ from: from!, to: to! }], 16)
+
+  await expect.poll(() => savedStrokes({ page }), { timeout: 30_000 }).toHaveLength(1)
 })

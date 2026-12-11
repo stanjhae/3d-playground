@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { getGarment } from '../../lib/garments'
 import { chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
+import { useTouchFirst } from '../../lib/viewport'
 import { StarterPicker } from './StarterPicker'
 
 export const FIRST_RUN_HEADING = 'Start with a look'
@@ -14,9 +15,11 @@ let toolChosen = false
 /** The one coach line of a guest's first run, in words for the garment and the pointer. */
 export function firstRunCoach({ garment, touch }: { garment: string; touch: boolean }) {
   const name = garment.toLowerCase()
+  // Drawing is named too: guests were told to turn first, and a turn put the
+  // camera where a finger could no longer draw (client clip 2, 11 Dec).
   return touch
-    ? `Tap a graphic or type a word — it lands on your ${name}. Turn the ${name} with one finger.`
-    : `Click a graphic or type a word — it lands on your ${name}. Drag the ${name} to turn it.`
+    ? `Tap a graphic or type a word — it lands on your ${name}. To draw, pick Draw: one finger draws, two fingers turn the ${name}.`
+    : `Click a graphic or type a word — it lands on your ${name}. Drag the ${name} to turn it, or pick Draw to draw on it.`
 }
 
 /** No stroke, word, graphic or image on the garment yet. */
@@ -53,7 +56,7 @@ export function isGuestFirstRun({
  */
 export function GuestFirstRun() {
   const garmentId = useEditorStore((state) => state.garmentId)
-  const [touch] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true)
+  const touch = useTouchFirst()
   const headingId = useId()
 
   useEffect(() => {

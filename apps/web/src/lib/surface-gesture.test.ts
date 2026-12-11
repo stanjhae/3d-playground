@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isTapStroke, surfaceGesture } from './surface-gesture'
+import { drawStageNote, isTapStroke, surfaceGesture } from './surface-gesture'
 
 describe('surfaceGesture', () => {
   it('inks only with the Draw tool on', () => {
@@ -49,5 +49,28 @@ describe('isTapStroke', () => {
     expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }] })).toBe(true)
     expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }, { x: 0.403, y: 0.502 }] })).toBe(true)
     expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }, { x: 0.43, y: 0.5 }] })).toBe(false)
+  })
+
+  it('by touch one finger draws on Orbit too: two fingers turn (client clip 2, 11 Dec)', () => {
+    expect(
+      surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: true, pointerType: 'touch' }),
+    ).toBe('stroke')
+    // A mouse on Orbit still turns: the press is for turning there.
+    expect(
+      surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: true, pointerType: 'mouse' }),
+    ).toBe('none')
+  })
+})
+
+describe('drawStageNote (client clip 2, 11 Dec)', () => {
+  it('says which side a finger draws on, and that two fingers turn', () => {
+    expect(drawStageNote({ preset: 'front', label: 'Front', touch: true })).toBe('Drawing on the front. Two fingers turn the garment.')
+    expect(drawStageNote({ preset: 'left', label: 'Right sleeve', touch: true })).toBe('Drawing on the right sleeve. Two fingers turn the garment.')
+    expect(drawStageNote({ preset: 'orbit', label: 'Orbit', touch: true })).toBe('Drawing where you turned it. Two fingers turn the garment.')
+  })
+
+  it('with a mouse, Orbit is for turning, and says how to draw again', () => {
+    expect(drawStageNote({ preset: 'threeQuarter', label: '3/4', touch: false })).toBe('Drawing on the 3/4 view. Pick Orbit to turn the garment.')
+    expect(drawStageNote({ preset: 'orbit', label: 'Orbit', touch: false })).toBe('Orbit turns the garment. Pick a view, such as Front, to draw on it.')
   })
 })

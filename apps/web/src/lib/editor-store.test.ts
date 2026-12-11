@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { createEmptyCanonicalDocument } from './canonical-document'
 import { createEmptyDesign } from './design-schema'
 import { liveStrokeLayerId, useEditorStore } from './editor-store'
+import { noteCameraAzimuth } from './studio-camera'
 
 describe('useEditorStore', () => {
   beforeEach(() => {
@@ -738,5 +739,28 @@ describe('useEditorStore', () => {
     // Camera presets are named by render panel, as the sides are.
     useEditorStore.getState().showPanel({ panel: 'left' })
     expect(useEditorStore.getState().cameraPreset).toBe('left')
+  })
+})
+
+describe('setDesignTool on the Orbit view (client clip 2, 11 Dec)', () => {
+  test('picking Draw while on Orbit turns the garment to the nearest fixed view', () => {
+    noteCameraAzimuth({ azimuth: 0.1 })
+    useEditorStore.getState().setDesignTool({ designTool: 'graphics' })
+    useEditorStore.getState().setCameraPreset({ cameraPreset: 'orbit' })
+    useEditorStore.getState().setDesignTool({ designTool: 'draw' })
+    expect(useEditorStore.getState().cameraPreset).toBe('front')
+  })
+
+  test('a fixed view is left as it is', () => {
+    useEditorStore.getState().setDesignTool({ designTool: 'graphics' })
+    useEditorStore.getState().setCameraPreset({ cameraPreset: 'back' })
+    useEditorStore.getState().setDesignTool({ designTool: 'draw' })
+    expect(useEditorStore.getState().cameraPreset).toBe('back')
+  })
+
+  test('other tools leave Orbit alone', () => {
+    useEditorStore.getState().setCameraPreset({ cameraPreset: 'orbit' })
+    useEditorStore.getState().setDesignTool({ designTool: 'text' })
+    expect(useEditorStore.getState().cameraPreset).toBe('orbit')
   })
 })

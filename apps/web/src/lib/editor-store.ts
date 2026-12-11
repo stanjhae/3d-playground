@@ -128,6 +128,7 @@ import { STARTER_DESIGNS } from './starter-designs'
 import { layerNameMessage } from './glyph-coverage'
 import { textInkFor } from './cloth-color'
 import { normalizeRecolor } from './svg-recolor'
+import { cameraAzimuth, nearestPreset } from './studio-camera'
 
 export type EditorMode = 'design' | 'atelier'
 
@@ -2179,6 +2180,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => ({
       designTool,
       rotateView: false,
+      // Draw on the Orbit view would only turn the garment: picking it turns
+      // to the nearest fixed view, so the first stroke draws (client clip 2).
+      ...(designTool === 'draw' && state.cameraPreset === 'orbit' && !state.capturingAngles
+        ? { cameraPreset: nearestPreset({ azimuth: cameraAzimuth() }) as CameraPreset }
+        : {}),
       ...(designTool !== 'text' && state.paintTool === 'type' ? { paintTool: 'brush' as StrokeTool } : {}),
       // Picking Draw is picking up the brush: what was picked is let go, so
       // the first stroke draws rather than only letting go of it.

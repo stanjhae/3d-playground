@@ -17,12 +17,16 @@ export const STUDIO_HINTS = [
     tools: ['draw'],
     title: 'Draw',
     text: 'Draw on a panel or on the garment itself. Every change shows on it straight away.',
+    // A phone: one finger draws, two fingers turn (client clip 2, 11 Dec).
+    touchText: 'One finger draws on a panel or on the garment. Two fingers turn the garment.',
   },
   {
     id: 'precise',
     steps: ['design'],
     title: 'Add words and graphics',
     text: 'Choose Text, Graphics or Upload, or start from a layout. Drag a piece to move it, and use its handles to size and rotate it.',
+    // One rule on touch: tap to add, drag to move (client clip 4, 11 Dec).
+    touchText: 'Choose Text, Graphics or Upload, or start from a layout. Tap to add a piece, then drag it to move it.',
   },
   {
     id: 'saving',
@@ -36,6 +40,8 @@ export const STUDIO_HINTS = [
     steps: ['design'],
     title: 'Find any action',
     text: 'Search (or ⌘K, Ctrl+K) finds any action by name. Shift-click, or drag a box over bare cloth, to pick several items and move, line up or group them.',
+    // No keys on touch (client clip 7, 11 Dec).
+    touchText: 'Search finds any action by name, from adding a word to lining items up.',
   },
   {
     id: 'publishing',
@@ -43,7 +49,16 @@ export const STUDIO_HINTS = [
     title: 'Private until you publish',
     text: 'Publishing shares one saved version by link. Later edits stay private until you publish again.',
   },
-] as const satisfies ReadonlyArray<{ id: string; steps: readonly CreateStepId[]; tools?: readonly string[]; title: string; text: string; sleevelessText?: string }>
+] as const satisfies ReadonlyArray<{
+  id: string
+  steps: readonly CreateStepId[]
+  tools?: readonly string[]
+  title: string
+  text: string
+  sleevelessText?: string
+  /** A phone or tablet (`useTouchFirst`): no keys, tap to add, one finger draws. */
+  touchText?: string
+}>
 
 export type StudioHintId = (typeof STUDIO_HINTS)[number]['id']
 
@@ -141,11 +156,14 @@ export function nextHint({
   dismissed,
   sleeves = true,
   tool,
+  touch = false,
 }: {
   step: CreateStepId
   dismissed: readonly string[]
   sleeves?: boolean
   tool?: string | null
+  /** Words for a finger rather than a mouse and keys. */
+  touch?: boolean
 }): StudioHint | null {
   if (dismissed.includes(ALL_HIDDEN)) {
     return null
@@ -164,7 +182,8 @@ export function nextHint({
     return null
   }
 
-  const text = !sleeves && 'sleevelessText' in hint ? hint.sleevelessText : hint.text
+  const text =
+    touch && 'touchText' in hint ? hint.touchText : !sleeves && 'sleevelessText' in hint ? hint.sleevelessText : hint.text
   return { id: hint.id, steps: hint.steps, title: hint.title, text }
 }
 

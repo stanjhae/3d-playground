@@ -8,6 +8,7 @@ import {
   PCFShadowMap,
   PMREMGenerator,
   SRGBColorSpace,
+  TOUCH,
   Vector3,
   type Object3D,
   type PerspectiveCamera,
@@ -38,6 +39,7 @@ import {
   HAND_TURN_PX,
   liveSeat,
   modelSeat,
+  noteCameraAzimuth,
   presetTarget,
   stillSeat,
   STUDIO_CAMERA,
@@ -480,7 +482,10 @@ export function StudioCamera({
       useEditorStore.getState().releaseHeldView()
     }
     const onDown = (event: PointerEvent) => {
-      press = { x: event.clientX, y: event.clientY }
+      // With Draw on, one finger draws and never turns (two fingers do, in
+      // `ClothTwoFinger`), so it never lets go of the view (client clip 2).
+      const state = useEditorStore.getState()
+      press = event.pointerType === 'touch' && state.mode === 'design' && state.designTool === 'draw' ? null : { x: event.clientX, y: event.clientY }
     }
     const onMove = (event: PointerEvent) => {
       if (press && orbitOn() && Math.hypot(event.clientX - press.x, event.clientY - press.y) > HAND_TURN_PX) {
@@ -557,6 +562,12 @@ export function StudioCamera({
       // that began on a sleeve view doesn't swing the garment off-centre.
       // The landing seats its own camera (`held`) and is left alone.
       const target = controls?.target
+      if (!held && !capturingAngles) {
+        // Where the hand left it: Draw picked now turns to the nearest view.
+        const orbit = controls as { getAzimuthalAngle?: () => number } | null | undefined
+        const azimuth = orbit?.getAzimuthalAngle?.()
+        if (azimuth !== undefined) noteCameraAzimuth({ azimuth })
+      }
       if (!held && !capturingAngles && target) {
         const blend = reducedMotion ? 1 : Math.min(1, delta * 4)
         target.x += (centreAim[0] - target.x) * blend
@@ -757,6 +768,9 @@ export function StudioOrbit({
   )
   const painting = useEditorStore((state) => Boolean(state.activeStroke))
   const capturingAngles = useEditorStore((state) => state.capturingAngles)
+  // In the studio with Draw on, one finger draws and two fingers turn: the
+  // orbit's own one-finger turn stands down (client clip 2, 11 Dec).
+  const drawByTouch = useEditorStore((state) => !onTurn && !cameraView && state.mode === 'design' && state.designTool === 'draw')
   // A graphic being dragged across the cloth holds the view as ink does.
   const draggingLayer = useEditorStore((state) => state.activeLayerEdit !== null)
   const controlsRef = useRef<{ enabled: boolean } | null>(null)
@@ -810,6 +824,7 @@ export function StudioOrbit({
         enabled={orbitEnabled}
         enablePan={false}
         enableZoom={zoom}
+        touches={drawByTouch ? { TWO: TOUCH.DOLLY_PAN } : { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }}
         maxDistance={6.5}
         maxPolarAngle={Math.PI / 2.05}
         // A small garment framed in a big stage sits nearer than these used to allow (`useStageFit`).

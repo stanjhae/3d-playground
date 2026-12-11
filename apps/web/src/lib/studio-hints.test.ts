@@ -147,3 +147,24 @@ describe('hintsDoneBy', () => {
     expect(nextHint({ step: 'design', dismissed: learnt })?.id).toBe('precise')
   })
 })
+
+describe('hints by input (client feedback, 11 Dec)', () => {
+  test('on touch the Draw hint says one finger draws and two fingers turn', () => {
+    const hint = nextHint({ step: 'design', dismissed: ['panels'], tool: 'draw', touch: true })
+    expect(hint?.id).toBe('drawing')
+    expect(hint?.text).toBe('One finger draws on a panel or on the garment. Two fingers turn the garment.')
+  })
+
+  test('with a mouse it keeps its words', () => {
+    expect(nextHint({ step: 'design', dismissed: ['panels'], tool: 'draw' })?.text).toBe(
+      'Draw on a panel or on the garment itself. Every change shows on it straight away.',
+    )
+  })
+
+  test('on touch no hint mentions a key', () => {
+    for (const hint of STUDIO_HINTS) {
+      const text = nextHint({ step: hint.steps[0], dismissed: STUDIO_HINTS.filter((each) => each.id !== hint.id).map((each) => each.id), tool: 'tools' in hint ? hint.tools[0] : undefined, touch: true })?.text ?? ''
+      expect(text).not.toMatch(/⌘|Ctrl|Shift|Alt\b|Delete key|press [A-Z]\b/)
+    }
+  })
+})

@@ -239,6 +239,7 @@ export function SelectableMesh({
           hitsLayer: Boolean(top),
           rotatingView: rotateView,
           orbiting,
+          pointerType: event.nativeEvent.pointerType,
         })
 
         // Not inking, placing or dragging: leave the press to the orbit so

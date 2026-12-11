@@ -7,6 +7,8 @@ import { showsPaintPane } from '../../lib/create-steps'
 import { sleevePanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { chromeTextClass } from '../../lib/studio-chrome'
+import { drawStageNote } from '../../lib/surface-gesture'
+import { useTouchFirst } from '../../lib/viewport'
 import { RadioGroup } from '../ui/RadioGroup'
 import { ColourwaySwitch } from './ColourwaysPanel'
 
@@ -25,7 +27,6 @@ export function cameraBarPresets({ garmentId }: { garmentId?: string | null }): 
   ]
 }
 
-export const ORBIT_DRAW_NOTE = 'Orbit turns the garment. Pick a view, such as Front, to draw on it.'
 
 /** Phone labels: one row fits a 320 px screen. The full name stays the accessible one. */
 const COMPACT_LABELS: Record<string, string> = {
@@ -51,28 +52,28 @@ export function CameraPresetBar({
     presets.length > 4
       ? { bar: '@max-[22rem]:grid @max-[22rem]:grid-cols-3', button: '@max-[22rem]:min-h-9', full: '@max-[22rem]:hidden', short: 'hidden @max-[22rem]:inline' }
       : { bar: '@max-[13rem]:grid @max-[13rem]:grid-cols-2', button: '@max-[13rem]:min-h-9', full: '@max-[13rem]:hidden', short: 'hidden @max-[13rem]:inline' }
-  // With Draw on, Orbit turns the garment instead of drawing on it: say so,
-  // and how to draw on it again (third outside test pass).
-  const orbitTurnsInstead = useEditorStore(
-    (state) =>
-      state.cameraPreset === 'orbit' &&
-      state.designTool === 'draw' &&
-      !state.rotateView &&
-      showsPaintPane({ step: state.createStep }),
-  )
+  // With Draw on, a clear line on the stage says where a stroke lands and
+  // how to turn the garment (client clip 2, 11 Dec).
+  const drawing = useEditorStore((state) => state.designTool === 'draw' && !state.rotateView && showsPaintPane({ step: state.createStep }))
+  const touch = useTouchFirst()
+  const note = drawing
+    ? drawStageNote({ preset: cameraPreset, label: presets.find((preset) => preset.id === cameraPreset)?.label ?? '', touch })
+    : null
 
   return (
     // Laid over the stage: the garment is framed clear of it (`useStageFit`).
     <div data-stage-overlay className="relative flex max-w-full flex-col gap-1.5">
       {/* The design's colourways, when it has any, on a phone: at lg they are in the studio bar. */}
       {compact ? <ColourwaySwitch /> : null}
-      {orbitTurnsInstead ? (
+      {note ? (
         // Above the bar, out of the layout and the pointer's way.
         <p
-          data-orbit-note
-          className="pointer-events-none absolute inset-x-0 bottom-full mb-1 text-center font-body text-xs text-flv-ink"
+          data-draw-stage-note
+          data-orbit-note={cameraPreset === 'orbit' ? '' : undefined}
+          role="status"
+          className="pointer-events-none absolute inset-x-0 bottom-full mb-1.5 text-center font-body text-sm font-medium text-flv-ink"
         >
-          <span className="rounded-md bg-flv-paper/92 px-2 py-1">{ORBIT_DRAW_NOTE}</span>
+          <span className="inline-block rounded-lg border border-flv-line bg-flv-paper px-3 py-1.5 shadow-sm">{note}</span>
         </p>
       ) : null}
       <RadioGroup
