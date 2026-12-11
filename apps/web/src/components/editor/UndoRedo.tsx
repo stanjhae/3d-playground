@@ -3,6 +3,7 @@ import { useEditorStore } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { chromeTextClass } from '../../lib/studio-chrome'
 import { historyShortcuts } from '../../lib/studio-keys'
+import { useTouchFirst } from '../../lib/viewport'
 import { ShortcutsButton, ShortcutsDialog } from './KeyboardHelp'
 
 function historyButtonClass() {
@@ -17,6 +18,7 @@ function historyButtonClass() {
  * stack always existed, but phones had no key to reach it.
  */
 export function UndoRedo() {
+  const touch = useTouchFirst()
   const undoLast = useEditorStore((state) => state.undoLast)
   const redoLast = useEditorStore((state) => state.redoLast)
   const canUndo = useEditorStore((state) => state.undoCount > 0)
@@ -60,7 +62,8 @@ export function UndoRedo() {
       {/* The shortcuts sit with the history keys; ? opens the same dialog.
           Hidden on a phone: there is rarely a keyboard, and the room keeps
           Continue on the same row as the other step buttons. */}
-      <ShortcutsButton className="max-md:hidden" />
+      {/* No keyboard on a phone or tablet: no shortcuts button (client clip 7). */}
+      {touch ? null : <ShortcutsButton className="max-md:hidden" />}
       <ShortcutsDialog />
     </div>
   )

@@ -1,5 +1,7 @@
 import type { GraphicLayer, PanelId } from './design-document'
 import { type PlaceableLayer, layerBox } from './layer-hit'
+import { TEXT_SCALE_MIN } from './layer-scale'
+import { DEFAULT_PANEL_UV } from './panel-uv'
 import { PRINT_SPACES } from './print-space.gen'
 import { resolveTemplate } from './template-manifest'
 
@@ -193,4 +195,42 @@ export function printWarning({ resolution }: { resolution: PrintResolution }) {
     title: resolution.quality === 'blurry' ? 'Will print blurry at this size' : 'May print blurry at this size',
     detail: `About ${resolution.dpi} pixels per inch here; ${SHARP_DPI} or more prints sharp. Make it ${size} or smaller, or upload a larger image.`,
   }
+}
+
+/** Below this printed letter height a word won't read on cloth (client clip 12, 11 Dec). */
+export const MIN_LETTER_HEIGHT_CM = 0.5
+
+/** How tall a word's letters print on its side, in cm (its em box, as `layerBox` measures it). */
+export function letterHeightCm({ layer, panelSize }: { layer: PlaceableLayer; panelSize: PanelPrintSize }) {
+  if (layer.kind !== 'text') {
+    return 0
+  }
+
+  // As `layerBox`: the atlas share, over the panel's share of the atlas.
+  const surface = layer.surface
+  const rect = surface ? (surface.uv ?? DEFAULT_PANEL_UV[layer.panel]!) : null
+  const share = (layer.scaleY ?? layer.scale) * 0.9 * (surface && rect ? surface.stretchY / Math.max(0.01, rect.v1 - rect.v0) : 1)
+  return share * panelSize.heightCm
+}
+
+/**
+ * The smallest a word may be made on its side by the size controls: the
+ * text floor, or where its letters reach 5 mm tall, whichever is larger.
+ */
+export function smallestLegibleTextScale({ layer, panelSize }: { layer: PlaceableLayer; panelSize: PanelPrintSize }) {
+  const perScale = letterHeightCm({ layer: { ...layer, scale: 1, scaleY: undefined } as PlaceableLayer, panelSize })
+  return Math.max(TEXT_SCALE_MIN, perScale > 0 ? MIN_LETTER_HEIGHT_CM / perScale : TEXT_SCALE_MIN)
+}
+
+/** Below this letter height the size controls say how small a word prints. */
+const LEGIBILITY_NOTE_CM = 1
+
+/** Said under the size controls when a word nears the smallest legible print. */
+export function legibilityNote({ letterCm, unit }: { letterCm: number; unit: 'cm' | 'in' }) {
+  if (letterCm >= LEGIBILITY_NOTE_CM) {
+    return null
+  }
+
+  const show = (cm: number) => `${(Math.round((unit === 'in' ? cm / CM_PER_INCH : cm) * 10) / 10).toFixed(1)} ${unit}`
+  return `Letters print about ${show(letterCm)} tall. Below ${show(MIN_LETTER_HEIGHT_CM)} a print may not be legible.`
 }

@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import {
@@ -27,6 +28,8 @@ import {
 } from '../../lib/landing-demo'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
 import { INK_COLORS } from '../../lib/paint-colors'
+import { PLACEMENT_COPY } from '../../lib/placement-copy'
+import { useTouchFirst } from '../../lib/viewport'
 
 const COPY = LANDING_COPY.hero
 
@@ -92,6 +95,7 @@ function removeSelectedLogo() {
  * of the same controls until the app takes over.
  */
 export function HeroToolDock({ live }: { live: boolean }) {
+  const touch = useTouchFirst()
   const ink = useLandingDemoStore((state) => state.ink)
   const cameraView = useLandingDemoStore((state) => state.cameraView)
   const side = useLandingDemoStore((state) => state.side)
@@ -294,9 +298,11 @@ export function HeroToolDock({ live }: { live: boolean }) {
 
       {selectedLogo ? (
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={COPY.logoSelected} data-logo-selected>
-          <p className="mr-auto font-body text-xs text-flv-ink" title={COPY.logoHint}>
+          <p className="mr-auto font-body text-xs text-flv-ink">
             {COPY.logoSelected}
-            <span className="sr-only"> {COPY.logoHint}</span>
+            <span className="block text-flv-muted" data-logo-hint>
+              {COPY.logoHint}
+            </span>
           </p>
           <button
             type="button"
@@ -312,7 +318,15 @@ export function HeroToolDock({ live }: { live: boolean }) {
           >
             {COPY.logoLarger}
           </button>
-          <button type="button" onClick={removeSelectedLogo} className={cn(chip, 'px-3', chipState(false))}>
+          {/* Kept apart from the size buttons, so a resize never removes the logo (client, 11 Dec). */}
+          <span aria-hidden className="mx-1 h-7 w-px bg-flv-line" />
+          <button
+            type="button"
+            onClick={removeSelectedLogo}
+            className={cn(chip, 'gap-1.5 border-flv-accent/40 bg-white px-3 text-flv-accent hover:border-flv-accent')}
+            data-logo-remove
+          >
+            <Trash2 aria-hidden className="size-4" />
             {COPY.logoRemove}
           </button>
         </div>
@@ -382,7 +396,7 @@ export function HeroToolDock({ live }: { live: boolean }) {
         <div className="flex flex-col">
           <p className="font-body text-xs text-flv-ink">{COPY.graphicsLabel}</p>
           <p className="font-body text-xs text-flv-muted" data-graphics-caption>
-            {COPY.graphicsCaption}
+            {PLACEMENT_COPY.landingGraphicsCaption({ touch })}
           </p>
         </div>
         <div className="flex gap-1.5">
@@ -391,7 +405,7 @@ export function HeroToolDock({ live }: { live: boolean }) {
               key={asset.id}
               type="button"
               aria-label={`Add ${asset.label}`}
-              title={COPY.graphicsHint}
+              title={PLACEMENT_COPY.landingGraphicsHint({ touch })}
               draggable
               onDragStart={(event) => {
                 startGraphicDrag({ dataTransfer: event.dataTransfer, src: asset.src })

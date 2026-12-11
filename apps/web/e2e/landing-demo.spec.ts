@@ -31,11 +31,15 @@ async function openHero(page: Page) {
   // A touch screen loads the scene when asked.
   const spin = page.getByRole('button', { name: 'Spin it in 3D' })
 
+  const live = page.getByText('Live', { exact: true })
+  // The button shows only once the page is ready: wait for one or the other.
+  await expect(live.or(spin)).toBeVisible({ timeout: 60_000 })
+
   if (await spin.isVisible()) {
     await spin.click()
   }
 
-  await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(live).toBeVisible({ timeout: 60_000 })
   await dock.getByRole('button', { name: 'Front', exact: true }).click()
   const stage = page.locator('[data-engine="landing"]')
 
@@ -442,6 +446,42 @@ test.describe('by touch', () => {
     const [layer] = crowns(await handoffLayers(page)).filter((entry) => entry.id.startsWith('mark-'))
     expect(layer?.panel).toBe('front')
     expect(Math.abs(layer!.x! - 0.5) + Math.abs(layer!.y! - 0.48)).toBeGreaterThan(0.05)
+  })
+
+  test('a picked logo drags at once under a finger and keeps following past the tee', async ({ page }) => {
+    // Client clip 1 (11 Dec): on a phone the logo would not move. A picked
+    // logo now moves with the first drag, no hold, and keeps up when the
+    // finger runs off the tee's outline.
+    test.setTimeout(150_000)
+    const { dock, stage, at } = await openHero(page)
+    const canvas = stage.locator('canvas')
+    const touch = await fingers(page)
+    const selected = dock.locator('[data-logo-selected]')
+
+    await dock.getByRole('button', { name: 'Add Crown' }).click()
+    await expect(selected).toBeVisible()
+    // The hint is on screen, not only for a reader.
+    await expect(selected.getByText('Tap a logo, then drag it')).toBeVisible()
+    // Remove stands apart from the size buttons.
+    await expect(selected.locator('[data-logo-remove]')).toBeVisible()
+
+    const held = Number(await canvas.getAttribute('data-camera-azimuth'))
+    const crown = await at(0.485, 0.56)
+    // Off the tee's outline, out past its side.
+    const to = await at(0.95, 0.6)
+    await touch.down([crown])
+
+    for (let step = 1; step <= 8; step += 1) {
+      await touch.move([{ x: crown.x + ((to.x - crown.x) * step) / 8, y: crown.y + ((to.y - crown.y) * step) / 8 }])
+    }
+
+    await touch.up()
+    expect(await turnedBy(canvas, held)).toBeLessThan(0.05)
+
+    const [layer] = crowns(await handoffLayers(page)).filter((entry) => entry.id.startsWith('mark-'))
+    expect(layer?.panel).toBe('front')
+    // Carried right out to the panel's edge on the wearer's left (the side shown on screen right).
+    expect(Math.abs(layer!.x! - 0.5)).toBeGreaterThan(0.25)
   })
 
   test('in Draw one finger draws on the tee and two fingers turn it, with no stray line', async ({ page }) => {

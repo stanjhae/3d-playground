@@ -503,6 +503,16 @@ export function updateLandingGraphicTransform({
   }).document
 }
 
+/**
+ * What a press on a logo on the landing tee does. The picked logo moves at
+ * once, under any pointer (a phone could not move one, client clip 1, 11
+ * Dec). By touch another logo waits: the finger may be starting a turn, so a
+ * tap picks it and a long press lifts it.
+ */
+export function landingLogoPress({ pointerType, picked }: { pointerType: string; picked: boolean }): 'drag' | 'hold' {
+  return pointerType !== 'touch' || picked ? 'drag' : 'hold'
+}
+
 /** How far one Smaller / Larger press resizes a logo, and the sizes it stays between. */
 export const LANDING_SCALE_STEP = 1.25
 const LANDING_SCALE_RANGE = { min: 0.08, max: 0.9 } as const

@@ -65,7 +65,7 @@ All landing copy is in `src/lib/landing-copy.ts`; the live page (`src/routes/ind
 | "Start creating" + "Sign in with an email code. Your sketch comes with you." | Working | A visitor who drew or dropped a graphic hands it over (`handOffLandingDesign`, `landing-handoff.ts`); My Studio offers "Create from your landing design" (`e2e/landing-import.spec.ts`). |
 | Proof row: "Front, back and both sleeves · Private until you publish · Runs in your browser" | Working | WA0008, WA0022. |
 | Pad "Draw here — it lands on the front of the tee", five inks, Front/Back/Right sleeve/Left sleeve (the studio's names and order), "Live", "Drag to turn it", "Spin it in 3D" | Working | The pad writes strokes to the document the hero renders. |
-| "Drop a graphic" (three marks), "Drag onto the tee or the pad" | Working | Curated SVGs, not AI. A drop lands where it is let go on the 3D tee or the pad. The hero's badge was removed on 18 Nov (founder feedback: it works); R1 still stands for the studio's panel. |
+| "Drop a graphic" (three marks), "Drag onto the tee or the pad" (touch: "Tap one to add it to the tee", 11 Dec) | Working | Curated SVGs, not AI. A drop lands where it is let go on the 3D tee or the pad. The hero's badge was removed on 18 Nov (founder feedback: it works); R1 still stands for the studio's panel. |
 | Poster image | Working | Baked from the live scene by `pnpm poster`; project-made. |
 
 #### How it works (`#flow`), Features (`#features`), Voting (`#vote`)

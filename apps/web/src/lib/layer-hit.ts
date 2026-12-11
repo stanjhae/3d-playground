@@ -1,6 +1,6 @@
 import { MOTIF_LABELS, isMotifId } from './base-motifs'
 import { curvedBox } from './text-curve'
-import { LAYER_SCALE_RANGE, clampLayerScale } from './layer-scale'
+import { LAYER_SCALE_RANGE, clampLayerScale, layerScaleRange } from './layer-scale'
 import type {
   DesignDocument,
   DesignLayer,
@@ -131,7 +131,7 @@ export function fittedTextScale({ layer, share = NEW_WORD_PANEL_SHARE }: { layer
     scale *= share / width
   }
 
-  return clampLayerScale(Math.min(scale, layer.scale))
+  return clampLayerScale(Math.min(scale, layer.scale), { kind: 'text' })
 }
 
 /**
@@ -140,7 +140,7 @@ export function fittedTextScale({ layer, share = NEW_WORD_PANEL_SHARE }: { layer
  * across a tee's front in one line came out at 2.4%, a grey hairline across
  * the belly (beginner audit, 10 Dec).
  */
-export const READABLE_WORD_SCALE = LAYER_SCALE_RANGE.min
+export const READABLE_WORD_SCALE = 0.05
 
 /**
  * A phrase broken at the space that keeps its two lines closest in length,
@@ -224,10 +224,13 @@ function atlasBox({
     // keeps a little margin either side, as the estimate's 0.7 em did.
     const em = measure ? measuredTextEm({ face: layer.face, text: layer.content }) : null
     const glyphs = em === null ? 0.7 + letters * 0.36 : em + 0.3
+    // The floors only keep a frame big enough to see: a small word measures
+    // its own size, so Printed size tells the truth below the old 7% floor
+    // (client clip 12, 11 Dec).
     const straight = {
-      width: Math.max(0.1, layer.scale * (glyphs + spacing + outline)),
+      width: Math.max(0.02, layer.scale * (glyphs + spacing + outline)),
       // A stretched word (reader R2) is taller or shorter, never wider.
-      height: Math.max(0.06, (layer.scaleY ?? layer.scale) * (0.9 + outline)),
+      height: Math.max(0.012, (layer.scaleY ?? layer.scale) * (0.9 + outline)),
     }
 
     // A word on an arc fills the arc's box (tester, 22 Nov).
@@ -807,7 +810,7 @@ export function stretchEdge({
   // The side's length now, in true units; at least the smallest a layer may be.
   const length = horizontal ? box.width * aspect : box.height
   const start = horizontal ? layer.scale : scaleY
-  const wanted = clampScale(start * Math.max(0.01, (length + sign * along) / Math.max(1e-6, length)))
+  const wanted = clampScale(start * Math.max(0.01, (length + sign * along) / Math.max(1e-6, length)), { kind: layer.kind })
   // The centre for a given size: it follows the moving side by half the
   // growth, measured on the new box (a box never gets smaller than its minimum).
   const placed = (size: number) => {
@@ -867,15 +870,15 @@ export function scaleCorner({
   if (free && layerStretches({ layer })) {
     const start = toLocal({ layer, x: from.x, y: from.y })
     const now = toLocal({ layer, x: to.x, y: to.y })
-    const width = clampScale(layer.scale * (Math.abs(now.x) / Math.max(0.01, Math.abs(start.x))))
-    const height = clampScale(scaleY * (Math.abs(now.y) / Math.max(0.01, Math.abs(start.y))))
+    const width = clampScale(layer.scale * (Math.abs(now.x) / Math.max(0.01, Math.abs(start.x))), { kind: layer.kind })
+    const height = clampScale(scaleY * (Math.abs(now.y) / Math.max(0.01, Math.abs(start.y))), { kind: layer.kind })
     return { ...pose, scale: width, scaleY: height }
   }
 
   const ratio = Math.hypot(to.x - layer.x, to.y - layer.y) / Math.max(0.02, Math.hypot(from.x - layer.x, from.y - layer.y))
   // Clamped so neither side leaves the range, and the proportions hold.
   const most = LAYER_SCALE_RANGE.max / Math.max(layer.scale, scaleY)
-  const least = LAYER_SCALE_RANGE.min / Math.min(layer.scale, scaleY)
+  const least = layerScaleRange({ kind: layer.kind }).min / Math.min(layer.scale, scaleY)
   const k = Math.min(most, Math.max(least, ratio))
   const scale = layer.scale * k
 

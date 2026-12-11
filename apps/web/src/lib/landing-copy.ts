@@ -59,9 +59,12 @@ export const LANDING_COPY = {
       left: 'It lands on the left sleeve.',
       right: 'It lands on the right sleeve.',
     },
-    graphicsHint: 'Tap one, or drag it onto the tee.',
+    graphicsHint: 'Click one, or drag it onto the tee.',
+    /** On touch: tap to add, drag to move (client clip 4, 11 Dec). */
+    graphicsHintTouch: 'Tap one to add it to the tee.',
     /** Shown under the graphics, not only as a tooltip. */
     graphicsCaption: 'Drag onto the tee or the pad',
+    graphicsCaptionTouch: 'Tap one to add it to the tee',
     inkLabel: 'Ink',
     graphicsLabel: 'Drop a graphic',
     viewsLabel: 'Turn it',
@@ -71,14 +74,15 @@ export const LANDING_COPY = {
     surfaceDraw: 'Draw',
     /** What one and two fingers do, by mode (touch screens). */
     surfaceTouchHint: {
-      turn: 'Swipe sideways to turn it. Hold a logo to move it.',
+      turn: 'Swipe sideways to turn it. Tap a logo, then drag it.',
       draw: 'One finger draws. Two fingers turn it.',
     },
     logoSelected: 'Logo selected',
     logoSmaller: 'Smaller',
     logoLarger: 'Larger',
     logoRemove: 'Remove',
-    logoHint: 'Drag it on the tee to move it (on touch, hold it first). Delete removes it.',
+    /** Shown under "Logo selected" (client clip 1, 11 Dec: the hint was only a tooltip). */
+    logoHint: 'Tap a logo, then drag it.',
     live: 'Live',
     spin: 'Spin it in 3D',
     drag: 'Drag to turn it',

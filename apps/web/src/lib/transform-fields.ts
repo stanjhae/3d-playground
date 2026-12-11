@@ -6,7 +6,7 @@
  * React so it can be unit tested.
  */
 
-import { LAYER_SCALE_RANGE } from './layer-scale'
+import { LAYER_SCALE_RANGE, layerScaleRange } from './layer-scale'
 import { HOUSE_COPY } from './house-copy'
 
 export type TransformKey = 'x' | 'y' | 'scale' | 'rotation'
@@ -181,4 +181,13 @@ export function stepField({
   }
 
   return { ok: true, value: roundPlacement({ value: field.fromDisplay(nearest) }) }
+}
+
+/**
+ * A field for one kind of item: Size, Width and Height go down to text's
+ * own floor for a word (`layerScaleRange`, client clip 12, 11 Dec).
+ */
+export function transformField({ key, kind }: { key: TransformKey | SizeKey; kind?: string }): TransformField {
+  const field = TRANSFORM_FIELDS[key]
+  return key === 'scale' || key === 'width' || key === 'height' ? { ...field, min: layerScaleRange({ kind }).min * 100 } : field
 }

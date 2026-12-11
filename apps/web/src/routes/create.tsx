@@ -967,6 +967,8 @@ function AtelierHome() {
             >
               {/* A guest's blank first run has its own one line; the hints follow once something is on. */}
               {guestFirstRun ? <GuestFirstRun /> : null}
+              {/* With Draw picked on a first run, its hint shows too (client clip 2, 11 Dec). */}
+              {guestFirstRun && designTool === 'draw' ? <StudioHint guest only="drawing" /> : null}
               {/* Guests get the hints too (beginner audit, 10 Dec): only once an opened design has loaded. */}
               {!guestFirstRun && (cloudStatus === 'loaded' || (!cloudId && !signedIn)) ? <StudioHint guest={!signedIn} /> : null}
               {showsSilhouetteRail({ step: createStep }) ? (

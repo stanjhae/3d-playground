@@ -9,7 +9,7 @@ import { deleteAccounts, expectSaved, newEmail, signIn, chooseTool, graphicTile 
 
 const emails: string[] = []
 const GRAPHIC = '**/graphics/cross-simple.svg'
-const LOADING = 'Artwork is still loading'
+const LOADING = 'Loading artwork'
 const FAILED = 'Some artwork could not load'
 
 test.afterAll(async () => {
@@ -44,11 +44,28 @@ test('a slow image shows the note until it arrives, then the note goes', async (
   await page.reload()
   await expectSaved({ page })
   await expect(page.getByText(LOADING)).toBeVisible()
+  // It never covers the controls along the stage's top (client clip 4, 11 Dec).
+  await expectNoteClear({ page })
+  await page.setViewportSize({ width: 392, height: 850 })
+  await expect(page.getByText(LOADING)).toBeVisible()
+  await expectNoteClear({ page })
 
   release()
   await expect(page.getByText(LOADING)).toHaveCount(0)
   await expect(page.getByText(FAILED)).toHaveCount(0)
 })
+
+/** The artwork note shares no space with a button or switch: "Hide flat sides", the Flat / 3D switch, the item actions. */
+async function expectNoteClear({ page }: { page: import('@playwright/test').Page }) {
+  const overlaps = await page.evaluate(() => {
+    const note = document.querySelector('[data-atlas-note]')!.getBoundingClientRect()
+    return [...document.querySelectorAll('button, [role="radiogroup"]')]
+      .map((element) => ({ label: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? '', box: element.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0 && box.left < note.right && note.left < box.right && box.top < note.bottom && note.top < box.bottom)
+      .map(({ label }) => label)
+  })
+  expect(overlaps).toEqual([])
+}
 
 test('an image that fails says so in the preview, and publishing stops', async ({ page }) => {
   test.setTimeout(120_000)

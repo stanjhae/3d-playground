@@ -60,3 +60,72 @@ function smUpSnapshot() {
 export function useSmUp() {
   return useSyncExternalStore(subscribeSmUp, smUpSnapshot, () => false)
 }
+
+/** A phone or tablet: no hover, a finger for a pointer. */
+const TOUCH_QUERY = '(hover: none), (pointer: coarse)'
+
+type KeyLike = { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }
+
+/** Keys an on-screen keyboard doesn't send: a chord, or a key for moving about. */
+const HARDWARE_KEYS = new Set(['Tab', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
+
+/** Whether a key press came from a real keyboard rather than a phone's own. */
+export function isHardwareKey({ key, ctrlKey, metaKey, altKey }: KeyLike) {
+  if (key === 'Unidentified' || key === 'Process') {
+    return false
+  }
+
+  return ctrlKey || metaKey || altKey || HARDWARE_KEYS.has(key) || /^F\d{1,2}$/.test(key)
+}
+
+let keyboardSeen = false
+const keyboardListeners = new Set<() => void>()
+
+/** Notes a key press; the first from a real keyboard ends touch-first (a tablet with a keyboard). */
+export function noteKey(event: KeyLike) {
+  if (keyboardSeen || !isHardwareKey(event)) {
+    return
+  }
+
+  keyboardSeen = true
+
+  for (const listener of keyboardListeners) {
+    listener()
+  }
+}
+
+/** For tests. */
+export function resetKeyboardSeen() {
+  keyboardSeen = false
+}
+
+/**
+ * Touch-first: a phone or tablet with no keyboard seen yet. Placement says
+ * "tap to add, drag to move" and key shortcuts stay out of sight there
+ * (client feedback, 11 Dec). False before hydration, and on a laptop.
+ */
+export function touchFirstSnapshot() {
+  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(TOUCH_QUERY).matches && !keyboardSeen
+}
+
+function subscribeTouchFirst(onStoreChange: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return () => {}
+  }
+
+  const media = window.matchMedia(TOUCH_QUERY)
+  const onKey = (event: KeyboardEvent) => noteKey(event)
+  media.addEventListener('change', onStoreChange)
+  keyboardListeners.add(onStoreChange)
+  window.addEventListener('keydown', onKey, true)
+  return () => {
+    media.removeEventListener('change', onStoreChange)
+    keyboardListeners.delete(onStoreChange)
+    window.removeEventListener('keydown', onKey, true)
+  }
+}
+
+/** `touchFirstSnapshot`, kept current. */
+export function useTouchFirst() {
+  return useSyncExternalStore(subscribeTouchFirst, touchFirstSnapshot, () => false)
+}

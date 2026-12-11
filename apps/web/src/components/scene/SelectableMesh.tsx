@@ -1,23 +1,21 @@
 import { Html, Outlines, useCursor } from '@react-three/drei'
 import { type ThreeEvent, useThree } from '@react-three/fiber'
 import { useEffect, useState, type ReactNode } from 'react'
-import { type Mesh, Raycaster, Vector2 } from 'three'
+import type { Mesh } from 'three'
 
 import {
   clothDrag,
   clothPaintActive,
-  crossClothDrag,
   endClothDrag,
   endClothPaint,
-  moveClothDrag,
   startClothDrag,
   clothGestureActive,
   startClothPaint,
 } from '../../lib/cloth-pointer'
-import { anchorFromHit, clothDragStep } from '../../lib/cloth-drag-ray'
+import { followClothDrag } from '../../lib/cloth-drag-follow'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
-import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
+import { isPlacementTap, isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { pickTappedLayer } from '../../lib/tap-pick'
 import { acceptsPointer } from '../../lib/palm-rejection'
 import { claimDrawingPointer, isOtherPointer } from '../../lib/pointer-owner'
@@ -29,6 +27,7 @@ import {
   placedType,
 } from '../../lib/layer-hit'
 import { DEFAULT_PANEL_UV, uvToPanelPoint } from '../../lib/panel-uv'
+import type { PanelId } from '../../lib/design-document'
 import { SELECTION_COLOR, isOpenClothMesh, meshOutlineVisible } from '../../lib/selection-chrome'
 
 function pointerUv({
@@ -56,6 +55,44 @@ let strokeLetsGo = false
 /** With Draw on, the item under the stroke's first press: a tap on it picks it (`tap-pick.ts`). */
 let strokeTapPick: string | null = null
 
+/**
+ * A word waiting to be placed by a tap on the cloth: it goes on when the
+ * press lets go without moving (`isPlacementTap`), so a finger that drags
+ * turns the garment instead (client clip 3, 11 Dec). The word stays armed.
+ */
+let pendingPlace: { pointerId: number; x: number; y: number; /** The press's `timeStamp`. */ at: number; panel: PanelId; px: number; py: number } | null = null
+
+/** Places the waiting word if this release was a tap on the spot it was pressed. */
+function finishPlacement(event: PointerEvent) {
+  const pending = pendingPlace
+
+  if (!pending || pending.pointerId !== event.pointerId) {
+    return
+  }
+
+  pendingPlace = null
+
+  if (event.type !== 'pointerup' || clothGestureActive()) {
+    return
+  }
+
+  // Timed by the events themselves, when the finger landed and lifted: a
+  // slow frame between the two handlers is not a long press (CI's iPad run, 11 Dec).
+  if (!isPlacementTap({ from: pending, to: { x: event.clientX, y: event.clientY }, elapsedMs: event.timeStamp - pending.at })) {
+    return
+  }
+
+  const state = useEditorStore.getState()
+  const word = state.paintTool === 'type' && state.designTool === 'text' ? placedType({ typeDraft: state.typeDraft }) : null
+
+  if (!word) {
+    return
+  }
+
+  state.setPaintPanel({ paintPanel: pending.panel })
+  state.addText({ content: word, panel: pending.panel, x: pending.px, y: pending.py, face: state.textFace, scale: state.textScale })
+}
+
 /** Ends the cloth's stroke: a tap on an item picks it, a tap that only let go leaves no dot. */
 function finishClothStroke({ cancel, pointerType }: { cancel: boolean; pointerType: string }) {
   const state = useEditorStore.getState()
@@ -74,99 +111,6 @@ function finishClothStroke({ cancel, pointerType }: { cancel: boolean; pointerTy
   } else {
     state.endStroke()
   }
-}
-
-/**
- * Follows a graphic dragged on the cloth from window pointer moves, so it
- * keeps moving when the pointer leaves the cloth or crosses a strip that
- * doesn't print (`cloth-drag-ray.ts`), and goes to another panel when the
- * drag crosses a seam onto it. Ends with the drag; returns the stop.
- */
-function followClothDrag({
-  pointerId,
-  element,
-  camera,
-  printUv,
-  start,
-}: {
-  pointerId: number
-  element: HTMLElement
-  camera: () => Parameters<Raycaster['setFromCamera']>[1]
-  printUv: boolean
-  start: ThreeEvent<PointerEvent>
-}) {
-  const raycaster = new Raycaster()
-  const pointer = new Vector2()
-  let anchor = anchorFromHit({ hit: start, printUv })
-
-  // Every move of this pointer comes to the canvas, on or off the garment.
-  try {
-    element.setPointerCapture(pointerId)
-  } catch {
-    // A pointer the browser no longer tracks; the window still hears it.
-  }
-
-  function onMove(event: PointerEvent) {
-    const drag = clothDrag()
-
-    if (event.pointerId !== pointerId) {
-      return
-    }
-
-    const state = useEditorStore.getState()
-
-    // An undo or redo mid-drag ended the edit: the drag ends with it.
-    if (!drag || state.activeLayerEdit?.layerId !== drag.layerId) {
-      endClothDrag()
-      stop()
-      return
-    }
-
-    const rect = element.getBoundingClientRect()
-    pointer.set(
-      ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
-      -((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
-    )
-    raycaster.setFromCamera(pointer, camera())
-    const step = clothDragStep({
-      hits: raycaster.intersectObjects([...clothMeshes], false),
-      ray: raycaster.ray,
-      panel: drag.panel,
-      anchor,
-      printUv,
-      rects: state.document.panelUv ?? DEFAULT_PANEL_UV,
-    })
-
-    if (step.kind === 'none') {
-      return
-    }
-
-    anchor = step.anchor
-    const edit = step.kind === 'cross' ? crossClothDrag(step) : moveClothDrag(step)
-
-    if (edit) {
-      event.preventDefault()
-      state.moveLayerEdit({ edit })
-    }
-  }
-
-  function onEnd(event: PointerEvent) {
-    if (event.pointerId === pointerId) {
-      stop()
-    }
-  }
-
-  function stop() {
-    window.removeEventListener('pointermove', onMove)
-    window.removeEventListener('pointerup', onEnd)
-    window.removeEventListener('pointercancel', onEnd)
-  }
-
-  // Not passive: `onMove` holds the page still while the mark moves.
-  window.addEventListener('pointermove', onMove, { passive: false })
-  window.addEventListener('pointerup', onEnd)
-  window.addEventListener('pointercancel', onEnd)
-  return stop
 }
 
 export function SelectableMesh({
@@ -191,8 +135,6 @@ export function SelectableMesh({
   const rotateView = useEditorStore((state) => state.rotateView)
   const orbiting = useEditorStore((state) => state.cameraPreset === 'orbit')
   const typeDraft = useEditorStore((state) => state.typeDraft)
-  const textFace = useEditorStore((state) => state.textFace)
-  const textScale = useEditorStore((state) => state.textScale)
   // Template-built garments carry their own panel rectangles (absent: the tee's).
   const panelUv = useEditorStore((state) => state.document.panelUv)
   const startStroke = useEditorStore((state) => state.startStroke)
@@ -200,7 +142,6 @@ export function SelectableMesh({
   const endStroke = useEditorStore((state) => state.endStroke)
   const cancelStroke = useEditorStore((state) => state.cancelStroke)
   const discardStroke = useEditorStore((state) => state.discardStroke)
-  const addText = useEditorStore((state) => state.addText)
   const selectLayer = useEditorStore((state) => state.selectLayer)
   const startLayerEdit = useEditorStore((state) => state.startLayerEdit)
   const endLayerEdit = useEditorStore((state) => state.endLayerEdit)
@@ -244,6 +185,8 @@ export function SelectableMesh({
     }
 
     function finishClothPointer(event: PointerEvent) {
+      finishPlacement(event)
+
       if (isOtherPointer({ pointerId: event.pointerId })) {
         return
       }
@@ -334,6 +277,7 @@ export function SelectableMesh({
           hitsLayer: Boolean(top),
           rotatingView: rotateView,
           orbiting,
+          pointerType: event.nativeEvent.pointerType,
         })
 
         // Not inking, placing or dragging: leave the press to the orbit so
@@ -357,6 +301,22 @@ export function SelectableMesh({
           return
         }
 
+        if (gesture === 'place-text' && word) {
+          // Placed on release, if this press turns out to be a tap; a drag
+          // turns the garment. Only the nearest cloth takes it, not one behind.
+          event.stopPropagation()
+          pendingPlace = {
+            pointerId: event.nativeEvent.pointerId,
+            x: event.nativeEvent.clientX,
+            y: event.nativeEvent.clientY,
+            at: event.nativeEvent.timeStamp,
+            panel: point.panel,
+            px: point.x,
+            py: point.y,
+          }
+          return
+        }
+
         // The page is held still by `holdPage`: R3F's own listener is passive.
         event.stopPropagation()
 
@@ -370,18 +330,6 @@ export function SelectableMesh({
         }
 
         setPaintPanel({ paintPanel: point.panel })
-
-        if (gesture === 'place-text' && word) {
-          addText({
-            content: word,
-            panel: point.panel,
-            x: point.x,
-            y: point.y,
-            face: textFace,
-            scale: textScale,
-          })
-          return
-        }
 
         if (gesture === 'drag-layer' && hit) {
           selectLayer({ selectedLayerId: hit.id })
@@ -410,8 +358,13 @@ export function SelectableMesh({
             pointerId: event.nativeEvent.pointerId,
             element: getThree().gl.domElement,
             camera: () => getThree().camera,
+            meshes: () => [...clothMeshes],
+            rects: () => useEditorStore.getState().document.panelUv ?? DEFAULT_PANEL_UV,
             printUv: Boolean(panelUv),
             start: event,
+            // An undo or redo mid-drag ended the edit: the drag ends with it.
+            alive: (drag) => useEditorStore.getState().activeLayerEdit?.layerId === drag.layerId,
+            onEdit: (edit) => useEditorStore.getState().moveLayerEdit({ edit }),
           })
           return
         }

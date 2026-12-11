@@ -124,7 +124,7 @@ export const HOUSE_COPY = {
   design: 'Design',
   theHouse: 'The house',
   lookTitle: 'Name this look',
-  typeHint: 'Tap the garment where you want the text.',
+  typeHint: 'Tap the garment where the text goes.',
   fine: 'Fine',
   line: 'Line',
   bold: 'Bold',

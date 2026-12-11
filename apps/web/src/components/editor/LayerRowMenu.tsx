@@ -3,6 +3,7 @@ import { type HTMLAttributes, useCallback, useEffect, useLayoutEffect, useRef, u
 
 import { cn } from '../../lib/cn'
 import { chromeTextClass } from '../../lib/studio-chrome'
+import { useTouchFirst } from '../../lib/viewport'
 
 /**
  * True once a scrolling box between the button and the page has scrolled
@@ -59,6 +60,7 @@ export function LayerRowMenu({
   items: LayerMenuItem[]
   onClose: ({ refocus }: { refocus: boolean }) => void
 }) {
+  const touch = useTouchFirst()
   const panel = useRef<HTMLDivElement | null>(null)
   const [place, setPlace] = useState<{ top: number; right: number } | null>(null)
 
@@ -190,7 +192,7 @@ export function LayerRowMenu({
         >
           <Icon aria-hidden className="size-4 shrink-0" />
           <span className="flex-1">{text}</span>
-          {hint ? (
+          {hint && !touch ? (
             <kbd aria-hidden className="font-body text-[0.7rem] text-flv-muted">
               {hint}
             </kbd>

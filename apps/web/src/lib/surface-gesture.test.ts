@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isTapStroke, surfaceGesture } from './surface-gesture'
+import { drawStageNote, isPlacementTap, placeTextPrompt, isTapStroke, surfaceGesture } from './surface-gesture'
 
 describe('surfaceGesture', () => {
   it('inks only with the Draw tool on', () => {
@@ -49,5 +49,54 @@ describe('isTapStroke', () => {
     expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }] })).toBe(true)
     expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }, { x: 0.403, y: 0.502 }] })).toBe(true)
     expect(isTapStroke({ points: [{ x: 0.4, y: 0.5 }, { x: 0.43, y: 0.5 }] })).toBe(false)
+  })
+
+  it('by touch one finger draws on Orbit too: two fingers turn (client clip 2, 11 Dec)', () => {
+    expect(
+      surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: true, pointerType: 'touch' }),
+    ).toBe('stroke')
+    // A mouse on Orbit still turns: the press is for turning there.
+    expect(
+      surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: true, pointerType: 'mouse' }),
+    ).toBe('none')
+  })
+})
+
+describe('drawStageNote (client clip 2, 11 Dec)', () => {
+  it('says which side a finger draws on, and that two fingers turn', () => {
+    expect(drawStageNote({ preset: 'front', label: 'Front', touch: true })).toBe('Drawing on the front. Two fingers turn the garment.')
+    expect(drawStageNote({ preset: 'left', label: 'Right sleeve', touch: true })).toBe('Drawing on the right sleeve. Two fingers turn the garment.')
+    expect(drawStageNote({ preset: 'orbit', label: 'Orbit', touch: true })).toBe('Drawing where you turned it. Two fingers turn the garment.')
+  })
+
+  it('with a mouse, only Orbit needs a line: it is for turning, and says how to draw again', () => {
+    // A fixed view draws where the pointer is: nothing laid over the garment.
+    expect(drawStageNote({ preset: 'threeQuarter', label: '3/4', touch: false })).toBeNull()
+    expect(drawStageNote({ preset: 'orbit', label: 'Orbit', touch: false })).toBe('Orbit turns the garment. Pick a view, such as Front, to draw on it.')
+  })
+})
+
+describe('isPlacementTap (client clip 3, 11 Dec)', () => {
+  it('a quick press that stays put places the word', () => {
+    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 104, y: 103 }, elapsedMs: 200 })).toBe(true)
+  })
+
+  it('a swipe turns the garment instead', () => {
+    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 160, y: 100 }, elapsedMs: 200 })).toBe(false)
+  })
+
+  it('a long rest is not a tap', () => {
+    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 100, y: 100 }, elapsedMs: 900 })).toBe(false)
+  })
+})
+
+describe('placeTextPrompt (client clip 3, 11 Dec)', () => {
+  it('says where to tap, in words for the pointer', () => {
+    expect(placeTextPrompt({ touch: true, hasWord: true })).toBe('Tap the garment where the text goes.')
+    expect(placeTextPrompt({ touch: false, hasWord: true })).toBe('Click the garment where the text goes.')
+  })
+
+  it('with nothing typed yet, asks for the word first', () => {
+    expect(placeTextPrompt({ touch: true, hasWord: false })).toBe('Type your text, then tap the garment where it goes.')
   })
 })

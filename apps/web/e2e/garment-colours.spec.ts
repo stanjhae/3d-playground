@@ -43,7 +43,7 @@ async function goToStep({ page, step }: { page: Page; step: 'color' | 'design' }
 /** The middle of the 3D scene, once the garment has loaded. */
 async function sceneShot({ page, path }: { page: Page; path?: string }) {
   await page.waitForTimeout(2_000)
-  await expect(page.getByRole('status').filter({ hasText: /still loading/ })).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.getByRole('status').filter({ hasText: /Loading artwork/ })).toHaveCount(0, { timeout: 30_000 })
   const box = (await page.locator('canvas[data-engine]').boundingBox())!
   const clip = { x: box.x + box.width * 0.25, y: box.y, width: box.width * 0.5, height: box.height - 96 }
   return (await page.screenshot({ clip, ...(path ? { path } : {}) })).toString('base64')

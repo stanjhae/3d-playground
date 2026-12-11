@@ -497,3 +497,83 @@ export function newTeePanelAspect({ panel }: { panel: 'front' | 'back' | 'left' 
   const { uv } = currentTemplateFor({ templateId: 'tee-crew-short' }).regions[panel]!
   return (uv.u1 - uv.u0) / (uv.v1 - uv.v0)
 }
+
+/** The studio's 3D view. */
+export const STUDIO_STAGE = 'canvas[aria-describedby="studio-scene-description"]'
+
+/**
+ * A screen point over the 3D garment on `panel`, nearest the panel point
+ * `x`, `y`, found through the canvas's own lookup (`flvPanelPointAt`). Null
+ * when that side is not in view.
+ */
+export async function clothPoint({ page, panel, x = 0.5, y = 0.5 }: { page: Page; panel: string; x?: number; y?: number }) {
+  return page.locator(STUDIO_STAGE).evaluate(
+    (node, want) => {
+      type Probe = (clientX: number, clientY: number) => { panel: string; x: number; y: number } | null
+      const probe = (node as HTMLCanvasElement & { flvPanelPointAt?: Probe }).flvPanelPointAt
+      const rect = node.getBoundingClientRect()
+      let best: { x: number; y: number; distance: number } | null = null
+
+      if (!probe) {
+        return null
+      }
+
+      for (let row = 0; row <= 40; row += 1) {
+        for (let column = 0; column <= 40; column += 1) {
+          const clientX = rect.left + (rect.width * column) / 40
+          const clientY = rect.top + (rect.height * row) / 40
+          const point = probe(clientX, clientY)
+
+          if (point?.panel !== want.panel) {
+            continue
+          }
+
+          const distance = Math.hypot(point.x - want.x, point.y - want.y)
+
+          if (!best || distance < best.distance) {
+            best = { x: clientX, y: clientY, distance }
+          }
+        }
+      }
+
+      return best
+    },
+    { panel, x, y },
+  )
+}
+
+type TouchPoint = { x: number; y: number }
+
+/** Fingers on the screen through CDP, so the browser makes its own touch and pointer events. */
+export async function fingers({ page }: { page: Page }) {
+  const cdp = await page.context().newCDPSession(page)
+  const points = (list: TouchPoint[]) => list.map((point, index) => ({ x: point.x, y: point.y, id: index + 1 }))
+
+  return {
+    async swipe(paths: { from: TouchPoint; to: TouchPoint }[], steps = 12) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(paths.map((path) => path.from)) })
+
+      for (let step = 1; step <= steps; step += 1) {
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: points(
+            paths.map((path) => ({
+              x: path.from.x + ((path.to.x - path.from.x) * step) / steps,
+              y: path.from.y + ((path.to.y - path.from.y) * step) / steps,
+            })),
+          ),
+        })
+      }
+
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    },
+    // CDP sends the lift only once the page has taken the press, so on a slow
+    // page (CI's software WebGL) the browser stamped it seconds late and a tap
+    // read as a long press (CI's iPad run, 11 Dec). A finger lifts 80 ms after it lands.
+    async tap(at: TouchPoint) {
+      const landed = Date.now() / 1000
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points([at]), timestamp: landed })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: landed + 0.08 })
+    },
+  }
+}

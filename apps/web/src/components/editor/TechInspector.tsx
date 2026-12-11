@@ -25,7 +25,9 @@ import { cn } from '../../lib/cn'
 import type { LayerPatch } from '../../lib/design-commands'
 import { Swatch } from '../ui/Swatch'
 import { ProColour } from './ProColour'
-import { useEditorStore, useSelectionIds } from '../../lib/editor-store'
+import { activeTemplate, useEditorStore, useSelectionIds } from '../../lib/editor-store'
+import { legibilityNote, letterHeightCm, panelPrintSize, smallestLegibleTextScale } from '../../lib/print-resolution'
+import { usePrintUnit } from '../../lib/print-units'
 import { MultiInspector } from './MultiInspector'
 import { TextStyleControls } from './TextStyleControls'
 import { GraphicRecolour } from './GraphicRecolour'
@@ -45,6 +47,7 @@ import {
 } from '../../lib/studio-chrome'
 import {
   TRANSFORM_FIELDS,
+  transformField,
   formatField,
   parseField,
   roundPlacement,
@@ -137,14 +140,17 @@ function TextContentField({
  */
 function TransformNumber({
   fieldKey,
+  kind,
   value,
   onCommit,
 }: {
   fieldKey: TransformKey | SizeKey
+  /** The item's kind: a word goes smaller than a graphic. */
+  kind: string
   value: number
   onCommit: ({ value }: { value: number }) => void
 }) {
-  const field = TRANSFORM_FIELDS[fieldKey]
+  const field = transformField({ key: fieldKey, kind })
   const shown = formatField({ field, value })
   const [text, setText] = useState(shown)
   const [error, setError] = useState<string | null>(null)
@@ -249,6 +255,7 @@ export function TechInspector() {
   const selectedLayerId = useEditorStore((state) => state.selectedLayerId)
   const garmentId = useEditorStore((state) => state.garmentId)
   const layers = useEditorStore((state) => state.document.layers)
+  const printUnit = usePrintUnit((state) => state.unit)
   // The chest line is measured on the procedural tee (@1–@3).
   const realModel = useEditorStore((state) => Boolean(state.document.modelSrc))
   const updateLayer = useEditorStore((state) => state.updateLayer)
@@ -332,6 +339,11 @@ export function TechInspector() {
   const offPanelReach = layerOffPanel({ layer: { ...selected, ...pose } as PlaceableLayer })
   // A print repeats past its panel by design; only words and images are cut.
   const offPanel = offPanelReach === 'edge' && selected.kind === 'pattern' ? null : offPanelReach
+  // A word goes as small as its letters stay legible, and says so near that (client clip 12).
+  const panelSize = panelPrintSize({ template: activeTemplate(), panel: selected.panel, panelAspect: selected.kind === 'pattern' ? undefined : selected.surface?.panelAspect })
+  const legibleMin = selected.kind === 'text' ? smallestLegibleTextScale({ layer: selected, panelSize }) : LAYER_SCALE_RANGE.min
+  const letterNote =
+    selected.kind === 'text' ? legibilityNote({ letterCm: letterHeightCm({ layer: { ...selected, scale: pose.scale } as PlaceableLayer, panelSize }), unit: printUnit }) : null
   // Only the tee's chest is measured.
   const chest = garmentId === 'tee' && !realModel && selected.kind !== 'pattern' ? chestLineY({ panel: selected.panel }) : null
 
@@ -376,6 +388,7 @@ export function TechInspector() {
         // A new mark starts clean, even at the same value.
         key={`${selected.id}-${key}`}
         fieldKey={key}
+        kind={selected.kind}
         value={pose[key]}
         onCommit={({ value }) => {
           setDraft((current) =>
@@ -428,15 +441,20 @@ export function TechInspector() {
         <div className="flex items-start gap-2">
           <input
             type="range"
-            min={LAYER_SCALE_RANGE.min}
+            min={selected.kind === 'text' ? legibleMin : LAYER_SCALE_RANGE.min}
             max={LAYER_SCALE_RANGE.max}
-            step={0.01}
+            step={selected.kind === 'text' ? 0.005 : 0.01}
             aria-label={TRANSFORM_FIELDS.scale.name}
             className="min-h-9 min-w-0 flex-1 accent-[var(--color-flv-accent)]"
             {...bindRange({ key: 'scale' })}
           />
           {numberField({ key: 'scale' })}
         </div>
+        {letterNote ? (
+          <p role="status" data-legibility-note className={cn('text-flv-ink', chromeTextClass())}>
+            {letterNote}
+          </p>
+        ) : null}
       </div>
       {layerStretches({ layer: selected }) && selected.kind !== 'pattern' ? (
         <div role="group" aria-label="Width and height" className="flex flex-col gap-1">
@@ -453,6 +471,7 @@ export function TechInspector() {
                   <TransformNumber
                     key={`${selected.id}-${key}`}
                     fieldKey={key}
+                    kind={selected.kind}
                     value={key === 'width' ? width : height}
                     onCommit={({ value }) => {
                       const patch: LayerPatch =
