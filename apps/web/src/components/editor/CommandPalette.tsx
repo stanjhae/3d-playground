@@ -18,6 +18,7 @@ import { garmentPanels } from '../../lib/garments'
 import { startersFor } from '../../lib/starter-designs'
 import { layerVoice } from '../../lib/layer-hit'
 import { announce, flashNotice } from '../../lib/studio-announcer'
+import { readDismissedHints, resetDismissedHints } from '../../lib/studio-hints'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { INK_COLORS } from '../../lib/paint-colors'
 import { STUDIO_SHORTCUT, historyShortcuts } from '../../lib/studio-keys'
@@ -42,6 +43,15 @@ const LG_QUERY = '(min-width: 1024px)'
  * what the selected item takes, each tool and panel, undo, the view and the
  * design itself. A command is offered exactly when its key would work.
  */
+/** Whether this browser has put any hint away ("Got it" or "Hide all hints"). */
+function hintsDismissed() {
+  try {
+    return readDismissedHints({ storage: window.localStorage }).length > 0
+  } catch {
+    return false
+  }
+}
+
 function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
   const context = studioActionContext()
   const state = useEditorStore.getState()
@@ -482,6 +492,19 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
     shortcut: STUDIO_SHORTCUT.help,
     run: () => runStudioAction({ action: { type: 'help' } }),
   })
+
+  if (hintsDismissed()) {
+    commands.push({
+      id: 'hints',
+      label: 'Show hints again',
+      group: 'View',
+      keywords: ['tips', 'help', 'guide', 'tutorial', 'onboarding', 'how'],
+      run: () => {
+        resetDismissedHints({ storage: window.localStorage })
+        announce({ message: 'Hints are back on' })
+      },
+    })
+  }
 
   if (context.canExport) {
     commands.push({

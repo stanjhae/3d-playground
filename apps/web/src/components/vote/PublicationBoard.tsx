@@ -13,6 +13,7 @@ import { BOARD_WINDOW_LABEL } from '../../lib/board-view'
 import { getGarment } from '../../lib/garments'
 import { VoteTally } from '../share/VoteTally'
 import { chipClass } from '../ui/Button'
+import { FeedFailed, FeedLoading } from './FeedStates'
 import { DesignTile, designTileGridClass } from './DesignTile'
 import { HowVotesCount } from './HowVotesCount'
 
@@ -26,6 +27,8 @@ type Load = { state: 'loading' } | { state: 'ready'; designs: BoardEntry[] } | {
  */
 export function PublicationBoard() {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
+  // Bumped by "Try again" after a failed read.
+  const [attempt, setAttempt] = useState(0)
   const [garmentId, setGarmentId] = useState<string | null>(null)
   const [chosen, setSort] = useState<'top' | 'following'>('top')
   const signedIn = useSessionStore((state) => state.status === 'signed-in')
@@ -57,7 +60,7 @@ export function PublicationBoard() {
     return () => {
       cancelled = true
     }
-  }, [shownWindow, garmentId, following])
+  }, [shownWindow, garmentId, following, attempt])
 
   const tabs = [
     { id: 'top', label: 'Rankings', hint: 'Head-to-head picks first, then votes' },
@@ -147,9 +150,9 @@ export function PublicationBoard() {
         </div>
       ) : null}
 
-      {load.state === 'loading' ? <p className="font-body text-sm text-flv-muted">Loading designs…</p> : null}
+      {load.state === 'loading' ? <FeedLoading gridClass={designTileGridClass()} /> : null}
       {load.state === 'failed' ? (
-        <p className="font-body text-sm text-flv-muted">The board isn’t available right now. Try again shortly.</p>
+        <FeedFailed message="The ranking didn’t load. Check your connection and try again." onRetry={() => setAttempt((count) => count + 1)} />
       ) : null}
       {load.state === 'ready' && designs.length === 0 && following ? (
         <p className="font-body text-sm text-flv-muted">
@@ -165,9 +168,9 @@ export function PublicationBoard() {
       ) : null}
       {load.state === 'ready' && designs.length === 0 && unranked.length === 0 && !following && !garmentId && shownWindow === 'all' ? (
         <p className="font-body text-sm text-flv-muted">
-          Nothing is published yet. Publish a design from{' '}
-          <Link to="/studio" className="underline">
-            My Studio
+          Nothing is published yet. {signedIn ? 'Publish a design from' : 'Make a design in'}{' '}
+          <Link to={signedIn ? '/studio' : '/create'} className="underline">
+            {signedIn ? 'My Studio' : 'the studio'}
           </Link>{' '}
           to put it here.
         </p>

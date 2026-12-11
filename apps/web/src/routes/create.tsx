@@ -789,6 +789,17 @@ function AtelierHome() {
             <StudioExit />
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveStatus /> : null}
+            {/* A guest's work is kept too, and they should know where (audit, 11 Dec). */}
+            {AUTH_REQUIRED && !signedIn && !cloudId && !blank ? (
+              <p
+                role="status"
+                data-testid="guest-save-status"
+                data-tip="Your design is kept in this browser. Sign in to save it to your account."
+                className="min-w-0 truncate font-body text-xs leading-tight text-flv-muted"
+              >
+                Kept on this device<span className="max-sm:hidden"> · sign in to save it</span>
+              </p>
+            ) : null}
             {cloudStatus === 'loading' ? (
               <p className="font-body text-sm text-flv-muted">Opening your design…</p>
             ) : null}
@@ -1099,11 +1110,10 @@ function AtelierHome() {
                         to: '/vote',
                         search: { entered: created.id },
                       })
-                    } catch (error) {
+                    } catch {
                       setPublishError(
-                        error instanceof Error
-                          ? error.message
-                          : HOUSE_COPY.publishFailed,
+                        // Never the raw error ("Failed to fetch"): our own sentence.
+                        HOUSE_COPY.publishFailed,
                       )
                     } finally {
                       setPublishing(false)

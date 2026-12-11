@@ -90,7 +90,7 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
 
   // Ranking: with no counted vote or matchup yet it isn't ranked, and the page says so.
   await visitor.goto('/ranking')
-  await expect(visitor.getByText('Loading designs…')).toHaveCount(0)
+  await expect(visitor.getByTestId('feed-loading')).toHaveCount(0)
   await expect(visitor.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
   await expect(visitor.getByTestId('unranked-note')).toContainText('joins the ranking with its first counted vote or matchup')
 
@@ -165,7 +165,7 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
   const { slug } = await publishTee({ page })
 
   await page.goto('/vote')
-  await expect(page.getByText('Loading designs…')).toHaveCount(0)
+  await expect(page.getByTestId('feed-loading')).toHaveCount(0)
   await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
   const note = page.getByTestId('own-designs-note')
   await expect(note).toContainText('Your own designs are in My Studio')

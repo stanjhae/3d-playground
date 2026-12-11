@@ -503,10 +503,10 @@ test('a stale save from a second tab shows "Changed elsewhere"; opening the clou
   expect((await cloudDesign({ page, designId })).layers).toBe(1)
 
   // Opening the cloud version still asks before the second tab's edit goes.
-  await second.getByRole('button', { name: 'Open cloud version' }).click()
+  await second.getByRole('button', { name: 'Open the saved version' }).click()
   await expect(second.getByText(/changes to an older version of this design/)).toBeVisible()
   await expectSaved({ page: second })
-  await second.getByRole('alertdialog').getByRole('button', { name: 'Open cloud version' }).click()
+  await second.getByRole('alertdialog').getByRole('button', { name: 'Open the saved version' }).click()
   await expect(second.getByRole('alertdialog')).toHaveCount(0)
   expect((await cloudDesign({ page, designId })).layers).toBe(1)
 })
@@ -536,7 +536,7 @@ test('a save in one tab never drops another tab’s unsaved local copy', async (
   await second.goto(url)
   const prompt = second.getByRole('alertdialog')
   await expect(prompt.getByText(/changes to an older version of this design/)).toBeVisible()
-  await prompt.getByRole('button', { name: 'Open cloud version' }).click()
+  await prompt.getByRole('button', { name: 'Open the saved version' }).click()
   await expect(prompt).toHaveCount(0)
 
   // Answered once, never offered twice.

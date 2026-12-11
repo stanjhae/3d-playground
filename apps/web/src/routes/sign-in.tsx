@@ -162,7 +162,7 @@ function SignIn() {
         </h1>
         <p className="font-body text-sm text-flv-muted">
           {state.step === 'code'
-            ? `If ${state.email} can receive email, a ${CODE_LENGTH}-digit code is on its way. It works once and expires in 10 minutes.`
+            ? `If ${state.email} can receive email, a ${CODE_LENGTH}-digit code is on its way. It works once and expires in 10 minutes. Nothing after a minute? Check your spam or junk folder.`
             : 'We email you a one-time code. No password needed; new accounts are created on first sign-in.'}
         </p>
         <Link to="/privacy" className="font-body text-xs text-flv-muted underline hover:text-flv-accent">

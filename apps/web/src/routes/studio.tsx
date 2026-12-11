@@ -315,7 +315,7 @@ function MyStudio() {
     const result = await createOwnedDesign({
       request: {
         mutationKey: createKey.current,
-        title: fromLanding ? 'Landing tee' : untitledTitle({ garmentId: newGarment }),
+        title: fromLanding ? 'My first tee' : untitledTitle({ garmentId: newGarment }),
         content: document,
       },
     })
@@ -532,9 +532,9 @@ function MyStudio() {
 
         {conversion?.fromLanding ? (
           <div className="flv-panel flex flex-col items-start gap-3 p-4">
-            <p className="font-body text-sm text-flv-ink">You sketched on the landing page. Carry that sketch on?</p>
+            <p className="font-body text-sm text-flv-ink">You started a sketch on the home page. Carry it on?</p>
             <button type="button" className={primaryButton} disabled={creating || !TEE.ok} onClick={() => setPreviewing(true)}>
-              {creating ? 'Creating…' : 'Create from your landing design'}
+              {creating ? 'Creating…' : 'Create from your home-page sketch'}
             </button>
             {startFreshButton}
           </div>
@@ -716,7 +716,7 @@ function MyStudio() {
             {creating
               ? 'Creating…'
               : conversion?.fromLanding
-                ? 'Create from your landing design'
+                ? 'Create from your home-page sketch'
                 : newGarment === 'tee'
                   ? 'Create a T-shirt'
                   : `Create ${withArticle({ noun: getGarment({ garmentId: newGarment }).label.toLowerCase() })}`}

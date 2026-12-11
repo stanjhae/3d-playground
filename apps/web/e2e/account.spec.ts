@@ -58,11 +58,17 @@ test('a new account accepts the terms once, after its first sign-in', async ({ p
   // My Studio waits behind the terms; they can be read first.
   await expect(termsGate(page)).toBeVisible()
   await expect(myStudio(page)).toHaveCount(0)
-  await page.getByRole('link', { name: 'Read the terms of use' }).click()
-  await expect(page).toHaveURL(/\/terms$/)
-  await expect(page).toHaveTitle('Terms of use · Fashion Leader Vote')
-  await expect(page.getByRole('main')).toContainText(`version ${TERMS_VERSION}`)
-  await expect(page.getByRole('heading', { name: 'What you may upload and publish' })).toBeVisible()
+  // In a new tab, so the gate is still there to come back to.
+  const [terms] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('link', { name: /Read the terms of use/ }).click(),
+  ])
+  await expect(terms).toHaveURL(/\/terms$/)
+  await expect(terms).toHaveTitle('Terms of use · Fashion Leader Vote')
+  await expect(terms.getByRole('main')).toContainText(`version ${TERMS_VERSION}`)
+  await expect(terms.getByRole('heading', { name: 'What you may upload and publish' })).toBeVisible()
+  await terms.close()
+  await expect(termsGate(page)).toBeVisible()
   expect(await acceptedVersion({ email })).toBeNull()
 
   await page.goto('/studio')

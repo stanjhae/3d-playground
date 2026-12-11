@@ -312,7 +312,7 @@ export function HistoryPanel() {
     setPreview(null)
     setNotice(
       outcome.reloaded
-        ? `Restored v${outcome.version.restoredFromSeq} as v${outcome.version.seq}. Undo brings back what you had. Your published look is unchanged.`
+        ? `Restored v${outcome.version.restoredFromSeq} as v${outcome.version.seq}. Undo brings back what you had. Your published design is unchanged.`
         : `Restored as v${outcome.version.seq}. Reload the page to open it.`,
     )
     void loadPage({ append: false })
@@ -582,7 +582,7 @@ export function HistoryPanel() {
                     >
                       <p className="font-body text-sm text-flv-ink">
                         Restore v{row.seq} as a new version? Earlier versions stay in history, and your
-                        published look does not change until you republish.
+                        published design does not change until you republish.
                       </p>
                       {unsaved ? (
                         <label className="flex items-center gap-2 font-body text-sm text-flv-ink">

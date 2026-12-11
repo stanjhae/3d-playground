@@ -15,6 +15,7 @@ import {
   hintsDoneBy,
   nextHint,
   placeHint,
+  HINTS_RESET_EVENT,
   readDismissedHints,
   writeDismissedHints,
 } from '../../lib/studio-hints'
@@ -107,6 +108,13 @@ export function StudioHint({ guest = false }: { guest?: boolean } = {}) {
   const step = useEditorStore((state) => state.createStep)
   const [stored, setDismissed] = useState(() => readDismissedHints({ storage: hintStorage() }))
   const dismissed = guest ? [...stored, ...NOT_FOR_GUESTS] : stored
+
+  // "Show hints again" (command palette) while the studio is open.
+  useEffect(() => {
+    const reset = () => setDismissed([])
+    window.addEventListener(HINTS_RESET_EVENT, reset)
+    return () => window.removeEventListener(HINTS_RESET_EVENT, reset)
+  }, [])
   // A hint whose lesson the design already shows is skipped, not just dismissed by hand.
   // Published (by link or in Vote): "Private until you publish" no longer holds.
   const designId = useEditorStore((state) => state.cloud?.designId ?? null)

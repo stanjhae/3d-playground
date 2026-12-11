@@ -18,6 +18,7 @@ import { HowVotesCount } from './HowVotesCount'
 import { VoteButton } from '../share/VoteButton'
 import { VoteTally } from '../share/VoteTally'
 import { buttonClass, chipClass } from '../ui/Button'
+import { FeedFailed, FeedLoading } from './FeedStates'
 
 /** Top of the list feed: "Can't choose?" with a way into Compare two. Dismissed once, gone for good. */
 function ComparePromo({ onDismiss }: { onDismiss: () => void }) {
@@ -72,6 +73,8 @@ export function VoteFeed() {
   const accountEpoch = useSessionStore((state) => state.accountEpoch)
   const [garmentId, setGarmentId] = useState<string | null>(null)
   const [feed, setFeed] = useState<Feed>({ state: 'loading' })
+  // Bumped by "Try again" after a failed read.
+  const [attempt, setAttempt] = useState(0)
   // Only garments among the designs listed here (`feedGarments`).
   const [garments, setGarments] = useState<string[]>([])
   // Each read belongs to one account and filter; a late answer is dropped.
@@ -103,7 +106,7 @@ export function VoteFeed() {
         }
       }
     })
-  }, [garmentId, status, accountEpoch])
+  }, [garmentId, status, accountEpoch, attempt])
 
   async function loadMore() {
     if (feed.state !== 'ready' || !feed.next || feed.more === 'loading') {
@@ -231,15 +234,15 @@ export function VoteFeed() {
         </div>
       )}
 
-      {!comparing && feed.state === 'loading' ? <p className="font-body text-sm text-flv-muted">Loading designs…</p> : null}
+      {!comparing && feed.state === 'loading' ? <FeedLoading gridClass={designTileGridClass()} /> : null}
       {!comparing && feed.state === 'failed' ? (
-        <p className="font-body text-sm text-flv-muted">The designs aren’t available right now. Try again shortly.</p>
+        <FeedFailed message="The designs didn’t load. Check your connection and try again." onRetry={() => setAttempt((count) => count + 1)} />
       ) : null}
       {!comparing && feed.state === 'ready' && designs.length === 0 ? (
         <p className="font-body text-sm text-flv-muted">
-          {garmentId ? 'No designs on this garment to vote on yet.' : 'No designs to vote on yet.'} Publish one from{' '}
-          <Link to="/studio" className="underline">
-            My Studio
+          {garmentId ? 'No designs on this garment to vote on yet.' : 'No designs to vote on yet.'} {signedIn ? 'Publish one from' : 'Make the first one in'}{' '}
+          <Link to={signedIn ? '/studio' : '/create'} className="underline">
+            {signedIn ? 'My Studio' : 'the studio'}
           </Link>
           .
         </p>

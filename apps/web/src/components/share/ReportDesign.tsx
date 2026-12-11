@@ -56,7 +56,7 @@ export function ReportDesign({ slug }: { slug: string }) {
   if (stage === 'sent') {
     return (
       <p role="status" className="text-flv-ink">
-        Thanks. An operator will look at this design.
+        Thanks. We’ll look at this design.
       </p>
     )
   }

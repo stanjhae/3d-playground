@@ -218,7 +218,7 @@ function ReportComment({ slug, commentId, onDone }: { slug: string; commentId: s
         const reason = (new FormData(event.currentTarget).get('reason') ?? 'other') as 'offensive' | 'spam' | 'other'
         const result = await reportDesign({ slug, request: { reason, commentId } })
         setOpen(false)
-        onDone(result.ok ? 'Thanks. An operator will look at this comment.' : `Not reported. ${result.message}`)
+        onDone(result.ok ? 'Thanks. We’ll look at this comment.' : `Not reported. ${result.message}`)
       }}
     >
       <label htmlFor={selectId} className="sr-only">

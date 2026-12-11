@@ -1,4 +1,4 @@
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link, useLocation, useRouter } from '@tanstack/react-router'
 
 import { signOut, useSessionStore } from '../../lib/auth/session-store'
 import { getSupabaseClient } from '../../lib/auth/supabase-client'
@@ -19,6 +19,7 @@ export function AccountControl({
   const status = useSessionStore((state) => state.status)
   const email = useSessionStore((state) => state.account?.email)
   const location = useLocation()
+  const router = useRouter()
 
   if (status === 'unavailable' || status === 'loading') {
     return null
@@ -69,7 +70,14 @@ export function AccountControl({
         type="button"
         className={menu ? MENU_LINK_CLASS : 'inline-flex min-h-11 items-center px-1 text-flv-muted hover:text-flv-accent'}
         onClick={() => {
-          void signOut({ client: getSupabaseClient() }).then(() => {
+          // From a page that needs an account (My Studio), go home first:
+          // otherwise signing out on purpose ended on the sign-in form, as
+          // if something had gone wrong (audit, 11 Dec).
+          const leave = location.pathname.startsWith('/studio')
+            ? router.navigate({ to: '/' }).catch(() => undefined)
+            : Promise.resolve()
+
+          void leave.then(() => signOut({ client: getSupabaseClient() })).then(() => {
             // An explicit sign-out leaves nothing private on screen for the
             // next person at this browser.
             loadedEditorStore()?.getState().reset()

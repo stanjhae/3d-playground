@@ -70,6 +70,22 @@ export function writeDismissedHints({ storage, dismissed }: { storage: Pick<Stor
   }
 }
 
+/**
+ * Brings every hint back ("Show hints again" in the command palette):
+ * "Hide all hints" used to be for good, so a beginner who pressed it early
+ * had no way to see them again (audit, 11 Dec). An open studio hears
+ * `HINTS_RESET_EVENT` and shows the next hint at once.
+ */
+export const HINTS_RESET_EVENT = 'flv:hints-reset'
+
+export function resetDismissedHints({ storage }: { storage: Pick<Storage, 'setItem'> | null }) {
+  writeDismissedHints({ storage, dismissed: [] })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(HINTS_RESET_EVENT))
+  }
+}
+
 export function allHintsHidden() {
   return [ALL_HIDDEN]
 }

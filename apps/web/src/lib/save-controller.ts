@@ -64,7 +64,7 @@ export type SaveControllerOptions = {
 }
 
 const CONFLICT_MESSAGE =
-  'This design changed somewhere else. Open the cloud version or save yours as a copy.'
+  'This design changed somewhere else. Open the saved version or save yours as a copy.'
 
 export const SERVER_FAILED_MESSAGE = 'The server could not save. Your work is kept here and will retry.'
 const MAX_RETRY_MS = 60_000
