@@ -941,6 +941,7 @@ function PaintSurface({
         scale: pinch.scale,
         rotation: pinch.rotation,
         change: twoFingerChange({ start: pinch.start, now: pair() }),
+        kind: useEditorStore.getState().document.layers.find((item) => item.id === pinch.layerId)?.kind,
       })
       useEditorStore.getState().moveLayerEdit({ edit: { layerId: pinch.layerId, x: pinch.x, y: pinch.y, ...placed } })
     }

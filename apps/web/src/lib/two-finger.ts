@@ -1,3 +1,5 @@
+import { LAYER_SCALE_RANGE, layerScaleRange } from './layer-scale'
+
 export type Point = { x: number; y: number }
 
 /**
@@ -26,21 +28,23 @@ export function twoFingerChange({ start, now }: { start: [Point, Point]; now: [P
 }
 
 /** The size range the inspector's slider allows, so a pinch never escapes it. */
-import { LAYER_SCALE_RANGE } from './layer-scale'
-
 export { LAYER_SCALE_RANGE }
 
 export function pinchedPlacement({
   scale,
   rotation,
   change,
+  kind,
 }: {
   scale: number
   rotation: number
   change: { scale: number; turn: number }
+  /** The item's kind: a word pinches smaller than a graphic. */
+  kind?: string
 }) {
+  const range = layerScaleRange({ kind })
   return {
-    scale: Math.min(LAYER_SCALE_RANGE.max, Math.max(LAYER_SCALE_RANGE.min, scale * change.scale)),
+    scale: Math.min(range.max, Math.max(range.min, scale * change.scale)),
     // Layer rotation runs anticlockwise (panel y points up); screen turn runs clockwise.
     rotation: rotation - change.turn,
   }

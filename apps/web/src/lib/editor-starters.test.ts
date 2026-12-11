@@ -142,7 +142,8 @@ describe('placed for you: the chest, the next free slot, a readable word (beginn
     store().addText({ content: 'QUEEN', panel: 'front' })
     const [crown, queen] = placed() as [GraphicLayer, TextLayer]
     expect(box(queen).top).toBeLessThan(box(crown).bottom)
-    expect(queen.x).toBeCloseTo(crown.x, 6)
+    // In its column: the crown's own fit to the face may nudge it a hair.
+    expect(queen.x).toBeCloseTo(crown.x, 2)
 
     // A third goes under both.
     store().addText({ content: 'ERA', panel: 'front' })

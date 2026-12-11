@@ -109,7 +109,9 @@ export function ClothTwoFinger() {
       const change = twoFingerChange({ start: gesture.start, now: pair() })
 
       if (gesture.kind === 'layer') {
-        const placed = pinchedPlacement({ scale: gesture.scale, rotation: gesture.rotation, change })
+        const layerId = gesture.layerId
+        const kind = useEditorStore.getState().document.layers.find((item) => item.id === layerId)?.kind
+        const placed = pinchedPlacement({ scale: gesture.scale, rotation: gesture.rotation, change, kind })
         useEditorStore.getState().moveLayerEdit({ edit: { layerId: gesture.layerId, x: gesture.x, y: gesture.y, ...placed } })
       } else if (controls) {
         // A held view (Back, a sleeve) would pull the camera back: a turn by
@@ -195,7 +197,7 @@ export function ClothTwoFinger() {
       const base = current ?? { layerId: layer.id, x: layer.x, y: layer.y, scale: layer.scale, rotation: layer.rotation }
       const placed = event.altKey
         ? { scale: base.scale, rotation: base.rotation - event.deltaY * 0.003 }
-        : pinchedPlacement({ scale: base.scale, rotation: base.rotation, change: { scale: Math.exp(-event.deltaY * 0.003), turn: 0 } })
+        : pinchedPlacement({ scale: base.scale, rotation: base.rotation, change: { scale: Math.exp(-event.deltaY * 0.003), turn: 0 }, kind: layer.kind })
       useEditorStore.getState().moveLayerEdit({ edit: { ...base, ...placed } })
       invalidate()
 

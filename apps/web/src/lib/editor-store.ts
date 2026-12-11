@@ -3242,12 +3242,12 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         // Within the same range as every other way of resizing, and a
         // stretched item keeps its proportions as a corner drag does.
         patchFor: (layer) => {
-          const scale = roundPlacement({ value: clampLayerScale(layer.scale + delta) })
+          const scale = roundPlacement({ value: clampLayerScale(layer.scale + delta, { kind: layer.kind }) })
           const scaleY = layer.kind === 'pattern' ? undefined : layer.scaleY
 
           return scaleY === undefined
             ? { scale }
-            : { scale, scaleY: roundPlacement({ value: clampLayerScale((scaleY * scale) / layer.scale) }) }
+            : { scale, scaleY: roundPlacement({ value: clampLayerScale((scaleY * scale) / layer.scale, { kind: layer.kind }) }) }
         },
       }),
     )
