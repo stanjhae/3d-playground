@@ -16,9 +16,10 @@ import {
   Users,
   Vote,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
+import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { LANDING_COPY, studioStripItems } from '../../lib/landing-copy'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
@@ -253,13 +254,111 @@ function DragHint({ children }: { children: ReactNode }) {
 
 const STEP_ICONS = [PenTool, Rotate3d, Users] as const
 
-export function LandingSteps() {
+/** The "How it works" clip: 720 × 614, 20 s, no sound track (`pnpm` scripts/bake-landing-clip.mjs). */
+export const HOW_IT_WORKS_CLIP = { src: '/landing/how-it-works.mp4', poster: '/landing/how-it-works.webp', width: 720, height: 614 }
+
+/**
+ * A short recording of the studio, flat side to 3D. It has no sound and
+ * loads nothing until it is near the screen; it plays only while in view,
+ * and not at all when the visitor asks for reduced motion (they get the
+ * poster and a Play button). Pause stops it for good. Prerendered, it is
+ * the poster alone.
+ */
+function HowItWorksClip({ mode }: { mode: LandingMode }) {
+  const clip = C.steps.clip
+  const video = useRef<HTMLVideoElement | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const held = useRef(false)
+
+  useEffect(() => {
+    const element = video.current
+
+    if (!element || typeof IntersectionObserver === 'undefined') return
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting && !held.current && !prefersReducedMotion()) {
+        element.preload = 'auto'
+        void element.play().catch(() => undefined)
+      } else if (!entry?.isIntersecting) {
+        element.pause()
+      }
+    }, { rootMargin: '0px 0px -20% 0px' })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const frame = 'aspect-[720/614] w-full rounded-2xl border border-flv-line bg-flv-soft object-cover'
+
+  return (
+    <figure className="flv-reveal flex flex-col gap-3" data-how-it-works-clip>
+      <div className="relative">
+        {mode === 'live' ? (
+          <video
+            ref={video}
+            className={frame}
+            src={HOW_IT_WORKS_CLIP.src}
+            poster={HOW_IT_WORKS_CLIP.poster}
+            width={HOW_IT_WORKS_CLIP.width}
+            height={HOW_IT_WORKS_CLIP.height}
+            muted
+            loop
+            playsInline
+            disablePictureInPicture
+            preload="none"
+            aria-label={clip.label}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+          />
+        ) : (
+          <img
+            src={HOW_IT_WORKS_CLIP.poster}
+            alt={clip.label}
+            width={HOW_IT_WORKS_CLIP.width}
+            height={HOW_IT_WORKS_CLIP.height}
+            loading="lazy"
+            decoding="async"
+            className={frame}
+          />
+        )}
+        {mode === 'live' ? (
+          <button
+            type="button"
+            onClick={() => {
+              const element = video.current
+
+              if (!element) return
+
+              if (element.paused) {
+                held.current = false
+                element.preload = 'auto'
+                void element.play().catch(() => undefined)
+              } else {
+                held.current = true
+                element.pause()
+              }
+            }}
+            className="absolute right-3 bottom-3 inline-flex min-h-11 items-center rounded-full border border-flv-line bg-white/90 px-4 font-body text-sm font-medium text-flv-ink shadow-sm hover:border-flv-ink"
+            data-clip-toggle
+          >
+            {playing ? clip.pause : clip.play}
+          </button>
+        ) : null}
+      </div>
+      <figcaption className="font-body text-sm text-flv-muted">{clip.caption}</figcaption>
+    </figure>
+  )
+}
+
+export function LandingSteps({ mode = 'static' }: { mode?: LandingMode }) {
   const steps = C.steps
 
   return (
     <section id="flow" aria-labelledby="flow-title" className="flv-section scroll-mt-24 px-4 py-24 sm:px-8 lg:px-10 lg:py-32">
       <div className="mx-auto flex max-w-7xl flex-col gap-14">
-        <SectionHeading id="flow-title" eyebrow={steps.eyebrow} title={steps.title} lead={steps.lead} />
+        <div className="grid items-end gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <SectionHeading id="flow-title" eyebrow={steps.eyebrow} title={steps.title} lead={steps.lead} />
+          <HowItWorksClip mode={mode} />
+        </div>
         <ol className="relative grid gap-6 md:grid-cols-3">
           <span aria-hidden className="flv-thread pointer-events-none absolute top-11 right-[16%] left-[16%] hidden h-px md:block" />
           {steps.items.map((step, index) => {
@@ -693,7 +792,7 @@ export function LandingFinalCta({ mode }: { mode: LandingMode }) {
 export function LandingBody({ mode }: { mode: LandingMode }) {
   return (
     <>
-      <LandingSteps />
+      <LandingSteps mode={mode} />
       <LandingFeatures />
       <LandingVote mode={mode} />
       <LandingAlpha />

@@ -124,6 +124,13 @@ export const LANDING_COPY = {
     eyebrow: 'How it works',
     title: 'From idea to garment to crowd.',
     lead: 'Three moves. No design degree required.',
+    /** The clip beside the steps: recorded in the studio (e2e/demo-recording.spec.ts). */
+    clip: {
+      caption: 'Recorded in the studio: lines and a word drawn on the flat front reach the 3D tee as they’re made.',
+      label: 'A recording of the studio: two lines drawn and a word typed on the flat front of a T-shirt appear on the 3D T-shirt beside it, which then turns round.',
+      play: 'Play',
+      pause: 'Pause',
+    },
     items: [
       {
         number: '01',
