@@ -2,7 +2,10 @@ import { describe, expect, test } from 'vitest'
 
 import { frontOutlineOf } from './design-thumbnail'
 import { FRONT_OUTLINES } from './front-outlines.gen'
-import { PANEL_OUTLINES } from './panel-outlines.gen'
+import STORED from '../../public/panel-outlines.json'
+import { type PanelOutlines, outlinePoints } from './panel-outlines'
+
+const PANEL_OUTLINES = STORED as PanelOutlines
 import { polygonsToTriangles } from './panel-shape'
 import { TEMPLATE_IDS, resolveTemplate } from './template-manifest'
 
@@ -41,6 +44,13 @@ describe('front outlines', () => {
     }
   })
 
+  test('a stored outline reads back on its 90-step grid, every character a coordinate', () => {
+    expect(outlinePoints('#~')).toEqual([0, 1])
+    // The backslash is skipped: the code after it is the step before it plus one.
+    expect(outlinePoints(']').map((value) => Math.round(value * 90))).toEqual([57])
+    expect(outlinePoints('[').map((value) => Math.round(value * 90))).toEqual([56])
+  })
+
   test('nothing is kept for a model the app no longer has', () => {
     const keys = new Set(glbTemplates.map((manifest) => `${manifest.id}@${manifest.version}`))
     expect(Object.keys(FRONT_OUTLINES).filter((key) => !keys.has(key))).toEqual([])
@@ -71,13 +81,20 @@ describe('panel outlines', () => {
       for (const region of Object.values(manifest.regions)) {
         const polygons = entry!.panels[region.renderPanel]
         expect(polygons?.length, region.renderPanel).toBeGreaterThan(0)
-        const triangles = polygonsToTriangles(polygons!)
+        const triangles = polygonsToTriangles(polygons!.map(outlinePoints))
         expect(triangles.length).toBeGreaterThanOrEqual(6)
         expect(Math.min(...triangles)).toBeGreaterThanOrEqual(0)
         expect(Math.max(...triangles)).toBeLessThanOrEqual(1)
       }
     },
   )
+
+  test('a stored outline reads back on its 90-step grid, every character a coordinate', () => {
+    expect(outlinePoints('#~')).toEqual([0, 1])
+    // The backslash is skipped: the code after it is the step before it plus one.
+    expect(outlinePoints(']').map((value) => Math.round(value * 90))).toEqual([57])
+    expect(outlinePoints('[').map((value) => Math.round(value * 90))).toEqual([56])
+  })
 
   test('nothing is kept for a model the app no longer has', () => {
     const keys = new Set(allGlbTemplates.map((manifest) => `${manifest.id}@${manifest.version}`))

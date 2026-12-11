@@ -28,7 +28,7 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 
 - **Clip, don't veil.** Cloth colour, pattern and prints on a flat side are clipped to the side's traced shape (`panelShapeMask`), with a plain neutral (`OFF_GARMENT`) outside in the studio and the sheet's own background on an exported sheet. The 18% veil over a filled rectangle is gone: it still read as colour outside the garment.
 - **Strokes off the edge.** While a brush stroke is drawn, its part off the garment shows as a faint grey shadow, whatever the brush colour, and goes when the stroke ends. It shows where the brush went without looking printed.
-- **Stored outlines.** `scripts/build-front-outlines.mjs` now also writes every side of every model-based template (tee included) to `src/lib/panel-outlines.gen.ts`, so a sheet, the tech pack and the virtual shoot clip even when the studio's model has not loaded. A procedural tee (no GLB) still falls back to the rectangle.
+- **Stored outlines.** `scripts/build-front-outlines.mjs` now also writes every side of every model-based template (tee included) to `public/panel-outlines.json` (fetched only when a sheet needs it, so it stays out of the JS bundle), so a sheet, the tech pack and the virtual shoot clip even when the studio's model has not loaded. A procedural tee (no GLB) still falls back to the rectangle.
 
 ## 10 Dec 2026: link previews are drawn on the server from the front view
 

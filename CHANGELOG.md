@@ -11,7 +11,7 @@
 - **Checks meet at the side seams on lined garments**: a garment's second cloth layer kept its own heights when the print space was measured, so a pattern no longer steps at the seams (slip `@1` included).
 
 ### Changed
-- **Colour only inside the garment** (client, red dress): the flat sides, Download image's sheet, the tech pack and the virtual shoot's flats clip cloth colour, pattern and prints to each side's shape, with a plain neutral outside instead of a veil over a filled box. A stroke drawn off the edge shows as a faint grey shadow while drawing and goes when it ends. Every side's outline is now stored per template (`panel-outlines.gen.ts`), so a sheet clips even before the model loads.
+- **Colour only inside the garment** (client, red dress): the flat sides, Download image's sheet, the tech pack and the virtual shoot's flats clip cloth colour, pattern and prints to each side's shape, with a plain neutral outside instead of a veil over a filled box. A stroke drawn off the edge shows as a faint grey shadow while drawing and goes when it ends. Every side's outline is now stored per template (`public/panel-outlines.json`), so a sheet clips even before the model loads.
 
 ## 0.9.0-rc.7: alpha release candidate (11 Nov 2026)
 

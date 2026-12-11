@@ -72,7 +72,7 @@ async function flatArtwork() {
     garmentId: state.garmentId,
     title: designTitle(),
     view: null,
-    overlays: sheetOverlays(),
+    overlays: await sheetOverlays(),
   })
 
   if (!sheet) {

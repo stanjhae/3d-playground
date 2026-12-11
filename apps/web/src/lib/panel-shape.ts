@@ -147,7 +147,7 @@ function shapeMask({ triangles, width, height }: { triangles: number[]; width: n
 
 /**
  * Closed outlines (flat [x0, y0, x1, y1, …] in panel space, as
- * `panel-outlines.gen.ts` keeps them) as triangles in the form
+ * `public/panel-outlines.json` keeps them) as triangles in the form
  * `panelTriangles` gives, so a stored outline masks and outlines a side
  * as a traced one does: its corners rounded, as `cleanPanelShape` rounds its outline.
  */
