@@ -47,6 +47,23 @@ export function parseRange(search: URLSearchParams): DateRange {
   return { from, to }
 }
 
+/**
+ * In-app feedback by where it was asked: the Feedback tab ('general') or a
+ * feature's own question (web `FEEDBACK_TOPICS`). Absent is every answer.
+ */
+export const FEEDBACK_TOPICS = ['general', 'draw-a-garment'] as const
+export type FeedbackTopicFilter = (typeof FEEDBACK_TOPICS)[number]
+
+export function parseTopic(search: URLSearchParams): FeedbackTopicFilter | null {
+  const value = search.get('topic') || null
+
+  if (value !== null && !FEEDBACK_TOPICS.includes(value as FeedbackTopicFilter)) {
+    throw new PanelError(400, 'invalid', `topic is one of ${FEEDBACK_TOPICS.join(', ')}`)
+  }
+
+  return value as FeedbackTopicFilter | null
+}
+
 /** The SQL arguments: from midnight UTC on `from` to midnight after `to`. */
 export function rangeArgs({ from, to }: DateRange) {
   const next = to ? new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString() : null
@@ -99,7 +116,10 @@ export type WearNotesSection = { notes: WearNote[] }
 export type AppFeedbackItem = {
   id: string
   createdAt: string
-  rating: number
+  /** Null on a feature's own question, which has no rating. */
+  rating: number | null
+  /** Null from the Feedback tab; the feature's id when asked beside it. */
+  topic: string | null
   message: string | null
   route: string
   garment: string | null
@@ -141,10 +161,13 @@ export async function readSection<S extends Section>({
   client,
   section,
   range,
+  topic = null,
 }: {
   client: SupabaseClient
   section: S
   range: DateRange
+  /** The feedback section only: one topic's answers. */
+  topic?: FeedbackTopicFilter | null
 }): Promise<SectionBody[S]> {
   const args = rangeArgs(range)
 
@@ -223,7 +246,7 @@ export async function readSection<S extends Section>({
         call<{
           id: string
           created_at: string
-          rating: number
+          rating: number | null
           message: string | null
           route: string
           garment: string | null
@@ -231,7 +254,13 @@ export async function readSection<S extends Section>({
           viewport_height: number | null
           account_id: string | null
           contact_email: string | null
-        }>({ client, fn: 'flp_admin_app_feedback', args: { ...args, p_limit: FEEDBACK_LIMIT } }),
+          topic?: string | null
+        }>({
+          client,
+          fn: 'flp_admin_app_feedback',
+          // Only with a filter, so the read works before the topic migration is pushed.
+          args: { ...args, p_limit: FEEDBACK_LIMIT, ...(topic ? { p_topic: topic } : {}) },
+        }),
       ])
       const total = ratings.reduce((sum, row) => sum + row.answers, 0)
       const points = ratings.reduce((sum, row) => sum + row.rating * row.answers, 0)
@@ -244,6 +273,7 @@ export async function readSection<S extends Section>({
           id: row.id,
           createdAt: row.created_at,
           rating: row.rating,
+          topic: row.topic ?? null,
           message: row.message,
           route: row.route,
           garment: row.garment,
@@ -345,9 +375,10 @@ export function sectionTable<S extends Section>(section: S, body: SectionBody[S]
 
     case 'feedback':
       return {
-        header: ['sent_at', 'rating', 'message', 'page', 'garment', 'viewport', 'account_id', 'email_me_back'],
+        header: ['sent_at', 'topic', 'rating', 'message', 'page', 'garment', 'viewport', 'account_id', 'email_me_back'],
         rows: (body as FeedbackSection).items.map((item) => [
           item.createdAt,
+          item.topic ?? 'general',
           item.rating,
           item.message,
           item.route,

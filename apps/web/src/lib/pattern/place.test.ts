@@ -36,8 +36,9 @@ describe('a wrap turned round its axis', () => {
 
   test('a plane piece still slides across by the same offset', () => {
     const plane: PatternPlacement = { anchor: 'front', wrap: 'plane', offset: [0, 0, 0], rot: 0 }
-    const a = placementFor({ place: plane, outline: BAND })([0, 0])
-    const b = placementFor({ place: { ...plane, offset: [50, 0, 0] }, outline: BAND })([0, 0])
+    // On the round drape body a plane torso piece starts wrapped (`round-drape.test.ts`).
+    const a = placementFor({ place: plane, outline: BAND, shape: 'flat' })([0, 0])
+    const b = placementFor({ place: { ...plane, offset: [50, 0, 0] }, outline: BAND, shape: 'flat' })([0, 0])
     expect(b[0] - a[0]).toBeCloseTo(0.05, 4)
   })
 })

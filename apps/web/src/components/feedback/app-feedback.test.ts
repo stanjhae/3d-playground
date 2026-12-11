@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { MESSAGE_MAX, feedbackRow, sendFeedback } from './app-feedback'
+import { FEEDBACK_TOPICS, MESSAGE_MAX, feedbackRow, sendFeedback } from './app-feedback'
 
 const base = {
   rating: 4,
@@ -50,6 +50,25 @@ describe('feedbackRow', () => {
     expect(feedbackRow({ ...base, rating: 9 }).rating).toBe(5)
     expect(feedbackRow({ ...base, rating: 0 }).rating).toBe(1)
     expect(feedbackRow({ ...base, viewport: { width: 0, height: Number.NaN } })).toMatchObject({ viewport_width: null, viewport_height: null })
+  })
+})
+
+describe('a feature’s own question', () => {
+  test('Draw a garment asks one question, kept in one place', () => {
+    expect(FEEDBACK_TOPICS['draw-a-garment'].question).toBe('Would you use this in your design process, and what would you change?')
+  })
+
+  test('its answer carries the topic and no rating', () => {
+    expect(feedbackRow({ ...base, rating: null, topic: 'draw-a-garment', pathname: '/studio' })).toMatchObject({
+      rating: null,
+      topic: 'draw-a-garment',
+      message: 'Bigger handles please',
+      route: '/studio',
+    })
+  })
+
+  test('the Feedback tab’s row has no topic key, so it still sends before the topic column exists', () => {
+    expect(feedbackRow(base)).not.toHaveProperty('topic')
   })
 })
 

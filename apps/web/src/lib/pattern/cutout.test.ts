@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { bodyColliders } from '../cloth/colliders'
+import { DRAPE_SHAPE, bodyColliders } from '../cloth/colliders'
 import { signedArea } from './bezier'
 import { clothFromPattern, spacingFor } from './build-cloth'
 import { addCutout, layoutSheet, moveHole, movePoint, piecePath, removeCutout, removePoint } from './editor-model'
@@ -165,7 +165,8 @@ describe('patterns without holes are untouched', () => {
     'vest@1': 'f64f48a2',
   }
 
-  test('every template builds the same cloth as before cut-outs (engine 2)', () => {
+  // Pinned to the flat drape body's numbers (engine 2): `round-drape.test.ts` holds the round one.
+  test.skipIf(DRAPE_SHAPE === 'round')('every template builds the same cloth as before cut-outs (engine 2)', () => {
     const now: Record<string, string> = {}
 
     for (const key of PATTERN_TEMPLATE_KEYS) {

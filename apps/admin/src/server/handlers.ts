@@ -39,7 +39,7 @@ import {
   userActivity,
 } from './explore.ts'
 import { type SignalsConfig, signalsConfig, signalsPanel } from './signals.ts'
-import { csvFilename, parseRange, parseSection, rangeArgs, readSection, sectionTable, toCsv } from './validation.ts'
+import { csvFilename, parseRange, parseSection, parseTopic, rangeArgs, readSection, sectionTable, toCsv } from './validation.ts'
 
 /**
  * The admin app's server side. Every route needs a signed-in account that is
@@ -353,7 +353,8 @@ async function route({
   if (pathname === '/api/validation') {
     const section = parseSection(search.get('section'))
     const range = parseRange(search)
-    const body = await readSection({ client, section, range })
+    const topic = section === 'feedback' ? parseTopic(search) : null
+    const body = await readSection({ client, section, range, topic })
 
     if (search.get('format') === 'csv') {
       // Exports can carry emails: no record, no file.
