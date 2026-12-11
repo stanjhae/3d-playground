@@ -11,6 +11,7 @@ import {
   type ShareViewPreset,
 } from '../../lib/share-3d'
 import { cn } from '../../lib/cn'
+import { touchFirstSnapshot } from '../../lib/viewport'
 import { buttonClass, chipClass } from '../ui/Button'
 
 /**
@@ -30,10 +31,6 @@ import { buttonClass, chipClass } from '../ui/Button'
 
 const ShareViewer = lazy(() => import('./ShareViewer'))
 
-/** A phone or tablet: no hover, a finger for a pointer. */
-function touchFirst() {
-  return window.matchMedia?.('(hover: none), (pointer: coarse)').matches ?? false
-}
 
 /** What counts as the visitor engaging with the page. */
 const ENGAGE_EVENTS = ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll'] as const
@@ -142,7 +139,7 @@ export function ShareStage({
     const begin = () => {
       cancelIdle = afterStillsPaint({ run: () => setStage((current) => (current === 'poster' ? 'loading' : current)) })
     }
-    const stopWaiting = touchFirst() ? afterFirstEngagement({ run: begin }) : null
+    const stopWaiting = touchFirstSnapshot() ? afterFirstEngagement({ run: begin }) : null
 
     if (!stopWaiting) {
       begin()
