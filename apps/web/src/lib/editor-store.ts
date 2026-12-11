@@ -128,7 +128,7 @@ import { STARTER_DESIGNS } from './starter-designs'
 import { layerNameMessage } from './glyph-coverage'
 import { textInkFor } from './cloth-color'
 import { normalizeRecolor } from './svg-recolor'
-import { cameraAzimuth, nearestPreset } from './studio-camera'
+import type { DrawView } from './studio-camera'
 
 export type EditorMode = 'design' | 'atelier'
 
@@ -1562,6 +1562,19 @@ export function activeTemplate(): { id: string; version: number } | null {
   return teeActive() ? tee.stack.document.template : null
 }
 
+/**
+ * The fixed view nearest where the studio's free camera was last turned by
+ * hand, noted by the stage (`StudioStage`, with `nearestPreset`) and used
+ * when Draw is picked on Orbit (client clip 2, 11 Dec). Kept here rather
+ * than read from `studio-camera`, so the store, which every page loads,
+ * doesn't pull the camera maths into the first load (`/vote`, 12 Dec).
+ */
+let nearestDrawView: DrawView = 'threeQuarter'
+
+export function noteNearestDrawView({ view }: { view: DrawView }) {
+  nearestDrawView = view
+}
+
 export const useEditorStore = create<EditorState>()((set, get) => ({
   ...INITIAL_EDITOR_STATE,
   setMode: ({ mode }) => {
@@ -2191,7 +2204,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       // Draw on the Orbit view would only turn the garment: picking it turns
       // to the nearest fixed view, so the first stroke draws (client clip 2).
       ...(designTool === 'draw' && state.cameraPreset === 'orbit' && !state.capturingAngles
-        ? { cameraPreset: nearestPreset({ azimuth: cameraAzimuth() }) as CameraPreset }
+        ? { cameraPreset: nearestDrawView as CameraPreset }
         : {}),
       ...(designTool !== 'text' && state.paintTool === 'type' ? { paintTool: 'brush' as StrokeTool } : {}),
       // Picking Draw is picking up the brush: what was picked is let go, so

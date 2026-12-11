@@ -18,7 +18,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { stageBackground, type BackgroundId } from '../../lib/backgrounds'
 import type { ModelFrame } from '../../lib/design-document'
 import { onClothHold } from '../../lib/cloth-pointer'
-import { useEditorStore } from '../../lib/editor-store'
+import { noteNearestDrawView, useEditorStore } from '../../lib/editor-store'
 import { figureStillSeat } from '../../lib/fit-camera'
 import {
   LANDING_CAMERA_POSITIONS,
@@ -40,7 +40,7 @@ import {
   HAND_TURN_PX,
   liveSeat,
   modelSeat,
-  noteCameraAzimuth,
+  nearestPreset,
   presetTarget,
   stillSeat,
   STUDIO_CAMERA,
@@ -619,7 +619,7 @@ export function StudioCamera({
         // Where the hand left it: Draw picked now turns to the nearest view.
         const orbit = controls as { getAzimuthalAngle?: () => number } | null | undefined
         const azimuth = orbit?.getAzimuthalAngle?.()
-        if (azimuth !== undefined) noteCameraAzimuth({ azimuth })
+        if (azimuth !== undefined) noteNearestDrawView({ view: nearestPreset({ azimuth }) })
       }
       if (!held && !capturingAngles && target) {
         const blend = reducedMotion ? 1 : Math.min(1, delta * 4)

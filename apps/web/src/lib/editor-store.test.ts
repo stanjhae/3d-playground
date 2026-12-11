@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, test } from 'vitest'
 
 import { createEmptyCanonicalDocument } from './canonical-document'
 import { createEmptyDesign } from './design-schema'
-import { liveStrokeLayerId, useEditorStore } from './editor-store'
-import { noteCameraAzimuth } from './studio-camera'
+import { liveStrokeLayerId, noteNearestDrawView, useEditorStore } from './editor-store'
+import { nearestPreset } from './studio-camera'
 
 describe('useEditorStore', () => {
   beforeEach(() => {
@@ -744,7 +744,7 @@ describe('useEditorStore', () => {
 
 describe('setDesignTool on the Orbit view (client clip 2, 11 Dec)', () => {
   test('picking Draw while on Orbit turns the garment to the nearest fixed view', () => {
-    noteCameraAzimuth({ azimuth: 0.1 })
+    noteNearestDrawView({ view: nearestPreset({ azimuth: 0.1 }) })
     useEditorStore.getState().setDesignTool({ designTool: 'graphics' })
     useEditorStore.getState().setCameraPreset({ cameraPreset: 'orbit' })
     useEditorStore.getState().setDesignTool({ designTool: 'draw' })

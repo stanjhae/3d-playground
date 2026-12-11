@@ -291,15 +291,3 @@ export function nearestPreset({ azimuth }: { azimuth: number }): DrawView {
 
   return DRAW_VIEWS.reduce((best, preset) => (apart(preset) < apart(best) ? preset : best))
 }
-
-let liveAzimuth = presetAzimuth({ preset: 'threeQuarter' })
-
-/** The stage notes where a free camera has turned to (`StudioStage`). */
-export function noteCameraAzimuth({ azimuth }: { azimuth: number }) {
-  liveAzimuth = azimuth
-}
-
-/** Where the studio camera last turned to by hand. */
-export function cameraAzimuth() {
-  return liveAzimuth
-}
