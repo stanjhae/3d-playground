@@ -572,3 +572,23 @@ test('a word goes on by Add text, and by Tap to place and a tap on the 3D garmen
   await touch.tap(again!)
   await expect.poll(async () => (await words()).sort(), { timeout: 30_000 }).toEqual(['HELLO', 'WORLD'])
 })
+
+test('on a phone the command search shows no key badges and no keyboard shortcuts entry', async ({ page }) => {
+  // Client clip 7 (11 Dec): hide keyboard shortcuts on mobile.
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-keys' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+
+  await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'More' }).tap()
+  await page.getByRole('button', { name: 'Search commands' }).tap()
+  const palette = page.getByRole('dialog', { name: 'Commands' })
+  await expect(palette.getByRole('option').first()).toBeVisible()
+  await expect(palette.locator('kbd')).toHaveCount(0)
+  await palette.getByRole('combobox', { name: 'Search commands' }).fill('keys')
+  await expect(palette.getByRole('option', { name: /Show keyboard shortcuts/ })).toHaveCount(0)
+  await expect(page.getByTestId('shortcuts-button')).toHaveCount(0)
+})

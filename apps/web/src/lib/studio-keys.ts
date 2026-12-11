@@ -475,3 +475,22 @@ export function patternKeyList() {
     { keys: 'Esc', does: 'Deselect' },
   ]
 }
+
+/**
+ * The palette's commands for the input in hand. On touch with no keyboard
+ * seen (`useTouchFirst`), key badges and "Show keyboard shortcuts" are noise
+ * a phone can't use, so they go (client clip 7, 11 Dec).
+ */
+export function commandsForInput<Command extends { id: string; shortcut?: string }>({
+  commands,
+  touch,
+}: {
+  commands: Command[]
+  touch: boolean
+}): Command[] {
+  if (!touch) {
+    return commands
+  }
+
+  return commands.filter((command) => command.id !== 'help').map((command) => ({ ...command, shortcut: undefined }))
+}
