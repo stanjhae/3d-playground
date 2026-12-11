@@ -51,3 +51,14 @@ export const PATTERN_IMPORT = import.meta.env.VITE_FLP_PATTERN_IMPORT === 'true'
  * A sketch made from a photo is an ordinary sketch and opens without it.
  */
 export const PAPER_CAPTURE = import.meta.env.VITE_FLP_PAPER_CAPTURE === 'true'
+
+/**
+ * The studio layout of the client feedback round (11 Dec, Phase 3): a
+ * portrait phone's bottom bar holds every tool in design order and scrolls
+ * sideways, its tool panel rests at about 42% of the screen, and from 768 px
+ * (a tablet, a phone on its side) the studio takes the wide layout: rail and
+ * panel at the left, garment at the right. On unless
+ * `VITE_FLP_STUDIO_LAYOUT=false`, which brings back the old phone bar
+ * (Colour, four tools and More) and the single split at 1024 px.
+ */
+export const STUDIO_LAYOUT = import.meta.env.VITE_FLP_STUDIO_LAYOUT !== 'false'

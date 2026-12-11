@@ -1,5 +1,7 @@
 import {
   Brush,
+  ChevronLeft,
+  ChevronRight,
   Disc3,
   Ellipsis,
   ImageUp,
@@ -16,14 +18,14 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import type { CreateStepId } from '../../lib/create-steps'
 import { type DesignTool, useEditorStore } from '../../lib/editor-store'
 import { useMoodBoard } from '../../lib/mood-board-shared'
 import { useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
-import { MOOD_BOARD, TRIMS } from '../../lib/studio-flags'
+import { MOOD_BOARD, STUDIO_LAYOUT, TRIMS } from '../../lib/studio-flags'
 import { FEEDBACK_COPY } from '../feedback/app-feedback'
 import { feedbackAvailable, openFeedback } from '../feedback/feedback-entry'
 import { useStudioMode } from '../../lib/studio-mode'
@@ -40,6 +42,9 @@ import { useCommandPalette } from './CommandPalette'
  * panel away and gives the garment the room. Below lg it is a bar along the
  * bottom (studio workspace, 2 Dec): Colour, four tools and More, which holds
  * the rest, so all six fit on a phone with nothing scrolled out of sight.
+ * With the 11 Dec layout (`STUDIO_LAYOUT`) the bar holds every entry in
+ * design order and scrolls sideways instead (`PhoneToolBar`), and "lg" for
+ * the studio starts at 768 px (`studioWideQuery`).
  */
 type RailEntry = {
   id: string
@@ -59,7 +64,7 @@ const GARMENT: RailEntry = { id: 'garment', label: 'Garment', icon: Shirt, step:
 const CLOTH: RailEntry = { id: 'cloth', label: 'Colour & fabric', barLabel: 'Colour', tip: 'Colour & fabric', icon: Palette, step: 'color' }
 // Trims anywhere: pockets, buttons and a collar on any garment (behind VITE_FLP_TRIMS).
 // Said plainly: "Trims" is trade jargon (beginner audit, 10 Dec, P2-1).
-const TRIMS_ENTRY: RailEntry = { id: 'trims', label: 'Pockets & buttons', tip: 'Pockets, buttons & collars', icon: Disc3, step: 'design', tool: 'trims' }
+const TRIMS_ENTRY: RailEntry = { id: 'trims', label: 'Pockets & buttons', barLabel: 'Pockets', tip: 'Pockets, buttons & collars', icon: Disc3, step: 'design', tool: 'trims' }
 const DRAW: RailEntry = { id: 'draw', label: 'Draw', icon: Brush, step: 'design', tool: 'draw' }
 const TEXT: RailEntry = { id: 'text', label: 'Text', icon: Type, step: 'design', tool: 'text' }
 const GRAPHICS: RailEntry = { id: 'graphics', label: 'Graphics', icon: Shapes, step: 'design', tool: 'graphics' }
@@ -76,22 +81,46 @@ const BAR_MORE: readonly RailEntry[] = [GARMENT, ...(TRIMS ? [TRIMS_ENTRY] : [])
 
 export const RAIL_ENTRIES: readonly RailEntry[] = [GARMENT, CLOTH, ...TOOLS, PUBLISH]
 
+/**
+ * The portrait phone's bar with the 11 Dec layout (`STUDIO_LAYOUT`, client
+ * feedback Phase 3): every tool, in the order a design is made, scrolling
+ * sideways. Garment, then its colour, then what goes on it, then publishing.
+ * Pockets & buttons comes after Upload here (the side rail keeps it with the
+ * tools), so the four everyday tools sit together. More keeps only Search
+ * and Feedback.
+ */
+export function phoneBarEntries({ trims = TRIMS }: { trims?: boolean } = {}): readonly RailEntry[] {
+  return [GARMENT, CLOTH, DRAW, TEXT, GRAPHICS, UPLOAD, ...(trims ? [TRIMS_ENTRY] : []), PUBLISH]
+}
+
 export function activeRailEntry({ step, tool }: { step: CreateStepId; tool: DesignTool }) {
   return RAIL_ENTRIES.find((entry) => entry.step === step && (entry.tool === undefined || entry.tool === tool)) ?? GARMENT
 }
 
-const entryClass = ({ current, side, flare = false }: { current: boolean; side: boolean; flare?: boolean }) =>
+const entryClass = ({ current, side, flare = false, scroll = false }: { current: boolean; side: boolean; flare?: boolean; scroll?: boolean }) =>
   cn(
     'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl font-body text-[11px] leading-none transition-colors',
     // Two-word labels ("Colour & fabric") wrap onto two centred lines in the side rail.
-    side ? 'min-h-14 w-full px-0.5 text-center leading-tight' : 'min-h-12 min-w-0 flex-1 px-1',
-    {
-      'bg-flv-soft font-medium text-flv-ink': current,
-      'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !flare,
-      // The flare's own orange is 3.1:1 on paper: fine for the icon, too
-      // light for 11px words, so the label takes the darker flare ink (5:1).
-      'font-medium text-flv-flare-ink hover:bg-flv-soft': !current && flare,
-    },
+    side
+      ? 'min-h-14 w-full px-0.5 text-center leading-tight'
+      : // The scrolling bar: one width each, so about five and a half show and the cut one says there is more.
+        scroll
+        ? 'min-h-14 w-[3.75rem] snap-start px-0.5'
+        : 'min-h-12 min-w-0 flex-1 px-1',
+    // The 11 Dec rail (`STUDIO_LAYOUT`): the current row tinted in the accent, with a bar at its edge.
+    side && STUDIO_LAYOUT
+      ? {
+          'bg-flv-accent/10 font-semibold text-flv-ink before:absolute before:inset-y-2 before:-left-1.5 before:w-1 before:rounded-r-full before:bg-flv-accent': current,
+          'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !flare,
+          'font-medium text-flv-flare-ink hover:bg-flv-soft': !current && flare,
+        }
+      : {
+          'bg-flv-soft font-medium text-flv-ink': current,
+          'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !flare,
+          // The flare's own orange is 3.1:1 on paper: fine for the icon, too
+          // light for 11px words, so the label takes the darker flare ink (5:1).
+          'font-medium text-flv-flare-ink hover:bg-flv-soft': !current && flare,
+        },
   )
 
 /**
@@ -112,7 +141,6 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
   const setPanelOpen = useStudioMode((state) => state.setPanelOpen)
   const active = activeRailEntry({ step: createStep, tool: designTool })
   const side = variant === 'side'
-  const graphicsSeen = useStudioChromePrefs((state) => state.graphicsSeen)
 
   function open(entry: RailEntry) {
     if (entry.tool) {
@@ -145,6 +173,10 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
     )
   }
 
+  if (!side && STUDIO_LAYOUT) {
+    return <PhoneToolBar active={active} onOpen={open} />
+  }
+
   const tools = side ? TOOLS : BAR_TOOLS
 
   return (
@@ -163,35 +195,9 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
         data-hint-anchor="precise"
         className={cn('flex gap-1', side ? 'flex-col border-y border-flv-line py-1' : 'min-w-0 flex-[4] flex-row')}
       >
-        {tools.map((tool) => {
-          const checked = createStep === 'design' && designTool === tool.tool
-          const Icon = tool.icon
-          const flare = railEntryFlare({ id: tool.id, current: checked })
-
-          return (
-            <button
-              key={tool.id}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              data-tip={tool.tip ?? tool.label}
-              data-rail-entry={tool.id}
-              data-hint-anchor={tool.id === 'draw' ? 'drawing' : undefined}
-              onClick={() => open(tool)}
-              className={entryClass({ current: checked, side, flare })}
-            >
-              <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': checked, 'text-flv-flare': flare })} />
-              {tool.label}
-              {tool.id === 'graphics' && !graphicsSeen ? (
-                <span
-                  aria-hidden
-                  data-new-dot
-                  className={cn('absolute size-2 rounded-full bg-flv-flare ring-2 ring-flv-paper', side ? 'top-2 right-3' : 'top-1.5 right-[calc(50%-1rem)]')}
-                />
-              ) : null}
-            </button>
-          )
-        })}
+        {tools.map((tool) => (
+          <ToolRadio key={tool.id} tool={tool} side={side} onOpen={open} />
+        ))}
       </RadioGroup>
       {side ? plain(PUBLISH) : <MoreEntries entries={BAR_MORE} active={active} onOpen={open} />}
       {side && MOOD_BOARD ? <MoodBoardToggle className={entryClass({ current: false, side })} /> : null}
@@ -211,6 +217,194 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
   )
 }
 
+/** One design tool in the rail or the bar: the four (or five) share one radio group. */
+function ToolRadio({ tool, side, scroll = false, onOpen }: { tool: RailEntry; side: boolean; scroll?: boolean; onOpen: (entry: RailEntry) => void }) {
+  const createStep = useEditorStore((state) => state.createStep)
+  const designTool = useEditorStore((state) => state.designTool)
+  const graphicsSeen = useStudioChromePrefs((state) => state.graphicsSeen)
+  const checked = createStep === 'design' && designTool === tool.tool
+  const Icon = tool.icon
+  const flare = railEntryFlare({ id: tool.id, current: checked })
+
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      // The bar's short word starts the full name ("Pockets" of "Pockets & buttons"), so speech still finds it.
+      aria-label={scroll && tool.barLabel ? tool.label : undefined}
+      data-tip={tool.tip ?? tool.label}
+      data-rail-entry={tool.id}
+      data-hint-anchor={tool.id === 'draw' ? 'drawing' : undefined}
+      onClick={() => onOpen(tool)}
+      className={entryClass({ current: checked, side, flare, scroll })}
+    >
+      <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': checked, 'text-flv-flare': flare })} />
+      {scroll ? (tool.barLabel ?? tool.label) : tool.label}
+      {tool.id === 'graphics' && !graphicsSeen ? (
+        <span
+          aria-hidden
+          data-new-dot
+          className={cn('absolute size-2 rounded-full bg-flv-flare ring-2 ring-flv-paper', side ? 'top-2 right-3' : 'top-1.5 right-[calc(50%-1rem)]')}
+        />
+      ) : null}
+    </button>
+  )
+}
+
+/** How far a bar's scroller has more out of sight on each side. */
+export function barOverflow({ scrollLeft, clientWidth, scrollWidth }: { scrollLeft: number; clientWidth: number; scrollWidth: number }) {
+  // A pixel or two of rounding is not "more".
+  return { before: scrollLeft > 2, after: scrollLeft + clientWidth < scrollWidth - 2 }
+}
+
+/**
+ * Where to scroll a bar so its current entry shows whole, with a little of
+ * its neighbour (so the next is seen to be there); unchanged when it already
+ * shows whole.
+ */
+export function scrollToShow({
+  scrollLeft,
+  clientWidth,
+  left,
+  width,
+  peek = 24,
+}: {
+  scrollLeft: number
+  clientWidth: number
+  /** The entry's left edge in the scroller's content. */
+  left: number
+  width: number
+  peek?: number
+}) {
+  if (left < scrollLeft) {
+    return Math.max(0, left - peek)
+  }
+
+  if (left + width > scrollLeft + clientWidth) {
+    return left + width + peek - clientWidth
+  }
+
+  return scrollLeft
+}
+
+/**
+ * The portrait phone's bar with the 11 Dec layout (`STUDIO_LAYOUT`): every
+ * entry of `phoneBarEntries`, scrolling sideways, labels under icons and
+ * 44 px (and more) to tap. An edge that has more past it fades, with an
+ * arrow, so nothing seems to be missing; the current entry is scrolled into
+ * view whenever it changes (from a "Continue", the palette or the address).
+ */
+function PhoneToolBar({ active, onOpen }: { active: RailEntry; onOpen: (entry: RailEntry) => void }) {
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const [more, setMore] = useState({ before: false, after: false })
+  const entries = phoneBarEntries()
+  const firstTool = entries.findIndex((entry) => entry.tool)
+  const lastTool = entries.findLastIndex((entry) => entry.tool)
+  const lead = entries.slice(0, firstTool)
+  const tools = entries.slice(firstTool, lastTool + 1)
+  const tail = entries.slice(lastTool + 1)
+
+  const measure = useCallback(() => {
+    const box = scroller.current
+
+    if (box) {
+      const next = barOverflow(box)
+      setMore((last) => (last.before === next.before && last.after === next.after ? last : next))
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const box = scroller.current
+    const entry = box?.querySelector<HTMLElement>(`[data-rail-entry="${active.id}"]`)
+
+    if (box && entry) {
+      box.scrollLeft = scrollToShow({ scrollLeft: box.scrollLeft, clientWidth: box.clientWidth, left: entry.offsetLeft, width: entry.offsetWidth })
+    }
+
+    measure()
+  }, [active.id, measure])
+
+  useEffect(() => {
+    const box = scroller.current
+
+    if (!box || typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [measure])
+
+  function page(direction: 1 | -1) {
+    const box = scroller.current
+    box?.scrollBy({ left: direction * box.clientWidth * 0.7, behavior: 'smooth' })
+  }
+
+  function plain(entry: RailEntry) {
+    const Icon = entry.icon
+    const current = entry.id === active.id
+
+    return (
+      <button
+        key={entry.id}
+        type="button"
+        aria-current={current ? 'true' : undefined}
+        data-rail-entry={entry.id}
+        onClick={() => onOpen(entry)}
+        className={entryClass({ current, side: false, scroll: true })}
+      >
+        <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': current })} />
+        {entry.barLabel ?? entry.label}
+      </button>
+    )
+  }
+
+  // The arrows are for a finger: a keyboard reaches every entry by Tab, and focus scrolls it into view.
+  const cue = (side: 'before' | 'after') => (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      data-bar-cue={side}
+      onClick={() => page(side === 'before' ? -1 : 1)}
+      className={cn(
+        'absolute inset-y-0 z-10 flex w-7 items-center text-flv-ink',
+        side === 'before'
+          ? 'left-0 justify-start bg-gradient-to-r from-flv-paper from-30% to-flv-paper/0'
+          : 'right-0 justify-end bg-gradient-to-l from-flv-paper from-30% to-flv-paper/0',
+      )}
+    >
+      {side === 'before' ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}
+    </button>
+  )
+
+  return (
+    <nav aria-label="Studio" data-phone-bar className="flex items-stretch gap-1">
+      <div className="relative min-w-0 flex-1">
+        <div
+          ref={scroller}
+          onScroll={measure}
+          data-bar-scroller
+          className="flex snap-x snap-proximity gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {lead.map(plain)}
+          <RadioGroup aria-label="Tools" data-hint-anchor="precise" className="flex shrink-0 flex-row gap-1">
+            {tools.map((tool) => (
+              <ToolRadio key={tool.id} tool={tool} side={false} scroll onOpen={onOpen} />
+            ))}
+          </RadioGroup>
+          {tail.map(plain)}
+        </div>
+        {more.before ? cue('before') : null}
+        {more.after ? cue('after') : null}
+      </div>
+      <MoreEntries entries={[]} active={active} onOpen={onOpen} narrow />
+    </nav>
+  )
+}
+
 /**
  * More, on the phone's bottom bar: Garment, Pockets & buttons and Publish, and on a
  * phone the command search the header has no room for and Feedback, whose
@@ -221,10 +415,13 @@ function MoreEntries({
   entries,
   active,
   onOpen,
+  narrow = false,
 }: {
   entries: readonly RailEntry[]
   active: RailEntry
   onOpen: (entry: RailEntry) => void
+  /** Beside the scrolling bar: a fixed narrow button at its end, with Search and Feedback alone. */
+  narrow?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
   const listId = useId()
@@ -257,7 +454,7 @@ function MoreEntries({
 
   return (
     <div
-      className="relative flex min-w-0 flex-1"
+      className={cn('relative flex', narrow ? 'shrink-0 border-l border-flv-line pl-1' : 'min-w-0 flex-1')}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && expanded) {
           // Handled here, so the studio's Esc (deselect) skips it.
@@ -276,7 +473,7 @@ function MoreEntries({
         aria-current={current ? 'true' : undefined}
         data-rail-entry="more"
         onClick={() => setExpanded((value) => !value)}
-        className={entryClass({ current: current || expanded, side: false })}
+        className={cn(entryClass({ current: current || expanded, side: false }), { 'min-h-14 w-12 flex-none': narrow })}
       >
         <Ellipsis aria-hidden className={cn('size-5', { 'text-flv-accent': current })} />
         More
