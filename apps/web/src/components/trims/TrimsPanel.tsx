@@ -14,11 +14,14 @@ import {
   type TrimKind,
   collarName,
   describeGarmentTrim,
+  isLabel,
   newTrimId,
+  pocketSizeLimits,
   trimName,
 } from '../../lib/trims/garment-trims'
 import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
+import { PocketLookFields, TrimPresets } from './TrimPresets'
 import { defaultSpot, panelLabelOf, panelScaleOf } from './trim-scale'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
 import { useTouchFirst } from '../../lib/viewport'
@@ -91,7 +94,7 @@ export default function TrimsPanel() {
     }
 
     if (!fromKeyboard) {
-      useTrimPlacing.setState({ kind })
+      useTrimPlacing.setState({ kind, preset: null })
       setNotice('')
       announce({ message: PLACEMENT_COPY.trimPrompt({ kind, touch }) })
       return
@@ -137,6 +140,7 @@ export default function TrimsPanel() {
           </button>
         ))}
       </div>
+      <TrimPresets run={run} full={fullPockets} />
       <p className={chromeMutedClass()} aria-live="polite">
         {placing
           ? PLACEMENT_COPY.trimPrompt({ kind: placing, touch })
@@ -273,8 +277,8 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
       {pocket ? (
         <>
           <div className="flex flex-wrap items-end gap-2">
-            <MmField name="pocket-width" label="Width, mm" value={pocket.w} limits={TRIM_LIMITS.pocketMm} apply={(w) => run({ type: 'pocket', id, patch: { w }, scale: scale() }, `${name} ${(w / 10).toFixed(1)} cm wide`)} />
-            <MmField name="pocket-height" label="Height, mm" value={pocket.h} limits={TRIM_LIMITS.pocketMm} apply={(h) => run({ type: 'pocket', id, patch: { h }, scale: scale() }, `${name} ${(h / 10).toFixed(1)} cm high`)} />
+            <MmField name="pocket-width" label="Width, mm" value={pocket.w} limits={pocketSizeLimits(pocket)} apply={(w) => run({ type: 'pocket', id, patch: { w }, scale: scale() }, `${name} ${(w / 10).toFixed(1)} cm wide`)} />
+            <MmField name="pocket-height" label="Height, mm" value={pocket.h} limits={pocketSizeLimits(pocket)} apply={(h) => run({ type: 'pocket', id, patch: { h }, scale: scale() }, `${name} ${(h / 10).toFixed(1)} cm high`)} />
             <MmField
               name="pocket-corner"
               label="Corners, mm"
@@ -283,7 +287,8 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
               apply={(r) => run({ type: 'pocket', id, patch: { r }, scale: scale() }, r ? `${name} corners rounded ${r} mm` : `${name} corners square`)}
             />
           </div>
-          <SewnEdgesField
+          <PocketLookFields pocket={pocket} name={name} run={run} />
+          {isLabel(pocket) ? null : <SewnEdgesField
             sewn={pocket.sewn}
             hint={sewnHint}
             onToggle={(edge, sewn) => {
@@ -297,7 +302,7 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
               setSewnHint('')
               run({ type: 'pocket', id, patch: { sewn }, scale: scale() }, `${EDGE_LABELS[edge]} ${on ? 'open' : 'sewn'}`)
             }}
-          />
+          />}
         </>
       ) : null}
       {button ? (
