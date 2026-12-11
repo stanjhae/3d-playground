@@ -89,6 +89,8 @@ test('"Publish…" opens the review when the 3D preview starts mid-click', async
   const open = page.getByRole('button', { name: 'Publish…' })
   // The canvas has not started: publishing explains it is waiting for it.
   await expect(page.getByRole('status').filter({ hasText: 'Starting the 3D preview' })).toBeVisible()
+  // Publishing follows the step's options (11 Dec), so it may be below the fold.
+  await open.scrollIntoViewIfNeeded()
   const box = (await open.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()

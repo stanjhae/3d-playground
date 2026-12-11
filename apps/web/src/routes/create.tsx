@@ -1084,11 +1084,6 @@ function AtelierHome() {
                 window once the review opened, and it covered the tools.
               */}
               {lgUp && showsShareRail({ step: createStep }) ? <DownloadImage /> : null}
-              {VirtualShoot && lgUp && showsShareRail({ step: createStep }) ? (
-                <Suspense fallback={null}>
-                  <VirtualShoot />
-                </Suspense>
-              ) : null}
               {/* The garment's credit, out of the bar and at the foot of the tools. */}
               {mode === 'design' ? (
                 <div className="px-1 pb-1">
@@ -1182,6 +1177,20 @@ function AtelierHome() {
                 />
               ) : null}
             </div>
+            {/*
+              The Virtual shoot follows publishing: its chunk loads late, and
+              mounted above the Publish button it pushed the button about
+              560 px down under a press in progress, so the click missed
+              (publish-review.spec, after the Publish step's options moved
+              above publishing, 11 Dec).
+            */}
+            {VirtualShoot && lgUp && showsShareRail({ step: createStep }) ? (
+              <div className="pointer-events-auto flex shrink-0 flex-col gap-2" data-studio-part="shoot">
+                <Suspense fallback={null}>
+                  <VirtualShoot />
+                </Suspense>
+              </div>
+            ) : null}
             {/* Below lg the tools are a bar along the bottom: Colour, four tools and More. */}
             <div className={studioPhoneBarClass()} data-studio-part="bar">
               <StudioRail variant="bar" />
