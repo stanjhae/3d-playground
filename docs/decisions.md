@@ -3,6 +3,14 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 11 Dec 2026: flat sides show colour only inside the garment (Phase 4)
+
+**Decided by:** the client's feedback (red dress photos), plan Phase 4.1.
+
+- **Clip, don't veil.** Cloth colour, pattern and prints on a flat side are clipped to the side's traced shape (`panelShapeMask`), with a plain neutral (`OFF_GARMENT`) outside in the studio and the sheet's own background on an exported sheet. The 18% veil over a filled rectangle is gone: it still read as colour outside the garment.
+- **Strokes off the edge.** While a brush stroke is drawn, its part off the garment shows as a faint grey shadow, whatever the brush colour, and goes when the stroke ends. It shows where the brush went without looking printed.
+- **Stored outlines.** `scripts/build-front-outlines.mjs` now also writes every side of every model-based template (tee included) to `src/lib/panel-outlines.gen.ts`, so a sheet, the tech pack and the virtual shoot clip even when the studio's model has not loaded. A procedural tee (no GLB) still falls back to the rectangle.
+
 ## 10 Dec 2026: link previews are drawn on the server from the front view
 
 **Decided by:** the beta audit's fixes (benchmark P1-2, P1-3 and P2; beginner P1-9, P1-10 and P2-6).

@@ -68,13 +68,21 @@ export const usePanelShapes = create<{
   setShapes: ({ src, shapes }) => set({ src, shapes }),
 }))
 
+/**
+ * What lies off the garment on a flat side in the studio: a plain neutral,
+ * so cloth colour, pattern and prints show only inside the garment's shape
+ * (client, red dress: "the colour fills the whole box").
+ */
+export const OFF_GARMENT = '#e6e4df'
+
 const masks = new Map<string, HTMLCanvasElement>()
 
 /**
- * A veil over everything outside the panel's printable shape, at the
- * panel canvas's size; cached per model, panel and size.
+ * The panel's printable shape as an opaque mask at the panel canvas's size,
+ * for clipping cloth colour, pattern and prints to it (`destination-in`);
+ * cached per model, panel and size.
  */
-export function outsideVeil({
+export function panelShapeMask({
   src,
   panel,
   triangles,
@@ -94,35 +102,17 @@ export function outsideVeil({
     return cached
   }
 
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const context = canvas.getContext('2d')
-
-  if (!context || triangles.length === 0) {
+  if (triangles.length === 0) {
     return null
   }
 
-  context.fillStyle = 'rgba(26, 28, 34, 0.18)'
-  context.fillRect(0, 0, width, height)
-  context.globalCompositeOperation = 'destination-out'
-  context.fillStyle = '#000'
-  context.beginPath()
+  const mask = shapeMask({ triangles, width, height })
 
-  for (let i = 0; i + 5 < triangles.length; i += 6) {
-    context.moveTo(triangles[i]! * width, (1 - triangles[i + 1]!) * height)
-    context.lineTo(triangles[i + 2]! * width, (1 - triangles[i + 3]!) * height)
-    context.lineTo(triangles[i + 4]! * width, (1 - triangles[i + 5]!) * height)
-    context.closePath()
+  if (mask) {
+    masks.set(key, mask)
   }
 
-  context.fill()
-  // A hairline round the gaps keeps slivers between triangles from showing.
-  context.lineWidth = 1
-  context.strokeStyle = '#000'
-  context.stroke()
-  masks.set(key, canvas)
-  return canvas
+  return mask
 }
 
 const outlines = new Map<string, HTMLCanvasElement>()
@@ -148,11 +138,43 @@ function shapeMask({ triangles, width, height }: { triangles: number[]; width: n
   }
 
   context.fill()
-  // As in the veil: the hairline closes slivers between triangles.
+  // A hairline round the gaps keeps slivers between triangles from showing.
   context.lineWidth = 1
   context.strokeStyle = '#000'
   context.stroke()
   return canvas
+}
+
+/**
+ * Closed outlines (flat [x0, y0, x1, y1, …] in panel space, as
+ * `panel-outlines.gen.ts` keeps them) as triangles in the form
+ * `panelTriangles` gives, so a stored outline masks and outlines a side
+ * as a traced one does: its corners rounded, as `cleanPanelShape` rounds its outline.
+ */
+export function polygonsToTriangles(polygons: readonly (readonly number[])[]): number[] {
+  const out: number[] = []
+
+  for (const polygon of polygons) {
+    const corners: Pt[] = []
+
+    for (let at = 0; at + 1 < polygon.length; at += 2) {
+      corners.push([polygon[at]!, polygon[at + 1]!])
+    }
+
+    const points = (corners.length >= 3 ? smooth(corners, 2) : corners).map(([x, y]) => new Vector2(x, y))
+
+    if (points.length < 3) {
+      continue
+    }
+
+    for (const face of ShapeUtils.triangulateShape(points, [])) {
+      for (const vertex of face) {
+        out.push(points[vertex!]!.x, points[vertex!]!.y)
+      }
+    }
+  }
+
+  return out
 }
 
 /** The `lineWidth` offsets a ring is grown by: eight directions and the centre. */

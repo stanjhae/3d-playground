@@ -212,10 +212,14 @@ export async function designSheetCanvas({
   /** The 3D view (`studioViewCanvas`); null leaves it off. */
   view: HTMLCanvasElement | null
   /**
-   * What goes over each side at a given size, in order (the off-garment
-   * shading, then the outline), where the garment's shapes are known.
+   * Each side's shape at a given size, where the garment's shapes are known
+   * (`sheetOverlays`): cloth colour, pattern and prints are clipped to its
+   * mask, with the sheet's own background outside, and its outline drawn over.
    */
-  overlays?: (input: { panel: PanelId; width: number; height: number }) => (HTMLCanvasElement | null)[]
+  overlays?: (input: { panel: PanelId; width: number; height: number }) => {
+    mask: HTMLCanvasElement | null
+    outline: HTMLCanvasElement | null
+  } | null
 }) {
   const panels = sheetPanels({ document: designDocument, garmentId })
   const layout = designSheetLayout({ panels, view: view ? { width: view.width, height: view.height } : null })
@@ -245,34 +249,50 @@ export async function designSheetCanvas({
     context.fillStyle = SHEET.muted
     context.font = '500 20px system-ui, sans-serif'
     context.fillText(panel.label, panel.labelX, panel.labelY + 8)
-    context.fillStyle = ground
-    context.fillRect(panel.x, panel.y, panel.width, panel.height)
+    const shape = overlays?.({ panel: panel.id, width: panel.width, height: panel.height }) ?? null
+    // The side is drawn apart and clipped to the garment's shape, so no
+    // colour shows off the garment (client, red dress).
+    const piece = canvasOf({ width: panel.width, height: panel.height })
+    const pieceContext = piece.getContext('2d')
+
+    if (!pieceContext) {
+      continue
+    }
+
+    pieceContext.fillStyle = ground
+    pieceContext.fillRect(0, 0, piece.width, piece.height)
     const source = atlasSourceRect({
       panel: panel.id,
       width: atlas.width,
       height: atlas.height,
       rects: designDocument.panelUv,
     })
-    context.drawImage(
+    pieceContext.drawImage(
       atlasCanvas,
       source.sourceX,
       source.sourceY,
       source.sourceWidth,
       source.sourceHeight,
-      panel.x,
-      panel.y,
-      panel.width,
-      panel.height,
-    )
-    const over = (overlays?.({ panel: panel.id, width: panel.width, height: panel.height }) ?? []).filter(
-      (layer): layer is HTMLCanvasElement => layer !== null,
+      0,
+      0,
+      piece.width,
+      piece.height,
     )
 
-    for (const layer of over) {
-      context.drawImage(layer, panel.x, panel.y, panel.width, panel.height)
+    if (shape?.mask) {
+      pieceContext.globalCompositeOperation = 'destination-in'
+      pieceContext.drawImage(shape.mask, 0, 0, piece.width, piece.height)
     }
 
-    if (over.length === 0) {
+    context.drawImage(piece, panel.x, panel.y, panel.width, panel.height)
+    piece.width = 0
+    piece.height = 0
+
+    if (shape?.outline) {
+      context.drawImage(shape.outline, panel.x, panel.y, panel.width, panel.height)
+    }
+
+    if (!shape?.mask) {
       context.strokeStyle = SHEET.line
       context.lineWidth = 2
       context.strokeRect(panel.x + 1, panel.y + 1, panel.width - 2, panel.height - 2)

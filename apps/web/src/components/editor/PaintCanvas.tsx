@@ -14,12 +14,12 @@ import { forgetFailedModel } from '../scene/forget-failed-model'
 
 import { documentHasInk } from '../../lib/design-document'
 import { trackAssumption } from '../../lib/assumption-events'
-import type { DesignDocument, PanelId } from '../../lib/design-document'
+import type { DesignDocument, PanelId, Stroke } from '../../lib/design-document'
 import { type DesignTool, groupMemberIds, liveStrokeLayerId, useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
 import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { pickTappedLayer } from '../../lib/tap-pick'
-import { outsideVeil, panelOutline, usePanelShapes } from '../../lib/panel-shape'
+import { OFF_GARMENT, panelOutline, panelShapeMask, usePanelShapes } from '../../lib/panel-shape'
 import { PanelShapeLoader } from './PanelShapeLoader'
 import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, carriesUpload, droppedGraphic, droppedUpload } from '../../lib/graphic-drag'
 import { type PanelGuides, panelGuides } from '../../lib/panel-guides'
@@ -219,6 +219,83 @@ function pointerMoved({
   return Math.hypot(x - originX, y - originY) > 0.012
 }
 
+const scratchCanvases: HTMLCanvasElement[] = []
+
+/** A reusable offscreen canvas at this size, cleared by its user. */
+function scratchCanvas({ index, width, height }: { index: number; width: number; height: number }) {
+  if (typeof document === 'undefined') {
+    return null
+  }
+
+  const canvas = (scratchCanvases[index] ??= document.createElement('canvas'))
+
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width
+    canvas.height = height
+  }
+
+  return canvas
+}
+
+/**
+ * The part of a stroke in progress that runs off the garment, drawn as a
+ * faint grey shadow whatever the brush colour: drawing up to the edge still
+ * shows where the brush went, but plainly not as print, and it goes when
+ * the stroke ends (only the part on the garment prints).
+ */
+function drawStrokeGhost({
+  context,
+  stroke,
+  mask,
+  scale,
+}: {
+  context: CanvasRenderingContext2D
+  stroke: Stroke
+  mask: HTMLCanvasElement
+  /** Canvas pixels per atlas width: a stroke's width is a share of the atlas's width (`drawStroke`). */
+  scale: number
+}) {
+  const { width, height } = context.canvas
+  const ghost = scratchCanvas({ index: 1, width, height })
+  const ghostContext = ghost?.getContext('2d')
+
+  if (!ghost || !ghostContext) {
+    return
+  }
+
+  ghostContext.globalCompositeOperation = 'source-over'
+  ghostContext.clearRect(0, 0, width, height)
+  ghostContext.strokeStyle = '#1a1c22'
+  ghostContext.lineCap = 'round'
+  ghostContext.lineJoin = 'round'
+  // As `drawStroke`: radius = width × (0.55 + pressure × 0.7), pressure 0.7 unless given.
+  ghostContext.lineWidth = Math.max(1, stroke.width * 2 * (0.55 + (stroke.points.at(-1)?.p ?? 0.7) * 0.7) * scale)
+  ghostContext.beginPath()
+
+  for (const [index, point] of stroke.points.entries()) {
+    const x = point.x * width
+    const y = (1 - point.y) * height
+
+    if (index === 0) {
+      ghostContext.moveTo(x, y)
+    } else {
+      ghostContext.lineTo(x, y)
+    }
+  }
+
+  if (stroke.points.length === 1) {
+    ghostContext.lineTo(stroke.points[0]!.x * width + 0.01, (1 - stroke.points[0]!.y) * height)
+  }
+
+  ghostContext.stroke()
+  ghostContext.globalCompositeOperation = 'destination-out'
+  ghostContext.drawImage(mask, 0, 0, width, height)
+  context.save()
+  context.globalAlpha = 0.2
+  context.drawImage(ghost, 0, 0)
+  context.restore()
+}
+
 function paintPanelSurface({
   canvas,
   atlas,
@@ -227,7 +304,8 @@ function paintPanelSurface({
   multi = [],
   rects,
   ground,
-  veil = null,
+  mask = null,
+  stroke = null,
   outline = null,
   outlineColor,
   hover = null,
@@ -240,8 +318,13 @@ function paintPanelSurface({
   multi?: readonly PlaceableLayer[]
   /** The bare cloth's colour, as the 3D garment draws it (`clothColorOf`). */
   ground: string
-  /** Shades what lies off the garment, so the panel shows its true shape. */
-  veil?: HTMLCanvasElement | null
+  /**
+   * The garment's shape (`panelShapeMask`): cloth colour, pattern and prints
+   * are clipped to it, with a plain neutral off the garment.
+   */
+  mask?: HTMLCanvasElement | null
+  /** The stroke being drawn on this side: where it runs off the garment it shows faintly, as not printed. */
+  stroke?: Stroke | null
   /** The garment's silhouette line (`panelOutline`); absent, the panel's edge is outlined. */
   outline?: HTMLCanvasElement | null
   outlineColor: string
@@ -257,8 +340,6 @@ function paintPanelSurface({
   }
 
   context.clearRect(0, 0, canvas.width, canvas.height)
-  context.fillStyle = ground
-  context.fillRect(0, 0, canvas.width, canvas.height)
 
   const source = atlasSourceRect({
     panel,
@@ -266,20 +347,44 @@ function paintPanelSurface({
     height: atlas.height,
     rects,
   })
-  context.drawImage(
-    atlas,
-    source.sourceX,
-    source.sourceY,
-    source.sourceWidth,
-    source.sourceHeight,
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  )
 
-  if (veil) {
-    context.drawImage(veil, 0, 0, canvas.width, canvas.height)
+  if (mask) {
+    // Off the garment, a plain neutral; on it, the cloth and its prints,
+    // clipped to the shape, so no colour lies outside it (client, red dress).
+    context.fillStyle = OFF_GARMENT
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    const piece = scratchCanvas({ index: 0, width: canvas.width, height: canvas.height })
+    const pieceContext = piece?.getContext('2d')
+
+    if (piece && pieceContext) {
+      pieceContext.globalCompositeOperation = 'source-over'
+      pieceContext.clearRect(0, 0, piece.width, piece.height)
+      pieceContext.fillStyle = ground
+      pieceContext.fillRect(0, 0, piece.width, piece.height)
+      pieceContext.drawImage(atlas, source.sourceX, source.sourceY, source.sourceWidth, source.sourceHeight, 0, 0, piece.width, piece.height)
+      pieceContext.globalCompositeOperation = 'destination-in'
+      pieceContext.drawImage(mask, 0, 0, piece.width, piece.height)
+      pieceContext.globalCompositeOperation = 'source-over'
+      context.drawImage(piece, 0, 0)
+    }
+
+    if (stroke && stroke.panel === panel && stroke.tool === 'brush' && stroke.points.length > 0) {
+      drawStrokeGhost({ context, stroke, mask, scale: (canvas.width / Math.max(1, source.sourceWidth)) * atlas.width })
+    }
+  } else {
+    context.fillStyle = ground
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(
+      atlas,
+      source.sourceX,
+      source.sourceY,
+      source.sourceWidth,
+      source.sourceHeight,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    )
   }
 
   // The garment's shape stays readable over any print (tester, 22 Nov).
@@ -689,6 +794,7 @@ function PaintSurface({
   const [readoutAt, setReadoutAt] = useState<{ x: number; y: number } | null>(null)
   const shapes = usePanelShapes((state) => state.shapes)
   const shapeSrc = usePanelShapes((state) => state.src)
+  const liveStroke = useEditorStore((state) => (state.activeStroke?.panel === panel ? state.activeStroke : null))
   const outlineOnly = useEditorStore((state) => state.outlineOnly)
   const ground = outlineOnly ? OUTLINE_GROUND : clothColorOf({ document: documentState })
   const outlineColor = active ? ACTIVE_OUTLINE_COLOR : OUTLINE_COLOR
@@ -812,10 +918,11 @@ function PaintSurface({
       multi: multiLayers,
       rects: documentState.panelUv,
       ground,
-      veil:
+      mask:
         modelSrc && triangles
-          ? outsideVeil({ src: modelSrc, panel, triangles, width: canvas.width, height: canvas.height })
+          ? panelShapeMask({ src: modelSrc, panel, triangles, width: canvas.width, height: canvas.height })
           : null,
+      stroke: liveStroke,
       outline:
         modelSrc && triangles
           ? panelOutline({
@@ -831,7 +938,7 @@ function PaintSurface({
       outlineColor,
       hover: hoverHandle,
     })
-  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, hoverHandle, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapes])
+  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, hoverHandle, liveStroke, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapes])
 
   // Two fingers on a selected mark resize and turn it, as on the cloth
   // (`ClothTwoFinger`). Whatever the first finger began (a stroke, a drag)
