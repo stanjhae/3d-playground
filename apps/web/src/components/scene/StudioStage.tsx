@@ -47,6 +47,7 @@ import {
   type CameraPresetName,
   type StageFraming,
 } from '../../lib/studio-camera'
+import { STUDIO_WIDE_ATTRIBUTE } from '../../lib/viewport'
 
 export { CAMERA_PRESET_POSITIONS, STUDIO_CAMERA }
 
@@ -466,8 +467,13 @@ export function StudioCamera({
   // garment fitted by its own size (`modelSeat`) is already framed for its
   // width, and closer still would cut a wide one (the hoodie) off at the
   // sides; a narrow 3D column beside the flat sides on a desktop isn't a
-  // phone either.
-  const phoneStage = stageWidth < COMPACT_STAGE_WIDTH && typeof window !== 'undefined' && window.innerWidth < 1024
+  // phone either, nor is the studio's wide layout from 768 px (`STUDIO_WIDE_ATTRIBUTE`,
+  // 11 Dec layout), whose garment column sits beside the rail and panel.
+  const phoneStage =
+    stageWidth < COMPACT_STAGE_WIDTH &&
+    typeof window !== 'undefined' &&
+    window.innerWidth < 1024 &&
+    !document.documentElement.hasAttribute(STUDIO_WIDE_ATTRIBUTE)
   // A still of the figure frames it head to about the knees, round what it
   // wears, measured as it stands (`figureStillSeat`); the preset seat is the
   // fallback until there is a figure wearing something.
