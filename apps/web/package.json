@@ -17,6 +17,7 @@
     "build": "pnpm generate && tsc --noEmit && vite build && node scripts/prerender-landing.mjs",
     "poster": "node scripts/bake-landing-poster.mjs",
     "garment-thumbs": "node scripts/bake-garment-thumbs.mjs",
+    "backgrounds": "node scripts/build-backgrounds.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:integration": "FLP_INTEGRATION=1 vitest run integration --testTimeout=20000",

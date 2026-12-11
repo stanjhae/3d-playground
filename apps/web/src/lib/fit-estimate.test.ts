@@ -5,6 +5,9 @@ import {
   DEFAULT_FIT_SIZE,
   easeAtHeight,
   easeColor,
+  easeLegend,
+  easeLegendBands,
+  easeLegendGradient,
   estimateFit,
   feelOf,
   FIT_SIZES,
@@ -90,5 +93,21 @@ describe('fit estimate', () => {
     const [lr, , lb] = easeColor({ ease: 30 })
     expect(tr).toBeGreaterThan(tb)
     expect(lb).toBeGreaterThan(lr)
+  })
+})
+
+describe('the fit map key (client photo 12, 11 Dec)', () => {
+  test('each colour sits at its own ease, so the bar is in proportion to the map', () => {
+    const stops = easeLegend()
+    expect(stops.map((stop) => stop.at)).toEqual([0, 25, 43.8, 68.8, 100])
+    expect(easeLegendGradient()).toMatch(/^linear-gradient\(to right, rgb\(\d+ \d+ \d+\) 0%, .* 100%\)$/)
+  })
+
+  test('the five feels under it, each as wide as its share, filling the bar', () => {
+    const bands = easeLegendBands()
+    expect(bands.map((band) => band.label)).toEqual(['Tight', 'Snug', 'Easy', 'Relaxed', 'Loose'])
+    expect(bands.reduce((sum, band) => sum + band.width, 0)).toBeCloseTo(100, 0)
+    // Easy (5 to 12 cm) is wider than Snug (0 to 5 cm).
+    expect(bands[2]!.width).toBeGreaterThan(bands[1]!.width)
   })
 })

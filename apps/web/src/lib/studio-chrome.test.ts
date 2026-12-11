@@ -154,9 +154,10 @@ describe('studio phone chrome', () => {
     expect(studioPhonePublishClass()).not.toContain('calc(50%')
   })
 
-  test('on Preview & Publish it leads the column in its flow, so it never covers the tools (beta audit, 10 Dec)', () => {
+  test('on Preview & Publish it follows the options in the flow, so it never covers them (client mockup and beta audit)', () => {
     const classes = studioPhonePublishClass({ singleScroll: true }).split(' ')
-    expect(classes).toContain('lg:order-first')
+    expect(classes).not.toContain('lg:order-first')
+    expect(classes).toContain('lg:overflow-visible')
     expect(classes).not.toContain('lg:sticky')
     // Below lg it scrolls in what the tools leave, rather than squeezing them.
     expect(classes).toContain('max-lg:shrink')
@@ -240,5 +241,10 @@ describe('choiceClass (client photos 6, 9, 11)', () => {
     expect(tile).toContain('ring-flv-accent')
     expect(tile).not.toContain('bg-flv-accent ')
     expect(tile).not.toContain('text-white')
+  })
+
+  test('padding can be left to the caller, so two paddings never fight', () => {
+    expect(choiceClass({ selected: false }).split(' ')).toContain('px-3')
+    expect(choiceClass({ selected: false, padded: false }).split(' ')).not.toContain('px-3')
   })
 })

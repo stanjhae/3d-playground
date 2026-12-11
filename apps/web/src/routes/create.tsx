@@ -2,6 +2,7 @@ import { Link, createFileRoute, redirect, useLocation, useNavigate, useRouter } 
 import { type CSSProperties, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { AvatarRail } from '../components/editor/AvatarRail'
+import { BackgroundChoice } from '../components/editor/BackgroundChoice'
 import { CameraPresetBar } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
 import { ColourwaySwitch } from '../components/editor/ColourwaysPanel'
@@ -90,6 +91,7 @@ import {
   STUDIO_CHROME_BOTTOM_VAR,
   STUDIO_TOOLS_HEIGHT_VAR,
   STUDIO_TOP_VAR,
+  panelTitleClass,
   railFrameClass,
   studioBarEndClass,
   studioBarStartClass,
@@ -1034,6 +1036,15 @@ function AtelierHome() {
               ) : null}
               {lgUp && showsPreviewRails({ step: createStep }) ? (
                 <AvatarRail />
+              ) : null}
+              {/* On a phone the figure picker stays off (it would push publishing
+                  away), but the background shows: it is one row and changes the
+                  stage you are looking at (client clip 14, 11 Dec). */}
+              {!lgUp && showsPreviewRails({ step: createStep }) ? (
+                <section aria-label="Background" className={railFrameClass()}>
+                  <h2 className={panelTitleClass()}>Background</h2>
+                  <BackgroundChoice />
+                </section>
               ) : null}
               {/*
                 The downloads (a PNG of the look, the 3D model, the spec sheet,

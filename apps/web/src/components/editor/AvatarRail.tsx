@@ -17,6 +17,7 @@ import { useEditorStore } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import {
+  choiceClass,
   chromeMutedClass,
   chromeTextClass,
   railFrameClass,
@@ -24,6 +25,7 @@ import {
 import { PATTERN_FIGURE_NOTE } from '../../lib/try-on'
 import { RadioGroup } from '../ui/RadioGroup'
 import { OptionGroup } from '../ui/OptionGroup'
+import { BackgroundChoice, backgroundSummary } from './BackgroundChoice'
 
 // Size & fit loads with the first figure tried on: the studio's first load doesn't carry it.
 const FitPanel = retryableLazy(() => import('./FitPanel'))
@@ -41,13 +43,6 @@ const FILTERS: { id: AvatarFilter | 'all'; label: string }[] = [
   { id: 'male', label: 'Male' },
   { id: 'female', label: 'Female' },
   { id: 'athletic', label: 'Athletic' },
-]
-
-type EnvPreview = 'studio' | 'outdoor'
-
-const ENV_OPTIONS: { id: EnvPreview; label: string }[] = [
-  { id: 'studio', label: 'Studio' },
-  { id: 'outdoor', label: 'Outdoor' },
 ]
 
 function AvatarSilhouette({
@@ -104,10 +99,9 @@ export function AvatarRail() {
   const avatarId = useEditorStore((state) => state.avatarId)
   const setAvatarId = useEditorStore((state) => state.setAvatarId)
   const [filter, setFilter] = useState<AvatarFilter | 'all'>('all')
-  const studioEnv = useEditorStore((state) => state.studioEnv)
+  const background = useEditorStore((state) => state.background)
   const display = useAvatarDisplay((state) => state.display)
   const setDisplay = useAvatarDisplay((state) => state.setDisplay)
-  const setStudioEnv = useEditorStore((state) => state.setStudioEnv)
   // A Pattern design isn't worn on a figure yet (`isTryOn`): the pick is still saved.
   const pattern = useEditorStore((state) => Boolean(state.document.pattern))
   const avatars = useMemo(
@@ -185,14 +179,7 @@ export function AvatarRail() {
                 // Also sets the figure's measurements; saved with the design.
                 setAvatarId({ avatarId: nextId })
               }}
-              className={cn(
-                'flex min-h-14 items-center gap-2 rounded-xl border px-2 py-2 text-left',
-                {
-                  'border-flv-accent text-flv-accent': isCurrent,
-                  'border-flv-line text-flv-muted hover:text-flv-accent':
-                    !isCurrent,
-                },
-              )}
+              className={cn(choiceClass({ selected: isCurrent, shape: 'tile', padded: false }), 'flex min-h-14 items-center gap-2 px-2 py-2 text-left')}
             >
               <AvatarSilhouette avatar={avatar} />
               {/* "Compact" over "Male": no "· Male" left on a line of its own. */}
@@ -236,29 +223,8 @@ export function AvatarRail() {
         </RadioGroup>
       </OptionGroup>
       ) : null}
-      <OptionGroup id="publish.background" title="Background" summary={ENV_OPTIONS.find((entry) => entry.id === studioEnv)?.label}>
-        {/* It lights the stage and is the backdrop of the published pictures,
-            so it is a real setting, not a concept preview (UX review 26 Nov). */}
-        <p className={chromeMutedClass()}>The light and backdrop of your published pictures.</p>
-        <RadioGroup
-          className="flex flex-wrap gap-2"
-          aria-label="Environment"
-        >
-          {ENV_OPTIONS.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              role="radio"
-              aria-checked={studioEnv === entry.id}
-              onClick={() => {
-                setStudioEnv({ studioEnv: entry.id })
-              }}
-              className={chipClass({ selected: studioEnv === entry.id })}
-            >
-              {entry.label}
-            </button>
-          ))}
-        </RadioGroup>
+      <OptionGroup id="publish.background" title="Background" summary={backgroundSummary({ id: background })}>
+        <BackgroundChoice />
       </OptionGroup>
     </aside>
   )

@@ -9,7 +9,7 @@ import { useEditorStore } from '../../lib/editor-store'
 import { getGarment } from '../../lib/garments'
 import { markStageMounted, stageLoading, useStageStatus } from '../../lib/stage-status'
 import { HOUSE_COPY } from '../../lib/house-copy'
-import { studioStageBackdrop } from '../../lib/landing-demo'
+import { backgroundCss } from '../../lib/backgrounds'
 import { lookRecipe } from '../../lib/look-recipe'
 import { rankDesigns } from '../../lib/rank-designs'
 import { isTryOn } from '../../lib/try-on'
@@ -70,6 +70,7 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
   const realModel = useEditorStore((state) => Boolean(state.document.modelSrc))
   // Fits the camera to the garment alone; try-on frames the whole figure instead.
   const modelFrame = useEditorStore((state) => state.document.modelFrame)
+  const background = useEditorStore((state) => state.background)
   // The house leader is a board look: drawn on the model it was made on.
   const leaderDocument = useMemo(() => (leader ? lookRenderDocument({ design: leader }) : null), [leader])
   const framing =
@@ -139,9 +140,11 @@ export function AtelierScene({ children }: { children?: ReactNode }) {
           }}
           gl={{ antialias: true, preserveDrawingBuffer: true }}
           className="h-full min-h-48 w-full touch-none lg:min-h-80"
-          style={{ background: studioStageBackdrop() }}
+          // What shows while the stage loads: the design's background (client clip 14, 11 Dec).
+          style={{ background: backgroundCss({ id: isHouse ? null : background }) }}
+          data-background={isHouse ? undefined : background}
         >
-          <StudioStage picking={!isHouse} intro fit={!isHouse} framing={framing} modelFrame={isHouse ? leaderDocument?.modelFrame : tryOn ? undefined : modelFrame}>
+          <StudioStage background={isHouse ? null : background} picking={!isHouse} intro fit={!isHouse} framing={framing} modelFrame={isHouse ? leaderDocument?.modelFrame : tryOn ? undefined : modelFrame}>
             {/* The DOM loader over the stage stands in while this suspends. */}
             <Suspense fallback={null}>
               {isHouse ? (

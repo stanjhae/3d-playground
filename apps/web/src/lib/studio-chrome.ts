@@ -313,14 +313,16 @@ export function studioPhonePublishClass({ singleScroll = false }: { singleScroll
   // Below lg the tool bar under it keeps clear of the phone's home indicator.
   const base = 'pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-2 empty:hidden lg:px-0 lg:pb-0'
 
-  // In a single-scroll column (Preview & Publish) it leads the column at lg,
-  // in its flow: nothing above it moves the button mid-click, and nothing
-  // scrolls under it. Pinned to the column's bottom it covered the controls
-  // behind it: the open review (WCAG 2.4.11), then the live panel over the
-  // figure picker (beta audit, 10 Dec). Below lg it gives up height to the
-  // tools above it (`studioPhoneToolsClass`) and scrolls.
+  // In a single-scroll column (Preview & Publish) it follows the options at
+  // lg, in its flow (client mockup, 11 Dec: choose the figure and the
+  // background, then publish; the header's Publish stays for the quick
+  // route). In the flow, not pinned, so nothing scrolls under it: pinned to
+  // the column's bottom it covered the controls behind it, the open review
+  // (WCAG 2.4.11), then the live panel over the figure picker (beta audit,
+  // 10 Dec). Below lg it gives up height to the tools above it
+  // (`studioPhoneToolsClass`) and scrolls.
   return singleScroll
-    ? `${base} max-lg:shrink lg:order-first lg:max-h-none lg:overflow-visible`
+    ? `${base} max-lg:shrink lg:max-h-none lg:overflow-visible`
     : `${base} lg:max-h-[70%]`
 }
 
@@ -338,12 +340,15 @@ export function studioPhonePublishClass({ singleScroll = false }: { singleScroll
 export function choiceClass({
   selected,
   shape = 'button',
+  padded = true,
 }: {
   selected: boolean
   shape?: 'button' | 'tile'
+  /** False when the caller sets its own padding (`cn` doesn't merge classes, so two would fight). */
+  padded?: boolean
 }) {
   return cn(
-    'min-h-11 rounded-lg border px-3 font-body text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-flv-accent disabled:cursor-not-allowed disabled:opacity-50',
+    'min-h-11 rounded-lg border font-body text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-flv-accent disabled:cursor-not-allowed disabled:opacity-50',
     shape === 'button'
       ? {
           'border-flv-accent bg-flv-accent text-white': selected,
@@ -353,6 +358,7 @@ export function choiceClass({
           'border-flv-accent bg-flv-soft text-flv-ink ring-2 ring-flv-accent': selected,
           'border-flv-field-line/70 bg-flv-line/40 text-flv-ink hover:border-flv-ink hover:bg-white': !selected,
         },
+    { 'px-3': padded },
   )
 }
 
