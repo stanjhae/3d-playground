@@ -5,7 +5,7 @@ import { fixtureTeePattern } from '../pattern/pattern-fixtures'
 import { type PatternOp, applyPatternOps } from '../pattern/pattern-ops'
 import { distanceToPolygon, pointInPolygon } from '../pattern/triangulate'
 import { validateGeometry } from '../pattern/validate-geometry'
-import { bodyColliders } from './colliders'
+import { DRAPE_SHAPE, bodyColliders } from './colliders'
 import { simulateCloth } from './solver'
 
 /** The fixture tee, sewn and draped on the house mannequin. */
@@ -105,7 +105,8 @@ describe('draping the fixture tee', () => {
     }
   }, 60_000)
 
-  test('the same pattern drapes the same way twice, and as it did before cut-outs', () => {
+  // Pinned to the flat drape body's numbers (engine 2): `round-drape.test.ts` holds the round one.
+  test.skipIf(DRAPE_SHAPE === 'round')('the same pattern drapes the same way twice, and as it did before cut-outs', () => {
     const first = drape().result.positions
     const second = drape().result.positions
     expect(second.length).toBe(first.length)

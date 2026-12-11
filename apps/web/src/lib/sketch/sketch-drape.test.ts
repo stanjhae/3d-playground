@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { bodyColliders } from '../cloth/colliders'
+import { type DrapeShape, bodyColliders } from '../cloth/colliders'
 import { simulateCloth } from '../cloth/solver'
 import { clothFromPattern } from '../pattern/build-cloth'
 import type { CanonicalPattern } from '../pattern/pattern-document'
@@ -16,8 +16,8 @@ import { interpretSketch } from './interpret'
  */
 
 /** Inside a capsule, allowing a stitch weld just under the skin. */
-function insideBody(x: number, y: number, z: number) {
-  return bodyColliders().some((c) => {
+function insideBody(x: number, y: number, z: number, shape?: DrapeShape) {
+  return bodyColliders({ shape }).some((c) => {
     const [sx, sy, sz] = c.s
     const m = [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2, (c.a[2] + c.b[2]) / 2]
     const l = [(x - m[0]!) / sx, (y - m[1]!) / sy, (z - m[2]!) / sz]
@@ -32,8 +32,23 @@ function insideBody(x: number, y: number, z: number) {
   })
 }
 
-function drapeChecks(pattern: CanonicalPattern) {
-  const built = clothFromPattern({ pattern, colliders: bodyColliders() })
+/** Front to back across the cloth between two heights, metres: how deep it reads from the side. */
+function depthBetween(x: ArrayLike<number>, low: number, high: number) {
+  let front = -Infinity
+  let back = Infinity
+
+  for (let i = 0; i < x.length; i += 3) {
+    if (x[i + 1]! > low && x[i + 1]! < high) {
+      front = Math.max(front, x[i + 2]!)
+      back = Math.min(back, x[i + 2]!)
+    }
+  }
+
+  return front - back
+}
+
+function drapeChecks(pattern: CanonicalPattern, shape?: DrapeShape) {
+  const built = clothFromPattern({ pattern, colliders: bodyColliders({ shape }), ...(shape ? { shape } : {}) })
   const result = simulateCloth(built.input, { maxSeconds: 8 })
   const x = result.positions
   let inside = 0
@@ -44,7 +59,7 @@ function drapeChecks(pattern: CanonicalPattern) {
 
   for (let i = 0; i < x.length; i += 3) {
     finite &&= Number.isFinite(x[i]!) && Number.isFinite(x[i + 1]!) && Number.isFinite(x[i + 2]!)
-    inside += insideBody(x[i]!, x[i + 1]!, x[i + 2]!) ? 1 : 0
+    inside += insideBody(x[i]!, x[i + 1]!, x[i + 2]!, shape) ? 1 : 0
     top = Math.max(top, x[i + 1]!)
     bottom = Math.min(bottom, x[i + 1]!)
     reach = Math.max(reach, Math.hypot(x[i]!, x[i + 2]!))
@@ -59,7 +74,18 @@ function drapeChecks(pattern: CanonicalPattern) {
     gap = Math.max(gap, Math.hypot(x[a]! - x[b]!, x[a + 1]! - x[b + 1]!, x[a + 2]! - x[b + 2]!))
   }
 
-  return { settled: result.settled, finite, inside, particles: x.length / 3, top, bottom, reach, gap }
+  return {
+    settled: result.settled,
+    finite,
+    inside,
+    particles: x.length / 3,
+    top,
+    bottom,
+    reach,
+    gap,
+    chestDepth: depthBetween(x, 1.15, 1.3),
+    hipDepth: depthBetween(x, 0.85, 0.92),
+  }
 }
 
 describe('the starter sketches drape cleanly', () => {
@@ -118,4 +144,49 @@ describe('random plausible sketches drape without blowing up', () => {
     },
     30_000,
   )
+})
+
+/**
+ * The round drape body (client feedback, 11 Dec, clip 11: "no depth from
+ * the side"; `DrapeShape`, behind VITE_FLP_ROUND_DRAPE). On the flat body
+ * a sketched tee was 16 cm deep at the chest and a dress 13 cm; on the
+ * round one every starter is about 21 cm deep, a dress form's, and still
+ * drapes cleanly.
+ */
+describe('on the round drape body, sketched garments have depth from the side', () => {
+  test.each(SKETCH_EXAMPLES.map((entry) => [entry.id, entry]))(
+    '%s',
+    (_, entry) => {
+      const result = interpretSketch({ sketch: entry.sketch })
+
+      if (!result.ok) {
+        throw new Error(result.message)
+      }
+
+      const drape = drapeChecks(result.pattern, 'round')
+      expect(drape.finite).toBe(true)
+      expect(drape.settled).toBe(true)
+      expect(drape.gap).toBeLessThan(1e-6)
+      expect(drape.inside).toBe(0)
+      expect(drape.top).toBeLessThan(1.6)
+      expect(drape.reach).toBeLessThan(0.75)
+
+      // Depth where the garment is: the chest for a top or dress, the hips for a skirt or trousers.
+      const upper = result.family.startsWith('top') || result.family.startsWith('dress')
+      expect(upper ? drape.chestDepth : drape.hipDepth).toBeGreaterThan(0.19)
+    },
+    30_000,
+  )
+
+  test('the boxy tee is at least 4 cm deeper at the chest than on the flat body', () => {
+    const result = interpretSketch({ sketch: SKETCH_EXAMPLES.find((entry) => entry.id === 'boxy-tee')!.sketch })
+
+    if (!result.ok) {
+      throw new Error(result.message)
+    }
+
+    const flat = drapeChecks(result.pattern, 'flat')
+    const round = drapeChecks(result.pattern, 'round')
+    expect(round.chestDepth - flat.chestDepth).toBeGreaterThan(0.04)
+  }, 30_000)
 })

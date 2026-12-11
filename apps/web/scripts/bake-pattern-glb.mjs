@@ -116,7 +116,8 @@ function meanStretch({ positions, input }) {
  * smoothed, seams closed, and normals shared across them.
  */
 export function drapeRecipe({ pattern, spacing = BAKE_SPACING_MM }) {
-  const built = clothFromPattern({ pattern, colliders: bakeColliders({ colliders: bodyColliders() }), spacing })
+  // The bake makes its own dress form from the flat drape body, and wraps its own rows.
+  const built = clothFromPattern({ pattern, colliders: bakeColliders({ colliders: bodyColliders({ shape: 'flat' }) }), spacing, shape: 'flat' })
   // An outer layer stands off an inner one (a jacket over trousers). A
   // bodice sewn to its own skirt is one garment, not two layers: held 8 mm
   // apart, the waist seam could never close (the dress's 12 mm gap).

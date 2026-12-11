@@ -77,15 +77,16 @@ function ellipsePerimeter(a: number, b: number) {
   return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))
 }
 
-/** An upright capsule's radius at height `y` (metres), or 0 off it. */
+/** An upright capsule's radius at height `y` (metres), or 0 off it; its ends squashed by its vertical scale. */
 function radiusAt(capsule: Capsule, y: number) {
   const low = Math.min(capsule.a[1], capsule.b[1])
   const high = Math.max(capsule.a[1], capsule.b[1])
-  const d = y < low ? low - y : y > high ? y - high : 0
+  const d = (y < low ? low - y : y > high ? y - high : 0) / capsule.s[1]
   return d >= capsule.r ? 0 : Math.sqrt(capsule.r * capsule.r - d * d)
 }
 
-const TRUNK = NEUTRAL.filter((capsule) => capsule.name === 'torso' || capsule.name === 'hips' || capsule.name === 'neck')
+/** The trunk: on the round drape body, its tapering chest and its waist too. */
+const TRUNK = NEUTRAL.filter((capsule) => ['torso', 'taper', 'waist', 'hips', 'neck'].includes(capsule.name))
 const LEG = NEUTRAL.find((capsule) => capsule.name === 'leg-left')!
 
 /**
