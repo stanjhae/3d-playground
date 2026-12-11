@@ -148,6 +148,32 @@ function segmentHit(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
   return t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9 ? [a[0] + rx * t, a[1] + ry * t] : null
 }
 
+/** A place a polyline crosses itself: segment `i` (from point i) meets the later segment `j`. */
+export type Crossing = { at: Pt; i: number; j: number }
+
+/** Every place a polyline crosses itself, in order along it. */
+export function allCrossings(points: readonly Pt[], { closed = true }: { closed?: boolean } = {}): Crossing[] {
+  const n = points.length
+  const edges = closed ? n : n - 1
+  const out: Crossing[] = []
+
+  for (let i = 0; i < edges; i += 1) {
+    for (let j = i + 2; j < edges; j += 1) {
+      if (closed && i === 0 && j === n - 1) {
+        continue
+      }
+
+      const hit = segmentHit(points[i]!, points[(i + 1) % n]!, points[j]!, points[(j + 1) % n]!)
+
+      if (hit) {
+        out.push({ at: hit, i, j })
+      }
+    }
+  }
+
+  return out
+}
+
 /** Where a closed polyline first crosses itself, or null when it doesn't. */
 export function firstCrossing(points: readonly Pt[]): Pt | null {
   const n = points.length

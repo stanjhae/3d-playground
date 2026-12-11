@@ -2,11 +2,11 @@ import { checkPattern, type CanonicalPattern, type PatternFabric, type PatternPi
 import { bodice, skirt, sleeves, trousers } from '../pattern/families.ts'
 import { mirrorOutline } from '../pattern/mirror.ts'
 import { patternTemplateFor, templateHasPattern } from '../pattern/templates.ts'
-import { describeGeometryIssue, validateGeometry } from '../pattern/validate-geometry.ts'
+import { type GeometryIssue, describeGeometryIssue, validateGeometry } from '../pattern/validate-geometry.ts'
 import { currentTemplateFor, garmentOfTemplate } from '../template-manifest.ts'
 import { FIGURE, minHalfWidthAt, regionAt } from './figure.ts'
-import { type Pt, type SketchPoint, flattenPath, pathHandles, polylineLength, turnDegrees } from './path.ts'
-import { type Sketch, type SketchRefusal, sketchHalves } from './sketch.ts'
+import { type Pt, type SketchPoint, allCrossings, flattenPath, pathHandles, polylineLength, turnDegrees } from './path.ts'
+import { type RefusalMark, type Sketch, type SketchRefusal, refusal, sketchHalves } from './sketch.ts'
 
 /**
  * Sketch to pattern: reads a garment's front outline (`sketch.ts`) as a
@@ -60,7 +60,10 @@ export type InterpretRefusal = {
   ok: false
   code: SketchRefusal['code'] | 'strapless' | 'too-low' | 'sleeve-unclear' | 'side-unclear' | 'too-narrow' | 'sleeve-too-big' | 'unsewable'
   message: string
+  /** Where the problem is, in sketch millimetres on the side of the figure it is on. */
   at?: Pt
+  /** What to highlight there (`sketch.ts`). */
+  mark?: RefusalMark
 }
 
 export type Interpretation =
@@ -100,6 +103,8 @@ const MAX_SLEEVE_MM = 700
 const MIN_NECK_HALF = 72
 const BACK_NECK_DIP = 25
 const MIN_HEM_Y = 60
+/** A hem narrower than this each side of the centre is a line, not a garment. */
+const MIN_HEM_HALF = 60
 /** A shoulder may reach this far out before the rest is sleeve (a dropped shoulder). */
 const SHOULDER_MAX_X = 270
 /**
@@ -142,8 +147,74 @@ type LegMarks = { kind: 'legs'; points: Half; waistR: number; cuffOuter: number;
 
 type Fail = { fail: InterpretRefusal }
 
-function refuse(code: InterpretRefusal['code'], message: string, at?: SketchPoint): Fail {
-  return { fail: at ? { ok: false, code, message, at: [at.x, at.y] } : { ok: false, code, message } }
+function refuse(code: InterpretRefusal['code'], message: string, at?: SketchPoint | Pt, mark?: RefusalMark): Fail {
+  const where: Pt | undefined = at ? (Array.isArray(at) ? at : [at.x, at.y]) : undefined
+  return { fail: refusal(code, message, where, mark) }
+}
+
+/** A half's run of outline from control point `from` to `to`, as drawn (curves flattened). */
+function runOf(points: readonly SketchPoint[], from: number, to: number): Pt[] {
+  const { points: flat, anchors } = flattenPath({ points, closed: false })
+  const a = anchors[Math.max(0, Math.min(from, to))] ?? 0
+  const b = anchors[Math.min(points.length - 1, Math.max(from, to))] ?? flat.length - 1
+  return flat.slice(a, b + 1)
+}
+
+/** Halfway along a run, for its marker and label. */
+function middleOf(run: readonly Pt[]): Pt {
+  if (run.length < 2) {
+    return run[0] ?? [0, 0]
+  }
+
+  const total = polylineLength(run)
+  let left = total / 2
+
+  for (let i = 1; i < run.length; i += 1) {
+    const [x0, y0] = run[i - 1]!
+    const [x1, y1] = run[i]!
+    const step = Math.hypot(x1 - x0, y1 - y0)
+
+    if (step >= left && step > 0) {
+      const t = left / step
+      return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]
+    }
+
+    left -= step
+  }
+
+  return run[run.length - 1]!
+}
+
+/** A refusal about a run of a half: marked along it, labelled with the part. */
+function refuseRun(code: InterpretRefusal['code'], message: string, run: Pt[], label: string, extra: Omit<RefusalMark, 'span' | 'label'> = {}): Fail {
+  return refuse(code, message, middleOf(run), { span: run, label, ...extra })
+}
+
+/**
+ * The left half is read mirrored onto +x, like the right. A refusal about
+ * it goes back to −x, so it marks the side that was drawn (client feedback,
+ * 11 Dec: the marker sat on the right when the left had been changed).
+ */
+function onLeft(fail: InterpretRefusal): InterpretRefusal {
+  return mapFail(fail, ([x, y]) => [-x, y])
+}
+
+function mapFail(fail: InterpretRefusal, move: (point: Pt) => Pt): InterpretRefusal {
+  const { mark } = fail
+  return {
+    ...fail,
+    ...(fail.at ? { at: move(fail.at) } : {}),
+    ...(mark
+      ? {
+          mark: {
+            ...mark,
+            ...(mark.span ? { span: mark.span.map(move) } : {}),
+            ...(mark.crossings ? { crossings: mark.crossings.map(move) } : {}),
+            ...(mark.ghost ? { ghost: [move(mark.ghost[0]), move(mark.ghost[1])] as [Pt, Pt] } : {}),
+          },
+        }
+      : {}),
+  }
 }
 
 const ARM_DROP = 0.42 - 0.08
@@ -229,10 +300,32 @@ function findSleeve(points: Half, neckR: number): { underarm: number; cuffInner:
   const cuffOuter = turn >= 25 ? sharpest : cuffInner - 1
 
   if (cuffOuter <= neckR) {
-    return refuse('sleeve-unclear', 'We couldn’t tell where the sleeve ends. Draw the cuff straight across the arm, then back up to the underarm.', points[cuffInner])
+    return refuseRun(
+      'sleeve-unclear',
+      'We couldn’t tell where the sleeve ends (marked). Draw the cuff as a straight line across the arm, then back up to the underarm.',
+      runOf(points, neckR, underarm),
+      'Sleeve',
+    )
   }
 
   return { underarm, cuffInner, cuffOuter }
+}
+
+/**
+ * The hem from its outer corner to the centre, marked, and the least width
+ * it is made into drawn as a dashed line to drag the corner out to: a
+ * quarter of the body round there, as a front piece's half (`widen`).
+ */
+function narrowHem(points: Half, corner: number): Fail {
+  const hemY = points[corner]!.y
+  const reach = Math.max(MIN_HEM_HALF + 10, Math.ceil(minHalfWidthAt(hemY, EASE_MM) / WRAP))
+  return refuseRun(
+    'too-narrow',
+    'The hem is too narrow to wear (marked). Drag its outer corner out to the dashed line: the body’s width at that height.',
+    runOf(points, corner, points.length - 1),
+    'Hem',
+    { ghost: [[0, hemY], [reach, hemY]] },
+  )
 }
 
 function readUpper(source: Half): UpperMarks | Fail {
@@ -240,7 +333,7 @@ function readUpper(source: Half): UpperMarks | Fail {
   const n = points.length
 
   if (n < 4) {
-    return refuse('too-few-points', 'Add a few more points: neckline, shoulder, armhole, side and hem.')
+    return refuse('too-few-points', 'Add a few more points: neckline, shoulder, armhole, side and hem.', points[n - 1])
   }
 
   const top = Math.max(...points.slice(1, -1).map((point) => point.y))
@@ -293,8 +386,10 @@ function readUpper(source: Half): UpperMarks | Fail {
   const last = points.length - 2
   const hemR = argmax((sleeve ? underarm : shoulder) + 1, last, (i) => points[i]!.x - points[i]!.y)
 
-  if (hemR < 0 || points[hemR]!.x < 60) {
-    return refuse('too-narrow', 'The hem is too narrow to wear. Draw it at least as wide as the figure’s hips.', points[hemR] ?? points[last])
+  if (hemR < 0 || points[hemR]!.x < MIN_HEM_HALF) {
+    // The hem runs from its outer corner to the centre line: mark that, not the corner (the side's end too).
+    const corner = hemR < 0 ? last : hemR
+    return narrowHem(points, corner)
   }
 
   if (!sleeve) {
@@ -317,7 +412,12 @@ function readUpper(source: Half): UpperMarks | Fail {
     }
 
     if (underarm === hemR || points[underarm]!.y - points[hemR]!.y < 40) {
-      return refuse('side-unclear', 'We couldn’t find the side seam. Draw the side going down from the underarm to the hem.', points[hemR])
+      return refuseRun(
+        'side-unclear',
+        'We couldn’t find the side seam (marked). Draw the side going nearly straight down from the underarm to the hem.',
+        runOf(points, shoulder, hemR),
+        'Side seam',
+      )
     }
   }
 
@@ -329,7 +429,7 @@ function readLower(source: Half): LowerMarks | Fail {
   const n = points.length
 
   if (n < 4) {
-    return refuse('too-few-points', 'Add a few more points: waistband, side and hem.')
+    return refuse('too-few-points', 'Add a few more points: waistband, side and hem.', points[n - 1])
   }
 
   const top = Math.max(...points.map((point) => point.y))
@@ -337,7 +437,12 @@ function readLower(source: Half): LowerMarks | Fail {
   const hemR = waistR < 0 ? -1 : argmax(waistR + 1, n - 2, (i) => points[i]!.x - points[i]!.y)
 
   if (waistR < 0 || hemR < 0) {
-    return refuse('side-unclear', 'We couldn’t find the skirt’s side. Draw from the middle of the waist, out to the side, down to the hem and back to the middle.')
+    return refuseRun(
+      'side-unclear',
+      'We couldn’t find the skirt’s side (marked). Draw from the middle of the waist, out to the side, down to the hem and back to the middle.',
+      runOf(points, 0, n - 1),
+      'Side',
+    )
   }
 
   return { kind: 'lower', points, waistR, hemR }
@@ -354,7 +459,7 @@ function readLegs(source: Half): LegMarks | Fail {
   const n = points.length
 
   if (n < 5) {
-    return refuse('too-few-points', 'Add a few more points: waistband, side, hem, and up the inside leg to the crotch.')
+    return refuse('too-few-points', 'Add a few more points: waistband, side, hem, and up the inside leg to the crotch.', points[n - 1])
   }
 
   const top = Math.max(...points.map((point) => point.y))
@@ -363,9 +468,11 @@ function readLegs(source: Half): LegMarks | Fail {
   const cuffInner = cuffOuter < 0 ? -1 : argmax(cuffOuter + 1, n - 2, (i) => -points[i]!.x - points[i]!.y)
 
   if (waistR < 0 || cuffOuter < 0 || cuffInner < 0) {
-    return refuse(
+    return refuseRun(
       'side-unclear',
-      'We couldn’t find the legs. Draw from the middle of the waist, out and down the side, across the hem, then up the inside leg to the crotch.',
+      'We couldn’t find the legs (marked). Draw from the middle of the waist, out and down the side, across the hem, then up the inside leg to the crotch.',
+      runOf(points, 0, n - 1),
+      'Legs',
     )
   }
 
@@ -828,13 +935,15 @@ function cm(mm: number) {
 
 function familyOf({ top, hemY, sleeved }: { top: number; hemY: number; sleeved: boolean }): SketchFamily | Fail {
   if (top < LOWER_TOP_MM + 1) {
-    return top < 820 ? refuse('too-low', 'A skirt starts at the waist. Draw its waistband across the figure’s waist, between the waist and hip lines.') : 'skirt'
+    return top < 820
+      ? refuse('too-low', 'This outline starts below the hips (marked). A skirt starts at the waist: draw its waistband up at the dashed waist line.')
+      : 'skirt'
   }
 
   if (top < UPPER_TOP_MM) {
     return refuse(
       'strapless',
-      'This outline stops below the shoulders. Strapless garments aren’t supported yet: draw up over the shoulders for a top or dress, or start at the waist for a skirt.',
+      'This outline stops below the shoulders (marked). Strapless garments aren’t supported yet: draw up over the shoulders to the dashed line for a top or dress, or start at the waist for a skirt.',
     )
   }
 
@@ -959,11 +1068,29 @@ export function interpretSketch({
 
 type Read = { right: Half; left: Half; top: number; mirrored: boolean; current?: { id: string; version: number } }
 
+/**
+ * Marks a refusal about where the outline starts (`familyOf`): the top
+ * edge on the right half, and the line it should reach as a ghost, the
+ * waist for a skirt, the shoulders for a top.
+ */
+function markTop(fail: InterpretRefusal, right: Half): InterpretRefusal {
+  if (fail.code !== 'too-low' && fail.code !== 'strapless') {
+    return fail
+  }
+
+  const top = right.reduce((best, point, index) => (point.y > right[best]!.y ? index : best), 0)
+  const run = runOf(right, 0, Math.min(right.length - 1, Math.max(1, top + 1)))
+  const reachY = fail.code === 'too-low' ? FIGURE.waistY : FIGURE.shoulderY
+  const reachX = fail.code === 'too-low' ? Math.max(200, ...right.map((point) => point.x)) : FIGURE.shoulderX
+  const mark: RefusalMark = { span: run, label: fail.code === 'too-low' ? 'Waistband' : 'Top edge', ghost: [[0, reachY], [reachX, reachY]] }
+  return { ...fail, at: [Math.round(middleOf(run)[0]), Math.round(middleOf(run)[1])], mark: refusal(fail.code, fail.message, undefined, mark).mark! }
+}
+
 function upperPattern({ right, left, top, mirrored, current }: Read): Interpretation {
   const early = familyOf({ top, hemY: 0, sleeved: false })
 
   if (typeof early !== 'string') {
-    return early.fail
+    return markTop(early.fail, right)
   }
 
   const readRight = readUpper(right)
@@ -975,7 +1102,7 @@ function upperPattern({ right, left, top, mirrored, current }: Read): Interpreta
   const readLeft = mirrored ? readRight : readUpper(left)
 
   if ('fail' in readLeft) {
-    return readLeft.fail
+    return onLeft(readLeft.fail)
   }
 
   // Garments hang from the shoulders: the higher shoulder point goes to the figure's.
@@ -987,11 +1114,14 @@ function upperPattern({ right, left, top, mirrored, current }: Read): Interpreta
   const family = familyOf({ top: top + lift, hemY, sleeved: Boolean(marksR.sleeve || marksL.sleeve) })
 
   if (typeof family !== 'string') {
-    return family.fail
+    return markTop(family.fail, right)
   }
 
   const host = hostFor(family, hemY, current)
   const fabric: PatternFabric = family.startsWith('dress') ? 'woven' : 'jersey'
+  /** A run of a lifted half, back where it was drawn, on its side. */
+  const drawn = (marks: UpperMarks, side: 'R' | 'L', from: number, to: number): Pt[] =>
+    runOf(marks.points, from, to).map(([x, y]) => [side === 'L' && !mirrored ? -x : x, y - lift] as Pt)
   // Deepen an armhole until its sleeve's cap fits round the arm.
   let deeper = { R: 0, L: 0 }
 
@@ -1000,11 +1130,19 @@ function upperPattern({ right, left, top, mirrored, current }: Read): Interpreta
     const planR = upperPlan({ marks: marksR, side: 'R', notes, lowerUnderarm: deeper.R })
     const planL = upperPlan({ marks: marksL, side: 'L', notes, lowerUnderarm: deeper.L })
 
-    for (const plan of [planR, planL]) {
+    for (const [plan, marks, side] of [
+      [planR, marksR, 'R'],
+      [planL, marksL, 'L'],
+    ] as const) {
       const hem = plan.points.find((point) => /^hem[RL]$/.test(point.id))!
 
       if (plan.underarmY < hem.y + 60) {
-        return { ok: false, code: 'sleeve-too-big', message: 'The armhole would reach the hem. Draw the underarm higher, or the garment longer.' }
+        return refuseRun(
+          'sleeve-too-big',
+          'The armhole would reach the hem (marked): the garment is too short below the underarm. Draw the underarm higher, or the hem lower.',
+          drawn(marks, side, marks.underarm, marks.hemR),
+          'Underarm',
+        ).fail
       }
     }
 
@@ -1032,10 +1170,16 @@ function upperPattern({ right, left, top, mirrored, current }: Read): Interpreta
       warnings: warningsFrom(notes, sleeved),
       summary,
       labels: labelsFor(readRight),
+      locate: partLocator({ right: labelsFor(readRight), left: labelsFor(readLeft), mirrored }),
     })
   }
 
-  return { ok: false, code: 'sleeve-too-big', message: 'We couldn’t fit a sleeve into this armhole. Try a wider body or a shorter sleeve.' }
+  return refuseRun(
+    'sleeve-too-big',
+    'We couldn’t fit a sleeve into this armhole (marked). Make the body wider at the underarm, or the armhole deeper, or the sleeve shorter.',
+    drawn(marksR, 'R', marksR.shoulder, marksR.underarm),
+    'Armhole',
+  ).fail
 }
 
 function buildUpper({ planR, planL, mirrored, host, fabric }: { planR: HalfPlan; planL: HalfPlan; mirrored: boolean; host: Host; fabric: PatternFabric }) {
@@ -1136,14 +1280,23 @@ function lowerPattern({ right, left, top, mirrored, current }: Read): Interpreta
   const family = familyOf({ top, hemY: 0, sleeved: false })
 
   if (typeof family !== 'string') {
-    return family.fail
+    return markTop(family.fail, right)
   }
 
   const legged = [isLeg(right), isLeg(left)]
 
   if (legged[0] || legged[1]) {
     if (!(legged[0] && legged[1])) {
-      return { ok: false, code: 'side-unclear', message: 'One side reads as a leg and the other as a skirt. Draw both up the inside leg to the crotch, or neither.' }
+      // Mark the side drawn as a leg: its inside leg, up to the crotch.
+      const leg = legged[0] ? right : left
+      const low = leg.reduce((best, point, index) => (point.y < leg[best]!.y ? index : best), 0)
+      const fail = refuseRun(
+        'side-unclear',
+        'This side reads as a leg (marked) and the other as a skirt. Draw both sides up the inside leg to the crotch for trousers, or neither for a skirt.',
+        runOf(leg, low, leg.length - 1),
+        'Inside leg',
+      ).fail
+      return legged[0] ? fail : onLeft(fail)
     }
 
     return legsPattern({ right, left, mirrored, current })
@@ -1158,7 +1311,7 @@ function lowerPattern({ right, left, top, mirrored, current }: Read): Interpreta
   const readLeft = mirrored ? readRight : readLower(left)
 
   if ('fail' in readLeft) {
-    return readLeft.fail
+    return onLeft(readLeft.fail)
   }
 
   const notes = newNotes()
@@ -1199,6 +1352,7 @@ function lowerPattern({ right, left, top, mirrored, current }: Read): Interpreta
     warnings: warningsFrom(notes, false),
     summary: `${FAMILY_LABELS.skirt}, ${cm(waistY - baseY)} from waist to hem. It opens on the dress, so you can design it like any other garment.`,
     labels: labelsFor(readRight),
+    locate: partLocator({ right: labelsFor(readRight), left: labelsFor(readLeft), mirrored }),
   })
 }
 
@@ -1232,7 +1386,7 @@ function legsPattern({ right, left, mirrored, current }: Omit<Read, 'top'>): Int
   const readLeft = mirrored ? readRight : readLegs(left)
 
   if ('fail' in readLeft) {
-    return readLeft.fail
+    return onLeft(readLeft.fail)
   }
 
   const notes = newNotes()
@@ -1244,7 +1398,16 @@ function legsPattern({ right, left, mirrored, current }: Omit<Read, 'top'>): Int
   const crotchY = Math.min(planR.underarmY, planL.underarmY)
 
   if (crotchY - baseY < MIN_INSEAM_MM) {
-    return { ok: false, code: 'too-narrow', message: 'The legs are too short to wear. Draw the hem further below the crotch.' }
+    // The shorter leg: its inside leg, from the hem up to the crotch.
+    const [marks, flip] = planR.underarmY - baseY <= planL.underarmY - baseY || mirrored ? [readRight, false] : [readLeft, true]
+    const run = runOf(marks.points, marks.cuffInner, marks.points.length - 1)
+    const fail = refuseRun(
+      'too-narrow',
+      `The legs are too short to wear (marked): the inside leg needs at least ${cm(MIN_INSEAM_MM)} below the crotch. Draw the hem further down.`,
+      run,
+      'Inside leg',
+    ).fail
+    return flip ? onLeft(fail) : fail
   }
 
   const front = toOutline(joinLegs(planR.points, planL.points), baseY)
@@ -1283,7 +1446,95 @@ function legsPattern({ right, left, mirrored, current }: Omit<Read, 'top'>): Int
     warnings: warningsFrom(notes, false),
     summary: `${FAMILY_LABELS[family]}, ${cm(waistY - baseY)} from waist to hem. ${garment === 'shorts' ? 'They open as shorts' : 'They open as trousers'} you can design like any other garment.`,
     labels: labelsFor(readRight),
+    locate: partLocator({ right: labelsFor(readRight), left: labelsFor(readLeft), mirrored }),
   })
+}
+
+/** The outline point a pattern problem is at: a sharp corner's own, or the one nearest where a piece crosses itself. */
+function issuePoint(issue: GeometryIssue, pieces: readonly PatternPiece[]): string | undefined {
+  if (issue.code === 'sharp-corner') {
+    return issue.point
+  }
+
+  if (issue.code !== 'crosses-itself') {
+    return undefined
+  }
+
+  const piece = pieces.find((entry) => entry.id === issue.piece)
+  const outline = piece?.outline ?? (piece?.mirrorOf ? mirrorOutline(pieces.find((entry) => entry.id === piece.mirrorOf)?.outline ?? []) : [])
+  const corners = outline.map((point) => [point.x, point.y] as Pt)
+  const hit = allCrossings(corners)[0]
+
+  if (hit) {
+    return outline.reduce((best, point) =>
+      Math.hypot(point.x - hit.at[0], point.y - hit.at[1]) < Math.hypot(best.x - hit.at[0], best.y - hit.at[1]) ? point : best,
+    ).id
+  }
+
+  // The crossing is in a curve between points: the tightest turn is where it folds over.
+  const n = corners.length
+  const turn = (i: number) => Math.abs(turnDegrees(corners[(i - 1 + n) % n]!, corners[i]!, corners[(i + 1) % n]!))
+  return outline[argmax(0, n - 1, turn)]?.id
+}
+
+/** Where a pattern problem is on the drawing: the part's label place, on its side, and the piece named as the drawing shows it. */
+type Located = { part: { label: string; at: Pt }; pieceName?: string }
+type Locator = (piece: string, point?: string) => Located | null
+
+const PART_OF_ID: Record<string, SketchPart> = {
+  neck: 'neckline',
+  sh: 'shoulder',
+  arm: 'armhole',
+  side: 'side seam',
+  hem: 'hem',
+  waist: 'waistband',
+  out: 'side seam',
+  cuff: 'hem',
+  in: 'inside leg',
+}
+
+/**
+ * Finds a pattern problem on the drawing. A front's R points come from the
+ * sketch's right half; a back's from its left (seen from outside, the back
+ * is turned round); a sleeve for the wearer's left arm ('sleeveL') is the
+ * one drawn on the right. Mirrored, every part is the drawn right half's.
+ */
+function partLocator({ right, left, mirrored }: { right: PartLabel[]; left: PartLabel[]; mirrored: boolean }): Locator {
+  const leftDrawn = left.map((label) => ({ ...label, at: [-label.at[0], label.at[1]] as Pt }))
+  const find = (part: SketchPart | 'sleeve-or-armhole', onRight: boolean) => {
+    const labels = mirrored || onRight ? right : leftDrawn
+    const wanted = part === 'sleeve-or-armhole' ? ['sleeve', 'armhole'] : part === 'armhole' ? ['armhole', 'sleeve'] : [part]
+    return wanted.map((name) => labels.find((label) => label.part === name)).find(Boolean) ?? null
+  }
+  const sideName = (onRight: boolean) => (mirrored ? '' : onRight ? ' on the right of the drawing' : ' on the left of the drawing')
+  const named = (found: PartLabel | null) => (found ? { label: found.part.charAt(0).toUpperCase() + found.part.slice(1), at: found.at } : null)
+
+  return (piece, pointId) => {
+    if (piece === 'sleeveL' || piece === 'sleeveR') {
+      const onRight = piece === 'sleeveL'
+      const part = named(find('sleeve-or-armhole', onRight))
+      return part ? { part, pieceName: `The sleeve${sideName(onRight)}` } : null
+    }
+
+    if (pointId === 'crotch') {
+      const found = named(find('inside leg', true))
+      return found ? { part: found } : null
+    }
+
+    // neckR, sideR2, hemRm1, cuffRo, inL3, hemC…
+    const point = pointId ? /^([a-z]+?)([RLC])(?:[a-z]?\d*)$/.exec(pointId) : null
+    const isBack = /back/i.test(piece)
+    const part = point ? PART_OF_ID[point[1]!] : undefined
+
+    if (!part) {
+      return null
+    }
+
+    // A back's R is the sketch's left; a centre point is on the right half's run.
+    const onRight = point![2] === 'C' || (point![2] === 'R') !== isBack
+    const found = named(find(part, onRight))
+    return found ? { part: found } : null
+  }
 }
 
 function finish({
@@ -1293,6 +1544,7 @@ function finish({
   warnings,
   summary,
   labels,
+  locate,
 }: {
   pattern: { pieces: PatternPiece[]; seams: PatternSeam[] }
   host: Host
@@ -1300,6 +1552,7 @@ function finish({
   warnings: string[]
   summary: string
   labels: PartLabel[]
+  locate: Locator
 }): Interpretation {
   const template = layInFrames({ pieces, host })
   const pattern: CanonicalPattern = {
@@ -1320,9 +1573,18 @@ function finish({
   const issues = validateGeometry({ pattern })
 
   if (issues.length > 0) {
-    const labelOf = (id: string) => pieces.find((piece) => piece.id === id)?.label ?? id
-    const hint = issues[0]!.code === 'sharp-corner' ? ' Round that corner off a little.' : issues[0]!.code === 'crosses-itself' ? ' Simplify the outline there.' : ''
-    return { ok: false, code: 'unsewable', message: `${describeGeometryIssue({ issue: issues[0]!, labelOf })}${hint}` }
+    const issue = issues[0]!
+    const where = 'piece' in issue ? locate(issue.piece, issuePoint(issue, pieces)) : null
+    // Named as the drawing shows it: "the sleeve on the right", not the wearer's "Left sleeve".
+    const labelOf = (id: string) => (where?.pieceName && 'piece' in issue && issue.piece === id ? where.pieceName : (pieces.find((piece) => piece.id === id)?.label ?? id))
+    const hint =
+      issue.code === 'sharp-corner'
+        ? ` Round off the corner${where ? ` on the ${where.part.label.toLowerCase()} (marked)` : ''}: tap its point twice to make it smooth, or drag it to open the angle.`
+        : issue.code === 'crosses-itself'
+          ? ` Simplify the outline${where ? ` along the ${where.part.label.toLowerCase()} (marked)` : ''}: fewer points, no tight zigzags.`
+          : ''
+    const message = `${describeGeometryIssue({ issue, labelOf })}${hint}`
+    return where ? refuse('unsewable', message, where.part.at, { label: where.part.label }).fail : { ok: false, code: 'unsewable', message }
   }
 
   const outside = validateGeometry({ pattern, frames: template.frames }).some((issue) => issue.code === 'outside-frame')

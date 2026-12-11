@@ -1,7 +1,7 @@
 import { clothFromPattern } from '../pattern/build-cloth.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { addTrims } from '../pattern/trim-cloth.ts'
-import { type ColliderBuild, bodyColliders } from './colliders.ts'
+import { type ColliderBuild, DRAPE_SHAPE, bodyColliders } from './colliders.ts'
 import { bakeOcclusion } from './occlusion.ts'
 import type { SelfCollisionMode } from './self-collision.ts'
 import { DRAPE_ENGINE_VERSION, SOLVER_VERSION, simulateCloth } from './solver.ts'
@@ -90,6 +90,63 @@ export function vertexNormals(positions: ArrayLike<number>, indices: ArrayLike<n
   return normals
 }
 
+/**
+ * One normal for each set of particles a seam sews together, the average of
+ * theirs: each piece is meshed apart, so without this a seam shows as a
+ * crease of light across the garment even where the cloth runs smoothly
+ * over it. Edges not sewn (a hem, an armhole without a sleeve) keep their
+ * own. In place; `stitches` are particle pairs.
+ */
+export function shareSeamNormals(normals: Float32Array, stitches: ArrayLike<number>) {
+  const parent = new Map<number, number>()
+  const root = (v: number): number => {
+    let r = v
+
+    while (parent.has(r) && parent.get(r) !== r) {
+      r = parent.get(r)!
+    }
+
+    parent.set(v, r)
+    return r
+  }
+
+  for (let k = 0; k + 1 < stitches.length; k += 2) {
+    const a = root(stitches[k]!)
+    const b = root(stitches[k + 1]!)
+
+    if (a !== b) {
+      parent.set(Math.max(a, b), Math.min(a, b))
+    }
+
+    parent.set(a, root(a))
+  }
+
+  const sums = new Map<number, [number, number, number]>()
+
+  for (const v of parent.keys()) {
+    const r = root(v)
+    const sum = sums.get(r) ?? [0, 0, 0]
+    sum[0] += normals[v * 3]!
+    sum[1] += normals[v * 3 + 1]!
+    sum[2] += normals[v * 3 + 2]!
+    sums.set(r, sum)
+  }
+
+  for (const v of parent.keys()) {
+    const [x, y, z] = sums.get(root(v))!
+    const length = Math.hypot(x, y, z)
+
+    // Two sides facing exactly apart have no shared normal: leave them.
+    if (length > 1e-6) {
+      normals[v * 3] = x / length
+      normals[v * 3 + 1] = y / length
+      normals[v * 3 + 2] = z / length
+    }
+  }
+
+  return normals
+}
+
 export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage, transfer?: Transferable[]) => void) {
   try {
     // Pockets drape with the garment; a pattern without them is built as before.
@@ -111,9 +168,16 @@ export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage,
     })
     const positions = Float32Array.from(result.positions)
     const indices = Uint32Array.from(built.triangles)
+    const normals = vertexNormals(positions, indices)
+
+    // Engine 3, the round drape body: seams don't show as creases of light.
+    if (DRAPE_SHAPE === 'round') {
+      shareSeamNormals(normals, built.input.stitches)
+    }
+
     const mesh: DrapedMesh = {
       positions,
-      normals: vertexNormals(positions, indices),
+      normals,
       indices,
       flat: Float32Array.from(built.flat),
       pieceOf: built.pieceOf,

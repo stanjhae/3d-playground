@@ -3,11 +3,13 @@ import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { reportCaught } from '../../lib/error-reporter'
 import { SKETCH_EXAMPLES, type SketchExample } from '../../lib/sketch/examples'
-import { FIGURE } from '../../lib/sketch/figure'
+import { FIGURE, FIGURE_BUILDS, type FigureBuild } from '../../lib/sketch/figure'
 import { type HistoryAction, sketchHistory, startHistory } from '../../lib/sketch/history'
 import { FAMILY_LABELS, type Interpretation, interpretSketch } from '../../lib/sketch/interpret'
 import { type Pt, pathData } from '../../lib/sketch/path'
-import { type Sketch, emptySketch, sketchHalves, toggleMirror } from '../../lib/sketch/sketch'
+import { type SketchMethod, availableMethods, methodInfo } from '../../lib/sketch/methods'
+import { type Sketch, emptySketch, removeLoop, sketchHalves, toggleMirror } from '../../lib/sketch/sketch'
+import { SKETCH_STAGE } from '../../lib/sketch/stage'
 import {
   type Anchors,
   type GarmentTop,
@@ -23,8 +25,9 @@ import {
   placement,
   svgTransform,
 } from '../../lib/sketch/underlay'
-import { choiceClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { PAPER_CAPTURE } from '../../lib/studio-flags'
+import { TopicFeedback } from '../feedback/TopicFeedback'
 import { PatternPreview } from './PatternPreview'
 import type { Traced } from './PhotoCapture'
 import { type HandleName, type HandlePhase, type SketchTool, SketchSurface } from './SketchSurface'
@@ -42,6 +45,17 @@ type Underlay = { href: string; width: number; height: number; anchors: Anchors;
 const MIN_HANDLE_GAP = 150
 /** A handle this close to the centre line snaps onto it, mm. */
 const CENTRE_SNAP = 15
+
+/** The figure last drawn on, kept on this device. */
+const FIGURE_KEY = 'flv-sketch-figure'
+
+function storedBuild(): FigureBuild {
+  try {
+    return globalThis.localStorage?.getItem(FIGURE_KEY) === 'male' ? 'male' : 'female'
+  } catch {
+    return 'female'
+  }
+}
 
 export type MadeSketch = { sketch: Sketch; result: Extract<Interpretation, { ok: true }> }
 
@@ -69,7 +83,7 @@ function ExampleThumb({ example }: { example: SketchExample }) {
 }
 
 /**
- * "Draw a garment" (beta): the drawing surface beside what the sketch reads
+ * "Draw a garment" (in development, `SKETCH_STAGE`): the drawing surface beside what the sketch reads
  * as (the garment, what was changed to make it wearable, the pattern it
  * makes) and "Make it 3D". A full-screen modal: Escape or Close leaves,
  * and the drawing is kept for next time (`onDraft`).
@@ -92,7 +106,10 @@ export default function SketchStudio({
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [history, dispatch] = useReducer(sketchHistory, initial, startHistory)
-  const [tool, setTool] = useState<SketchTool>('draw')
+  const methods = useMemo(() => availableMethods({ capture: PAPER_CAPTURE }), [])
+  const [method, setMethod] = useState<SketchMethod>('digital')
+  const [build, setBuild] = useState<FigureBuild>(storedBuild)
+  const tool: SketchTool = methodInfo(method).tool
   const [selected, setSelected] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -207,6 +224,92 @@ export default function SketchStudio({
     setFailure(message)
   }
 
+  /** One method open at a time; choosing the open one again keeps it open. */
+  const chooseMethod = (next: SketchMethod) => {
+    setMethod(next)
+    setSelected(null)
+  }
+
+  const photoInput = (label: string) => (
+    <label className={cn(quietButton, 'cursor-pointer focus-within:border-flv-accent')}>
+      {label}
+      <input
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        data-testid="sketch-photo-input"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+
+          if (file) {
+            setFailure(null)
+            setPhoto(file)
+          }
+        }}
+      />
+    </label>
+  )
+
+  const underlayControls = (shown: Underlay) => (
+    <div className="flex flex-col gap-2" data-testid="sketch-underlay-controls">
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label="The drawing starts at" className="flex">
+          {(
+            [
+              ['neck', 'Neck'],
+              ['waist', 'Waist'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={shown.start === id}
+              className={cn(quietButton, shown.start === id && 'border-flv-accent text-flv-accent')}
+              onClick={() => startAt(id)}
+            >
+              Starts at the {label.toLowerCase()}
+            </button>
+          ))}
+        </div>
+        <button type="button" className={quietButton} onClick={() => setUnderlay({ ...shown, visible: !shown.visible })}>
+          {shown.visible ? 'Hide photo' : 'Show photo'}
+        </button>
+        <button type="button" className={quietButton} onClick={() => setUnderlay(null)}>
+          Remove photo
+        </button>
+      </div>
+      <p className={chromeMutedClass()}>
+        Drag the blue handles to line the drawing up on the figure: the top on the neck (or waist), the hem where it should fall. The outline’s points edit
+        as usual.
+      </p>
+    </div>
+  )
+
+  const mirrorSwitch = (
+    <label className={cn('flex min-h-11 items-center justify-between gap-3', chromeTextClass())}>
+      <span className="flex flex-col">
+        Mirror the right half
+        <span className={chromeMutedClass()}>Off to draw each side differently.</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={sketch.mirror}
+        onChange={() => {
+          act({ type: 'replace', sketch: toggleMirror({ sketch }) })
+          setSelected(null)
+        }}
+        className="size-5 accent-flv-accent"
+      />
+    </label>
+  )
+
+  /** Undo, Redo and Clear sit on the canvas, beside the figure. */
+  const canvasButton =
+    'inline-flex min-h-11 min-w-11 items-center justify-center border border-flv-line bg-white/95 px-3 font-body text-sm font-medium text-flv-ink shadow-sm hover:border-flv-ink disabled:opacity-40'
+
   return (
     <dialog
       ref={dialog}
@@ -229,9 +332,10 @@ export default function SketchStudio({
           <SketchSurface
             sketch={sketch}
             tool={tool}
+            build={build}
             labels={reading?.ok ? reading.labels : []}
             outline={halves?.ok ? halves.outline : null}
-            problem={reading && !reading.ok && reading.at ? reading.at : null}
+            problem={reading && !reading.ok && reading.at ? { at: reading.at, mark: reading.mark } : null}
             selected={selected}
             onSelect={setSelected}
             onBegin={() => act({ type: 'begin' })}
@@ -258,13 +362,59 @@ export default function SketchStudio({
               <PhotoCapture file={photo} onTraced={traced} onCancel={() => setPhoto(null)} />
             </ToolSuspense>
           ) : null}
+          <div role="toolbar" aria-label="Drawing history" className="absolute top-3 left-3 flex flex-col gap-2" data-testid="sketch-canvas-tools">
+            <button type="button" className={canvasButton} disabled={history.past.length === 0} onClick={() => act({ type: 'undo' })}>
+              Undo
+            </button>
+            <button type="button" className={canvasButton} disabled={history.future.length === 0} onClick={() => act({ type: 'redo' })}>
+              Redo
+            </button>
+            <button
+              type="button"
+              className={canvasButton}
+              disabled={sketch.points.length === 0}
+              onClick={() => {
+                act({ type: 'replace', sketch: emptySketch({ mirror: sketch.mirror }) })
+                setSelected(null)
+              }}
+            >
+              Clear
+            </button>
+          </div>
+          <div role="radiogroup" aria-label="Figure" className="absolute top-3 right-3 flex" data-testid="sketch-figure-build">
+            {FIGURE_BUILDS.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                role="radio"
+                aria-checked={build === entry.id}
+                className={cn(
+                  'inline-flex min-h-11 min-w-11 items-center justify-center border px-3 font-body text-sm font-medium shadow-sm -ml-px first:ml-0',
+                  build === entry.id ? 'border-flv-ink bg-flv-ink text-white' : 'border-flv-line bg-white/95 text-flv-ink hover:border-flv-ink',
+                )}
+                onClick={() => {
+                  setBuild(entry.id)
+
+                  try {
+                    localStorage.setItem(FIGURE_KEY, entry.id)
+                  } catch {
+                    // Private browsing: the choice lasts this visit.
+                  }
+                }}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
           {sketch.points.length === 0 && !photo ? (
             <p className="pointer-events-none absolute inset-x-3 bottom-3 mx-auto max-w-md bg-white/90 p-3 text-center font-body text-sm text-flv-ink shadow-sm">
               {tool === 'draw'
                 ? sketch.mirror
                   ? 'Draw the right half of the front in one stroke: from the middle of the neckline, out along the shoulder, round the armhole (or out along a sleeve and back), down the side and along the hem to the middle.'
                   : 'Draw the whole outline of the front in one stroke, all the way round.'
-                : 'Tap to place points in order, from the middle of the neckline round to the middle of the hem.'}
+                : tool === 'points'
+                  ? 'Tap to place points in order, from the middle of the neckline round to the middle of the hem.'
+                  : methodInfo(method).guidance[0]}
             </p>
           ) : null}
         </section>
@@ -275,161 +425,100 @@ export default function SketchStudio({
               <h2 id={titleId} className="font-display text-2xl leading-none uppercase">
                 Draw a garment
               </h2>
-              <p className={chromeMutedClass()}>Beta. Draw the front on the figure; we cut the pattern and sew it in 3D.</p>
+              <p className="self-start border border-flv-line bg-flv-paper px-2 py-0.5 font-body text-xs font-medium text-flv-ink" data-testid="sketch-stage">
+                {SKETCH_STAGE}
+              </p>
+              <p className={chromeMutedClass()}>Draw the front on the figure; we cut the pattern and sew it in 3D.</p>
             </div>
             <button type="button" className={quietButton} onClick={onClose}>
               Close
             </button>
           </header>
 
-          <section className="flex flex-col gap-2" aria-label="Examples">
-            <p className={chromeKickerClass()}>Start from an example</p>
-            <div className="grid grid-cols-4 gap-2">
-              {SKETCH_EXAMPLES.map((example) => (
-                <button
-                  key={example.id}
-                  type="button"
-                  className="flex min-h-11 flex-col items-center gap-1 border border-flv-line bg-white p-1 font-body text-xs text-flv-ink hover:border-flv-ink"
-                  onClick={() => {
-                    act({ type: 'replace', sketch: structuredClone(example.sketch) })
-                    setSelected(null)
-                  }}
-                >
-                  <ExampleThumb example={example} />
-                  {example.label}
-                </button>
-              ))}
-            </div>
-          </section>
+          <section className="flex flex-col" aria-label="How to make the outline" data-testid="sketch-methods">
+            <p className={cn(chromeKickerClass(), 'pb-2')}>Choose how</p>
+            {methods.map((entry, index) => {
+              const open = method === entry.id
+              const panelId = `${titleId}-${entry.id}`
 
-          {PAPER_CAPTURE ? (
-            <section className="flex flex-col gap-2" aria-label="From paper" data-testid="sketch-from-paper">
-              <p className={chromeKickerClass()}>From a drawing on paper</p>
-              <p className={chromeMutedClass()}>
-                Draw the front on the sketch sheet in dark pen, photograph it from above and use the photo: we trace the outline onto the figure. Any paper
-                works too; you’ll place its corners.
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className={cn(quietButton, 'cursor-pointer focus-within:border-flv-accent')}>
-                  Use a photo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    data-testid="sketch-photo-input"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0]
-                      event.target.value = ''
-
-                      if (file) {
-                        setFailure(null)
-                        setPhoto(file)
-                      }
-                    }}
-                  />
-                </label>
-                <button type="button" className={quietButton} onClick={() => downloadSheet('a4')}>
-                  Sheet (A4)
-                </button>
-                <button type="button" className={quietButton} onClick={() => downloadSheet('letter')}>
-                  Sheet (US Letter)
-                </button>
-              </div>
-              {underlay ? (
-                <div className="flex flex-col gap-2" data-testid="sketch-underlay-controls">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div role="radiogroup" aria-label="The drawing starts at" className="flex">
-                      {(
-                        [
-                          ['neck', 'Neck'],
-                          ['waist', 'Waist'],
-                        ] as const
-                      ).map(([id, label]) => (
-                        <button
-                          key={id}
-                          type="button"
-                          role="radio"
-                          aria-checked={underlay.start === id}
-                          className={cn(quietButton, underlay.start === id && 'border-flv-accent text-flv-accent')}
-                          onClick={() => startAt(id)}
-                        >
-                          Starts at the {label.toLowerCase()}
-                        </button>
-                      ))}
+              return (
+                <div key={entry.id} className="border-t border-flv-line last:border-b" data-testid={`sketch-method-${entry.id}`}>
+                  <h3>
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={panelId}
+                      className={cn(
+                        'flex min-h-11 w-full items-center gap-3 py-2 text-left font-body text-sm font-medium text-flv-ink',
+                        open && 'text-flv-accent',
+                      )}
+                      onClick={() => chooseMethod(entry.id)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'inline-flex size-6 shrink-0 items-center justify-center rounded-full border text-xs',
+                          open ? 'border-flv-accent bg-flv-accent text-white' : 'border-flv-line',
+                        )}
+                      >
+                        {index + 1}
+                      </span>
+                      <span className="flex-1">{entry.label}</span>
+                      <span aria-hidden="true" className="text-flv-muted">
+                        {open ? '−' : '+'}
+                      </span>
+                    </button>
+                  </h3>
+                  {open ? (
+                    <div id={panelId} className="flex flex-col gap-3 pb-4" data-testid="sketch-method-panel">
+                      <div className={cn('flex flex-col gap-1', chromeMutedClass())}>
+                        <p>{entry.guidance[0]}</p>
+                        <p>{entry.guidance[1]}</p>
+                      </div>
+                      {entry.id === 'digital' ? (
+                        <div className="flex flex-col gap-2" aria-label="Examples" role="group">
+                          <p className={chromeKickerClass()}>Start from an example</p>
+                          <div className="grid grid-cols-4 gap-2">
+                            {SKETCH_EXAMPLES.map((example) => (
+                              <button
+                                key={example.id}
+                                type="button"
+                                className="flex min-h-11 flex-col items-center gap-1 border border-flv-line bg-white p-1 font-body text-xs text-flv-ink hover:border-flv-ink"
+                                onClick={() => {
+                                  act({ type: 'replace', sketch: structuredClone(example.sketch) })
+                                  setSelected(null)
+                                }}
+                              >
+                                <ExampleThumb example={example} />
+                                {example.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      {entry.id === 'paper' ? (
+                        <div className="flex flex-col gap-2" data-testid="sketch-from-paper">
+                          <div role="group" aria-label="Sketch sheet" className="grid grid-cols-2 gap-2">
+                            <button type="button" className={quietButton} onClick={() => downloadSheet('a4')}>
+                              Sheet (A4)
+                            </button>
+                            <button type="button" className={quietButton} onClick={() => downloadSheet('letter')}>
+                              Sheet (US Letter)
+                            </button>
+                          </div>
+                          {photoInput('Upload your drawing')}
+                        </div>
+                      ) : null}
+                      {entry.id === 'photo' ? photoInput('Upload a photo') : null}
+                      {(entry.id === 'paper' || entry.id === 'photo') && underlay ? underlayControls(underlay) : null}
+                      {entry.id === 'digital' || entry.id === 'points' ? mirrorSwitch : null}
                     </div>
-                    <button type="button" className={quietButton} onClick={() => setUnderlay({ ...underlay, visible: !underlay.visible })}>
-                      {underlay.visible ? 'Hide photo' : 'Show photo'}
-                    </button>
-                    <button type="button" className={quietButton} onClick={() => setUnderlay(null)}>
-                      Remove photo
-                    </button>
-                  </div>
-                  <p className={chromeMutedClass()}>
-                    Drag the blue handles to line the drawing up on the figure: the top on the neck (or waist), the hem where it should fall. The outline’s
-                    points edit as usual.
-                  </p>
+                  ) : null}
                 </div>
-              ) : null}
-            </section>
-          ) : null}
-
-          <section className="flex flex-col gap-2" aria-label="Drawing tools">
-            <div className="flex flex-wrap items-center gap-2">
-              <div role="group" aria-label="Tool" className="flex">
-                {(
-                  [
-                    ['draw', 'Draw'],
-                    ['points', 'Add points'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={tool === id}
-                    className={choiceClass({ selected: tool === id })}
-                    onClick={() => setTool(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className={quietButton} disabled={history.past.length === 0} onClick={() => act({ type: 'undo' })}>
-                Undo
-              </button>
-              <button type="button" className={quietButton} disabled={history.future.length === 0} onClick={() => act({ type: 'redo' })}>
-                Redo
-              </button>
-              <button
-                type="button"
-                className={quietButton}
-                disabled={sketch.points.length === 0}
-                onClick={() => {
-                  act({ type: 'replace', sketch: emptySketch({ mirror: sketch.mirror }) })
-                  setSelected(null)
-                }}
-              >
-                Clear
-              </button>
-            </div>
-            <label className={cn('flex min-h-11 items-center justify-between gap-3', chromeTextClass())}>
-              <span className="flex flex-col">
-                Mirror the right half
-                <span className={chromeMutedClass()}>Off to draw each side differently.</span>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={sketch.mirror}
-                onChange={() => {
-                  act({ type: 'replace', sketch: toggleMirror({ sketch }) })
-                  setSelected(null)
-                }}
-                className="size-5 accent-flv-accent"
-              />
-            </label>
-            <p className={chromeMutedClass()}>
-              Drag a point to move it; tap it twice to make it smooth or a corner. With the keyboard: Tab to a point, arrows move it (Shift for 2 cm), S
-              smooths it, Delete removes it.
+              )
+            })}
+            <p className={cn('pt-3', chromeMutedClass())}>
+              With the keyboard: Tab to a point, arrows move it (Shift for 2 cm), S smooths it, Delete removes it.
             </p>
           </section>
 
@@ -453,9 +542,34 @@ export default function SketchStudio({
                 <PatternPreview pattern={reading.pattern} />
               </>
             ) : (
-              <p className="font-body text-sm text-flv-accent" data-testid="sketch-refusal">
-                {reading.message}
-              </p>
+              <>
+                <p className="font-body text-sm text-flv-accent" data-testid="sketch-refusal">
+                  {reading.mark?.label ? <strong className="font-medium">{reading.mark.label}: </strong> : null}
+                  {reading.message}
+                </p>
+                {reading.mark?.crossings?.length ? (
+                  <ul className="flex flex-col gap-2" aria-label="Loops" data-testid="sketch-loops">
+                    {reading.mark.crossings.map((at, index, all) => (
+                      <li key={`${at[0]},${at[1]}`}>
+                        <button
+                          type="button"
+                          className={quietButton}
+                          onClick={() => {
+                            const fixed = removeLoop({ sketch, at })
+
+                            if (fixed) {
+                              act({ type: 'replace', sketch: fixed })
+                              setSelected(null)
+                            }
+                          }}
+                        >
+                          {all.length > 1 ? `${index + 1} · Remove the loop` : 'Remove the loop'}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
             )}
           </section>
 
@@ -480,6 +594,7 @@ export default function SketchStudio({
               </p>
             ) : null}
           </footer>
+          <TopicFeedback topic="draw-a-garment" />
         </aside>
       </div>
     </dialog>
