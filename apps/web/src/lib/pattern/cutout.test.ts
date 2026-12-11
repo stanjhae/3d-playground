@@ -150,6 +150,7 @@ describe('patterns without holes are untouched', () => {
     'hoodie@1': '0b4c333c',
     'mixed@1': '2c7cdeb1',
     'overall@1': '493a3534',
+    'overall@2': '493a3534',
     'slip@1': 'bdfa5afa',
     'suit@1': '0bc1b56d',
     'tailored@1': '4ff8da19',

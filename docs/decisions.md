@@ -3,6 +3,14 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 11 Dec 2026: wrapped front and back for garments other than the tee (Phase 4)
+
+**Decided by:** the client's feedback (overall dress photo), plan Phase 4.2.
+
+- **A new template version per garment.** Wrapping changes every print UV, so each wrapped garment is a new version (`overall@2` first); designs on the old version keep their look until their author takes the upgrade, which keeps each mark's size and place on the cloth.
+- **Only where it unwraps cleanly.** `torsoFrame` was tuned on the tee. Each garment is checked by eye from the side with a stroke across the side seam, and one that distorts is left on its flat version with the reason recorded in `docs/template-manifest.md`.
+- **Shared pieces split at the seam.** Where a model's nodes mix front and back cloth (the overall), each triangle goes to the side whose centre line it is nearer round the body (`"torsoSplit"`).
+
 ## 11 Dec 2026: flat sides show colour only inside the garment (Phase 4)
 
 **Decided by:** the client's feedback (red dress photos), plan Phase 4.1.

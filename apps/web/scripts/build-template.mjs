@@ -18,6 +18,12 @@
 //   axis, seam on the inner side against the body, so filling the sleeve
 //   covers it all round (founder review, 16 Nov). Only the outer layer
 //   prints. Near the outer face it maps as the flat view did.
+// - Front and back may wrap round the body (`"wrap": "torso"`, tee @6),
+//   meeting at the side seams. Where both list the same pieces (a garment
+//   whose nodes mix front and back cloth, as the overall's do),
+//   `"torsoSplit": true` gives each triangle to the panel whose centre line
+//   it is nearer round the body: the front takes what lies within 90° of
+//   its centre line, the back the rest.
 // - `"sleeveAxis": "normals"` (tee @7) finds each sleeve's axis from its
 //   surface normals instead of the spread of its vertices, and
 //   `"sleeveFolds": true` prints a one-layer sleeve's fold flanks too (see
@@ -783,6 +789,8 @@ async function build({ piecesFile }) {
           if (panel.wrap === 'torso') {
             // The outer layer only: sides, shoulder tops and underarms print.
             if (dot(normal, torso.outward(mid)) < facingMin) continue
+            // Shared pieces: each side takes its own half, split at the side seams.
+            if (spec.torsoSplit && Math.abs(torso.angle(mid, view)) > Math.PI / 2) continue
             const angles = [a, b, c].map((vertex) => torso.angle(point(world, vertex), view))
             if (Math.max(...angles) - Math.min(...angles) > Math.PI) continue
           } else if (frame) {

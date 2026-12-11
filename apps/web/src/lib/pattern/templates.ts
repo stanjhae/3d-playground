@@ -153,6 +153,28 @@ function waistedDress(): Built {
   }
 }
 
+const overallRecipe: Recipe = {
+  patternVersion: 1,
+  build: () =>
+    upper({
+      spec: {
+        hemHalf: 330,
+        waist: { half: 210, y: 430 },
+        armpitHalf: 230,
+        armpitY: 560,
+        shoulderHalf: 140,
+        shoulderY: 860,
+        neckHalf: 100,
+        neckY: 880,
+        frontNeckDip: 220,
+        backNeckDip: 220,
+        neck: 'square',
+        armholeIn: 10,
+      },
+      fabric: 'denim',
+    }),
+}
+
 const RECIPES: Record<string, Recipe> = {
   'tee-crew-short@4': teeRecipe,
   // The same tee, its sleeve panels wrapped all round: wider sleeve frames.
@@ -262,27 +284,9 @@ const RECIPES: Record<string, Recipe> = {
       }),
   },
 
-  'overall@1': {
-    patternVersion: 1,
-    build: () =>
-      upper({
-        spec: {
-          hemHalf: 330,
-          waist: { half: 210, y: 430 },
-          armpitHalf: 230,
-          armpitY: 560,
-          shoulderHalf: 140,
-          shoulderY: 860,
-          neckHalf: 100,
-          neckY: 880,
-          frontNeckDip: 220,
-          backNeckDip: 220,
-          neck: 'square',
-          armholeIn: 10,
-        },
-        fabric: 'denim',
-      }),
-  },
+  'overall@1': overallRecipe,
+  // The same overall, its front and back wrapped round to the side seams (client, overall dress photo): wider body frames.
+  'overall@2': overallRecipe,
 
   'gown@1': {
     patternVersion: 1,

@@ -35,7 +35,7 @@ import { DRESS_V1 } from './templates/dress'
 import { GOWN_V1 } from './templates/gown'
 import { HOODIE_V1 } from './templates/hoodie'
 import { MIXED_V1 } from './templates/mixed'
-import { OVERALL_V1 } from './templates/overall'
+import { OVERALL_V2 } from './templates/overall-v2'
 import { SLIP_V1 } from './templates/slip'
 import { SUIT_V1 } from './templates/suit'
 import { TAILORED_V1 } from './templates/tailored'
@@ -112,7 +112,7 @@ const GARMENTS: Record<string, TemplateManifest> = {
   dress: DRESS_V1,
   trousers: TROUSERS_V1,
   slip: SLIP_V1,
-  overall: OVERALL_V1,
+  overall: OVERALL_V2,
   gown: GOWN_V1,
   coat: COAT_V1,
   suit: SUIT_V1,

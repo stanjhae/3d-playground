@@ -9,6 +9,7 @@ import { MIXED_V1 } from './templates/mixed.ts'
 import { SLIP_V1 } from './templates/slip.ts'
 import { COAT_V1 } from './templates/coat.ts'
 import { OVERALL_V1 } from './templates/overall.ts'
+import { OVERALL_V2 } from './templates/overall-v2.ts'
 import { GOWN_V1 } from './templates/gown.ts'
 import { SUIT_V1 } from './templates/suit.ts'
 import { TAILORED_V1 } from './templates/tailored.ts'
@@ -285,7 +286,7 @@ const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   mixed: { 1: MIXED_V1 },
   slip: { 1: SLIP_V1 },
   coat: { 1: COAT_V1 },
-  overall: { 1: OVERALL_V1 },
+  overall: { 1: OVERALL_V1, 2: OVERALL_V2 },
   gown: { 1: GOWN_V1 },
   suit: { 1: SUIT_V1 },
   tailored: { 1: TAILORED_V1 },

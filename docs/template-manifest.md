@@ -129,6 +129,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `tee-crew-short@4` | front, back, left/right sleeve | `public/models/tee-real.glb` (`templates/tee.pieces.json`); new tee designs pin it, and `@1`–`@3` designs keep the procedural tee |
 | `mixed@1`, `coat@1`, `suit@1`, `tailored@1` | front, back, left/right sleeve | `public/models/<id>.glb` (`templates/<id>.pieces.json`) |
 | `slip@1`, `overall@1`, `gown@1` | front, back | `public/models/slip.glb`, `overall.glb`, `garment-print.glb` |
+| `overall@2` | front, back, wrapped round the body | `public/models/overall-v2.glb` (`templates/overall-v2.pieces.json`); see below |
 | `vest@1`, `dress@1`, `trousers@1` | front, back | `public/models/vest.glb`, `dress.glb`, `trousers.glb`, baked from their pattern recipes (see "Baked from a pattern") |
 | `crop@1` | front, back, left/right sleeve | `public/models/crop.glb`, baked from its pattern recipe |
 
@@ -165,6 +166,16 @@ On `@6` the wearer's right sleeve left 9.1% of its cloth unprinted against 4.7% 
 - **Mirror images** (`"mirrorSleeves": true`). The right sleeve is unrolled in the left's handedness and flipped across, and the two share one box, so panel x = u on the right sleeve is the mirror of 1 − u on the left, the seam's overlap at the back of both. Both are 37.4 × 25.4 cm. In the studio the two traced outlines are averaged into one, the right's flipped across (`cleanSleevePair` in `src/lib/panel-shape.ts`), so both tabs and the flat templates show the same smooth sleeve.
 - **Versions.** New tee designs pin `@7`. Designs on `@6` and earlier keep their look until their author takes the upgrade (`TemplateUpgradeBanner`). Between real-tee versions with print-space frames, `physicalMapping` maps each point through both frames, so a mark keeps its size and place on the cloth; from `@5` and `@6` a sleeve mark moves to where it sat on the cloth but keeps its shape as drawn, so it now reads the right way up. Front and back marks don't move. `@4`–`@6`'s GLBs are untouched (`glb-templates.test.ts`). The pattern template has a `@7` entry with the same recipe and the new sleeve frames.
 - **Evidence.** `docs/evidence/sleeves-v7-left-right.png`: both sleeves filled, from each side.
+
+## `overall@2`: the sides print (11 Dec)
+
+On `@1` the overall's front and back were flat views (`FACING_MIN` 0.2), so the cloth turning toward the side seams was squeezed into the panel's last few pixels or not printed: about 54% of the outward-facing cloth at the sides took print (client, overall dress photo). `@2` is the same model (`public/models/overall-v2.glb`, built from `@1`'s GLB by `templates/overall-v2.pieces.json`), wrapped as the tee's `@6` is:
+
+- **Front and back wrap round the body** (`"wrap": "torso"`, `"facingMin": 0.05`, `"padding": 16`, `"frames": true`). 99.9% of the outward-facing cloth prints in every band round the body, the sides included (`glb-templates.test.ts`).
+- **Split at the side seams** (`"torsoSplit": true`, new in `build-template.mjs`). The overall's mesh nodes mix front and back cloth, and both panels list all of them; on `@1` the flat facing test kept them apart. Wrapped, every outward-facing triangle faces "out", so each triangle now goes to the panel whose centre line it is within 90° of round the body. The model's front and back pieces meet at about that angle, so the split falls on the side seam.
+- **Panels.** 100.5 × 102.0 cm (front) and 94.8 × 104.3 cm (back) unrolled, against 49.5 × 104.5 and 49.3 × 104.5 flat; 10.2 px per cm at one shared scale. A gathered skirt is wide round the hem, so the panels are nearly square.
+- **The bib is the front's face.** The print face (`print-face.ts`) and print spots are measured as for the tee: at chest height the front is the bib, a fifth of the wrapped panel, so a word placed for you is fitted to the bib.
+- **Versions.** New overall designs pin `@2`; designs on `@1` keep their look until their author takes the upgrade (`TemplateUpgradeBanner`), which keeps each mark's size and place on the cloth. `@1`'s GLB is untouched. The pattern template and the shape map have `@2` entries with the same recipe.
 
 ### Atlas bleed (atlas compiler 2)
 

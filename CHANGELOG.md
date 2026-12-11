@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- **The overall dress's sides print** (`overall@2`, client): front and back wrap round the body to the side seams as the tee's do, so a stroke, fill or pattern carries round the side instead of being squeezed or left bare there. Designs on `@1` keep their look until upgraded.
+
 ### Changed
 - **Colour only inside the garment** (client, red dress): the flat sides, Download image's sheet, the tech pack and the virtual shoot's flats clip cloth colour, pattern and prints to each side's shape, with a plain neutral outside instead of a veil over a filled box. A stroke drawn off the edge shows as a faint grey shadow while drawing and goes when it ends. Every side's outline is now stored per template (`panel-outlines.gen.ts`), so a sheet clips even before the model loads.
 

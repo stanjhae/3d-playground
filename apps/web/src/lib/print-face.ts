@@ -33,6 +33,8 @@ export const PRINT_FACES: Readonly<Record<string, Partial<Record<PanelId, PrintF
   // Wrapped round the body to the side seams.
   'tee-crew-short@6': { front: { x0: 0.376, x1: 0.825 }, back: { x0: 0.25, x1: 0.821 } },
   'tee-crew-short@7': { front: { x0: 0.376, x1: 0.825 }, back: { x0: 0.25, x1: 0.821 } },
+  // Wrapped too (client, overall dress photo). At chest height the front is the bib.
+  'overall@2': { front: { x0: 0.401, x1: 0.6 }, back: { x0: 0.35, x1: 0.673 } },
 })
 
 /**
@@ -76,6 +78,7 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
   'slip@1': { front: { y: 0.78, top: 0.86, bottom: 0.03 }, back: { y: 0.78, top: 0.86, bottom: 0.03 } },
   'coat@1': { front: { y: 0.64, top: 0.94, bottom: 0.1 }, back: { y: 0.64, top: 0.94, bottom: 0.11 }, ...SLEEVES },
   'overall@1': { front: { y: 0.74, top: 0.88, bottom: 0.04 }, back: { y: 0.74, top: 0.88, bottom: 0.04 } },
+  'overall@2': { front: { y: 0.709, top: 0.811, bottom: 0.042 }, back: { y: 0.745, top: 0.878, bottom: 0.04 } },
   'gown@1': { front: { y: 0.84, top: 0.94, bottom: 0.02 }, back: { y: 0.83, top: 0.94, bottom: 0.02 } },
   'suit@1': { front: { y: 0.74, top: 0.96, bottom: 0.04 }, back: { y: 0.74, top: 0.96, bottom: 0.04 }, ...SLEEVES },
   'tailored@1': { front: { y: 0.82, top: 0.97, bottom: 0.26 }, back: { y: 0.83, top: 0.97, bottom: 0.26 }, ...SLEEVES },

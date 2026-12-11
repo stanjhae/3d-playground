@@ -1,5 +1,5 @@
 import { NodeIO } from '@gltf-transform/core'
-import { KHRDracoMeshCompression } from '@gltf-transform/extensions'
+import { ALL_EXTENSIONS, KHRDracoMeshCompression } from '@gltf-transform/extensions'
 import { describe, expect, test } from 'vitest'
 
 import { createEmptyCanonicalDocument, validateCanonicalDocument } from '../canonical-document'
@@ -17,6 +17,7 @@ import { COAT_V1 } from './coat'
 import { GOWN_V1 } from './gown'
 import { MIXED_V1 } from './mixed'
 import { OVERALL_V1 } from './overall'
+import { OVERALL_V2 } from './overall-v2'
 import { SLIP_V1 } from './slip'
 import { SUIT_V1 } from './suit'
 import { TAILORED_V1 } from './tailored'
@@ -50,7 +51,7 @@ const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: SUIT_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: TAILORED_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SLIP_V1, panels: ['front', 'back'] },
-  { manifest: OVERALL_V1, panels: ['front', 'back'] },
+  { manifest: OVERALL_V2, panels: ['front', 'back'] },
   { manifest: GOWN_V1, panels: ['front', 'back'] },
   // Roadmap D1: baked from their pattern recipes.
   { manifest: VEST_V1, panels: ['front', 'back'] },
@@ -485,5 +486,109 @@ describe.each(BAKED)('$manifest.id@$manifest.version (baked from its recipe)', (
     const bytes = await readBytes({ path: `public${manifest.geometry.file}` })
     // scripts/budgets.json glbPerTemplateKiB
     expect(bytes.byteLength / 1024).toBeLessThanOrEqual(1228.8)
+  })
+})
+
+/**
+ * The share of a model's outward-facing cloth that prints, by area, in bands
+ * of angle round the body from the nearer of the front's and back's centre
+ * lines: the middle (under 50°), the flanks (50–75°) and the sides (75–105°,
+ * the side seams). The inner layer of a two-sided shell faces in and isn't
+ * counted. Only `body*` nodes (not buckles and other hardware).
+ */
+async function printedRoundBody({ file }: { file: string }) {
+  // @ts-expect-error untyped CommonJS module
+  const draco3d = (await import('draco3dgltf')) as { default: { createDecoderModule: () => Promise<unknown> } }
+  const io = new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'draco3d.decoder': await draco3d.default.createDecoderModule() })
+  const document = await io.readBinary(await readBytes({ path: `public${file}` }))
+  type Point = readonly [number, number, number]
+  const triangles: { corners: [Point, Point, Point]; printed: boolean }[] = []
+
+  for (const node of document.getRoot().listNodes()) {
+    if (!node.getName().startsWith('body')) continue
+    const m = node.getWorldMatrix()
+    for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
+      const position = primitive.getAttribute('POSITION')!
+      const uv = primitive.getAttribute('TEXCOORD_1')!
+      const indices = primitive.getIndices()!.getArray()!
+      const world = (index: number): Point => {
+        const [x, y, z] = position.getElement(index, [0, 0, 0]) as [number, number, number]
+        return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]
+      }
+      for (let corner = 0; corner < indices.length; corner += 3) {
+        triangles.push({
+          corners: [world(indices[corner]!), world(indices[corner + 1]!), world(indices[corner + 2]!)],
+          printed: uv.getElement(indices[corner]!, [0, 0])[0]! >= 0,
+        })
+      }
+    }
+  }
+
+  const extent = triangles.reduce(
+    (box, { corners }) => corners.reduce((inner, [x, , z]) => [Math.min(inner[0], x), Math.max(inner[1], x), Math.min(inner[2], z), Math.max(inner[3], z)], box),
+    [Infinity, -Infinity, Infinity, -Infinity],
+  )
+  const cx = (extent[0]! + extent[1]!) / 2
+  const cz = (extent[2]! + extent[3]!) / 2
+  const bands = { middle: [0, 50], flanks: [50, 75], sides: [75, 105] } as const
+  const sums: Record<string, { area: number; printed: number }> = {}
+
+  for (const { corners: [a, b, c], printed } of triangles) {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const
+    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const
+    const twice = Math.hypot(...normal)
+    const mid = [(a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3] as const
+    const out = Math.hypot(mid[0] - cx, mid[1] - cz)
+    if (!twice || !out || (normal[0] * (mid[0] - cx) + normal[2] * (mid[1] - cz)) / (twice * out) < 0.3) continue
+    const degrees = (Math.abs(Math.atan2(mid[0] - cx, mid[1] - cz)) * 180) / Math.PI
+    const fromCentre = Math.min(degrees, 180 - degrees)
+    for (const [name, [low, high]] of Object.entries(bands)) {
+      if (fromCentre < low || fromCentre >= high) continue
+      const entry = (sums[name] ??= { area: 0, printed: 0 })
+      entry.area += twice / 2
+      if (printed) entry.printed += twice / 2
+    }
+  }
+
+  return Object.fromEntries(Object.entries(sums).map(([name, { area, printed }]) => [name, printed / area])) as Record<keyof typeof bands, number>
+}
+
+describe('overall@2: the sides print (client, overall dress photo)', () => {
+  test('front and back wrap round the body to the side seams, where @1 left nearly half of each side bare', async () => {
+    const v1 = await printedRoundBody({ file: OVERALL_V1.geometry.file })
+    const v2 = await printedRoundBody({ file: OVERALL_V2.geometry.file })
+
+    // @1 printed flat views: the cloth turned toward the side seams fell away.
+    expect(v1.sides).toBeLessThan(0.6)
+    expect(v1.flanks).toBeLessThan(0.9)
+    // @2 prints all the way round.
+    for (const band of ['middle', 'flanks', 'sides'] as const) expect(v2[band], band).toBeGreaterThan(0.99)
+  }, 30_000)
+
+  test('each panel is unrolled seam to seam and carries its print-space frame, the back spanning the front\'s', () => {
+    const { front, back } = OVERALL_V2.regions
+    for (const panel of ['front', 'back'] as const) {
+      expect(OVERALL_V1.regions[panel]!.notes[0]).toMatch(/^Planar print/)
+      expect(OVERALL_V2.regions[panel]!.notes[0]).toMatch(/^Wrapped round the body/)
+      expect(OVERALL_V2.regions[panel]!.surface!.panelAspect).toBeGreaterThan(OVERALL_V1.regions[panel]!.surface!.panelAspect)
+      expect(OVERALL_V2.regions[panel]!.renderPanel).toBe(OVERALL_V1.regions[panel]!.renderPanel)
+      expect(OVERALL_V2.regions[panel]!.renderMirrorX).toBe(OVERALL_V1.regions[panel]!.renderMirrorX)
+    }
+    expect(front!.frame!.x0).toBeLessThan(0)
+    expect(front!.frame!.x1).toBeGreaterThan(0)
+    expect([back!.frame!.x0, back!.frame!.x1]).toEqual([front!.frame!.x0, front!.frame!.x1])
+    expect(back!.uv.u0 * 2048).toBeGreaterThanOrEqual(16 - 1e-3)
+  })
+})
+
+describe('overall@1, kept for the designs pinned to it', () => {
+  test('still resolves, and its GLB is unchanged', async () => {
+    expect(resolveTemplate({ id: 'overall', version: 1 })).toEqual({ ok: true, manifest: OVERALL_V1 })
+    const digest = await crypto.subtle.digest('SHA-256', await readBytes({ path: `public${OVERALL_V1.geometry.file}` }))
+    const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    expect(sha256).toBe(OVERALL_V1.geometry.sha256)
   })
 })

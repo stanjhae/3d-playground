@@ -153,7 +153,8 @@ describe('print faces: what a picture shows of a wrapped panel', () => {
         // To a strip's width: the numbers are rounded from these.
         expect(Math.abs(face.x0 - measured.x0), `${panel} x0`).toBeLessThan(1 / BINS)
         expect(Math.abs(face.x1 - measured.x1), `${panel} x1`).toBeLessThan(1 / BINS)
-        expect(face.x1 - face.x0, panel).toBeGreaterThan(0.4)
+        // A tee's chest is most of its front; an overall's is its bib, a fifth of a panel wrapped seam to seam.
+        expect(face.x1 - face.x0, panel).toBeGreaterThan(id === 'overall' ? 0.15 : 0.4)
       }
     })
   }
