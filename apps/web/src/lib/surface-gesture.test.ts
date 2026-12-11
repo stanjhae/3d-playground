@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { drawStageNote, isTapStroke, surfaceGesture } from './surface-gesture'
+import { drawStageNote, isPlacementTap, placeTextPrompt, isTapStroke, surfaceGesture } from './surface-gesture'
 
 describe('surfaceGesture', () => {
   it('inks only with the Draw tool on', () => {
@@ -72,5 +72,30 @@ describe('drawStageNote (client clip 2, 11 Dec)', () => {
   it('with a mouse, Orbit is for turning, and says how to draw again', () => {
     expect(drawStageNote({ preset: 'threeQuarter', label: '3/4', touch: false })).toBe('Drawing on the 3/4 view. Pick Orbit to turn the garment.')
     expect(drawStageNote({ preset: 'orbit', label: 'Orbit', touch: false })).toBe('Orbit turns the garment. Pick a view, such as Front, to draw on it.')
+  })
+})
+
+describe('isPlacementTap (client clip 3, 11 Dec)', () => {
+  it('a quick press that stays put places the word', () => {
+    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 104, y: 103 }, elapsedMs: 200 })).toBe(true)
+  })
+
+  it('a swipe turns the garment instead', () => {
+    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 160, y: 100 }, elapsedMs: 200 })).toBe(false)
+  })
+
+  it('a long rest is not a tap', () => {
+    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 100, y: 100 }, elapsedMs: 900 })).toBe(false)
+  })
+})
+
+describe('placeTextPrompt (client clip 3, 11 Dec)', () => {
+  it('says where to tap, in words for the pointer', () => {
+    expect(placeTextPrompt({ touch: true, hasWord: true })).toBe('Tap the garment where the text goes.')
+    expect(placeTextPrompt({ touch: false, hasWord: true })).toBe('Click the garment where the text goes.')
+  })
+
+  it('with nothing typed yet, asks for the word first', () => {
+    expect(placeTextPrompt({ touch: true, hasWord: false })).toBe('Type your text, then tap the garment where it goes.')
   })
 })

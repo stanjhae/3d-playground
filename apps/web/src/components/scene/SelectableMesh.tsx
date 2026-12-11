@@ -15,7 +15,7 @@ import {
 import { followClothDrag } from '../../lib/cloth-drag-follow'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
-import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
+import { isPlacementTap, isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { pickTappedLayer } from '../../lib/tap-pick'
 import { acceptsPointer } from '../../lib/palm-rejection'
 import { claimDrawingPointer, isOtherPointer } from '../../lib/pointer-owner'
@@ -27,6 +27,7 @@ import {
   placedType,
 } from '../../lib/layer-hit'
 import { DEFAULT_PANEL_UV, uvToPanelPoint } from '../../lib/panel-uv'
+import type { PanelId } from '../../lib/design-document'
 import { SELECTION_COLOR, isOpenClothMesh, meshOutlineVisible } from '../../lib/selection-chrome'
 
 function pointerUv({
@@ -53,6 +54,42 @@ const clothMeshes = new Set<Mesh>()
 let strokeLetsGo = false
 /** With Draw on, the item under the stroke's first press: a tap on it picks it (`tap-pick.ts`). */
 let strokeTapPick: string | null = null
+
+/**
+ * A word waiting to be placed by a tap on the cloth: it goes on when the
+ * press lets go without moving (`isPlacementTap`), so a finger that drags
+ * turns the garment instead (client clip 3, 11 Dec). The word stays armed.
+ */
+let pendingPlace: { pointerId: number; x: number; y: number; at: number; panel: PanelId; px: number; py: number } | null = null
+
+/** Places the waiting word if this release was a tap on the spot it was pressed. */
+function finishPlacement(event: PointerEvent) {
+  const pending = pendingPlace
+
+  if (!pending || pending.pointerId !== event.pointerId) {
+    return
+  }
+
+  pendingPlace = null
+
+  if (event.type !== 'pointerup' || clothGestureActive()) {
+    return
+  }
+
+  if (!isPlacementTap({ from: pending, to: { x: event.clientX, y: event.clientY }, elapsedMs: performance.now() - pending.at })) {
+    return
+  }
+
+  const state = useEditorStore.getState()
+  const word = state.paintTool === 'type' && state.designTool === 'text' ? placedType({ typeDraft: state.typeDraft }) : null
+
+  if (!word) {
+    return
+  }
+
+  state.setPaintPanel({ paintPanel: pending.panel })
+  state.addText({ content: word, panel: pending.panel, x: pending.px, y: pending.py, face: state.textFace, scale: state.textScale })
+}
 
 /** Ends the cloth's stroke: a tap on an item picks it, a tap that only let go leaves no dot. */
 function finishClothStroke({ cancel, pointerType }: { cancel: boolean; pointerType: string }) {
@@ -96,8 +133,6 @@ export function SelectableMesh({
   const rotateView = useEditorStore((state) => state.rotateView)
   const orbiting = useEditorStore((state) => state.cameraPreset === 'orbit')
   const typeDraft = useEditorStore((state) => state.typeDraft)
-  const textFace = useEditorStore((state) => state.textFace)
-  const textScale = useEditorStore((state) => state.textScale)
   // Template-built garments carry their own panel rectangles (absent: the tee's).
   const panelUv = useEditorStore((state) => state.document.panelUv)
   const startStroke = useEditorStore((state) => state.startStroke)
@@ -105,7 +140,6 @@ export function SelectableMesh({
   const endStroke = useEditorStore((state) => state.endStroke)
   const cancelStroke = useEditorStore((state) => state.cancelStroke)
   const discardStroke = useEditorStore((state) => state.discardStroke)
-  const addText = useEditorStore((state) => state.addText)
   const selectLayer = useEditorStore((state) => state.selectLayer)
   const startLayerEdit = useEditorStore((state) => state.startLayerEdit)
   const endLayerEdit = useEditorStore((state) => state.endLayerEdit)
@@ -149,6 +183,8 @@ export function SelectableMesh({
     }
 
     function finishClothPointer(event: PointerEvent) {
+      finishPlacement(event)
+
       if (isOtherPointer({ pointerId: event.pointerId })) {
         return
       }
@@ -263,6 +299,22 @@ export function SelectableMesh({
           return
         }
 
+        if (gesture === 'place-text' && word) {
+          // Placed on release, if this press turns out to be a tap; a drag
+          // turns the garment. Only the nearest cloth takes it, not one behind.
+          event.stopPropagation()
+          pendingPlace = {
+            pointerId: event.nativeEvent.pointerId,
+            x: event.nativeEvent.clientX,
+            y: event.nativeEvent.clientY,
+            at: performance.now(),
+            panel: point.panel,
+            px: point.x,
+            py: point.y,
+          }
+          return
+        }
+
         // The page is held still by `holdPage`: R3F's own listener is passive.
         event.stopPropagation()
 
@@ -276,18 +328,6 @@ export function SelectableMesh({
         }
 
         setPaintPanel({ paintPanel: point.panel })
-
-        if (gesture === 'place-text' && word) {
-          addText({
-            content: word,
-            panel: point.panel,
-            x: point.x,
-            y: point.y,
-            face: textFace,
-            scale: textScale,
-          })
-          return
-        }
 
         if (gesture === 'drag-layer' && hit) {
           selectLayer({ selectedLayerId: hit.id })

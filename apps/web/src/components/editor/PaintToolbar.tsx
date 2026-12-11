@@ -1,12 +1,12 @@
 import { useId, useRef, useState } from 'react'
 
 import { textInkFor } from '../../lib/cloth-color'
-import { Brush, Eraser, ImagePlus, PaintBucket, Rotate3d, Trash2 } from 'lucide-react'
+import { Brush, Eraser, ImagePlus, PaintBucket, Pointer, Rotate3d, Trash2 } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { isCanonicalGarment } from '../../lib/concept-flags'
-import { useEditorStore } from '../../lib/editor-store'
+import { useEditorStore, type CameraPreset } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { garmentPanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
@@ -24,11 +24,14 @@ import {
   UPLOAD_ACCEPT,
 } from '../../lib/prepare-upload'
 import { UploadsTray } from './UploadsTray'
+import { cameraBarPresets } from './CameraPresetBar'
+import { placeTextPrompt } from '../../lib/surface-gesture'
+import { useTouchFirst } from '../../lib/viewport'
 import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ProColour } from './ProColour'
 import { Swatch } from '../ui/Swatch'
-import { Button } from '../ui/Button'
+import { Button, buttonClass } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
@@ -84,6 +87,37 @@ export function PaintToolbar({
   const addText = useEditorStore((state) => state.addText)
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const fileRef = useRef<HTMLInputElement | null>(null)
+  const touch = useTouchFirst()
+  // What Add text just did, said as graphics say it (client clip 3: the box
+  // cleared and nothing said the word went on). Shown while it stays picked.
+  const [addedWord, setAddedWord] = useState<{ layerId: string; message: string } | null>(null)
+  const addedWordStillSelected = useEditorStore((state) => addedWord !== null && state.selectedLayerId === addedWord.layerId)
+
+  function addWord() {
+    const word = typeDraft.trim()
+
+    if (!word) {
+      return
+    }
+
+    addText({ content: typeDraft, face: textFace, scale: textScale })
+    const state = useEditorStore.getState()
+    const layer = state.document.layers.find((entry) => entry.id === state.selectedLayerId)
+    const panel = layer && 'panel' in layer ? layer.panel : state.paintPanel
+    const side = garmentPanels({ garmentId: state.garmentId }).find((entry) => entry.id === panel)?.label ?? HOUSE_COPY.front
+    setAddedWord(
+      state.selectedLayerId
+        ? { layerId: state.selectedLayerId, message: `${word} added to the ${side.toLowerCase()}. Drag it on the garment to move it.` }
+        : null,
+    )
+    // Turn the 3D garment to where the word went, so it is seen going on.
+    const views = cameraBarPresets({ garmentId: state.garmentId }).map((preset) => preset.id as string)
+    const facing = state.cameraPreset === panel || (panel === 'front' && state.cameraPreset === 'threeQuarter')
+
+    if (!facing && views.includes(panel)) {
+      state.setCameraPreset({ cameraPreset: panel as CameraPreset })
+    }
+  }
   const [artworkError, setArtworkError] = useState<string | null>(null)
   // First upload in this browser for this account: asked once whether the
   // artwork is theirs to use. A dropped file waits here for the answer.
@@ -491,7 +525,7 @@ export function PaintToolbar({
                   }
 
                   event.preventDefault()
-                  addText({ content: typeDraft, face: textFace, scale: textScale })
+                  addWord()
                 }}
                 placeholder={HOUSE_COPY.type}
                 // Esc here lets go of the word just placed (studio keys); other fields keep their Esc.
@@ -499,27 +533,45 @@ export function PaintToolbar({
                 className="min-h-11 min-w-0 flex-1 border border-flv-line bg-flv-paper px-3 font-body text-sm text-flv-ink"
               />
             </label>
-            {/* A plain Add, so placing a word never depends on knowing Enter. */}
+            {/* A plain Add, so placing a word never depends on knowing Enter: the main action (client photo 9). */}
             <button
               type="button"
               disabled={!typeDraft.trim()}
-              onClick={() => addText({ content: typeDraft, face: textFace, scale: textScale })}
-              className={cn(toolButtonClass({ selected: false }), 'flex-1 disabled:opacity-50')}
+              onClick={addWord}
+              className={cn(buttonClass({ variant: 'primary' }), 'flex-1 rounded-none')}
             >
               {HOUSE_COPY.addText}
             </button>
             <button
               type="button"
               onClick={() => {
-                setPaintTool({ paintTool: 'type' })
+                setPaintTool({ paintTool: paintTool === 'type' ? 'brush' : 'type' })
               }}
               aria-pressed={paintTool === 'type'}
-              data-tip={HOUSE_COPY.typeHint}
-              className={cn(toolButtonClass({ selected: paintTool === 'type' }), 'flex-1')}
+              className={cn(
+                'inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 border-2 px-3 font-body text-sm font-medium',
+                paintTool === 'type' ? 'border-flv-accent bg-flv-soft text-flv-accent' : 'border-flv-ink bg-white text-flv-ink hover:border-flv-accent hover:text-flv-accent',
+              )}
             >
+              <Pointer aria-hidden className="size-4" />
               {HOUSE_COPY.tapToPlace}
             </button>
           </div>
+          {paintTool === 'type' ? (
+            // While armed, say plainly what to do next, on the page and to a reader.
+            <p
+              role="status"
+              data-place-prompt
+              className="border-l-4 border-flv-accent bg-flv-soft px-3 py-2 font-body text-sm font-medium text-flv-ink"
+            >
+              {placeTextPrompt({ touch, hasWord: Boolean(typeDraft.trim()) })}
+            </p>
+          ) : null}
+          {addedWord && addedWordStillSelected ? (
+            <p role="status" data-text-added className={cn(chromeTextClass(), 'text-flv-ink')}>
+              {addedWord.message}
+            </p>
+          ) : null}
           {/* Each font named in itself (tester, 22 Nov: more fonts to choose from). */}
           <div role="group" aria-label="Font" className="grid grid-cols-2 gap-2">
             {TEXT_FACES.map((face) => {

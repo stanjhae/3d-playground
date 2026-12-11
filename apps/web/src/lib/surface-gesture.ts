@@ -92,3 +92,36 @@ export function drawStageNote({ preset, label, touch }: { preset: string; label:
 
   return preset === 'orbit' ? ORBIT_DRAW_NOTE : `Drawing on ${side}. Pick Orbit to turn the garment.`
 }
+
+/** How far (px) and how long (ms) a press may go and still be a tap that places something, as trims do. */
+export const PLACE_TAP_PX = 6
+export const PLACE_TAP_MS = 700
+
+/**
+ * A press that places a word on the 3D garment: taken on release, so a
+ * finger that moves turns the garment instead of dropping the word where
+ * the turn began (client clip 3, 11 Dec).
+ */
+export function isPlacementTap({
+  from,
+  to,
+  elapsedMs,
+}: {
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+  elapsedMs: number
+}) {
+  return Math.hypot(to.x - from.x, to.y - from.y) <= PLACE_TAP_PX && elapsedMs <= PLACE_TAP_MS
+}
+
+/**
+ * Shown on the stage and under the text buttons while Tap to place is on:
+ * it used to explain itself only in a hover tooltip, which a phone never
+ * shows (client clip 3, 11 Dec).
+ */
+export function placeTextPrompt({ touch, hasWord }: { touch: boolean; hasWord: boolean }) {
+  const verb = touch ? 'tap' : 'click'
+  return hasWord
+    ? `${touch ? 'Tap' : 'Click'} the garment where the text goes.`
+    : `Type your text, then ${verb} the garment where it goes.`
+}

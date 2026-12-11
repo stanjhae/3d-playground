@@ -7,7 +7,7 @@ import { showsPaintPane } from '../../lib/create-steps'
 import { sleevePanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { chromeTextClass } from '../../lib/studio-chrome'
-import { drawStageNote } from '../../lib/surface-gesture'
+import { drawStageNote, placeTextPrompt } from '../../lib/surface-gesture'
 import { useTouchFirst } from '../../lib/viewport'
 import { RadioGroup } from '../ui/RadioGroup'
 import { ColourwaySwitch } from './ColourwaysPanel'
@@ -56,9 +56,19 @@ export function CameraPresetBar({
   // how to turn the garment (client clip 2, 11 Dec).
   const drawing = useEditorStore((state) => state.designTool === 'draw' && !state.rotateView && showsPaintPane({ step: state.createStep }))
   const touch = useTouchFirst()
-  const note = drawing
-    ? drawStageNote({ preset: cameraPreset, label: presets.find((preset) => preset.id === cameraPreset)?.label ?? '', touch })
-    : null
+  // Tap to place on: the stage says where to tap (client clip 3, 11 Dec).
+  const placing = useEditorStore((state) =>
+    state.designTool === 'text' && state.paintTool === 'type' && showsPaintPane({ step: state.createStep })
+      ? state.typeDraft.trim().length > 0
+        ? 'word'
+        : 'empty'
+      : null,
+  )
+  const note = placing
+    ? placeTextPrompt({ touch, hasWord: placing === 'word' })
+    : drawing
+      ? drawStageNote({ preset: cameraPreset, label: presets.find((preset) => preset.id === cameraPreset)?.label ?? '', touch })
+      : null
 
   return (
     // Laid over the stage: the garment is framed clear of it (`useStageFit`).
@@ -68,7 +78,8 @@ export function CameraPresetBar({
       {note ? (
         // Above the bar, out of the layout and the pointer's way.
         <p
-          data-draw-stage-note
+          data-draw-stage-note={drawing && !placing ? '' : undefined}
+          data-place-stage-note={placing ? '' : undefined}
           data-orbit-note={cameraPreset === 'orbit' ? '' : undefined}
           role="status"
           className="pointer-events-none absolute inset-x-0 bottom-full mb-1.5 text-center font-body text-sm font-medium text-flv-ink"

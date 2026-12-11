@@ -513,3 +513,62 @@ test('Draw on the 3D garment: choosing it on Orbit picks a view, two fingers tur
 
   await expect.poll(() => savedStrokes({ page }), { timeout: 30_000 }).toHaveLength(1)
 })
+
+test('a word goes on by Add text, and by Tap to place and a tap on the 3D garment', async ({ page }) => {
+  // Client clip 3 and photo 9 (11 Dec): text did not work on a phone.
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-text' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+  const words = async () => {
+    await expectSaved({ page })
+    const designId = new URL(page.url()).searchParams.get('cloud')!
+    return page.evaluate(async (id) => {
+      const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
+      const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+      const { head } = await response.json()
+      type Layer = { kind: string; content?: string }
+      return (head.content.panels.front.layers as Layer[]).filter((layer) => layer.kind === 'text').map((layer) => layer.content)
+    }, designId)
+  }
+
+  await chooseTool({ page, tool: 'Text' })
+  const field = page.getByRole('textbox', { name: 'Your text' })
+
+  // Add text: the word lands on the front, and a line says so.
+  await field.fill('HELLO')
+  await page.getByRole('button', { name: 'Add text', exact: true }).tap()
+  await expect(page.locator('[data-text-added]')).toContainText('HELLO added to the front')
+  await expect.poll(words, { timeout: 30_000 }).toEqual(['HELLO'])
+
+  // Tap to place: a clear prompt, then a tap on the garment puts the word there.
+  const garment = page.getByRole('radio', { name: '3D view' })
+
+  if (await garment.isVisible()) {
+    await garment.tap()
+  }
+
+  await expect(page.locator(STUDIO_STAGE)).toBeVisible()
+  await field.fill('WORLD')
+  await page.getByRole('button', { name: 'Tap to place' }).tap()
+  await expect(page.getByText('Tap the garment where the text goes').first()).toBeVisible()
+  await page.waitForTimeout(1200)
+  const spot = await clothPoint({ page, panel: 'front', x: 0.5, y: 0.75 })
+  expect(spot, 'the front is in view').not.toBeNull()
+  const touch = await fingers({ page })
+
+  // A swipe that starts on the garment turns it and places nothing; the word stays armed.
+  await touch.swipe([{ from: spot!, to: { x: spot!.x + 60, y: spot!.y } }], 8)
+  await page.waitForTimeout(1500)
+  expect(await words()).toEqual(['HELLO'])
+  await expect(page.getByRole('button', { name: 'Tap to place' })).toHaveAttribute('aria-pressed', 'true')
+
+  // Clear of HELLO (a press on a placed word takes hold of it).
+  const again = await clothPoint({ page, panel: 'front', x: 0.3, y: 0.85 })
+  expect(again, 'the front is still in view').not.toBeNull()
+  await touch.tap(again!)
+  await expect.poll(async () => (await words()).sort(), { timeout: 30_000 }).toEqual(['HELLO', 'WORLD'])
+})
