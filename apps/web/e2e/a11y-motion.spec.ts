@@ -102,6 +102,17 @@ test('the studio’s 3D view and a figure tried on hold still, and its controls 
   // No intro swing: the view is already settled.
   const scene = page.getByRole('img', { name: /^3D preview: / })
   await expect(scene).toBeVisible()
+  // A new design opens on Garment (11 Dec), so picking Draw brings the flat
+  // sides in and the stage re-seats once, in one step, as the layout
+  // settles. Once still, it must stay still: no swing, no drift.
+  // A swing or a glide changes frame after frame; a re-seat changes once.
+  const frames: Buffer[] = []
+  for (let n = 0; n < 12; n += 1) {
+    frames.push(await scene.screenshot())
+    await page.waitForTimeout(100)
+  }
+  const changes = frames.filter((frame, n) => n > 0 && !frame.equals(frames[n - 1]!)).length
+  expect(changes, 'the studio 3D view moves at most once, in one step, as it opens').toBeLessThanOrEqual(1)
   expect(await holdsStill({ page, canvas: scene }), 'studio 3D view').toBe(true)
   expect(await stillMoving({ page }), 'studio').toEqual([])
 
