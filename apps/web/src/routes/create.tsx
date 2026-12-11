@@ -37,6 +37,7 @@ import {
   PublishBar,
   PublishThumbnailSync,
 } from '../components/editor/PublishBar'
+import { SelectionActions } from '../components/editor/SelectionActions'
 import { SilhouetteSwitch } from '../components/editor/SilhouetteSwitch'
 import { AtelierScene } from '../components/scene/AtelierScene'
 import { TermsGate } from '../components/auth/TermsGate'
@@ -72,6 +73,7 @@ import { FLV_COPY } from '../lib/flv-copy'
 import {
   allowsDrawView,
   showsPaintPane,
+  showsDualStudio,
   showsColorRail,
   showsDesignRails,
   showsPreviewRails,
@@ -88,6 +90,7 @@ import { createDesign, getDesign } from '../lib/designs-api'
 import { getAssetSources, getCanonicalDocument, useCanEditShape, useEditorStore, usePatternAvailable } from '../lib/editor-store'
 import { garmentCanPaint } from '../lib/garments'
 import {
+  STUDIO_BAR_HEIGHT_VAR,
   STUDIO_CHROME_BOTTOM_VAR,
   STUDIO_TOOLS_HEIGHT_VAR,
   STUDIO_TOP_VAR,
@@ -109,12 +112,13 @@ import {
   studioSectionClass,
   studioToolColumnClass,
 } from '../lib/studio-chrome'
-import { useLgUp } from '../lib/viewport'
+import { STUDIO_WIDE_ATTRIBUTE, useStudioWide } from '../lib/viewport'
 import { resolveFetchedLook } from '../lib/fetched-look'
 import { HOUSE_COPY, remixCaption } from '../lib/house-copy'
 import { consumeLandingHandoff } from '../lib/landing-handoff'
 import {
   emptyStepClass,
+  pinnedStageHeight,
   restingSheetHeight,
   sheetHeightRange,
   studioLayersDockBodyClass,
@@ -130,7 +134,7 @@ import { useStudioMode } from '../lib/studio-mode'
 import { useMoodBoard } from '../lib/mood-board-shared'
 import { toolPanel } from '../components/ui/ToolBoundary'
 import { layersDockCollapsed, useStudioChromePrefs } from '../lib/studio-chrome-prefs'
-import { MOOD_BOARD } from '../lib/studio-flags'
+import { MOOD_BOARD, STUDIO_LAYOUT } from '../lib/studio-flags'
 import { cn } from '../lib/cn'
 
 // The mood board loads only when it is opened: the studio's first load doesn't pay for it.
@@ -269,7 +273,7 @@ function AtelierHome() {
   const canPaint = garmentCanPaint({ garmentId })
   const blank = useEditorStore((state) => nothingOnGarment({ layers: state.document.layers }))
   const guestFirstRun = isGuestFirstRun({ signedIn, opened: Boolean(cloudId || remixId), step: createStep, canPaint, blank })
-  const lgUp = useLgUp()
+  const lgUp = useStudioWide()
   const moodBoardOpen = useMoodBoard((state) => state.open)
   const cloudDesignId = useEditorStore((state) => state.cloud?.designId ?? null)
 
@@ -669,11 +673,19 @@ function AtelierHome() {
     }
   }, [remixId])
 
-  // Try-on's rail only shows at lg. Smaller (a phone, an iPad turned to
-  // portrait) shows the garment alone rather than a figure with no way off;
-  // the figure stays saved with the design (the share page wears it).
+  // Try-on's rail shows wide, and on a phone too with the 11 Dec layout
+  // (`STUDIO_LAYOUT`). Without it a phone shows the garment alone rather
+  // than a figure with no way off; the figure stays saved with the design
+  // (the share page wears it).
   useEffect(() => {
-    useEditorStore.getState().setAvatarHidden({ hidden: !lgUp })
+    useEditorStore.getState().setAvatarHidden({ hidden: !lgUp && !STUDIO_LAYOUT })
+  }, [lgUp])
+
+  // While the studio is wide its `lg:` classes apply from 768 px (`styles.css`).
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute(STUDIO_WIDE_ATTRIBUTE, lgUp && STUDIO_LAYOUT)
+    return () => root.removeAttribute(STUDIO_WIDE_ATTRIBUTE)
   }, [lgUp])
 
   // The lg studio grid starts below the header, however it wraps (#163).
@@ -699,6 +711,11 @@ function AtelierHome() {
       const floor = bar ? bar.getBoundingClientRect().top : stage?.getBoundingClientRect().bottom
       const tools = floor === undefined ? 0 : Math.max(0, box.bottom - floor)
       section.style.setProperty(STUDIO_TOOLS_HEIGHT_VAR, `${Math.floor(tools)}px`)
+      // The phone's bar, for the pinned stage (`pinnedStageHeight`).
+      const toolBar = section.querySelector<HTMLElement>('[data-studio-part="bar"]')
+      if (toolBar) {
+        section.style.setProperty(STUDIO_BAR_HEIGHT_VAR, `${Math.ceil(toolBar.getBoundingClientRect().height)}px`)
+      }
     }
     const observer = new ResizeObserver(measure)
     observer.observe(section)
@@ -768,8 +785,10 @@ function AtelierHome() {
   const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
   const sheetRange = sheetHeightRange({ viewportHeight })
   const sheetValue = Math.min(sheetRange.max, Math.max(sheetRange.min, sheetHeight ?? restingSheetHeight({ viewportHeight })))
+  // With the 11 Dec layout the stage is pinned instead, so the garment keeps its size from tool to tool.
+  const pinned = STUDIO_LAYOUT && !lgUp && !drawInFlow && mode === 'design' && !cloudFailed
   const sheetStyle: CSSProperties | undefined =
-    !lgUp && !drawInFlow && sheetHeight !== null ? { height: sheetValue, maxHeight: 'none' } : undefined
+    !lgUp && !drawInFlow && !pinned && sheetHeight !== null ? { height: sheetValue, maxHeight: 'none' } : undefined
 
   return (
     <section
@@ -920,7 +939,13 @@ function AtelierHome() {
             </div>
           </div>
         ) : (
-          <div ref={stageRef} className={studioPhoneStageClass({ singleScroll: showsShareRail({ step: createStep }) })} data-hint-keep-clear data-studio-part="stage">
+          <div
+            ref={stageRef}
+            className={studioPhoneStageClass({ singleScroll: showsShareRail({ step: createStep }) })}
+            style={pinned ? { flex: 'none', minHeight: '10rem', height: pinnedStageHeight({ sheet: sheetValue }) } : undefined}
+            data-hint-keep-clear
+            data-studio-part="stage"
+          >
             {/* Flat sides or the 3D garment: over the top of the stage, not a header row of its own. */}
             {!lgUp && phoneViewToggle ? (
               <div className="pointer-events-auto absolute top-2 left-1/2 z-10 -translate-x-1/2">
@@ -965,9 +990,13 @@ function AtelierHome() {
                 className="pointer-events-auto h-6 shrink-0 bg-flv-paper"
               />
             ) : null}
+            {/* With the 11 Dec layout, Remove and the rest for what is picked head the panel rather than cover the garment. */}
+            {pinned && canPaint && showsDualStudio({ step: createStep }) ? (
+              <SelectionActions className="mx-3 mb-1 self-center" />
+            ) : null}
             <div
               ref={toolsRef}
-              className={studioPhoneToolsClass({ drawInFlow, singleScroll: showsShareRail({ step: createStep }) })}
+              className={studioPhoneToolsClass({ drawInFlow, singleScroll: showsShareRail({ step: createStep }), pinned })}
               style={sheetStyle}
               data-hint-keep-clear
               data-studio-part="tools"
@@ -1034,7 +1063,7 @@ function AtelierHome() {
                   <CloudDescription />
                 </div>
               ) : null}
-              {lgUp && showsPreviewRails({ step: createStep }) ? (
+              {(lgUp || STUDIO_LAYOUT) && showsPreviewRails({ step: createStep }) ? (
                 <AvatarRail />
               ) : null}
               {/* On a phone the figure picker stays off (it would push publishing
@@ -1089,6 +1118,8 @@ function AtelierHome() {
             <div
               ref={publishRef}
               className={studioPhonePublishClass({ singleScroll: showsShareRail({ step: createStep }) })}
+              // Under a pinned stage publishing shares the sheet with the tools above it, and leaves them room.
+              style={pinned ? { maxHeight: Math.round(sheetValue * 0.55) } : undefined}
               data-studio-part="publish"
             >
               {publishError ? (

@@ -10,7 +10,7 @@ import { layerLockMessage } from '../../lib/layer-list'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { TrimActions } from '../trims/TrimActions'
-import { useLgUp } from '../../lib/viewport'
+import { useStudioWide } from '../../lib/viewport'
 import { groupActionFor, runGroupToggle } from './studio-actions'
 
 const NOTHING_PICKED = 'Select an item first'
@@ -44,7 +44,7 @@ export function SelectionActions({ className }: { className?: string }) {
     return isActionable(layer) ? [layer] : []
   })
   const store = useEditorStore.getState
-  const lgUp = useLgUp()
+  const lgUp = useStudioWide()
   // Only while it is still there: an undo can take the picked trim away.
   const selectedTrimId = useEditorStore((state) => {
     const id = state.selectedTrimId

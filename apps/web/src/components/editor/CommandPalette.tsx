@@ -22,7 +22,7 @@ import { readDismissedHints, resetDismissedHints } from '../../lib/studio-hints'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { INK_COLORS } from '../../lib/paint-colors'
 import { STUDIO_SHORTCUT, commandsForInput, historyShortcuts } from '../../lib/studio-keys'
-import { useTouchFirst } from '../../lib/viewport'
+import { studioWideSnapshot, useTouchFirst } from '../../lib/viewport'
 import { layersDockCollapsed, useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
 import { useStudioMode } from '../../lib/studio-mode'
 import { useCloudSaveStore } from './CloudSave'
@@ -36,8 +36,6 @@ export const useCommandPalette = create<{ open: boolean; setOpen: ({ open }: { o
   open: false,
   setOpen: ({ open }) => set({ open }),
 }))
-
-const LG_QUERY = '(min-width: 1024px)'
 
 /**
  * Every command that makes sense right now, built when the palette opens:
@@ -57,7 +55,7 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
   const context = studioActionContext()
   const state = useEditorStore.getState()
   const mode = useStudioMode.getState()
-  const lg = typeof window !== 'undefined' && window.matchMedia(LG_QUERY).matches
+  const lg = studioWideSnapshot()
   const history = historyShortcuts()
   const commands: StudioCommand[] = []
 

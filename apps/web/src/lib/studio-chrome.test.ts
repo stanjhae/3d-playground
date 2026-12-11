@@ -8,6 +8,7 @@ import {
   lookSheetBodyClass,
   lookSheetFrameClass,
   nextClothOpen,
+  pinnedStageHeight,
   restingSheetHeight,
   sheetHeightRange,
   studioHeaderClass,
@@ -199,11 +200,38 @@ describe('the studio workspace (2 Dec)', () => {
     expect(studioPhoneBarClass()).toContain('env(safe-area-inset-bottom)')
   })
 
-  test('the tool sheet rests near a third of the screen and drags no taller than leaves the garment in view', () => {
-    expect(restingSheetHeight({ viewportHeight: 667 })).toBe(213)
-    expect(restingSheetHeight({ viewportHeight: 1000 })).toBe(288)
-    expect(sheetHeightRange({ viewportHeight: 844 })).toEqual({ min: 120, max: 444 })
-    expect(sheetHeightRange({ viewportHeight: 400 })).toEqual({ min: 120, max: 160 })
+  test('without the 11 Dec layout the tool sheet rests near a third of the screen and drags no taller than leaves the garment in view', () => {
+    expect(restingSheetHeight({ viewportHeight: 667, layout: false })).toBe(213)
+    expect(restingSheetHeight({ viewportHeight: 1000, layout: false })).toBe(288)
+    expect(sheetHeightRange({ viewportHeight: 844, layout: false })).toEqual({ min: 120, max: 444 })
+    expect(sheetHeightRange({ viewportHeight: 400, layout: false })).toEqual({ min: 120, max: 160 })
+  })
+
+  test('with the 11 Dec layout the tool sheet rests at about 42% of the screen, and its resting height is always in range', () => {
+    // On by default.
+    expect(restingSheetHeight({ viewportHeight: 850 })).toBe(357)
+    expect(restingSheetHeight({ viewportHeight: 640 })).toBe(269)
+    for (const viewportHeight of [480, 640, 740, 850, 915]) {
+      const range = sheetHeightRange({ viewportHeight })
+      const resting = restingSheetHeight({ viewportHeight })
+      expect(resting).toBeGreaterThanOrEqual(range.min)
+      expect(resting).toBeLessThanOrEqual(range.max)
+    }
+    // Dragged all the way up on a 360 × 640 phone, the garment keeps about 200 px under a 56 px header and a 64 px bar.
+    expect(640 - 56 - sheetHeightRange({ viewportHeight: 640 }).max - 64).toBeGreaterThanOrEqual(190)
+  })
+
+  test('the pinned stage is what the header, the sheet and the bar leave, so the garment keeps its size from tool to tool', () => {
+    expect(pinnedStageHeight({ sheet: 357 })).toBe('calc(100% - var(--studio-chrome-bottom, 0px) - 357px - var(--studio-bar-height, 4.25rem))')
+    const pinned = studioPhoneToolsClass({ pinned: true }).split(' ')
+    // It fills the sheet instead of sizing to its own content…
+    expect(pinned).toContain('max-lg:flex-1')
+    expect(pinned).not.toContain('max-h-[min(32vh,18rem)]')
+    // …and keeps a floor when publishing shares the sheet.
+    expect(pinned).toContain('max-lg:min-h-20')
+    // At lg the column is as before.
+    expect(pinned).toContain('lg:flex-1')
+    expect(studioPhoneToolsClass({ pinned: true, singleScroll: true }).split(' ')).toEqual(expect.arrayContaining(['lg:shrink-0', 'lg:grow', 'lg:overflow-visible']))
   })
 
   test('Layers hold the foot of the tool column with their own scroll', () => {

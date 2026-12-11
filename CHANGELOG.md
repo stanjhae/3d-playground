@@ -39,6 +39,14 @@
 - **Fit map key** in proportion to the fit, with Tight, Snug, Easy, Relaxed and Loose under it.
 - **Compare two** on Vote in the orange accent; fabrics as picture rows; My Studio cards show Private, Link only or Published as a chip.
 
+### Changed (client feedback, Phase 3: studio layout)
+- **Phone bar:** every tool in the order a design is made (Garment, Colour, Draw, Text, Graphics, Upload, Pockets, Publish), scrolling sideways with a faded edge and an arrow where more is out of sight. The current tool scrolls into view. More keeps only Search and Feedback.
+- **Phone tool panel:** rests at about 42% of the screen in every tool, so the garment keeps its size from tool to tool; the grip still resizes it. Remove, Duplicate and the rest for what is picked head the panel instead of covering the garment.
+- **Tablets and phones on their side** (768 px and up) get the wide layout: rail and panel at the left, garment at the right. Below 1280 px the flat sides start folded away, with Show flat sides over the stage.
+- **Wide rail:** the current entry is tinted, with a bar at its edge.
+- **Phones get the avatar and fit choices** in the Publish panel.
+- All of it is behind `VITE_FLP_STUDIO_LAYOUT`, on unless set to `false`, which brings back the old phone bar and the single split at 1024 px.
+
 ## 0.9.0-rc.7: alpha release candidate (11 Nov 2026)
 
 The studio depth and trust candidate. Faster painting, keyboard editing, snapping, restacking and Pro colour; flips, pencil pressure and locks saved in designs; account votes; terms, self-serve account deletion and takedowns; error tracking, a health check and nightly backups. Delivered by #322–#354.

@@ -13,6 +13,31 @@
 @import "tailwindcss";
 
 /*
+ * The studio's wide layout from 768 px (client feedback, 11 Dec, Phase 3):
+ * while the studio is wide it sets `data-studio-wide` on <html>
+ * (`studioWideQuery` in lib/viewport.ts), and there `lg:` applies below
+ * 1024 px too, so a tablet or a phone on its side gets the rail, the panel
+ * and the garment beside them. Everywhere else `lg:` is the usual 1024 px.
+ * `:where` keeps the specificity of a plain breakpoint, so `xl:` still wins.
+ */
+@custom-variant lg {
+  @media (width >= 64rem) {
+    @slot;
+  }
+  :where(:root[data-studio-wide]) & {
+    @slot;
+  }
+}
+
+@custom-variant max-lg {
+  @media (width < 64rem) {
+    :where(:root:not([data-studio-wide])) & {
+      @slot;
+    }
+  }
+}
+
+/*
  * Stand-ins while Outfit and Inter Tight download (`font-display: swap`):
  * Arial (or its metric twins), scaled to the web font's average width and
  * given its line metrics, so the swap doesn't rewrap a line (beta audit

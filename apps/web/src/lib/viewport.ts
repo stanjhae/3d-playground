@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
+import { STUDIO_LAYOUT } from './studio-flags'
+
 const LG_QUERY = '(min-width: 1024px)'
 
 export function subscribeLgUp({
@@ -36,6 +38,43 @@ export function useLgUp() {
     lgUpSnapshot,
     lgUpServerSnapshot,
   )
+}
+
+/**
+ * Where the studio switches from the phone layout (stage, tool panel, bottom
+ * bar) to the wide one (rail and panel at the left, garment at the right).
+ * With the studio layout of 11 Dec (`STUDIO_LAYOUT`) a tablet and a phone on
+ * its side take the wide layout from 768 px; without it, only from 1024 px.
+ */
+export function studioWideQuery({ layout = STUDIO_LAYOUT }: { layout?: boolean } = {}) {
+  return layout ? '(min-width: 768px)' : LG_QUERY
+}
+
+/**
+ * Set on `<html>` by the studio while it is wide, so its `lg:` classes apply
+ * from `studioWideQuery` rather than only from 1024 px (`styles.css`).
+ */
+export const STUDIO_WIDE_ATTRIBUTE = 'data-studio-wide'
+
+export function studioWideSnapshot() {
+  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(studioWideQuery()).matches
+}
+
+function subscribeStudioWide(onStoreChange: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return () => {}
+  }
+
+  const media = window.matchMedia(studioWideQuery())
+  media.addEventListener('change', onStoreChange)
+  return () => {
+    media.removeEventListener('change', onStoreChange)
+  }
+}
+
+/** The studio's wide layout (`studioWideQuery`), kept current. False before hydration. */
+export function useStudioWide() {
+  return useSyncExternalStore(subscribeStudioWide, studioWideSnapshot, () => false)
 }
 
 const SM_QUERY = '(min-width: 640px)'

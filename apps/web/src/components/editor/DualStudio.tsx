@@ -9,7 +9,8 @@ import { isOtherPointer } from '../../lib/pointer-owner'
 import { studioKeyAction } from '../../lib/studio-keys'
 import { STUDIO_SPLIT_VAR, dualStudioGridClass, studioSceneClass, studioSplitColumns } from '../../lib/studio-chrome'
 import { SIDES_SPLIT_MAX, SIDES_SPLIT_MIN, useStudioMode } from '../../lib/studio-mode'
-import { useLgUp } from '../../lib/viewport'
+import { STUDIO_LAYOUT } from '../../lib/studio-flags'
+import { useStudioWide } from '../../lib/viewport'
 import { Splitter } from '../ui/Splitter'
 import { CameraPresetBar } from './CameraPresetBar'
 import { PaintCanvas } from './PaintCanvas'
@@ -24,7 +25,7 @@ export function DualStudio({
   const garmentId = useEditorStore((state) => state.garmentId)
   const createStep = useEditorStore((state) => state.createStep)
   const studioView = useEditorStore((state) => state.studioView)
-  const lgUp = useLgUp()
+  const lgUp = useStudioWide()
   const flatSidesChosen = useStudioMode((state) => state.flatSides)
   // The mood board takes the stage's right at lg: while it is open the flat
   // sides fold away (without changing the setting), so the garment it drops
@@ -166,8 +167,9 @@ export function DualStudio({
             )}
             <SelectionActions className="ml-auto" />
           </div>
-        ) : dual ? (
+        ) : dual && !STUDIO_LAYOUT ? (
           // On a phone the Flat sides / 3D switch holds the top, so it sits just below.
+          // With the 11 Dec layout (`STUDIO_LAYOUT`) it heads the tool panel instead (create route).
           <SelectionActions className="absolute top-16 right-3 z-10" />
         ) : null}
         {/* Turn the tee to check a side while designing, as on the publish step. */}

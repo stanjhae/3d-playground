@@ -50,7 +50,7 @@ import { isTypingTarget } from '../../lib/studio-keys'
 import { chromeMutedClass, chromeTextClass, moodBoardDockClass } from '../../lib/studio-chrome'
 import { uploadablePng } from '../../lib/uploadable-png'
 import { reuseUpload, uploadForStudio } from '../../lib/uploaded-images'
-import { useLgUp, useTouchFirst } from '../../lib/viewport'
+import { useStudioWide, useTouchFirst } from '../../lib/viewport'
 import { ProColour } from './ProColour'
 
 /**
@@ -131,7 +131,7 @@ type Drag = { id: string; mode: 'move' | 'resize'; pointerId: number; startX: nu
 export default function MoodBoard({ designId }: { designId: string }) {
   const setOpen = useMoodBoard((state) => state.setOpen)
   const setColours = useMoodBoard((state) => state.setColours)
-  const lgUp = useLgUp()
+  const lgUp = useStudioWide()
   const titleId = useId()
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [history, setHistory] = useState<BoardHistory>(() => startHistory({ board: EMPTY_MOOD_BOARD }))

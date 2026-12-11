@@ -409,11 +409,15 @@ type PanelName = 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve'
 /** On a narrow or touch screen the studio shows one view at a time: picks the flat sides. */
 export async function showPanels({ page }: { page: Page }) {
   const toggle = page.getByRole('radiogroup', { name: 'View', exact: true })
-  // Whichever the layout shows first: the toggle, or the panels themselves.
-  await expect(toggle.or(panelCanvas({ page, panel: 'Front' })).first()).toBeVisible()
+  // A tablet's wide layout starts with the flat sides folded away (11 Dec layout, below xl).
+  const showSides = page.getByRole('button', { name: 'Show flat sides', exact: true })
+  // Whichever the layout shows first: the toggle, the button, or the panels themselves.
+  await expect(toggle.or(showSides).or(panelCanvas({ page, panel: 'Front' })).first()).toBeVisible()
 
   if (await toggle.isVisible()) {
     await toggle.getByRole('radio', { name: 'Flat view' }).click()
+  } else if (await showSides.isVisible()) {
+    await showSides.click()
   }
 }
 

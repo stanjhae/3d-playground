@@ -69,7 +69,7 @@ import { PanelShapeIcon } from './PanelShapeIcon'
 import { SelectionToolbar } from './SelectionToolbar'
 import { MultiSelectionToolbar } from './MultiSelectionToolbar'
 import { chromeKickerClass, chromeTextClass } from '../../lib/studio-chrome'
-import { useLgUp } from '../../lib/viewport'
+import { useStudioWide } from '../../lib/viewport'
 import { useStudioMode } from '../../lib/studio-mode'
 import { RadioGroup } from '../ui/RadioGroup'
 import { CANONICAL_LIMITS } from '../../lib/canonical-document'
@@ -2022,7 +2022,7 @@ export function PaintCanvas({
   const [liveAtlas] = useState(() => createLiveAtlas())
   const [draftWord, setDraftWord] = useState('')
   const [editingWord, setEditingWord] = useState(false)
-  const lgUp = useLgUp()
+  const lgUp = useStudioWide()
   const liveDocument = applyLayerEdit({
     document: documentState,
     edit: activeLayerEdit,

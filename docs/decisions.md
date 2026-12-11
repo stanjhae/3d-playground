@@ -17,6 +17,19 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Publish follows the options at lg,** in the column's flow, not pinned, so it still never covers them.
 - **Out of Phase 2, for the client notes:** bold, italic and alignment for text; Ranking's Following tab (built, behind `VITE_FLP_COMMUNITY`; turning it on is the client's call; This week / This month / All time are already there); new garments; the spec sheet; a pocket-type choice before Add pocket (Phase 6 adds pocket presets); "Edit sketch" and "Pattern" as two buttons under the garment and compact dropdowns for its details; a "Photos" group joining background and shots (Phase 3 rearranges the Publish column).
 
+## 11 Dec 2026: the studio layout follows design order, and tablets get the wide layout (Phase 3, layout)
+
+**Decided by:** the client feedback plan, Phase 3, from the client's phone clips and mockups of 11 Dec.
+
+- **A portrait phone's bar holds every tool,** in design order: Garment, Colour, Draw, Text, Graphics, Upload, Pockets, Publish (`phoneBarEntries`, `StudioRail.tsx`). It scrolls sideways; an edge with more past it fades and shows an arrow. Pockets follows Upload on the bar so the four everyday tools stay together; the side rail keeps its order. More keeps only Search and Feedback (and the mood board, where that is on).
+- **The phone's tool panel rests at 42% of the screen** (`restingSheetHeight`) and the stage above it is pinned (`pinnedStageHeight`), so the garment is the same size in every tool. The grip still resizes it; dragged all the way, the garment keeps about 200 px. On Publish, publishing takes at most 55% of the panel and the choices above it the rest.
+- **The selection's actions head the phone's tool panel,** no longer floating over the garment.
+- **The wide layout starts at 768 px** (`studioWideQuery`, `useStudioWide`), not 1024: a tablet and a phone on its side get the rail, the panel and the garment beside them. The studio sets `data-studio-wide` on `<html>`, and `styles.css` redefines `lg:` to apply there too, so the studio's classes did not need renaming; elsewhere `lg:` is still 1024 px. A wide studio shorter than 30rem fits the screen instead of scrolling it.
+- **Flat sides start folded away below 1280 px** until someone chooses (`readFlatSides`, `flatSidesRoomy`); Show flat sides is over the stage, and the choice is kept per device.
+- **Phones get the avatar and fit choices** on Publish, and the figure shows on the phone's stage there.
+- **Flag:** `VITE_FLP_STUDIO_LAYOUT`, on unless `false`. Off restores the old bar (Colour, four tools, More), the 32% panel and the single split at 1024 px. It is left out of the e2e flag profiles, so every profile tests the new layout.
+- **Not done here:** the guided "Next" buttons, per-tool lines and hint rewrites (they follow Phase 2). The client's mockup pictures were not to hand, so the rail restyle follows the plan's words (icon with label, current row tinted).
+
 ## 11 Dec 2026: what the client's phone clips changed (Phase 1)
 
 **Decided by:** the client feedback plan, Phase 1, from the client's clips of 11 Dec.
