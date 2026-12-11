@@ -11,8 +11,11 @@ import { create } from 'zustand'
  * - `load-failed`: WebGL is fine, but the garment's model (or a 3D chunk)
  *   didn't download: offline, or a flaky connection. Retry, or coming back
  *   online, starts the canvas again (beta audit P1-2).
+ * - `crashed`: the view was drawing and then threw. That is a fault in the
+ *   scene, not a device without 3D, so it offers Try again; a canvas that
+ *   throws before it ever drew is `unsupported` (audit, 11 Dec).
  */
-export type WebglStatus = 'checking' | 'ready' | 'unsupported' | 'lost' | 'load-failed'
+export type WebglStatus = 'checking' | 'ready' | 'unsupported' | 'lost' | 'load-failed' | 'crashed'
 
 export type WebglEvent =
   | 'probe-ok'
@@ -33,8 +36,10 @@ export function nextWebglStatus({
     case 'probe-ok':
       return status === 'checking' ? 'ready' : status
     case 'probe-failed':
-    case 'canvas-failed':
       return 'unsupported'
+    case 'canvas-failed':
+      // It drew here a moment ago: the device can do 3D, so offer another go.
+      return status === 'ready' || status === 'lost' || status === 'load-failed' ? 'crashed' : 'unsupported'
     case 'context-lost':
       // No context means nothing to lose.
       return status === 'unsupported' ? status : 'lost'
@@ -55,6 +60,11 @@ export const WEBGL_COPY = {
     title: 'Couldn’t load the garment',
     lead: 'Check your connection. You can keep drawing on the panels; your design still saves.',
     retryLabel: 'Retry',
+  },
+  crashed: {
+    title: '3D preview stopped',
+    lead: 'Something went wrong in the 3D view. You can keep drawing on the panels; your design still saves.',
+    retryLabel: 'Try again',
   },
   lost: {
     title: '3D preview paused',
@@ -78,6 +88,7 @@ export function publishBlockedReason({ status }: { status: WebglStatus }) {
       return WEBGL_COPY.publishStarting
     case 'lost':
     case 'load-failed':
+    case 'crashed':
       return WEBGL_COPY.publishBlocked
     case 'unsupported':
       return WEBGL_COPY.publishUnsupported

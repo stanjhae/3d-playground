@@ -54,7 +54,7 @@ export function ImportPreview({
   return (
     <section aria-labelledby="import-preview-title" className="flex flex-col gap-4 border border-flv-line bg-flv-paper p-4">
       <h2 id="import-preview-title" className="font-display text-2xl">
-        Bring your landing design into the studio
+        Bring your home-page sketch into the studio
       </h2>
       <p className="font-body text-sm text-flv-muted">
         Front and back on top, sleeves below. Check it, then create it as a private design in your account.
@@ -64,11 +64,11 @@ export function ImportPreview({
           <figure key={side} className="flex min-w-0 flex-col gap-2">
             <img
               src={images[side]}
-              alt={side === 'before' ? 'Your landing design, all four panels' : 'The studio version, all four panels'}
+              alt={side === 'before' ? 'Your home-page sketch, all four panels' : 'The studio version, all four panels'}
               className="aspect-square w-full border border-flv-line bg-white object-contain"
             />
             <figcaption className="font-body text-xs tracking-[0.08em] text-flv-muted uppercase">
-              {side === 'before' ? 'On the landing page' : 'In the studio'}
+              {side === 'before' ? 'On the home page' : 'In the studio'}
             </figcaption>
           </figure>
         ))}

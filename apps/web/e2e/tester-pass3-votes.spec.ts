@@ -90,7 +90,7 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
 
   // Ranking: with no counted vote or matchup yet it isn't ranked, and the page says so.
   await visitor.goto('/ranking')
-  await expect(visitor.getByText('Loading designs…')).toHaveCount(0)
+  await expect(visitor.getByTestId('feed-loading')).toHaveCount(0)
   await expect(visitor.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
   await expect(visitor.getByTestId('unranked-note')).toContainText('joins the ranking with its first counted vote or matchup')
 
@@ -104,7 +104,7 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
 
   // My Studio: the same numbers, with the rule.
   await page.goto('/studio')
-  const card = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Unpublish / }) })
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'View page' }) })
   await expect(card.getByTestId('vote-count')).toHaveText('0 votes')
   await expect(card.getByTestId('vote-pending')).toHaveText('+1 pending (counts within 24 h)')
 
@@ -165,7 +165,7 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
   const { slug } = await publishTee({ page })
 
   await page.goto('/vote')
-  await expect(page.getByText('Loading designs…')).toHaveCount(0)
+  await expect(page.getByTestId('feed-loading')).toHaveCount(0)
   await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
   const note = page.getByTestId('own-designs-note')
   await expect(note).toContainText('Your own designs are in My Studio')
@@ -173,7 +173,7 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
   await expect(page).toHaveURL(/\/studio$/)
 
   // The published card shows its stored picture; unpublishing never drops it to the placeholder.
-  const card = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Unpublish / }) })
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'View page' }) })
   const picture = card.locator('[data-thumbnail]')
   await expect(picture).toHaveAttribute('data-thumbnail', 'render')
   await picture.evaluate((element) => {
@@ -185,6 +185,7 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
     })
   })
 
+  await card.getByRole('button', { name: /^More actions for / }).click()
   await card.getByRole('button', { name: /^Unpublish / }).click()
   await page.getByRole('button', { name: 'Yes, unpublish' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Unpublished / })).toBeAttached()

@@ -1,4 +1,4 @@
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link, useLocation, useRouter } from '@tanstack/react-router'
 
 import { signOut, useSessionStore } from '../../lib/auth/session-store'
 import { getSupabaseClient } from '../../lib/auth/supabase-client'
@@ -19,6 +19,7 @@ export function AccountControl({
   const status = useSessionStore((state) => state.status)
   const email = useSessionStore((state) => state.account?.email)
   const location = useLocation()
+  const router = useRouter()
 
   if (status === 'unavailable' || status === 'loading') {
     return null
@@ -51,25 +52,42 @@ export function AccountControl({
         {FLV_COPY.myStudio}
       </Link>
       {menu ? (
-        <span className="truncate px-3 py-1 text-xs text-flv-muted" title={email ?? undefined}>
-          {email}
-        </span>
+        <>
+          <Link to="/studio" hash="account" className={menuLinkClass({ current: false })}>
+            Account settings
+          </Link>
+          <span className="truncate px-3 py-1 text-xs text-flv-muted" title={email ?? undefined}>
+            {email}
+          </span>
+        </>
       ) : email ? (
         // The bar shows who is signed in as an initial, not the address: it
         // stays tidy and keeps the email out of screenshots and screen shares.
-        <span
-          className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-flv-soft font-medium text-flv-accent uppercase sm:inline-flex"
+        // It opens the account settings too: they sit under the designs in My
+        // Studio, where nothing pointed at them (audit, 11 Dec).
+        <Link
+          to="/studio"
+          hash="account"
+          data-tip="Account settings"
+          className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-flv-soft font-medium text-flv-accent uppercase hover:bg-flv-accent hover:text-white sm:inline-flex"
           title={`Signed in as ${email}`}
         >
           <span aria-hidden>{email.trim().charAt(0)}</span>
-          <span className="sr-only">Signed in as {email}</span>
-        </span>
+          <span className="sr-only">Account settings. Signed in as {email}</span>
+        </Link>
       ) : null}
       <button
         type="button"
         className={menu ? MENU_LINK_CLASS : 'inline-flex min-h-11 items-center px-1 text-flv-muted hover:text-flv-accent'}
         onClick={() => {
-          void signOut({ client: getSupabaseClient() }).then(() => {
+          // From a page that needs an account (My Studio), go home first:
+          // otherwise signing out on purpose ended on the sign-in form, as
+          // if something had gone wrong (audit, 11 Dec).
+          const leave = location.pathname.startsWith('/studio')
+            ? router.navigate({ to: '/' }).catch(() => undefined)
+            : Promise.resolve()
+
+          void leave.then(() => signOut({ client: getSupabaseClient() })).then(() => {
             // An explicit sign-out leaves nothing private on screen for the
             // next person at this browser.
             loadedEditorStore()?.getState().reset()

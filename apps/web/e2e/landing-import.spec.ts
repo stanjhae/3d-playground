@@ -45,8 +45,8 @@ test('preview, then create: the landing image is uploaded and saved by its real 
   await signIn({ page, email })
   await storeLandingDesign({ page })
 
-  await page.getByRole('button', { name: 'Create from your landing design' }).click()
-  const preview = page.getByRole('region', { name: 'Bring your landing design into the studio' })
+  await page.getByRole('button', { name: 'Create from your home-page sketch' }).click()
+  const preview = page.getByRole('region', { name: 'Bring your home-page sketch into the studio' })
   await expect(preview.getByRole('img')).toHaveCount(2)
   await expect(preview).toContainText('1 image is uploaded to your account when you create the design.')
   await preview.getByRole('button', { name: 'Create this design' }).click()
@@ -82,8 +82,8 @@ test('a failed image upload stops before saving, and the design can be created w
       : route.fallback(),
   )
 
-  await page.getByRole('button', { name: 'Create from your landing design' }).click()
-  const preview = page.getByRole('region', { name: 'Bring your landing design into the studio' })
+  await page.getByRole('button', { name: 'Create from your home-page sketch' }).click()
+  const preview = page.getByRole('region', { name: 'Bring your home-page sketch into the studio' })
   await preview.getByRole('button', { name: 'Create this design' }).click()
 
   await expect(preview.getByRole('alert')).toContainText('1 image could not be uploaded, so nothing was created yet.')
@@ -101,11 +101,11 @@ test('a waiting landing sketch can be set aside: Start fresh instead clears it',
   await signIn({ page, email })
   await storeLandingDesign({ page })
 
-  await expect(page.getByRole('button', { name: 'Create from your landing design' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create from your home-page sketch' })).toBeVisible()
   await page.getByRole('button', { name: 'Start fresh instead' }).click()
 
   // The usual choice is back, and the sketch is gone for good (a reload keeps it gone).
-  await expect(page.getByRole('button', { name: 'Create from your landing design' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Create from your home-page sketch' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeVisible()
   expect(await page.evaluate((key) => sessionStorage.getItem(key), LANDING_HANDOFF_KEY)).toBeNull()
   await page.reload()

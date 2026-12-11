@@ -64,11 +64,22 @@ export function useCloudAutosave() {
   const cloudLoad = useEditorStore((state) => state.cloudLoad)
   const accountEpoch = useSessionStore((state) => state.accountEpoch)
 
+  // Set before the autosave effect's cleanup runs (cleanups run in order):
+  // tells leaving the studio apart from a reload, another design or account.
+  const leaving = useRef(false)
+  useEffect(
+    () => () => {
+      leaving.current = true
+    },
+    [],
+  )
+
   useEffect(() => {
     if (!designId) {
       return
     }
 
+    leaving.current = false
     const autosave = startCloudAutosave({
       designId,
       onState: (state, controller) => useCloudSaveStore.setState({ state, controller }),
@@ -81,7 +92,9 @@ export function useCloudAutosave() {
     window.addEventListener('beforeunload', warnBeforeLeaving)
 
     return () => {
-      autosave.stop()
+      // Leaving by a link inside the app: `beforeunload` never fires, so the
+      // edits of the last two seconds are sent now (audit, 11 Dec).
+      void autosave.stop({ saveFirst: leaving.current })
       window.removeEventListener('beforeunload', warnBeforeLeaving)
       useCloudSaveStore.setState({ state: null, controller: null })
     }
@@ -274,7 +287,7 @@ export function CloudSaveProblem() {
           {state.status === 'conflict' ? (
             <>
               <button type="button" className={quiet} onClick={() => window.location.reload()}>
-                Open cloud version
+                Open the saved version
               </button>
               <button
                 type="button"
@@ -321,9 +334,9 @@ export function CloudSaveProblem() {
 const OFFER_COPY: Record<NonNullable<ReturnType<typeof useRecoveryStore.getState>['offer']>['kind'], string> = {
   recover: 'This browser has changes to this design that never reached the cloud.',
   stale:
-    'This browser has changes to an older version of this design. The cloud version changed since, so they cannot simply be applied. Opening the cloud version discards them.',
+    'This browser has changes to an older version of this design. The version saved to your account changed since, so they can’t simply be applied. Opening the saved version discards them.',
   unsupported:
-    'This browser has changes saved by a different version of the app. They cannot be opened here. Opening the cloud version discards them.',
+    'This browser has changes saved by a different version of the app. They can’t be opened here. Opening the saved version discards them.',
 }
 
 /** Recover / discard / save-as-copy for local work found on open (S05 #174). */
@@ -435,7 +448,7 @@ export function RecoveryPrompt() {
         ) : (
           <>
             <button type="button" className={quiet} disabled={busy} onClick={() => void forget()}>
-              Open cloud version
+              Open the saved version
             </button>
             <button type="button" className={quiet} disabled={busy} onClick={() => void saveCopy()}>
               Save mine as a copy

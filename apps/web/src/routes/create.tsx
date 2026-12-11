@@ -14,6 +14,8 @@ import { StudioHeading } from '../components/editor/StudioHeading'
 import { UndoRedo } from '../components/editor/UndoRedo'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
+import { pageTitle } from '../lib/page-title'
+import { StudioFileDrop } from '../components/editor/StudioFileDrop'
 import { StudioHint } from '../components/editor/StudioHint'
 import { AdvancedShape, GuestFirstRun, isGuestFirstRun, nothingOnGarment } from '../components/editor/GuestFirstRun'
 import { GraphicLibrary } from '../components/editor/GraphicLibrary'
@@ -223,6 +225,14 @@ function AtelierHome() {
   const navigate = useNavigate()
   const location = useLocation()
   const signedIn = useSessionStore((state) => state.status === 'signed-in')
+  // The tab names the open design, so several designs in several tabs can
+  // be told apart (audit, 11 Dec: every one read "Create").
+  const openTitle = useEditorStore((state) => state.cloud?.title ?? null)
+  useEffect(() => {
+    if (openTitle) {
+      document.title = pageTitle({ label: openTitle })
+    }
+  }, [openTitle])
   const [adoptError] = useState(() => takeGuestAdoptFailure())
   const search = Route.useSearch()
   const {
@@ -788,6 +798,17 @@ function AtelierHome() {
             <StudioExit />
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveStatus /> : null}
+            {/* A guest's work is kept too, and they should know where (audit, 11 Dec). */}
+            {AUTH_REQUIRED && !signedIn && !cloudId && !blank ? (
+              <p
+                role="status"
+                data-testid="guest-save-status"
+                data-tip="Your design is kept in this browser. Sign in to save it to your account."
+                className="min-w-0 truncate font-body text-xs leading-tight text-flv-muted"
+              >
+                Kept on this device<span className="max-sm:hidden"> · sign in to save it</span>
+              </p>
+            ) : null}
             {cloudStatus === 'loading' ? (
               <p className="font-body text-sm text-flv-muted">Opening your design…</p>
             ) : null}
@@ -1098,11 +1119,10 @@ function AtelierHome() {
                         to: '/vote',
                         search: { entered: created.id },
                       })
-                    } catch (error) {
+                    } catch {
                       setPublishError(
-                        error instanceof Error
-                          ? error.message
-                          : HOUSE_COPY.publishFailed,
+                        // Never the raw error ("Failed to fetch"): our own sentence.
+                        HOUSE_COPY.publishFailed,
                       )
                     } finally {
                       setPublishing(false)
@@ -1132,6 +1152,7 @@ function AtelierHome() {
       )}
       <StudioAnnouncer />
       {mode === 'design' ? <CommandPalette /> : null}
+      {mode === 'design' ? <StudioFileDrop /> : null}
     </section>
   )
 }

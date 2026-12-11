@@ -171,6 +171,7 @@ test('create → edit → save → publish → view signed out → unpublish →
   // Delete from My Studio; the link stays gone.
   await page.goto('/studio')
   const card = page.getByRole('listitem').filter({ hasText: 'E2E tee' })
+  await card.getByRole('button', { name: /^More actions for / }).click()
   await card.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('button', { name: 'Delete design' }).click()
   await expect(page.getByText('No designs yet.')).toBeVisible()

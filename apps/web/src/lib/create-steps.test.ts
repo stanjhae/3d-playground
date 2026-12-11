@@ -49,7 +49,7 @@ describe('create-steps', () => {
 
   test('the step bar Back says which step it returns to, never a bare "Back"', () => {
     expect(backToStepLabel({ step: 'color' })).toBe('Back to Garment')
-    expect(backToStepLabel({ step: 'design' })).toBe('Back to Color')
+    expect(backToStepLabel({ step: 'design' })).toBe('Back to Colour')
     expect(backToStepLabel({ step: 'share' })).toBe('Back to Design')
   })
 })

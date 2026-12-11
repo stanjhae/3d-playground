@@ -621,7 +621,7 @@ export async function restoreFromHistory({
     return {
       ok: false,
       step: 'save',
-      message: 'This design changed somewhere else. Open the cloud version before restoring.',
+      message: 'This design changed somewhere else. Open the saved version before restoring.',
     }
   }
 

@@ -18,6 +18,7 @@ import { garmentPanels } from '../../lib/garments'
 import { startersFor } from '../../lib/starter-designs'
 import { layerVoice } from '../../lib/layer-hit'
 import { announce, flashNotice } from '../../lib/studio-announcer'
+import { readDismissedHints, resetDismissedHints } from '../../lib/studio-hints'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { INK_COLORS } from '../../lib/paint-colors'
 import { STUDIO_SHORTCUT, historyShortcuts } from '../../lib/studio-keys'
@@ -42,6 +43,15 @@ const LG_QUERY = '(min-width: 1024px)'
  * what the selected item takes, each tool and panel, undo, the view and the
  * design itself. A command is offered exactly when its key would work.
  */
+/** Whether this browser has put any hint away ("Got it" or "Hide all hints"). */
+function hintsDismissed() {
+  try {
+    return readDismissedHints({ storage: window.localStorage }).length > 0
+  } catch {
+    return false
+  }
+}
+
 function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
   const context = studioActionContext()
   const state = useEditorStore.getState()
@@ -475,6 +485,15 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
   }
 
   commands.push({
+    id: 'save',
+    label: 'Save now',
+    group: 'Design',
+    keywords: ['save', 'store', 'keep', 'sync'],
+    shortcut: STUDIO_SHORTCUT.save,
+    run: () => runStudioAction({ action: { type: 'save' } }),
+  })
+
+  commands.push({
     id: 'help',
     label: 'Show keyboard shortcuts',
     group: 'View',
@@ -482,6 +501,19 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
     shortcut: STUDIO_SHORTCUT.help,
     run: () => runStudioAction({ action: { type: 'help' } }),
   })
+
+  if (hintsDismissed()) {
+    commands.push({
+      id: 'hints',
+      label: 'Show hints again',
+      group: 'View',
+      keywords: ['tips', 'help', 'guide', 'tutorial', 'onboarding', 'how'],
+      run: () => {
+        resetDismissedHints({ storage: window.localStorage })
+        announce({ message: 'Hints are back on' })
+      },
+    })
+  }
 
   if (context.canExport) {
     commands.push({
@@ -813,6 +845,28 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label="Commands"
+        // Modal in fact as well as in name: Tab stays among its own controls (audit, 11 Dec).
+        onKeyDown={(event) => {
+          if (event.key !== 'Tab') {
+            return
+          }
+
+          const stops = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>('input, button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+          ).filter((node) => node.offsetParent !== null)
+          const first = stops[0]
+          const last = stops.at(-1)
+
+          if (!first || !last) {
+            event.preventDefault()
+          } else if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            first.focus()
+          }
+        }}
         className="flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-flv-line bg-white shadow-[0_24px_60px_rgb(0_0_0/0.22)]"
         onPointerDown={(event) => event.stopPropagation()}
       >

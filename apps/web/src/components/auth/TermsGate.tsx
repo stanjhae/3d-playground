@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { signOut, useSessionStore } from '../../lib/auth/session-store'
@@ -125,13 +124,14 @@ export function TermsGate({ children }: { children: ReactNode }) {
         publish, and how to delete your account. Please read them before you continue.
       </p>
       <p className="font-body text-sm">
-        <Link to="/terms" className="underline underline-offset-2 hover:text-flv-accent">
-          Read the terms of use
-        </Link>
+        {/* In a new tab: opening them here left the gate, with no way back to it (audit, 11 Dec). */}
+        <a href="/terms" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-flv-accent">
+          Read the terms of use<span className="sr-only"> (opens in a new tab)</span>
+        </a>
         <span className="text-flv-muted"> · </span>
-        <Link to="/privacy" className="underline underline-offset-2 hover:text-flv-accent">
-          Privacy
-        </Link>
+        <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-flv-accent">
+          Privacy<span className="sr-only"> (opens in a new tab)</span>
+        </a>
       </p>
       <p className="font-body text-sm text-flv-muted">
         By selecting Accept and continue, you agree to the terms of use. Not now signs you out.

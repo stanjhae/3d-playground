@@ -164,7 +164,7 @@ test('sign in to vote, vote once, take it back, and keep votes across a republis
   await visitor.getByRole('radio', { name: 'It’s spam or advertising' }).check()
   await visitor.getByRole('textbox', { name: /Anything we should know/ }).fill('Posted twice')
   await visitor.getByRole('button', { name: 'Send report' }).click()
-  await expect(visitor.getByText('Thanks. An operator will look at this design.')).toBeVisible()
+  await expect(visitor.getByText('Thanks. We’ll look at this design.')).toBeVisible()
 
   await stranger.close()
   await visitorContext.close()
@@ -197,7 +197,7 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
   async function feedCard({ on }: { on: Page }) {
     const card = on.getByRole('listitem').filter({ has: on.locator(`a[href="/s/${slug}"]`) })
     await expect(on.getByRole('heading', { name: 'Vote', exact: true })).toBeVisible()
-    await expect(on.getByText('Loading designs…')).toHaveCount(0)
+    await expect(on.getByTestId('feed-loading')).toHaveCount(0)
 
     for (let page = 0; page < 20 && (await card.count()) === 0; page += 1) {
       const more = on.getByRole('button', { name: 'Load more' })
@@ -212,7 +212,7 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
   // The owner doesn't see their own design to vote on.
   await page.goto('/vote')
   await expect(page.getByRole('heading', { name: 'Vote', exact: true })).toBeVisible()
-  await expect(page.getByText('Loading designs…')).toHaveCount(0)
+  await expect(page.getByTestId('feed-loading')).toHaveCount(0)
   await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
 
   // Signed out: it's there, needing votes, with no Vote button and a way to sign in.

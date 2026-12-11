@@ -159,7 +159,7 @@ export default function Comments({ slug }: { slug: string }) {
             maxLength={MAX}
             rows={3}
             onChange={(event) => setDraft(event.target.value)}
-            className="w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm text-flv-ink focus:border-flv-ink focus:outline-none"
+            className="w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm text-flv-ink"
           />
           <div className="flex items-center gap-3">
             <button
@@ -218,7 +218,7 @@ function ReportComment({ slug, commentId, onDone }: { slug: string; commentId: s
         const reason = (new FormData(event.currentTarget).get('reason') ?? 'other') as 'offensive' | 'spam' | 'other'
         const result = await reportDesign({ slug, request: { reason, commentId } })
         setOpen(false)
-        onDone(result.ok ? 'Thanks. An operator will look at this comment.' : `Not reported. ${result.message}`)
+        onDone(result.ok ? 'Thanks. We’ll look at this comment.' : `Not reported. ${result.message}`)
       }}
     >
       <label htmlFor={selectId} className="sr-only">

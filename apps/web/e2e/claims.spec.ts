@@ -151,6 +151,7 @@ test('deleting a design names it, can be backed out of, and then removes it', as
   await page.goto('/studio')
 
   const card = page.getByRole('listitem').filter({ hasText: 'Keep or not' })
+  await card.getByRole('button', { name: /^More actions for / }).click()
   await card.getByRole('button', { name: 'Delete' }).click()
   const dialog = page.getByRole('dialog', { name: 'Delete “Keep or not”?' })
   await expect(dialog).toBeVisible()
@@ -158,6 +159,7 @@ test('deleting a design names it, can be backed out of, and then removes it', as
   await expect(dialog).toHaveCount(0)
   await expect(card).toBeVisible()
 
+  await card.getByRole('button', { name: /^More actions for / }).click()
   await card.getByRole('button', { name: 'Delete' }).click()
   await dialog.getByRole('button', { name: 'Delete design' }).click()
   await expect(card).toHaveCount(0)

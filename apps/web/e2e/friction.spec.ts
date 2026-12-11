@@ -118,7 +118,9 @@ test('a session the server ended is explained; signing out is not', async ({ pag
 
   await account({ page, label: 'chose' })
   await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page).toHaveURL(/\/sign-in/)
+  // Signing out on purpose ends on the home page, not the sign-in form.
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
   await expect(page.getByText('Your session ended.')).toHaveCount(0)
 })
 
@@ -128,17 +130,22 @@ test('rename and delete return focus to the card or the list', async ({ page }) 
   await expectSaved({ page })
   await page.getByRole('link', { name: 'My Studio' }).click()
 
-  // Each card's buttons carry its design's name.
+  // A card's other actions are under its More button; each carries the
+  // design's name, and focus comes back to More afterwards.
+  const more = page.getByRole('button', { name: /^More actions for / })
   const rename = page.getByRole('button', { name: /^Rename / })
+  await more.click()
   await rename.click()
   await page.getByRole('textbox', { name: 'Design name' }).press('Escape')
-  await expect(rename).toBeFocused()
+  await expect(more).toBeFocused()
 
   const remove = page.getByRole('button', { name: /^Delete (?!account)/ })
+  await more.click()
   await remove.click()
   await page.getByRole('button', { name: 'Keep it' }).click()
-  await expect(remove).toBeFocused()
+  await expect(more).toBeFocused()
 
+  await more.click()
   await remove.click()
   await page.getByRole('button', { name: 'Delete design' }).click()
   await expect(page.getByRole('heading', { name: 'Your designs' })).toBeFocused()

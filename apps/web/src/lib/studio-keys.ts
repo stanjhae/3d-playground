@@ -28,7 +28,11 @@ export type StudioKeyAction =
   | { type: 'deselect' }
   | { type: 'duplicate' }
   | { type: 'copy' }
+  /** Copy, then remove (⌘X). */
+  | { type: 'cut' }
   | { type: 'paste' }
+  /** Save now (⌘S): the browser's "Save page" is no use in a studio that autosaves. */
+  | { type: 'save' }
   | { type: 'cancelStroke' }
   | { type: 'tool'; tool: StudioToolKey }
   /** Restack the selected item in its panel (A5). */
@@ -190,6 +194,12 @@ export function studioKeyAction({
     return { type: 'deselect' }
   }
 
+  // ⌘S, from a text field too: everyone presses it, and the browser's "Save
+  // page" is no use here. The work is sent at once and says so (audit, 11 Dec).
+  if ((metaKey || ctrlKey) && !altKey && !shiftKey && key.toLowerCase() === 's') {
+    return { type: 'save' }
+  }
+
   if (isTypingTarget({ target })) {
     return null
   }
@@ -259,6 +269,10 @@ export function studioKeyAction({
 
     if (lower === 'c' && hasSelection && !hasTextSelection({ target })) {
       return { type: 'copy' }
+    }
+
+    if (lower === 'x' && hasSelection && !hasTextSelection({ target })) {
+      return { type: 'cut' }
     }
 
     if (lower === 'v' && canPaste && inDesign) {
@@ -351,6 +365,7 @@ export const STUDIO_SHORTCUT = {
   group: IS_APPLE_KEYBOARD ? '⌘G' : 'Ctrl+G',
   ungroup: IS_APPLE_KEYBOARD ? '⇧⌘G' : 'Ctrl+Shift+G',
   download: IS_APPLE_KEYBOARD ? '⇧⌘E' : 'Ctrl+Shift+E',
+  save: IS_APPLE_KEYBOARD ? '⌘S' : 'Ctrl+S',
 } as const
 
 /** The studio's keys, as the Keyboard help lists them. */
@@ -366,6 +381,8 @@ export function studioKeyList({ mod = MOD }: { mod?: string } = {}) {
     { keys: `${mod} + A`, does: 'Select every item on the side' },
     { keys: `${mod} + G, or Shift + ${mod} + G`, does: 'Group the selected items, or ungroup them' },
     { keys: `${mod} + C, then ${mod} + V`, does: 'Copy it, then paste onto the side you are working on' },
+    { keys: `${mod} + X`, does: 'Cut it: copy it and take it off the side' },
+    { keys: `${mod} + S`, does: 'Save now (your design also saves by itself as you work)' },
     { keys: 'B, E, T, G', does: 'Brush, eraser, text, graphics' },
     { keys: `${mod} + ] or ${mod} + [`, does: 'Bring the selected item forward, or send it back' },
     { keys: `Shift + ${mod} + ] or [`, does: 'Bring it to the front, or send it to the back' },

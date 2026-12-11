@@ -56,7 +56,7 @@ export function ReportDesign({ slug }: { slug: string }) {
   if (stage === 'sent') {
     return (
       <p role="status" className="text-flv-ink">
-        Thanks. An operator will look at this design.
+        Thanks. We’ll look at this design.
       </p>
     )
   }
@@ -103,7 +103,7 @@ export function ReportDesign({ slug }: { slug: string }) {
           maxLength={500}
           rows={3}
           onChange={(event) => setNote(event.target.value)}
-          className="rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm focus:border-flv-ink focus:outline-none"
+          className="rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm"
         />
       </label>
       <div className="flex flex-wrap items-center gap-2">

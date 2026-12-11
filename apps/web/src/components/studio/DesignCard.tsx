@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Globe, Link2, Lock, Shirt } from 'lucide-react'
+import { Copy, EyeOff, Globe, Link2, Lock, MoreHorizontal, Pencil, Shirt, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -7,6 +7,7 @@ import { clearRecovery, indexedDbRecoveryStorage } from '../../lib/cloud-recover
 import { type DesignThumbnail, designThumbnail, keptThumbnail, thumbnailKey } from '../../lib/design-thumbnail'
 import { onDraftThumbnailStored } from '../../lib/flp-api/thumbnail-client'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { LayerRowMenu } from '../editor/LayerRowMenu'
 import { type DesignSummary, deleteDesign, unpublishDesign, updateDesign } from '../../lib/flp-api/client'
 import { VoteTally } from '../share/VoteTally'
 import { buttonClass } from '../ui/Button'
@@ -23,7 +24,7 @@ import { standingLabel } from '../../lib/studio-standing'
 export type Standing = { rank: number; votes: number; pending: number; tied: boolean }
 
 const smallButton =
-  'inline-flex min-h-9 items-center rounded-full border border-flv-line bg-white px-3 font-body text-xs font-medium hover:border-flv-ink disabled:opacity-50'
+  'inline-flex min-h-9 pointer-coarse:min-h-11 items-center rounded-full border border-flv-line bg-white px-3 font-body text-xs font-medium hover:border-flv-ink disabled:opacity-50'
 
 export function DesignCard({
   design,
@@ -55,14 +56,14 @@ export function DesignCard({
   const [busy, setBusy] = useState(false)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const renameButton = useRef<HTMLButtonElement>(null)
-  const deleteButton = useRef<HTMLButtonElement>(null)
+  const moreButton = useRef<HTMLButtonElement>(null)
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const previousMode = useRef(mode)
 
   useEffect(() => {
-    // The buttons come back with view mode: put focus back on the one used.
+    // The buttons come back with view mode: focus goes back to the menu's button.
     if (mode === 'view' && previousMode.current !== 'view') {
-      ;(previousMode.current === 'rename' ? renameButton : deleteButton).current?.focus()
+      moreButton.current?.focus()
     }
 
     previousMode.current = mode
@@ -215,15 +216,6 @@ export function DesignCard({
                   View page
                 </Link>
               ) : null}
-              <button
-                type="button"
-                className={buttonClass({ variant: 'quiet' })}
-                disabled={busy}
-                aria-label={`Unpublish ${design.title}`}
-                onClick={() => setConfirmUnpublish(true)}
-              >
-                {busy ? 'Unpublishing…' : 'Unpublish'}
-              </button>
             </>
           ) : (
             <Link
@@ -235,6 +227,83 @@ export function DesignCard({
               Publish…
             </Link>
           )}
+          {/*
+            Everything else under one button (audit, 11 Dec): a card had up to
+            six buttons in two rows, so a library read as a wall of "Rename
+            Duplicate Delete" and published cards stood taller than drafts.
+          */}
+          <button
+            ref={moreButton}
+            type="button"
+            className={`${buttonClass({ variant: 'quiet' })} ml-auto min-w-11 justify-center px-2`}
+            aria-label={`More actions for ${design.title}`}
+            aria-expanded={menuAnchor !== null}
+            aria-controls={menuAnchor ? `card-menu-${design.id}` : undefined}
+            disabled={busy || duplicating}
+            onClick={(event) => {
+              const anchor = event.currentTarget
+              setMenuAnchor((open) => (open ? null : anchor))
+            }}
+          >
+            {duplicating ? <span className="font-body text-xs">Copying…</span> : <MoreHorizontal aria-hidden className="size-5" />}
+          </button>
+          {menuAnchor ? (
+            <LayerRowMenu
+              id={`card-menu-${design.id}`}
+              label={`Actions for ${design.title}`}
+              anchor={menuAnchor}
+              onClose={({ refocus }) => {
+                setMenuAnchor(null)
+
+                if (refocus) {
+                  moreButton.current?.focus()
+                }
+              }}
+              items={[
+                {
+                  label: `Rename ${design.title}`,
+                  text: 'Rename',
+                  icon: Pencil,
+                  onSelect: () => {
+                    setMenuAnchor(null)
+                    setMode('rename')
+                  },
+                },
+                {
+                  label: `Duplicate ${design.title}`,
+                  text: 'Duplicate',
+                  icon: Copy,
+                  onSelect: () => {
+                    setMenuAnchor(null)
+                    onDuplicate()
+                  },
+                },
+                ...(design.visibility !== 'private'
+                  ? [
+                      {
+                        label: `Unpublish ${design.title}`,
+                        text: 'Unpublish',
+                        icon: EyeOff,
+                        onSelect: () => {
+                          setMenuAnchor(null)
+                          setConfirmUnpublish(true)
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  label: `Delete ${design.title}`,
+                  text: 'Delete',
+                  icon: Trash2,
+                  danger: true,
+                  onSelect: () => {
+                    setMenuAnchor(null)
+                    setMode('confirm-delete')
+                  },
+                },
+              ]}
+            />
+          ) : null}
         </div>
       ) : null}
 
@@ -261,38 +330,6 @@ export function DesignCard({
             </span>
           </span>
         ) : null}
-        {mode === 'view' ? (
-          <span className="flex gap-2">
-            {/* Each names its design, as Duplicate does: a list of cards is otherwise a list of "Rename"s (audit). */}
-            <button
-              ref={renameButton}
-              type="button"
-              className={smallButton}
-              aria-label={`Rename ${design.title}`}
-              onClick={() => setMode('rename')}
-            >
-              Rename
-            </button>
-            <button
-              type="button"
-              className={smallButton}
-              disabled={duplicating}
-              aria-label={`Duplicate ${design.title}`}
-              onClick={onDuplicate}
-            >
-              {duplicating ? 'Copying…' : 'Duplicate'}
-            </button>
-            <button
-              ref={deleteButton}
-              type="button"
-              className={smallButton}
-              aria-label={`Delete ${design.title}`}
-              onClick={() => setMode('confirm-delete')}
-            >
-              Delete
-            </button>
-          </span>
-        ) : null}
       </div>
 
       {error ? (
@@ -313,8 +350,9 @@ export function DesignCard({
         onCancel={() => setConfirmUnpublish(false)}
       >
         <p>
-          Its public link stops working straight away and it leaves the board. Its votes are kept if you publish it again.
-          The design stays in My Studio.
+          {design.visibility === 'unlisted'
+            ? 'Its link stops working straight away. The design stays in My Studio.'
+            : 'Its public link stops working straight away and it leaves Vote and Ranking. Its votes are kept if you publish it again. The design stays in My Studio.'}
         </p>
       </ConfirmDialog>
 
