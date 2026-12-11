@@ -27,7 +27,76 @@ const SHOULDER_FRICTION = 0.95
 const SLEEVE_PIVOT_X = 0.215
 const SHOULDER_Y = 1.44
 const ARM_DROP = 0.42 - 0.08
-const TORSO_DEPTH = 0.34
+
+/**
+ * How round the drape body is front to back (client feedback, 11 Dec,
+ * clip 11: a sketched garment had no depth from the side).
+ * - flat: the mannequin as it was, a chest 34 cm wide but 12 cm deep, a
+ *   hip 13 cm deep, the depth the avatars are drawn at.
+ * - round: the GLB bake's dress form, a chest 20 cm and hips 22 cm deep
+ *   with a 71 cm waist between (`ROUND_WAIST`); torso pieces start wrapped
+ *   round it (`place.ts`) and normals are shared across seams
+ *   (`drape-job.ts`). Drape engine 3 (`solver.ts`).
+ * Round only with `VITE_FLP_ROUND_DRAPE=true` (`DRAPE_SHAPE`), so it can be
+ * turned off; meshes stored by engine 2 keep loading either way.
+ */
+export type DrapeShape = 'flat' | 'round'
+
+export const DRAPE_SHAPE: DrapeShape = readEnv('VITE_FLP_ROUND_DRAPE') === 'true' ? 'round' : 'flat'
+
+function readEnv(name: string): string | undefined {
+  // `import.meta.env` is Vite's (the app, its worker, Vitest); a plain Node script has none.
+  return (import.meta as { env?: Record<string, string | undefined> }).env?.[name]
+}
+
+/** The torso's and hips' depth as a share of their width (`Capsule.s[2]`). */
+export const BODY_DEPTH: Record<DrapeShape, { torso: number; hips: number }> = {
+  flat: { torso: 0.34, hips: 0.42 },
+  round: { torso: 0.6, hips: 0.74 },
+}
+
+/**
+ * The round body's waist, as the GLB bake's dress form has it
+ * (`BAKE_WAIST`, scripts/pattern-bake-finish.mjs, which a test holds this
+ * to). Deepening the torso and hips capsules alone deepens their round
+ * ends too, and those ends are the waist: 86 cm round where the dress's
+ * 70 cm waist seam hangs, which held it stretched and swelled the bodice
+ * over it like a belly (beta, 7 Dec). So the chest keeps its depth down to
+ * `chestTo`, tapers like a torso (an upright ellipsoid) to a 71 cm waist,
+ * and the hips flare out below it.
+ */
+const ROUND_WAIST = {
+  chestTo: 1.2,
+  taper: { y: 1.2, stretch: 1.6 },
+  waist: { from: 0.93, to: 1.1, r: 0.15, s: [0.9, 1, 0.58] as Vec3 },
+  hipsTo: 0.86,
+}
+
+/** The flat body's capsules made round: deeper, with a waist (`ROUND_WAIST`). */
+function rounded(capsules: Capsule[]): Capsule[] {
+  const depth = BODY_DEPTH.round
+  const out: Capsule[] = []
+
+  for (const capsule of capsules) {
+    if (capsule.name === 'torso') {
+      const [x, , z] = capsule.a
+      out.push(
+        { ...capsule, a: [x, Math.max(capsule.a[1], ROUND_WAIST.chestTo), z], s: [capsule.s[0], capsule.s[1], depth.torso] },
+        { name: 'taper', a: [x, ROUND_WAIST.taper.y, z], b: [x, ROUND_WAIST.taper.y, z], r: capsule.r, s: [capsule.s[0], ROUND_WAIST.taper.stretch, depth.torso] },
+        { name: 'waist', a: [x, ROUND_WAIST.waist.from, z], b: [x, ROUND_WAIST.waist.to, z], r: ROUND_WAIST.waist.r, s: ROUND_WAIST.waist.s },
+      )
+    } else if (capsule.name === 'hips') {
+      out.push({ ...capsule, b: [capsule.b[0], Math.min(capsule.b[1], ROUND_WAIST.hipsTo), capsule.b[2]], s: [capsule.s[0], capsule.s[1], depth.hips] })
+    } else if (capsule.name.startsWith('bust-')) {
+      // On the front of the deeper chest.
+      out.push({ ...capsule, a: [capsule.a[0], capsule.a[1], 0.06], b: [capsule.b[0], capsule.b[1], 0.06], s: [capsule.s[0], capsule.s[1], 0.75] })
+    } else {
+      out.push(capsule)
+    }
+  }
+
+  return out
+}
 
 export type ColliderBuild = 'male' | 'female' | 'neutral'
 
@@ -97,7 +166,8 @@ export const BODY_LANDMARKS = {
  * the arms (a strap can't slip into the gap). It's the drape body, not
  * the one drawn; the studio shows the garment alone or seated on a preset.
  */
-export function bodyColliders({ build = 'neutral' }: { build?: ColliderBuild } = {}): Capsule[] {
+export function bodyColliders({ build = 'neutral', shape = DRAPE_SHAPE }: { build?: ColliderBuild; shape?: DrapeShape } = {}): Capsule[] {
+  const depth = BODY_DEPTH.flat
   const torsoX = build === 'female' ? 0.9 : build === 'male' ? 1.04 : 1
   const hipX = build === 'female' ? 1.22 : build === 'male' ? 1.08 : 1.14
   const shoulderSpan = 0.15 * (build === 'female' ? 0.92 : build === 'male' ? 1.05 : 1)
@@ -105,9 +175,9 @@ export function bodyColliders({ build = 'neutral' }: { build?: ColliderBuild } =
     { name: 'leg-left', a: [0.078, 0.1, 0], b: [0.078, 0.84, 0], r: 0.056, s: [1, 1, 1] },
     { name: 'leg-right', a: [-0.078, 0.1, 0], b: [-0.078, 0.84, 0], r: 0.056, s: [1, 1, 1] },
     // A waistband rests on the hips as a strap rests on the shoulders.
-    { name: 'hips', a: [0, 0.84, 0], b: [0, 0.94, 0], r: 0.15, s: [hipX, 1, 0.42], friction: SHOULDER_FRICTION },
+    { name: 'hips', a: [0, 0.84, 0], b: [0, 0.94, 0], r: 0.15, s: [hipX, 1, depth.hips], friction: SHOULDER_FRICTION },
     // The chest, its lower end rounding in to a waist at about 1 m.
-    { name: 'torso', a: [0, 1.1, 0], b: [0, 1.32, 0], r: 0.17, s: [torsoX, 1, TORSO_DEPTH] },
+    { name: 'torso', a: [0, 1.1, 0], b: [0, 1.32, 0], r: 0.17, s: [torsoX, 1, depth.torso] },
     {
       name: 'shoulders',
       a: [-shoulderSpan, SHOULDER_Y - 0.035, 0],
@@ -130,5 +200,5 @@ export function bodyColliders({ build = 'neutral' }: { build?: ColliderBuild } =
     }
   }
 
-  return capsules
+  return shape === 'round' ? rounded(capsules) : capsules
 }

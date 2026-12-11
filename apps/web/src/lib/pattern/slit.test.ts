@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { bodyColliders } from '../cloth/colliders'
+import { DRAPE_SHAPE, bodyColliders } from '../cloth/colliders'
 import { simulateCloth } from '../cloth/solver'
 import { clothFromPattern } from './build-cloth'
 import { expandPieces } from './mirror'
@@ -219,7 +219,8 @@ describe('a draped slit', () => {
     }
   }
 
-  test('the slit’s edges hang apart at the hem once settled, where a sewn seam stays closed', () => {
+  // Pinned to the flat drape body's numbers (engine 2): `round-drape.test.ts` holds the round one.
+  test.skipIf(DRAPE_SHAPE === 'round')('the slit’s edges hang apart at the hem once settled, where a sewn seam stays closed', () => {
     const closed = hemGap(fixtureTeePattern())
     const open = hemGap(slit(fixtureTeePattern(), { piece: 'front', mm: 400 }))
 

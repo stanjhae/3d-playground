@@ -1,4 +1,4 @@
-import type { Capsule } from '../cloth/colliders.ts'
+import { type Capsule, DRAPE_SHAPE, type DrapeShape } from '../cloth/colliders.ts'
 import { type ClothInput, DEFAULT_CLOTH_THICKNESS } from '../cloth/solver.ts'
 import { type FlatOutline, flattenOutline, polylineLength, signedArea } from './bezier.ts'
 import { expandPieces } from './mirror.ts'
@@ -605,10 +605,13 @@ export function clothFromPattern({
   pattern,
   colliders,
   spacing = spacingFor({ pattern }),
+  shape = DRAPE_SHAPE,
 }: {
   pattern: CanonicalPattern
   colliders: readonly Capsule[]
   spacing?: number
+  /** The drape body the colliders are: on the round one, torso pieces start wrapped (`place.ts`). */
+  shape?: DrapeShape
 }): BuiltCloth {
   const expanded = expandPieces({ pattern })
   // Skirts and trousers are the inner layer; anything else worn with them sits outside.
@@ -622,7 +625,7 @@ export function clothFromPattern({
       id: piece.id,
       flat,
       pointIds: piece.outline.map((point) => point.id),
-      place: placementFor({ place: piece.place, outline: flat.points }),
+      place: placementFor({ place: piece.place, outline: flat.points, shape }),
       stretchCompliance: fabric.stretch,
       bendCompliance: fabric.bend,
       ...(fabric.massScale !== undefined && fabric.massScale !== 1 ? { massScale: fabric.massScale } : {}),

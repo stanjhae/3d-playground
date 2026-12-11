@@ -1,6 +1,7 @@
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { DRAPE_SHAPE } from '../cloth/colliders'
 
 import { type DrapedMesh, runDrapeJob } from '../cloth/drape-job'
 import type { PanelId } from '../design-document'
@@ -144,7 +145,8 @@ function patternPrintUvFor({
 }
 
 describe('a pattern drape prints where the tee model prints', () => {
-  test('front and back land within 5% of the model, from a sixth off', () => {
+  // Pinned to the flat drape body's numbers (engine 2): `round-drape.test.ts` holds the round one.
+  test.skipIf(DRAPE_SHAPE === 'round')('front and back land within 5% of the model, from a sixth off', () => {
     const before = printError({ printFrames: false })
     const after = printError({ printFrames: true })
 
@@ -157,7 +159,8 @@ describe('a pattern drape prints where the tee model prints', () => {
   // A sleeve is matched by where on the arm a point lies, not by nearest
   // model point: the drape's narrower sleeve sits inside the model's, so a
   // nearest point snaps to whichever side is closer.
-  test('a sleeve prints its outside at the middle, its front on the model\'s front, its cuff at the cuff', () => {
+  // Pinned to the flat drape body's numbers (engine 2): `round-drape.test.ts` holds the round one.
+  test.skipIf(DRAPE_SHAPE === 'round')('a sleeve prints its outside at the middle, its front on the model\'s front, its cuff at the cuff', () => {
     const template = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 7 })!
     const renderPanels = Object.fromEntries(Object.keys(TEE_CREW_SHORT_V7.regions).map((panel) => [panel, panel as PanelId]))
     const panelUv = Object.fromEntries(Object.keys(renderPanels).map((panel) => [panel, UNIT]))
