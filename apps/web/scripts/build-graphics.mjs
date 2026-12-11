@@ -15,6 +15,7 @@ import { CROSSES } from './graphics/crosses.mjs'
 import { DETAILS } from './graphics/details.mjs'
 import { FLAMES } from './graphics/flames.mjs'
 import { FLORALS } from './graphics/florals.mjs'
+import { ICONS } from './graphics/icons.mjs'
 import { LOGOS } from './graphics/logos.mjs'
 import { ORNAMENTS } from './graphics/ornaments.mjs'
 import { PATTERNS } from './graphics/patterns.mjs'
@@ -38,7 +39,7 @@ const BRAND = {
   licence: 'All rights reserved',
 }
 
-const drawn = [...FLAMES, ...CROSSES, ...SYMBOLS, ...PATTERNS, ...FLORALS, ...ORNAMENTS, ...SHAPES, ...LOGOS, ...DETAILS]
+const drawn = [...FLAMES, ...CROSSES, ...SYMBOLS, ...PATTERNS, ...FLORALS, ...ORNAMENTS, ...ICONS, ...SHAPES, ...LOGOS, ...DETAILS]
 const ids = new Set()
 
 for (const graphic of drawn) {

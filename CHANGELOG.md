@@ -4,6 +4,7 @@
 
 ### Added
 - **The overall dress's sides print** (`overall@2`, client): front and back wrap round the body to the side seams as the tee's do, so a stroke, fill or pattern carries round the side instead of being squeezed or left bare there. Designs on `@1` keep their look until upgraded.
+- **Plain shapes** in the Shapes graphics (star, globe, sparkle, checker, flower, ring, flame, burst, chevrons): solid black, so one swatch recolours each to any ink.
 - **The slip's and gown's sides print too** (`slip@2`, `gown@2`). On all three, the outline that measures the wrap is smoothed so gathered skirts keep art at its true size. The dress, vest and trousers already printed all their sides (they are baked from flat pattern pieces), so they are unchanged.
 
 ### Fixed
