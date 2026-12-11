@@ -3,6 +3,17 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 11 Dec 2026: the landing demo stays and shows more; new usage events (Phase 7)
+
+**Decided by:** the client feedback plan, Phase 7. The client asked whether to keep the live demo, replace it with a 2D-to-3D video, or use screenshots.
+
+- **Keep the live demo, and add to it** rather than replace it: a "Type a word" field (the hero already promised typing), a strip "This is a taste. In the studio:" of real editor captures with its own Start creating, and a short recorded clip in How it works. Visitors keep the hands-on try; the strip and clip say the tee is a taste, not the whole editor.
+- **The strip only names what the build has on.** Pockets and buttons need `VITE_FLP_TRIMS`, Draw your own garment `VITE_FLP_SKETCH` (marked In development). Both are on for beta.
+- **The clip is silent and never moves for someone who asked for less motion.** MP4 only (VP9 came out larger), about 61 KiB; it loads when scrolled near and plays only in view. New budgets: 40 KiB per landing picture, 400 KiB per clip (`scripts/budgets.json`).
+- **A calmer starting design:** a small crown on the chest and FLV at the back, in place of the cross and flames across the front, so a visitor's own line or word stands out.
+- **The Features Graphics card loses its Concept preview badge:** the feature works (R1, landing).
+- **New events, ids only:** `landing_demo_used`, `landing_cta_clicked`, `sketch_refused` (`reason`, a new allowlisted property: the refusal's code), `draw_on_orbit`, `text_place_abandoned`, `backdrop_picked` (defined now; the background picker of Phase 2 calls `trackBackdropPicked`). No typed text in any of them. The PostHog dashboards are described in `docs/analytics.md`, to be built by the owner.
+
 ## 11 Dec 2026: what the client's phone clips changed (Phase 1)
 
 **Decided by:** the client feedback plan, Phase 1, from the client's clips of 11 Dec.
