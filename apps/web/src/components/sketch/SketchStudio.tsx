@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { reportCaught } from '../../lib/error-reporter'
 import { SKETCH_EXAMPLES, type SketchExample } from '../../lib/sketch/examples'
-import { FIGURE } from '../../lib/sketch/figure'
+import { FIGURE, FIGURE_BUILDS, type FigureBuild } from '../../lib/sketch/figure'
 import { type HistoryAction, sketchHistory, startHistory } from '../../lib/sketch/history'
 import { FAMILY_LABELS, type Interpretation, interpretSketch } from '../../lib/sketch/interpret'
 import { type Pt, pathData } from '../../lib/sketch/path'
@@ -45,6 +45,17 @@ type Underlay = { href: string; width: number; height: number; anchors: Anchors;
 const MIN_HANDLE_GAP = 150
 /** A handle this close to the centre line snaps onto it, mm. */
 const CENTRE_SNAP = 15
+
+/** The figure last drawn on, kept on this device. */
+const FIGURE_KEY = 'flv-sketch-figure'
+
+function storedBuild(): FigureBuild {
+  try {
+    return globalThis.localStorage?.getItem(FIGURE_KEY) === 'male' ? 'male' : 'female'
+  } catch {
+    return 'female'
+  }
+}
 
 export type MadeSketch = { sketch: Sketch; result: Extract<Interpretation, { ok: true }> }
 
@@ -97,6 +108,7 @@ export default function SketchStudio({
   const [history, dispatch] = useReducer(sketchHistory, initial, startHistory)
   const methods = useMemo(() => availableMethods({ capture: PAPER_CAPTURE }), [])
   const [method, setMethod] = useState<SketchMethod>('digital')
+  const [build, setBuild] = useState<FigureBuild>(storedBuild)
   const tool: SketchTool = methodInfo(method).tool
   const [selected, setSelected] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -320,6 +332,7 @@ export default function SketchStudio({
           <SketchSurface
             sketch={sketch}
             tool={tool}
+            build={build}
             labels={reading?.ok ? reading.labels : []}
             outline={halves?.ok ? halves.outline : null}
             problem={reading && !reading.ok && reading.at ? reading.at : null}
@@ -367,6 +380,31 @@ export default function SketchStudio({
             >
               Clear
             </button>
+          </div>
+          <div role="radiogroup" aria-label="Figure" className="absolute top-3 right-3 flex" data-testid="sketch-figure-build">
+            {FIGURE_BUILDS.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                role="radio"
+                aria-checked={build === entry.id}
+                className={cn(
+                  'inline-flex min-h-11 min-w-11 items-center justify-center border px-3 font-body text-sm font-medium shadow-sm -ml-px first:ml-0',
+                  build === entry.id ? 'border-flv-ink bg-flv-ink text-white' : 'border-flv-line bg-white/95 text-flv-ink hover:border-flv-ink',
+                )}
+                onClick={() => {
+                  setBuild(entry.id)
+
+                  try {
+                    localStorage.setItem(FIGURE_KEY, entry.id)
+                  } catch {
+                    // Private browsing: the choice lasts this visit.
+                  }
+                }}
+              >
+                {entry.label}
+              </button>
+            ))}
           </div>
           {sketch.points.length === 0 && !photo ? (
             <p className="pointer-events-none absolute inset-x-3 bottom-3 mx-auto max-w-md bg-white/90 p-3 text-center font-body text-sm text-flv-ink shadow-sm">

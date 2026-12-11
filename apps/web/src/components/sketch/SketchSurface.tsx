@@ -1,6 +1,6 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 
-import { FIGURE, FIGURE_GUIDES, FIGURE_SHAPES, type FigureShape } from '../../lib/sketch/figure'
+import { FIGURE, FIGURE_GUIDES, type FigureBuild, type FigureShape, figureShapes } from '../../lib/sketch/figure'
 import type { PartLabel } from '../../lib/sketch/interpret'
 import { type Pt, type SketchPoint, pathData, strokeToPoints } from '../../lib/sketch/path'
 import { type Sketch, clampPoint, maxPoints } from '../../lib/sketch/sketch'
@@ -46,24 +46,30 @@ const STEPS: readonly { label: string; at: Pt }[] = [
   { label: '5 Hem', at: [90, 760] },
 ]
 
-function FigureShapeView({ shape }: { shape: FigureShape }) {
+/** One of the body's shapes, `grow` mm larger all round (for the silhouette's outline). */
+function FigureShapeView({ shape, grow = 0 }: { shape: FigureShape; grow?: number }) {
   if (shape.kind === 'ellipse') {
     const [cx, cy] = map(shape.cx, shape.cy)
-    return <ellipse cx={cx} cy={cy} rx={shape.rx} ry={shape.ry} />
+    return <ellipse cx={cx} cy={cy} rx={shape.rx + grow} ry={shape.ry + grow} />
   }
 
   const { ax, ay, bx, by, r, sx } = shape
 
   if (ax === bx) {
     // Upright: a rounded box, wider by its squash.
-    const top = map(0, Math.max(ay, by) + r)[1]
-    return <rect x={ax - r * sx} y={top} width={2 * r * sx} height={Math.abs(by - ay) + 2 * r} rx={r * sx} ry={r} />
+    const top = map(0, Math.max(ay, by) + r)[1] - grow
+    return (
+      <rect x={ax - r * sx - grow} y={top} width={2 * (r * sx + grow)} height={Math.abs(by - ay) + 2 * (r + grow)} rx={r * sx + grow} ry={r + grow} />
+    )
   }
 
   const [x1, y1] = map(ax, ay)
   const [x2, y2] = map(bx, by)
-  return <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={2 * r} strokeLinecap="round" stroke="currentColor" />
+  return <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={2 * (r + grow)} strokeLinecap="round" stroke="currentColor" />
 }
+
+/** The silhouette's outline, mm: drawn as each shape grown by this, under the shapes themselves, so only the body's edge shows. */
+const SILHOUETTE_EDGE = 5
 
 function describePoint(point: SketchPoint, index: number, count: number) {
   const across = point.x === 0 ? 'on the centre line' : `${(Math.abs(point.x) / 10).toFixed(1)} cm ${point.x > 0 ? 'right of' : 'left of'} centre`
@@ -73,6 +79,7 @@ function describePoint(point: SketchPoint, index: number, count: number) {
 export function SketchSurface({
   sketch,
   tool,
+  build = 'female',
   labels,
   outline,
   problem,
@@ -87,6 +94,8 @@ export function SketchSurface({
 }: {
   sketch: Sketch
   tool: SketchTool
+  /** The figure drawn under the sketch. */
+  build?: FigureBuild
   /** Parts of the outline as read, labelled on the right half. */
   labels: PartLabel[]
   /** The whole outline, when it reads as one, to shade. */
@@ -115,6 +124,7 @@ export function SketchSurface({
   // Millimetres per screen pixel, so a point's finger target stays 44 px across on a phone.
   const [mmPerPx, setMmPerPx] = useState(2)
   const { mirror, points } = sketch
+  const shapes = useMemo(() => figureShapes(build), [build])
 
   useEffect(() => {
     const node = svg.current
@@ -297,17 +307,35 @@ export function SketchSurface({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      <g className="text-[#e6e8ec]" fill="#e6e8ec" aria-hidden="true">
-        {FIGURE_SHAPES.map((shape) => (
-          <FigureShapeView key={shape.name} shape={shape} />
-        ))}
+      {/* The body as one silhouette: every shape grown a little in the edge colour, then the shapes on top. */}
+      <g aria-hidden="true" data-testid="sketch-figure" data-build={build}>
+        <g className="text-[#9ba1ab]" fill="#9ba1ab">
+          {shapes.map((shape) => (
+            <FigureShapeView key={shape.name} shape={shape} grow={SILHOUETTE_EDGE} />
+          ))}
+        </g>
+        <g className="text-[#e9ebef]" fill="#e9ebef">
+          {shapes.map((shape) => (
+            <FigureShapeView key={shape.name} shape={shape} />
+          ))}
+        </g>
       </g>
-      <g aria-hidden="true" className="font-body" fontSize={26}>
-        <line x1={0} y1={0} x2={0} y2={H} stroke="#c9cdd4" strokeWidth={2} strokeDasharray="12 10" />
+      <g aria-hidden="true" className="font-body" fontSize={30}>
+        <line x1={0} y1={0} x2={0} y2={H} stroke="#a3a9b3" strokeWidth={2} strokeDasharray="12 10" />
         {FIGURE_GUIDES.map((guide) => (
-          <g key={guide.id}>
-            <line x1={-W / 2} x2={W / 2} y1={H - guide.y} y2={H - guide.y} stroke="#d5d8de" strokeWidth={1.5} strokeDasharray="4 8" />
-            <text x={-W / 2 + 14} y={H - guide.y - 8} fill="#7a808c">
+          <g key={guide.id} data-testid={`sketch-level-${guide.id}`}>
+            <line x1={-W / 2} x2={W / 2} y1={H - guide.y} y2={H - guide.y} stroke="#8a909b" strokeWidth={2} strokeDasharray="10 8" />
+            {/* On the right edge: the left is where Undo, Redo and Clear sit. */}
+            <text
+              x={W / 2 - 14}
+              y={H - guide.y - 10}
+              textAnchor="end"
+              fill="#3d434e"
+              fontWeight={500}
+              stroke="#ffffff"
+              strokeWidth={8}
+              paintOrder="stroke"
+            >
               {guide.label}
             </text>
           </g>
