@@ -473,7 +473,8 @@ test('drawing on both sleeves, erasing, and the layer list work from the editor'
 
   // Hide, show, duplicate and reorder from the accessible layer list.
   await chooseTool({ page, tool: 'Draw' })
-  await page.getByRole('button', { name: 'Brush', exact: true }).click()
+  // The tool, not the Brush option group's title (Phase 2), which has the same name.
+  await page.getByRole('button', { name: 'Brush', exact: true }).and(page.locator('[aria-pressed]')).click()
   await chooseTool({ page, tool: 'Text' })
   await page.getByPlaceholder('Your text').fill('ONE')
   await page.getByPlaceholder('Your text').press('Enter')

@@ -528,6 +528,44 @@ export function newTeePanelAspect({ panel }: { panel: 'front' | 'back' | 'left' 
 export const STUDIO_STAGE = 'canvas[aria-describedby="studio-scene-description"]'
 
 /**
+ * Waits until the 3D garment has stopped turning: the cloth under a few
+ * fixed screen points reads the same across several frames. Orbit's damping
+ * runs per rendered frame, so on CI's software WebGL (about 1 frame a second)
+ * a turn keeps drifting for tens of seconds, where a laptop settles in one;
+ * a fixed wait then measured a spot that had moved by the time the finger
+ * landed (CI's iPad run of the Tap to place test, 11 Dec).
+ */
+export async function stageStill({ page, timeout = 60_000 }: { page: Page; timeout?: number }) {
+  const read = () =>
+    page.locator(STUDIO_STAGE).evaluate(async (node) => {
+      type Probe = (clientX: number, clientY: number) => { panel: string; x: number; y: number } | null
+      const probe = (node as HTMLCanvasElement & { flvPanelPointAt?: Probe }).flvPanelPointAt
+      const rect = node.getBoundingClientRect()
+      const spots = [
+        [0.5, 0.5],
+        [0.4, 0.35],
+        [0.6, 0.65],
+      ] as const
+      const sample = () => spots.map(([u, v]) => probe?.(rect.left + rect.width * u, rect.top + rect.height * v) ?? null)
+      const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+
+      if (!probe) {
+        return false
+      }
+
+      const before = sample()
+      await frames()
+      const after = sample()
+      return before.every((point, index) => {
+        const other = after[index]
+        return point === null || other === null ? point === other : point.panel === other.panel && Math.hypot(point.x - other.x, point.y - other.y) < 0.002
+      })
+    })
+
+  await expect.poll(read, { timeout, intervals: [100, 250, 500] }).toBe(true)
+}
+
+/**
  * A screen point over the 3D garment on `panel`, nearest the panel point
  * `x`, `y`, found through the canvas's own lookup (`flvPanelPointAt`). Null
  * when that side is not in view.

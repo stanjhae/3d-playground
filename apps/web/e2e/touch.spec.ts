@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, STUDIO_STAGE, touchStroke } from './helpers'
+import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, STUDIO_STAGE, touchStroke } from './helpers'
 
 /**
  * Touch input on a phone-sized and an iPad-sized Chromium (Q2): a finger
@@ -26,7 +26,10 @@ test('a finger paints one stroke on the front panel, and the studio fits the scr
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
 
   await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
+  // A new design opens on Garment (Phase 2): pick Draw, as a designer would.
+  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+  await chooseTool({ page, tool: 'Draw' })
+  await expect(page).toHaveURL(/step=design/)
   await showPanels({ page })
   const front = panelCanvas({ page, panel: 'Front' })
   await expect(front).toBeVisible()
@@ -517,6 +520,7 @@ test('a graphic held and dragged from the library by a finger lands where it is 
     return best
   })
   await expect.poll(async () => (await findFront())?.distance ?? 1, { timeout: 30_000 }).toBeLessThan(0.1)
+  await stageStill({ page })
   const target = await findFront()
   const from = (await tile.boundingBox())!
   const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
@@ -610,6 +614,8 @@ test('Draw on the 3D garment: choosing it on Orbit picks a view, two fingers tur
   await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
+  // A new design opens on Garment (Phase 2), which has no camera views: open Design on another tool first.
+  await chooseTool({ page, tool: 'Graphics' })
   const garment = page.getByRole('radio', { name: '3D view' })
 
   if (await garment.isVisible()) {
@@ -625,7 +631,7 @@ test('Draw on the 3D garment: choosing it on Orbit picks a view, two fingers tur
   await expect(camera.getByRole('radio', { name: 'Orbit', exact: true })).toHaveAttribute('aria-checked', 'false')
   // A clear line on the stage says what a finger does.
   await expect(page.locator('[data-draw-stage-note]')).toContainText('Two fingers turn the garment')
-  await page.waitForTimeout(1200)
+  await stageStill({ page })
 
   // Two fingers turn it a little.
   const stage = (await page.locator(STUDIO_STAGE).boundingBox())!
@@ -635,7 +641,8 @@ test('Draw on the 3D garment: choosing it on Orbit picks a view, two fingers tur
     { from: { x: mid.x - 40, y: mid.y }, to: { x: mid.x - 10, y: mid.y } },
     { from: { x: mid.x + 20, y: mid.y }, to: { x: mid.x + 50, y: mid.y } },
   ])
-  await page.waitForTimeout(600)
+  // Measure the front only once the turn has settled, or the stroke lands where it was.
+  await stageStill({ page })
 
   // Then one finger draws on the front.
   const from = await clothPoint({ page, panel: 'front', x: 0.35, y: 0.45 })
@@ -688,14 +695,16 @@ test('a word goes on by Add text, and by Tap to place and a tap on the 3D garmen
   await field.fill('WORLD')
   await page.getByRole('button', { name: 'Tap to place' }).tap()
   await expect(page.getByText('Tap the garment where the text goes').first()).toBeVisible()
-  await page.waitForTimeout(1200)
+  await stageStill({ page })
   const spot = await clothPoint({ page, panel: 'front', x: 0.5, y: 0.75 })
   expect(spot, 'the front is in view').not.toBeNull()
   const touch = await fingers({ page })
 
   // A swipe that starts on the garment turns it and places nothing; the word stays armed.
   await touch.swipe([{ from: spot!, to: { x: spot!.x + 60, y: spot!.y } }], 8)
-  await page.waitForTimeout(1500)
+  // The swipe's turn drifts on (Orbit's damping, per frame): the tap below is
+  // measured once the garment is still, so it lands where it was measured.
+  await stageStill({ page })
   expect(await words()).toEqual(['HELLO'])
   await expect(page.getByRole('button', { name: 'Tap to place' })).toHaveAttribute('aria-pressed', 'true')
 

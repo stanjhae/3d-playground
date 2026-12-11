@@ -111,7 +111,8 @@ test('a session the server ended is explained; signing out is not', async ({ pag
   await page.route('**/api/flp/designs', (route) =>
     route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated","message":"x"}}' }),
   )
-  await createTee({ page })
+  // Creating is refused here (the session ended), so press the button rather than `createTee`, which expects a new design.
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expect(page).toHaveURL(/\/sign-in/)
   await expect(page.getByText('Your session ended.')).toBeVisible()
   await page.unrouteAll()

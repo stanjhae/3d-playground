@@ -61,7 +61,8 @@ test('demo fallback recording', async ({ page }) => {
   await page.mouse.click(back!.x + back!.width / 2, back!.y + back!.height / 4)
   await beat({ page })
   await chooseTool({ page, tool: 'Draw' })
-  await page.getByRole('button', { name: 'Brush', exact: true }).click()
+  // The tool, not the Brush option group's title (Phase 2), which has the same name.
+  await page.getByRole('button', { name: 'Brush', exact: true }).and(page.locator('[aria-pressed]')).click()
   await drawStroke({ page, panel: 'Right sleeve' })
   await expectSaved({ page })
   await beat({ page, ms: 2_500 })

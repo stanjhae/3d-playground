@@ -216,7 +216,8 @@ test('the 21st design is refused with a message in My Studio', async ({ page }) 
   expect(new Set(statuses)).toEqual(new Set([201]))
 
   await page.goto('/studio')
-  await createTee({ page })
+  // Refused, so press the button rather than `createTee`, which expects a new design.
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expect(page.getByRole('main')).toContainText('You have 20 designs, the most an account can keep. Delete one to create another.')
   await expect(page).toHaveURL(/\/studio$/)
 })
@@ -247,7 +248,7 @@ test('the 101st named checkpoint is refused with a message in History', async ({
   await page.getByRole('button', { name: 'Show' }).click()
   await page.getByRole('button', { name: 'Save checkpoint' }).click()
   await page.getByLabel('Checkpoint name', { exact: true }).fill('One too many')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('complementary', { name: 'Version history' }).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('This design has 100 named checkpoints, the most it can keep.')
 })
 
