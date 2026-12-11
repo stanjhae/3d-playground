@@ -66,6 +66,15 @@ export const LANDING_COPY = {
     graphicsCaption: 'Drag onto the tee or the pad',
     graphicsCaptionTouch: 'Tap one to add it to the tee',
     inkLabel: 'Ink',
+    /** The dock's word field: the word goes on the side in view, in the ink picked. */
+    wordLabel: 'Type a word',
+    wordPlaceholder: 'Your word',
+    wordHint: {
+      front: 'It goes on the front, in the ink picked.',
+      back: 'It goes on the back, in the ink picked.',
+      left: 'It goes on the left sleeve, in the ink picked.',
+      right: 'It goes on the right sleeve, in the ink picked.',
+    },
     graphicsLabel: 'Drop a graphic',
     viewsLabel: 'Turn it',
     /** What a drag on the 3D tee does. */
