@@ -289,6 +289,8 @@ export function PaintToolbar({
               max={0.06}
               step={0.002}
               value={paintWidth}
+              // Heard as the number shown beside it, not the raw 0.024 (audit, 11 Dec).
+              aria-valuetext={String(Math.round(paintWidth * 1000))}
               onChange={(event) => {
                 setPaintWidth({
                   paintWidth: Number.parseFloat(event.target.value),
@@ -308,6 +310,7 @@ export function PaintToolbar({
               max={1}
               step={0.05}
               value={paintOpacity}
+              aria-valuetext={`${Math.round(paintOpacity * 100)}%`}
               onChange={(event) => {
                 setPaintOpacity({
                   paintOpacity: Number.parseFloat(event.target.value),
@@ -328,6 +331,7 @@ export function PaintToolbar({
               max={1}
               step={0.05}
               value={Math.round((1 - paintHardness) * 100) / 100}
+              aria-valuetext={`${Math.round((1 - paintHardness) * 100)}%`}
               onChange={(event) => {
                 setPaintHardness({
                   paintHardness: Math.round((1 - Number.parseFloat(event.target.value)) * 100) / 100,

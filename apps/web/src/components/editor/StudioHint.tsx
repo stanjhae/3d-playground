@@ -338,14 +338,14 @@ export function StudioHint({ guest = false }: { guest?: boolean } = {}) {
             type="button"
             aria-expanded={expanded}
             aria-controls={textId}
-            className={cn('min-h-9 shrink-0 text-flv-muted underline-offset-2 hover:underline sm:hidden', chromeTextClass())}
+            className={cn('min-h-9 pointer-coarse:min-h-11 shrink-0 text-flv-muted underline-offset-2 hover:underline sm:hidden', chromeTextClass())}
             onClick={() => setExpanded((open) => !open)}
           >
             {expanded ? 'Less' : 'More'}
           </button>
           <button
             type="button"
-            className={cn('min-h-9 shrink-0 text-flv-ink underline-offset-2 hover:underline sm:hidden', chromeTextClass())}
+            className={cn('min-h-9 pointer-coarse:min-h-11 shrink-0 text-flv-ink underline-offset-2 hover:underline sm:hidden', chromeTextClass())}
             onClick={gotIt}
           >
             Got it
@@ -356,14 +356,14 @@ export function StudioHint({ guest = false }: { guest?: boolean } = {}) {
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              className={cn('min-h-9 text-flv-ink underline-offset-2 hover:underline max-sm:hidden', chromeTextClass())}
+              className={cn('min-h-9 pointer-coarse:min-h-11 text-flv-ink underline-offset-2 hover:underline max-sm:hidden', chromeTextClass())}
               onClick={gotIt}
             >
               Got it
             </button>
             <button
               type="button"
-              className={cn('min-h-9 text-flv-muted underline-offset-2 hover:underline', chromeTextClass())}
+              className={cn('min-h-9 pointer-coarse:min-h-11 text-flv-muted underline-offset-2 hover:underline', chromeTextClass())}
               onClick={() => update(allHintsHidden())}
             >
               Hide all hints

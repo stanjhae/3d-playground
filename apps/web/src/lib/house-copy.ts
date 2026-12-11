@@ -35,7 +35,7 @@ export const HOUSE_COPY = {
     'Sleeves are named as worn. The back reads as you see it from behind. Shaded areas fall off the garment and won’t print.',
   sleeve: 'Sleeve',
   selectStep: 'Garment',
-  colorStep: 'Color & Pattern',
+  colorStep: 'Colour & Pattern',
   designStep: 'Design',
   shareStep: 'Preview & Publish',
   tech: 'Tech',

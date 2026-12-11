@@ -264,7 +264,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
               maxLength={MESSAGE_MAX}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              className="w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm text-flv-ink focus:border-flv-ink focus:outline-none"
+              className="w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm text-flv-ink"
             />
           </div>
           {signedIn ? (

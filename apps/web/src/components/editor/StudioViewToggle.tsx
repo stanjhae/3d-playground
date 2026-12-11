@@ -41,7 +41,7 @@ export function StudioViewToggle() {
             onClick={() => {
               setStudioView({ studioView: choice.view })
             }}
-            className={cn('inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 font-body text-sm whitespace-nowrap', {
+            className={cn('inline-flex min-h-9 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full px-3 font-body text-sm whitespace-nowrap', {
               'bg-flv-soft font-medium text-flv-ink': checked,
               'text-flv-muted hover:text-flv-accent': !checked,
             })}

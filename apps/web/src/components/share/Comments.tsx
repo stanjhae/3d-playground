@@ -159,7 +159,7 @@ export default function Comments({ slug }: { slug: string }) {
             maxLength={MAX}
             rows={3}
             onChange={(event) => setDraft(event.target.value)}
-            className="w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm text-flv-ink focus:border-flv-ink focus:outline-none"
+            className="w-full resize-y rounded-xl border border-flv-line bg-white px-3 py-2 font-body text-sm text-flv-ink"
           />
           <div className="flex items-center gap-3">
             <button

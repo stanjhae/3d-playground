@@ -39,7 +39,7 @@ export function createStepLabel({ step }: { step: CreateStepId }) {
 /** Short names for "Back to …", so the step's Back says where it goes. */
 const SHORT_STEP_NAMES: Record<CreateStepId, string> = {
   select: 'Garment',
-  color: 'Color',
+  color: 'Colour',
   design: 'Design',
   share: 'Preview',
 }
