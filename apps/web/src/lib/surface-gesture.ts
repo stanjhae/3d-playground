@@ -80,8 +80,9 @@ export const ORBIT_DRAW_NOTE = 'Orbit turns the garment. Pick a view, such as Fr
 
 /**
  * The line on the 3D stage while Draw is on: where a stroke lands and how
- * to turn the garment, by input (client clip 2, 11 Dec: the old note was
- * small and only shown on Orbit).
+ * to turn the garment, by input. On touch it always shows (client clip 2,
+ * 11 Dec: the old note was small and only shown on Orbit); with a mouse,
+ * only on Orbit.
  */
 export function drawStageNote({ preset, label, touch }: { preset: string; label: string; touch: boolean }) {
   const side = preset === 'threeQuarter' ? 'the 3/4 view' : `the ${label.toLowerCase()}`
@@ -90,7 +91,8 @@ export function drawStageNote({ preset, label, touch }: { preset: string; label:
     return `${preset === 'orbit' ? 'Drawing where you turned it' : `Drawing on ${side}`}. Two fingers turn the garment.`
   }
 
-  return preset === 'orbit' ? ORBIT_DRAW_NOTE : `Drawing on ${side}. Pick Orbit to turn the garment.`
+  // With a mouse a fixed view draws where the pointer is: only Orbit, which turns instead, needs a line.
+  return preset === 'orbit' ? ORBIT_DRAW_NOTE : null
 }
 
 /** How far (px) and how long (ms) a press may go and still be a tap that places something, as trims do. */

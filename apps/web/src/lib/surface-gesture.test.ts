@@ -69,8 +69,9 @@ describe('drawStageNote (client clip 2, 11 Dec)', () => {
     expect(drawStageNote({ preset: 'orbit', label: 'Orbit', touch: true })).toBe('Drawing where you turned it. Two fingers turn the garment.')
   })
 
-  it('with a mouse, Orbit is for turning, and says how to draw again', () => {
-    expect(drawStageNote({ preset: 'threeQuarter', label: '3/4', touch: false })).toBe('Drawing on the 3/4 view. Pick Orbit to turn the garment.')
+  it('with a mouse, only Orbit needs a line: it is for turning, and says how to draw again', () => {
+    // A fixed view draws where the pointer is: nothing laid over the garment.
+    expect(drawStageNote({ preset: 'threeQuarter', label: '3/4', touch: false })).toBeNull()
     expect(drawStageNote({ preset: 'orbit', label: 'Orbit', touch: false })).toBe('Orbit turns the garment. Pick a view, such as Front, to draw on it.')
   })
 })
