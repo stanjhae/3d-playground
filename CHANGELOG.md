@@ -13,6 +13,14 @@
 - **Ranking** lists designs without a counted vote at the foot, as "Waiting for its first vote".
 - **It's live!** says the design is in Vote and under Yours, and that it joins Ranking with its first counted vote.
 
+### Added (client feedback, Phase 6)
+- **Corner handles on the 3D garment:** a selected graphic, word, upload, pocket or button shows four finger-sized handles at its corners on the 3D view; dragging one resizes it, proportions kept, as one undo step. They hide when that side faces away and never turn the garment. A picked logo on the landing tee has them too. Pinch, sliders and size buttons stay. A word stops at its smallest legible size.
+- **Pockets and buttons look made:** a pocket casts a soft shadow on the cloth and into its mouth, has a thicker topstitch in a contrast thread and a fuller lip, and can take its own cloth colour. A button has a bevelled rim, deeper holes and a shadow; buttons start at 20 mm and go from 8 to 50 mm.
+- **Ready-made trims:** Chest pocket, Cargo pocket (flap, button and box pleat) and Woven label, placed like Add pocket. Any pocket can have a flap or a pleat. The flat sides, the pattern and the tech pack show them.
+
+### Changed
+- Resizing a pocket by its corner on a flat side keeps its proportions; hold Shift to change them freely.
+
 ## 0.9.0-rc.7: alpha release candidate (11 Nov 2026)
 
 The studio depth and trust candidate. Faster painting, keyboard editing, snapping, restacking and Pro colour; flips, pencil pressure and locks saved in designs; account votes; terms, self-serve account deletion and takedowns; error tracking, a health check and nightly backups. Delivered by #322–#354.
