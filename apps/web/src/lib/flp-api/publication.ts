@@ -1594,7 +1594,20 @@ export type FeedEntry = Omit<BoardEntry, 'rank' | 'tied'> & {
   votesCountFrom?: string
 }
 
-export type VoteFeedPage = { designs: FeedEntry[]; next: string | null }
+/** One of the viewer's own live designs, for Vote's "Yours" row (`vote-yours.ts`). */
+export type OwnFeedEntry = Omit<BoardEntry, 'rank' | 'tied'> & {
+  /** In Vote: published to everyone, not link-only. */
+  listed: boolean
+  /** All three pictures made. */
+  ready: boolean
+}
+
+export type VoteFeedPage = {
+  designs: FeedEntry[]
+  next: string | null
+  /** Signed in, on the first page: the viewer's own live designs, left out of `designs`. */
+  yours?: OwnFeedEntry[]
+}
 
 /** Designs per feed page. */
 export const FEED_PAGE = 24
@@ -1685,6 +1698,7 @@ export async function readVoteFeed({
   // One row past the page says whether there is another.
   const rows = (data ?? []) as FeedRow[]
   const page = await withPublicNames({ admin, rows: rows.slice(0, FEED_PAGE) })
+  const yours = viewerId && !cursor ? await readOwnFeed({ admin, viewerId, template: template ?? null }) : null
   const last = page.at(-1)
   const body: VoteFeedPage = {
     designs: page.map((row) => {
@@ -1702,9 +1716,32 @@ export async function readVoteFeed({
       rows.length > FEED_PAGE && last
         ? encodeFeedCursor({ group: last.feed_group, publishedAt: last.published_at, slug: last.slug })
         : null,
+    ...(yours ? { yours } : {}),
   }
 
   return respond({ status: 200, body })
+}
+
+type OwnFeedRow = Omit<BoardRow, 'rank' | 'tied'> & { listed: boolean; ready: boolean }
+
+/**
+ * The viewer's own live designs (`flp_own_feed`), listed or link-only, each
+ * with whether it is in Vote yet. Null when the read fails, so the feed
+ * still loads (and before the migration reaches a database).
+ */
+async function readOwnFeed({ admin, viewerId, template }: { admin: SupabaseClient; viewerId: string; template: string | null }) {
+  const { data, error } = await admin.rpc('flp_own_feed', { p_viewer_id: viewerId, p_template: template })
+
+  if (error) {
+    console.error('flp own feed read failed', { code: error.code })
+    return null
+  }
+
+  const rows = await withPublicNames({ admin, rows: (data ?? []) as OwnFeedRow[] })
+  return rows.map((row): OwnFeedEntry => {
+    const { rank: _rank, tied: _tied, ...entry } = boardEntry({ ...row, rank: 0 })
+    return { ...entry, listed: row.listed, ready: row.ready }
+  })
 }
 
 /** A public profile (`/u/:handle`): its name and live designs, most voted first. */

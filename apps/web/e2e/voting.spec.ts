@@ -209,11 +209,13 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
     return card
   }
 
-  // The owner doesn't see their own design to vote on.
+  // The owner doesn't see their own design to vote on: only under Yours, with no Vote button.
   await page.goto('/vote')
   await expect(page.getByRole('heading', { name: 'Vote', exact: true })).toBeVisible()
   await expect(page.getByTestId('feed-loading')).toHaveCount(0)
-  await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
+  await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
+  await expect(page.getByTestId('yours-row').locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
+  await expect(page.getByTestId('yours-row').getByRole('button', { name: 'Vote', exact: true })).toHaveCount(0)
 
   // Signed out: it's there, needing votes, with no Vote button and a way to sign in.
   const visitorContext = await browser.newContext()

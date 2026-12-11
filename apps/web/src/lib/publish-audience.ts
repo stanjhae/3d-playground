@@ -21,6 +21,8 @@ export const AUDIENCE_COPY = {
     labelDetail: 'they can look, but can’t vote or comment',
     hint: 'Not in Vote, Ranking or on your profile.',
     live: 'Only people with the link can see it. It’s not in Vote, so it can’t get votes.',
+    /** Where to find it again (client clip 15, 11 Dec). */
+    whereYours: 'You’ll find it under Yours on Vote.',
     published: 'Shared by link. Only people you send it to can find it.',
     switchTo: 'Make it link-only',
     switched: 'Now link-only: it has left Vote, Ranking and your profile. Its link still works.',
@@ -29,7 +31,8 @@ export const AUDIENCE_COPY = {
     label: 'Everyone',
     labelDetail: 'it goes into Vote and Ranking, and people can vote and comment',
     hint: 'Also listed on your profile.',
-    live: 'It’s in Vote and Ranking, where people can vote and comment.',
+    // Ranking lists a design once it has a counted vote (client clip 15, 11 Dec).
+    live: 'It’s in Vote now, where people can vote and comment, and under Yours there. It joins Ranking with its first counted vote.',
     published: 'Published to Vote. Share the link to collect votes.',
     switchTo: 'Put it in Vote',
     switched: 'Now in Vote: it’s in Vote, Ranking and on your profile. Its link is unchanged.',

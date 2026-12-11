@@ -89,9 +89,9 @@ test('comment on a design, hide it as its owner, and follow its designer', async
   await expect(fanPage.getByRole('tab', { name: 'Following' })).toHaveCount(0)
   // With Rankings the only order left, there's no tab bar at all.
   await expect(fanPage.getByRole('tablist', { name: 'Board order' })).toHaveCount(0)
-  // Without a counted vote or matchup the design isn't ranked yet: the note
-  // under the ranking sends people to Vote for it (beginner audit, 10 Dec).
-  await expect(fanPage.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
+  // Without a counted vote or matchup the design isn't ranked yet: it is listed
+  // under the ranking, and the note sends people to Vote for it (beginner audit, 10 Dec).
+  await expect(fanPage.getByTestId('unranked').locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
   await expect(fanPage.getByTestId('unranked-note')).toContainText('ranked yet')
 
   // Someone who signs in from the shared link accepts the terms right there to comment.

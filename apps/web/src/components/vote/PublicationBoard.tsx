@@ -8,7 +8,7 @@ import { BOARD_WINDOWS, type BoardWindow } from '../../lib/flp-api/contract'
 import { getBoard } from '../../lib/flp-api/public-read'
 import type { BoardEntry } from '../../lib/flp-api/publication'
 import { matchupLabel, rankActive, tieLabel } from '../../lib/flp-api/compare'
-import { RANK_RULE, TIE_RULE, UNRANKED_RULE, VOTE_RULE } from '../../lib/flp-api/votes'
+import { RANK_RULE, TIE_RULE, UNRANKED_RULE, VOTE_RULE, WAITING_FIRST_VOTE } from '../../lib/flp-api/votes'
 import { BOARD_WINDOW_LABEL } from '../../lib/board-view'
 import { getGarment } from '../../lib/garments'
 import { VoteTally } from '../share/VoteTally'
@@ -68,8 +68,8 @@ export function PublicationBoard() {
   ] as const
 
   // The server ranks (ties share a place); a design with no counted vote or
-  // matchup yet is left off and counted below instead of listed as "=5
-  // Tied" (beginner audit, 10 Dec). Following is newest first, all of it.
+  // matchup yet is listed below, waiting for its first vote, instead of as
+  // "=5 Tied" (beginner audit, 10 Dec). Following is newest first, all of it.
   const { ranked, unranked } = useMemo(
     () => (load.state !== 'ready' ? { ranked: [], unranked: [] } : following ? { ranked: load.designs, unranked: [] } : rankActive({ designs: load.designs })),
     [load, following],
@@ -214,15 +214,39 @@ export function PublicationBoard() {
         ))}
       </ul>
 
+      {/*
+        Unranked designs are listed at the foot, not only counted, so a
+        newly published design can be found here (client clip 15, 11 Dec).
+      */}
       {load.state === 'ready' && unranked.length > 0 ? (
-        <p data-testid="unranked-note" className="font-body text-sm text-flv-muted">
-          {unranked.length === 1 ? '1 more design isn’t' : `${unranked.length} more designs aren’t`} ranked yet. {UNRANKED_RULE} Find{' '}
-          {unranked.length === 1 ? 'it' : 'them'} on{' '}
-          <Link to="/vote" search={{}} className="text-flv-ink underline underline-offset-2 hover:text-flv-accent">
-            Vote
-          </Link>
-          .
-        </p>
+        <section aria-labelledby="unranked-heading" data-testid="unranked" className="flex flex-col gap-3 pt-4">
+          <div className="flex flex-col gap-1">
+            <h2 id="unranked-heading" className="font-display text-2xl">
+              {WAITING_FIRST_VOTE}
+            </h2>
+            <p data-testid="unranked-note" className="font-body text-sm text-flv-muted">
+              {unranked.length === 1 ? 'This design isn’t' : `These ${unranked.length} designs aren’t`} ranked yet. {UNRANKED_RULE} Vote for{' '}
+              {unranked.length === 1 ? 'it' : 'them'} on{' '}
+              <Link to="/vote" search={{}} className="text-flv-ink underline underline-offset-2 hover:text-flv-accent">
+                Vote
+              </Link>
+              .
+            </p>
+          </div>
+          <ul className={designTileGridClass()}>
+            {unranked.map((design) => (
+              <DesignTile
+                key={design.slug}
+                design={design}
+                votes={
+                  <span data-testid="waiting-first-vote" className="font-body text-sm text-flv-muted">
+                    {WAITING_FIRST_VOTE}
+                  </span>
+                }
+              />
+            ))}
+          </ul>
+        </section>
       ) : null}
     </section>
   )

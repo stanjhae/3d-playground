@@ -193,7 +193,7 @@ test('the review says who can vote, and a link-only publish says it takes no vot
 
   await live.getByRole('button', { name: 'Put it in Vote' }).click()
   await expect(live).toHaveAttribute('data-audience', 'public')
-  await expect(live.getByTestId('publish-live-audience')).toHaveText('It’s in Vote and Ranking, where people can vote and comment.')
+  await expect(live.getByTestId('publish-live-audience')).toHaveText('It’s in Vote now, where people can vote and comment, and under Yours there. It joins Ranking with its first counted vote.')
   await expect(live.getByText('Send it to 3 friends')).toBeVisible()
   await expect(live.getByRole('button', { name: 'Make it link-only' })).toBeVisible()
 

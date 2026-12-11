@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
+import { cn } from '../../lib/cn'
 import type { BoardEntry } from '../../lib/flp-api/publication'
 import { garmentCredit, getGarment } from '../../lib/garments'
 import { GownCredit } from '../editor/GownCredit'
@@ -25,6 +26,7 @@ export function DesignTile({
   badge,
   eager = false,
   votes,
+  className,
 }: {
   design: Pick<BoardEntry, 'slug' | 'title' | 'image' | 'garmentId' | 'displayName' | 'ownerHandle'>
   /** Over the picture's corner: Needs votes, a rank. */
@@ -32,11 +34,13 @@ export function DesignTile({
   eager?: boolean
   /** The tally, or the Vote button. */
   votes: ReactNode
+  /** Extra classes on the card, e.g. a fixed width in a scrolling row. */
+  className?: string
 }) {
   const name = design.displayName ?? (design.ownerHandle ? `@${design.ownerHandle}` : null)
 
   return (
-    <li className="flv-panel relative row-span-5 grid grid-rows-subgrid gap-y-1.5 p-4">
+    <li className={cn('flv-panel relative row-span-5 grid grid-rows-subgrid gap-y-1.5 p-4', className)}>
       <div className="relative mb-2 overflow-hidden rounded-xl border border-flv-line bg-flv-soft">
         {badge ? <span className="absolute top-2 left-2 z-10 flex gap-1">{badge}</span> : null}
         <img

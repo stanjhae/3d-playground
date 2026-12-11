@@ -95,6 +95,9 @@ export const RANK_RULE =
 /** Why a design isn't on Ranking yet (beginner audit, 10 Dec: they were listed as "=5 Tied"). */
 export const UNRANKED_RULE = 'A design joins the ranking with its first counted vote or matchup.'
 
+/** What an unranked design's card says on Ranking, in place of a bare count (client clip 15, 11 Dec). */
+export const WAITING_FIRST_VOTE = 'Waiting for its first vote'
+
 /** How ties rank on Ranking, said on the page and on each Tied marker. */
 export const TIE_RULE =
   'Designs with the same head-to-head score and the same number of votes share a rank, shown as =3, and the next rank skips (1, 2, 2, 4). Within a tie, the newest design is listed first. With no head-to-head picks yet, the score is the same for every design, so the order is the vote count.'
