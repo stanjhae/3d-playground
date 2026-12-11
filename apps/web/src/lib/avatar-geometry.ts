@@ -405,9 +405,11 @@ export const GARMENT_MOUNT = { lift: GARMENT_LIFT, forward: 0.004 } as const
  */
 export const MODEL_SHOULDER_LIFT: Readonly<Record<string, number>> = Object.freeze({
   '/models/slip.glb': 0.194,
+  '/models/slip-v2.glb': 0.194,
   '/models/overall.glb': 0.179,
   '/models/overall-v2.glb': 0.179,
   '/models/garment-print.glb': 0.184,
+  '/models/garment-print-v2.glb': 0.184,
   '/models/mixed.glb': 0.136,
 })
 

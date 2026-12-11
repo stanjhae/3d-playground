@@ -153,7 +153,7 @@ const MATCHED = [
   ['coat', 0.9],
   ['gown', 0.9],
   ['slip', 0.9],
-  ['overall', 0.85],
+  ['overall', 0.9],
 ] as const
 
 describe('print space tables', () => {

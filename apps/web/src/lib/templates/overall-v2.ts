@@ -9,7 +9,7 @@ export const OVERALL_V2: TemplateManifest = {
   "geometry": {
     "kind": "glb",
     "file": "/models/overall-v2.glb",
-    "sha256": "96c7483cf08e24a06fa1a0e7f52ba8825032cb432987810bb56c9403e2149e27",
+    "sha256": "6a22425d46d3bdb63641d462aecc229ce28dd93cb967dc9c3368ab4feda262c2",
     "generator": "scripts/build-template.mjs (templates/overall-v2.pieces.json)",
     "bounds": {
       "min": [
@@ -54,9 +54,9 @@ export const OVERALL_V2: TemplateManifest = {
       "renderMirrorX": false,
       "mesh": "body body-1 body-2 body-3 body-4 body-5 body-6",
       "uv": {
-        "u0": 0.489584,
+        "u0": 0.542789,
         "u1": 0.992187,
-        "v0": 0.482064,
+        "v0": 0.347309,
         "v1": 0.992188
       },
       "axes": {
@@ -65,11 +65,11 @@ export const OVERALL_V2: TemplateManifest = {
       },
       "landmarks": {},
       "notes": [
-        "Wrapped round the body to the side seams; 100.5 × 102.0 cm."
+        "Wrapped round the body to the side seams; 71.1 × 102.0 cm."
       ],
       "surface": {
         "stretchY": 1,
-        "panelAspect": 0.985257
+        "panelAspect": 0.696873
       },
       "center": [
         -0.002813,
@@ -77,8 +77,8 @@ export const OVERALL_V2: TemplateManifest = {
         0.108871
       ],
       "frame": {
-        "x0": -0.4991,
-        "x1": 0.506318,
+        "x0": -0.350935,
+        "x1": 0.360197,
         "y0": 0.60527,
         "y1": 1.625732
       }
@@ -90,8 +90,8 @@ export const OVERALL_V2: TemplateManifest = {
       "mesh": "body body-1 body-2 body-3 body-4 body-5 body-6",
       "uv": {
         "u0": 0.007813,
-        "u1": 0.481772,
-        "v0": 0.470894,
+        "u1": 0.534977,
+        "v0": 0.333189,
         "v1": 0.992188
       },
       "axes": {
@@ -100,11 +100,11 @@ export const OVERALL_V2: TemplateManifest = {
       },
       "landmarks": {},
       "notes": [
-        "Wrapped round the body to the side seams; 94.8 × 104.3 cm."
+        "Wrapped round the body to the side seams; 83.4 × 104.3 cm."
       ],
       "surface": {
         "stretchY": 1,
-        "panelAspect": 0.909199
+        "panelAspect": 0.799947
       },
       "center": [
         -0.000165,
@@ -112,8 +112,8 @@ export const OVERALL_V2: TemplateManifest = {
         -0.113872
       ],
       "frame": {
-        "x0": -0.4991,
-        "x1": 0.506318,
+        "x0": -0.350935,
+        "x1": 0.360197,
         "y0": 0.607195,
         "y1": 1.65
       }

@@ -10,6 +10,8 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **A new template version per garment.** Wrapping changes every print UV, so each wrapped garment is a new version (`overall@2` first); designs on the old version keep their look until their author takes the upgrade, which keeps each mark's size and place on the cloth.
 - **Only where it unwraps cleanly.** `torsoFrame` was tuned on the tee. Each garment is checked by eye from the side with a stroke across the side seam, and one that distorts is left on its flat version with the reason recorded in `docs/template-manifest.md`.
 - **Shared pieces split at the seam.** Where a model's nodes mix front and back cloth (the overall), each triangle goes to the side whose centre line it is nearer round the body (`"torsoSplit"`).
+- **Wrapped: overall, slip, gown. Not wrapped: dress, vest, trousers.** The three wrapped garments were planar prints whose sides fell away (54–79% of the side cloth printed). The dress, vest and trousers are baked from flat pattern pieces, so every piece's whole surface already prints, sides included (100%): a torso wrap would replace a true pattern unwrap with an approximation.
+- **Gathered skirts get a smoother outline** (`"torsoSmooth": 12`), not a new method. The arc-length unwrap followed every fold of the skirt and printed the sides at about twice the cloth's width. Averaging the outline over ±24° brings the sides back near true shape, as on the tee, with no new code path.
 
 ## 11 Dec 2026: flat sides show colour only inside the garment (Phase 4)
 

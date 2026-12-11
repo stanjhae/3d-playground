@@ -32,11 +32,11 @@ import { toRenderDocument } from './render-projection'
 import { COAT_V1 } from './templates/coat'
 import { CROP_V1 } from './templates/crop'
 import { DRESS_V1 } from './templates/dress'
-import { GOWN_V1 } from './templates/gown'
+import { GOWN_V2 } from './templates/gown-v2'
 import { HOODIE_V1 } from './templates/hoodie'
 import { MIXED_V1 } from './templates/mixed'
 import { OVERALL_V2 } from './templates/overall-v2'
-import { SLIP_V1 } from './templates/slip'
+import { SLIP_V2 } from './templates/slip-v2'
 import { SUIT_V1 } from './templates/suit'
 import { TAILORED_V1 } from './templates/tailored'
 import { TROUSERS_V1 } from './templates/trousers'
@@ -111,9 +111,9 @@ const GARMENTS: Record<string, TemplateManifest> = {
   crop: CROP_V1,
   dress: DRESS_V1,
   trousers: TROUSERS_V1,
-  slip: SLIP_V1,
+  slip: SLIP_V2,
   overall: OVERALL_V2,
-  gown: GOWN_V1,
+  gown: GOWN_V2,
   coat: COAT_V1,
   suit: SUIT_V1,
   tailored: TAILORED_V1,

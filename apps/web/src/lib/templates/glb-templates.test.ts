@@ -15,10 +15,12 @@ import { TEE_CREW_SHORT_V6 } from './tee-v6'
 import { TEE_CREW_SHORT_V7 } from './tee-v7'
 import { COAT_V1 } from './coat'
 import { GOWN_V1 } from './gown'
+import { GOWN_V2 } from './gown-v2'
 import { MIXED_V1 } from './mixed'
 import { OVERALL_V1 } from './overall'
 import { OVERALL_V2 } from './overall-v2'
 import { SLIP_V1 } from './slip'
+import { SLIP_V2 } from './slip-v2'
 import { SUIT_V1 } from './suit'
 import { TAILORED_V1 } from './tailored'
 import { VEST_V1 } from './vest'
@@ -50,9 +52,9 @@ const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: COAT_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SUIT_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: TAILORED_V1, panels: ['front', 'back', 'left', 'right'] },
-  { manifest: SLIP_V1, panels: ['front', 'back'] },
+  { manifest: SLIP_V2, panels: ['front', 'back'] },
   { manifest: OVERALL_V2, panels: ['front', 'back'] },
-  { manifest: GOWN_V1, panels: ['front', 'back'] },
+  { manifest: GOWN_V2, panels: ['front', 'back'] },
   // Roadmap D1: baked from their pattern recipes.
   { manifest: VEST_V1, panels: ['front', 'back'] },
   { manifest: CROP_V1, panels: ['front', 'back', 'left', 'right'] },
@@ -556,39 +558,44 @@ async function printedRoundBody({ file }: { file: string }) {
   return Object.fromEntries(Object.entries(sums).map(([name, { area, printed }]) => [name, printed / area])) as Record<keyof typeof bands, number>
 }
 
-describe('overall@2: the sides print (client, overall dress photo)', () => {
-  test('front and back wrap round the body to the side seams, where @1 left nearly half of each side bare', async () => {
-    const v1 = await printedRoundBody({ file: OVERALL_V1.geometry.file })
-    const v2 = await printedRoundBody({ file: OVERALL_V2.geometry.file })
+/** Each garment wrapped in Phase 4, with its flat-view @1 and how much of @1's sides printed (at most). */
+const WRAPPED = [
+  { id: 'overall', v1: OVERALL_V1, v2: OVERALL_V2, sides: 0.6, flanks: 0.9 },
+  { id: 'slip', v1: SLIP_V1, v2: SLIP_V2, sides: 0.85, flanks: 0.99 },
+  { id: 'gown', v1: GOWN_V1, v2: GOWN_V2, sides: 0.75, flanks: 0.99 },
+] as const
+
+describe.each(WRAPPED)('$id@2: the sides print (client, overall dress photo)', ({ id, v1: V1, v2: V2, sides, flanks }) => {
+  test('front and back wrap round the body to the side seams, where @1 left part of each side bare', async () => {
+    const v1 = await printedRoundBody({ file: V1.geometry.file })
+    const v2 = await printedRoundBody({ file: V2.geometry.file })
 
     // @1 printed flat views: the cloth turned toward the side seams fell away.
-    expect(v1.sides).toBeLessThan(0.6)
-    expect(v1.flanks).toBeLessThan(0.9)
+    expect(v1.sides).toBeLessThan(sides)
+    expect(v1.flanks).toBeLessThan(flanks)
     // @2 prints all the way round.
     for (const band of ['middle', 'flanks', 'sides'] as const) expect(v2[band], band).toBeGreaterThan(0.99)
   }, 30_000)
 
   test('each panel is unrolled seam to seam and carries its print-space frame, the back spanning the front\'s', () => {
-    const { front, back } = OVERALL_V2.regions
+    const { front, back } = V2.regions
     for (const panel of ['front', 'back'] as const) {
-      expect(OVERALL_V1.regions[panel]!.notes[0]).toMatch(/^Planar print/)
-      expect(OVERALL_V2.regions[panel]!.notes[0]).toMatch(/^Wrapped round the body/)
-      expect(OVERALL_V2.regions[panel]!.surface!.panelAspect).toBeGreaterThan(OVERALL_V1.regions[panel]!.surface!.panelAspect)
-      expect(OVERALL_V2.regions[panel]!.renderPanel).toBe(OVERALL_V1.regions[panel]!.renderPanel)
-      expect(OVERALL_V2.regions[panel]!.renderMirrorX).toBe(OVERALL_V1.regions[panel]!.renderMirrorX)
+      expect(V1.regions[panel]!.notes[0]).toMatch(/^Planar print/)
+      expect(V2.regions[panel]!.notes[0]).toMatch(/^Wrapped round the body/)
+      expect(V2.regions[panel]!.surface!.panelAspect).toBeGreaterThan(V1.regions[panel]!.surface!.panelAspect)
+      expect(V2.regions[panel]!.renderPanel).toBe(V1.regions[panel]!.renderPanel)
+      expect(V2.regions[panel]!.renderMirrorX).toBe(V1.regions[panel]!.renderMirrorX)
     }
     expect(front!.frame!.x0).toBeLessThan(0)
     expect(front!.frame!.x1).toBeGreaterThan(0)
     expect([back!.frame!.x0, back!.frame!.x1]).toEqual([front!.frame!.x0, front!.frame!.x1])
     expect(back!.uv.u0 * 2048).toBeGreaterThanOrEqual(16 - 1e-3)
   })
-})
 
-describe('overall@1, kept for the designs pinned to it', () => {
-  test('still resolves, and its GLB is unchanged', async () => {
-    expect(resolveTemplate({ id: 'overall', version: 1 })).toEqual({ ok: true, manifest: OVERALL_V1 })
-    const digest = await crypto.subtle.digest('SHA-256', await readBytes({ path: `public${OVERALL_V1.geometry.file}` }))
+  test(`${id}@1, kept for the designs pinned to it, still resolves and its GLB is unchanged`, async () => {
+    expect(resolveTemplate({ id, version: 1 })).toEqual({ ok: true, manifest: V1 })
+    const digest = await crypto.subtle.digest('SHA-256', await readBytes({ path: `public${V1.geometry.file}` }))
     const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-    expect(sha256).toBe(OVERALL_V1.geometry.sha256)
+    expect(sha256).toBe(V1.geometry.sha256)
   })
 })

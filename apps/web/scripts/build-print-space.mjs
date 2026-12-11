@@ -240,6 +240,36 @@ function buildSpace({ manifest, triangles }) {
       }
     }
   }
+  // A model with a second copy of the cloth (a lining, a second layer) has
+  // pieces sewn to each other but not to the front's largest: that group
+  // keeps its own solved heights, moved as one so its front sits where the
+  // largest's does (resetting each piece would undo the solve: a wrapped
+  // back skirt landed 2.4 cm off the front at the side seams).
+  const groups = new Map()
+  const groupOf = (id) => {
+    let root = id
+    while (groups.has(root) && groups.get(root) !== root) root = groups.get(root)
+    return root
+  }
+  for (const { one, two } of links) {
+    if (reached.has(one.island) || reached.has(two.island)) continue
+    for (const id of [one.island, two.island]) if (!groups.has(id)) groups.set(id, id)
+    groups.set(groupOf(one.island), groupOf(two.island))
+  }
+  if (anchor && !planar) {
+    const members = new Map()
+    for (const id of groups.keys()) members.set(groupOf(id), [...(members.get(groupOf(id)) ?? []), islands.get(id)])
+    for (const group of members.values()) {
+      const fronts = group.filter((island) => island.region.id === 'front')
+      const area = fronts.reduce((sum, island) => sum + island.area, 0)
+      if (area === 0) continue
+      const shift = anchor.offset - fronts.reduce((sum, island) => sum + island.offset * island.area, 0) / area
+      for (const island of group) {
+        island.offset += shift
+        reached.add(island.id)
+      }
+    }
+  }
   for (const island of islands.values()) {
     if (reached.has(island.id)) continue
     island.offset = torso(island.region) && anchor ? anchor.offset : -((island.vMin + island.vMax) / 2) * metresPerUv

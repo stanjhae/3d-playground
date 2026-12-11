@@ -70,5 +70,6 @@
       ],
       "wrap": "torso"
     }
-  ]
+  ],
+  "torsoSmooth": 12
 }

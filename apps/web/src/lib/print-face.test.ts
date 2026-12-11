@@ -346,7 +346,8 @@ const CHEST_HEIGHT = 1.38
 /**
  * A panel's spot, measured: on the body's centre line (|x| under 3 cm), the
  * collar's and hem's heights; the chest at 1.38 m or 15 cm under the collar,
- * whichever is lower; then each height read as panel y from the cloth there.
+ * whichever is lower (or the first cloth below it, under an open back);
+ * then each height read as panel y from the cloth there.
  * Sleeves and hood sides: the middle of the cloth's reach up the panel.
  */
 function measureSpot({ triangles, rect, body }: { triangles: PrintTriangles; rect: { u0: number; u1: number; v0: number; v1: number }; body: boolean }) {
@@ -375,7 +376,11 @@ function measureSpot({ triangles, rect, body }: { triangles: PrintTriangles; rec
     return near.reduce((sum, corner) => sum + corner.y, 0) / near.length
   }
 
-  return { y: shareAt(Math.min(CHEST_HEIGHT, collar - 0.15)), top: shareAt(collar - 0.04), bottom: shareAt(hem + 0.04) }
+  // An open back (the gown's keyhole) has no cloth on the centre line at
+  // chest height: the spot is the first cloth below the opening.
+  let chest = Math.min(CHEST_HEIGHT, collar - 0.15)
+  while (chest > hem && Number.isNaN(shareAt(chest))) chest -= 0.01
+  return { y: shareAt(chest), top: shareAt(collar - 0.04), bottom: shareAt(hem + 0.04) }
 }
 
 describe('print spots: where a print placed for you sits up its side', () => {

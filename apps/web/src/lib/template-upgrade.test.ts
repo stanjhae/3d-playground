@@ -56,7 +56,7 @@ describe('upgradeToCurrentTemplate', () => {
     expect(result.ok && result.changed).toBe(true)
     if (!result.ok) return
     expect(result.document.template).toEqual({ id: 'overall', version: 2 })
-    // The panel is about twice as wide unrolled, so the same word is a smaller share of it.
+    // The panel is wider unrolled, so the same word is a smaller share of it.
     const word = result.document.panels.front!.layers[0] as { x: number; scale: number }
     expect(word.scale).toBeLessThan(0.2)
     expect(word.x).toBeCloseTo(0.5, 1)
