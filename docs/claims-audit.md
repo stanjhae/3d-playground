@@ -107,6 +107,15 @@ Removed with the rebuild: the six-stage walkthrough (Select, Fit, Color, Design,
 | "Creator-supplied preview, not a certified fit or manufacturing render." "Shown on a fixed T-shirt template." | Working | `PUBLIC_PREVIEW_DISCLAIMER`. |
 | "Report this design", Privacy, "Make your own", Copy link | Working | Report opens the alpha address (`docs/requests.md`). |
 
+### Studio copy added with the client feedback, Phase 2 (11 Dec)
+
+| Claim | State | Evidence |
+| --- | --- | --- |
+| Background: "Behind your garment on the stage, in your published pictures and on its share page." | Working | Saved in the design (`CanonicalDocument.background`); the stills are taken from the stage, which draws it; the share page reads it (`e2e/backgrounds.spec.ts`). Forest and Beach are drawn in-house, not photographs (`scripts/build-backgrounds.mjs`). |
+| "Beta: still in development. Garments, tools and saved designs may change as we build." | Working | A plain statement of the alpha's state (`BETA_NOTE`, `BetaBadge.tsx`). |
+| Fit map key: Tight, Snug, Easy, Relaxed, Loose | Working | The same words and thresholds as the fit summary, which stays labelled as an estimate (`fit-estimate.ts`). |
+| "Printed size" and "Keep proportions" notes (the "i" buttons) | Working | They describe what the fields do (`TechInspector.tsx`); no fit or production claim. |
+
 ### Other pages
 
 | Page | Claim | State | Evidence |
