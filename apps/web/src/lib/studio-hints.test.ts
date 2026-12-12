@@ -89,6 +89,7 @@ describe('the guided first run (12 Dec)', () => {
     expect(toolIsEmpty({ tool: 'graphics', layers: [upload] })).toBe(true)
     expect(toolIsEmpty({ tool: 'trims', layers: [], trims: { pockets: [], buttons: [] } })).toBe(true)
     expect(toolIsEmpty({ tool: 'trims', layers: [], trims: { pockets: [{}] } })).toBe(false)
+    expect(toolIsEmpty({ tool: 'trims', layers: [], trims: { pockets: [], buttons: [], fittings: [{}] } })).toBe(false)
     expect(toolIsEmpty({ tool: 'cloth', layers: [] })).toBe(false)
   })
 })

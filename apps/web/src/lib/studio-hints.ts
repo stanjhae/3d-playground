@@ -48,7 +48,7 @@ export const STUDIO_TOOL_INTROS: Readonly<Record<StudioToolId, string>> = {
   text: 'Put words on the garment: a name, a slogan, a date.',
   graphics: 'Add ready-made graphics from the library.',
   upload: 'Put your own picture or logo on the garment.',
-  trims: 'Sew pockets, buttons and a collar onto the garment.',
+  trims: 'Sew on pockets, buttons, a collar, zips and drawstrings.',
   publish: 'Share your design by link, or enter it in the Vote.',
 }
 
@@ -80,7 +80,7 @@ export function toolIsEmpty({
 }: {
   tool: StudioToolId
   layers: ReadonlyArray<GuideLayer>
-  trims?: { pockets?: readonly unknown[]; buttons?: readonly unknown[]; collar?: unknown } | null
+  trims?: { pockets?: readonly unknown[]; buttons?: readonly unknown[]; fittings?: readonly unknown[]; collar?: unknown } | null
 }) {
   const library = (layer: GuideLayer) => layer.kind === 'graphic' && (layer.src ?? '').startsWith('/graphics/')
 
@@ -94,7 +94,7 @@ export function toolIsEmpty({
     case 'upload':
       return !layers.some((layer) => layer.kind === 'graphic' && !library(layer))
     case 'trims':
-      return !(trims?.pockets?.length || trims?.buttons?.length || trims?.collar)
+      return !(trims?.pockets?.length || trims?.buttons?.length || trims?.fittings?.length || trims?.collar)
     default:
       return false
   }
@@ -144,7 +144,7 @@ export const STUDIO_HINTS = [
   {
     id: 'trims',
     title: 'Change one',
-    text: 'Pick a pocket or button on the garment to change its look or take it off.',
+    text: 'Pick a pocket, button or zip on the garment to change its look or take it off.',
   },
   {
     id: 'publish',
