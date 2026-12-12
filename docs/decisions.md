@@ -13,6 +13,18 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Hints are one short tip per tool,** shown with that tool's panel, after its content and above Next, in full on a phone (no More / Less), never naming a key or the mouse on touch. The six old hints (Pick a side, Draw, Add words and graphics, It saves itself, Find any action, Private until you publish) became eight tips, one per rail entry; "It saves itself" and "Find any action" are gone (the header's Save and save state, and Search, say both). Dismissed tips are kept by tool id, so a browser that dismissed the old ones sees the new tips once.
 - **New event `tool_next_pressed`** (`source`: the tool it was pressed in, `tool`: the one it opened), inside the existing allowlist.
 
+## 12 Dec 2026: drawstrings, zips and belt loops
+
+**Decided by:** the client asked which further trims work in 3D; these three were promised next.
+
+- **One new list, `trims.fittings`**, beside pockets and buttons, each entry with a `kind` (`drawstring`, `zip`, `belt-loops`), a panel point and sizes in millimetres (`w`: the eyelets' gap, the zip's length or the loops' span; `h`: the cords' drop or a loop's height). It is optional, so every saved design still validates and hashes as before; no migration, the document is JSON.
+- **A drawstring's point is its eyelets**, with its cords hanging below, so a fitting's reach from its point needn't be even (`fittingReach`); its box, corners and the corner resize all use that.
+- **A drawstring or belt loops snap to the top of the cloth** down the side's centre line wherever the side or garment is tapped (`fittingSpot`): placing a waistband trim exactly by finger is fiddly, and there is one right place. A zip goes where it is tapped. Each is then dragged freely.
+- **Belt loops are a set on one side** (the front by default), not one loop at a time and not round both sides: a side is the unit every trim lives on. Duplicate or Mirror puts a set on the back.
+- **Where each is offered:** drawstrings on the hoodie and trousers; belt loops on the trousers; a zip on any garment. Elsewhere the group says why. The shorts suit is left out for now: its shorts share the front side with the jacket, so the top of that side's cloth is the jacket's, not the waist; shorts in Pattern mode take their trims in the Pattern editor.
+- **Drawn in-house, kept light:** a few hundred triangles each, with eyelets, teeth, cord tips and stitches instanced; no new model or texture.
+- **The pattern download marks a drawstring's eyelets** as punch points; a zip and belt loops are bought in or sewn on, so the spec sheet lists them, as it does a woven label.
+
 ## 11 Dec 2026: clarity and less at once (Phase 2)
 
 **Decided by:** the client feedback plan, Phase 2, from the client's mockups and photos of 11 Dec.

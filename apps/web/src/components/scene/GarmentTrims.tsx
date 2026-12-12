@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   BoxGeometry,
+  type BufferGeometry,
   Color,
   DataTexture,
   DoubleSide,
@@ -22,7 +23,9 @@ import { useEditorStore } from '../../lib/editor-store'
 import { clearStudioTrims, setStudioTrims } from '../../lib/export/studio-garment'
 import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { announce } from '../../lib/studio-announcer'
-import { DEFAULT_BUTTON, type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, placePocketEdit, trimName } from '../../lib/trims/garment-trims'
+import { DEFAULT_BUTTON, type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, trimName } from '../../lib/trims/garment-trims'
+import { type BuiltFitting, buildFitting, disposeFitting, eyeletShapes } from '../../lib/trims/fitting-geometry'
+import { placeTrim } from '../trims/trim-scale'
 import { findNeckline } from '../../lib/trims/neckline'
 import { type BuiltPocket, FLAP_BUTTON_LIFT, buildPocket, buttonMatrix, buttonShapes, collarGeometry, onPocket, threadColorFor } from '../../lib/trims/trim-geometry'
 import { EMPTY_GARMENT_TRIM_VIEW, useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
@@ -172,11 +175,15 @@ export default function GarmentTrims({
 
   // Pockets are rebuilt only when they change, so a drag redoes one pocket a frame.
   const pocketCache = useRef(new Map<string, BuiltPocket | null>())
+  const fittingCacheRef = useRef(new Map<string, BuiltFitting | null>())
   useEffect(() => {
     const cache = pocketCache.current
+    const fittings = fittingCacheRef.current
     return () => {
       cache.forEach((built) => disposePocket(built))
       cache.clear()
+      fittings.forEach((built) => disposeFitting(built))
+      fittings.clear()
     }
   }, [surface])
 
@@ -191,18 +198,24 @@ export default function GarmentTrims({
       // Contact shadows: black with each vertex's alpha, drawn over the cloth without hiding what's behind.
       shadow: new MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       buttonShadow: new MeshBasicMaterial({ color: '#000000', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      // Eyelets, cord tips, a zip's slider, pull, stops and metal teeth: brushed nickel.
+      metal: new MeshStandardMaterial({ color: '#c4c6c9', roughness: 0.32, metalness: 0.85 }),
+      eyeletHole: new MeshStandardMaterial({ color: '#1e1b18', roughness: 0.9 }),
+      // An eyelet is darker than a zip's pull, so its ring reads on pale cloth.
+      eyelet: new MeshStandardMaterial({ color: '#8d9096', roughness: 0.28, metalness: 0.9 }),
       ribs: ribNormalMap(),
       round: roundShadowMap(),
     }),
     [],
   )
   // Each own-colour pocket's cloth, its lip and its thread, by colour.
-  const pocketLooks = useRef(new Map<string, { cloth: MeshStandardMaterial; lip: MeshStandardMaterial; thread: MeshStandardMaterial }>())
+  const pocketLooks = useRef(new Map<string, { cloth: MeshStandardMaterial; lip: MeshStandardMaterial; thread: MeshStandardMaterial; cord: MeshStandardMaterial; teeth: MeshStandardMaterial }>())
   useLayoutEffect(() => {
     materials.buttonShadow.map = materials.round
     materials.buttonShadow.needsUpdate = true
   }, [materials])
   const shapes = useMemo(() => buttonShapes(), [])
+  const eyelet = useMemo(() => eyeletShapes(), [])
   const buttonLooks = useRef(new Map<string, { body: MeshStandardMaterial; thread: MeshStandardMaterial }>())
   const dash = useMemo(() => new BoxGeometry(1, 1, 1), [])
 
@@ -215,6 +228,7 @@ export default function GarmentTrims({
       pocketLooks.current.clear()
       Object.values(rest).forEach((material) => material.dispose())
       Object.values(shapes).forEach((geometry) => geometry.dispose())
+      Object.values(eyelet).forEach((geometry) => geometry.dispose())
       buttonLooks.current.forEach((look) => {
         look.body.dispose()
         look.thread.dispose()
@@ -222,7 +236,7 @@ export default function GarmentTrims({
       buttonLooks.current.clear()
       dash.dispose()
     },
-    [dash, materials, shapes],
+    [dash, eyelet, materials, shapes],
   )
 
   const built = useMemo(() => {
@@ -247,6 +261,9 @@ export default function GarmentTrims({
           cloth: new MeshStandardMaterial({ color, roughness: 0.88 }),
           lip: new MeshStandardMaterial({ color, roughness: 0.88, side: DoubleSide }),
           thread: new MeshStandardMaterial({ color: threadColorFor(color), roughness: 0.6 }),
+          // A cord's braid is softer than cloth; moulded teeth have a slight sheen.
+          cord: new MeshStandardMaterial({ color, roughness: 0.95 }),
+          teeth: new MeshStandardMaterial({ color: new Color(color).multiplyScalar(0.85), roughness: 0.45 }),
         }
         pocketLooks.current.set(color, look)
       }
@@ -324,16 +341,6 @@ export default function GarmentTrims({
       }
     }
 
-    for (const [key, matrices] of dashes) {
-      if (!matrices.length) continue
-      const stitches = new InstancedMesh(dash, key === 'cloth' ? materials.thread : lookOf(key).thread, matrices.length)
-      matrices.forEach((matrix, k) => stitches.setMatrixAt(k, matrix))
-      stitches.instanceMatrix.needsUpdate = true
-      stitches.computeBoundingSphere()
-      stitches.name = key === 'cloth' ? 'trim-topstitch' : `trim-topstitch-${key.slice(1)}`
-      group.add(stitches)
-    }
-
     const placed: { button: Pick<GarmentButton, 'color'>; matrix: Matrix4 }[] = []
 
     for (const button of trims?.buttons ?? []) {
@@ -397,6 +404,122 @@ export default function GarmentTrims({
       })
     }
 
+    // Drawstrings, zips and belt loops, each rebuilt only when it changes.
+    const fittingCache = fittingCacheRef.current
+    const keepFittings = new Set<string>()
+    const eyelets: Matrix4[] = []
+    const teeth = new Map<string, Matrix4[]>()
+    const aglets: Matrix4[] = []
+    let fittingCount = 0
+
+    for (const fitting of trims?.fittings ?? []) {
+      const scale = scaleOf(fitting.panel)
+      const key = `${JSON.stringify(fitting)}|${scale.mmX.toFixed(2)}|${scale.mmY.toFixed(2)}`
+      keepFittings.add(key)
+
+      if (!fittingCache.has(key)) {
+        fittingCache.set(key, buildFitting({ fitting, scale, map: surface.map, hosts: surface.hosts }))
+      }
+
+      const made = fittingCache.get(key)
+
+      if (!made) {
+        offCloth.push(fitting.id)
+        continue
+      }
+
+      fittingCount += 1
+      const name = `trim-${fitting.id}`
+      const own = fitting.color ? lookOf(fitting.color) : null
+
+      if (made.cloth) {
+        // A zip's tape or belt loops: in their own colour, or cut from the garment's cloth.
+        const host = surface.meshes[made.part]!
+        const cloth = new Mesh(made.cloth, own ? own.cloth : firstMaterial(host))
+        cloth.name = name
+        cloth.castShadow = host.castShadow
+        cloth.receiveShadow = host.receiveShadow
+        group.add(cloth)
+        if (!own) patches.push({ mesh: cloth, host })
+      }
+
+      if (made.cord && own) {
+        const cord = new Mesh(made.cord, own.cord)
+        cord.name = `${name}-cord`
+        cord.castShadow = true
+        group.add(cord)
+      }
+
+      if (made.metal) {
+        const metal = new Mesh(made.metal, materials.metal)
+        metal.name = `${name}-pull`
+        metal.castShadow = true
+        group.add(metal)
+      }
+
+      if (made.shadow) {
+        const shadow = new Mesh(made.shadow, materials.shadow)
+        shadow.name = `${name}-shadow`
+        shadow.renderOrder = 1
+        shadow.userData.notExported = true
+        group.add(shadow)
+      }
+
+      eyelets.push(...made.eyelets)
+      aglets.push(...made.aglets)
+      const teethKey = fitting.teeth === 'match' && fitting.color ? fitting.color : 'metal'
+      teeth.set(teethKey, [...(teeth.get(teethKey) ?? []), ...made.teeth])
+      const stitchKey = fitting.color ?? 'cloth'
+      dashes.set(stitchKey, [...(dashes.get(stitchKey) ?? []), ...made.dashes])
+      stitchCount += made.dashes.length
+    }
+
+    for (const [key, made] of fittingCache) {
+      if (!keepFittings.has(key)) {
+        disposeFitting(made)
+        fittingCache.delete(key)
+      }
+    }
+
+    const instanced = (geometry: BufferGeometry, material: Material, matrices: Matrix4[], name: string) => {
+      if (!matrices.length) return null
+      const mesh = new InstancedMesh(geometry, material, matrices.length)
+      matrices.forEach((matrix, k) => mesh.setMatrixAt(k, matrix))
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.computeBoundingSphere()
+      mesh.castShadow = true
+      mesh.name = name
+      group.add(mesh)
+      return mesh
+    }
+
+    instanced(eyelet.ring, materials.eyelet, eyelets, 'trim-eyelets')
+    // Each eyelet's soft shadow on the cloth round it, as a button's.
+    const eyeletShadows = instanced(shapes.shadow, materials.buttonShadow, eyelets, 'trim-eyelet-shadows')
+
+    if (eyeletShadows) {
+      eyeletShadows.castShadow = false
+      eyeletShadows.renderOrder = 1
+      eyeletShadows.userData.notExported = true
+    }
+    instanced(eyelet.hole, materials.eyeletHole, eyelets, 'trim-eyelet-holes')
+    instanced(eyelet.aglet, materials.metal, aglets, 'trim-cord-tips')
+
+    for (const [key, matrices] of teeth) {
+      instanced(dash, key === 'metal' ? materials.metal : lookOf(key).teeth, matrices, key === 'metal' ? 'trim-zip-teeth' : `trim-zip-teeth-${key.slice(1)}`)
+    }
+
+    // Topstitching last: pockets', zips' and belt loops' together, by thread colour.
+    for (const [key, matrices] of dashes) {
+      if (!matrices.length) continue
+      const stitches = new InstancedMesh(dash, key === 'cloth' ? materials.thread : lookOf(key).thread, matrices.length)
+      matrices.forEach((matrix, k) => stitches.setMatrixAt(k, matrix))
+      stitches.instanceMatrix.needsUpdate = true
+      stitches.computeBoundingSphere()
+      stitches.name = key === 'cloth' ? 'trim-topstitch' : `trim-topstitch-${key.slice(1)}`
+      group.add(stitches)
+    }
+
     let collar: Mesh | null = null
 
     if (trims?.collar && neckline.ok) {
@@ -412,9 +535,9 @@ export default function GarmentTrims({
       object.raycast = () => {}
     })
 
-    return { group, patches, collar, view: { pockets: pocketCount, buttons: shown, stitches: stitchCount, collar: collar !== null, offCloth } }
+    return { group, patches, collar, view: { pockets: pocketCount, buttons: shown, fittings: fittingCount, stitches: stitchCount, collar: collar !== null, offCloth } }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `scaleOf` reads `scales`
-  }, [dash, materials, neckline, scales, shapes, surface, trims])
+  }, [dash, eyelet, materials, neckline, scales, shapes, surface, trims])
 
   // A shirt or polo collar is knitted or woven flat; only rib gets the ribs.
   useLayoutEffect(() => {
@@ -491,7 +614,8 @@ export default function GarmentTrims({
     }
   })
 
-  return picking ? <PlaceOnGarment scales={scales} panelUv={inkDocument.panelUv} /> : null
+  const onCloth = useMemo(() => (panel: string, x: number, y: number) => surface.map.locate(panel, x, y) !== null, [surface])
+  return picking ? <PlaceOnGarment scales={scales} panelUv={inkDocument.panelUv} onCloth={onCloth} /> : null
 }
 
 /**
@@ -499,7 +623,7 @@ export default function GarmentTrims({
  * clicked or tapped (a press that didn't turn it): the same panel point a
  * print dropped there would take.
  */
-function PlaceOnGarment({ scales, panelUv }: { scales: Record<string, PanelScale>; panelUv: DesignDocument['panelUv'] }) {
+function PlaceOnGarment({ scales, panelUv, onCloth }: { scales: Record<string, PanelScale>; panelUv: DesignDocument['panelUv']; onCloth: (panel: string, x: number, y: number) => boolean }) {
   const gl = useThree((state) => state.gl)
   const camera = useThree((state) => state.camera)
   const scene = useThree((state) => state.scene)
@@ -540,7 +664,7 @@ function PlaceOnGarment({ scales, panelUv }: { scales: Record<string, PanelScale
       const scale = scales[point.panel] ?? fallbackPanelScale({ aspect: 6 / 7 })
       const preset = useTrimPlacing.getState().preset
       const result = store.editGarmentTrims({
-        edit: kind === 'pocket' ? placePocketEdit({ id, panel: point.panel, x: point.x, y: point.y, scale, preset }) : { type: 'addButton', id, panel: point.panel, x: point.x, y: point.y, scale },
+        edit: placeTrim({ kind, id, panel: point.panel, at: { x: point.x, y: point.y }, scale, preset, onCloth: (panel, x, y) => onCloth(panel, x, y) }),
       })
       useTrimPlacing.setState({ kind: null, preset: null })
       announce({ message: result.ok ? `${trimName({ trims: useEditorStore.getState().document.trims, id })} added.` : result.reason })
@@ -554,7 +678,7 @@ function PlaceOnGarment({ scales, panelUv }: { scales: Record<string, PanelScale
       element.removeEventListener('pointerdown', onDown)
       element.removeEventListener('pointerup', onUp)
     }
-  }, [camera, gl, kind, panelUv, scales, scene])
+  }, [camera, gl, kind, onCloth, panelUv, scales, scene])
 
   return null
 }

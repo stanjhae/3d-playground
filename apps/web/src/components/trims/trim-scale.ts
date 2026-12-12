@@ -1,6 +1,18 @@
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
 import { acrossFace, printFace } from '../../lib/print-face'
-import { DEFAULT_POCKET_MM, type PanelScale, fallbackPanelScale, pocketHalfExtent } from '../../lib/trims/garment-trims'
+import {
+  DEFAULT_POCKET_MM,
+  type PanelScale,
+  type TrimEdit,
+  type TrimKind,
+  type TrimPresetId,
+  fallbackPanelScale,
+  fittingDefaults,
+  fittingSpot,
+  isFittingKind,
+  placeTrimEdit,
+  pocketHalfExtent,
+} from '../../lib/trims/garment-trims'
 import { panelLabelOf, panelScaleOf } from '../../lib/trims/panel-scale'
 import { useGarmentTrimView } from '../../lib/trims/trim-view'
 
@@ -55,6 +67,43 @@ export function defaultSpot({ kind, panel }: { kind: 'pocket' | 'button'; panel:
       [0.8, 0.8],
     ].every(([dx, dy]) => onCloth(panel, x + dx! * reach.hx, y + dy! * reach.hy))
   return spots.find(fits) ?? spots[0]!
+}
+
+/** The body's centre line across a panel: the middle of what a picture shows of it. */
+function centreOf({ panel }: { panel: string }) {
+  const face = printFace({ template: getCanonicalDocument().template, panel })
+  return Math.round(acrossFace({ x: 0.5, face }) * 1000) / 1000
+}
+
+/**
+ * The edit that adds a trim waiting to be placed at a panel point (a tap
+ * on a side or the garment), or at its default spot from the keyboard
+ * (`at` left out). A drawstring or a set of belt loops goes to the top of
+ * that panel's cloth, centred: the waist, a hoodie's neckline.
+ */
+export function placeTrim({
+  kind,
+  id,
+  panel,
+  at,
+  scale,
+  preset,
+  onCloth = useGarmentTrimView.getState().onCloth,
+}: {
+  kind: TrimKind
+  id: string
+  panel: string
+  at?: { x: number; y: number }
+  scale: PanelScale
+  preset?: TrimPresetId | null
+  onCloth?: ((panel: string, x: number, y: number) => boolean) | null
+}): TrimEdit {
+  const garmentId = useEditorStore.getState().garmentId
+  const snapped = isFittingKind(kind) ? fittingSpot({ kind, garmentId, panel, centreX: centreOf({ panel }), scale, onCloth }) : null
+  // From the keyboard a front zip goes down the centre line; a pocket zip where a pocket would.
+  const frontZip = kind === 'zip' && !fittingDefaults({ kind, garmentId }).across
+  const spot = snapped ?? at ?? (frontZip ? { x: centreOf({ panel }), y: 0.55 } : defaultSpot({ kind: kind === 'button' ? 'button' : 'pocket', panel }))
+  return placeTrimEdit({ kind, id, panel, ...spot, scale, preset, garmentId })
 }
 
 export { panelLabelOf, panelScaleOf }

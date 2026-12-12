@@ -340,13 +340,13 @@ function shadowGeometry({ pocket, ring, scale, map, part, base, edgeLift, puff }
   return geometry
 }
 
-function faceOut({ positions, normals, a, b, c }: { positions: number[]; normals: number[]; a: number; b: number; c: number }) {
+export function faceOut({ positions, normals, a, b, c }: { positions: number[]; normals: number[]; a: number; b: number; c: number }) {
   const p = (i: number) => new Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2])
   const face = new Vector3().crossVectors(p(b).sub(p(a)), p(c).sub(p(a)))
   return face.dot(new Vector3(normals[a * 3], normals[a * 3 + 1], normals[a * 3 + 2])) >= 0
 }
 
-function flipWinding(indices: number[]) {
+export function flipWinding(indices: number[]) {
   const out = indices.slice()
 
   for (let t = 0; t < out.length; t += 3) {
@@ -572,7 +572,7 @@ export function buttonShapes(): ButtonShapes {
 }
 
 /** Indexed shapes as one (positions and normals), instead of three's BufferGeometryUtils for two calls. */
-function merged(parts: BufferGeometry[]) {
+export function merged(parts: BufferGeometry[]) {
   const positions: number[] = []
   const normals: number[] = []
   const indices: number[] = []

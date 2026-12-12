@@ -4,7 +4,7 @@ import { useEditorStore } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
-import { type TrimEdit, newTrimId, trimKindOf, trimName } from '../../lib/trims/garment-trims'
+import { type TrimEdit, newTrimId, placedTrims, trimKindOf, trimName } from '../../lib/trims/garment-trims'
 import { panelLabelOf, panelScaleOf } from './trim-scale'
 
 /** A copy lands this far down and across from its original, in millimetres. */
@@ -24,7 +24,7 @@ function mirrorPanel(panel: string) {
 export function TrimActions({ trimId, actionClass }: { trimId: string; actionClass: () => string }) {
   const trims = useEditorStore((state) => state.document.trims)
   const store = useEditorStore.getState
-  const entry = [...(trims?.pockets ?? []), ...(trims?.buttons ?? [])].find((each) => each.id === trimId)
+  const entry = placedTrims(trims).find((each) => each.id === trimId)
 
   if (!entry) {
     return null
@@ -37,7 +37,7 @@ export function TrimActions({ trimId, actionClass }: { trimId: string; actionCla
     const result = store().editGarmentTrims({ edit })
     announce({ message: result.ok ? message : result.reason })
   }
-  const fresh = () => newTrimId({ trims, kind: kind === 'button' ? 'button' : 'pocket' })
+  const fresh = () => newTrimId({ trims, kind: kind === 'collar' || kind === null ? 'pocket' : kind })
   const other = mirrorPanel(entry.panel)
 
   return (
