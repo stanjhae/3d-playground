@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * Remove and Duplicate in one fixed place (collaborator, 5 Dec): the bar
@@ -28,7 +28,7 @@ test('Remove and Duplicate stay in one corner in every tool, and the pointer sho
   // The collaborator's laptop.
   await page.setViewportSize({ width: 1366, height: 768 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // Nothing picked: the bar is there, greyed, so its corner never jumps.

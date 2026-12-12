@@ -162,7 +162,7 @@ function stageForShot({
 
 export type Shoot = {
   /** One shot, on its backdrop with the caption bar, or null if nothing could be drawn. */
-  take: ({ angle, backdrop }: { angle: ShootAngle; backdrop: ShootBackdrop }) => HTMLCanvasElement | null
+  take: ({ angle, backdrop, picture }: { angle: ShootAngle; backdrop: ShootBackdrop; picture?: HTMLImageElement | null }) => HTMLCanvasElement | null
 }
 
 /**
@@ -194,8 +194,8 @@ export async function openShoot({ canvas, print = null }: { canvas: HTMLCanvasEl
   }
 
   return {
-    take: ({ angle, backdrop }) =>
-      takeShot({ state: root.store.getState() as unknown as RootState, subject, garment, print, angle, backdrop }),
+    take: ({ angle, backdrop, picture = null }) =>
+      takeShot({ state: root.store.getState() as unknown as RootState, subject, garment, print, angle, backdrop, picture }),
   }
 }
 
@@ -206,6 +206,7 @@ function takeShot({
   print,
   angle,
   backdrop,
+  picture,
 }: {
   state: RootState
   subject: Box
@@ -213,6 +214,7 @@ function takeShot({
   print: PrintSpot | null
   angle: ShootAngle
   backdrop: ShootBackdrop
+  picture: HTMLImageElement | null
 }): HTMLCanvasElement | null {
   const { gl, scene, camera: live, size, invalidate } = state
   const { width, height } = SHOT_SIZE
@@ -251,7 +253,7 @@ function takeShot({
     // Only the drawing buffer changes, for this task: the canvas keeps its size on the page.
     gl.setDrawingBufferSize(width, height, 1)
     gl.render(scene, camera)
-    drawBackdrop({ context, backdrop, width, height })
+    drawBackdrop({ context, backdrop, width, height, picture })
     context.drawImage(gl.domElement, 0, 0, width, height)
     drawn = true
   } catch {

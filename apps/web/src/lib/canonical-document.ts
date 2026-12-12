@@ -352,9 +352,18 @@ export type CanonicalDocument = {
    * are none, so a design without them hashes as it always did.
    */
   trims?: GarmentTrims
+  /**
+   * The stage's background (`backgrounds.ts`, client clip 14, 11 Dec): the
+   * studio, the share page and the Virtual shoot show it. Left out for
+   * White, the studio's own sweep, so a design without one hashes as it
+   * always did. An id this build doesn't know still reads; it shows White.
+   */
+  background?: CanonicalBackground
 }
 
 export type CanonicalAvatar = { id: string }
+
+export type CanonicalBackground = { id: string }
 
 /** A figure id: lower-case words joined by hyphens, like the presets' (`atelier-tall`). */
 export const AVATAR_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -620,6 +629,18 @@ function checkAvatar({ context, value, path }: { context: Context; value: unknow
 
   if (avatar && 'id' in avatar && (typeof avatar.id !== 'string' || avatar.id.length > AVATAR_ID_MAX || !AVATAR_ID_PATTERN.test(avatar.id))) {
     report({ context, path: `${path}.id`, message: 'expected a figure id' })
+  }
+}
+
+function checkBackground({ context, value, path }: { context: Context; value: unknown; path: string }) {
+  const background = checkRecord({ context, value, path, required: ['id'] })
+
+  if (
+    background &&
+    'id' in background &&
+    (typeof background.id !== 'string' || background.id.length > AVATAR_ID_MAX || !AVATAR_ID_PATTERN.test(background.id))
+  ) {
+    report({ context, path: `${path}.id`, message: 'expected a background id' })
   }
 }
 
@@ -1445,7 +1466,7 @@ export function validateCanonicalDocument({
     value,
     path: '$',
     required: ['schemaVersion', 'template', 'base', 'panels'],
-    optional: ['shape', 'pattern', 'colourways', 'avatar', 'trims'],
+    optional: ['shape', 'pattern', 'colourways', 'avatar', 'trims', 'background'],
   })
 
   if (root) {
@@ -1483,6 +1504,10 @@ export function validateCanonicalDocument({
 
     if ('avatar' in root) {
       checkAvatar({ context, value: root.avatar, path: '$.avatar' })
+    }
+
+    if ('background' in root) {
+      checkBackground({ context, value: root.background, path: '$.background' })
     }
 
     if ('pattern' in root) {

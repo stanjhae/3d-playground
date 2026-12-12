@@ -55,6 +55,8 @@ export function ClothTwoFinger() {
 
   useEffect(() => {
     const element = gl.domElement
+    // Fingers are counted on the canvas's box, so one on a 3D corner handle (CornerHandles, over the canvas) is half a pinch too.
+    const area = element.parentElement ?? element
     const touches = new Map<number, Point>()
     let gesture: Gesture | null = null
     let wheelTimer: number | null = null
@@ -109,7 +111,9 @@ export function ClothTwoFinger() {
       const change = twoFingerChange({ start: gesture.start, now: pair() })
 
       if (gesture.kind === 'layer') {
-        const placed = pinchedPlacement({ scale: gesture.scale, rotation: gesture.rotation, change })
+        const layerId = gesture.layerId
+        const kind = useEditorStore.getState().document.layers.find((item) => item.id === layerId)?.kind
+        const placed = pinchedPlacement({ scale: gesture.scale, rotation: gesture.rotation, change, kind })
         useEditorStore.getState().moveLayerEdit({ edit: { layerId: gesture.layerId, x: gesture.x, y: gesture.y, ...placed } })
       } else if (controls) {
         // A held view (Back, a sleeve) would pull the camera back: a turn by
@@ -195,7 +199,7 @@ export function ClothTwoFinger() {
       const base = current ?? { layerId: layer.id, x: layer.x, y: layer.y, scale: layer.scale, rotation: layer.rotation }
       const placed = event.altKey
         ? { scale: base.scale, rotation: base.rotation - event.deltaY * 0.003 }
-        : pinchedPlacement({ scale: base.scale, rotation: base.rotation, change: { scale: Math.exp(-event.deltaY * 0.003), turn: 0 } })
+        : pinchedPlacement({ scale: base.scale, rotation: base.rotation, change: { scale: Math.exp(-event.deltaY * 0.003), turn: 0 }, kind: layer.kind })
       useEditorStore.getState().moveLayerEdit({ edit: { ...base, ...placed } })
       invalidate()
 
@@ -210,14 +214,14 @@ export function ClothTwoFinger() {
       }, WHEEL_SETTLE_MS)
     }
 
-    element.addEventListener('pointerdown', onPointerDown, { capture: true })
+    area.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('pointermove', onPointerMove, { capture: true })
     window.addEventListener('pointerup', onPointerUp, { capture: true })
     window.addEventListener('pointercancel', onPointerUp, { capture: true })
     element.addEventListener('wheel', onWheel, { capture: true, passive: false })
 
     return () => {
-      element.removeEventListener('pointerdown', onPointerDown, { capture: true })
+      area.removeEventListener('pointerdown', onPointerDown, { capture: true })
       window.removeEventListener('pointermove', onPointerMove, { capture: true })
       window.removeEventListener('pointerup', onPointerUp, { capture: true })
       window.removeEventListener('pointercancel', onPointerUp, { capture: true })

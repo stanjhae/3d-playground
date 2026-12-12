@@ -111,6 +111,14 @@ describe.skipIf(!env)('the Vote feed against local Supabase', () => {
     expect((await walk({ token: owner.token })).some((design) => design.slug === slug)).toBe(false)
   })
 
+  test('the owner finds it in their own row instead, saying it is in Vote; no one else gets it there', async () => {
+    const mine = await ok<VoteFeedPage>({ path: 'public/feed', token: owner.token })
+    expect(mine.yours?.find((design) => design.slug === slug)).toMatchObject({ title: 'Feed tee', listed: true, ready: true })
+
+    expect((await ok<VoteFeedPage>({ path: 'public/feed', token: voter.token })).yours?.some((design) => design.slug === slug)).toBe(false)
+    expect((await ok<VoteFeedPage>({ path: 'public/feed' })).yours).toBeUndefined()
+  })
+
   test('a vote shows on the viewer’s card and the count, and on the board', async () => {
     await ok({ path: `public/${slug}/vote`, method: 'POST', token: voter.token })
 

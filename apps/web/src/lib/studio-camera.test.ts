@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { COMPACT_LIVE_FIT, COMPACT_STAGE_WIDTH, compactLiveSeat, modelSeat } from './studio-camera'
+import { COMPACT_LIVE_FIT, COMPACT_STAGE_WIDTH, compactLiveSeat, modelSeat, nearestPreset, presetAzimuth } from './studio-camera'
 
 function expectNear({ actual, expected }: { actual: readonly number[]; expected: readonly number[] }) {
   expected.forEach((value, axis) => expect(actual[axis]).toBeCloseTo(value, 6))
@@ -45,5 +45,25 @@ describe('compactLiveSeat', () => {
   test('leaves a wide stage and the sleeve views where they were', () => {
     expect(compactLiveSeat({ seat, aim, preset: 'front', stageWidth: COMPACT_STAGE_WIDTH })).toEqual(seat)
     expect(compactLiveSeat({ seat, aim, preset: 'left', stageWidth: 375 })).toEqual(seat)
+  })
+})
+
+describe('nearestPreset (Draw picked on Orbit, client clip 2)', () => {
+  test('each fixed view is its own nearest', () => {
+    for (const preset of ['front', 'threeQuarter', 'back'] as const) {
+      expect(nearestPreset({ azimuth: presetAzimuth({ preset }) })).toBe(preset)
+    }
+  })
+
+  test('a garment turned a little off the front goes to the front, half round goes to the back', () => {
+    expect(nearestPreset({ azimuth: -0.3 })).toBe('front')
+    expect(nearestPreset({ azimuth: 0.45 })).toBe('threeQuarter')
+    expect(nearestPreset({ azimuth: 2.9 })).toBe('back')
+    expect(nearestPreset({ azimuth: -2.9 })).toBe('back')
+  })
+
+  test('the far side of the front, with no 3/4 view there, is the front or the back', () => {
+    expect(nearestPreset({ azimuth: -1.2 })).toBe('front')
+    expect(nearestPreset({ azimuth: -2.0 })).toBe('back')
   })
 })

@@ -17,6 +17,7 @@ import {
   shapeOf,
   validateCanonicalDocument,
   type CanonicalAvatar,
+  type CanonicalBackground,
 } from './canonical-document.ts'
 import { isNeutralShape } from './garment-shape-params.ts'
 import { normalizeRecolor } from './svg-recolor.ts'
@@ -147,6 +148,8 @@ export type CanonicalCommand =
   | { type: 'reorderColourways'; order: string[] }
   /** The figure it's tried on (`CanonicalDocument.avatar`); null for none. */
   | { type: 'setAvatar'; avatar: CanonicalAvatar | null }
+  /** The stage's background (`CanonicalDocument.background`); null for White, the default. */
+  | { type: 'setBackground'; background: CanonicalBackground | null }
   /** Trims anywhere, whole (`trims/garment-trims.ts`); null, or nothing in it, leaves them out. */
   | { type: 'setTrims'; trims: GarmentTrims | null }
   /** Several commands as one undo step, e.g. clearing every paint layer. */
@@ -637,6 +640,16 @@ function applyToDocument({
       next.avatar = { id: command.avatar.id }
     } else {
       delete next.avatar
+    }
+
+    return { ok: true, document: next }
+  }
+
+  if (command.type === 'setBackground') {
+    if (command.background) {
+      next.background = { id: command.background.id }
+    } else {
+      delete next.background
     }
 
     return { ok: true, document: next }

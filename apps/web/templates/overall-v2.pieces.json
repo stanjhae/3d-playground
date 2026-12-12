@@ -1,0 +1,75 @@
+{
+  "$comment": "Overall @2: the @1 model with front and back wrapped round the body to the side seams (client, overall dress photo: the sides were squeezed or unpaintable). Front and back share the model's nodes, so each takes its own half of the body (torsoSplit). @1 stays as it is.",
+  "templateId": "overall",
+  "version": 2,
+  "garmentId": "overall",
+  "glb": "public/models/overall.glb",
+  "out": "public/models/overall-v2.glb",
+  "manifest": "src/lib/templates/overall-v2.ts",
+  "atlas": 2048,
+  "facingMin": 0.05,
+  "padding": 16,
+  "frames": true,
+  "torsoSplit": true,
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "view": "front",
+      "pieces": [
+        {
+          "node": "body"
+        },
+        {
+          "node": "body-1"
+        },
+        {
+          "node": "body-2"
+        },
+        {
+          "node": "body-3"
+        },
+        {
+          "node": "body-4"
+        },
+        {
+          "node": "body-5"
+        },
+        {
+          "node": "body-6"
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "view": "back",
+      "pieces": [
+        {
+          "node": "body"
+        },
+        {
+          "node": "body-1"
+        },
+        {
+          "node": "body-2"
+        },
+        {
+          "node": "body-3"
+        },
+        {
+          "node": "body-4"
+        },
+        {
+          "node": "body-5"
+        },
+        {
+          "node": "body-6"
+        }
+      ],
+      "wrap": "torso"
+    }
+  ],
+  "torsoSmooth": 12
+}

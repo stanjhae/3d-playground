@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
+import { STAGE_BACKGROUNDS } from '../backgrounds'
 import { findForbiddenClaim } from '../claims-patterns'
 import { type Box, boxCorners, frameReach } from '../fit-camera'
 import { STUDIO_CAMERA } from '../studio-camera'
@@ -139,8 +140,11 @@ describe('camera framing', () => {
 })
 
 describe('backdrops and light rigs', () => {
-  test('four procedural backdrops, each with its own rig', () => {
-    expect(SHOOT_BACKDROPS.map((backdrop) => backdrop.id)).toEqual(['studio-white', 'warm-grey', 'soft-gradient', 'sky'])
+  test("the stage's five backgrounds, in its order and by its names, each with its own rig (client clip 14, 11 Dec)", () => {
+    expect(SHOOT_BACKDROPS.map((backdrop) => backdrop.id)).toEqual(STAGE_BACKGROUNDS.map((entry) => entry.id))
+    expect(SHOOT_BACKDROPS.map((backdrop) => backdrop.label)).toEqual(['Black', 'White', 'Grey', 'Forest', 'Beach'])
+    // Forest and Beach draw the stage's own pictures.
+    expect(SHOOT_BACKDROPS.filter((backdrop) => backdrop.image).map((backdrop) => backdrop.image)).toEqual(['/backgrounds/forest.webp', '/backgrounds/beach.webp'])
 
     for (const backdrop of SHOOT_BACKDROPS) {
       expect(backdrop.stops[0]![0]).toBe(0)
@@ -168,9 +172,9 @@ describe('backdrops and light rigs', () => {
     }
   })
 
-  test('an unknown backdrop falls back to studio white', () => {
-    expect(shootBackdrop({ id: 'sky' }).label).toBe('Sky')
-    expect(shootBackdrop({ id: 'nope' }).id).toBe('studio-white')
+  test('an unknown backdrop falls back to White', () => {
+    expect(shootBackdrop({ id: 'beach' }).label).toBe('Beach')
+    expect(shootBackdrop({ id: 'nope' }).id).toBe('white')
   })
 
   test('the rig turns with the camera, so the back is lit like the front', () => {
@@ -220,8 +224,8 @@ describe('copy and events', () => {
   })
 
   test('shoot_taken carries counts and ids only', () => {
-    expect(shootTakenProperties({ shots: 5, backdrop: 'sky', figure: 'atelier-soft' })).toEqual({ shots: 5, backdrop: 'sky', figure: 'atelier-soft' })
-    expect(shootTakenProperties({ shots: 1, backdrop: 'warm-grey', figure: null })).toEqual({ shots: 1, backdrop: 'warm-grey', figure: 'none' })
+    expect(shootTakenProperties({ shots: 5, backdrop: 'beach', figure: 'atelier-soft' })).toEqual({ shots: 5, backdrop: 'beach', figure: 'atelier-soft' })
+    expect(shootTakenProperties({ shots: 1, backdrop: 'grey', figure: null })).toEqual({ shots: 1, backdrop: 'grey', figure: 'none' })
   })
 
   test('file names follow the other downloads', () => {

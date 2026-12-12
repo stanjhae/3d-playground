@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * The design downloads (M5) beside Download image: the 3D model (GLB)
@@ -29,7 +29,7 @@ test('the 3D model, spec sheet and pattern pieces each download as their own fil
   const email = newEmail({ label: 'downloads' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   await openPanel({ page, name: 'Publish' })

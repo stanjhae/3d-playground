@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, panelCanvas, showAllSides, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, panelCanvas, showAllSides, signIn, createTee } from './helpers'
 
 /**
  * Tester, 22 Nov: on a patterned garment the shape was hard to see while
@@ -81,7 +81,7 @@ test('the side being edited is outlined in red, and Hide print leaves the print 
   const email = newEmail({ label: 'outline' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   // A check over the whole tee.

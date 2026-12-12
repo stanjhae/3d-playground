@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { type Page, expect, test } from '@playwright/test'
@@ -17,7 +18,6 @@ const EMAIL = 'demo@example.test'
 const SIZE = { width: 1440, height: 900 }
 const OUTPUT = fileURLToPath(new URL('../demo-fallback.webm', import.meta.url))
 
-test.skip(!process.env.RECORD, 'Set RECORD=1 to record the demo fallback video')
 test.use({ viewport: SIZE, video: { mode: 'on', size: SIZE } })
 
 /** A pause so a viewer can follow what just happened. */
@@ -26,6 +26,7 @@ function beat({ page, ms = 1_200 }: { page: Page; ms?: number }) {
 }
 
 test('demo fallback recording', async ({ page }) => {
+  test.skip(!process.env.RECORD || process.env.RECORD === 'landing', 'Set RECORD=1 to record the demo fallback video')
   test.setTimeout(300_000)
 
   // Sign in with the code from Mailpit.
@@ -60,7 +61,8 @@ test('demo fallback recording', async ({ page }) => {
   await page.mouse.click(back!.x + back!.width / 2, back!.y + back!.height / 4)
   await beat({ page })
   await chooseTool({ page, tool: 'Draw' })
-  await page.getByRole('button', { name: 'Brush', exact: true }).click()
+  // The tool, not the Brush option group's title (Phase 2), which has the same name.
+  await page.getByRole('button', { name: 'Brush', exact: true }).and(page.locator('[aria-pressed]')).click()
   await drawStroke({ page, panel: 'Right sleeve' })
   await expectSaved({ page })
   await beat({ page, ms: 2_500 })
@@ -120,4 +122,79 @@ test('demo fallback recording', async ({ page }) => {
 
   await page.close()
   await page.video()!.saveAs(OUTPUT)
+})
+
+/**
+ * The landing's "How it works" clip (`LandingSteps`): ink and a word put on
+ * a flat side, and the 3D garment beside it taking them as they go. Recorded
+ * as a guest against a dev server with no sign-in required:
+ *
+ *   VITE_FLP_REQUIRE_AUTH=false pnpm dev --port 5197
+ *   RECORD=landing E2E_BASE_URL=http://localhost:5197 pnpm e2e demo-recording --project chromium
+ *
+ * It saves `landing-clip.webm` in the repo root (ignored by git), with the
+ * crop the page needs in `landing-clip.json`; `node scripts/bake-landing-clip.mjs`
+ * then cuts, scales and compresses it into `public/landing/how-it-works.mp4`
+ * and its poster `how-it-works.webp` (ffmpeg; no sound track).
+ */
+test('landing clip: flat to 3D', async ({ page }) => {
+  test.skip(process.env.RECORD !== 'landing', 'Set RECORD=landing to record the landing clip')
+  test.setTimeout(180_000)
+  const CLIP = fileURLToPath(new URL('../landing-clip.webm', import.meta.url))
+  const CROP = fileURLToPath(new URL('../landing-clip.json', import.meta.url))
+  // The video starts with the page, about now.
+  const recording = Date.now()
+
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.goto('/create?step=design&garment=tee')
+  const scene = page.getByRole('img', { name: /^3D preview: / })
+  await expect(scene).toBeVisible({ timeout: 30_000 })
+  await page.evaluate(async () => {
+    const { useEditorStore } = await import('/src/lib/editor-store.ts')
+    useEditorStore.getState().setGarmentId({ garmentId: 'tee' })
+    useEditorStore.getState().setCameraPreset({ cameraPreset: 'front' })
+  })
+  await chooseTool({ page, tool: 'Draw' })
+  await focusSide({ page, panel: 'Front' })
+  await beat({ page, ms: 2_500 })
+  const started = Date.now()
+
+  // Two strokes on the flat front, slowly, so the 3D tee is seen taking each.
+  const front = (await panelCanvas({ page, panel: 'Front' }).boundingBox())!
+  const at = (x: number, y: number) => [front.x + front.width * x, front.y + front.height * y] as const
+  for (const [from, to] of [
+    [at(0.36, 0.34), at(0.64, 0.38)],
+    [at(0.36, 0.46), at(0.64, 0.5)],
+  ]) {
+    await page.mouse.move(...from)
+    await page.mouse.down()
+    await page.mouse.move(...to, { steps: 12 })
+    await page.mouse.up()
+    await beat({ page, ms: 800 })
+  }
+
+  // A word, typed and placed.
+  await chooseTool({ page, tool: 'Text' })
+  await page.getByPlaceholder('Your text').pressSequentially('MAISON', { delay: 90 })
+  await page.getByPlaceholder('Your text').press('Enter')
+  await beat({ page, ms: 1_200 })
+
+  // Then turned round in 3D.
+  for (const view of ['3/4', 'Back', 'Front']) {
+    await page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: view, exact: true }).click()
+    await beat({ page, ms: 1_400 })
+  }
+
+  // The flat side and the 3D view, side by side.
+  const left = front
+  const right = (await scene.boundingBox())!
+  const x = Math.max(0, Math.floor(left.x - 16))
+  const y = Math.max(0, Math.floor(Math.min(left.y, right.y) - 16))
+  const width = Math.min(SIZE.width - x, Math.ceil(right.x + right.width - x + 16))
+  const height = Math.min(SIZE.height - y, Math.ceil(Math.max(left.y + left.height, right.y + right.height) - y + 16))
+  writeFileSync(CROP, JSON.stringify({ x, y, width, height, start: (started - recording) / 1000 }))
+
+  await page.close()
+  await page.video()!.saveAs(CLIP)
 })

@@ -1,0 +1,412 @@
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { type Camera, type Mesh, type Object3D, Raycaster, Vector3 } from 'three'
+
+import { reachOnSurface, type SurfaceMap } from '../../lib/trims/surface-map'
+
+type Point = { x: number; y: number }
+
+/** What the handles sit on: the selected item's corners and centre, as panel points. */
+export type HandleTarget = {
+  /** Who it is; a drag ends if it changes. */
+  key: string
+  panel: string
+  centre: Point
+  /** Top-left, top-right, bottom-right, bottom-left. */
+  corners: readonly [Point, Point, Point, Point]
+  /**
+   * What stays put while a corner is dragged: the centre (an image or
+   * word, as on its flat side) or the opposite corner (a pocket or button).
+   */
+  pivot: 'centre' | 'opposite'
+}
+
+export type CornerDrag = { corner: number; ratio: number }
+
+/** A finger's width: the least a handle answers to (WCAG 2.5.8 asks 24; the studio keeps 44). */
+export const HANDLE_TARGET_PX = 44
+/** The dot drawn at the corner. */
+const HANDLE_DOT_PX = 16
+/**
+ * Handles of a small item are kept at least this far from its centre on
+ * screen, so they don't sit on each other and a pinch started on the item's
+ * middle lands on the item, not on a handle (about 40 px each way on a diagonal).
+ */
+const HANDLE_SPREAD_PX = 56
+/** How far past side-on (cosine) the cloth under a handle may turn before it hides. */
+const FACING_SLACK = 0.2
+/** How much nearer than a handle's corner other cloth may be before it hides the handle (the scene's units, metres). */
+const OCCLUSION_SLACK = 0.03
+/** A ratio is never measured against less than this many pixels from the fixed point. */
+const MIN_REACH_PX = 6
+
+const CURSORS = ['nwse-resize', 'nesw-resize', 'nwse-resize', 'nesw-resize'] as const
+
+/**
+ * Corner handles on the 3D garment for the selected item (client clips 8
+ * and 13: "drag the corner, like in Word or Excel"). Each corner is the
+ * item's panel point laid on the garment's surface (`surface-map.ts`, the
+ * mapping prints and trims use), projected to the screen each frame, and
+ * drawn as a page element over the canvas: a constant 44 px target
+ * whatever the zoom. A handle on cloth turned away from the camera, or
+ * hidden behind another part, hides.
+ *
+ * A drag never reaches the canvas, so it never starts an orbit, a stroke
+ * or a cloth drag. It reports a ratio: the pointer's distance on screen
+ * from the fixed point (`HandleTarget.pivot`) over its distance at the
+ * press. The caller turns that into the same edit as the flat side's
+ * corner and commits once at the end, one undo step.
+ */
+export function CornerHandles({
+  map,
+  frame,
+  target,
+  onBegin,
+  onDrag,
+  onEnd,
+}: {
+  map: SurfaceMap | null
+  /** The object whose local frame the map is in (the garment's root). */
+  frame: Object3D
+  target: HandleTarget | null
+  onBegin: (corner: number) => void
+  onDrag: (drag: CornerDrag) => void
+  onEnd: (result: { cancelled: boolean }) => void
+}) {
+  const gl = useThree((state) => state.gl)
+  const invalidate = useThree((state) => state.invalidate)
+  const getThree = useThree((state) => state.get)
+  const layer = useRef<HTMLDivElement | null>(null)
+  const handles = useRef<HTMLDivElement[]>([])
+  // The last screen place of each corner and of the centre, in canvas pixels; null where hidden.
+  const placed = useRef<{ corners: (Point | null)[]; centre: Point | null }>({ corners: [null, null, null, null], centre: null })
+  const drag = useRef<{ pointerId: number; corner: number; pivot: Point; from: Point; key: string; element: HTMLElement } | null>(null)
+  const latest = useRef({ target, map, onBegin, onDrag, onEnd })
+  latest.current = { target, map, onBegin, onDrag, onEnd }
+
+  // The handles' layer, over the canvas, built once.
+  useLayoutEffect(() => {
+    const host = gl.domElement.parentElement
+
+    if (!host) {
+      return
+    }
+
+    const root = document.createElement('div')
+    root.dataset.resizeHandles = ''
+    // Pointer only: the size buttons, slider, fields and + / − keys are the way without a drag.
+    root.setAttribute('aria-hidden', 'true')
+    root.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1'
+    const made: HTMLDivElement[] = []
+
+    for (let corner = 0; corner < 4; corner += 1) {
+      const handle = document.createElement('div')
+      handle.dataset.resizeHandle = String(corner)
+      handle.style.cssText = [
+        'position:absolute',
+        'left:0',
+        'top:0',
+        `width:${HANDLE_TARGET_PX}px`,
+        `height:${HANDLE_TARGET_PX}px`,
+        `margin:${-HANDLE_TARGET_PX / 2}px 0 0 ${-HANDLE_TARGET_PX / 2}px`,
+        'display:none',
+        'pointer-events:auto',
+        'touch-action:none',
+        `cursor:${CURSORS[corner]}`,
+        '-webkit-tap-highlight-color:transparent',
+      ].join(';')
+      const dot = document.createElement('span')
+      dot.style.cssText = [
+        'position:absolute',
+        `left:${(HANDLE_TARGET_PX - HANDLE_DOT_PX) / 2}px`,
+        `top:${(HANDLE_TARGET_PX - HANDLE_DOT_PX) / 2}px`,
+        `width:${HANDLE_DOT_PX}px`,
+        `height:${HANDLE_DOT_PX}px`,
+        'box-sizing:border-box',
+        'border-radius:9999px',
+        'background:#fff',
+        'border:2px solid var(--color-flv-accent, #e8572a)',
+        'box-shadow:0 1px 3px rgb(0 0 0 / 0.35)',
+      ].join(';')
+      handle.appendChild(dot)
+      root.appendChild(handle)
+      made.push(handle)
+    }
+
+    host.appendChild(root)
+    layer.current = root
+    handles.current = made
+
+    return () => {
+      root.remove()
+      layer.current = null
+      handles.current = []
+    }
+  }, [gl])
+
+  // The pointer: down on a handle, followed until it lifts. Every event
+  // stops here, so the canvas (orbit, cloth, pointer-missed) never hears it.
+  useEffect(() => {
+    const made = handles.current
+    // Fingers down anywhere, seen first (window, capture).
+    const fingers = new Set<number>()
+    const stop = (event: Event) => {
+      event.stopPropagation()
+    }
+
+    function onDown(event: PointerEvent) {
+      const element = event.currentTarget as HTMLElement
+      event.stopPropagation()
+      event.preventDefault()
+      const corner = Number(element.dataset.resizeHandle)
+      const { target: current } = latest.current
+      const { corners, centre } = placed.current
+
+      // A finger landing while another is down is half of a pinch (ClothTwoFinger's), not a resize.
+      if (event.button > 0 || drag.current || !current || (event.pointerType === 'touch' && fingers.size > 1)) {
+        return
+      }
+
+      const pivot = current.pivot === 'centre' ? centre : corners[(corner + 2) % 4]
+      const rect = gl.domElement.getBoundingClientRect()
+      const from = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+
+      if (!pivot) {
+        return
+      }
+
+      try {
+        element.setPointerCapture(event.pointerId)
+      } catch {
+        // Not tracked any more; the drag still follows its moves here.
+      }
+
+      drag.current = { pointerId: event.pointerId, corner, pivot, from, key: current.key, element }
+      latest.current.onBegin(corner)
+    }
+
+    function onMove(event: PointerEvent) {
+      const held = drag.current
+      event.stopPropagation()
+
+      if (!held || held.pointerId !== event.pointerId) {
+        return
+      }
+
+      event.preventDefault()
+
+      if (latest.current.target?.key !== held.key) {
+        finish(event, true)
+        return
+      }
+
+      const rect = gl.domElement.getBoundingClientRect()
+      const to = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+      const ratio = Math.hypot(to.x - held.pivot.x, to.y - held.pivot.y) / Math.max(MIN_REACH_PX, Math.hypot(held.from.x - held.pivot.x, held.from.y - held.pivot.y))
+      latest.current.onDrag({ corner: held.corner, ratio })
+      invalidate()
+    }
+
+    function finish(event: PointerEvent, cancelled: boolean) {
+      const held = drag.current
+      event.stopPropagation()
+
+      if (!held || held.pointerId !== event.pointerId) {
+        return
+      }
+
+      drag.current = null
+
+      try {
+        held.element.releasePointerCapture(event.pointerId)
+      } catch {
+        // Already let go.
+      }
+
+      latest.current.onEnd({ cancelled })
+      invalidate()
+    }
+
+    const onUp = (event: PointerEvent) => finish(event, false)
+    const onCancel = (event: PointerEvent) => finish(event, true)
+
+    // A second finger while a handle is held lets the handle go, so the pinch takes over.
+
+    function onFingerDown(event: PointerEvent) {
+      if (event.pointerType !== 'touch') {
+        return
+      }
+
+      fingers.add(event.pointerId)
+      const held = drag.current
+
+      if (held && held.pointerId !== event.pointerId) {
+        drag.current = null
+
+        try {
+          held.element.releasePointerCapture(held.pointerId)
+        } catch {
+          // Already let go.
+        }
+
+        latest.current.onEnd({ cancelled: true })
+        invalidate()
+      }
+    }
+
+    function onFingerUp(event: PointerEvent) {
+      fingers.delete(event.pointerId)
+    }
+
+    window.addEventListener('pointerdown', onFingerDown, { capture: true })
+    window.addEventListener('pointerup', onFingerUp, { capture: true })
+    window.addEventListener('pointercancel', onFingerUp, { capture: true })
+
+    for (const handle of made) {
+      handle.addEventListener('pointerdown', onDown)
+      handle.addEventListener('pointermove', onMove)
+      handle.addEventListener('pointerup', onUp)
+      handle.addEventListener('pointercancel', onCancel)
+      handle.addEventListener('lostpointercapture', onUp)
+      handle.addEventListener('click', stop)
+      handle.addEventListener('dblclick', stop)
+      handle.addEventListener('contextmenu', (event) => event.preventDefault())
+    }
+
+    return () => {
+      window.removeEventListener('pointerdown', onFingerDown, { capture: true })
+      window.removeEventListener('pointerup', onFingerUp, { capture: true })
+      window.removeEventListener('pointercancel', onFingerUp, { capture: true })
+
+      for (const handle of made) {
+        handle.removeEventListener('pointerdown', onDown)
+        handle.removeEventListener('pointermove', onMove)
+        handle.removeEventListener('pointerup', onUp)
+        handle.removeEventListener('pointercancel', onCancel)
+        handle.removeEventListener('lostpointercapture', onUp)
+        handle.removeEventListener('click', stop)
+        handle.removeEventListener('dblclick', stop)
+      }
+
+      // Unmounted mid-drag (the item went, the tool closed): nothing is kept.
+      if (drag.current) {
+        drag.current = null
+        latest.current.onEnd({ cancelled: true })
+      }
+    }
+  }, [gl, invalidate])
+
+  // A new target or map asks for a frame, so the handles move to it.
+  useEffect(() => {
+    invalidate()
+  }, [invalidate, map, target])
+
+  const scratch = useRef({ world: new Vector3(), normal: new Vector3(), toCamera: new Vector3(), raycaster: new Raycaster() })
+
+  useFrame(() => {
+    const made = handles.current
+    const { camera, size, scene } = getThree()
+    const hideAll = () => {
+      made.forEach((handle) => {
+        handle.style.display = 'none'
+      })
+      placed.current = { corners: [null, null, null, null], centre: null }
+    }
+
+    if (!target || !map || made.length !== 4) {
+      hideAll()
+      return
+    }
+
+    frame.updateWorldMatrix(true, false)
+    const { world, normal, toCamera, raycaster } = scratch.current
+    const project = (point: readonly number[], facing?: readonly number[]) => {
+      world.set(point[0]!, point[1]!, point[2]!).applyMatrix4(frame.matrixWorld)
+
+      if (facing) {
+        normal.set(facing[0]!, facing[1]!, facing[2]!).transformDirection(frame.matrixWorld)
+        toCamera.copy(camera.position).sub(world)
+
+        // The cloth there faces away: the handle is round the back. A
+        // corner on a side seam seen side-on still shows.
+        if (normal.dot(toCamera.normalize()) < -FACING_SLACK) {
+          return null
+        }
+
+        if (occluded({ world, camera, scene, raycaster })) {
+          return null
+        }
+      }
+
+      const ndc = world.clone().project(camera)
+
+      if (ndc.z > 1 || ndc.z < -1) {
+        return null
+      }
+
+      return { x: ((ndc.x + 1) / 2) * size.width, y: ((1 - ndc.y) / 2) * size.height }
+    }
+
+    const middle = map.locate(target.panel, target.centre.x, target.centre.y)
+    const centre = middle ? project(middle.point) : null
+    const corners = target.corners.map((corner) => {
+      const reach = reachOnSurface({ map, panel: target.panel, from: target.centre, to: corner })
+      const edge = reach && Number.isFinite(reach.past) ? project(reach.point, reach.normal) : null
+
+      if (!edge || !reach) {
+        return null
+      }
+
+      // A corner past the cloth (a large print) is carried on from its edge on screen, as a frame drawn over the view.
+      return centre && reach.past > 1 ? { x: centre.x + (edge.x - centre.x) * reach.past, y: centre.y + (edge.y - centre.y) * reach.past } : edge
+    })
+
+    // The fixed points of a drag stay where they were at its press.
+    if (!drag.current) {
+      placed.current = { corners, centre }
+    }
+    corners.forEach((at, index) => {
+      const handle = made[index]!
+
+      if (!at) {
+        handle.style.display = 'none'
+        return
+      }
+
+      let { x, y } = at
+
+      // A small item's handles keep apart, out from its centre.
+      if (centre) {
+        const dx = x - centre.x
+        const dy = y - centre.y
+        const length = Math.hypot(dx, dy)
+
+        if (length < HANDLE_SPREAD_PX) {
+          const turn = (Math.PI / 4) * (index * 2 - 1) - Math.PI / 2
+          const [ux, uy] = length > 1 ? [dx / length, dy / length] : [Math.cos(turn), Math.sin(turn)]
+          x = centre.x + ux * HANDLE_SPREAD_PX
+          y = centre.y + uy * HANDLE_SPREAD_PX
+        }
+      }
+
+      handle.style.display = 'block'
+      handle.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
+    })
+  })
+
+  return null
+}
+
+/** Whether something nearer the camera (an arm, the other sleeve) hides this point. */
+function occluded({ world, camera, scene, raycaster }: { world: Vector3; camera: Camera; scene: Object3D; raycaster: Raycaster }) {
+  const origin = camera.position
+  const direction = world.clone().sub(origin)
+  const distance = direction.length()
+  raycaster.set(origin, direction.normalize())
+  raycaster.far = distance
+  const hit = raycaster
+    .intersectObjects(scene.children, true)
+    .find((each) => (each.object as Mesh).isMesh && each.object.visible && !each.object.userData.stageCatcher)
+  // A little slack: the corner sits on the cloth the ray meets.
+  return hit !== undefined && hit.distance < distance - OCCLUSION_SLACK
+}

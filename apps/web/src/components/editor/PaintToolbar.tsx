@@ -1,22 +1,24 @@
 import { useId, useRef, useState } from 'react'
 
 import { textInkFor } from '../../lib/cloth-color'
-import { Brush, Eraser, ImagePlus, PaintBucket, Rotate3d, Trash2 } from 'lucide-react'
+import { Brush, Eraser, ImagePlus, PaintBucket, Pointer, Rotate3d, Trash2 } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { isCanonicalGarment } from '../../lib/concept-flags'
-import { useEditorStore } from '../../lib/editor-store'
+import { useEditorStore, type CameraPreset } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { garmentPanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { TEXT_FACES } from '../../lib/design-document'
 import { selectedTextLayer } from '../../lib/layer-hit'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
-import { INK_COLORS, TYPE_SIZES } from '../../lib/paint-colors'
+import { TYPE_SIZES } from '../../lib/paint-colors'
 import {
+  choiceClass,
   chromeMutedClass,
   chromeTextClass,
+  panelTitleClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { placeUpload } from '../../lib/place-upload'
@@ -24,22 +26,18 @@ import {
   UPLOAD_ACCEPT,
 } from '../../lib/prepare-upload'
 import { UploadsTray } from './UploadsTray'
+import { cameraBarPresets } from './CameraPresetBar'
+import { placeTextPrompt } from '../../lib/surface-gesture'
+import { useTouchFirst } from '../../lib/viewport'
 import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
-import { ProColour } from './ProColour'
-import { Swatch } from '../ui/Swatch'
-import { Button } from '../ui/Button'
+import { ColourChoice } from './ColourChoice'
+import { ColourSummary, OptionGroup } from '../ui/OptionGroup'
+import { Button, buttonClass } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
 import { track } from '../../lib/assumption-events'
-
-function toolButtonClass({ selected }: { selected: boolean }) {
-  return cn('min-h-11 border px-3', chromeTextClass(), {
-    'border-flv-accent text-flv-accent': selected,
-    'border-flv-line text-flv-muted hover:text-flv-accent': !selected,
-  })
-}
 
 export function PaintToolbar({
   tools = 'all',
@@ -63,9 +61,6 @@ export function PaintToolbar({
   const garmentId = useEditorStore((state) => state.garmentId)
   // Clearing is confirmed and limited to one panel (#159).
   const [confirmingClear, setConfirmingClear] = useState(false)
-  const [customColourOpen, setCustomColourOpen] = useState(
-    () => !INK_COLORS.some((color) => color.value.toLowerCase() === paintColor.toLowerCase()),
-  )
   const panelLabel =
     garmentPanels({ garmentId }).find((panel) => panel.id === paintPanel)?.label ?? HOUSE_COPY.front
   const addPattern = useEditorStore((state) => state.addPattern)
@@ -84,6 +79,37 @@ export function PaintToolbar({
   const addText = useEditorStore((state) => state.addText)
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const fileRef = useRef<HTMLInputElement | null>(null)
+  const touch = useTouchFirst()
+  // What Add text just did, said as graphics say it (client clip 3: the box
+  // cleared and nothing said the word went on). Shown while it stays picked.
+  const [addedWord, setAddedWord] = useState<{ layerId: string; message: string } | null>(null)
+  const addedWordStillSelected = useEditorStore((state) => addedWord !== null && state.selectedLayerId === addedWord.layerId)
+
+  function addWord() {
+    const word = typeDraft.trim()
+
+    if (!word) {
+      return
+    }
+
+    addText({ content: typeDraft, face: textFace, scale: textScale })
+    const state = useEditorStore.getState()
+    const layer = state.document.layers.find((entry) => entry.id === state.selectedLayerId)
+    const panel = layer && 'panel' in layer ? layer.panel : state.paintPanel
+    const side = garmentPanels({ garmentId: state.garmentId }).find((entry) => entry.id === panel)?.label ?? HOUSE_COPY.front
+    setAddedWord(
+      state.selectedLayerId
+        ? { layerId: state.selectedLayerId, message: `${word} added to the ${side.toLowerCase()}. Drag it on the garment to move it.` }
+        : null,
+    )
+    // Turn the 3D garment to where the word went, so it is seen going on.
+    const views = cameraBarPresets({ garmentId: state.garmentId }).map((preset) => preset.id as string)
+    const facing = state.cameraPreset === panel || (panel === 'front' && state.cameraPreset === 'threeQuarter')
+
+    if (!facing && views.includes(panel)) {
+      state.setCameraPreset({ cameraPreset: panel as CameraPreset })
+    }
+  }
   const [artworkError, setArtworkError] = useState<string | null>(null)
   // First upload in this browser for this account: asked once whether the
   // artwork is theirs to use. A dropped file waits here for the answer.
@@ -120,6 +146,9 @@ export function PaintToolbar({
     document: documentState,
     selectedLayerId,
   })
+  const shownFace = selectedWord?.face ?? textFace
+  const brushSummary =
+    rotateView ? HOUSE_COPY.rotateView : paintTool === 'eraser' ? HOUSE_COPY.erase : paintTool === 'fill' ? FLV_COPY.fillTool : HOUSE_COPY.brush
   const showInk = tools === 'all' || tools === 'ink'
   const showText = tools === 'all' || tools === 'text'
   const showUpload = tools === 'all' || tools === 'upload'
@@ -130,8 +159,10 @@ export function PaintToolbar({
       <LimitMeter />
       {showInk ? (
         <>
+          <h2 className={panelTitleClass()}>Draw</h2>
+          <OptionGroup id="draw.brush" title="Brush" summary={brushSummary} defaultOpen divider={false}>
           {/* One segmented bar of icons; each names itself on hover, by keyboard and to screen readers. */}
-          <div role="toolbar" aria-label="Brush tools" className="flex items-center gap-1 rounded-xl border border-flv-line bg-white p-1">
+          <div role="toolbar" aria-label="Brush tools" className="flex items-center gap-1 rounded-xl border border-flv-field-line/70 bg-flv-line/40 p-1">
             {(
               [
                 {
@@ -192,9 +223,9 @@ export function PaintToolbar({
                   data-tip={tool.tip}
                   data-shortcut={tool.shortcut}
                   onClick={tool.press}
-                  className={cn('flex min-h-10 flex-1 items-center justify-center rounded-lg transition-colors', {
-                    'bg-flv-soft text-flv-accent': tool.on,
-                    'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !tool.on,
+                  className={cn('flex min-h-11 flex-1 items-center justify-center rounded-lg transition-colors', {
+                    'bg-flv-accent text-white': tool.on,
+                    'text-flv-ink hover:bg-flv-soft': !tool.on,
                   })}
                 >
                   <Icon aria-hidden className="size-5" />
@@ -208,7 +239,7 @@ export function PaintToolbar({
               aria-expanded={confirmingClear}
               data-tip={`Clear ink on the ${panelLabel.toLowerCase()}`}
               onClick={() => setConfirmingClear(true)}
-              className="flex min-h-10 flex-1 items-center justify-center rounded-lg text-flv-muted transition-colors hover:bg-flv-soft hover:text-flv-accent"
+              className="flex min-h-11 flex-1 items-center justify-center rounded-lg text-flv-ink transition-colors hover:bg-flv-soft hover:text-flv-accent"
             >
               <Trash2 aria-hidden className="size-5" />
             </button>
@@ -226,7 +257,7 @@ export function PaintToolbar({
                 type="button"
                 autoFocus
                 onClick={() => setConfirmingClear(false)}
-                className={toolButtonClass({ selected: false })}
+                className={choiceClass({ selected: false })}
               >
                 Cancel
               </button>
@@ -236,48 +267,28 @@ export function PaintToolbar({
                   clearInk({ panel: paintPanel })
                   setConfirmingClear(false)
                 }}
-                className={toolButtonClass({ selected: true })}
+                className={choiceClass({ selected: true })}
               >
                 Clear {panelLabel.toLowerCase()}
               </button>
             </div>
           ) : null}
-          <div role="group" aria-label="Brush colour" className="flex flex-wrap gap-2">
-            {INK_COLORS.map((color) => (
-              <Swatch
-                key={color.id}
-                name={color.name}
-                color={color.value}
-                selected={paintColor.toLowerCase() === color.value.toLowerCase()}
-                onClick={() => {
-                  setPaintColor({ paintColor: color.value })
-                  setPaintTool({ paintTool: 'brush' })
-                }}
-              />
-            ))}
-          </div>
-          {/*
-            Any colour, an eyedropper and recent colours, for everyone (Pro folded in, 1 Dec),
-            behind one press: a hex box under the swatches read as a form to a beginner
-            (beginner audit, 10 Dec, P2-1). Open already when the brush is a colour of its own.
-          */}
-          <details
-            open={customColourOpen}
-            onToggle={(event) => setCustomColourOpen(event.currentTarget.open)}
-            className="group flex flex-col gap-2"
+          </OptionGroup>
+          <OptionGroup id="draw.colour" title="Colour" summary={<ColourSummary color={paintColor} />}>
+          <ColourChoice
+            label="Brush colour"
+            value={paintColor}
+            onChange={({ color }) => {
+              setPaintColor({ paintColor: color })
+              setPaintTool({ paintTool: 'brush' })
+            }}
+          />
+          </OptionGroup>
+          <OptionGroup
+            id="draw.size"
+            title="Size and edge"
+            summary={`${Math.round(paintWidth * 1000)} · ${Math.round(paintOpacity * 100)}%`}
           >
-            <summary className={cn('min-h-9 cursor-pointer py-1', chromeMutedClass())}>{FLV_COPY.brushCustomColour}</summary>
-            <div className="pt-2">
-              <ProColour
-                label="Brush colour"
-                value={paintColor}
-                onChange={({ color }) => {
-                  setPaintColor({ paintColor: color })
-                  setPaintTool({ paintTool: 'brush' })
-                }}
-              />
-            </div>
-          </details>
           <label className="flex flex-col gap-1">
             <span className={cn('flex justify-between', chromeMutedClass())}>
               <span>{FLV_COPY.brushSize}</span>
@@ -340,10 +351,12 @@ export function PaintToolbar({
               className="w-full accent-flv-accent"
             />
           </label>
+          </OptionGroup>
         </>
       ) : null}
       {showUpload ? (
         <>
+          <h2 className={panelTitleClass()}>Upload</h2>
           <input
             ref={fileRef}
             type="file"
@@ -447,10 +460,7 @@ export function PaintToolbar({
               onClick={() => {
                 addPattern({ patternId: 'stripe' })
               }}
-              className={cn(
-                'min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent',
-                chromeTextClass(),
-              )}
+              className={choiceClass({ selected: false })}
             >
               {HOUSE_COPY.stripe}
             </button>
@@ -459,10 +469,7 @@ export function PaintToolbar({
               onClick={() => {
                 addPattern({ patternId: 'check' })
               }}
-              className={cn(
-                'min-h-11 border border-flv-line px-3 text-flv-ink hover:text-flv-accent',
-                chromeTextClass(),
-              )}
+              className={choiceClass({ selected: false })}
             >
               {HOUSE_COPY.check}
             </button>
@@ -475,6 +482,8 @@ export function PaintToolbar({
       ) : null}
       {showText ? (
         <>
+          <h2 className={panelTitleClass()}>Text</h2>
+          <OptionGroup id="text.word" title="Your text" defaultOpen divider={false}>
           <div className="flex flex-wrap gap-2">
             {/* The box gets a row of its own; Add and Tap to place share the next. */}
             <label className="flex min-w-0 basis-full items-center gap-2">
@@ -491,7 +500,7 @@ export function PaintToolbar({
                   }
 
                   event.preventDefault()
-                  addText({ content: typeDraft, face: textFace, scale: textScale })
+                  addWord()
                 }}
                 placeholder={HOUSE_COPY.type}
                 // Esc here lets go of the word just placed (studio keys); other fields keep their Esc.
@@ -499,28 +508,48 @@ export function PaintToolbar({
                 className="min-h-11 min-w-0 flex-1 border border-flv-line bg-flv-paper px-3 font-body text-sm text-flv-ink"
               />
             </label>
-            {/* A plain Add, so placing a word never depends on knowing Enter. */}
+            {/* A plain Add, so placing a word never depends on knowing Enter: the main action (client photo 9). */}
             <button
               type="button"
               disabled={!typeDraft.trim()}
-              onClick={() => addText({ content: typeDraft, face: textFace, scale: textScale })}
-              className={cn(toolButtonClass({ selected: false }), 'flex-1 disabled:opacity-50')}
+              onClick={addWord}
+              className={cn(buttonClass({ variant: 'primary' }), 'flex-1 rounded-lg')}
             >
               {HOUSE_COPY.addText}
             </button>
             <button
               type="button"
               onClick={() => {
-                setPaintTool({ paintTool: 'type' })
+                setPaintTool({ paintTool: paintTool === 'type' ? 'brush' : 'type' })
               }}
               aria-pressed={paintTool === 'type'}
-              data-tip={HOUSE_COPY.typeHint}
-              className={cn(toolButtonClass({ selected: paintTool === 'type' }), 'flex-1')}
+              className={cn(
+                'inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border-2 px-3 font-body text-sm font-medium',
+                paintTool === 'type' ? 'border-flv-accent bg-flv-soft text-flv-accent' : 'border-flv-ink bg-white text-flv-ink hover:border-flv-accent hover:text-flv-accent',
+              )}
             >
+              <Pointer aria-hidden className="size-4" />
               {HOUSE_COPY.tapToPlace}
             </button>
           </div>
-          {/* Each font named in itself (tester, 22 Nov: more fonts to choose from). */}
+          </OptionGroup>
+          {paintTool === 'type' ? (
+            // While armed, say plainly what to do next, on the page and to a reader.
+            <p
+              role="status"
+              data-place-prompt
+              className="border-l-4 border-flv-accent bg-flv-soft px-3 py-2 font-body text-sm font-medium text-flv-ink"
+            >
+              {placeTextPrompt({ touch, hasWord: Boolean(typeDraft.trim()) })}
+            </p>
+          ) : null}
+          {addedWord && addedWordStillSelected ? (
+            <p role="status" data-text-added className={cn(chromeTextClass(), 'text-flv-ink')}>
+              {addedWord.message}
+            </p>
+          ) : null}
+          {/* Each font named in itself (tester, 22 Nov: more fonts to choose from), not a plain dropdown. */}
+          <OptionGroup id="text.font" title="Font" summary={<FontSummary face={shownFace} />}>
           <div role="group" aria-label="Font" className="grid grid-cols-2 gap-2">
             {TEXT_FACES.map((face) => {
               const info = TEXT_FACE_CATALOGUE[face]
@@ -540,17 +569,16 @@ export function PaintToolbar({
                     }
                   }}
                   style={{ fontFamily: `"${info.family}", ${info.fallback}`, fontWeight: info.weight }}
-                  className={cn('min-h-11 border px-2 text-base', {
-                    'border-flv-accent text-flv-accent': textFace === face,
-                    'border-flv-line text-flv-ink hover:text-flv-accent': textFace !== face,
-                  })}
+                  className={cn(choiceClass({ selected: textFace === face, padded: false }), 'px-2 text-base')}
                 >
                   {info.label}
                 </button>
               )
             })}
           </div>
-          <div className="flex flex-wrap gap-2">
+          </OptionGroup>
+          <OptionGroup id="text.size" title="Size" summary={TYPE_SIZES.find((size) => size.scale === textScale)?.label ?? 'Your own'}>
+          <div role="group" aria-label="Text size" className="flex flex-wrap gap-2">
             {TYPE_SIZES.map((size) => (
               <button
                 key={size.id}
@@ -565,38 +593,30 @@ export function PaintToolbar({
                     })
                   }
                 }}
-                className={cn('min-h-11 flex-1 border', chromeTextClass(), {
-                  'border-flv-accent text-flv-accent': textScale === size.scale,
-                  'border-flv-line text-flv-muted': textScale !== size.scale,
-                })}
+                className={cn(choiceClass({ selected: textScale === size.scale, padded: false }), 'flex-1 px-1')}
               >
                 {size.label}
               </button>
             ))}
           </div>
-          <div role="group" aria-label={HOUSE_COPY.textColour} className="flex flex-col gap-2">
-            <span className={chromeMutedClass()}>{HOUSE_COPY.textColour}</span>
-            <div className="flex flex-wrap gap-2">
-              {INK_COLORS.map((ink) => {
-                const shown = selectedWord?.color ?? textInk
-                return (
-                  <Swatch
-                    key={ink.id}
-                    name={`${HOUSE_COPY.textColour}: ${ink.name}`}
-                    color={ink.value}
-                    selected={shown.toLowerCase() === ink.value.toLowerCase()}
-                    data-testid={`text-colour-${ink.id}`}
-                    onClick={() => {
-                      setTextColor({ textColor: ink.value })
-                      if (selectedWord) {
-                        updateLayer({ layerId: selectedWord.id, patch: { color: ink.value } })
-                      }
-                    }}
-                  />
-                )
-              })}
-            </div>
-          </div>
+          </OptionGroup>
+          <OptionGroup id="text.colour" title="Colour" summary={<ColourSummary color={selectedWord?.color ?? textInk} />}>
+          <ColourChoice
+            label={HOUSE_COPY.textColour}
+            value={selectedWord?.color ?? textInk}
+            presetName={({ preset }) => `${HOUSE_COPY.textColour}: ${preset.name}`}
+            presetTestId={({ preset }) => `text-colour-${preset.id}`}
+            onChange={({ color }) => {
+              setTextColor({ textColor: color })
+              if (selectedWord) {
+                updateLayer({ layerId: selectedWord.id, patch: { color } })
+              }
+            }}
+          />
+          </OptionGroup>
+          {selectedWord ? (
+            <p className={chromeMutedClass()}>Arc, letter spacing and outline are under Text shape, with the word picked.</p>
+          ) : null}
         </>
       ) : null}
       {uploading ? (
@@ -608,5 +628,15 @@ export function PaintToolbar({
         <p className="font-body text-sm text-flv-accent" role="alert">{artworkError}</p>
       ) : null}
     </aside>
+  )
+}
+
+/** The font in use, named in itself, for a closed Font group. */
+function FontSummary({ face }: { face: (typeof TEXT_FACES)[number] }) {
+  const info = TEXT_FACE_CATALOGUE[face]
+  return (
+    <span className="text-flv-ink" style={{ fontFamily: `"${info.family}", ${info.fallback}`, fontWeight: info.weight }}>
+      {info.label}
+    </span>
   )
 }

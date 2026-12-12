@@ -129,6 +129,8 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `tee-crew-short@4` | front, back, left/right sleeve | `public/models/tee-real.glb` (`templates/tee.pieces.json`); new tee designs pin it, and `@1`–`@3` designs keep the procedural tee |
 | `mixed@1`, `coat@1`, `suit@1`, `tailored@1` | front, back, left/right sleeve | `public/models/<id>.glb` (`templates/<id>.pieces.json`) |
 | `slip@1`, `overall@1`, `gown@1` | front, back | `public/models/slip.glb`, `overall.glb`, `garment-print.glb` |
+| `overall@2` | front, back, wrapped round the body | `public/models/overall-v2.glb` (`templates/overall-v2.pieces.json`); see below |
+| `slip@2`, `gown@2` | front, back, wrapped round the body | `public/models/slip-v2.glb`, `garment-print-v2.glb` (`templates/slip-v2.pieces.json`, `gown-v2.pieces.json`); see below |
 | `vest@1`, `dress@1`, `trousers@1` | front, back | `public/models/vest.glb`, `dress.glb`, `trousers.glb`, baked from their pattern recipes (see "Baked from a pattern") |
 | `crop@1` | front, back, left/right sleeve | `public/models/crop.glb`, baked from its pattern recipe |
 
@@ -165,6 +167,31 @@ On `@6` the wearer's right sleeve left 9.1% of its cloth unprinted against 4.7% 
 - **Mirror images** (`"mirrorSleeves": true`). The right sleeve is unrolled in the left's handedness and flipped across, and the two share one box, so panel x = u on the right sleeve is the mirror of 1 − u on the left, the seam's overlap at the back of both. Both are 37.4 × 25.4 cm. In the studio the two traced outlines are averaged into one, the right's flipped across (`cleanSleevePair` in `src/lib/panel-shape.ts`), so both tabs and the flat templates show the same smooth sleeve.
 - **Versions.** New tee designs pin `@7`. Designs on `@6` and earlier keep their look until their author takes the upgrade (`TemplateUpgradeBanner`). Between real-tee versions with print-space frames, `physicalMapping` maps each point through both frames, so a mark keeps its size and place on the cloth; from `@5` and `@6` a sleeve mark moves to where it sat on the cloth but keeps its shape as drawn, so it now reads the right way up. Front and back marks don't move. `@4`–`@6`'s GLBs are untouched (`glb-templates.test.ts`). The pattern template has a `@7` entry with the same recipe and the new sleeve frames.
 - **Evidence.** `docs/evidence/sleeves-v7-left-right.png`: both sleeves filled, from each side.
+
+## `overall@2`: the sides print (11 Dec)
+
+On `@1` the overall's front and back were flat views (`FACING_MIN` 0.2), so the cloth turning toward the side seams was squeezed into the panel's last few pixels or not printed: about 54% of the outward-facing cloth at the sides took print (client, overall dress photo). `@2` is the same model (`public/models/overall-v2.glb`, built from `@1`'s GLB by `templates/overall-v2.pieces.json`), wrapped as the tee's `@6` is:
+
+- **Front and back wrap round the body** (`"wrap": "torso"`, `"facingMin": 0.05`, `"padding": 16`, `"frames": true`). 99.9% of the outward-facing cloth prints in every band round the body, the sides included (`glb-templates.test.ts`).
+- **Split at the side seams** (`"torsoSplit": true`, new in `build-template.mjs`). The overall's mesh nodes mix front and back cloth, and both panels list all of them; on `@1` the flat facing test kept them apart. Wrapped, every outward-facing triangle faces "out", so each triangle now goes to the panel whose centre line it is within 90° of round the body. The model's front and back pieces meet at about that angle, so the split falls on the side seam.
+- **A smoother outline** (`"torsoSmooth": 12`, new). The arc length is measured along the body's outline, the outermost cloth in each 2° bin. A gathered skirt's folds make that outline jump from bin to bin, and summed, the jitter made the sides' print about twice the cloth's width: art drawn there came out at half size. Averaging the outline over ±12 bins (±2 on the tee) follows the skirt's real girth: at the sides 52% of the cloth maps within 1.5× of true shape (the tee's `@6` is 57%), against 18%.
+- **Panels.** 71.1 × 102.0 cm (front) and 83.4 × 104.3 cm (back) unrolled, against 49.5 × 104.5 and 49.3 × 104.5 flat.
+- **The bib is the front's face.** The print face (`print-face.ts`) and print spots are measured as for the tee: at chest height the front is the bib, a fifth of the wrapped panel, so a word placed for you is fitted to the bib.
+- **Versions.** New overall designs pin `@2`; designs on `@1` keep their look until their author takes the upgrade (`TemplateUpgradeBanner`), which keeps each mark's size and place on the cloth. `@1`'s GLB is untouched. The pattern template and the shape map have `@2` entries with the same recipe.
+
+## `slip@2` and `gown@2`: the sides print (11 Dec)
+
+Wrapped as `overall@2` is (`"wrap": "torso"`, `"facingMin": 0.05`, `"padding": 16`, `"frames": true`, `"torsoSplit": true`, `"torsoSmooth": 12`), from `@1`'s GLBs (`public/models/slip.glb`, `garment.glb`). On `@1`, 79% (slip) and 67% (gown) of the outward-facing cloth at the sides printed; on `@2`, 99.5% or more in every band round the body (`glb-templates.test.ts`).
+
+- **Slip.** 60.4 × 135.4 cm (front) and 61.8 × 136.3 cm (back) unrolled, against 48 × 136 flat. The skirt's sides are as true to shape as the tee's (57% within 1.5×). Where the wrap bodice's two layers cross, the print bends a little, and a check steps slightly where front meets back on the bodice.
+- **Gown.** 69.0 × 164.2 cm and 61.4 × 164.8 cm, against 48 × 165 flat; 79% of the skirt's sides are within 1.5× of true shape. `@1`'s back printed the inside of the front bodice through the open back; `@2` doesn't.
+- **"Outward" for a long garment** (`"torsoLift": 0.1`, new; gown only). A triangle prints when it faces out from the body's axis, with "out" tilted up above the garment's middle height so shoulder tops count (0.5 on the tee). On a floor-length gown the middle height is the hip, and that tilt read the bodice under the bust as facing in: 1.5% of the front's cloth there went bare. At 0.1 every band prints.
+- **Print face and spots** are measured as for the overall. The gown's back is open at chest height, so its spot is measured at the first cloth below the opening (`print-face.test.ts`).
+- **Versions.** New slip and gown designs pin `@2`; designs on `@1` keep their look until their author takes the upgrade. `@1`'s GLBs are untouched. The pattern templates and shape maps have `@2` entries with `@1`'s recipes.
+
+### Seams of a second cloth layer (print space)
+
+The overall, slip and gown each hold a second copy of their cloth (a lining), sewn to itself but not to the front's largest piece. `build-print-space.mjs` solved that copy's heights and then reset every piece of it to the front's height. On the wrapped back skirt this put a check 2.4 cm off the front at the side seams. Such a group now keeps its solved heights, moved as one so that its front lines up with the front's largest piece. The seam match is 95–98% on all three `@2`s (`print-space.test.ts`). `slip@1`'s table changed too: its seams improve from 96% to 97%.
 
 ### Atlas bleed (atlas compiler 2)
 

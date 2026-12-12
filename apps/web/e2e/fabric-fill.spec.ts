@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, materialsTab } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, materialsTab, createTee } from './helpers'
 
 /**
  * Writers W: the garment's fabric, seen in 3D and kept on reload, and a
@@ -30,7 +30,7 @@ async function newTee({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 }
 

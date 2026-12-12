@@ -1,8 +1,7 @@
-import { chipClass } from '../ui/Button'
 import { DETAIL_LABELS, SURFACE_CHOICES, type SurfaceChoice } from '../../lib/fabric-detail'
 import { useEditorStore } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
-import { chromeKickerClass } from '../../lib/studio-chrome'
+import { choiceClass, chromeKickerClass } from '../../lib/studio-chrome'
 
 function surfaceLabel({ surface }: { surface: SurfaceChoice }) {
   if (surface === 'preset') {
@@ -42,7 +41,7 @@ export function SurfaceChooser() {
             onClick={() => {
               setSurface({ surface: choice })
             }}
-            className={chipClass({ selected: surface === choice })}
+            className={choiceClass({ selected: surface === choice })}
           >
             {surfaceLabel({ surface: choice })}
           </button>

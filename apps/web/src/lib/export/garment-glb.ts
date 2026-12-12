@@ -240,7 +240,8 @@ function trimMeshes(trims: Object3D | null | undefined) {
   const out: Mesh[] = []
   trims?.updateWorldMatrix(true, true)
   trims?.traverse((object) => {
-    if (object instanceof Mesh && shown(object)) {
+    // A contact shadow is shade for the screen, not a part of the garment.
+    if (object instanceof Mesh && shown(object) && !object.userData.notExported) {
       out.push(object)
     }
   })

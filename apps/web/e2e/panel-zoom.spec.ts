@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * Zoom and pan on the flat sides, and Download image (UX review, 26 Nov):
@@ -47,7 +47,7 @@ test('zoomed in on a side, a stroke lands where it is drawn; Space + drag pans a
   const email = newEmail({ label: 'panel-zoom' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
@@ -129,7 +129,7 @@ test('Download image saves the 3D view, and with the flat sides a sheet, as PNGs
   const email = newEmail({ label: 'download-image' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   await openPanel({ page, name: 'Publish' })

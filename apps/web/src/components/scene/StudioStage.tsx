@@ -8,15 +8,17 @@ import {
   PCFShadowMap,
   PMREMGenerator,
   SRGBColorSpace,
+  TOUCH,
   Vector3,
   type Object3D,
   type PerspectiveCamera,
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
+import { stageBackground, type BackgroundId } from '../../lib/backgrounds'
 import type { ModelFrame } from '../../lib/design-document'
 import { onClothHold } from '../../lib/cloth-pointer'
-import { useEditorStore } from '../../lib/editor-store'
+import { noteNearestDrawView, useEditorStore } from '../../lib/editor-store'
 import { figureStillSeat } from '../../lib/fit-camera'
 import {
   LANDING_CAMERA_POSITIONS,
@@ -38,12 +40,14 @@ import {
   HAND_TURN_PX,
   liveSeat,
   modelSeat,
+  nearestPreset,
   presetTarget,
   stillSeat,
   STUDIO_CAMERA,
   type CameraPresetName,
   type StageFraming,
 } from '../../lib/studio-camera'
+import { STUDIO_WIDE_ATTRIBUTE } from '../../lib/viewport'
 
 export { CAMERA_PRESET_POSITIONS, STUDIO_CAMERA }
 
@@ -74,30 +78,76 @@ function RenderOnEditorChange() {
 /**
  * The seamless backdrop: a screen-fixed gradient, so no floor edge or horizon
  * shows from any angle. An sRGB background skips tone mapping, so these are
- * the exact colours on screen and in a still.
+ * the exact colours on screen and in a still. A background with a picture
+ * (Forest, Beach) shows the gradient until the picture loads, then the
+ * picture cropped to fill the stage, as CSS `cover` would.
  */
 function StudioBackdrop({
   top,
   bottom,
+  image,
 }: {
   top: string
   bottom: string
+  image?: string
 }) {
   const scene = useThree((state) => state.scene)
   const invalidate = useThree((state) => state.invalidate)
+  const width = useThree((state) => state.size.width)
+  const height = useThree((state) => state.size.height)
+  const [picture, setPicture] = useState<HTMLImageElement | null>(null)
+  // The picture's crop follows the stage's shape; a gradient doesn't need to.
+  const cropAspect = picture && width > 0 && height > 0 ? width / height : 1
+
+  useEffect(() => {
+    setPicture(null)
+
+    if (!image) {
+      return
+    }
+
+    let live = true
+    const element = new Image()
+    element.decoding = 'async'
+    element.src = image
+    element
+      .decode()
+      .then(() => {
+        if (live) {
+          setPicture(element)
+        }
+      })
+      // No picture: the gradient stays, in the picture's own colours.
+      .catch(() => {})
+
+    return () => {
+      live = false
+    }
+  }, [image])
 
   useLayoutEffect(() => {
     const canvas = document.createElement('canvas')
-    canvas.width = 2
-    canvas.height = 256
     const context = canvas.getContext('2d')
 
-    if (context) {
-      const gradient = context.createLinearGradient(0, 0, 0, canvas.height)
-      gradient.addColorStop(0, top)
-      gradient.addColorStop(1, bottom)
-      context.fillStyle = gradient
-      context.fillRect(0, 0, canvas.width, canvas.height)
+    if (picture) {
+      // The stage's shape, the picture cropped to fill it.
+      canvas.height = 512
+      canvas.width = Math.max(2, Math.min(2048, Math.round(512 * cropAspect)))
+      const scale = Math.max(canvas.width / picture.naturalWidth, canvas.height / picture.naturalHeight)
+      const drawnWidth = picture.naturalWidth * scale
+      const drawnHeight = picture.naturalHeight * scale
+      context?.drawImage(picture, (canvas.width - drawnWidth) / 2, (canvas.height - drawnHeight) / 2, drawnWidth, drawnHeight)
+    } else {
+      canvas.width = 2
+      canvas.height = 256
+
+      if (context) {
+        const gradient = context.createLinearGradient(0, 0, 0, canvas.height)
+        gradient.addColorStop(0, top)
+        gradient.addColorStop(1, bottom)
+        context.fillStyle = gradient
+        context.fillRect(0, 0, canvas.width, canvas.height)
+      }
     }
 
     const texture = new CanvasTexture(canvas)
@@ -109,7 +159,7 @@ function StudioBackdrop({
       scene.background = null
       texture.dispose()
     }
-  }, [bottom, invalidate, scene, top])
+  }, [bottom, cropAspect, invalidate, scene, top, picture])
 
   return null
 }
@@ -417,8 +467,13 @@ export function StudioCamera({
   // garment fitted by its own size (`modelSeat`) is already framed for its
   // width, and closer still would cut a wide one (the hoodie) off at the
   // sides; a narrow 3D column beside the flat sides on a desktop isn't a
-  // phone either.
-  const phoneStage = stageWidth < COMPACT_STAGE_WIDTH && typeof window !== 'undefined' && window.innerWidth < 1024
+  // phone either, nor is the studio's wide layout from 768 px (`STUDIO_WIDE_ATTRIBUTE`,
+  // 11 Dec layout), whose garment column sits beside the rail and panel.
+  const phoneStage =
+    stageWidth < COMPACT_STAGE_WIDTH &&
+    typeof window !== 'undefined' &&
+    window.innerWidth < 1024 &&
+    !document.documentElement.hasAttribute(STUDIO_WIDE_ATTRIBUTE)
   // A still of the figure frames it head to about the knees, round what it
   // wears, measured as it stands (`figureStillSeat`); the preset seat is the
   // fallback until there is a figure wearing something.
@@ -480,7 +535,10 @@ export function StudioCamera({
       useEditorStore.getState().releaseHeldView()
     }
     const onDown = (event: PointerEvent) => {
-      press = { x: event.clientX, y: event.clientY }
+      // With Draw on, one finger draws and never turns (two fingers do, in
+      // `ClothTwoFinger`), so it never lets go of the view (client clip 2).
+      const state = useEditorStore.getState()
+      press = event.pointerType === 'touch' && state.mode === 'design' && state.designTool === 'draw' ? null : { x: event.clientX, y: event.clientY }
     }
     const onMove = (event: PointerEvent) => {
       if (press && orbitOn() && Math.hypot(event.clientX - press.x, event.clientY - press.y) > HAND_TURN_PX) {
@@ -557,6 +615,12 @@ export function StudioCamera({
       // that began on a sleeve view doesn't swing the garment off-centre.
       // The landing seats its own camera (`held`) and is left alone.
       const target = controls?.target
+      if (!held && !capturingAngles) {
+        // Where the hand left it: Draw picked now turns to the nearest view.
+        const orbit = controls as { getAzimuthalAngle?: () => number } | null | undefined
+        const azimuth = orbit?.getAzimuthalAngle?.()
+        if (azimuth !== undefined) noteNearestDrawView({ view: nearestPreset({ azimuth }) })
+      }
       if (!held && !capturingAngles && target) {
         const blend = reducedMotion ? 1 : Math.min(1, delta * 4)
         target.x += (centreAim[0] - target.x) * blend
@@ -685,11 +749,30 @@ function LandingCameraSeat({
   return null
 }
 
+/** What the stage shows: a fixed look when one is asked for, else the background. */
+function stageLook({ envMode, background }: { envMode?: StudioEnvMode; background?: string | null }) {
+  if (envMode) {
+    const fixed = studioEnvAppearance({ envMode })
+    return {
+      top: fixed.background,
+      bottom: fixed.backgroundLow,
+      image: undefined,
+      light: envMode,
+      exposure: fixed.exposure,
+      environmentIntensity: fixed.environmentIntensity,
+      keyIntensity: fixed.keyIntensity,
+    }
+  }
+
+  return stageBackground({ id: background })
+}
+
 export function StudioStage({
   children,
   picking = false,
   intro = false,
   envMode,
+  background,
   framing = 'garment',
   modelFrame,
   cameraHeld = false,
@@ -698,7 +781,10 @@ export function StudioStage({
   children?: ReactNode
   picking?: boolean
   intro?: boolean
+  /** A fixed look (the landing, thumbnails): the studio's own, whatever the design's background. */
   envMode?: StudioEnvMode
+  /** The design's background, where it isn't the studio's (the share page). */
+  background?: BackgroundId | string | null
   framing?: StageFraming
   modelFrame?: ModelFrame
   /** A landing view seats the camera itself (`StudioOrbit`'s `cameraView`). */
@@ -706,18 +792,17 @@ export function StudioStage({
   /** The studio's stage frames what it shows as measured (`StudioCamera`'s `fit`). */
   fit?: boolean
 }) {
-  const storeEnv = useEditorStore((state) => state.studioEnv)
-  const resolvedEnv = envMode ?? storeEnv
-  const appearance = studioEnvAppearance({ envMode: resolvedEnv })
+  const storeBackground = useEditorStore((state) => state.background)
+  const look = stageLook({ envMode, background: background === undefined ? storeBackground : background })
 
   return (
     <>
-      <StudioBackdrop top={appearance.background} bottom={appearance.backgroundLow} />
-      <StudioRenderer exposure={appearance.exposure} />
-      <StudioEnvironment intensity={appearance.environmentIntensity} />
+      <StudioBackdrop top={look.top} bottom={look.bottom} image={look.image} />
+      <StudioRenderer exposure={look.exposure} />
+      <StudioEnvironment intensity={look.environmentIntensity} />
       <StudioLights
-        keyIntensity={appearance.keyIntensity}
-        envMode={resolvedEnv}
+        keyIntensity={look.keyIntensity}
+        envMode={look.light}
         framing={framing}
       />
       <StudioFloor picking={picking} framing={framing} />
@@ -757,6 +842,9 @@ export function StudioOrbit({
   )
   const painting = useEditorStore((state) => Boolean(state.activeStroke))
   const capturingAngles = useEditorStore((state) => state.capturingAngles)
+  // In the studio with Draw on, one finger draws and two fingers turn: the
+  // orbit's own one-finger turn stands down (client clip 2, 11 Dec).
+  const drawByTouch = useEditorStore((state) => !onTurn && !cameraView && state.mode === 'design' && state.designTool === 'draw')
   // A graphic being dragged across the cloth holds the view as ink does.
   const draggingLayer = useEditorStore((state) => state.activeLayerEdit !== null)
   const controlsRef = useRef<{ enabled: boolean } | null>(null)
@@ -810,6 +898,7 @@ export function StudioOrbit({
         enabled={orbitEnabled}
         enablePan={false}
         enableZoom={zoom}
+        touches={drawByTouch ? { TWO: TOUCH.DOLLY_PAN } : { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }}
         maxDistance={6.5}
         maxPolarAngle={Math.PI / 2.05}
         // A small garment framed in a big stage sits nearer than these used to allow (`useStageFit`).

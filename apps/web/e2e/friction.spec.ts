@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /** The paths around the studio: share page failures, navigation, focus, sign-in. */
 
@@ -111,6 +111,7 @@ test('a session the server ended is explained; signing out is not', async ({ pag
   await page.route('**/api/flp/designs', (route) =>
     route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated","message":"x"}}' }),
   )
+  // Creating is refused here (the session ended), so press the button rather than `createTee`, which expects a new design.
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expect(page).toHaveURL(/\/sign-in/)
   await expect(page.getByText('Your session ended.')).toBeVisible()
@@ -126,7 +127,7 @@ test('a session the server ended is explained; signing out is not', async ({ pag
 
 test('rename and delete return focus to the card or the list', async ({ page }) => {
   await account({ page, label: 'card-focus' })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await page.getByRole('link', { name: 'My Studio' }).click()
 
@@ -153,7 +154,7 @@ test('rename and delete return focus to the card or the list', async ({ page }) 
 
 test('arrow keys move the camera preset, and the 3D view is described', async ({ page }) => {
   await account({ page, label: 'camera' })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = page.url().replace(/step=[a-z]+/, 'step=share')
   await page.goto(url)

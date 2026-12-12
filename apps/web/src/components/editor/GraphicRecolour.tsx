@@ -5,7 +5,7 @@ import { INK_COLORS } from '../../lib/paint-colors'
 import { chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { canRecolor, loadSvgText, normalizeRecolor, svgColours } from '../../lib/svg-recolor'
 import { Swatch } from '../ui/Swatch'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 
 /** The colours a library SVG paints with, once its text has loaded; null until then. */
 function useSvgColours({ src }: { src: string }) {
@@ -92,22 +92,7 @@ export function GraphicRecolour({
       </div>
       <div role="group" aria-label={`New colour for colour ${activeIndex + 1}`} className="flex flex-col gap-2">
         <span className={chromeMutedClass()}>Colour {activeIndex + 1} becomes</span>
-        <div className="flex flex-wrap gap-1.5">
-          {INK_COLORS.map((ink) => (
-            <Swatch
-              key={ink.id}
-              name={ink.name}
-              color={ink.value}
-              className="size-8"
-              disabled={disabled}
-              selected={shownOf(active).toLowerCase() === ink.value.toLowerCase()}
-              onClick={() => swap({ to: ink.value })}
-            />
-          ))}
-        </div>
-        {disabled ? null : (
-          <ProColour label={`Colour ${activeIndex + 1}`} value={shownOf(active)} onChange={({ color }) => swap({ to: color })} />
-        )}
+        <ColourChoice label={`Colour ${activeIndex + 1}`} value={shownOf(active)} disabled={disabled} onChange={({ color }) => swap({ to: color })} />
       </div>
       <button
         type="button"

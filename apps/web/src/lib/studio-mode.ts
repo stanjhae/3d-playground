@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 
+import { STUDIO_LAYOUT } from './studio-flags'
+
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
 
 function deviceStorage(): Storage | null {
@@ -13,12 +15,25 @@ function deviceStorage(): Storage | null {
 /** Whether a wide screen shows the flat side panels beside the 3D garment. */
 export const FLAT_SIDES_KEY = 'flp-flat-sides'
 
-export function readFlatSides({ storage = deviceStorage() }: { storage?: Storage | null } = {}) {
+/**
+ * Whether the flat sides show beside the garment: as last chosen on this
+ * device, or, never chosen, only where there is room for both. With the
+ * 11 Dec layout a tablet takes the wide layout from 768 px, where flat
+ * sides, rail and panel would squeeze the garment, so below xl (1280 px)
+ * they start hidden; "Show flat sides" over the stage brings them.
+ */
+export function readFlatSides({ storage = deviceStorage(), roomy = true }: { storage?: Storage | null; roomy?: boolean } = {}) {
   try {
-    return storage?.getItem(FLAT_SIDES_KEY) !== 'off'
+    const stored = storage?.getItem(FLAT_SIDES_KEY)
+    return stored === 'on' || stored === 'off' ? stored === 'on' : roomy
   } catch {
-    return true
+    return roomy
   }
+}
+
+/** Room for flat sides by default (`readFlatSides`): always without the 11 Dec layout, else from xl. */
+export function flatSidesRoomy({ layout = STUDIO_LAYOUT }: { layout?: boolean } = {}) {
+  return !layout || (typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(min-width: 1280px)').matches)
 }
 
 function writeFlatSides({ on, storage = deviceStorage() }: { on: boolean; storage?: Storage | null }) {
@@ -115,7 +130,7 @@ export const useStudioMode = create<StudioModeState>((set) => ({
   setSheetHeight: ({ height }) => {
     set({ sheetHeight: height })
   },
-  flatSides: readFlatSides(),
+  flatSides: readFlatSides({ roomy: flatSidesRoomy() }),
   setFlatSides: ({ flatSides }) => {
     writeFlatSides({ on: flatSides })
     set({ flatSides })
@@ -127,8 +142,9 @@ export const useStudioMode = create<StudioModeState>((set) => ({
 }))
 
 /**
- * Where a design made in My Studio opens: on Draw, ready to design. Its
- * garment was picked there (UX review 26 Nov, item 1), and Colour is one
- * press away on the rail.
+ * Where a design made in My Studio opens: on Garment, with no tool picked
+ * (client photo 3, 11 Dec). It used to open on Draw, and showed whichever
+ * tool the last design was left on (Text, for the client): the first thing
+ * seen is now the garment chosen, and the rail's next step.
  */
-export const FIRST_CREATE_STEP = 'design' as const
+export const FIRST_CREATE_STEP = 'select' as const

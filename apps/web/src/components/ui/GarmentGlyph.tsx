@@ -1,4 +1,36 @@
+import { useState } from 'react'
+
+import { cn } from '../../lib/cn'
 import type { GarmentId } from '../../lib/design-schema'
+import { garmentThumbSrc } from '../../lib/garment-thumbs'
+
+/**
+ * The garment as it looks (client photo 2, 11 Dec): its baked picture,
+ * lazy-loaded, or its drawn outline (`FormGlyph`) when it has none or the
+ * picture fails. Decorative: the tile around it names the garment.
+ */
+export function GarmentPicture({ garmentId, size = 'md', className }: { garmentId: GarmentId; size?: 'md' | 'lg'; className?: string }) {
+  const [failed, setFailed] = useState(false)
+  const src = garmentThumbSrc({ garmentId })
+
+  if (!src || failed) {
+    return <FormGlyph garmentId={garmentId} />
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      width={120}
+      height={150}
+      loading="lazy"
+      decoding="async"
+      data-garment-picture={garmentId}
+      onError={() => setFailed(true)}
+      className={cn('w-auto rounded-lg object-contain', size === 'lg' ? 'h-32' : 'h-20', className)}
+    />
+  )
+}
 
 /** A garment's outline, for pickers. Shared by the studio's gallery and Create. */
 export function FormGlyph({

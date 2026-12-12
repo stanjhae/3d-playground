@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * Trims anywhere (the studio's Trims tool): pockets and buttons added,
@@ -37,7 +37,7 @@ async function openTrims({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Pockets & buttons' })
   const panel = page.getByTestId('garment-trims')
@@ -85,7 +85,7 @@ test('by mouse: place, drag, remove and undo a pocket and a button on the tee', 
   await panel.getByRole('button', { name: 'Add button' }).click()
   await page.mouse.click(front.x + front.width * 0.5, front.y + front.height * 0.6)
   const button = trim(page, 'button-1')
-  await expect(button).toHaveAttribute('aria-label', /^Button 1 on Front, 1\.5 cm across/)
+  await expect(button).toHaveAttribute('aria-label', /^Button 1 on Front, 2\.0 cm across/)
   await expect(state).toHaveAttribute('data-buttons', '1', { timeout: 30_000 })
   await expect(page.getByTestId('trim-layers').getByRole('button', { name: /^Button 1 on Front/ })).toBeVisible()
 
@@ -158,7 +158,7 @@ test('by keyboard: add, nudge, resize, remove and undo a pocket and a button on 
   await page.keyboard.press('Shift+ArrowRight')
   await expect.poll(async () => (await centreOf(button)).x).toBeGreaterThan(buttonStart.x + 2)
   await page.keyboard.press('+')
-  await expect(button).toHaveAttribute('aria-label', /^Button 1 on Front, 1\.6 cm across/)
+  await expect(button).toHaveAttribute('aria-label', /^Button 1 on Front, 2\.1 cm across/)
   await page.keyboard.press('Backspace')
   await expect(button).toHaveCount(0)
   await page.keyboard.press(undo)
@@ -173,5 +173,5 @@ test('by keyboard: add, nudge, resize, remove and undo a pocket and a button on 
   await expect(page.getByTestId('garment-trims-state')).toHaveAttribute('data-pockets', '1', { timeout: 30_000 })
   const saved = await savedTrims({ page })
   expect(saved?.pockets?.[0]?.w).toBe(125)
-  expect(saved?.buttons?.[0]?.size).toBe(16)
+  expect(saved?.buttons?.[0]?.size).toBe(21)
 })

@@ -1,4 +1,5 @@
 import { cn } from './cn'
+import { STUDIO_LAYOUT } from './studio-flags'
 
 export const CLOTH_LIST_ID = 'cloth-list'
 
@@ -91,7 +92,8 @@ export function studioSectionClass({ drawInFlow = false }: { drawInFlow?: boolea
   const overflow = 'overflow-hidden supports-[overflow:clip]:overflow-clip'
   return drawInFlow
     ? `relative h-[calc(100dvh_-_var(--studio-top,0px))] ${overflow}`
-    : `relative h-[calc(100dvh_-_var(--studio-top,0px))] min-h-[30rem] ${overflow}`
+    : // Wide on a phone on its side (392 px tall, 11 Dec layout) the studio fits the screen rather than scroll it.
+      `relative h-[calc(100dvh_-_var(--studio-top,0px))] min-h-[30rem] lg:min-h-[min(30rem,100dvh)] ${overflow}`
 }
 
 /** Solid, because the steps without a Draw pane run the 3D scene behind it. */
@@ -241,18 +243,40 @@ export function studioPhoneBarClass() {
   return 'pointer-events-auto sticky bottom-0 z-10 shrink-0 border-t border-flv-line bg-flv-paper px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden'
 }
 
-/** Below lg, the tool sheet's height when nothing has dragged it. */
-export function restingSheetHeight({ viewportHeight }: { viewportHeight: number }) {
-  return Math.round(Math.min(viewportHeight * 0.32, 288))
+/**
+ * Below lg, the tool sheet's height when nothing has dragged it. With the
+ * 11 Dec layout (`STUDIO_LAYOUT`) about 42% of the screen, whatever the tool
+ * (client feedback: the panel was too small, and the garment changed size
+ * from tool to tool); before, 32% at most 288 px.
+ */
+export function restingSheetHeight({ viewportHeight, layout = STUDIO_LAYOUT }: { viewportHeight: number; layout?: boolean }) {
+  return layout ? Math.round(viewportHeight * 0.42) : Math.round(Math.min(viewportHeight * 0.32, 288))
 }
 
 /**
  * How tall the tool sheet can be dragged: what the header, the tool bar and
  * the stage's own floor (`studioPhoneStageClass`) leave, so the garment
- * always shows above it.
+ * always shows above it. With the 11 Dec layout the header and the bar take
+ * about 120 px and the garment keeps about 200, and the resting height is
+ * always in range.
  */
-export function sheetHeightRange({ viewportHeight }: { viewportHeight: number }) {
+export function sheetHeightRange({ viewportHeight, layout = STUDIO_LAYOUT }: { viewportHeight: number; layout?: boolean }) {
+  if (layout) {
+    return { min: 120, max: Math.max(restingSheetHeight({ viewportHeight, layout }), Math.round(viewportHeight - 320)) }
+  }
+
   return { min: 120, max: Math.max(160, Math.round(viewportHeight - 400)) }
+}
+
+/**
+ * Below lg with the 11 Dec layout, the stage's height: what the header, the
+ * tool sheet and the bar leave. Pinned, so the garment is the same size in
+ * every tool; the tools and publishing share the sheet below it.
+ */
+export const STUDIO_BAR_HEIGHT_VAR = '--studio-bar-height'
+
+export function pinnedStageHeight({ sheet }: { sheet: number }) {
+  return `calc(100% - var(${STUDIO_CHROME_BOTTOM_VAR}, 0px) - ${Math.round(sheet)}px - var(${STUDIO_BAR_HEIGHT_VAR}, 4.25rem))`
 }
 
 /**
@@ -284,10 +308,24 @@ export function studioLayersDockBodyClass() {
 export function studioPhoneToolsClass({
   drawInFlow = false,
   singleScroll = false,
-}: { drawInFlow?: boolean; singleScroll?: boolean } = {}) {
+  pinned = false,
+}: {
+  drawInFlow?: boolean
+  singleScroll?: boolean
+  /**
+   * Below lg with the stage pinned (`pinnedStageHeight`): the tools fill
+   * the sheet under it, less what publishing takes, but never below 5rem.
+   */
+  pinned?: boolean
+} = {}) {
   // With the Draw canvas in flow the whole column scrolls, so tools keep their height.
   if (drawInFlow) {
     return 'pointer-events-auto flex shrink-0 flex-col gap-2 px-3'
+  }
+
+  if (pinned) {
+    const pinnedBase = 'pointer-events-auto flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 max-lg:min-h-20 max-lg:flex-1 lg:px-0'
+    return singleScroll ? `${pinnedBase} lg:shrink-0 lg:grow lg:overflow-visible` : `${pinnedBase} lg:flex-1`
   }
 
   const base = 'pointer-events-auto flex max-h-[min(32vh,18rem)] min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 lg:max-h-none lg:px-0'
@@ -313,15 +351,66 @@ export function studioPhonePublishClass({ singleScroll = false }: { singleScroll
   // Below lg the tool bar under it keeps clear of the phone's home indicator.
   const base = 'pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-2 empty:hidden lg:px-0 lg:pb-0'
 
-  // In a single-scroll column (Preview & Publish) it leads the column at lg,
-  // in its flow: nothing above it moves the button mid-click, and nothing
-  // scrolls under it. Pinned to the column's bottom it covered the controls
-  // behind it: the open review (WCAG 2.4.11), then the live panel over the
-  // figure picker (beta audit, 10 Dec). Below lg it gives up height to the
-  // tools above it (`studioPhoneToolsClass`) and scrolls.
+  // In a single-scroll column (Preview & Publish) it follows the options at
+  // lg, in its flow (client mockup, 11 Dec: choose the figure and the
+  // background, then publish; the header's Publish stays for the quick
+  // route). In the flow, not pinned, so nothing scrolls under it: pinned to
+  // the column's bottom it covered the controls behind it, the open review
+  // (WCAG 2.4.11), then the live panel over the figure picker (beta audit,
+  // 10 Dec). Below lg it gives up height to the tools above it
+  // (`studioPhoneToolsClass`) and scrolls.
   return singleScroll
-    ? `${base} max-lg:shrink lg:order-first lg:max-h-none lg:overflow-visible`
+    ? `${base} max-lg:shrink lg:max-h-none lg:overflow-visible`
     : `${base} lg:max-h-[70%]`
+}
+
+/**
+ * The one look for a choice you can click (client photos 6, 9, 11, 11 Dec):
+ * bordered and lightly filled, so it reads as a button before it is
+ * pressed; the chosen one is solid accent with white words, as in the
+ * client's mockups. Used by the Colour / Fabric / Surface tabs, the text
+ * buttons, fonts and sizes, trims and the sketch tools.
+ *
+ * `tile` is a taller choice holding a picture (a pattern, a fabric); it
+ * keeps a light fill when chosen so its picture still reads, and marks the
+ * choice with the accent border and ring instead.
+ */
+export function choiceClass({
+  selected,
+  shape = 'button',
+  padded = true,
+}: {
+  selected: boolean
+  shape?: 'button' | 'tile'
+  /** False when the caller sets its own padding (`cn` doesn't merge classes, so two would fight). */
+  padded?: boolean
+}) {
+  return cn(
+    'min-h-11 rounded-lg border font-body text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-flv-accent disabled:cursor-not-allowed disabled:opacity-50',
+    shape === 'button'
+      ? {
+          'border-flv-accent bg-flv-accent text-white': selected,
+          'border-flv-field-line/70 bg-flv-line/40 text-flv-ink hover:border-flv-ink hover:bg-white': !selected,
+        }
+      : {
+          'border-flv-accent bg-flv-soft text-flv-ink ring-2 ring-flv-accent': selected,
+          'border-flv-field-line/70 bg-flv-line/40 text-flv-ink hover:border-flv-ink hover:bg-white': !selected,
+        },
+    { 'px-3': padded },
+  )
+}
+
+/**
+ * A tool panel's one bold title (client mockups): what the panel is, in
+ * sentence case, above its option groups.
+ */
+export function panelTitleClass() {
+  return 'font-display text-base font-extrabold text-flv-ink'
+}
+
+/** An option group's header button (`OptionGroup`): the whole row opens and closes it. */
+export function optionGroupHeaderClass() {
+  return 'flex min-h-11 w-full items-center gap-2 py-1 text-left font-body text-sm font-semibold text-flv-ink hover:text-flv-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-flv-accent'
 }
 
 export function railFrameClass() {

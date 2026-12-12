@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased
+
+### Changed (client feedback, phone clips of 11 Dec)
+- **Landing tee:** a picked logo drags at once under a finger and keeps following past the tee. Remove has its own place, apart from Smaller / Larger.
+- **Draw on the 3D garment:** choosing Draw on Orbit turns to the nearest fixed view. By touch, one finger draws and two fingers turn. A line on the stage says so.
+- **Text:** Add text is the main button and says where the word went. Tap to place shows "Tap the garment where the text goes" on the stage, and places on a tap, not on a swipe.
+- **One placement rule on touch:** tap to add, drag to move, worded the same everywhere. The artwork note no longer covers the Flat / 3D switch.
+- **No keyboard shortcuts on touch:** no key badges, and no Keyboard shortcuts entry or button.
+- **Smaller text:** words go down to 1.5%, with an Extra small preset. A note shows when letters would print under 1 cm, and Printed size is true for small words.
+- **Your designs on Vote:** a Yours row lists your live designs, marked and not votable, saying whether each is in Vote, waiting for Ranking or link-only. Needs the `20261211120000_flp_vote_yours.sql` migration.
+- **Ranking** lists designs without a counted vote at the foot, as "Waiting for its first vote".
+- **It's live!** says the design is in Vote and under Yours, and that it joins Ranking with its first counted vote.
+- **Landing demo:** "Type a word" in the demo's tools puts your word on the side in view. Under the tools, "This is a taste. In the studio:" shows real pictures of what the studio adds, with its own Start creating. How it works has a short silent clip of the studio, still under reduced motion until Play. The demo starts calmer, with a small crown, and the Graphics card no longer says Concept preview.
+- **Usage insight:** anonymous events for a refused garment drawing (`sketch_refused`, by reason), a draw attempt on Orbit, a word left unplaced with Tap to place, a background picked, and the landing demo. Never the words or drawings. The dashboards to build are in `docs/analytics.md`.
+
+### Added
+- **The overall dress's sides print** (`overall@2`, client): front and back wrap round the body to the side seams as the tee's do, so a stroke, fill or pattern carries round the side instead of being squeezed or left bare there. Designs on `@1` keep their look until upgraded.
+- **Plain shapes** in the Shapes graphics (star, globe, sparkle, checker, flower, ring, flame, burst, chevrons): solid black, so one swatch recolours each to any ink.
+- **The slip's and gown's sides print too** (`slip@2`, `gown@2`). On all three, the outline that measures the wrap is smoothed so gathered skirts keep art at its true size. The dress, vest and trousers already printed all their sides (they are baked from flat pattern pieces), so they are unchanged.
+
+### Fixed
+- **Checks meet at the side seams on lined garments**: a garment's second cloth layer kept its own heights when the print space was measured, so a pattern no longer steps at the seams (slip `@1` included).
+
+### Changed
+- **Colour only inside the garment** (client, red dress): the flat sides, Download image's sheet, the tech pack and the virtual shoot's flats clip cloth colour, pattern and prints to each side's shape, with a plain neutral outside instead of a veil over a filled box. A stroke drawn off the edge shows as a faint grey shadow while drawing and goes when it ends. Every side's outline is now stored per template (`public/panel-outlines.json`), so a sheet clips even before the model loads.
+
+### Changed (client feedback, Phase 2: clarity and less at once)
+- **Grouped options:** each tool panel has one bold title and a few groups that open and close, one open at first; a closed group shows its current choice. Text: Your text, Font, Size, Colour. Draw: Brush, Colour, Size and edge. Pattern settings: Ground, Pattern, Size and angle. Pockets & buttons: Pockets, Buttons, Collar types. Publish: Avatar, Size & fit, Mannequin, Background. The selected item: Size, Printed size, Rotate, Text shape and more. Groups you open stay open.
+- **"i" notes** explain Printed size and Keep proportions, by tap or hover.
+- **Things you can click look clickable:** one bordered, lightly filled choice style; the chosen one is solid red. Tabs, fonts, sizes, trims, sketch tools, garment cut and fit sizes all use it.
+- **One colour control** for cloth, ground, pattern, brush and words: smaller swatches, recent colours in the same grid, a clear ring on the one in use, the eyedropper as its own button, the hex code behind a toggle with the colour's name.
+- **Pockets & buttons:** "Collar types" in bold, with a small picture of each; "Collar height (mm)".
+- **Header:** a Save button beside the save state, then "Saved ✓"; larger undo and redo arrows; a small Beta badge.
+- **Garment step on a saved design:** the garment it is, its details, one "Start a new design" link and a Beta note; no locked tiles.
+- **Every new design opens on Garment** with no tool picked, whatever the last design was left on.
+- **Real garment pictures** in the garment pickers (`pnpm garment-thumbs`).
+- **Background:** Black, White, Grey, Forest or Beach, on the Publish step and on phones. It changes the stage at once, is saved with the design, and shows on the share page and in the Virtual shoot. Forest and Beach are drawn in-house (`pnpm backgrounds`).
+- **Publish and Save privately** sit below the Publish step's options; the header's Publish stays.
+- **Fit map key** in proportion to the fit, with Tight, Snug, Easy, Relaxed and Loose under it.
+- **Compare two** on Vote in the orange accent; fabrics as picture rows; My Studio cards show Private, Link only or Published as a chip.
+
+### Changed (client feedback, Phase 3: studio layout)
+- **Phone bar:** every tool in the order a design is made (Garment, Colour, Draw, Text, Graphics, Upload, Pockets, Publish), scrolling sideways with a faded edge and an arrow where more is out of sight. The current tool scrolls into view. More keeps only Search and Feedback.
+- **Phone tool panel:** rests at about 42% of the screen in every tool, so the garment keeps its size from tool to tool; the grip still resizes it. Remove, Duplicate and the rest for what is picked head the panel instead of covering the garment.
+- **Tablets and phones on their side** (768 px and up) get the wide layout: rail and panel at the left, garment at the right. Below 1280 px the flat sides start folded away, with Show flat sides over the stage.
+- **Wide rail:** the current entry is tinted, with a bar at its edge.
+- **Phones get the avatar and fit choices** in the Publish panel.
+- All of it is behind `VITE_FLP_STUDIO_LAYOUT`, on unless set to `false`, which brings back the old phone bar and the single split at 1024 px.
+
+### Added (client feedback, Phase 6)
+- **Corner handles on the 3D garment:** a selected graphic, word, upload, pocket or button shows four finger-sized handles at its corners on the 3D view; dragging one resizes it, proportions kept, as one undo step. They hide when that side faces away and never turn the garment. A picked logo on the landing tee has them too. Pinch, sliders and size buttons stay. A word stops at its smallest legible size.
+- **Pockets and buttons look made:** a pocket casts a soft shadow on the cloth and into its mouth, has a thicker topstitch in a contrast thread and a fuller lip, and can take its own cloth colour. A button has a bevelled rim, deeper holes and a shadow; buttons start at 20 mm and go from 8 to 50 mm.
+- **Ready-made trims:** Chest pocket, Cargo pocket (flap, button and box pleat) and Woven label, placed like Add pocket. Any pocket can have a flap or a pleat. The flat sides, the pattern and the tech pack show them.
+
+### Changed
+- Resizing a pocket by its corner on a flat side keeps its proportions; hold Shift to change them freely.
+
 ## 0.9.0-rc.7: alpha release candidate (11 Nov 2026)
 
 The studio depth and trust candidate. Faster painting, keyboard editing, snapping, restacking and Pro colour; flips, pencil pressure and locks saved in designs; account votes; terms, self-serve account deletion and takedowns; error tracking, a health check and nightly backups. Delivered by #322–#354.

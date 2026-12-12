@@ -1,7 +1,7 @@
 import type { CanonicalPattern, PatternButton, PatternPocket } from '../pattern/pattern-document.ts'
 import { expandPieces } from '../pattern/mirror.ts'
 import type { PatternTemplate } from '../pattern/templates.ts'
-import type { GarmentTrims } from './garment-trims.ts'
+import { type GarmentTrims, isLabel } from './garment-trims.ts'
 
 /**
  * Trims anywhere on a garment's own pattern, for the pattern download
@@ -10,7 +10,8 @@ import type { GarmentTrims } from './garment-trims.ts'
  * draws pocket pieces and button marks as it does for Pattern mode's trims.
  * A panel point lands in the panel's print frame the way a drape prints
  * (`pattern-scene.ts`): the print's own part of the frame, else the whole.
- * The collar is left to the spec sheet: it's swept, not cut from a piece.
+ * The collar is left to the spec sheet: it's swept, not cut from a piece;
+ * so is a woven label, which is bought in.
  */
 export function patternWithGarmentTrims({ template, pattern, trims }: { template: PatternTemplate; pattern: CanonicalPattern; trims: GarmentTrims }): CanonicalPattern {
   const pieces = expandPieces({ pattern })
@@ -46,9 +47,10 @@ export function patternWithGarmentTrims({ template, pattern, trims }: { template
     return best
   }
 
+  // A woven label is bought in, not cut from the pattern: the spec sheet lists it. A pleat is a sewing note there too.
   const pockets: PatternPocket[] = (trims.pockets ?? []).flatMap((pocket) => {
-    const spot = onPiece(pocket.panel, pocket.x, pocket.y)
-    return spot ? [{ id: pocket.id, piece: spot.id, x: spot.x, y: spot.y, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: [...pocket.sewn] }] : []
+    const spot = isLabel(pocket) ? null : onPiece(pocket.panel, pocket.x, pocket.y)
+    return spot ? [{ id: pocket.id, piece: spot.id, x: spot.x, y: spot.y, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: [...pocket.sewn], ...(pocket.flap ? { flap: { ...pocket.flap } } : {}) }] : []
   })
   const buttons: PatternButton[] = (trims.buttons ?? []).flatMap((button) => {
     const spot = onPiece(button.panel, button.x, button.y)

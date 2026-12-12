@@ -1,13 +1,16 @@
+import { Redo2, Undo2 } from 'lucide-react'
+
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { chromeTextClass } from '../../lib/studio-chrome'
 import { historyShortcuts } from '../../lib/studio-keys'
+import { useTouchFirst } from '../../lib/viewport'
 import { ShortcutsButton, ShortcutsDialog } from './KeyboardHelp'
 
 function historyButtonClass() {
   return cn(
-    'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-2 text-flv-muted hover:text-flv-accent disabled:opacity-30 disabled:hover:text-flv-muted',
+    'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-flv-ink hover:bg-flv-soft hover:text-flv-accent disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-flv-ink',
     chromeTextClass(),
   )
 }
@@ -17,6 +20,7 @@ function historyButtonClass() {
  * stack always existed, but phones had no key to reach it.
  */
 export function UndoRedo() {
+  const touch = useTouchFirst()
   const undoLast = useEditorStore((state) => state.undoLast)
   const redoLast = useEditorStore((state) => state.redoLast)
   const canUndo = useEditorStore((state) => state.undoCount > 0)
@@ -38,7 +42,8 @@ export function UndoRedo() {
         data-shortcut={keys.undo}
         className={historyButtonClass()}
       >
-        <span aria-hidden="true">↶</span>
+        {/* Real arrows, larger than the old ↶ glyph (client photo 1, 11 Dec). */}
+        <Undo2 aria-hidden className="size-5" strokeWidth={2.25} />
         <span className="hidden sm:inline lg:hidden xl:inline">{HOUSE_COPY.undo}</span>
       </button>
       <button
@@ -53,14 +58,15 @@ export function UndoRedo() {
         data-shortcut={keys.redo}
         className={historyButtonClass()}
       >
-        <span aria-hidden="true">↷</span>
+        <Redo2 aria-hidden className="size-5" strokeWidth={2.25} />
         <span className="hidden sm:inline lg:hidden xl:inline">{HOUSE_COPY.redo}</span>
       </button>
     </div>
       {/* The shortcuts sit with the history keys; ? opens the same dialog.
           Hidden on a phone: there is rarely a keyboard, and the room keeps
           Continue on the same row as the other step buttons. */}
-      <ShortcutsButton className="max-md:hidden" />
+      {/* No keyboard on a phone or tablet: no shortcuts button (client clip 7). */}
+      {touch ? null : <ShortcutsButton className="max-md:hidden" />}
       <ShortcutsDialog />
     </div>
   )

@@ -31,6 +31,14 @@ describe('publish audience', () => {
       'Everyone — it goes into Vote and Ranking, and people can vote and comment',
     )
     expect(AUDIENCE_COPY.link.live).toBe('Only people with the link can see it. It’s not in Vote, so it can’t get votes.')
+  })
+
+  // A published design seemed to vanish (client clip 15, 11 Dec): "It’s live!" says where it is and when it joins Ranking.
+  test('the live line says where a design appears and when it joins Ranking', () => {
+    expect(AUDIENCE_COPY.public.live).toMatch(/^It’s in Vote now/)
+    expect(AUDIENCE_COPY.public.live).toMatch(/Yours/)
+    expect(AUDIENCE_COPY.public.live).toMatch(/joins Ranking with its first counted vote/)
+    expect(AUDIENCE_COPY.link.whereYours).toMatch(/Yours/)
     expect(AUDIENCE_COPY.public.switchTo).toBe('Put it in Vote')
   })
 })

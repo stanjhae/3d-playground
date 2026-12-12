@@ -8,6 +8,7 @@ import {
   lookSheetBodyClass,
   lookSheetFrameClass,
   nextClothOpen,
+  pinnedStageHeight,
   restingSheetHeight,
   sheetHeightRange,
   studioHeaderClass,
@@ -25,6 +26,7 @@ import {
   STUDIO_RIGHT_BOARD,
   moodBoardDockClass,
   studioCameraBarClass,
+  choiceClass,
 } from './studio-chrome'
 
 describe('nextClothOpen', () => {
@@ -153,9 +155,10 @@ describe('studio phone chrome', () => {
     expect(studioPhonePublishClass()).not.toContain('calc(50%')
   })
 
-  test('on Preview & Publish it leads the column in its flow, so it never covers the tools (beta audit, 10 Dec)', () => {
+  test('on Preview & Publish it follows the options in the flow, so it never covers them (client mockup and beta audit)', () => {
     const classes = studioPhonePublishClass({ singleScroll: true }).split(' ')
-    expect(classes).toContain('lg:order-first')
+    expect(classes).not.toContain('lg:order-first')
+    expect(classes).toContain('lg:overflow-visible')
     expect(classes).not.toContain('lg:sticky')
     // Below lg it scrolls in what the tools leave, rather than squeezing them.
     expect(classes).toContain('max-lg:shrink')
@@ -197,11 +200,38 @@ describe('the studio workspace (2 Dec)', () => {
     expect(studioPhoneBarClass()).toContain('env(safe-area-inset-bottom)')
   })
 
-  test('the tool sheet rests near a third of the screen and drags no taller than leaves the garment in view', () => {
-    expect(restingSheetHeight({ viewportHeight: 667 })).toBe(213)
-    expect(restingSheetHeight({ viewportHeight: 1000 })).toBe(288)
-    expect(sheetHeightRange({ viewportHeight: 844 })).toEqual({ min: 120, max: 444 })
-    expect(sheetHeightRange({ viewportHeight: 400 })).toEqual({ min: 120, max: 160 })
+  test('without the 11 Dec layout the tool sheet rests near a third of the screen and drags no taller than leaves the garment in view', () => {
+    expect(restingSheetHeight({ viewportHeight: 667, layout: false })).toBe(213)
+    expect(restingSheetHeight({ viewportHeight: 1000, layout: false })).toBe(288)
+    expect(sheetHeightRange({ viewportHeight: 844, layout: false })).toEqual({ min: 120, max: 444 })
+    expect(sheetHeightRange({ viewportHeight: 400, layout: false })).toEqual({ min: 120, max: 160 })
+  })
+
+  test('with the 11 Dec layout the tool sheet rests at about 42% of the screen, and its resting height is always in range', () => {
+    // On by default.
+    expect(restingSheetHeight({ viewportHeight: 850 })).toBe(357)
+    expect(restingSheetHeight({ viewportHeight: 640 })).toBe(269)
+    for (const viewportHeight of [480, 640, 740, 850, 915]) {
+      const range = sheetHeightRange({ viewportHeight })
+      const resting = restingSheetHeight({ viewportHeight })
+      expect(resting).toBeGreaterThanOrEqual(range.min)
+      expect(resting).toBeLessThanOrEqual(range.max)
+    }
+    // Dragged all the way up on a 360 × 640 phone, the garment keeps about 200 px under a 56 px header and a 64 px bar.
+    expect(640 - 56 - sheetHeightRange({ viewportHeight: 640 }).max - 64).toBeGreaterThanOrEqual(190)
+  })
+
+  test('the pinned stage is what the header, the sheet and the bar leave, so the garment keeps its size from tool to tool', () => {
+    expect(pinnedStageHeight({ sheet: 357 })).toBe('calc(100% - var(--studio-chrome-bottom, 0px) - 357px - var(--studio-bar-height, 4.25rem))')
+    const pinned = studioPhoneToolsClass({ pinned: true }).split(' ')
+    // It fills the sheet instead of sizing to its own content…
+    expect(pinned).toContain('max-lg:flex-1')
+    expect(pinned).not.toContain('max-h-[min(32vh,18rem)]')
+    // …and keeps a floor when publishing shares the sheet.
+    expect(pinned).toContain('max-lg:min-h-20')
+    // At lg the column is as before.
+    expect(pinned).toContain('lg:flex-1')
+    expect(studioPhoneToolsClass({ pinned: true, singleScroll: true }).split(' ')).toEqual(expect.arrayContaining(['lg:shrink-0', 'lg:grow', 'lg:overflow-visible']))
   })
 
   test('Layers hold the foot of the tool column with their own scroll', () => {
@@ -216,5 +246,33 @@ describe('the studio workspace (2 Dec)', () => {
     expect(studioLayersDockClass({ collapsed: true })).toContain('h-10')
     expect(studioLayersDockClass({ collapsed: true })).not.toContain('min-h-28')
     expect(studioLayersDockHeaderClass()).toContain('h-10')
+  })
+})
+
+describe('choiceClass (client photos 6, 9, 11)', () => {
+  test('an unchosen choice is bordered and lightly filled, so it reads as clickable', () => {
+    const plain = choiceClass({ selected: false })
+    expect(plain).toContain('border')
+    expect(plain).toContain('bg-flv-line/40')
+    expect(plain).toContain('min-h-11')
+    expect(plain).not.toContain('bg-flv-accent')
+  })
+
+  test('the chosen one is solid accent with white words', () => {
+    const chosen = choiceClass({ selected: true })
+    expect(chosen).toContain('bg-flv-accent')
+    expect(chosen).toContain('text-white')
+  })
+
+  test('a picture tile keeps its picture readable when chosen: accent ring, light fill', () => {
+    const tile = choiceClass({ selected: true, shape: 'tile' })
+    expect(tile).toContain('ring-flv-accent')
+    expect(tile).not.toContain('bg-flv-accent ')
+    expect(tile).not.toContain('text-white')
+  })
+
+  test('padding can be left to the caller, so two paddings never fight', () => {
+    expect(choiceClass({ selected: false }).split(' ')).toContain('px-3')
+    expect(choiceClass({ selected: false, padded: false }).split(' ')).not.toContain('px-3')
   })
 })

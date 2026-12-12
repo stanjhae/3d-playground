@@ -3,7 +3,7 @@ import { type APIRequestContext, type Locator, type Page, expect } from '@playwr
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { expectSaved } from './helpers'
+import { expectSaved, createTee } from './helpers'
 
 /**
  * Shared accessibility checks: an axe scan against WCAG 2.2 A and AA (which
@@ -61,7 +61,7 @@ export async function expectWcag({ page, name }: { page: Page; name: string }) {
 /** A signed-in owner's new tee, published through the API with tiny renders. Returns its slug. */
 export async function publishTee({ page, request }: { page: Page; request: APIRequestContext }) {
   await page.goto('/studio')
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
   const { token, seq } = await page.evaluate(async (id) => {

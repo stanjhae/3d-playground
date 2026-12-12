@@ -33,6 +33,10 @@ export const PRINT_FACES: Readonly<Record<string, Partial<Record<PanelId, PrintF
   // Wrapped round the body to the side seams.
   'tee-crew-short@6': { front: { x0: 0.376, x1: 0.825 }, back: { x0: 0.25, x1: 0.821 } },
   'tee-crew-short@7': { front: { x0: 0.376, x1: 0.825 }, back: { x0: 0.25, x1: 0.821 } },
+  // Wrapped too (client, overall dress photo). At chest height the front is the bib.
+  'overall@2': { front: { x0: 0.351, x1: 0.65 }, back: { x0: 0.325, x1: 0.687 } },
+  'slip@2': { front: { x0: 0.198, x1: 0.8 }, back: { x0: 0.25, x1: 0.751 } },
+  'gown@2': { front: { x0: 0.206, x1: 0.8 }, back: { x0: 0.21, x1: 0.8 } },
 })
 
 /**
@@ -74,9 +78,13 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
   },
   'mixed@1': { front: { y: 0.8, top: 0.97, bottom: 0.03 }, back: { y: 0.8, top: 0.97, bottom: 0.04 }, ...SLEEVES },
   'slip@1': { front: { y: 0.78, top: 0.86, bottom: 0.03 }, back: { y: 0.78, top: 0.86, bottom: 0.03 } },
+  'slip@2': { front: { y: 0.762, top: 0.844, bottom: 0.029 }, back: { y: 0.782, top: 0.861, bottom: 0.029 } },
   'coat@1': { front: { y: 0.64, top: 0.94, bottom: 0.1 }, back: { y: 0.64, top: 0.94, bottom: 0.11 }, ...SLEEVES },
   'overall@1': { front: { y: 0.74, top: 0.88, bottom: 0.04 }, back: { y: 0.74, top: 0.88, bottom: 0.04 } },
+  'overall@2': { front: { y: 0.709, top: 0.811, bottom: 0.042 }, back: { y: 0.745, top: 0.878, bottom: 0.04 } },
   'gown@1': { front: { y: 0.84, top: 0.94, bottom: 0.02 }, back: { y: 0.83, top: 0.94, bottom: 0.02 } },
+  // Wrapped, the back no longer prints the bodice's inside through the keyhole: its spot is just under it.
+  'gown@2': { front: { y: 0.84, top: 0.94, bottom: 0.025 }, back: { y: 0.795, top: 0.91, bottom: 0.024 } },
   'suit@1': { front: { y: 0.74, top: 0.96, bottom: 0.04 }, back: { y: 0.74, top: 0.96, bottom: 0.04 }, ...SLEEVES },
   'tailored@1': { front: { y: 0.82, top: 0.97, bottom: 0.26 }, back: { y: 0.83, top: 0.97, bottom: 0.26 }, ...SLEEVES },
   'vest@1': { front: { y: 0.45, top: 0.57, bottom: 0.16 }, back: { y: 0.66, top: 0.8, bottom: 0.17 } },

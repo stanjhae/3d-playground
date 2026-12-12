@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Parametric shape v1: a slider on the select step deforms the real tee,
@@ -64,7 +64,7 @@ test('moving a shape slider changes the render, saves the shape, and undoes', as
   const email = newEmail({ label: 'shape' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   const url = new URL(page.url())

@@ -23,11 +23,9 @@ import { isLockedLayer } from '../../lib/design-document'
 import { useEditorStore } from '../../lib/editor-store'
 import type { PlaceableLayer } from '../../lib/layer-hit'
 import { type AlignEdge, alignMoves, distributeMoves, unionBounds } from '../../lib/multi-select'
-import { INK_COLORS } from '../../lib/paint-colors'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
-import { Swatch } from '../ui/Swatch'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 import { groupActionFor, runGroupToggle } from './studio-actions'
 import { BUTTON, Divider, ToolbarPopover, selectionColour, useFollowAnchor } from './SelectionToolbar'
 
@@ -254,19 +252,7 @@ export function MultiSelectionToolbar({
           {open === 'colour' && colour && colourButton.current ? (
             <ToolbarPopover anchor={colourButton.current} label={`Colour of ${count}`} above={!below} onClose={close}>
               <div className="flex w-64 flex-col gap-3">
-                <div className="flex flex-wrap gap-2">
-                  {INK_COLORS.map((ink) => (
-                    <Swatch
-                      key={ink.id}
-                      name={ink.name}
-                      color={ink.value}
-                      selected={colours.every((value) => value?.toLowerCase() === ink.value.toLowerCase())}
-                      className="size-9"
-                      onClick={() => store().updateLayers({ layerIds: ids, patch: { color: ink.value } })}
-                    />
-                  ))}
-                </div>
-                <ProColour
+                <ColourChoice
                   label="Colour of all"
                   value={colour}
                   onChange={({ color }) => store().updateLayers({ layerIds: ids, patch: { color } })}

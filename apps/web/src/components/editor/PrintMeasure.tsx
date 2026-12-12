@@ -55,7 +55,7 @@ export function usePrintPlacement({ layer }: { layer: PlaceableLayer }): PrintPl
 
 /** Size and stretch scaled together so the print is `widthCm` wide; null when it already is. */
 export function patchForWidth({ layer, placement, widthCm }: { layer: PlaceableLayer; placement: PrintPlacement; widthCm: number }) {
-  const scale = clampLayerScale(roundPlacement({ value: (layer.scale * widthCm) / Math.max(0.01, placement.widthCm) }))
+  const scale = clampLayerScale(roundPlacement({ value: (layer.scale * widthCm) / Math.max(0.01, placement.widthCm) }), { kind: layer.kind })
   const factor = scale / layer.scale
 
   if (scale === layer.scale) {
@@ -65,7 +65,7 @@ export function patchForWidth({ layer, placement, widthCm }: { layer: PlaceableL
   const patch: LayerPatch = { scale }
 
   if (layer.kind !== 'pattern' && layer.scaleY !== undefined) {
-    patch.scaleY = clampLayerScale(roundPlacement({ value: layer.scaleY * factor }))
+    patch.scaleY = clampLayerScale(roundPlacement({ value: layer.scaleY * factor }), { kind: layer.kind })
   }
 
   return patch

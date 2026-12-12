@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, openPanel, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp } from './helpers'
+import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, openPanel, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp, createTee } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -25,7 +25,7 @@ async function openDesign({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 }
 
@@ -55,7 +55,7 @@ async function sceneShot({ page }: { page: Page }) {
   await page.waitForTimeout(2_000)
   // The "still loading" note sits over the scene; on a slow runner it can
   // still be showing, and would be photographed with the cloth.
-  await expect(page.getByRole('status').filter({ hasText: /still loading/ })).toHaveCount(0, { timeout: 20_000 })
+  await expect(page.getByRole('status').filter({ hasText: /Loading artwork/ })).toHaveCount(0, { timeout: 20_000 })
   // The middle of the scene only: side rails sit over the canvas's edges, and
   // the camera views float over its bottom.
   const box = (await page.locator('canvas[data-engine]').boundingBox())!

@@ -9,7 +9,7 @@ import type { DesignDocument, ModelFrame } from '../../lib/design-document'
 import { resolveGarmentId } from '../../lib/design-schema'
 import { customFabricAssetReferences } from '../../lib/fabric-import/custom-fabric'
 import { type Box, fitCameraToBox, isPresentationPreset, presentationView, turntableBox } from '../../lib/fit-camera'
-import { studioStageBackdrop } from '../../lib/landing-demo'
+import { backgroundCss, stageBackground } from '../../lib/backgrounds'
 import { LIBRARY_ASSET_SOURCES } from '../../lib/library-assets'
 import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import { toRenderDocument } from '../../lib/render-projection'
@@ -495,6 +495,7 @@ export default function ShareViewer({
   // Worn, the camera frames the figure, not the model's own fitted seats.
   const modelFrame = worn ? undefined : document.modelFrame
   const garment = <Garment garmentId={document.garmentId} document={document} overrides={document.overrides} picking={false} />
+  const background = prepared.canonical.background?.id ?? null
   const sleeves = document.modelFrame ? Boolean(document.modelFrame.sleeves.left || document.modelFrame.sleeves.right) : true
 
   return (
@@ -506,7 +507,9 @@ export default function ShareViewer({
         camera={{ fov: 36, near: 0.1, far: 2000 }}
         gl={{ antialias: true }}
         className="h-full w-full"
-        style={{ background: studioStageBackdrop() }}
+        // The background the design was saved with (client clip 14, 11 Dec).
+        style={{ background: backgroundCss({ id: background }) }}
+        data-background={stageBackground({ id: background }).id}
         onCreated={({ gl }) => {
           gl.domElement.setAttribute('data-testid', 'share-3d-canvas')
           // Whether the design is shown on the figure it was saved with.
@@ -515,7 +518,7 @@ export default function ShareViewer({
       >
         <CanvasWatch onLost={() => handlers.current.onFail()} />
         {/* The stage holds no camera of its own: the view buttons seat it here. */}
-        <StudioStage framing={framing} modelFrame={modelFrame} cameraHeld>
+        <StudioStage background={background} framing={framing} modelFrame={modelFrame} cameraHeld>
           <Suspense fallback={null}>
             {/* What the camera frames (`presentedBounds`). */}
             <group ref={presented}>

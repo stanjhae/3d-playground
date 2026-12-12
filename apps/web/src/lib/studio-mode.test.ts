@@ -11,8 +11,8 @@ import {
 } from './studio-mode'
 
 describe('studio mode', () => {
-  test('a new design opens on Draw', () => {
-    expect(FIRST_CREATE_STEP).toBe('design')
+  test('a new design opens on Garment (client photo 3, 11 Dec)', () => {
+    expect(FIRST_CREATE_STEP).toBe('select')
   })
 
   test('a tool changes only the panel shown, and a reset puts Draw back', () => {

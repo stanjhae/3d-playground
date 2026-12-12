@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Pattern mode, Phase D: the 2D pattern and the 3D drape are linked (a piece
@@ -32,7 +32,7 @@ test('a piece picked in 2D lights the same island in 3D, and a tap on the cloth 
   const email = newEmail({ label: 'pattern-link' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'select')
@@ -82,7 +82,7 @@ test('the strain map colours the drape, on a Global or a Fabric scale', async ({
   const email = newEmail({ label: 'pattern-strain' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'select')

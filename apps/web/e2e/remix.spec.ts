@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, latestCode, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, latestCode, newEmail, openPanel, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /**
  * Remixing: from a published design's page a signed-in visitor opens a copy
@@ -49,7 +49,7 @@ async function pagePng({ page }: { page: Page }) {
 
 async function newDesign({ page, title }: { page: Page; title: string }) {
   await page.goto('/studio')
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+/)
   const name = page.getByRole('textbox', { name: 'Design name' })
   await name.fill(title)

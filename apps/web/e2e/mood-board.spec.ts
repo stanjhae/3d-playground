@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, watchCsp } from './helpers'
+import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * Mood boards (4 Dec): beside the garment, a designer collects images,
@@ -73,7 +73,7 @@ async function openDesign({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 }
 
@@ -176,6 +176,7 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
 
   // A swatch from the picker.
   await board({ page }).getByText('Add a colour').click()
+  await board({ page }).getByRole('button', { name: 'Board colour: hex code' }).click()
   const hex = board({ page }).getByRole('textbox', { name: 'Board colour: hex' })
   await hex.fill('#2b6e4f')
   await hex.press('Enter')
@@ -213,8 +214,11 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
 
   // Every colour picker offers the board's colours.
   await openPanel({ page, name: 'Colour & fabric' })
-  const fromBoard = page.getByRole('list', { name: /from your mood board/ }).first()
-  await expect(fromBoard.getByRole('button', { name: 'Mood board colour #2b6e4f' })).toBeVisible()
+  // In the one colour grid, as swatches of their own (client photos 7 and 8, 11 Dec). A colour shows
+  // once: the green typed on the board is a recent colour now, the board's others are its own.
+  const cloth = page.locator('[data-colour-choice]').filter({ has: page.getByRole('button', { name: 'Colour in use #f3efe6' }) })
+  await expect(cloth.getByRole('button', { name: 'Recent colour #2b6e4f' })).toBeVisible()
+  await expect(cloth.getByRole('button', { name: 'Mood board colour #d01020' })).toBeVisible()
 
   // Placed on the garment in one action.
   await board({ page }).getByRole('button', { name: 'Image on the mood board' }).click()

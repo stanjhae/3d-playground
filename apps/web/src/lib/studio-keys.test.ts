@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import {
+  commandsForInput,
   NUDGE_STEP,
   NUDGE_STEP_LARGE,
   RESIZE_STEP,
@@ -292,5 +293,23 @@ describe('patternKeyAction', () => {
       'Delete on a cut-out',
       'Esc',
     ])
+  })
+})
+
+describe('commandsForInput (client clip 7, 11 Dec)', () => {
+  const commands = [
+    { id: 'save', label: 'Save now', shortcut: '⌘S' },
+    { id: 'help', label: 'Show keyboard shortcuts', shortcut: '?' },
+    { id: 'text', label: 'Add text' },
+  ]
+
+  test('on touch the shortcuts command goes and no command shows a key', () => {
+    const shown = commandsForInput({ commands, touch: true })
+    expect(shown.map((command) => command.id)).toEqual(['save', 'text'])
+    expect(shown.every((command) => command.shortcut === undefined)).toBe(true)
+  })
+
+  test('with a keyboard they stay as they are', () => {
+    expect(commandsForInput({ commands, touch: false })).toEqual(commands)
   })
 })

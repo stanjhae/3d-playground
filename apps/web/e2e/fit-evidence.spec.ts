@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { PATTERN_FIGURE_NOTE } from '../src/lib/try-on'
 
-import { deleteAccounts, newEmail, signIn } from './helpers'
+import { deleteAccounts, newEmail, signIn, createTee } from './helpers'
 
 /**
  * The tee on each figure.
@@ -61,7 +61,7 @@ async function openTeeOnFigures({ page, label }: { page: Page; label: string }) 
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectOpened({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'share')
@@ -88,7 +88,7 @@ async function stageClip({ page }: { page: Page }) {
 /** Waits out a camera move and the figure's skin cover (measured once the cloth settles). */
 async function settle({ page }: { page: Page }) {
   await page.waitForTimeout(2_000)
-  await expect(page.getByRole('status').filter({ hasText: /still loading/ })).toHaveCount(0, { timeout: 20_000 })
+  await expect(page.getByRole('status').filter({ hasText: /Loading artwork/ })).toHaveCount(0, { timeout: 20_000 })
 }
 
 async function pickView({ page, view }: { page: Page; view: string }) {
@@ -227,7 +227,7 @@ test('a pattern design is shown on its own, and says why', async ({ page }) => {
   const email = newEmail({ label: 'fit-pattern' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectOpened({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'select')

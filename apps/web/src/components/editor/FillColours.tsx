@@ -1,7 +1,5 @@
-import { INK_COLORS } from '../../lib/paint-colors'
 import { chromeMutedClass } from '../../lib/studio-chrome'
-import { Swatch } from '../ui/Swatch'
-import { ProColour } from './ProColour'
+import { ColourChoice } from './ColourChoice'
 
 /**
  * The two colours of a stripe, check or motif (writer W): the ground, then
@@ -35,26 +33,13 @@ export function FillColours({
       {rows.map((row) => (
         <div key={row.label} role="group" aria-label={`${row.label} colour`} className="flex flex-col gap-1">
           <span className={chromeMutedClass()}>{row.label}</span>
-          <div className="flex flex-wrap gap-1.5">
-            {INK_COLORS.map((ink) => (
-              <Swatch
-                key={ink.id}
-                name={`${row.label} ${ink.name}`}
-                color={ink.value}
-                className="size-8"
-                disabled={disabled}
-                selected={colors[row.index].toLowerCase() === ink.value.toLowerCase()}
-                onClick={() => choose({ index: row.index, color: ink.value })}
-              />
-            ))}
-          </div>
-          {disabled ? null : (
-            <ProColour
-              label={`Any ${row.label.toLowerCase()} colour`}
-              value={colors[row.index]}
-              onChange={({ color }) => choose({ index: row.index, color })}
-            />
-          )}
+          <ColourChoice
+            label={`Any ${row.label.toLowerCase()} colour`}
+            value={colors[row.index]}
+            disabled={disabled}
+            presetName={({ preset }) => `${row.label} ${preset.name}`}
+            onChange={({ color }) => choose({ index: row.index, color })}
+          />
         </div>
       ))}
     </div>

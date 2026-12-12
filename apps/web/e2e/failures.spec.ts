@@ -1,6 +1,6 @@
 import { type BrowserContext, type Page, type Route, expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Failure injection and save/recovery races (Q05 #190, S06 #175). Each
@@ -201,7 +201,7 @@ async function openNewDesign({ page, label }: { page: Page; label: string }) {
   await signIn({ page, email })
   // After sign-in: asking for a code on a deployed run also restarts auth's clock.
   const signedInAt = Date.now()
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!

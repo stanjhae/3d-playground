@@ -3,6 +3,69 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 11 Dec 2026: clarity and less at once (Phase 2)
+
+**Decided by:** the client feedback plan, Phase 2, from the client's mockups and photos of 11 Dec.
+
+- **One `OptionGroup` for every panel:** a real button with `aria-expanded` that shows the current choice when closed; its options are not in the page while it is closed. One group per tool is open at first; a group opened or closed by hand stays that way (`flv.studio.optionGroups` in local storage, a view setting, not saved with a design).
+- **One choice style (`choiceClass`)** for every choice you can click: bordered and lightly filled; the chosen one is solid accent, or an accent ring on a picture tile so the picture still reads.
+- **One colour control (`ColourChoice`)** replaces the swatch rows and `ProColour` everywhere. Each swatch is a 44 px button round a 28 px dot.
+- **A new design always opens on Garment with no tool picked.** The tool was kept from the last design in the same tab; the store now resets it when a different design loads. The guest first run from the landing still opens on Graphics, as before.
+- **The background is part of the design.** `CanonicalDocument.background` (`{ id }`, left out for White) is saved, undone and published like the figure; no migration, as the document is stored as JSON. An id this build doesn't know reads as White and is kept. White is the old studio sweep, so older designs look the same. The old Studio / Outdoor choice is gone; the landing and thumbnails keep their fixed studio look.
+- **Forest and Beach are drawn, not photographed:** shapes and gradients on a canvas, blurred (`scripts/build-backgrounds.mjs`), 21 KiB together, so there is no third-party picture to clear.
+- **The Virtual shoot uses the same five backdrops**, starting on the design's own. Its `shoot_taken` event now reports those ids (`black`, `white`, `grey`, `forest`, `beach`) in place of `studio-white`, `warm-grey`, `soft-gradient` and `sky`.
+- **Publish follows the options at lg,** in the column's flow, not pinned, so it still never covers them.
+- **Out of Phase 2, for the client notes:** bold, italic and alignment for text; Ranking's Following tab (built, behind `VITE_FLP_COMMUNITY`; turning it on is the client's call; This week / This month / All time are already there); new garments; the spec sheet; a pocket-type choice before Add pocket (Phase 6 adds pocket presets); "Edit sketch" and "Pattern" as two buttons under the garment and compact dropdowns for its details; a "Photos" group joining background and shots (Phase 3 rearranges the Publish column).
+
+## 11 Dec 2026: the studio layout follows design order, and tablets get the wide layout (Phase 3, layout)
+
+**Decided by:** the client feedback plan, Phase 3, from the client's phone clips and mockups of 11 Dec.
+
+- **A portrait phone's bar holds every tool,** in design order: Garment, Colour, Draw, Text, Graphics, Upload, Pockets, Publish (`phoneBarEntries`, `StudioRail.tsx`). It scrolls sideways; an edge with more past it fades and shows an arrow. Pockets follows Upload on the bar so the four everyday tools stay together; the side rail keeps its order. More keeps only Search and Feedback (and the mood board, where that is on).
+- **The phone's tool panel rests at 42% of the screen** (`restingSheetHeight`) and the stage above it is pinned (`pinnedStageHeight`), so the garment is the same size in every tool. The grip still resizes it; dragged all the way, the garment keeps about 200 px. On Publish, publishing takes at most 55% of the panel and the choices above it the rest.
+- **The selection's actions head the phone's tool panel,** no longer floating over the garment.
+- **The wide layout starts at 768 px** (`studioWideQuery`, `useStudioWide`), not 1024: a tablet and a phone on its side get the rail, the panel and the garment beside them. The studio sets `data-studio-wide` on `<html>`, and `styles.css` redefines `lg:` to apply there too, so the studio's classes did not need renaming; elsewhere `lg:` is still 1024 px. A wide studio shorter than 30rem fits the screen instead of scrolling it.
+- **Flat sides start folded away below 1280 px** until someone chooses (`readFlatSides`, `flatSidesRoomy`); Show flat sides is over the stage, and the choice is kept per device.
+- **Phones get the avatar and fit choices** on Publish, and the figure shows on the phone's stage there.
+- **Flag:** `VITE_FLP_STUDIO_LAYOUT`, on unless `false`. Off restores the old bar (Colour, four tools, More), the 32% panel and the single split at 1024 px. It is left out of the e2e flag profiles, so every profile tests the new layout.
+- **Not done here:** the guided "Next" buttons, per-tool lines and hint rewrites (they follow Phase 2). The client's mockup pictures were not to hand, so the rail restyle follows the plan's words (icon with label, current row tinted).
+
+## 11 Dec 2026: corner handles in 3D and made-looking trims (Phase 6)
+
+**Decided by:** the client feedback plan, Phase 6 (items 6.1 to 6.3), from the client's clips of 11 Dec. 6.4 (avatar body and joints) waits for the client to say which spots.
+
+- **One resize rule in 2D and 3D.** The 3D corner handles use the flat panel's corner maths (`scaleLayerByRatio`, `resizeTrimFromCorner`), so both keep proportions by default. On a flat side Shift frees them; the 3D handles have no free mode.
+- **Handles are page elements over the canvas**, 44 px, the same size at any zoom. They hide when the cloth faces away or something stands in front. A drag never starts an orbit and is one undo step.
+- **Handles only on ready-made garments' 3D view**, not on a pattern drape.
+- **The landing tee gets the handle only.** A drag scales the logo as Smaller / Larger do; the landing has no undo, as before.
+- **Pocket and button shadows are screen shading only.** They stay out of the model download (GLB) and the tech pack.
+- **Presets are pockets with a look**, not new trim kinds: a woven label is a pocket sewn all round with `style: 'label'`, so it moves, mirrors, duplicates and exports like one. A label is left out of the pattern pieces (it is bought in, not cut) and listed in the tech pack.
+- **A cargo pocket's pleat** is drawn and listed in the tech pack, but the pattern piece doesn't add the pleat's cloth yet.
+- **Drawstrings, zips and belt loops are later tasks**, each its own trim kind: a drawstring needs a channel along an edge and eyelets (a path trim); a zip needs a line trim with a puller and tape and a pattern opening; belt loops need repeated small tabs placed along the waistband.
+
+## 11 Dec 2026: the landing demo stays and shows more; new usage events (Phase 7)
+
+**Decided by:** the client feedback plan, Phase 7. The client asked whether to keep the live demo, replace it with a 2D-to-3D video, or use screenshots.
+
+- **Keep the live demo, and add to it** rather than replace it: a "Type a word" field (the hero already promised typing), a strip "This is a taste. In the studio:" of real editor captures with its own Start creating, and a short recorded clip in How it works. Visitors keep the hands-on try; the strip and clip say the tee is a taste, not the whole editor.
+- **The strip only names what the build has on.** Pockets and buttons need `VITE_FLP_TRIMS`, Draw your own garment `VITE_FLP_SKETCH` (marked In development). Both are on for beta.
+- **The clip is silent and never moves for someone who asked for less motion.** MP4 only (VP9 came out larger), about 61 KiB; it loads when scrolled near and plays only in view. New budgets: 40 KiB per landing picture, 400 KiB per clip (`scripts/budgets.json`).
+- **A calmer starting design:** a small crown on the chest and FLV at the back, in place of the cross and flames across the front, so a visitor's own line or word stands out.
+- **The Features Graphics card loses its Concept preview badge:** the feature works (R1, landing).
+- **New events, ids only:** `landing_demo_used`, `landing_cta_clicked`, `sketch_refused` (`reason`, a new allowlisted property: the refusal's code), `draw_on_orbit`, `text_place_abandoned`, `backdrop_picked` (defined now; the background picker of Phase 2 calls `trackBackdropPicked`). No typed text in any of them. The PostHog dashboards are described in `docs/analytics.md`, to be built by the owner.
+
+## 11 Dec 2026: what the client's phone clips changed (Phase 1)
+
+**Decided by:** the client feedback plan, Phase 1, from the client's clips of 11 Dec.
+
+- **One placement rule on touch: tap to add, drag to move.** A phone or tablet with no hardware keyboard seen is "touch first" (`useTouchFirst()`, `lib/viewport.ts`). It gets touch wording, no key badges and no Keyboard shortcuts entry.
+- **Draw on the 3D garment picks a fixed view.** Choosing Draw on Orbit turns to the nearest of Front, 3/4 and Back. By touch, one finger draws and two fingers turn.
+- **Text places on a tap, not a press.** With Tap to place armed, a word goes down on pointer-up after a short, still press. A swipe that starts on the garment no longer places it. Add text is the main button.
+- **Words get their own size floor: 1.5%,** below the 5% kept for graphics. There is an Extra small preset at 3%, and a note when letters would print under 1 cm. The slider stops where letters would print under 0.5 cm (`MIN_LETTER_HEIGHT_CM`).
+- **Your own designs show on Vote under Yours,** marked and not votable. Each says whether it is in Vote, waiting for Ranking or link-only. This needs the `flp_own_feed` migration (`20261211120000_flp_vote_yours.sql`), pushed to beta by hand. Until it is pushed, the row is simply absent.
+- **Ranking lists unranked designs at the foot** as "Waiting for its first vote". It no longer just counts them.
+- **Unchanged:** a first publish is still link-only (`FIRST_PUBLISH_AUDIENCE`). That is the client's decision to make.
+
 ## 11 Dec 2026: Draw a garment drapes on a rounder body, behind a flag
 
 **Decided by:** client feedback, 11 Dec (clip 11: "the 3D looks flat from the side").
@@ -11,6 +74,24 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Drape engine 3.** The round body is a new engine (`DRAPE_ENGINE_VERSION`), so its meshes are stored apart. Meshes stored by engine 2 keep loading (`findReady` reads any engine up to the current one), so existing designs keep their flat drape until they are draped again. The publish check accepts up to `DRAPE_ENGINE_LATEST`, because the API never sees a `VITE_` flag.
 - **Girth follows the body.** Draw a garment's fit check (`minHalfWidthAt`) reads the drape body, so on the round body a drawing has to go round an 87 cm chest and 90 cm hips. The starter sketches were widened a little to fit both bodies without a warning.
 - **Off by default.** The GLB bake keeps its own dress form built from the flat body. Tests that pin engine 2's numbers (hashes, plane slide, print fit, the slit's gap) run only with the flag off; `round-drape.test.ts` and `sketch-drape.test.ts` cover the round body. With the flag on, a 40 cm front slit hangs about 9 mm open at the hem rather than 15 mm or more, and the tee's sleeve print is not yet checked against the model.
+
+## 11 Dec 2026: wrapped front and back for garments other than the tee (Phase 4)
+
+**Decided by:** the client's feedback (overall dress photo), plan Phase 4.2.
+
+- **A new template version per garment.** Wrapping changes every print UV, so each wrapped garment is a new version (`overall@2` first); designs on the old version keep their look until their author takes the upgrade, which keeps each mark's size and place on the cloth.
+- **Only where it unwraps cleanly.** `torsoFrame` was tuned on the tee. Each garment is checked by eye from the side with a stroke across the side seam, and one that distorts is left on its flat version with the reason recorded in `docs/template-manifest.md`.
+- **Shared pieces split at the seam.** Where a model's nodes mix front and back cloth (the overall), each triangle goes to the side whose centre line it is nearer round the body (`"torsoSplit"`).
+- **Wrapped: overall, slip, gown. Not wrapped: dress, vest, trousers.** The three wrapped garments were planar prints whose sides fell away (54–79% of the side cloth printed). The dress, vest and trousers are baked from flat pattern pieces, so every piece's whole surface already prints, sides included (100%): a torso wrap would replace a true pattern unwrap with an approximation.
+- **Gathered skirts get a smoother outline** (`"torsoSmooth": 12`), not a new method. The arc-length unwrap followed every fold of the skirt and printed the sides at about twice the cloth's width. Averaging the outline over ±24° brings the sides back near true shape, as on the tee, with no new code path.
+
+## 11 Dec 2026: flat sides show colour only inside the garment (Phase 4)
+
+**Decided by:** the client's feedback (red dress photos), plan Phase 4.1.
+
+- **Clip, don't veil.** Cloth colour, pattern and prints on a flat side are clipped to the side's traced shape (`panelShapeMask`), with a plain neutral (`OFF_GARMENT`) outside in the studio and the sheet's own background on an exported sheet. The 18% veil over a filled rectangle is gone: it still read as colour outside the garment.
+- **Strokes off the edge.** While a brush stroke is drawn, its part off the garment shows as a faint grey shadow, whatever the brush colour, and goes when the stroke ends. It shows where the brush went without looking printed.
+- **Stored outlines.** `scripts/build-front-outlines.mjs` now also writes every side of every model-based template (tee included) to `public/panel-outlines.json` (fetched only when a sheet needs it, so it stays out of the JS bundle), so a sheet, the tech pack and the virtual shoot clip even when the studio's model has not loaded. A procedural tee (no GLB) still falls back to the rectangle.
 
 ## 10 Dec 2026: link previews are drawn on the server from the front view
 

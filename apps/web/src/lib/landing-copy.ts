@@ -10,6 +10,7 @@ function englishList({ items }: { items: readonly string[] }) {
 }
 
 const STUDIO_GARMENTS = englishList({ items: listRailGarments().map((garment) => garment.label) })
+const STUDIO_GARMENT_COUNT = listRailGarments().length
 
 /**
  * Every word on the landing page, in one place (docs/claims-audit.md). The
@@ -59,10 +60,22 @@ export const LANDING_COPY = {
       left: 'It lands on the left sleeve.',
       right: 'It lands on the right sleeve.',
     },
-    graphicsHint: 'Tap one, or drag it onto the tee.',
+    graphicsHint: 'Click one, or drag it onto the tee.',
+    /** On touch: tap to add, drag to move (client clip 4, 11 Dec). */
+    graphicsHintTouch: 'Tap one to add it to the tee.',
     /** Shown under the graphics, not only as a tooltip. */
     graphicsCaption: 'Drag onto the tee or the pad',
+    graphicsCaptionTouch: 'Tap one to add it to the tee',
     inkLabel: 'Ink',
+    /** The dock's word field: the word goes on the side in view, in the ink picked. */
+    wordLabel: 'Type a word',
+    wordPlaceholder: 'Your word',
+    wordHint: {
+      front: 'It goes on the front, in the ink picked.',
+      back: 'It goes on the back, in the ink picked.',
+      left: 'It goes on the left sleeve, in the ink picked.',
+      right: 'It goes on the right sleeve, in the ink picked.',
+    },
     graphicsLabel: 'Drop a graphic',
     viewsLabel: 'Turn it',
     /** What a drag on the 3D tee does. */
@@ -71,28 +84,52 @@ export const LANDING_COPY = {
     surfaceDraw: 'Draw',
     /** What one and two fingers do, by mode (touch screens). */
     surfaceTouchHint: {
-      turn: 'Swipe sideways to turn it. Hold a logo to move it.',
+      turn: 'Swipe sideways to turn it. Tap a logo, then drag it.',
       draw: 'One finger draws. Two fingers turn it.',
     },
     logoSelected: 'Logo selected',
     logoSmaller: 'Smaller',
     logoLarger: 'Larger',
     logoRemove: 'Remove',
-    logoHint: 'Drag it on the tee to move it (on touch, hold it first). Delete removes it.',
+    /** Shown under "Logo selected" (client clip 1, 11 Dec: the hint was only a tooltip). */
+    logoHint: 'Tap a logo, then drag it.',
     live: 'Live',
     spin: 'Spin it in 3D',
     drag: 'Drag to turn it',
     loading: 'Loading 3D…',
-    posterAlt:
-      'A white T-shirt on a mannequin with a red gothic cross and flames printed on the front',
+    posterAlt: 'A white T-shirt with a small gold crown printed on the chest',
     noWebgl: 'This browser can’t show 3D. You can still sketch, and the studio explains what it needs.',
     sceneFailed: 'The 3D preview couldn’t start here. Your sketch still works, and Start creating opens the full studio.',
     sceneSlow: 'The 3D preview took too long to load, so here’s the still picture. Your sketch still works, and Start creating opens the full studio.',
+  },
+  /**
+   * Under the hero's dock: what the studio adds to this demo, each with a
+   * real capture of the editor (`pnpm e2e landing-strip-captures`). `flag`
+   * items show only where that feature is on (`studioStripItems`).
+   */
+  strip: {
+    title: 'This is a taste. In the studio:',
+    cta: 'Start creating',
+    items: [
+      { id: 'draw', label: 'Brush, eraser and fill' },
+      { id: 'fabrics', label: 'Fabrics, stripes and check' },
+      { id: 'trims', label: 'Pockets and buttons', flag: 'trims' },
+      { id: 'garments', label: `${STUDIO_GARMENT_COUNT} garments to start from` },
+      { id: 'uploads', label: 'Your own images' },
+      { id: 'sketch', label: 'Draw your own garment', note: 'In development', flag: 'sketch' },
+    ] as ReadonlyArray<{ id: string; label: string; note?: string; flag?: 'trims' | 'sketch' }>,
   },
   steps: {
     eyebrow: 'How it works',
     title: 'From idea to garment to crowd.',
     lead: 'Three moves. No design degree required.',
+    /** The clip beside the steps: recorded in the studio (e2e/demo-recording.spec.ts). */
+    clip: {
+      caption: 'Recorded in the studio: lines and a word drawn on the flat front reach the 3D tee as they’re made.',
+      label: 'A recording of the studio: two lines drawn and a word typed on the flat front of a T-shirt appear on the 3D T-shirt beside it, which then turns round.',
+      play: 'Play',
+      pause: 'Pause',
+    },
     items: [
       {
         number: '01',
@@ -129,7 +166,8 @@ export const LANDING_COPY = {
       },
       {
         id: 'graphics',
-        claim: 'concept' as ClaimState,
+        // Working: the curated library and uploads are in the studio and on the hero (R1, settled 11 Dec).
+        claim: 'working' as ClaimState,
         name: 'Graphics',
         title: 'Start from a mark.',
         body: 'A curated library of crosses, flames and shapes, or upload your own image.',
@@ -246,6 +284,12 @@ export const LANDING_COPY = {
     credits: 'Credits',
   },
 } as const
+
+/** The strip's pictures, for the features this build has on. */
+export function studioStripItems({ trims, sketch }: { trims: boolean; sketch: boolean }) {
+  const on = { trims, sketch }
+  return LANDING_COPY.strip.items.filter((item) => !item.flag || on[item.flag])
+}
 
 /** Every visible string, for the claims test and the prerender guard. */
 export function allLandingStrings(): string[] {

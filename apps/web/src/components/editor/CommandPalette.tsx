@@ -21,7 +21,8 @@ import { announce, flashNotice } from '../../lib/studio-announcer'
 import { readDismissedHints, resetDismissedHints } from '../../lib/studio-hints'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { INK_COLORS } from '../../lib/paint-colors'
-import { STUDIO_SHORTCUT, historyShortcuts } from '../../lib/studio-keys'
+import { STUDIO_SHORTCUT, commandsForInput, historyShortcuts } from '../../lib/studio-keys'
+import { studioWideSnapshot, useTouchFirst } from '../../lib/viewport'
 import { layersDockCollapsed, useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
 import { useStudioMode } from '../../lib/studio-mode'
 import { useCloudSaveStore } from './CloudSave'
@@ -35,8 +36,6 @@ export const useCommandPalette = create<{ open: boolean; setOpen: ({ open }: { o
   open: false,
   setOpen: ({ open }) => set({ open }),
 }))
-
-const LG_QUERY = '(min-width: 1024px)'
 
 /**
  * Every command that makes sense right now, built when the palette opens:
@@ -56,7 +55,7 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
   const context = studioActionContext()
   const state = useEditorStore.getState()
   const mode = useStudioMode.getState()
-  const lg = typeof window !== 'undefined' && window.matchMedia(LG_QUERY).matches
+  const lg = studioWideSnapshot()
   const history = historyShortcuts()
   const commands: StudioCommand[] = []
 
@@ -681,7 +680,8 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   // "Rename this design" asks for the name right here, in place of the search.
   const [renaming, setRenaming] = useState<string | null>(null)
   // Built once per opening, from what the studio can do at that moment.
-  const commands = useMemo(() => studioCommands({ navigate }), [navigate])
+  const touch = useTouchFirst()
+  const commands = useMemo(() => commandsForInput({ commands: studioCommands({ navigate }), touch }), [navigate, touch])
   // Item commands (flip, lock, outline…) are only listed while one is picked.
   const [nothingPicked] = useState(() => {
     const context = studioActionContext()
@@ -914,7 +914,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
             onKeyDown={onKeyDown}
             className="min-h-14 min-w-0 flex-1 bg-transparent font-body text-base text-flv-ink outline-none placeholder:text-flv-muted"
           />
-          <kbd className="hidden rounded border border-flv-line px-1.5 py-0.5 font-body text-[11px] text-flv-muted sm:block">Esc</kbd>
+          {touch ? null : <kbd className="hidden rounded border border-flv-line px-1.5 py-0.5 font-body text-[11px] text-flv-muted sm:block">Esc</kbd>}
         </div>
         <div ref={list} id={listId} role="listbox" aria-label="Commands" className="overflow-y-auto p-2">
           {sections.map((section, sectionIndex) => (

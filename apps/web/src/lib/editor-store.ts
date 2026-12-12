@@ -65,7 +65,7 @@ import type {
   MaterialOverride,
 } from './design-schema'
 import { resolveGarmentId } from './design-schema'
-import type { StudioEnvMode } from './landing-demo'
+import { DEFAULT_BACKGROUND, isBackgroundId, type BackgroundId } from './backgrounds'
 import {
   listSnapshots,
   rememberSnapshot,
@@ -128,6 +128,7 @@ import { STARTER_DESIGNS } from './starter-designs'
 import { layerNameMessage } from './glyph-coverage'
 import { textInkFor } from './cloth-color'
 import { normalizeRecolor } from './svg-recolor'
+import type { DrawView } from './studio-camera'
 
 export type EditorMode = 'design' | 'atelier'
 
@@ -264,7 +265,8 @@ type EditorState = {
   avatarMeasurements: AvatarMeasurements
   cameraPreset: CameraPreset
   capturingAngles: boolean
-  studioEnv: StudioEnvMode
+  /** The stage's background (`backgrounds.ts`), saved with a canonical design. */
+  background: BackgroundId
   basePatternId: BasePatternId
   baseFinishId: BaseFinishId
   /**
@@ -423,7 +425,7 @@ type EditorState = {
   }: {
     capturingAngles: boolean
   }) => void
-  setStudioEnv: ({ studioEnv }: { studioEnv: StudioEnvMode }) => void
+  setBackground: ({ background }: { background: BackgroundId }) => void
   setBasePattern: ({ patternId }: { patternId: BasePatternId }) => void
   /**
    * A patterned base's two colours, size (repeat as a share of the side) or
@@ -930,6 +932,12 @@ function avatarFromDocument({ document }: { document: CanonicalDocument }) {
   return measurements ? { avatarId: document.avatar!.id, avatarMeasurements: measurements } : { avatarId: null }
 }
 
+/** The store's background from a canonical document's `background` (none, or one this build doesn't know: White). */
+function backgroundFromDocument({ document }: { document: CanonicalDocument }) {
+  const id = document.background?.id
+  return { background: isBackgroundId(id) ? id : DEFAULT_BACKGROUND }
+}
+
 function syncFromStack({
   extra,
 }: {
@@ -961,6 +969,7 @@ function syncFromStack({
       colourwayShown: shown,
       // The figure is saved with the design, so undo and reopening keep it too.
       ...avatarFromDocument({ document: tee.stack.document }),
+      ...backgroundFromDocument({ document: tee.stack.document }),
       ...extra,
     }
   }
@@ -1311,7 +1320,7 @@ const INITIAL_EDITOR_STATE = {
   },
   cameraPreset: 'threeQuarter' as CameraPreset,
   capturingAngles: false,
-  studioEnv: 'studio' as StudioEnvMode,
+  background: DEFAULT_BACKGROUND as BackgroundId,
   basePatternId: 'solid' as BasePatternId,
   baseFinishId: 'matte' as BaseFinishId,
   baseFabricId: null as CanonicalFabricId | null,
@@ -1551,6 +1560,19 @@ export function uploadedAssetOf({ layerId }: { layerId: string }): string | null
 /** The open canonical design's template, for its panels' real print sizes. */
 export function activeTemplate(): { id: string; version: number } | null {
   return teeActive() ? tee.stack.document.template : null
+}
+
+/**
+ * The fixed view nearest where the studio's free camera was last turned by
+ * hand, noted by the stage (`StudioStage`, with `nearestPreset`) and used
+ * when Draw is picked on Orbit (client clip 2, 11 Dec). Kept here rather
+ * than read from `studio-camera`, so the store, which every page loads,
+ * doesn't pull the camera maths into the first load (`/vote`, 12 Dec).
+ */
+let nearestDrawView: DrawView = 'threeQuarter'
+
+export function noteNearestDrawView({ view }: { view: DrawView }) {
+  nearestDrawView = view
 }
 
 export const useEditorStore = create<EditorState>()((set, get) => ({
@@ -2179,6 +2201,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set((state) => ({
       designTool,
       rotateView: false,
+      // Draw on the Orbit view would only turn the garment: picking it turns
+      // to the nearest fixed view, so the first stroke draws (client clip 2).
+      ...(designTool === 'draw' && state.cameraPreset === 'orbit' && !state.capturingAngles
+        ? { cameraPreset: nearestDrawView as CameraPreset }
+        : {}),
       ...(designTool !== 'text' && state.paintTool === 'type' ? { paintTool: 'brush' as StrokeTool } : {}),
       // Picking Draw is picking up the brush: what was picked is let go, so
       // the first stroke draws rather than only letting go of it.
@@ -2257,8 +2284,19 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   setCapturingAngles: ({ capturingAngles }) => {
     set({ capturingAngles })
   },
-  setStudioEnv: ({ studioEnv }) => {
-    set({ studioEnv })
+  setBackground: ({ background }) => {
+    // On a canonical garment the background is part of the design: saved, shared, one undo step.
+    if (teeActive()) {
+      const step = runTeeCommand({
+        engine: tee,
+        command: { type: 'setBackground', background: background === DEFAULT_BACKGROUND ? null : { id: background } },
+      })
+      tee = step.engine
+      set(syncFromStack())
+      return
+    }
+
+    set({ background })
   },
   setSurface: ({ surface }) => {
     set({ surface })
@@ -3236,12 +3274,12 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         // Within the same range as every other way of resizing, and a
         // stretched item keeps its proportions as a corner drag does.
         patchFor: (layer) => {
-          const scale = roundPlacement({ value: clampLayerScale(layer.scale + delta) })
+          const scale = roundPlacement({ value: clampLayerScale(layer.scale + delta, { kind: layer.kind }) })
           const scaleY = layer.kind === 'pattern' ? undefined : layer.scaleY
 
           return scaleY === undefined
             ? { scale }
-            : { scale, scaleY: roundPlacement({ value: clampLayerScale((scaleY * scale) / layer.scale) }) }
+            : { scale, scaleY: roundPlacement({ value: clampLayerScale((scaleY * scale) / layer.scale, { kind: layer.kind }) }) }
         },
       }),
     )
@@ -3427,6 +3465,10 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const pushed =
       undoable && teeActive() && garment === activeGarment ? replaceDocumentUndoable({ stack: tee.stack, document }) : null
 
+    // Another design than the one open: it starts with no tool of the last
+    // one's (client photo 3, 11 Dec: a new design opened on Text because the
+    // previous one was left there). A restore of the same design keeps it.
+    const another = get().cloud?.designId !== cloud.designId
     canonicalShelves.clear()
     activeGarment = garment
     tee = pushed?.ok
@@ -3437,6 +3479,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       cloud,
       cloudLoad: get().cloudLoad + 1,
       title: cloud.title,
+      ...(another ? { designTool: 'draw' as DesignTool, paintTool: 'brush' as StrokeTool, rotateView: false } : {}),
       importNotes: [],
       // The last import's swatch belongs to the design it was made on.
       recentImport: null,

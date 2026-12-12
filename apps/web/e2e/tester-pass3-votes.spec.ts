@@ -2,12 +2,12 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, localSql, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, localSql, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Tester pass 3, votes and ranking: one honest count everywhere with held
- * votes beside it, ties marked on Ranking, a note on Vote about your own
- * designs, no voting on your own design, and a My Studio picture that stays
+ * votes beside it, ties marked on Ranking, your own designs under Yours on
+ * Vote, no voting on your own design, and a My Studio picture that stays
  * put while a design is unpublished.
  */
 
@@ -20,7 +20,7 @@ test.afterAll(async () => {
 /** Creates and publishes a tee from My Studio; returns its id and slug. */
 async function publishTee({ page }: { page: Page }) {
   await page.goto('/studio')
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
 
@@ -88,10 +88,13 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
   await expect(visitor.getByText(/^Counts on the ranking (from tomorrow|later today)\.$/)).toBeVisible()
   await expect(visitor.getByTestId('vote-pending')).toHaveCount(0)
 
-  // Ranking: with no counted vote or matchup yet it isn't ranked, and the page says so.
+  // Ranking: with no counted vote or matchup yet it isn't ranked; it is listed
+  // at the foot, waiting for its first vote (client clip 15, 11 Dec).
   await visitor.goto('/ranking')
   await expect(visitor.getByTestId('feed-loading')).toHaveCount(0)
-  await expect(visitor.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
+  const waiting = visitor.getByTestId('unranked')
+  await expect(waiting.getByRole('heading', { name: 'Waiting for its first vote' })).toBeVisible()
+  await expect(waiting.locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
   await expect(visitor.getByTestId('unranked-note')).toContainText('joins the ranking with its first counted vote or matchup')
 
   // Anyone else sees the held vote beside the count on the share page.
@@ -151,12 +154,12 @@ test('ties on Ranking are marked, the rule is on the page, and designs with noth
 
   expect(ranks[0]).toBe(ranks[1])
 
-  // No vote and no matchup: not listed as tied last, but counted under the list.
-  await expect(page.locator(`a[href="/s/${quiet.slug}"]`)).toHaveCount(0)
+  // No vote and no matchup: not listed as tied last, but listed under the ranking, waiting.
+  await expect(page.getByTestId('unranked').locator(`a[href="/s/${quiet.slug}"]`)).toHaveCount(1)
   await expect(page.getByTestId('unranked-note')).toBeVisible()
 })
 
-test('Vote says your own designs aren’t there, and My Studio keeps the picture while unpublishing', async ({ page }) => {
+test('Vote shows your own design under Yours, not votable, and My Studio keeps the picture while unpublishing', async ({ page }) => {
   test.setTimeout(150_000)
   const owner = newEmail({ label: 'p3-own' })
   emails.push(owner)
@@ -166,11 +169,15 @@ test('Vote says your own designs aren’t there, and My Studio keeps the picture
 
   await page.goto('/vote')
   await expect(page.getByTestId('feed-loading')).toHaveCount(0)
-  await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(0)
-  const note = page.getByTestId('own-designs-note')
-  await expect(note).toContainText('Your own designs are in My Studio')
-  await note.getByRole('link', { name: 'My Studio' }).click()
-  await expect(page).toHaveURL(/\/studio$/)
+  // Not in the list to vote on, but in its own row, marked and saying where it is (client clip 15, 11 Dec).
+  const yours = page.getByTestId('yours-row')
+  await expect(yours.getByRole('heading', { name: 'Yours' })).toBeVisible()
+  const own = yours.getByRole('listitem').filter({ has: page.locator(`a[href="/s/${slug}"]`) })
+  await expect(own.getByText('Yours', { exact: true })).toBeVisible()
+  await expect(own.locator('[data-own-note]')).toContainText('In Vote. It joins Ranking with its first counted vote.')
+  await expect(own.getByRole('button', { name: /^Vote/ })).toHaveCount(0)
+  await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
+  await page.goto('/studio')
 
   // The published card shows its stored picture; unpublishing never drops it to the placeholder.
   const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'View page' }) })

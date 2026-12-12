@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, newEmail, panelCanvas, showPanels, signIn } from './helpers'
+import { deleteAccounts, newEmail, panelCanvas, showPanels, signIn, createTee } from './helpers'
 
 /**
  * A short pass through every browser project (Q2): sign in, create a tee,
@@ -24,7 +24,7 @@ test('sign in, create a tee, and the studio draws in WebGL2', async ({ page }) =
   test.info().annotations.push({ type: 'webgl2', description: String(webgl2) })
   expect(webgl2, 'WebGL2 context').toBe(true)
 
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   await expect(page.getByRole('img', { name: '3D preview' })).toBeAttached({ timeout: 30_000 })
   await expect(page.getByText('3D preview unavailable')).toHaveCount(0)

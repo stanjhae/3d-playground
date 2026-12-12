@@ -7,7 +7,8 @@ import { comparePromoDismissed, rememberComparePromoDismissed } from '../../lib/
 
 import { useSessionStore } from '../../lib/auth/session-store'
 import { cn } from '../../lib/cn'
-import type { FeedEntry } from '../../lib/flp-api/publication'
+import type { FeedEntry, OwnFeedEntry } from '../../lib/flp-api/publication'
+import { YOURS_COPY, ownDesignNote } from '../../lib/vote-yours'
 import { VOTE_RULE, getVoteFeed } from '../../lib/flp-api/votes'
 import { takePrefetchedVoteFeed } from '../../lib/vote-feed-prefetch'
 import { getGarment } from '../../lib/garments'
@@ -17,7 +18,7 @@ import { ComparePair } from './ComparePair'
 import { HowVotesCount } from './HowVotesCount'
 import { VoteButton } from '../share/VoteButton'
 import { VoteTally } from '../share/VoteTally'
-import { buttonClass, chipClass } from '../ui/Button'
+import { buttonClass, chipClass, flareChipClass } from '../ui/Button'
 import { FeedFailed, FeedLoading } from './FeedStates'
 
 /** Top of the list feed: "Can't choose?" with a way into Compare two. Dismissed once, gone for good. */
@@ -60,7 +61,47 @@ function ComparePromo({ onDismiss }: { onDismiss: () => void }) {
 type Feed =
   | { state: 'loading' }
   | { state: 'failed' }
-  | { state: 'ready'; designs: FeedEntry[]; next: string | null; more: 'idle' | 'loading' | 'failed' }
+  | { state: 'ready'; designs: FeedEntry[]; next: string | null; more: 'idle' | 'loading' | 'failed'; yours: OwnFeedEntry[] }
+
+/**
+ * Your own live designs, above the list (client clip 15, 11 Dec): marked,
+ * not votable, each saying whether it is in Vote and Ranking yet.
+ */
+function YoursRow({ designs }: { designs: OwnFeedEntry[] }) {
+  return (
+    <section aria-labelledby="yours-heading" data-testid="yours-row" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 id="yours-heading" className="font-display text-2xl">
+          {YOURS_COPY.heading}
+        </h2>
+        <p className="font-body text-sm text-flv-muted">{YOURS_COPY.intro}</p>
+      </div>
+      <ul className="-mx-4 grid auto-cols-[14rem] grid-flow-col grid-rows-[repeat(5,auto)] gap-x-3 gap-y-1.5 overflow-x-auto px-4 pb-2 snap-x sm:auto-cols-[16rem]">
+        {designs.map((design) => (
+            <DesignTile
+              key={design.slug}
+              className="snap-start"
+              design={design}
+              badge={<span className="rounded-full bg-flv-ink px-2.5 py-1 font-body text-xs font-medium text-white">Yours</span>}
+              votes={
+                <div className="relative z-10 flex flex-col gap-1">
+                  {design.listed && design.ready ? <VoteTally count={design.votes} pending={design.pending} /> : null}
+                  <p data-own-note className="font-body text-xs text-flv-muted">
+                    {ownDesignNote(design)}{' '}
+                    {design.listed ? null : (
+                      <Link to="/studio" className="underline">
+                        {YOURS_COPY.linkOnlyAction}
+                      </Link>
+                    )}
+                  </p>
+                </div>
+              }
+            />
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 /**
  * Vote: the discover feed. Designs that need votes come first, then the
@@ -99,7 +140,11 @@ export function VoteFeed() {
 
     void (takePrefetchedVoteFeed({ garmentId }) ?? getVoteFeed({ garmentId })).then((result) => {
       if (id === readId.current) {
-        setFeed(result.ok ? { state: 'ready', designs: result.data.designs, next: result.data.next, more: 'idle' } : { state: 'failed' })
+        setFeed(
+          result.ok
+            ? { state: 'ready', designs: result.data.designs, next: result.data.next, more: 'idle', yours: result.data.yours ?? [] }
+            : { state: 'failed' },
+        )
 
         if (result.ok) {
           setGarments((known) => feedGarments({ known, designs: result.data.designs, fresh: garmentId === null }))
@@ -131,7 +176,7 @@ export function VoteFeed() {
     const seen = new Set(before.designs.map((design) => design.slug))
     setGarments((known) => feedGarments({ known, designs: result.data.designs, fresh: false }))
     setFeed({
-      state: 'ready',
+      ...before,
       designs: [...before.designs, ...result.data.designs.filter((design) => !seen.has(design.slug))],
       next: result.data.next,
       more: 'idle',
@@ -139,6 +184,7 @@ export function VoteFeed() {
   }
 
   const designs = feed.state === 'ready' ? feed.designs : []
+  const yours = feed.state === 'ready' && signedIn ? feed.yours : []
 
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-8 pb-16 sm:pt-10">
@@ -156,14 +202,16 @@ export function VoteFeed() {
             to="/vote"
             search={comparing ? {} : { mode: 'compare' }}
             data-testid="compare-toggle"
-            className={chipClass({ selected: false })}
+            // The orange accent (client mockup, 11 Dec): it reads as the way in.
+            className={comparing ? chipClass({ selected: false }) : flareChipClass()}
+            data-accent={comparing ? undefined : 'flare'}
             onClick={() => {
               if (!comparing) {
                 void track({ name: 'compare_opened', properties: { source: 'vote_header' } })
               }
             }}
           >
-            {comparing ? <ArrowLeft aria-hidden className="mr-2 size-4" /> : <Columns2 aria-hidden className="mr-2 size-4 text-flv-accent" />}
+            {comparing ? <ArrowLeft aria-hidden className="mr-2 size-4" /> : <Columns2 aria-hidden className="mr-2 size-4" />}
             {comparing ? 'Back to the list' : 'Compare two'}
           </Link>
           {/* Compare asks for sign-in when a design is picked, so it has no prompt of its own up here. */}
@@ -194,7 +242,7 @@ export function VoteFeed() {
           </li>
           </HowVotesCount>
         </div>
-        {signedIn && !comparing ? (
+        {signedIn && !comparing && yours.length === 0 ? (
           // Without this, your own design seems to vanish from here (tester pass 3).
           <p data-testid="own-designs-note" className="max-w-2xl font-body text-sm text-flv-muted">
             Your own designs are in{' '}
@@ -233,6 +281,8 @@ export function VoteFeed() {
           ))}
         </div>
       )}
+
+      {!comparing && yours.length > 0 ? <YoursRow designs={yours} /> : null}
 
       {!comparing && feed.state === 'loading' ? <FeedLoading gridClass={designTileGridClass()} /> : null}
       {!comparing && feed.state === 'failed' ? (

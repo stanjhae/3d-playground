@@ -160,7 +160,7 @@ test.describe('as a guest', () => {
 
     const firstRun = page.getByRole('region', { name: 'Start with a look' })
     await expect(firstRun).toBeVisible()
-    await expect(firstRun).toContainText('Click a graphic or type a word — it lands on your tee. Drag the tee to turn it.')
+    await expect(firstRun).toContainText('Click a graphic or type a word — it lands on your tee. Drag the tee to turn it, or pick Draw to draw on it.')
     // Graphics, not Draw: a drag on the tee turns it, as the line says.
     await expect(page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: 'Graphics', exact: true })).toBeChecked()
     // One line of help at a time: no hint card over it.

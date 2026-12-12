@@ -34,9 +34,12 @@ export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
   'tailored@1': 'simplified',
   'mixed@1': 'simplified',
   'slip@1': 'simplified',
+  'slip@2': 'simplified',
   'overall@1': 'simplified',
+  'overall@2': 'simplified',
   // The model is a fitted halter column; the pieces are a round-necked A-line twice its girth at the hem.
   'gown@1': 'differs',
+  'gown@2': 'differs',
   // Baked from their own recipes (scripts/bake-pattern-glb.mjs).
   'vest@1': 'matches',
   'crop@1': 'matches',

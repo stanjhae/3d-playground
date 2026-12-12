@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * "Publish…" opens the publish review every time. Twice on 1 Nov a click
@@ -23,7 +23,7 @@ async function createSavedDesign({ page, label }: { page: Page; label: string })
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   const designId = new URL(page.url()).searchParams.get('cloud')!
   await drawStroke({ page, panel: 'Front' })
@@ -89,6 +89,8 @@ test('"Publish…" opens the review when the 3D preview starts mid-click', async
   const open = page.getByRole('button', { name: 'Publish…' })
   // The canvas has not started: publishing explains it is waiting for it.
   await expect(page.getByRole('status').filter({ hasText: 'Starting the 3D preview' })).toBeVisible()
+  // Publishing follows the step's options (11 Dec), so it may be below the fold.
+  await open.scrollIntoViewIfNeeded()
   const box = (await open.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
@@ -135,7 +137,7 @@ test('a blank garment warns and publishes only after a deliberate tick (audit)',
   const email = newEmail({ label: 'publish-blank' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
   await openPanel({ page, name: 'Publish' })
   await page.getByRole('button', { name: 'Publish…' }).click()
@@ -163,7 +165,7 @@ test('the review says who can vote, and a link-only publish says it takes no vot
   const email = newEmail({ label: 'publish-payoff' })
   emails.push(email)
   await signIn({ page, email, hints: true })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=design/)
   await chooseTool({ page, tool: 'Text' })
   await page.getByPlaceholder('Your text').fill('QUEEN')
@@ -193,7 +195,7 @@ test('the review says who can vote, and a link-only publish says it takes no vot
 
   await live.getByRole('button', { name: 'Put it in Vote' }).click()
   await expect(live).toHaveAttribute('data-audience', 'public')
-  await expect(live.getByTestId('publish-live-audience')).toHaveText('It’s in Vote and Ranking, where people can vote and comment.')
+  await expect(live.getByTestId('publish-live-audience')).toHaveText('It’s in Vote now, where people can vote and comment, and under Yours there. It joins Ranking with its first counted vote.')
   await expect(live.getByText('Send it to 3 friends')).toBeVisible()
   await expect(live.getByRole('button', { name: 'Make it link-only' })).toBeVisible()
 

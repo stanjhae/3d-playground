@@ -38,6 +38,18 @@ four minutes.
 | 7 | "Go back to how it looked before your last change." | Undo, or a restore from History |
 | 8 | "Share it so a friend can see it." | Published, and the link copied |
 
+### Phone task checks (client feedback, 11 Dec)
+
+On a 392 px phone, unaided. Each has a `chromium-touch` e2e test beside it.
+
+| # | Task | Success |
+| --- | --- | --- |
+| P1 | On the home page: "Move the logo on the tee." | The picked logo follows the finger, even off the tee (`landing-demo.spec.ts`) |
+| P2 | "Turn the shirt, then draw a line on it." | Draw picks a fixed view; one finger draws, two turn (`touch.spec.ts`) |
+| P3 | "Put a word on the front." | Placed by Add text, or by Tap to place and a tap (`touch.spec.ts`) |
+| P4 | "Add a graphic." | A tap adds it; a drag moves it |
+| P5 | "Publish it, then find it on Vote." | It is under Yours on Vote, saying where it is (`voting.spec.ts`) |
+
 ## Record for each task
 
 - Completed (yes, with a hint, or no), and the time taken.

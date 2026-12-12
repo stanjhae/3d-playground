@@ -17,6 +17,7 @@ import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
 type HandoffLayer = {
   id: string
   kind: string
+  content?: string
   panel?: string
   src?: string
   x?: number
@@ -31,11 +32,15 @@ async function openHero(page: Page) {
   // A touch screen loads the scene when asked.
   const spin = page.getByRole('button', { name: 'Spin it in 3D' })
 
+  const live = page.getByText('Live', { exact: true })
+  // The button shows only once the page is ready: wait for one or the other.
+  await expect(live.or(spin)).toBeVisible({ timeout: 60_000 })
+
   if (await spin.isVisible()) {
     await spin.click()
   }
 
-  await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(live).toBeVisible({ timeout: 60_000 })
   await dock.getByRole('button', { name: 'Front', exact: true }).click()
   const stage = page.locator('[data-engine="landing"]')
 
@@ -73,7 +78,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
  * loads, so it is read as it is written: the link navigates in the page, so
  * the copy kept on `window` survives.
  */
-async function handoffLayers(page: Page) {
+async function handoffLayers(page: Page, link?: Locator) {
   await page.evaluate((key) => {
     const write = Storage.prototype.setItem
     Storage.prototype.setItem = function (this: Storage, name: string, value: string) {
@@ -84,13 +89,77 @@ async function handoffLayers(page: Page) {
       write.call(this, name, value)
     }
   }, LANDING_HANDOFF_KEY)
-  await page.getByRole('link', { name: 'Start creating' }).first().click()
+  await (link ?? page.getByRole('link', { name: 'Start creating' }).first()).click()
   await expect.poll(() => page.evaluate(() => (window as { handedOff?: string }).handedOff ?? null)).not.toBeNull()
   const handoff = await page.evaluate(() => JSON.parse((window as { handedOff?: string }).handedOff!))
   return handoff.document.layers as HandoffLayer[]
 }
 
 const crowns = (layers: HandoffLayer[]) => layers.filter((layer) => layer.kind === 'graphic' && layer.src?.endsWith('logo-crown.svg'))
+
+test.describe('typing a word and the studio strip (client feedback, 11 Dec)', () => {
+  test('a word typed in the dock goes on the side in view, one a side, and into the studio', async ({ page }) => {
+    const { dock } = await openHero(page)
+    const field = dock.getByRole('textbox', { name: 'Type a word' })
+
+    await field.fill('Hello')
+    await expect(dock.getByText('It goes on the front, in the ink picked.')).toBeVisible()
+    // Typing again changes the word rather than stacking another.
+    await field.fill('Hi there')
+
+    await dock.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(field).toHaveValue('')
+    await field.fill('Back')
+    await dock.getByRole('button', { name: 'Front', exact: true }).click()
+    await expect(field).toHaveValue('Hi there')
+
+    const words = (await handoffLayers(page)).filter((layer) => layer.kind === 'text')
+    expect(words.map((layer) => [layer.panel, layer.content]).sort()).toEqual([
+      ['back', 'Back'],
+      ['front', 'Hi there'],
+    ])
+  })
+
+  test('the strip shows what the studio adds, and its Start creating opens the studio with the sketch', async ({ page }) => {
+    const { dock } = await openHero(page)
+    const strip = page.locator('[data-studio-strip]')
+
+    await expect(strip.getByRole('heading', { name: 'This is a taste. In the studio:' })).toBeVisible()
+    for (const label of ['Brush, eraser and fill', 'Fabrics, stripes and check', 'Your own images']) {
+      await expect(strip.getByText(label)).toBeVisible()
+    }
+    await expect(strip.getByText(/^\d+ garments to start from$/)).toBeVisible()
+
+    // Each picture is a real file, loaded once the strip is near.
+    await strip.scrollIntoViewIfNeeded()
+    const pictures = strip.locator('img')
+    expect(await pictures.count()).toBeGreaterThanOrEqual(4)
+    for (const picture of await pictures.all()) {
+      await expect(picture).toHaveAttribute('loading', 'lazy')
+      await expect.poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(320)
+    }
+
+    await dock.getByRole('button', { name: 'Add Crown' }).click()
+    const layers = await handoffLayers(page, strip.getByRole('link', { name: 'Start creating' }))
+    await expect(page).toHaveURL(/\/create\?step=design/)
+    expect(crowns(layers)).toHaveLength(1)
+  })
+
+  test('the How it works clip has no sound and stays still under reduced motion until Play', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    const clip = page.locator('[data-how-it-works-clip]')
+    const video = clip.locator('video')
+    await clip.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(1_500)
+
+    expect(await video.evaluate((element: HTMLVideoElement) => ({ muted: element.muted, paused: element.paused }))).toEqual({ muted: true, paused: true })
+    await clip.getByRole('button', { name: 'Play' }).click()
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.paused && element.currentTime > 0)).toBe(true)
+    await clip.getByRole('button', { name: 'Pause' }).click()
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true)
+  })
+})
 
 test.describe('with a mouse', () => {
   test.skip(({ hasTouch }) => hasTouch, 'Mouse journeys; the touch ones are below.')
@@ -442,6 +511,42 @@ test.describe('by touch', () => {
     const [layer] = crowns(await handoffLayers(page)).filter((entry) => entry.id.startsWith('mark-'))
     expect(layer?.panel).toBe('front')
     expect(Math.abs(layer!.x! - 0.5) + Math.abs(layer!.y! - 0.48)).toBeGreaterThan(0.05)
+  })
+
+  test('a picked logo drags at once under a finger and keeps following past the tee', async ({ page }) => {
+    // Client clip 1 (11 Dec): on a phone the logo would not move. A picked
+    // logo now moves with the first drag, no hold, and keeps up when the
+    // finger runs off the tee's outline.
+    test.setTimeout(150_000)
+    const { dock, stage, at } = await openHero(page)
+    const canvas = stage.locator('canvas')
+    const touch = await fingers(page)
+    const selected = dock.locator('[data-logo-selected]')
+
+    await dock.getByRole('button', { name: 'Add Crown' }).click()
+    await expect(selected).toBeVisible()
+    // The hint is on screen, not only for a reader.
+    await expect(selected.getByText('Tap a logo, then drag it')).toBeVisible()
+    // Remove stands apart from the size buttons.
+    await expect(selected.locator('[data-logo-remove]')).toBeVisible()
+
+    const held = Number(await canvas.getAttribute('data-camera-azimuth'))
+    const crown = await at(0.485, 0.56)
+    // Off the tee's outline, out past its side.
+    const to = await at(0.95, 0.6)
+    await touch.down([crown])
+
+    for (let step = 1; step <= 8; step += 1) {
+      await touch.move([{ x: crown.x + ((to.x - crown.x) * step) / 8, y: crown.y + ((to.y - crown.y) * step) / 8 }])
+    }
+
+    await touch.up()
+    expect(await turnedBy(canvas, held)).toBeLessThan(0.05)
+
+    const [layer] = crowns(await handoffLayers(page)).filter((entry) => entry.id.startsWith('mark-'))
+    expect(layer?.panel).toBe('front')
+    // Carried right out to the panel's edge on the wearer's left (the side shown on screen right).
+    expect(Math.abs(layer!.x! - 0.5)).toBeGreaterThan(0.25)
   })
 
   test('in Draw one finger draws on the tee and two fingers turn it, with no stray line', async ({ page }) => {

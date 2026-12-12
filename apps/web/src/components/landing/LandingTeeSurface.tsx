@@ -1,5 +1,6 @@
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, type ReactNode } from 'react'
+import type { Group, Mesh, Object3D } from 'three'
 
 import {
   clothDrag,
@@ -8,19 +9,20 @@ import {
   endClothDrag,
   endClothPaint,
   holdClothForGesture,
-  moveClothDrag,
   startClothDrag,
   startClothPaint,
   type ClothDrag,
 } from '../../lib/cloth-pointer'
+import { followClothDrag } from '../../lib/cloth-drag-follow'
 import { LONG_PRESS_MS } from '../../lib/graphic-drag'
 import { twoFingerChange, type Point } from '../../lib/two-finger'
 import type { DesignDocument, PanelId } from '../../lib/design-document'
-import { addLandingStroke, updateLandingGraphicTransform } from '../../lib/landing-demo'
+import { addLandingStroke, landingLogoPress, updateLandingGraphicTransform } from '../../lib/landing-demo'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
 import { LANDING_BRUSH_WIDTH, toSketchPoint } from '../../lib/landing-real-tee'
 import { hitPlaceableLayer } from '../../lib/layer-hit'
-import { uvOnPanel, uvToPanelPoint } from '../../lib/panel-uv'
+import { DEFAULT_PANEL_UV, uvToPanelPoint } from '../../lib/panel-uv'
+import { LandingLogoHandles } from '../scene/LandingLogoHandles'
 
 export type LiveStroke = { panel: PanelId; points: { x: number; y: number }[]; color: string }
 
@@ -41,7 +43,16 @@ type OrbitLike = {
 }
 
 /** A finger resting on a logo: a tap picks it, a long press lifts it to move. */
-type PendingHold = { pointerId: number; x: number; y: number; layerId: string; drag: ClothDrag; timer: number }
+type PendingHold = {
+  pointerId: number
+  x: number
+  y: number
+  layerId: string
+  drag: ClothDrag
+  /** The press, kept for the drag's first anchor. */
+  start: ThreeEvent<PointerEvent>
+  timer: number
+}
 
 /**
  * The hero tee's own pointer handling, the studio's cloth logic in small:
@@ -75,9 +86,13 @@ export function LandingTeeSurface({
   // Two fingers are down: no finger starts ink or a drag until all lift.
   const gesturing = useRef(false)
   const rects = document.panelUv
+  const rectsRef = useRef(rects)
+  rectsRef.current = rects
   const element = useThree((state) => state.events.connected as HTMLElement | null | undefined) ?? null
   const controls = useThree((state) => state.controls) as unknown as OrbitLike | null
   const invalidate = useThree((state) => state.invalidate)
+  const getThree = useThree((state) => state.get)
+  const group = useRef<Group>(null)
   const onTurnRef = useRef(onTurn)
   onTurnRef.current = onTurn
 
@@ -266,6 +281,41 @@ export function LandingTeeSurface({
     return { uv: { u: uv.x, v: uv.y }, point: uvToPanelPoint({ u: uv.x, v: uv.y, rects }) }
   }
 
+  /**
+   * Lifts a logo to move under this pointer, followed from the window so it
+   * keeps up when the finger leaves the tee's outline (`followClothDrag`).
+   */
+  function liftLogo({ drag, pointerId, start }: { drag: ClothDrag; pointerId: number; start: ThreeEvent<PointerEvent> }) {
+    useLandingDemoStore.getState().selectLayer(drag.layerId)
+    startClothDrag({ drag })
+    followClothDrag({
+      pointerId,
+      element: getThree().gl.domElement,
+      camera: () => getThree().camera,
+      meshes: () => {
+        const found: Object3D[] = []
+        group.current?.traverse((object) => {
+          if ((object as Mesh).isMesh) found.push(object)
+        })
+        return found
+      },
+      rects: () => rectsRef.current ?? DEFAULT_PANEL_UV,
+      printUv: true,
+      start,
+      // The landing sketch keeps each logo on its own side.
+      crossSeams: false,
+      onEdit: (edit) => {
+        // Written back in the sketch's space: same panel, x un-mirrored.
+        const moved = toSketchPoint({ panel: drag.panel, x: edit.x, y: edit.y })
+        later(() =>
+          useLandingDemoStore.getState().apply((previous) =>
+            updateLandingGraphicTransform({ document: previous, layerId: drag.layerId, x: moved.x, y: moved.y }),
+          ),
+        )
+      },
+    })
+  }
+
   function logoAt(point: { panel: PanelId; x: number; y: number }) {
     const hit = hitPlaceableLayer({ document, panel: point.panel, x: point.x, y: point.y })
     return hit?.kind === 'graphic' ? hit : null
@@ -273,6 +323,7 @@ export function LandingTeeSurface({
 
   return (
     <group
+      ref={group}
       onPointerDown={(event) => {
         // The nearest cloth only: never a logo on the far side through the tee.
         event.stopPropagation()
@@ -304,33 +355,34 @@ export function LandingTeeSurface({
             startRotation: logo.rotation,
           }
 
-          if (event.nativeEvent.pointerType === 'touch') {
-            // A finger on a logo may be starting a turn: a tap picks it, and
-            // only a long press lifts it to move (the orbit stands down then).
+          const { pointerId, clientX, clientY, pointerType } = event.nativeEvent
+
+          if (landingLogoPress({ pointerType, picked: state.selectedLayerId === logo.id }) === 'hold') {
+            // A finger on a logo not yet picked may be starting a turn: a tap
+            // picks it, and a long press lifts it (the orbit stands down then).
             dropHold()
-            const { pointerId, clientX, clientY } = event.nativeEvent
             hold.current = {
               pointerId,
               x: clientX,
               y: clientY,
               layerId: logo.id,
               drag,
+              start: event,
               timer: window.setTimeout(() => {
                 const lifted = hold.current
                 hold.current = null
 
                 if (lifted && !gesturing.current) {
-                  useLandingDemoStore.getState().selectLayer(lifted.layerId)
-                  startClothDrag({ drag: lifted.drag })
+                  liftLogo({ drag: lifted.drag, pointerId: lifted.pointerId, start: lifted.start })
                 }
               }, LONG_PRESS_MS),
             }
             return
           }
 
+          // The picked logo (or any, under a mouse) moves at once.
           event.nativeEvent.preventDefault()
-          state.selectLayer(logo.id)
-          startClothDrag({ drag })
+          liftLogo({ drag, pointerId, start: event })
           return
         }
 
@@ -352,24 +404,8 @@ export function LandingTeeSurface({
           return
         }
 
-        const drag = clothDrag()
-
-        if (drag) {
-          const held = clothDrag()
-          // The pointer on the dragged panel, as the studio's drag takes it.
-          const edit = held ? moveClothDrag(uvOnPanel({ panel: held.panel, u: picked.uv.u, v: picked.uv.v, rects })) : null
-
-          if (!edit) {
-            return
-          }
-
-          // Written back in the sketch's space: same panel, x un-mirrored.
-          const moved = toSketchPoint({ panel: drag.panel, x: edit.x, y: edit.y })
-          later(() =>
-            useLandingDemoStore.getState().apply((previous) =>
-              updateLandingGraphicTransform({ document: previous, layerId: drag.layerId, x: moved.x, y: moved.y }),
-            ),
-          )
+        // A logo being moved is followed from the window (`liftLogo`).
+        if (clothDrag()) {
           return
         }
 
@@ -395,6 +431,7 @@ export function LandingTeeSurface({
       }}
     >
       {children}
+      <LandingLogoHandles group={group} document={document} />
     </group>
   )
 }

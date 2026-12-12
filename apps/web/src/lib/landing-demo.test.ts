@@ -11,6 +11,7 @@ import {
   LANDING_VIEW_LABEL,
   LANDING_PANEL_ASPECT,
   LANDING_SCALE_STEP,
+  landingLogoPress,
   LANDING_VIEW_PANEL,
   padToPanel,
   padToSketch,
@@ -353,5 +354,20 @@ describe('editing a logo on the landing tee', () => {
     expect(frame?.panel).toBe('front')
     // Nothing picked: the document is the render document as it was.
     expect(withLandingOverlays({ document: rendered, selectedLayerId: null })).toBe(rendered)
+  })
+})
+
+describe('landingLogoPress', () => {
+  test('a finger on the picked logo drags it at once (client clip 1, 11 Dec)', () => {
+    expect(landingLogoPress({ pointerType: 'touch', picked: true })).toBe('drag')
+  })
+
+  test('a finger on another logo waits: a tap picks it, a long press lifts it', () => {
+    expect(landingLogoPress({ pointerType: 'touch', picked: false })).toBe('hold')
+  })
+
+  test('a mouse or pen drags any logo at once', () => {
+    expect(landingLogoPress({ pointerType: 'mouse', picked: false })).toBe('drag')
+    expect(landingLogoPress({ pointerType: 'pen', picked: false })).toBe('drag')
   })
 })

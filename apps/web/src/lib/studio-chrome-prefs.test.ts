@@ -12,6 +12,8 @@ import {
   parseLayersDock,
   readGraphicsSeen,
   readLayersDock,
+  optionGroupOpen,
+  parseOptionGroups,
 } from './studio-chrome-prefs'
 
 function memory(values: Record<string, string> = {}) {
@@ -87,5 +89,29 @@ describe('the Materials tabs', () => {
     expect(materialsTabForKey({ tab: 'fabric', key: 'Home' })).toBe('colour')
     expect(materialsTabForKey({ tab: 'fabric', key: 'End' })).toBe('surface')
     expect(materialsTabForKey({ tab: 'fabric', key: 'Enter' })).toBeNull()
+  })
+})
+
+describe('option groups (client mockups, 11 Dec)', () => {
+  test('a group never touched shows its default', () => {
+    expect(optionGroupOpen({ saved: {}, id: 'text.font', defaultOpen: false })).toBe(false)
+    expect(optionGroupOpen({ saved: {}, id: 'text.word', defaultOpen: true })).toBe(true)
+  })
+
+  test('a group opened or closed by hand stays so', () => {
+    expect(optionGroupOpen({ saved: { 'text.font': true }, id: 'text.font', defaultOpen: false })).toBe(true)
+    expect(optionGroupOpen({ saved: { 'text.word': false }, id: 'text.word', defaultOpen: true })).toBe(false)
+  })
+
+  test('"*" opens every group not set one by one', () => {
+    expect(optionGroupOpen({ saved: { '*': true }, id: 'item.rotate', defaultOpen: false })).toBe(true)
+    expect(optionGroupOpen({ saved: { '*': true, 'item.rotate': false }, id: 'item.rotate', defaultOpen: false })).toBe(false)
+  })
+
+  test('a damaged store reads as nothing kept', () => {
+    expect(parseOptionGroups({ value: null })).toEqual({})
+    expect(parseOptionGroups({ value: '{oops' })).toEqual({})
+    expect(parseOptionGroups({ value: '[true]' })).toEqual({})
+    expect(parseOptionGroups({ value: '{"a":true,"b":"yes"}' })).toEqual({ a: true })
   })
 })

@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, openLayerMenu, panelCanvas, savedStrokes, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, openLayerMenu, panelCanvas, savedStrokes, signIn, createTee } from './helpers'
 
 /**
  * Locks (W3): an item locked from the layer list can't be dragged on the
@@ -38,7 +38,7 @@ test('a locked word is not picked on the panel until it is unlocked', async ({ p
   const email = newEmail({ label: 'locks' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await createTee({ page })
   await expectSaved({ page })
 
   await chooseTool({ page, tool: 'Text' })

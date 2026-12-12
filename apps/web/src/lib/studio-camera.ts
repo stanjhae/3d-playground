@@ -266,3 +266,28 @@ export function compactLiveSeat({
     aim[2] + (seat[2] - aim[2]) * COMPACT_LIVE_FIT,
   ]
 }
+
+/** The fixed views Draw may turn to from Orbit: the garment's body, not a sleeve close-up. */
+const DRAW_VIEWS = ['front', 'threeQuarter', 'back'] as const
+export type DrawView = (typeof DRAW_VIEWS)[number]
+
+/** Where a fixed view sits round the garment, as the orbit measures it (radians, 0 = front). */
+export function presetAzimuth({ preset }: { preset: CameraPresetName }) {
+  const seat = CAMERA_PRESET_POSITIONS[preset]
+  const aim = presetTarget({ preset })
+  return Math.atan2(seat[0] - aim[0], seat[2] - aim[2])
+}
+
+/**
+ * The fixed view nearest a free camera's turn. Choosing Draw on the Orbit
+ * view turns the garment there, so the first stroke draws instead of
+ * turning it (client clip 2, 11 Dec).
+ */
+export function nearestPreset({ azimuth }: { azimuth: number }): DrawView {
+  const apart = (preset: DrawView) => {
+    const difference = presetAzimuth({ preset }) - azimuth
+    return Math.abs(Math.atan2(Math.sin(difference), Math.cos(difference)))
+  }
+
+  return DRAW_VIEWS.reduce((best, preset) => (apart(preset) < apart(best) ? preset : best))
+}

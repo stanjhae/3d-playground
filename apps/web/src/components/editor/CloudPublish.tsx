@@ -769,6 +769,11 @@ export function CloudPublish() {
           {liveAudience === 'public' ? (
             <p className="font-body text-sm text-flv-muted">{PUBLISH_SUCCESS_COPY.sendToFriends}</p>
           ) : null}
+          {liveAudience === 'link' && publishedHead ? (
+            <p className="font-body text-sm text-flv-muted" data-testid="publish-where-yours">
+              {AUDIENCE_COPY.link.whereYours}
+            </p>
+          ) : null}
           {outdated && publishedHead ? (
             <div
               role="group"

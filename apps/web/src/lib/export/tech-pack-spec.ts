@@ -13,7 +13,7 @@ import type { ArtworkPlacement } from './artwork-placement.ts'
 import { allowanceText, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import type { CanonicalPattern, PatternCollar } from '../pattern/pattern-document.ts'
 import { pocketPrintText, sewnEdgesText, trimName } from '../pattern/trims.ts'
-import { type GarmentTrims, type PanelScale, collarName, sewnEdgesWords } from '../trims/garment-trims.ts'
+import { type GarmentTrims, type PanelScale, collarName, isLabel, sewnEdgesWords, trimName as garmentTrimName } from '../trims/garment-trims.ts'
 import {
   APPROVAL_STAGES,
   SAMPLING_STATUS,
@@ -235,10 +235,19 @@ function placementText({ x, y, scale }: { x: number; y: number; scale: PanelScal
  */
 export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: GarmentTrims; panelLabel: (panel: string) => string; scaleOf: (panel: string) => PanelScale }): SpecRow[] {
   return [
-    ...(trims.pockets ?? []).map((pocket, index) => ({
-      label: `Pocket ${index + 1}`,
-      value: `Patch pocket on ${panelLabel(pocket.panel)}, ${formatMm(pocket.w)} × ${formatMm(pocket.h)}${pocket.r ? `, ${formatMm(pocket.r)} corners` : ''}, ${placementText({ x: pocket.x, y: pocket.y, scale: scaleOf(pocket.panel) })}, sewn on the ${sewnEdgesWords(pocket.sewn)}`,
-    })),
+    ...(trims.pockets ?? []).map((pocket) =>
+      isLabel(pocket)
+        ? {
+            label: garmentTrimName({ trims, id: pocket.id }),
+            value: `Woven label on ${panelLabel(pocket.panel)}, ${formatMm(pocket.w)} × ${formatMm(pocket.h)}, ${placementText({ x: pocket.x, y: pocket.y, scale: scaleOf(pocket.panel) })}, stitched all round`,
+            ...(pocket.color ? { swatches: [pocket.color] } : {}),
+          }
+        : {
+            label: garmentTrimName({ trims, id: pocket.id }),
+            value: `Patch pocket on ${panelLabel(pocket.panel)}, ${formatMm(pocket.w)} × ${formatMm(pocket.h)}${pocket.r ? `, ${formatMm(pocket.r)} corners` : ''}, ${placementText({ x: pocket.x, y: pocket.y, scale: scaleOf(pocket.panel) })}, sewn on the ${sewnEdgesWords(pocket.sewn)}${pocket.flap ? `, with a ${formatMm(pocket.flap.h)} flap${pocket.flap.button ? ' and button' : ''}` : ''}${pocket.pleat ? ', box pleat down the middle' : ''}${pocket.color ? ', in its own cloth' : ''}`,
+            ...(pocket.color ? { swatches: [pocket.color] } : {}),
+          },
+    ),
     ...(trims.buttons ?? []).map((button, index) => ({
       label: `Button ${index + 1}`,
       value: `${formatMm(button.size)} four-hole on ${panelLabel(button.panel)}, ${placementText({ x: button.x, y: button.y, scale: scaleOf(button.panel) })}`,

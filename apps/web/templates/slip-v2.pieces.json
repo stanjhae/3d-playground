@@ -1,0 +1,105 @@
+{
+  "$comment": "Slip @2: the @1 model with front and back wrapped round the body to the side seams (client: sides squeezed or unpaintable). Front and back share the model's nodes, so each takes its own half of the body (torsoSplit). @1 stays as it is.",
+  "templateId": "slip",
+  "version": 2,
+  "garmentId": "slip",
+  "glb": "public/models/slip.glb",
+  "out": "public/models/slip-v2.glb",
+  "manifest": "src/lib/templates/slip-v2.ts",
+  "atlas": 2048,
+  "facingMin": 0.05,
+  "padding": 16,
+  "frames": true,
+  "torsoSplit": true,
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "view": "front",
+      "pieces": [
+        {
+          "node": "body"
+        },
+        {
+          "node": "body-1"
+        },
+        {
+          "node": "body-2"
+        },
+        {
+          "node": "body-3"
+        },
+        {
+          "node": "body-4"
+        },
+        {
+          "node": "body-5"
+        },
+        {
+          "node": "body-6"
+        },
+        {
+          "node": "body-7"
+        },
+        {
+          "node": "body-8"
+        },
+        {
+          "node": "body-9"
+        },
+        {
+          "node": "body-10"
+        },
+        {
+          "node": "body-11"
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "view": "back",
+      "pieces": [
+        {
+          "node": "body"
+        },
+        {
+          "node": "body-1"
+        },
+        {
+          "node": "body-2"
+        },
+        {
+          "node": "body-3"
+        },
+        {
+          "node": "body-4"
+        },
+        {
+          "node": "body-5"
+        },
+        {
+          "node": "body-6"
+        },
+        {
+          "node": "body-7"
+        },
+        {
+          "node": "body-8"
+        },
+        {
+          "node": "body-9"
+        },
+        {
+          "node": "body-10"
+        },
+        {
+          "node": "body-11"
+        }
+      ],
+      "wrap": "torso"
+    }
+  ],
+  "torsoSmooth": 12
+}

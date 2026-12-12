@@ -20,6 +20,8 @@ import {
   chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
+import { PLACEMENT_COPY } from '../../lib/placement-copy'
+import { useTouchFirst } from '../../lib/viewport'
 
 const SectionFill = retryableLazy(() => import('./SectionFill'))
 
@@ -29,6 +31,7 @@ const CATEGORY_CHIPS: { id: GraphicCategory | 'all'; label: string }[] = [
 ]
 
 export function GraphicLibrary() {
+  const touch = useTouchFirst()
   const addGraphic = useEditorStore((state) => state.addGraphic)
   const [category, setCategory] = useState<GraphicCategory | 'all'>('all')
   const [query, setQuery] = useState('')
@@ -75,8 +78,10 @@ export function GraphicLibrary() {
 
   return (
     <aside className={railFrameClass()}>
-      <p className={chromeKickerClass()} data-tip={FLV_COPY.suggestionsApply}>
-        {FLV_COPY.suggestionsTitle}
+      <p className={chromeKickerClass()}>{FLV_COPY.suggestionsTitle}</p>
+      {/* Said, not only a tooltip a phone never shows: tap to add, drag to move (client clip 4, 11 Dec). */}
+      <p className={chromeMutedClass()} data-graphics-apply>
+        {PLACEMENT_COPY.graphicsApply({ touch })}
       </p>
       {added && addedStillSelected ? (
         <p className="font-body text-sm text-flv-ink" role="status">

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-import type { GarmentTrims, PanelScale, TrimKind } from './garment-trims.ts'
+import type { GarmentTrims, PanelScale, TrimKind, TrimPresetId } from './garment-trims.ts'
 
 /**
  * The studio's live state for trims anywhere, beside the document: what
@@ -29,8 +29,11 @@ export const EMPTY_GARMENT_TRIM_VIEW: GarmentTrimView = { src: null, scales: {},
 
 export const useGarmentTrimView = create<GarmentTrimView>(() => ({ ...EMPTY_GARMENT_TRIM_VIEW }))
 
-/** A pocket or button waiting for a click on a side or the garment; null when none. */
-export const useTrimPlacing = create<{ kind: TrimKind | null }>(() => ({ kind: null }))
+/**
+ * A pocket or button waiting for a click on a side or the garment; null
+ * when none. `preset` makes the pocket a ready-made one (`TRIM_PRESETS`).
+ */
+export const useTrimPlacing = create<{ kind: TrimKind | null; preset?: TrimPresetId | null }>(() => ({ kind: null }))
 
 /** The trims mid-drag (render panels), drawn in place of the document's until let go. */
 export const useTrimPreview = create<{ trims: GarmentTrims | null }>(() => ({ trims: null }))

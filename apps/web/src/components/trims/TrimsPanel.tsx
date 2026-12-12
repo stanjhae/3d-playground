@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
-import { railFrameClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { choiceClass, railFrameClass, chromeKickerClass, chromeMutedClass, chromeTextClass, panelTitleClass } from '../../lib/studio-chrome'
+import { OptionGroup } from '../ui/OptionGroup'
 import { announce } from '../../lib/studio-announcer'
 import {
   BUTTON_SWATCHES,
@@ -14,12 +15,18 @@ import {
   type TrimKind,
   collarName,
   describeGarmentTrim,
+  isLabel,
   newTrimId,
+  pocketSizeLimits,
   trimName,
 } from '../../lib/trims/garment-trims'
 import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
+import { CollarGlyph } from './CollarGlyph'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
+import { PocketLookFields, TrimPresets } from './TrimPresets'
 import { defaultSpot, panelLabelOf, panelScaleOf } from './trim-scale'
+import { PLACEMENT_COPY } from '../../lib/placement-copy'
+import { useTouchFirst } from '../../lib/viewport'
 
 /**
  * The Trims tool (trims anywhere, behind `VITE_FLP_TRIMS`): add a patch
@@ -34,6 +41,7 @@ export default function TrimsPanel() {
   const selectedTrimId = useEditorStore((state) => state.selectedTrimId)
   const paintPanel = useEditorStore((state) => state.paintPanel)
   const placing = useTrimPlacing((state) => state.kind)
+  const touch = useTouchFirst()
   const view = useGarmentTrimView()
   const [notice, setNotice] = useState('')
   const headingId = useId()
@@ -88,9 +96,9 @@ export default function TrimsPanel() {
     }
 
     if (!fromKeyboard) {
-      useTrimPlacing.setState({ kind })
+      useTrimPlacing.setState({ kind, preset: null })
       setNotice('')
-      announce({ message: `Click or tap where the ${kind} goes, on a side or on the garment. Esc cancels.` })
+      announce({ message: PLACEMENT_COPY.trimPrompt({ kind, touch }) })
       return
     }
 
@@ -114,12 +122,19 @@ export default function TrimsPanel() {
 
   return (
     <section className={railFrameClass()} aria-labelledby={headingId} data-testid="garment-trims">
-      <h2 id={headingId} className={chromeKickerClass()}>
+      <h2 id={headingId} className={panelTitleClass()}>
         Pockets &amp; buttons
       </h2>
-      <p className={chromeMutedClass()}>Pockets, buttons and a collar, sewn onto the garment in 3D. Add one, then drag it on a side; the arrow keys nudge it.</p>
-      <div className="flex flex-wrap gap-2">
-        {(['pocket', 'button'] as const).map((kind) => (
+      <p className={chromeMutedClass()}>{PLACEMENT_COPY.trimsIntro({ touch })}</p>
+      {/* Pockets, Buttons, Collar types: one group each, Pockets open (client mockups, 11 Dec). */}
+      {(['pocket', 'button'] as const).map((kind) => (
+        <OptionGroup
+          key={kind}
+          id={`trims.${kind}`}
+          title={kind === 'pocket' ? 'Pockets' : 'Buttons'}
+          summary={kind === 'pocket' ? count(pockets, 'pocket') : count(buttons, 'button')}
+          defaultOpen={kind === 'pocket'}
+        >
           <button
             key={kind}
             type="button"
@@ -128,25 +143,28 @@ export default function TrimsPanel() {
             data-trim-add={kind}
             // A keyboard press (no pointer, so `detail` 0) places it at once; a click waits for one on a side or the garment.
             onClick={(event) => add(kind, event.detail === 0)}
-            className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': placing === kind })}
+            className={choiceClass({ selected: placing === kind })}
           >
-            {placing === kind ? 'Click where it goes…' : kind === 'pocket' ? 'Add pocket' : 'Add button'}
+            {placing === kind ? PLACEMENT_COPY.trimPlacing({ touch }) : kind === 'pocket' ? 'Add pocket' : 'Add button'}
           </button>
-        ))}
-      </div>
+          {/* The ready-made pockets and label (Phase 6) are the pocket-type choice Phase 2 left open, so they sit in Pockets. */}
+          {kind === 'pocket' ? <TrimPresets run={run} full={fullPockets} /> : null}
+        </OptionGroup>
+      ))}
       <p className={chromeMutedClass()} aria-live="polite">
         {placing
-          ? `Click or tap where the ${placing} goes, on a side or on the garment. Esc cancels.`
+          ? PLACEMENT_COPY.trimPrompt({ kind: placing, touch })
           : notice || (full ? `${full} is the most a garment takes.` : '')}
       </p>
+      <OptionGroup id="trims.collar" title="Collar types" summary={collarStyle === 'none' ? 'None' : collarName(collarStyle)}>
       <fieldset className="flex flex-col gap-2">
-        <legend className={chromeMutedClass()}>Collar</legend>
+        <legend className="sr-only">Collar</legend>
         {view.collarRefusal ? (
           <p className={chromeMutedClass()} data-testid="collar-refusal">
             {view.collarRefusal}
           </p>
         ) : null}
-        <div role="radiogroup" aria-label="Collar" className="flex flex-wrap gap-2">
+        <div role="radiogroup" aria-label="Collar" className="grid grid-cols-4 gap-1.5">
           {(['none', ...COLLAR_STYLES] as const).map((style) => {
             const on = collarStyle === style
             const refused = style !== 'none' && Boolean(view.collarRefusal)
@@ -178,8 +196,9 @@ export default function TrimsPanel() {
                   }
                 }}
                 tabIndex={on ? 0 : -1}
-                className={cn(trimButtonClass, { 'border-flv-accent text-flv-accent': on })}
+                className={cn(choiceClass({ selected: on, shape: 'tile', padded: false }), 'flex flex-col items-center gap-0.5 px-1 py-1.5')}
               >
+                <CollarGlyph style={style} />
                 {style[0]!.toUpperCase() + style.slice(1)}
               </button>
             )
@@ -189,7 +208,7 @@ export default function TrimsPanel() {
           <div className="flex flex-wrap items-end gap-2">
             <MmField
               name="collar-height"
-              label={collar.style === 'rib' ? 'Stands, mm' : 'Falls, mm'}
+              label={collar.style === 'rib' ? 'Collar height (mm)' : 'Collar fall (mm)'}
               value={collar.height}
               limits={TRIM_LIMITS.collarMm}
               step={1}
@@ -224,6 +243,7 @@ export default function TrimsPanel() {
           </div>
         ) : null}
       </fieldset>
+      </OptionGroup>
       {selectedTrimId ? <SelectedTrim id={selectedTrimId} run={run} /> : null}
       <p
         className={chromeMutedClass()}
@@ -270,8 +290,8 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
       {pocket ? (
         <>
           <div className="flex flex-wrap items-end gap-2">
-            <MmField name="pocket-width" label="Width, mm" value={pocket.w} limits={TRIM_LIMITS.pocketMm} apply={(w) => run({ type: 'pocket', id, patch: { w }, scale: scale() }, `${name} ${(w / 10).toFixed(1)} cm wide`)} />
-            <MmField name="pocket-height" label="Height, mm" value={pocket.h} limits={TRIM_LIMITS.pocketMm} apply={(h) => run({ type: 'pocket', id, patch: { h }, scale: scale() }, `${name} ${(h / 10).toFixed(1)} cm high`)} />
+            <MmField name="pocket-width" label="Width, mm" value={pocket.w} limits={pocketSizeLimits(pocket)} apply={(w) => run({ type: 'pocket', id, patch: { w }, scale: scale() }, `${name} ${(w / 10).toFixed(1)} cm wide`)} />
+            <MmField name="pocket-height" label="Height, mm" value={pocket.h} limits={pocketSizeLimits(pocket)} apply={(h) => run({ type: 'pocket', id, patch: { h }, scale: scale() }, `${name} ${(h / 10).toFixed(1)} cm high`)} />
             <MmField
               name="pocket-corner"
               label="Corners, mm"
@@ -280,7 +300,8 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
               apply={(r) => run({ type: 'pocket', id, patch: { r }, scale: scale() }, r ? `${name} corners rounded ${r} mm` : `${name} corners square`)}
             />
           </div>
-          <SewnEdgesField
+          <PocketLookFields pocket={pocket} name={name} run={run} />
+          {isLabel(pocket) ? null : <SewnEdgesField
             sewn={pocket.sewn}
             hint={sewnHint}
             onToggle={(edge, sewn) => {
@@ -294,7 +315,7 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
               setSewnHint('')
               run({ type: 'pocket', id, patch: { sewn }, scale: scale() }, `${EDGE_LABELS[edge]} ${on ? 'open' : 'sewn'}`)
             }}
-          />
+          />}
         </>
       ) : null}
       {button ? (

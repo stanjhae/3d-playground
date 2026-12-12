@@ -175,9 +175,46 @@ export function easeColor({ ease }: { ease: number }): [number, number, number] 
   return RAMP.at(-1)![1]
 }
 
-/** The fit map's legend stops, tight to loose, as CSS colours. */
+const LEGEND_FROM = RAMP[0]![0]
+const LEGEND_TO = RAMP.at(-1)![0]
+
+/** Where `ease` sits along the legend, 0–100, tight to loose. */
+function legendAt({ ease }: { ease: number }) {
+  return Math.round(((Math.min(LEGEND_TO, Math.max(LEGEND_FROM, ease)) - LEGEND_FROM) / (LEGEND_TO - LEGEND_FROM)) * 1000) / 10
+}
+
+/**
+ * The fit map's legend stops, tight to loose: each colour at its own ease,
+ * so the bar is in proportion to the map (client photo 12, 11 Dec: evenly
+ * spaced stops made the green band look as wide as the red).
+ */
 export function easeLegend() {
-  return RAMP.map(([, [r, g, b]]) => `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`)
+  return RAMP.map(([ease, [r, g, b]]) => ({
+    color: `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`,
+    at: legendAt({ ease }),
+  }))
+}
+
+/** The legend's bar as a CSS gradient, left (tight) to right (loose). */
+export function easeLegendGradient() {
+  return `linear-gradient(to right, ${easeLegend()
+    .map((stop) => `${stop.color} ${stop.at}%`)
+    .join(', ')})`
+}
+
+/** The feels under the bar, each as wide as its share of the ease: Tight, Snug, Easy, Relaxed, Loose. */
+export function easeLegendBands() {
+  const starts = [...FEEL_FROM].reverse()
+  const bands: { feel: FitFeel; label: string; width: number }[] = [
+    { feel: 'tight', label: FEEL_WORDS.tight, width: legendAt({ ease: starts[0]![1] }) },
+  ]
+
+  starts.forEach(([feel, from], index) => {
+    const to = starts[index + 1]?.[1] ?? LEGEND_TO
+    bands.push({ feel, label: FEEL_WORDS[feel], width: Math.round((legendAt({ ease: to }) - legendAt({ ease: from })) * 10) / 10 })
+  })
+
+  return bands
 }
 
 /**

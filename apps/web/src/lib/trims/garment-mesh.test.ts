@@ -4,7 +4,9 @@ import { describe, expect, test } from 'vitest'
 
 import { templateForGarment } from '../template-manifest'
 import { findNeckline } from './neckline'
+import { type GarmentPocket, type PocketLook, TRIM_PRESETS, type TrimPresetId } from './garment-trims'
 import { createSurfaceMap, type SurfacePart } from './surface-map'
+import { BUTTON_PROFILE, buildPocket, buttonShapes } from './trim-geometry'
 
 /**
  * Trims on the real models: the neckline a collar follows and where a panel
@@ -115,4 +117,61 @@ describe('a panel point on the model', () => {
       expect(hit!.normal[2], garmentId).toBeGreaterThan(0.5)
     }
   }, 60_000)
+})
+
+describe('pockets and buttons that look made (6.2)', () => {
+  async function onModel({ garmentId }: { garmentId: string }) {
+    const { manifest, parts } = await loadGarment({ garmentId })
+    const rects = Object.fromEntries(Object.values(manifest.regions).map((region) => [region.renderPanel, region.uv]))
+    const used = cloth(parts)
+    const map = createSurfaceMap({ parts: used, rects })
+    return { map, hosts: used.map(() => ({ extra: [] })), scale: map.scale('front')! }
+  }
+
+  const look = (preset: TrimPresetId, x: number, y: number): GarmentPocket => ({ id: preset, panel: 'front', x, y, ...(TRIM_PRESETS[preset].look as PocketLook) }) as GarmentPocket
+
+  test('a chest pocket stands off the cloth with a shadow round it, a lip and topstitching; a label is flatter with none', async () => {
+    const { map, hosts, scale } = await onModel({ garmentId: 'tee' })
+    const pocket = buildPocket({ pocket: look('chest-pocket', 0.65, 0.68), scale, map, hosts })!
+    expect(pocket).not.toBeNull()
+    expect(pocket.shadow).not.toBeNull()
+    // The shadow carries its own alpha, darkest at the pocket's edge.
+    const colors = pocket.shadow!.getAttribute('color')
+    expect(colors.itemSize).toBe(4)
+    const alphas = Array.from({ length: colors.count }, (_, k) => colors.getW(k))
+    expect(Math.max(...alphas)).toBeGreaterThan(0.3)
+    expect(Math.min(...alphas)).toBe(0)
+    expect(pocket.lip).not.toBeNull()
+    expect(pocket.dashes.length).toBeGreaterThan(40)
+    expect(pocket.flap).toBeNull()
+
+    const label = buildPocket({ pocket: look('woven-label', 0.7, 0.12), scale, map, hosts })!
+    expect(label.lip).toBeNull()
+    expect(label.flap).toBeNull()
+    // Sewn all round: stitched on every side.
+    expect(label.dashes.length).toBeGreaterThan(10)
+  }, 60_000)
+
+  test('a cargo pocket on the trousers gets its flap over the mouth, a button on the flap and pleat stitching', async () => {
+    const { map, hosts, scale } = await onModel({ garmentId: 'trousers' })
+    const plain = buildPocket({ pocket: { ...look('cargo-pocket', 0.5, 0.5), flap: undefined, pleat: undefined }, scale, map, hosts })!
+    const cargo = buildPocket({ pocket: look('cargo-pocket', 0.5, 0.5), scale, map, hosts })!
+    expect(cargo.flap).not.toBeNull()
+    expect(cargo.flapButton).not.toBeNull()
+    // The button is on the flap, above the pocket's middle.
+    expect(cargo.flapButton!.y).toBeGreaterThan(0.5)
+    expect(cargo.dashes.length).toBeGreaterThan(plain.dashes.length)
+  }, 60_000)
+
+  test('a button’s profile has a raised rim above its dished face, and a bevel to its foot', () => {
+    const heights = BUTTON_PROFILE.map(([, h]) => h)
+    const rim = Math.max(...heights)
+    expect(rim).toBeGreaterThan(BUTTON_PROFILE[0]![1] * 2)
+    // The rim is near the edge, not the middle; the outside falls away to the cloth.
+    const at = heights.indexOf(rim)
+    expect(BUTTON_PROFILE[at]![0]).toBeGreaterThan(0.005)
+    expect(BUTTON_PROFILE.at(-1)![1]).toBe(0)
+    const shapes = buttonShapes()
+    expect(shapes.shadow).toBeDefined()
+  })
 })

@@ -230,6 +230,28 @@ export async function materialsTab({ page, name }: { page: Page; name: 'Colour' 
   await expect(tab).toHaveAttribute('aria-selected', 'true')
 }
 
+/**
+ * "Create a T-shirt" in My Studio. A new design opens on Garment with no
+ * tool picked (client photo 3, 11 Dec); most specs go on to design, so this
+ * picks `tool` (Draw by default) as a designer would. `tool: null` stays on
+ * Garment.
+ */
+export async function createTee({
+  page,
+  tool = 'Draw',
+}: {
+  page: Page
+  tool?: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Pockets & buttons' | null
+}) {
+  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+
+  if (tool) {
+    await chooseTool({ page, tool })
+    await expect(page).toHaveURL(/step=design/)
+  }
+}
+
 /** Picks a design tool from the rail. Picking the current one changes nothing. */
 export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Pockets & buttons' }) {
   await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: tool, exact: true }).click()
@@ -387,11 +409,15 @@ type PanelName = 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve'
 /** On a narrow or touch screen the studio shows one view at a time: picks the flat sides. */
 export async function showPanels({ page }: { page: Page }) {
   const toggle = page.getByRole('radiogroup', { name: 'View', exact: true })
-  // Whichever the layout shows first: the toggle, or the panels themselves.
-  await expect(toggle.or(panelCanvas({ page, panel: 'Front' })).first()).toBeVisible()
+  // A tablet's wide layout starts with the flat sides folded away (11 Dec layout, below xl).
+  const showSides = page.getByRole('button', { name: 'Show flat sides', exact: true })
+  // Whichever the layout shows first: the toggle, the button, or the panels themselves.
+  await expect(toggle.or(showSides).or(panelCanvas({ page, panel: 'Front' })).first()).toBeVisible()
 
   if (await toggle.isVisible()) {
     await toggle.getByRole('radio', { name: 'Flat view' }).click()
+  } else if (await showSides.isVisible()) {
+    await showSides.click()
   }
 }
 
@@ -496,4 +522,122 @@ export async function publishWithPlaceholders({
 export function newTeePanelAspect({ panel }: { panel: 'front' | 'back' | 'left' | 'right' }) {
   const { uv } = currentTemplateFor({ templateId: 'tee-crew-short' }).regions[panel]!
   return (uv.u1 - uv.u0) / (uv.v1 - uv.v0)
+}
+
+/** The studio's 3D view. */
+export const STUDIO_STAGE = 'canvas[aria-describedby="studio-scene-description"]'
+
+/**
+ * Waits until the 3D garment has stopped turning: the cloth under a few
+ * fixed screen points reads the same across several frames. Orbit's damping
+ * runs per rendered frame, so on CI's software WebGL (about 1 frame a second)
+ * a turn keeps drifting for tens of seconds, where a laptop settles in one;
+ * a fixed wait then measured a spot that had moved by the time the finger
+ * landed (CI's iPad run of the Tap to place test, 11 Dec).
+ */
+export async function stageStill({ page, timeout = 60_000 }: { page: Page; timeout?: number }) {
+  const read = () =>
+    page.locator(STUDIO_STAGE).evaluate(async (node) => {
+      type Probe = (clientX: number, clientY: number) => { panel: string; x: number; y: number } | null
+      const probe = (node as HTMLCanvasElement & { flvPanelPointAt?: Probe }).flvPanelPointAt
+      const rect = node.getBoundingClientRect()
+      const spots = [
+        [0.5, 0.5],
+        [0.4, 0.35],
+        [0.6, 0.65],
+      ] as const
+      const sample = () => spots.map(([u, v]) => probe?.(rect.left + rect.width * u, rect.top + rect.height * v) ?? null)
+      const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+
+      if (!probe) {
+        return false
+      }
+
+      const before = sample()
+      await frames()
+      const after = sample()
+      return before.every((point, index) => {
+        const other = after[index]
+        return point === null || other === null ? point === other : point.panel === other.panel && Math.hypot(point.x - other.x, point.y - other.y) < 0.002
+      })
+    })
+
+  await expect.poll(read, { timeout, intervals: [100, 250, 500] }).toBe(true)
+}
+
+/**
+ * A screen point over the 3D garment on `panel`, nearest the panel point
+ * `x`, `y`, found through the canvas's own lookup (`flvPanelPointAt`). Null
+ * when that side is not in view.
+ */
+export async function clothPoint({ page, panel, x = 0.5, y = 0.5 }: { page: Page; panel: string; x?: number; y?: number }) {
+  return page.locator(STUDIO_STAGE).evaluate(
+    (node, want) => {
+      type Probe = (clientX: number, clientY: number) => { panel: string; x: number; y: number } | null
+      const probe = (node as HTMLCanvasElement & { flvPanelPointAt?: Probe }).flvPanelPointAt
+      const rect = node.getBoundingClientRect()
+      let best: { x: number; y: number; distance: number } | null = null
+
+      if (!probe) {
+        return null
+      }
+
+      for (let row = 0; row <= 40; row += 1) {
+        for (let column = 0; column <= 40; column += 1) {
+          const clientX = rect.left + (rect.width * column) / 40
+          const clientY = rect.top + (rect.height * row) / 40
+          const point = probe(clientX, clientY)
+
+          if (point?.panel !== want.panel) {
+            continue
+          }
+
+          const distance = Math.hypot(point.x - want.x, point.y - want.y)
+
+          if (!best || distance < best.distance) {
+            best = { x: clientX, y: clientY, distance }
+          }
+        }
+      }
+
+      return best
+    },
+    { panel, x, y },
+  )
+}
+
+type TouchPoint = { x: number; y: number }
+
+/** Fingers on the screen through CDP, so the browser makes its own touch and pointer events. */
+export async function fingers({ page }: { page: Page }) {
+  const cdp = await page.context().newCDPSession(page)
+  const points = (list: TouchPoint[]) => list.map((point, index) => ({ x: point.x, y: point.y, id: index + 1 }))
+
+  return {
+    async swipe(paths: { from: TouchPoint; to: TouchPoint }[], steps = 12) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(paths.map((path) => path.from)) })
+
+      for (let step = 1; step <= steps; step += 1) {
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: points(
+            paths.map((path) => ({
+              x: path.from.x + ((path.to.x - path.from.x) * step) / steps,
+              y: path.from.y + ((path.to.y - path.from.y) * step) / steps,
+            })),
+          ),
+        })
+      }
+
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    },
+    // CDP sends the lift only once the page has taken the press, so on a slow
+    // page (CI's software WebGL) the browser stamped it seconds late and a tap
+    // read as a long press (CI's iPad run, 11 Dec). A finger lifts 80 ms after it lands.
+    async tap(at: TouchPoint) {
+      const landed = Date.now() / 1000
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points([at]), timestamp: landed })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: landed + 0.08 })
+    },
+  }
 }
