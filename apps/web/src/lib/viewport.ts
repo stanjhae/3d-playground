@@ -56,6 +56,47 @@ export function studioWideQuery({ layout = STUDIO_LAYOUT }: { layout?: boolean }
  */
 export const STUDIO_WIDE_ATTRIBUTE = 'data-studio-wide'
 
+type AttributeRoot = { hasAttribute: (name: string) => boolean }
+type ObserverLike = { observe: (target: never, options: MutationObserverInit) => void; disconnect: () => void }
+
+/**
+ * Whether `root` carries an attribute, kept current for `useSyncExternalStore`:
+ * read in render, never straight from the DOM, so a component re-renders when
+ * another sets it (review of #556: the 3D camera kept the phone seat after
+ * the studio turned wide, until something else re-rendered it).
+ */
+export function attributeStore({
+  root,
+  name,
+  Observer = typeof MutationObserver === 'undefined' ? null : MutationObserver,
+}: {
+  root: AttributeRoot | null
+  name: string
+  Observer?: (new (callback: () => void) => ObserverLike) | null
+}) {
+  return {
+    subscribe(onStoreChange: () => void) {
+      if (!root || !Observer) {
+        return () => {}
+      }
+
+      const observer = new Observer(onStoreChange)
+      observer.observe(root as never, { attributes: true, attributeFilter: [name] })
+      return () => observer.disconnect()
+    },
+    snapshot() {
+      return root ? root.hasAttribute(name) : false
+    },
+  }
+}
+
+const studioWideMark = attributeStore({ root: typeof document === 'undefined' ? null : document.documentElement, name: STUDIO_WIDE_ATTRIBUTE })
+
+/** The studio's wide layout as the studio has marked it (`STUDIO_WIDE_ATTRIBUTE`), kept current. */
+export function useStudioWideMark() {
+  return useSyncExternalStore(studioWideMark.subscribe, studioWideMark.snapshot, () => false)
+}
+
 export function studioWideSnapshot() {
   return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(studioWideQuery()).matches
 }

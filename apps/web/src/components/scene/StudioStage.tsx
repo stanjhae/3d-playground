@@ -47,7 +47,7 @@ import {
   type CameraPresetName,
   type StageFraming,
 } from '../../lib/studio-camera'
-import { STUDIO_WIDE_ATTRIBUTE } from '../../lib/viewport'
+import { useLgUp, useStudioWideMark } from '../../lib/viewport'
 
 export { CAMERA_PRESET_POSITIONS, STUDIO_CAMERA }
 
@@ -435,6 +435,8 @@ export function StudioCamera({
   const scene = useThree((state) => state.scene)
   const aspect = useThree((state) => state.size.width / state.size.height)
   const stageWidth = useThree((state) => state.size.width)
+  const lgUp = useLgUp()
+  const studioWide = useStudioWideMark()
   const invalidate = useThree((state) => state.invalidate)
   const cameraPreset = useEditorStore((state) => state.cameraPreset)
   const capturingAngles = useEditorStore((state) => state.capturingAngles)
@@ -469,11 +471,9 @@ export function StudioCamera({
   // sides; a narrow 3D column beside the flat sides on a desktop isn't a
   // phone either, nor is the studio's wide layout from 768 px (`STUDIO_WIDE_ATTRIBUTE`,
   // 11 Dec layout), whose garment column sits beside the rail and panel.
-  const phoneStage =
-    stageWidth < COMPACT_STAGE_WIDTH &&
-    typeof window !== 'undefined' &&
-    window.innerWidth < 1024 &&
-    !document.documentElement.hasAttribute(STUDIO_WIDE_ATTRIBUTE)
+  // Both from state, not read from the page in render: the studio marks
+  // itself wide in an effect, after this has rendered (review of #556).
+  const phoneStage = stageWidth < COMPACT_STAGE_WIDTH && !lgUp && !studioWide
   // A still of the figure frames it head to about the knees, round what it
   // wears, measured as it stands (`figureStillSeat`); the preset seat is the
   // fallback until there is a figure wearing something.
