@@ -102,8 +102,10 @@ export function studioSectionClass({ drawInFlow = false }: { drawInFlow?: boolea
  * pass), so the header never grows or reflows when a save starts or ends.
  */
 export function saveIndicatorClass() {
-  // On a phone it may shorten ("Saved at 4…") so the design's name keeps room beside it (MVP pass, 8 Dec).
-  return 'flex h-9 w-[11rem] max-w-full shrink-0 max-sm:w-auto max-sm:min-w-12 max-sm:shrink items-center gap-1 overflow-hidden font-body text-xs'
+  // On a phone it is said, not shown (header overlap, 12 Dec): the Save
+  // button beside it shows the state as an icon, so Save, Undo, Redo and
+  // Publish fit one row at 360 px.
+  return 'flex h-9 w-[11rem] max-w-full shrink-0 items-center gap-1 overflow-hidden font-body text-xs max-sm:sr-only'
 }
 
 /**
@@ -119,14 +121,20 @@ export function studioHeaderClass() {
   return 'pointer-events-auto flex shrink-0 flex-wrap items-center gap-1 border-b border-flv-line bg-flv-paper px-2 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1 lg:absolute lg:inset-x-0 lg:top-0 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] lg:items-center lg:gap-x-4 lg:gap-y-1 lg:px-3 lg:py-1.5'
 }
 
-/** The bar's left: the way out, the design's name and its save state. */
+/**
+ * The bar's left: the way out, the design's name and its save state. On a
+ * phone it never gets narrower than its controls and the name's floor
+ * (header overlap, 12 Dec): where the row is too narrow (320 px) history
+ * and Publish wrap below it instead of sliding under Save.
+ */
 export function studioBarStartClass() {
-  return 'flex min-w-0 flex-1 items-center gap-2'
+  return 'flex min-w-0 flex-1 items-center gap-2 max-sm:min-w-min max-sm:gap-1'
 }
 
 /** History and the step's buttons: the end of the one row on a phone, the bar's middle and right at lg. */
 export function studioBarEndClass() {
-  return 'flex shrink-0 items-center gap-1 lg:contents'
+  // Wrapped below the name at 320 px, it keeps to the right, where it is on one row.
+  return 'flex shrink-0 items-center gap-1 max-sm:ml-auto lg:contents'
 }
 
 /**

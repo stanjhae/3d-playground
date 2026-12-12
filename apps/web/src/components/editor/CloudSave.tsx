@@ -226,23 +226,15 @@ export function CloudSaveStatus() {
             'text-flv-accent': indicator.tone === 'problem',
           })}
         >
-          {/* A phone's bar is narrow: "Saved" there, the time in the tip, so the design's name has room (MVP pass, 8 Dec). */}
-          {indicator.label.startsWith('Saved at') ? (
-            <>
-              <span className="max-sm:hidden">{indicator.label}</span>
-              <span className="sm:hidden">Saved</span>
-            </>
-          ) : (
-            indicator.label
-          )}
+          {indicator.label}
         </span>
-        {/* Always laid out, empty or not, so the indicator keeps one height. A phone's studio bar shows the first line only; the whole of it is the title. */}
+        {/* Always laid out, empty or not, so the indicator keeps one height. The whole of it is the title. */}
         <span className="min-h-[1.2em] truncate text-[11px] text-flv-muted max-sm:hidden">{indicator.detail}</span>
       </span>
-      {/* The slot is kept even when hidden, for the same reason. */}
+      {/* The slot is kept even when hidden, for the same reason. On a phone the Save button sends what is waiting instead. */}
       <button
         type="button"
-        className={cn('inline-flex min-h-9 shrink-0 items-center px-1.5 font-body text-xs text-flv-ink underline underline-offset-2 hover:text-flv-accent', { 'invisible max-sm:hidden': !indicator.canRetryNow })}
+        className={cn('inline-flex min-h-9 shrink-0 items-center px-1.5 font-body text-xs text-flv-ink underline underline-offset-2 hover:text-flv-accent', { invisible: !indicator.canRetryNow }, 'max-sm:hidden')}
         tabIndex={indicator.canRetryNow ? undefined : -1}
         aria-hidden={indicator.canRetryNow ? undefined : true}
         onClick={() => {
