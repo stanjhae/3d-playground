@@ -172,7 +172,7 @@ test('the review says who can vote, and a link-only publish says it takes no vot
   await page.getByPlaceholder('Your text').press('Enter')
   await expectSaved({ page })
   await openPanel({ page, name: 'Publish' })
-  await expect(page.locator('[data-hint-for="publishing"]')).toBeVisible()
+  await expect(page.locator('[data-hint-for="publish"]')).toBeVisible()
   await page.getByRole('button', { name: 'Publish…' }).click()
 
   // Named from its own words, not "Untitled tee".
@@ -191,7 +191,7 @@ test('the review says who can vote, and a link-only publish says it takes no vot
   await expect(live.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Design name' })).toHaveValue('Queen tee')
   // Published, so "Private until you publish" has gone.
-  await expect(page.locator('[data-hint-for="publishing"]')).toHaveCount(0)
+  await expect(page.locator('[data-hint-for="publish"]')).toHaveCount(0)
 
   await live.getByRole('button', { name: 'Put it in Vote' }).click()
   await expect(live).toHaveAttribute('data-audience', 'public')
