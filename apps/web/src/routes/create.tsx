@@ -852,7 +852,6 @@ function AtelierHome() {
                   aria-keyshortcuts={IS_APPLE_KEYBOARD ? 'Meta+K' : 'Control+K'}
                   data-tip="Search commands"
                   data-shortcut={STUDIO_SHORTCUT.palette}
-                  data-hint-anchor="commands"
                   onClick={() => useCommandPalette.getState().setOpen({ open: true })}
                   // A phone's one-row bar has no room: search is under More in the tool bar there.
                   className="inline-flex min-h-11 min-w-11 items-center justify-center text-flv-muted hover:text-flv-accent max-sm:hidden"

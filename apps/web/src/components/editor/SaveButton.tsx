@@ -72,8 +72,6 @@ export function SaveButton({ className }: { className?: string }) {
       type="button"
       data-save-button
       data-save-mark={mark}
-      // On a phone the hint about saving points here: the state beside it is not shown there.
-      data-hint-anchor="saving"
       disabled={pressed === 'waiting'}
       onClick={() => {
         setPressed('waiting')
