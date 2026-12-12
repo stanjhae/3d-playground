@@ -425,6 +425,89 @@ test('every corner handle a pocket near the side seam shows in the 3/4 view resi
   }
 })
 
+test('a pinch whose first finger lands on a pocket’s corner handle zooms the garment, and leaves the pocket as it was (review of #556)', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-handle-pinch' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+  const pocketWidth = async () => {
+    await expectSaved({ page })
+    const designId = new URL(page.url()).searchParams.get('cloud')!
+    return page.evaluate(async (id) => {
+      const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
+      const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+      return ((await response.json()).head?.content?.trims?.pockets as { w: number }[] | undefined)?.[0]?.w ?? null
+    }, designId)
+  }
+
+  // Enter on Add pocket puts one on the chest (a tap would wait for a tap on the garment).
+  await chooseTool({ page, tool: 'Pockets & buttons' })
+  await page.getByTestId('garment-trims').getByRole('button', { name: 'Add pocket' }).focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(pocketWidth, { timeout: 30_000 }).not.toBeNull()
+  const width = (await pocketWidth())!
+  const garment = page.getByRole('radio', { name: '3D view' })
+
+  if (await garment.isVisible()) {
+    await garment.tap()
+  }
+
+  await page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Front' }).tap()
+  await stageStill({ page })
+  const handles = page.locator('[data-resize-handle]:visible')
+  await expect.poll(() => handles.count(), { timeout: 30_000 }).toBe(4)
+  const centres = () =>
+    handles.evaluateAll((each) =>
+      each.map((element) => {
+        const rect = element.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }),
+    )
+  // How wide the front is on screen, and where its middle is.
+  const front = async () => {
+    const [left, right] = [await clothPoint({ page, panel: 'front', x: 0.2, y: 0.5 }), await clothPoint({ page, panel: 'front', x: 0.8, y: 0.5 })]
+    return { width: Math.abs(right!.x - left!.x), middle: (left!.x + right!.x) / 2 }
+  }
+  const before = await centres()
+  const frontBefore = await front()
+
+  // Finger one on the top-left handle, finger two on the cloth below right; they close in.
+  // (A phone's seat is already the orbit's nearest, so the pinch zooms out.)
+  const one = before[0]!
+  const two = { x: before[2]!.x + 80, y: before[2]!.y + 100 }
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: one.x, y: one.y, id: 1 }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: one.x, y: one.y, id: 1 }, { x: two.x, y: two.y, id: 2 }] })
+  for (let step = 1; step <= 12; step += 1) {
+    const by = step * 4
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [
+        { x: one.x + by, y: one.y + by, id: 1 },
+        { x: two.x - by, y: two.y - by, id: 2 },
+      ],
+    })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+  await stageStill({ page })
+
+  // Zoomed out, not turned: every handle still in view and level, the front narrower on screen round the same middle.
+  await expect(handles).toHaveCount(4)
+  const after = await centres()
+  const tilt = (at: { x: number; y: number }[]) => (at[1]!.y - at[0]!.y) / Math.max(1, at[1]!.x - at[0]!.x)
+  expect(Math.abs(tilt(after) - tilt(before))).toBeLessThan(0.15)
+  const frontAfter = await front()
+  expect(frontAfter.width).toBeLessThan(frontBefore.width * 0.8)
+  expect(Math.abs(frontAfter.middle - frontBefore.middle)).toBeLessThan(frontBefore.width * 0.25)
+  // The pocket keeps its size: the handle let go without a resize.
+  expect(await pocketWidth()).toBe(width)
+})
+
 test('two fingers on a selected mark on a 2D panel resize and turn it, as one undo step; with Draw they leave it and no stroke', async ({ page }) => {
   test.setTimeout(150_000)
   const email = newEmail({ label: 'touch-panel-pinch' })
