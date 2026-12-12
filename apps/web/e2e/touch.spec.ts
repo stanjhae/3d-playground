@@ -939,6 +939,51 @@ test('a design of yours just published shows that its pictures are being made, t
   await expect(row.locator('[data-picture-pending]')).toHaveCount(0)
 })
 
+test('an info note opens inside the screen and the tool panel, on a phone and in the wide layout (review of #556)', async ({ page }) => {
+  test.setTimeout(120_000)
+  const email = newEmail({ label: 'touch-infotip' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+  await chooseTool({ page, tool: 'Graphics' })
+  await page.locator('button[draggable="true"]').first().tap()
+
+  // The wide layout from 768 px: its tool panel scrolls, and clipped the note at its left edge.
+  for (const [width, name] of [
+    [360, 'About Keep proportions'],
+    [360, 'About Printed size'],
+    [820, 'About Keep proportions'],
+    [820, 'About Printed size'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 760 })
+    const button = page.getByRole('button', { name, exact: true })
+    await button.scrollIntoViewIfNeeded()
+    await button.tap()
+    const note = page.locator('[data-info-tip]')
+    await expect(note).toBeVisible()
+    // Wholly on screen, and not cut off by the scrolling sheet it sits in.
+    const box = await note.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      let clip = { left: 0, right: window.innerWidth }
+
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (getComputedStyle(parent).overflowX !== 'visible') {
+          const bounds = parent.getBoundingClientRect()
+          clip = { left: Math.max(clip.left, bounds.left), right: Math.min(clip.right, bounds.right) }
+        }
+      }
+
+      return { left: rect.left, right: rect.right, clip }
+    })
+    expect(box.left, `${name} at ${width} px`).toBeGreaterThanOrEqual(box.clip.left)
+    expect(box.right, `${name} at ${width} px`).toBeLessThanOrEqual(box.clip.right)
+    await button.tap()
+    await expect(note).toHaveCount(0)
+  }
+})
+
 test('on a phone the command search shows no key badges and no keyboard shortcuts entry', async ({ page }) => {
   // Client clip 7 (11 Dec): hide keyboard shortcuts on mobile.
   test.setTimeout(150_000)

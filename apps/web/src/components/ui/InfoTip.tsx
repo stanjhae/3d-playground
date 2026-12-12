@@ -1,7 +1,11 @@
 import { Info } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { cn } from '../../lib/cn'
+import { notePlace } from '../../lib/note-place'
+
+/** The note's width (Tailwind's `w-60`), narrowed only where there is less room. */
+const NOTE_WIDTH_PX = 240
 
 /**
  * A small "i" that explains a term (client photo 10, 11 Dec: "Printed size"
@@ -17,6 +21,29 @@ export function InfoTip({ label, children, className }: { label: string; childre
   const open = pinned || hovered
   const noteId = useId()
   const frame = useRef<HTMLSpanElement>(null)
+  const note = useRef<HTMLSpanElement>(null)
+  const [place, setPlace] = useState<{ left: number; width: number } | null>(null)
+
+  // Kept inside the screen and whatever scrolling panel clips it, whichever
+  // side its button is on (review of #556). Measured before it is painted.
+  useLayoutEffect(() => {
+    if (!open || !frame.current || !note.current) {
+      setPlace(null)
+      return
+    }
+
+    const anchor = frame.current.getBoundingClientRect()
+    let bounds = { left: 0, right: document.documentElement.clientWidth || window.innerWidth }
+
+    for (let parent = frame.current.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowX !== 'visible') {
+        const box = parent.getBoundingClientRect()
+        bounds = { left: Math.max(bounds.left, box.left), right: Math.min(bounds.right, box.right) }
+      }
+    }
+
+    setPlace(notePlace({ anchor, bounds, width: NOTE_WIDTH_PX }))
+  }, [open])
 
   useEffect(() => {
     if (!pinned) {
@@ -75,9 +102,11 @@ export function InfoTip({ label, children, className }: { label: string; childre
       </button>
       {open ? (
         <span
+          ref={note}
           id={noteId}
           role="note"
           data-info-tip
+          style={place ? { left: place.left, width: place.width, right: 'auto' } : undefined}
           className="absolute top-full right-0 z-30 w-60 rounded-lg border border-flv-line bg-white p-3 font-body text-xs leading-relaxed text-flv-ink shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
         >
           {children}
