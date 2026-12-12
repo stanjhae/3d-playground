@@ -113,6 +113,9 @@ test('the Draw tip never covers a control such as Publish', async ({ page }) => 
   await expect(hint).toContainText('Draw on a flat side')
   // Placement settles on the next frame.
   await page.waitForTimeout(500)
+  // Docked, it follows the panel (12 Dec) and may be below the column's fold: its box then
+  // lies over the Layers dock while clipped. Bring it into view, as anyone reading it would.
+  await hint.scrollIntoViewIfNeeded()
   const covered = await hint.evaluate((card) => {
     const box = card.getBoundingClientRect()
     return [...document.querySelectorAll('button, [role="switch"], a[href], input')]
