@@ -237,6 +237,27 @@ describe('friction from the 11 Dec client round', () => {
     expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toHaveLength(1)
   })
 
+  test('a word left when the tab is hidden counts once, also after coming back and leaving it (review of #556)', () => {
+    withWindow()
+    const { sent, store } = setup()
+    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: 'Hello' })
+    const hide = (hidden: boolean) => {
+      Object.assign(document, { hidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    hide(true)
+    hide(false)
+    // Back on the tab: anything at all changes, then the word is left on another tool.
+    store.setState({ textFace: 'serif' })
+    store.setState({ designTool: 'graphics' })
+    expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toHaveLength(1)
+
+    // A new word, armed afresh and left, is a new one.
+    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: 'Again' })
+    store.setState({ designTool: 'graphics' })
+    expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toHaveLength(2)
+  })
+
   function withWindow() {
     class FakeElement {
       tagName: string
@@ -290,6 +311,26 @@ describe('friction from the 11 Dec client round', () => {
     clock.advance(FRICTION.orbitThrottleMs)
     drag(garment)
     expect(count()).toBe(2)
+  })
+
+  test('a drag on the empty stage round the garment is not draw_on_orbit (review of #556)', () => {
+    const { FakeElement, pointer } = withWindow()
+    const { sent, store } = setup()
+    // The canvas's cloth lookup: cloth only left of x = 100.
+    const garment = Object.assign(new FakeElement('CANVAS', ['data-engine']), {
+      flvPanelPointAt: (x: number) => (x < 100 ? { panel: 'front', x: 0.5, y: 0.5 } : null),
+    })
+    const drag = (from: number) => {
+      pointer('pointerdown', garment, from)
+      pointer('pointermove', garment, from + FRICTION.orbitDragPx + 1)
+      pointer('pointerup', garment, from + FRICTION.orbitDragPx + 1)
+    }
+    const count = () => sent.filter(({ name }) => name === 'draw_on_orbit').length
+    store.setState({ designTool: 'draw', cameraPreset: 'orbit' })
+    drag(300)
+    expect(count()).toBe(0)
+    drag(10)
+    expect(count()).toBe(1)
   })
 
   test('the 3D canvas is told from the flat sides by three.js’s own mark', () => {

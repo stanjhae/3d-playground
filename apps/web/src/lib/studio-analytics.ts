@@ -127,6 +127,17 @@ export function isGarmentCanvas(target: EventTarget | null) {
   return typeof Element !== 'undefined' && target instanceof Element && target.tagName === 'CANVAS' && target.hasAttribute('data-engine')
 }
 
+/**
+ * Whether a press on the 3D canvas landed on the garment's cloth, not the
+ * empty stage round it (review of #556: draw_on_orbit counted drags on empty
+ * canvas). The canvas carries the cloth lookup (`flvPanelPointAt`,
+ * `ClothDropTarget`); without it, the press counts as before.
+ */
+export function pressOnCloth(event: { target: EventTarget | null; clientX: number; clientY: number }) {
+  const probe = (event.target as { flvPanelPointAt?: (x: number, y: number) => unknown } | null)?.flvPanelPointAt
+  return typeof probe !== 'function' || probe(event.clientX, event.clientY) != null
+}
+
 type StoreLike = {
   getState: () => Record<string, unknown>
   setState: (partial: Record<string, unknown>) => void
@@ -173,6 +184,9 @@ export function installStudioAnalytics({
   // A word armed for Tap to place, and whether it (or any word) was placed since.
   let armed = textArmed(state)
   let placed = false
+  // This arming's text_place_abandoned already went, when the page was hidden:
+  // coming back to the same word and leaving it is not a second one (review of #556).
+  let abandonSent = false
   let orbitPress: { x: number; y: number; pointerId: number } | null = null
   let orbitSentAt: number | null = null
 
@@ -282,11 +296,12 @@ export function installStudioAnalytics({
   const leaveArmed = (next: Record<string, unknown> | null) => {
     const wordLeft = next === null || (typeof next.typeDraft === 'string' && next.typeDraft.trim().length > 0)
 
-    if (armed && !placed && wordLeft) {
+    if (armed && !placed && wordLeft && !abandonSent) {
       send('text_place_abandoned')
     }
 
     armed = false
+    abandonSent = false
   }
 
   const unsubscribe = store.subscribe((next, previous) => {
@@ -299,6 +314,7 @@ export function installStudioAnalytics({
     if (nowArmed && !armed) {
       armed = true
       placed = false
+      abandonSent = false
     } else if (!nowArmed && armed) {
       leaveArmed(next)
     }
@@ -310,7 +326,7 @@ export function installStudioAnalytics({
   const onPointerDown = (event: PointerEvent) => {
     onInput()
     orbitPress =
-      event.pointerType !== 'touch' && isGarmentCanvas(event.target) && drawsOnOrbit(store.getState())
+      event.pointerType !== 'touch' && isGarmentCanvas(event.target) && drawsOnOrbit(store.getState()) && pressOnCloth(event)
         ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId }
         : null
   }
@@ -336,8 +352,11 @@ export function installStudioAnalytics({
     if (typeof document !== 'undefined' && document.hidden) {
       closeTool()
 
-      if (armed) {
-        leaveArmed(null)
+      // The last chance to send it (the tab may never come back), but the
+      // word stays armed: coming back and leaving it later is the same one.
+      if (armed && !placed && !abandonSent) {
+        send('text_place_abandoned')
+        abandonSent = true
       }
     }
   }

@@ -66,8 +66,8 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | `pattern_edit_refused` | A pattern edit that couldn't be sewn |
 | `design_limit_reached` (`source`) | A create refused because the account has 20 designs |
 | `sketch_refused` (`reason`) | Draw a garment refused the outline and the person stopped to read why (above). By `reason`, the refusals people meet most |
-| `draw_on_orbit` | With Draw on and the 3D view on Orbit, a mouse drag of 6 px or more on the 3D garment: it turns the garment instead of drawing (the client's clip 2, 11 Dec). At most one per 10 s. Touch draws on Orbit, so it's mouse only |
-| `text_place_abandoned` | A word typed with Tap to place on, then left unplaced: Tap to place switched off, another tool or step, or the page hidden, with the word still in the box (the client's clip 3). Placing it, by tap or Add, or clearing the box isn't |
+| `draw_on_orbit` | With Draw on and the 3D view on Orbit, a mouse drag of 6 px or more that starts on the 3D garment's cloth, not the empty stage round it: it turns the garment instead of drawing (the client's clip 2, 11 Dec). At most one per 10 s. Touch draws on Orbit, so it's mouse only. Before the review fixes of 12 Dec, drags on the empty stage counted too |
+| `text_place_abandoned` | A word typed with Tap to place on, then left unplaced: Tap to place switched off, another tool or step, or the page hidden, with the word still in the box (the client's clip 3). Placing it, by tap or Add, or clearing the box isn't. Once per armed word: hiding the tab, coming back and then leaving the same word counts once (before the review fixes of 12 Dec it counted twice) |
 
 ## Suggested funnels and insights
 

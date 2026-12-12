@@ -8,6 +8,11 @@
 - **Tap to place on a phone:** a tap that slides a few pixels or rests a moment still places the word (a finger gets more room than a mouse). A press that places nothing keeps the word waiting and says why on the stage and to screen readers.
 - **Yours on Vote:** a design whose pictures are still being made shows "Pictures are being made" instead of a broken picture, and its picture once they are, without a reload.
 - **`sketch_refused`** is sent only once the drawing has been still for 2.5 s, not while a slow outline is drawn; "too few points" only if the drawing closes on it.
+- **A pinch that starts on a 3D corner handle** zooms the garment, as any pinch does, instead of turning it; the resize it began is dropped, with nothing to undo.
+- **Info notes ("i")** stay inside the screen and the tool panel; in the wide layout the Keep proportions note was cut off at the panel's left edge.
+- **When a design joins Ranking** is said the same everywhere: its first counted vote or matchup. Yours on Vote says "In Vote and Ranking" for a design ranked by a matchup alone.
+- **The 3D stage** follows the studio's wide layout from state, so the camera never keeps a phone's seat once the studio turns wide.
+- **`text_place_abandoned`** counts a word once even after a tab switch; **`draw_on_orbit`** counts only drags that start on the garment, not on the empty stage.
 
 ### Changed (client feedback, phone clips of 11 Dec)
 - **Landing tee:** a picked logo drags at once under a finger and keeps following past the tee. Remove has its own place, apart from Smaller / Larger.
