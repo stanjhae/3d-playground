@@ -460,9 +460,11 @@ test('a finger dragging a corner handle on the 3D garment resizes the selected g
   await expect.poll(async () => (await scale())!, { timeout: 30_000 }).toBeCloseTo(before, 4)
 })
 
-test('every corner handle a pocket near the side seam shows in the 3/4 view resizes it (review of #556)', async ({ page }) => {
+test('every corner handle a pocket near the side seam shows in the 3/4 view resizes it (review of #556)', async ({ page }, testInfo) => {
   // Its far corners are round the side: the handles on the near ones were drawn, but a press did nothing.
   test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+  // The pocket's place (SIDE_SEAM_STEPS) is where the phone's 3/4 view half-hides it; the iPad's wide layout frames the garment differently.
+  test.skip(testInfo.project.name !== 'chromium-touch', 'Phone-sized only')
   test.setTimeout(180_000)
   const email = newEmail({ label: 'touch-pocket-corner' })
   emails.push(email)
