@@ -1,7 +1,7 @@
 import type { CanonicalPattern, PatternButton, PatternPocket } from '../pattern/pattern-document.ts'
 import { expandPieces } from '../pattern/mirror.ts'
 import type { PatternTemplate } from '../pattern/templates.ts'
-import { type GarmentTrims, isLabel } from './garment-trims.ts'
+import { EYELET_MM, type GarmentTrims, isLabel } from './garment-trims.ts'
 
 /**
  * Trims anywhere on a garment's own pattern, for the pattern download
@@ -11,7 +11,8 @@ import { type GarmentTrims, isLabel } from './garment-trims.ts'
  * A panel point lands in the panel's print frame the way a drape prints
  * (`pattern-scene.ts`): the print's own part of the frame, else the whole.
  * The collar is left to the spec sheet: it's swept, not cut from a piece;
- * so is a woven label, which is bought in.
+ * so is a woven label, which is bought in, and a zip or belt loops. A
+ * drawstring's eyelets are marked where they're punched, as buttons are.
  */
 export function patternWithGarmentTrims({ template, pattern, trims }: { template: PatternTemplate; pattern: CanonicalPattern; trims: GarmentTrims }): CanonicalPattern {
   const pieces = expandPieces({ pattern })
@@ -56,6 +57,15 @@ export function patternWithGarmentTrims({ template, pattern, trims }: { template
     const spot = onPiece(button.panel, button.x, button.y)
     return spot ? [{ id: button.id, piece: spot.id, x: spot.x, y: spot.y, size: button.size }] : []
   })
+  const frameWidth = (panel: string) => template.printFrames?.[panel]?.width ?? template.frames[panel]?.width ?? 1
+
+  for (const drawstring of (trims.fittings ?? []).filter((fitting) => fitting.kind === 'drawstring')) {
+    ;[-1, 1].forEach((side, k) => {
+      // The eyelets are the gap apart in the piece's own millimetres.
+      const spot = onPiece(drawstring.panel, drawstring.x + (side * drawstring.w) / 2 / frameWidth(drawstring.panel), drawstring.y)
+      if (spot) buttons.push({ id: `${drawstring.id}-eyelet-${k + 1}`, piece: spot.id, x: spot.x, y: spot.y, size: EYELET_MM })
+    })
+  }
 
   if (pockets.length === 0 && buttons.length === 0) {
     return pattern

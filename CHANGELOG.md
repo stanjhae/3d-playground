@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added (client feedback, 12 Dec: more trims in 3D)
+- **Drawstrings, zips and belt loops** in Pockets & buttons, under "Drawstrings, zips & loops". A **drawstring** is two metal eyelets with cords hanging in a slight bow, ending in metal tips; cord colour, length and the eyelets' gap are yours. A **zip** is a stitched tape with metal teeth (or teeth in the tape's colour), stops, a slider and its pull; it runs down (a front zip) or across (a pocket zip), and its length changes. **Belt loops** are a set evenly spaced across a waist, standing off the cloth with bar tacks, 2 to 8 of them, in the garment's cloth or their own colour.
+- Each is tapped on (a drawstring or belt loops go to the top of that side's cloth, centred: a hoodie's neckline, a trouser waist), dragged to move, resized by its corner on a flat side or in 3D, or with **Smaller** / **Larger** and its size fields. Offered where they make sense: drawstrings on the hoodie and trousers, belt loops on the trousers, a zip on anything (the shorts suit's waist is under its jacket, so not yet there).
+- They save with the design (`trims.fittings`, left out when there are none, so older designs read as before), show on Vote and the share page, go into the GLB download, captures and the spec sheet, and the pattern download marks a drawstring's eyelets.
+
 ### Changed (client feedback, phone clips of 11 Dec)
 - **Landing tee:** a picked logo drags at once under a finger and keeps following past the tee. Remove has its own place, apart from Smaller / Larger.
 - **Draw on the 3D garment:** choosing Draw on Orbit turns to the nearest fixed view. By touch, one finger draws and two fingers turn. A line on the stage says so.

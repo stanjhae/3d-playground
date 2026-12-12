@@ -9,7 +9,7 @@ import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { usePrintUnit } from '../../lib/print-units'
 import { legibilityNote, letterHeightCm, panelPrintSize, smallestLegibleTextScale } from '../../lib/print-resolution'
 import { announce } from '../../lib/studio-announcer'
-import { type GarmentButton, type GarmentPocket, type GarmentTrims, editTrims, fallbackPanelScale, resizeTrimFromCorner, trimCornerPoints, trimName, type TrimEdit } from '../../lib/trims/garment-trims'
+import { type GarmentTrims, type PlacedTrim, editTrims, fallbackPanelScale, fittingWords, isFitting, placedTrims, resizeTrimFromCorner, trimCornerPoints, trimName, type TrimEdit } from '../../lib/trims/garment-trims'
 import { useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
 import { CornerHandles, type CornerDrag, type HandleTarget } from './CornerHandles'
 import { buildSurface } from './garment-surface'
@@ -27,7 +27,7 @@ function resizableLayer({ document, layerId }: { document: DesignDocument; layer
 
 /** The trim picked in the Trims tool, if it is a pocket or a button. */
 function pickedTrim({ trims, id }: { trims: GarmentTrims | undefined; id: string | null }) {
-  return id ? ([...(trims?.pockets ?? []), ...(trims?.buttons ?? [])].find((entry) => entry.id === id) ?? null) : null
+  return id ? (placedTrims(trims).find((entry) => entry.id === id) ?? null) : null
 }
 
 /**
@@ -99,7 +99,7 @@ export default function StudioResizeHandles({
   // What the drag started from, and its last edit.
   const held = useRef<
     | { kind: 'layer'; layer: PlaceableLayer; least?: number }
-    | { kind: 'trim'; entry: GarmentPocket | GarmentButton; trims: GarmentTrims | undefined; corner: number; last: TrimEdit | null }
+    | { kind: 'trim'; entry: PlacedTrim; trims: GarmentTrims | undefined; corner: number; last: TrimEdit | null }
     | null
   >(null)
 
@@ -180,7 +180,7 @@ export default function StudioResizeHandles({
       const result = state.editGarmentTrims({ edit: drag.last })
       const name = trimName({ trims: state.document.trims, id: drag.entry.id })
       const after = pickedTrim({ trims: useEditorStore.getState().document.trims, id: drag.entry.id })
-      const size = after ? ('w' in after ? `${(after.w / 10).toFixed(1)} by ${(after.h / 10).toFixed(1)} cm` : `${(after.size / 10).toFixed(1)} cm across`) : ''
+      const size = after ? (isFitting(after) ? fittingWords(after) : 'w' in after ? `${(after.w / 10).toFixed(1)} by ${(after.h / 10).toFixed(1)} cm` : `${(after.size / 10).toFixed(1)} cm across`) : ''
       announce({ message: result.ok ? `${name} ${size}.` : result.reason })
     }
   }

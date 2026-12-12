@@ -4,7 +4,8 @@ import { describe, expect, test } from 'vitest'
 
 import { templateForGarment } from '../template-manifest'
 import { findNeckline } from './neckline'
-import { type GarmentPocket, type PocketLook, TRIM_PRESETS, type TrimPresetId } from './garment-trims'
+import { type GarmentFitting, type GarmentPocket, type PocketLook, TRIM_PRESETS, type TrimPresetId, fittingDefaults, fittingSpot } from './garment-trims'
+import { buildFitting } from './fitting-geometry'
 import { createSurfaceMap, type SurfacePart } from './surface-map'
 import { BUTTON_PROFILE, buildPocket, buttonShapes } from './trim-geometry'
 
@@ -174,4 +175,79 @@ describe('pockets and buttons that look made (6.2)', () => {
     const shapes = buttonShapes()
     expect(shapes.shadow).toBeDefined()
   })
+})
+
+describe('drawstrings, zips and belt loops on the models (12 Dec)', () => {
+  async function onModel({ garmentId }: { garmentId: string }) {
+    const { manifest, parts } = await loadGarment({ garmentId })
+    const rects = Object.fromEntries(Object.values(manifest.regions).map((region) => [region.renderPanel, region.uv]))
+    const used = cloth(parts)
+    const map = createSurfaceMap({ parts: used, rects })
+    const scale = map.scale('front')!
+    const onCloth = (panel: string, x: number, y: number) => map.locate(panel, x, y) !== null
+    // As the studio places one: at the top of the front's cloth, centred.
+    const spot = (kind: GarmentFitting['kind']) => fittingSpot({ kind, garmentId, panel: 'front', centreX: 0.5, scale, onCloth })
+    const fitting = (kind: GarmentFitting['kind'], at: { x: number; y: number }): GarmentFitting => ({ id: kind, kind, panel: 'front', ...at, ...fittingDefaults({ kind, garmentId }) })
+    return { map, hosts: used.map(() => ({ extra: [] })), scale, spot, fitting }
+  }
+
+  test('a hoodie’s drawstring: two eyelets near the neckline and cords that hang their length down the front', async () => {
+    const { map, hosts, scale, spot, fitting } = await onModel({ garmentId: 'hoodie' })
+    const at = spot('drawstring')!
+    expect(at).not.toBeNull()
+    // Near the top of the front.
+    expect(at.y).toBeGreaterThan(0.6)
+    const drawstring = fitting('drawstring', at)
+    const built = buildFitting({ fitting: drawstring, scale, map, hosts })!
+    expect(built.eyelets).toHaveLength(2)
+    expect(built.aglets).toHaveLength(2)
+    expect(built.cord).not.toBeNull()
+    const eyelet = map.locate('front', at.x, at.y)!.point
+    const cord = built.cord!.getAttribute('position')
+    const ys = Array.from({ length: cord.count }, (_, k) => cord.getY(k))
+    // The cords fall most of their 24 cm below the eyelets, but no further.
+    const fall = eyelet[1] - Math.min(...ys)
+    expect(fall).toBeGreaterThan(0.17)
+    expect(fall).toBeLessThan(0.26)
+    // Light: a few thousand vertices for both cords.
+    expect(cord.count).toBeLessThan(4000)
+  }, 60_000)
+
+  test('a hoodie’s front zip: tape on the cloth, a tooth every 1.6 mm, stops, slider and pull', async () => {
+    const { map, hosts, scale, fitting } = await onModel({ garmentId: 'hoodie' })
+    const zip = fitting('zip', { x: 0.5, y: 0.45 })
+    expect(zip.across).toBeUndefined()
+    const built = buildFitting({ fitting: zip, scale, map, hosts })!
+    expect(built.cloth).not.toBeNull()
+    expect(built.teeth.length).toBeGreaterThan(zip.w / 1.6 - 20)
+    expect(built.metal).not.toBeNull()
+    // Stitched down both edges of the tape.
+    expect(built.dashes.length).toBeGreaterThan((zip.w / 4.6) * 1.6)
+    expect(built.shadow).not.toBeNull()
+  }, 60_000)
+
+  test('trousers’ belt loops at the waist: one strip per loop, bar-tacked at both ends', async () => {
+    const { map, hosts, scale, spot, fitting } = await onModel({ garmentId: 'trousers' })
+    const at = spot('belt-loops')!
+    expect(at.y).toBeGreaterThan(0.85)
+    const loops = fitting('belt-loops', at)
+    const built = buildFitting({ fitting: loops, scale, map, hosts })!
+    expect(built.cloth).not.toBeNull()
+    expect(built.dashes).toHaveLength(4 * (loops.count ?? 0))
+    // Standing off the cloth in the middle for a belt.
+    const loop = built.cloth!.getAttribute('position')
+    expect(loop.count).toBeGreaterThan(0)
+    // A drawstring at the trousers' waist too.
+    const drawstring = buildFitting({ fitting: fitting('drawstring', spot('drawstring')!), scale, map, hosts })!
+    expect(drawstring.eyelets).toHaveLength(2)
+  }, 60_000)
+
+  test('off the cloth, nothing is built', async () => {
+    const { map, hosts, scale, fitting } = await onModel({ garmentId: 'trousers' })
+    // Somewhere on the front's panel with no cloth (between the legs, or past the edge).
+    const grid = Array.from({ length: 400 }, (_, k) => ({ x: (k % 20) / 20 + 0.025, y: Math.floor(k / 20) / 20 + 0.025 }))
+    const bare = grid.find((at) => map.locate('front', at.x, at.y) === null)!
+    expect(bare).toBeDefined()
+    expect(buildFitting({ fitting: fitting('zip', bare), scale, map, hosts })).toBeNull()
+  }, 60_000)
 })

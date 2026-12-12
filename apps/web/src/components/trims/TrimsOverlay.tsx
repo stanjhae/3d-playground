@@ -5,23 +5,33 @@ import { useEditorStore } from '../../lib/editor-store'
 import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketOutline, pocketStitchRuns } from '../../lib/pattern/trims'
 import { announce } from '../../lib/studio-announcer'
 import {
+  EYELET_MM,
   type GarmentButton,
-  type GarmentPocket,
+  type GarmentFitting,
+  LOOP_WIDE_MM,
   type PanelScale,
+  type PlacedTrim,
+  ZIP_TAPE_MM,
+  beltLoopOffsets,
   cornerRatio,
   describeGarmentTrim,
   editTrims,
+  fittingReachMm,
+  fittingWords,
+  isFitting,
   isLabel,
+  isPocket,
   newTrimId,
-  placePocketEdit,
   placedName,
-  pocketHalfExtent,
+  placedTrims,
   resizeTrimFromCorner,
+  scaleFitting,
+  trimBox,
   trimCornerPoints,
   trimName,
 } from '../../lib/trims/garment-trims'
 import { useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
-import { panelLabelOf, usePanelScale } from './trim-scale'
+import { panelLabelOf, placeTrim, usePanelScale } from './trim-scale'
 
 /**
  * Trims anywhere on a flat side (`PaintCanvas`): each pocket drawn with its
@@ -37,11 +47,11 @@ type Drag = {
   id: string
   pointerId: number
   mode: 'move' | 'resize'
-  /** The panel point under the pointer at the start, and the trim's centre then. */
+  /** The panel point under the pointer at the start, and the trim's place then. */
   start: { x: number; y: number }
-  origin: { x: number; y: number; w: number; h: number; size: number }
+  origin: { x: number; y: number }
   /** The trim as it was at the press. */
-  entry: GarmentPocket | GarmentButton
+  entry: PlacedTrim
   moved: boolean
 }
 
@@ -66,8 +76,9 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
   const [, redraw] = useState(0)
   const pockets = (trims?.pockets ?? []).filter((pocket) => pocket.panel === panel)
   const buttons = (trims?.buttons ?? []).filter((button) => button.panel === panel)
+  const fittings = (trims?.fittings ?? []).filter((fitting) => fitting.panel === panel)
 
-  if (patterned || (!active && pockets.length === 0 && buttons.length === 0)) {
+  if (patterned || (!active && pockets.length === 0 && buttons.length === 0 && fittings.length === 0)) {
     return null
   }
 
@@ -94,10 +105,7 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     const point = pointOf(event)
     const id = newTrimId({ trims: stored, kind: placing })
     const preset = useTrimPlacing.getState().preset
-    const ok = commit(
-      placing === 'pocket' ? placePocketEdit({ id, panel, ...point, scale, preset }) : { type: 'addButton', id, panel, ...point, scale },
-      `${placedName({ kind: placing, preset })} added on ${panelLabelOf({ panel })}.`,
-    )
+    const ok = commit(placeTrim({ kind: placing, id, panel, at: point, scale, preset }), `${placedName({ kind: placing, preset })} added on ${panelLabelOf({ panel })}.`)
     useTrimPlacing.setState({ kind: null, preset: null })
 
     if (ok) {
@@ -105,7 +113,7 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     }
   }
 
-  function startDrag(event: ReactPointerEvent<HTMLElement>, entry: GarmentPocket | GarmentButton, mode: Drag['mode']) {
+  function startDrag(event: ReactPointerEvent<HTMLElement>, entry: PlacedTrim, mode: Drag['mode']) {
     if (!active || placing || event.button > 0) {
       return
     }
@@ -115,13 +123,12 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     ;(event.currentTarget.closest('[data-garment-trim]') as HTMLElement | null)?.focus({ preventScroll: true })
     store().selectTrim({ trimId: entry.id })
     event.currentTarget.setPointerCapture(event.pointerId)
-    const pocket = 'w' in entry ? entry : null
     dragRef.current = {
       id: entry.id,
       pointerId: event.pointerId,
       mode,
       start: pointOf(event),
-      origin: { x: entry.x, y: entry.y, w: pocket?.w ?? 0, h: pocket?.h ?? 0, size: 'size' in entry ? entry.size : 0 },
+      origin: { x: entry.x, y: entry.y },
       entry,
       moved: false,
     }
@@ -146,7 +153,7 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     const anchor = mm(trimCornerPoints({ entry: drag.entry, scale })[(HANDLE_CORNER + 2) % 4]!)
     const from = mm(drag.start)
     const to = mm(point)
-    const free = Boolean(event.shiftKey) && 'w' in drag.entry
+    const free = Boolean(event.shiftKey) && isPocket(drag.entry)
     const axis = (key: 'x' | 'y') => Math.abs(to[key] - anchor[key]) / Math.max(1e-6, Math.abs(from[key] - anchor[key]))
     return resizeTrimFromCorner({
       entry: drag.entry,
@@ -192,7 +199,7 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     }
 
     // The previewed trims, whole, as one step: a move, or a resize that keeps its corner.
-    const entry = [...(previewed?.pockets ?? []), ...(previewed?.buttons ?? [])].find((each) => each.id === drag.id)
+    const entry = placedTrims(previewed).find((each) => each.id === drag.id)
 
     if (!entry) {
       return
@@ -200,14 +207,16 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
 
     if (drag.mode === 'move') {
       commit({ type: 'move', id: drag.id, x: entry.x, y: entry.y, scale }, `${trimName({ trims: stored, id: drag.id })} moved.`)
-    } else if ('w' in entry) {
+    } else if (isFitting(entry)) {
+      commit({ type: 'fitting', id: drag.id, patch: { w: entry.w, ...(entry.h !== undefined ? { h: entry.h } : {}), x: entry.x, y: entry.y }, scale }, `${trimName({ trims: stored, id: drag.id })}: ${fittingWords(entry)}.`)
+    } else if (isPocket(entry)) {
       commit({ type: 'pocket', id: drag.id, patch: { w: entry.w, h: entry.h, x: entry.x, y: entry.y }, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.w / 10).toFixed(1)} by ${(entry.h / 10).toFixed(1)} cm.`)
     } else {
       commit({ type: 'button', id: drag.id, patch: { size: entry.size, x: entry.x, y: entry.y }, scale }, `${trimName({ trims: stored, id: drag.id })} ${(entry.size / 10).toFixed(1)} cm across.`)
     }
   }
 
-  function onKey(event: React.KeyboardEvent<HTMLElement>, entry: GarmentPocket | GarmentButton) {
+  function onKey(event: React.KeyboardEvent<HTMLElement>, entry: PlacedTrim) {
     if (!active || event.metaKey || event.ctrlKey || event.altKey) {
       return
     }
@@ -226,7 +235,12 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
     } else if (event.key === '+' || event.key === '=' || event.key === '-' || event.key === '_') {
       const by = (event.key === '-' || event.key === '_' ? -1 : 1) * (event.shiftKey ? 10 : 'w' in entry ? 5 : 1)
 
-      if ('w' in entry) {
+      if (isFitting(entry)) {
+        const edit = scaleFitting({ fitting: entry, ratio: by > 0 ? 1 + Math.abs(by) / 50 : 1 / (1 + Math.abs(by) / 50), scale })
+        const result = editTrims({ trims: stored, edit })
+        const after = result.ok ? result.trims?.fittings?.find((each) => each.id === entry.id) : null
+        commit(edit, after ? `${name}: ${fittingWords(after)}.` : undefined)
+      } else if (isPocket(entry)) {
         commit({ type: 'pocket', id: entry.id, patch: { w: entry.w + by, h: entry.h + by }, scale }, `${name} ${((entry.w + by) / 10).toFixed(1)} cm wide.`)
       } else {
         commit({ type: 'button', id: entry.id, patch: { size: entry.size + by }, scale }, `${name} ${((entry.size + by) / 10).toFixed(1)} cm across.`)
@@ -267,7 +281,7 @@ export default function TrimsOverlay({ panel }: { panel: string }) {
         }
       }}
     >
-      {[...pockets, ...buttons].map((entry) => (
+      {[...pockets, ...buttons, ...fittings].map((entry) => (
         <TrimShape
           key={entry.id}
           entry={entry}
@@ -296,12 +310,13 @@ type ShapeHandlers = {
   onFocus: () => void
 }
 
-/** A pocket drawn with its stitch line, or a button as a disc, picked and dragged as one. */
-function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: { entry: GarmentPocket | GarmentButton; scale: PanelScale; selected: boolean; interactive: boolean; label: string } & ShapeHandlers) {
-  const pocket = 'w' in entry ? entry : null
-  const { hx, hy } = pocket ? pocketHalfExtent({ pocket, scale }) : { hx: (entry as GarmentButton).size / 2 / scale.mmX, hy: (entry as GarmentButton).size / 2 / scale.mmY }
+/** A pocket drawn with its stitch line, a button as a disc, a fitting as itself, picked and dragged as one. */
+function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: { entry: PlacedTrim; scale: PanelScale; selected: boolean; interactive: boolean; label: string } & ShapeHandlers) {
+  const pocket = isPocket(entry) ? entry : null
+  const fitting = isFitting(entry) ? entry : null
+  const box = trimBox({ entry, scale })
   const resize = (event: ReactPointerEvent<HTMLElement>) => handlers.onPointerDown(event, 'resize')
-  let art = null
+  let art = fitting ? <FittingArt fitting={fitting} selected={selected} /> : null
 
   if (pocket) {
     // Drawn in the pocket's own millimetres, as the pattern's pockets are.
@@ -337,7 +352,7 @@ function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: 
       aria-label={label}
       aria-pressed={selected}
       data-garment-trim={entry.id}
-      data-trim-kind={pocket ? 'pocket' : 'button'}
+      data-trim-kind={pocket ? 'pocket' : fitting ? fitting.kind : 'button'}
       onPointerDown={(event) => handlers.onPointerDown(event, 'move')}
       onPointerMove={handlers.onPointerMove}
       onPointerUp={handlers.onPointerUp}
@@ -348,15 +363,17 @@ function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: 
       className={cn(
         'absolute touch-none outline-none focus-visible:ring-2 focus-visible:ring-flv-accent focus-visible:ring-offset-1',
         interactive ? 'pointer-events-auto cursor-move' : 'pointer-events-none',
-        !pocket && 'rounded-full before:absolute before:-inset-2 before:content-[""] pointer-coarse:before:-inset-3',
+        !pocket && !fitting && 'rounded-full',
+        // A button or a thin fitting is small on the cloth: a larger invisible target around it for a finger.
+        !pocket && 'before:absolute before:-inset-2 before:content-[""] pointer-coarse:before:-inset-3',
         { 'ring-2 ring-flv-accent ring-offset-1': selected && !pocket },
       )}
       style={{
-        left: `${(entry.x - hx) * 100}%`,
-        top: `${(1 - entry.y - hy) * 100}%`,
-        width: `${hx * 200}%`,
-        height: `${hy * 200}%`,
-        ...(pocket ? {} : { background: `radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.35) 0 12%, ${(entry as GarmentButton).color} 13%)`, boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.35)' }),
+        left: `${box.left * 100}%`,
+        top: `${(1 - box.top) * 100}%`,
+        width: `${(box.right - box.left) * 100}%`,
+        height: `${(box.top - box.bottom) * 100}%`,
+        ...(pocket || fitting ? {} : { background: `radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.35) 0 12%, ${(entry as GarmentButton).color} 13%)`, boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.35)' }),
       }}
     >
       {art}
@@ -373,5 +390,71 @@ function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: 
         />
       ) : null}
     </div>
+  )
+}
+
+const METAL = '#b9bcc0'
+const METAL_DARK = '#5d6066'
+
+/**
+ * A fitting drawn flat in its own millimetres, `x`, `y` at (l, t): a
+ * drawstring's eyelets with its cords hanging in a slight bow, a zip's
+ * tape, teeth and pull, or a set of belt loops with their bar tacks.
+ */
+function FittingArt({ fitting, selected }: { fitting: GarmentFitting; selected: boolean }) {
+  const { l, r, t, b } = fittingReachMm(fitting)
+  const outline = selected ? 'var(--color-flv-accent)' : 'rgb(40 34 30 / 0.7)'
+  let body: React.ReactNode
+
+  if (fitting.kind === 'drawstring') {
+    const h = fitting.h ?? 0
+    body = [-1, 1].map((side) => {
+      const ex = l + (side * fitting.w) / 2
+      const bow = side * h * 0.07
+      return (
+        <g key={side}>
+          <path d={`M ${ex} ${t} Q ${ex + bow * 2} ${t + h / 2} ${ex} ${t + h - 6}`} fill="none" stroke={fitting.color} strokeWidth={4.2} strokeLinecap="round" />
+          <path d={`M ${ex} ${t} Q ${ex + bow * 2} ${t + h / 2} ${ex} ${t + h - 6}`} fill="none" stroke={outline} strokeWidth={1} vectorEffect="non-scaling-stroke" strokeDasharray="2 3" />
+          <rect x={ex - 2.6} y={t + h - 18} width={5.2} height={18} rx={1.5} fill={METAL} stroke={METAL_DARK} strokeWidth={0.6} />
+          <circle cx={ex} cy={t} r={EYELET_MM / 2} fill={METAL} stroke={METAL_DARK} strokeWidth={1} />
+          <circle cx={ex} cy={t} r={2.7} fill="#2a241e" />
+        </g>
+      )
+    })
+  } else if (fitting.kind === 'zip') {
+    const across = Boolean(fitting.across)
+    const length = fitting.w
+    const tape = fitting.color ?? 'rgb(255 255 255 / 0.55)'
+    const teeth = fitting.teeth === 'match' && fitting.color ? fitting.color : METAL
+    // Drawn running down, turned for one running across.
+    body = (
+      <g transform={across ? `translate(0 ${ZIP_TAPE_MM}) rotate(-90)` : undefined}>
+        <rect x={0} y={0} width={ZIP_TAPE_MM} height={length} fill={tape} stroke={outline} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+        <line x1={ZIP_TAPE_MM / 2} y1={3} x2={ZIP_TAPE_MM / 2} y2={length - 3} stroke={teeth} strokeWidth={6} strokeDasharray="1.6 1.6" />
+        <line x1={ZIP_TAPE_MM / 2} y1={3} x2={ZIP_TAPE_MM / 2} y2={length - 3} stroke="rgb(0 0 0 / 0.35)" strokeWidth={0.6} />
+        <rect x={ZIP_TAPE_MM / 2 - 5} y={5} width={10} height={11} rx={2} fill={METAL} stroke={METAL_DARK} strokeWidth={0.8} />
+        <rect x={ZIP_TAPE_MM / 2 - 3.4} y={14} width={6.8} height={20} rx={2} fill={METAL} stroke={METAL_DARK} strokeWidth={0.8} />
+      </g>
+    )
+  } else {
+    const h = fitting.h ?? 0
+    const fill = fitting.color ?? 'rgb(255 255 255 / 0.55)'
+    body = beltLoopOffsets(fitting).map((offset, k) => {
+      const x = l + offset - LOOP_WIDE_MM / 2
+      return (
+        <g key={k}>
+          <rect x={x} y={0} width={LOOP_WIDE_MM} height={h} rx={1.5} fill={fill} stroke={outline} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+          {[3.5, h - 3.5].map((y) => (
+            <line key={y} x1={x + 1.5} y1={y} x2={x + LOOP_WIDE_MM - 1.5} y2={y} stroke="rgb(40 34 30 / 0.7)" strokeWidth={1.4} />
+          ))}
+        </g>
+      )
+    })
+  }
+
+  return (
+    <svg viewBox={`0 0 ${l + r} ${t + b}`} preserveAspectRatio="none" className="block size-full overflow-visible" aria-hidden data-fitting-art={fitting.kind}>
+      {body}
+    </svg>
   )
 }

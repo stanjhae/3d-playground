@@ -13,7 +13,7 @@ import { getFabricById } from './fabrics.ts'
 import { shapeSpecFor, shapeValueLabel, type GarmentShape, type ShapeField } from './garment-shape-params.ts'
 import { garmentPanels, getGarment, type StructuralFieldId } from './garments.ts'
 import { garmentOfTemplate } from './template-manifest.ts'
-import { collarName } from './trims/garment-trims.ts'
+import { FITTING_KINDS, collarName } from './trims/garment-trims.ts'
 import type { FlpResult } from './flp-api/client.ts'
 import {
   type VersionPage,
@@ -558,6 +558,14 @@ function compareStructure({ older, newer }: { older: CanonicalDocument; newer: C
   changes.push(
     ...compareTrimList({ before: older.trims?.pockets, after: newer.trims?.pockets, noun: 'pocket', documents }),
     ...compareTrimList({ before: older.trims?.buttons, after: newer.trims?.buttons, noun: 'button', documents }),
+    ...FITTING_KINDS.flatMap((kind) =>
+      compareTrimList({
+        before: older.trims?.fittings?.filter((entry) => entry.kind === kind),
+        after: newer.trims?.fittings?.filter((entry) => entry.kind === kind),
+        noun: kind === 'belt-loops' ? 'belt loops' : kind,
+        documents,
+      }),
+    ),
   )
 
   return changes

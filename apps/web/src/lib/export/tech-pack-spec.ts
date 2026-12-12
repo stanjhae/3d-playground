@@ -13,7 +13,7 @@ import type { ArtworkPlacement } from './artwork-placement.ts'
 import { allowanceText, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import type { CanonicalPattern, PatternCollar } from '../pattern/pattern-document.ts'
 import { pocketPrintText, sewnEdgesText, trimName } from '../pattern/trims.ts'
-import { type GarmentTrims, type PanelScale, collarName, isLabel, sewnEdgesWords, trimName as garmentTrimName } from '../trims/garment-trims.ts'
+import { EYELET_MM, type GarmentFitting, type GarmentTrims, LOOP_WIDE_MM, type PanelScale, collarName, isLabel, sewnEdgesWords, trimName as garmentTrimName } from '../trims/garment-trims.ts'
 import {
   APPROVAL_STAGES,
   SAMPLING_STATUS,
@@ -253,6 +253,11 @@ export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: Garment
       value: `${formatMm(button.size)} four-hole on ${panelLabel(button.panel)}, ${placementText({ x: button.x, y: button.y, scale: scaleOf(button.panel) })}`,
       swatches: [button.color],
     })),
+    ...(trims.fittings ?? []).map((fitting) => ({
+      label: garmentTrimName({ trims, id: fitting.id }),
+      value: `${fittingSpecText(fitting)} on ${panelLabel(fitting.panel)}, ${placementText({ x: fitting.x, y: fitting.y, scale: scaleOf(fitting.panel) })}`,
+      ...(fitting.color ? { swatches: [fitting.color] } : {}),
+    })),
     ...(trims.collar
       ? [
           {
@@ -263,6 +268,19 @@ export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: Garment
         ]
       : []),
   ]
+}
+
+/** A drawstring, zip or set of belt loops as a maker reads it. */
+function fittingSpecText(fitting: GarmentFitting) {
+  if (fitting.kind === 'drawstring') {
+    return `Drawstring through two metal eyelets ${formatMm(EYELET_MM)} across, ${formatMm(fitting.w)} apart, cords hanging ${formatMm(fitting.h ?? 0)}, metal tips`
+  }
+
+  if (fitting.kind === 'zip') {
+    return `${fitting.teeth === 'match' ? 'Moulded' : 'Metal'} zip, ${formatMm(fitting.w)} stop to stop, running ${fitting.across ? 'across' : 'down'}, ${fitting.color ? 'tape in its own colour' : 'tape in the garment’s colour'}, with slider and pull`
+  }
+
+  return `${fitting.count ?? 0} belt loops ${formatMm(LOOP_WIDE_MM)} wide × ${formatMm(fitting.h ?? 0)}, evenly spaced over ${formatMm(fitting.w)}, bar-tacked${fitting.color ? ', in their own cloth' : ''}`
 }
 
 /** Pattern-mode trims as rows of materials: the pockets are cut pieces, so only their count and cloth. */
@@ -323,7 +341,11 @@ export function bomRows({ document, pattern = null, trimRows = [] }: { document:
 /** The design as drawn is the first colourway; more are the designer's to add. */
 function colourwayRows({ document, overrides, trims }: { document: CanonicalDocument; overrides: readonly MaterialOverride[]; trims: GarmentTrims | null }): SpecRow[] {
   const colors = designColors({ document, overrides })
-  const trimColors = unique([...(trims?.buttons ?? []).map((button) => button.color.toLowerCase()), ...(trims?.collar?.color ? [trims.collar.color.toLowerCase()] : [])])
+  const trimColors = unique([
+    ...(trims?.buttons ?? []).map((button) => button.color.toLowerCase()),
+    ...(trims?.fittings ?? []).flatMap((fitting) => (fitting.color ? [fitting.color.toLowerCase()] : [])),
+    ...(trims?.collar?.color ? [trims.collar.color.toLowerCase()] : []),
+  ])
   return [
     {
       label: 'Colourway 1 (as designed)',
