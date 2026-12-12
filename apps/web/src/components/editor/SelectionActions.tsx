@@ -9,6 +9,7 @@ import { layerVoice } from '../../lib/layer-hit'
 import { layerLockMessage } from '../../lib/layer-list'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
+import { placedTrims } from '../../lib/trims/garment-trims'
 import { TrimActions } from '../trims/TrimActions'
 import { useStudioWide } from '../../lib/viewport'
 import { groupActionFor, runGroupToggle } from './studio-actions'
@@ -49,7 +50,7 @@ export function SelectionActions({ className }: { className?: string }) {
   const selectedTrimId = useEditorStore((state) => {
     const id = state.selectedTrimId
     const trims = state.document.trims
-    return id && [...(trims?.pockets ?? []), ...(trims?.buttons ?? [])].some((entry) => entry.id === id) ? id : null
+    return id && placedTrims(trims).some((entry) => entry.id === id) ? id : null
   })
 
   // A pocket or button picked in the Trims tool (marks and trims are never picked together).

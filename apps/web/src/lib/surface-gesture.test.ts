@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { drawStageNote, isPlacementTap, placeTextPrompt, isTapStroke, surfaceGesture } from './surface-gesture'
+import { drawStageNote, isPlacementTap, placeTextPrompt, placementMiss, isTapStroke, surfaceGesture } from './surface-gesture'
 
 describe('surfaceGesture', () => {
   it('inks only with the Draw tool on', () => {
@@ -88,6 +88,23 @@ describe('isPlacementTap (client clip 3, 11 Dec)', () => {
   it('a long rest is not a tap', () => {
     expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 100, y: 100 }, elapsedMs: 900 })).toBe(false)
   })
+
+  it('a finger is given a phone’s touch slop and a slower tap (review of #556)', () => {
+    // About 8 dp of drift and most of a second: a tap on an Android phone.
+    const sloppy = { from: { x: 100, y: 100 }, to: { x: 108, y: 106 }, elapsedMs: 850 }
+    expect(isPlacementTap({ ...sloppy, pointerType: 'touch' })).toBe(true)
+    expect(isPlacementTap({ ...sloppy, pointerType: 'pen' })).toBe(true)
+    // A mouse keeps the tighter tap.
+    expect(isPlacementTap({ ...sloppy, pointerType: 'mouse' })).toBe(false)
+    // A finger's swipe still turns the garment.
+    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 130, y: 100 }, elapsedMs: 200, pointerType: 'touch' })).toBe(false)
+  })
+
+  it('a press that places nothing says why', () => {
+    expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 160, y: 100 }, elapsedMs: 200, pointerType: 'touch' })).toBe('moved')
+    expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 100, y: 100 }, elapsedMs: 1500, pointerType: 'touch' })).toBe('held')
+    expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 102, y: 100 }, elapsedMs: 200, pointerType: 'touch' })).toBeNull()
+  })
 })
 
 describe('placeTextPrompt (client clip 3, 11 Dec)', () => {
@@ -98,5 +115,10 @@ describe('placeTextPrompt (client clip 3, 11 Dec)', () => {
 
   it('with nothing typed yet, asks for the word first', () => {
     expect(placeTextPrompt({ touch: true, hasWord: false })).toBe('Type your text, then tap the garment where it goes.')
+  })
+
+  it('after a press that placed nothing, says why, and the word is still waiting', () => {
+    expect(placeTextPrompt({ touch: true, hasWord: true, miss: 'moved' })).toBe('That turned the garment, so the text was not placed. Tap without moving to place it.')
+    expect(placeTextPrompt({ touch: false, hasWord: true, miss: 'held' })).toBe('That was held, so the text was not placed. Click and let go to place it.')
   })
 })

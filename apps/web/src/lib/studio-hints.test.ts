@@ -3,55 +3,128 @@ import { describe, expect, test } from 'vitest'
 import {
   HINT_KEEP_CLEAR_SELECTOR,
   STUDIO_HINTS,
+  STUDIO_TOOL_IDS,
+  STUDIO_TOOL_INTROS,
   allHintsHidden,
+  designOrder,
   hintsDoneBy,
   hintBoxesOverlap,
   hintPosition,
   nextHint,
+  nextStudioTool,
+  nextToolLabel,
   placeHint,
   readDismissedHints,
+  toolEmptyState,
+  toolIsEmpty,
   writeDismissedHints,
 } from './studio-hints'
 
+const KEYS = /⌘|Ctrl|\bShift\b|\bAlt\b|\bEsc\b|\bEnter\b|[Aa]rrow keys|Delete key|press [A-Z]\b|[Cc]lick|[Mm]ouse|right button/
+
+describe('the guided first run (12 Dec)', () => {
+  test('Next walks the tools in design order, ending at Publish', () => {
+    expect(designOrder({ trims: true })).toEqual(['garment', 'cloth', 'draw', 'text', 'graphics', 'trims', 'publish'])
+    expect(designOrder({ trims: false })).toEqual(['garment', 'cloth', 'draw', 'text', 'graphics', 'publish'])
+
+    const walk = (trims: boolean) => {
+      const seen: string[] = ['garment']
+
+      for (let tool = nextStudioTool({ from: 'garment', trims }); tool; tool = nextStudioTool({ from: tool, trims })) {
+        seen.push(tool)
+      }
+
+      return seen
+    }
+
+    expect(walk(true)).toEqual(designOrder({ trims: true }))
+    expect(walk(false)).toEqual(designOrder({ trims: false }))
+    expect(nextStudioTool({ from: 'publish', trims: true })).toBeNull()
+  })
+
+  test('from Upload, off the walk, Next goes on as from Graphics', () => {
+    expect(nextStudioTool({ from: 'upload', trims: true })).toBe('trims')
+    expect(nextStudioTool({ from: 'upload', trims: false })).toBe('publish')
+  })
+
+  test('Next names the tool it opens, as the rail does', () => {
+    expect(nextToolLabel({ to: 'cloth' })).toBe('Next: Colour & fabric')
+    expect(nextToolLabel({ to: 'trims' })).toBe('Next: Pockets & buttons')
+    expect(nextToolLabel({ to: 'publish' })).toBe('Next: Publish')
+  })
+
+  test('every tool says in one short line what it does', () => {
+    for (const tool of STUDIO_TOOL_IDS) {
+      const intro = STUDIO_TOOL_INTROS[tool]
+      expect(intro, tool).toMatch(/^[A-Z].*\.$/)
+      expect(intro.length, tool).toBeLessThanOrEqual(64)
+      expect(intro, tool).not.toMatch(KEYS)
+    }
+  })
+
+  test('a tool that adds things names the first action until one is on', () => {
+    expect(toolEmptyState({ tool: 'text', touch: true })).toBe('No words yet. Type one in the box, then press Add text.')
+    expect(toolEmptyState({ tool: 'draw', touch: true })).toContain('one finger')
+    expect(toolEmptyState({ tool: 'graphics', touch: true })).toContain('Tap one')
+    expect(toolEmptyState({ tool: 'graphics', touch: false })).toContain('Click one')
+    expect(toolEmptyState({ tool: 'garment', touch: true })).toBeNull()
+    expect(toolEmptyState({ tool: 'publish', touch: true })).toBeNull()
+
+    for (const tool of STUDIO_TOOL_IDS) {
+      expect(toolEmptyState({ tool, touch: true }) ?? '', tool).not.toMatch(KEYS)
+    }
+  })
+
+  test('the empty state goes once something of its kind is on', () => {
+    expect(toolIsEmpty({ tool: 'text', layers: [] })).toBe(true)
+    expect(toolIsEmpty({ tool: 'text', layers: [{ kind: 'text' }] })).toBe(false)
+    expect(toolIsEmpty({ tool: 'draw', layers: [{ kind: 'paint', strokes: [] }] })).toBe(true)
+    expect(toolIsEmpty({ tool: 'draw', layers: [{ kind: 'paint', strokes: [{}] }] })).toBe(false)
+    // A library graphic is not an upload, and an upload is not a library graphic.
+    const library = { kind: 'graphic', src: '/graphics/rose.svg' }
+    const upload = { kind: 'graphic', src: 'blob:abc' }
+    expect(toolIsEmpty({ tool: 'graphics', layers: [library] })).toBe(false)
+    expect(toolIsEmpty({ tool: 'upload', layers: [library] })).toBe(true)
+    expect(toolIsEmpty({ tool: 'upload', layers: [upload] })).toBe(false)
+    expect(toolIsEmpty({ tool: 'graphics', layers: [upload] })).toBe(true)
+    expect(toolIsEmpty({ tool: 'trims', layers: [], trims: { pockets: [], buttons: [] } })).toBe(true)
+    expect(toolIsEmpty({ tool: 'trims', layers: [], trims: { pockets: [{}] } })).toBe(false)
+    expect(toolIsEmpty({ tool: 'trims', layers: [], trims: { pockets: [], buttons: [], fittings: [{}] } })).toBe(false)
+    expect(toolIsEmpty({ tool: 'cloth', layers: [] })).toBe(false)
+  })
+})
+
 describe('studio hints', () => {
-  test('come one at a time, and only on their step', () => {
-    expect(nextHint({ step: 'design', dismissed: [] })?.id).toBe('panels')
-    expect(nextHint({ step: 'design', dismissed: ['panels'] })?.id).toBe('drawing')
-    expect(nextHint({ step: 'share', dismissed: [] })?.id).toBe('publishing')
-    expect(nextHint({ step: 'select', dismissed: [] })).toBeNull()
+  test('one short tip per tool, for the open tool only', () => {
+    expect(STUDIO_HINTS.map((hint) => hint.id).sort()).toEqual([...STUDIO_TOOL_IDS].sort())
+
+    for (const tool of STUDIO_TOOL_IDS) {
+      expect(nextHint({ tool, dismissed: [] })?.id).toBe(tool)
+    }
+
+    for (const hint of STUDIO_HINTS) {
+      for (const text of [hint.text, 'touchText' in hint ? hint.touchText : '', 'sleevelessText' in hint ? hint.sleevelessText : '']) {
+        expect(text.length, hint.id).toBeLessThanOrEqual(110)
+      }
+    }
   })
 
   test('name sleeves only on a garment that has them (2 Dec audit: a gown)', () => {
-    expect(nextHint({ step: 'design', dismissed: [] })?.text).toContain('Sleeves are named as worn')
-    expect(nextHint({ step: 'design', dismissed: [], sleeves: true })?.text).toContain('Sleeves are named as worn')
+    expect(nextHint({ tool: 'garment', dismissed: [] })?.text).toContain('Sleeves are named as worn')
 
-    const sleeveless = nextHint({ step: 'design', dismissed: [], sleeves: false })
-    expect(sleeveless).toMatchObject({ id: 'panels', title: 'Pick a side' })
+    const sleeveless = nextHint({ tool: 'garment', dismissed: [], sleeves: false })
+    expect(sleeveless).toMatchObject({ id: 'garment', title: 'Sides by name' })
     expect(sleeveless?.text).not.toMatch(/sleeve/i)
 
-    for (const hint of STUDIO_HINTS) {
-      const others = STUDIO_HINTS.filter((other) => other.id !== hint.id).map((other) => other.id)
-      const shown = nextHint({ step: hint.steps[0], dismissed: others, sleeves: false })
-      expect(shown?.id).toBe(hint.id)
-      expect(shown?.text, hint.id).not.toMatch(/sleeve/i)
+    for (const tool of STUDIO_TOOL_IDS) {
+      expect(nextHint({ tool, dismissed: [], sleeves: false })?.text, tool).not.toMatch(/sleeve/i)
     }
   })
 
-  test('a tool hint shows only while its tool is open, and the next one fits meanwhile', () => {
-    expect(nextHint({ step: 'design', dismissed: ['panels'], tool: 'draw' })?.id).toBe('drawing')
-
-    for (const tool of ['text', 'graphics', 'upload']) {
-      expect(nextHint({ step: 'design', dismissed: ['panels'], tool })?.id).toBe('precise')
-    }
-
-    // Not dismissed, so it is back once Draw is opened.
-    expect(nextHint({ step: 'design', dismissed: ['panels', 'precise'], tool: 'text' })?.id).toBe('saving')
-    expect(nextHint({ step: 'design', dismissed: ['panels', 'precise'], tool: 'draw' })?.id).toBe('drawing')
-  })
-
-  test('stop when all are dismissed or hidden', () => {
-    expect(nextHint({ step: 'design', dismissed: ['panels', 'drawing', 'precise', 'saving', 'commands'] })).toBeNull()
-    expect(nextHint({ step: 'design', dismissed: allHintsHidden() })).toBeNull()
+  test('stop when dismissed or all hidden', () => {
+    expect(nextHint({ tool: 'draw', dismissed: ['draw'] })).toBeNull()
+    expect(nextHint({ tool: 'text', dismissed: ['draw'] })?.id).toBe('text')
+    expect(nextHint({ tool: 'text', dismissed: allHintsHidden() })).toBeNull()
   })
 
   test('storage that fails or holds junk changes nothing', () => {
@@ -64,7 +137,7 @@ describe('studio hints', () => {
       },
     }
     expect(readDismissedHints({ storage: throwing })).toEqual([])
-    expect(() => writeDismissedHints({ storage: throwing, dismissed: ['panels'] })).not.toThrow()
+    expect(() => writeDismissedHints({ storage: throwing, dismissed: ['draw'] })).not.toThrow()
     expect(readDismissedHints({ storage: { getItem: () => '{not json' } })).toEqual([])
     expect(readDismissedHints({ storage: { getItem: () => '{"a":1}' } })).toEqual([])
     expect(readDismissedHints({ storage: null })).toEqual([])
@@ -120,51 +193,33 @@ describe('hint placement', () => {
   })
 })
 
-describe('hintsDoneBy', () => {
-  test('a bare design has learnt nothing yet', () => {
-    expect(hintsDoneBy({ layers: [] })).toEqual([])
-    // The empty ink layer a new design keeps is not a stroke.
+describe('tips the design already shows', () => {
+  test('a stroke retires the Draw tip', () => {
+    expect(hintsDoneBy({ layers: [{ kind: 'paint', strokes: [{}] }] })).toEqual(['draw'])
     expect(hintsDoneBy({ layers: [{ kind: 'paint', strokes: [] }] })).toEqual([])
   })
 
-  test('a stroke means a side was picked and drawn on', () => {
-    expect(hintsDoneBy({ layers: [{ kind: 'paint', strokes: [{}] }] })).toEqual(['panels', 'drawing'])
-  })
-
-  test('a word or graphic means a side was picked and pieces added', () => {
-    expect(hintsDoneBy({ layers: [{ kind: 'text' }] })).toEqual(['panels', 'precise'])
-    expect(hintsDoneBy({ layers: [{ kind: 'graphic' }] })).toEqual(['panels', 'precise'])
-  })
-
   test('a published design retires "Private until you publish" (beta audit, 10 Dec)', () => {
-    expect(hintsDoneBy({ layers: [], published: true })).toEqual(['publishing'])
-    expect(nextHint({ step: 'share', dismissed: [] })?.id).toBe('publishing')
-    expect(nextHint({ step: 'share', dismissed: hintsDoneBy({ layers: [], published: true }) })).toBeNull()
-  })
-
-  test('so the next hint skips what the design already shows', () => {
-    const learnt = hintsDoneBy({ layers: [{ kind: 'paint', strokes: [{}] }] })
-    expect(nextHint({ step: 'design', dismissed: learnt })?.id).toBe('precise')
+    expect(hintsDoneBy({ layers: [], published: true })).toEqual(['publish'])
+    expect(nextHint({ tool: 'publish', dismissed: [] })?.id).toBe('publish')
+    expect(nextHint({ tool: 'publish', dismissed: hintsDoneBy({ layers: [], published: true }) })).toBeNull()
   })
 })
 
-describe('hints by input (client feedback, 11 Dec)', () => {
-  test('on touch the Draw hint says one finger draws and two fingers turn', () => {
-    const hint = nextHint({ step: 'design', dismissed: ['panels'], tool: 'draw', touch: true })
-    expect(hint?.id).toBe('drawing')
-    expect(hint?.text).toBe('One finger draws on a panel or on the garment. Two fingers turn the garment.')
+describe('tips by input (client feedback, 11 Dec)', () => {
+  test('on touch the Draw tip says one finger draws and two fingers turn', () => {
+    expect(nextHint({ tool: 'draw', dismissed: [], touch: true })?.text).toBe('One finger draws on the garment. Two fingers turn it.')
   })
 
   test('with a mouse it keeps its words', () => {
-    expect(nextHint({ step: 'design', dismissed: ['panels'], tool: 'draw' })?.text).toBe(
-      'Draw on a panel or on the garment itself. Every change shows on it straight away.',
+    expect(nextHint({ tool: 'draw', dismissed: [] })?.text).toBe(
+      'Draw on a flat side or on the garment itself. Every change shows on it straight away.',
     )
   })
 
-  test('on touch no hint mentions a key', () => {
-    for (const hint of STUDIO_HINTS) {
-      const text = nextHint({ step: hint.steps[0], dismissed: STUDIO_HINTS.filter((each) => each.id !== hint.id).map((each) => each.id), tool: 'tools' in hint ? hint.tools[0] : undefined, touch: true })?.text ?? ''
-      expect(text).not.toMatch(/⌘|Ctrl|Shift|Alt\b|Delete key|press [A-Z]\b/)
+  test('on touch no tip mentions a key or the mouse', () => {
+    for (const tool of STUDIO_TOOL_IDS) {
+      expect(nextHint({ tool, dismissed: [], touch: true })?.text ?? '', tool).not.toMatch(KEYS)
     }
   })
 })

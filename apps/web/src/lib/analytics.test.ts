@@ -4,6 +4,7 @@ import {
   DEFAULT_POSTHOG_HOST,
   FRICTION_EVENTS,
   GROWTH_EVENTS,
+  GUIDE_EVENTS,
   LANDING_EVENTS,
   MATCHUP_EVENTS,
   SHOOT_EVENTS,
@@ -250,6 +251,12 @@ describe('no PII', () => {
     expect(cleanProperties({ properties: { action: 'word_typed', word: 'HELLO', content: 'HELLO', text: 'HELLO' } })).toEqual({
       action: 'word_typed',
     })
+  })
+
+  test('Next in the guided first run sends the tool it left and the one it opened, by rail id', () => {
+    expect(GUIDE_EVENTS).toEqual(['tool_next_pressed'])
+    expect(cleanProperties({ properties: { source: 'cloth', tool: 'draw' } })).toEqual({ source: 'cloth', tool: 'draw' })
+    expect(cleanProperties({ properties: { from: 'cloth', to: 'draw' } })).toEqual({})
   })
 
   test('a publish keeps its audience and licence', () => {

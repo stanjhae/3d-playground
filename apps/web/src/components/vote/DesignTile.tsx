@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
@@ -27,6 +28,7 @@ export function DesignTile({
   eager = false,
   votes,
   className,
+  picturePending = false,
 }: {
   design: Pick<BoardEntry, 'slug' | 'title' | 'image' | 'garmentId' | 'displayName' | 'ownerHandle'>
   /** Over the picture's corner: Needs votes, a rank. */
@@ -36,6 +38,11 @@ export function DesignTile({
   votes: ReactNode
   /** Extra classes on the card, e.g. a fixed width in a scrolling row. */
   className?: string
+  /**
+   * Its pictures are still being made: the front's address answers 404
+   * until they are, so a note stands in for a broken picture (review of #556).
+   */
+  picturePending?: boolean
 }) {
   const name = design.displayName ?? (design.ownerHandle ? `@${design.ownerHandle}` : null)
 
@@ -43,12 +50,26 @@ export function DesignTile({
     <li className={cn('flv-panel relative row-span-5 grid grid-rows-subgrid gap-y-1.5 p-4', className)}>
       <div className="relative mb-2 overflow-hidden rounded-xl border border-flv-line bg-flv-soft">
         {badge ? <span className="absolute top-2 left-2 z-10 flex gap-1">{badge}</span> : null}
-        <img
-          src={design.image}
-          alt={`${design.title}, front view`}
-          loading={eager ? 'eager' : 'lazy'}
-          className="aspect-[4/5] w-full object-contain"
-        />
+        {picturePending ? (
+          <div
+            role="img"
+            aria-label={`${design.title}: pictures are being made`}
+            data-picture-pending
+            className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-2 px-4 text-center"
+          >
+            <LoaderCircle aria-hidden className="size-6 animate-spin text-flv-muted motion-reduce:animate-none" />
+            <span aria-hidden className="font-body text-sm text-flv-muted">
+              Pictures are being made
+            </span>
+          </div>
+        ) : (
+          <img
+            src={design.image}
+            alt={`${design.title}, front view`}
+            loading={eager ? 'eager' : 'lazy'}
+            className="aspect-[4/5] w-full object-contain"
+          />
+        )}
       </div>
       <h2 className="font-display text-xl leading-tight text-flv-ink [overflow-wrap:anywhere] sm:text-2xl">
         {/* One link per card: it stretches over the whole card, so the picture opens it too. */}

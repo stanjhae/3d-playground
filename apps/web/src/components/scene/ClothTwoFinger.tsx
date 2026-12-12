@@ -8,6 +8,8 @@ import { type Point, pinchedPlacement, twoFingerChange } from '../../lib/two-fin
 
 type OrbitLike = {
   enabled: boolean
+  enableZoom: boolean
+  dollyOut: (scale: number) => void
   getAzimuthalAngle: () => number
   getPolarAngle: () => number
   setAzimuthalAngle: (angle: number) => void
@@ -20,6 +22,7 @@ type OrbitLike = {
 type Gesture =
   | { kind: 'layer'; start: [Point, Point]; layerId: string; x: number; y: number; scale: number; rotation: number }
   | { kind: 'turn'; start: [Point, Point]; azimuth: number; polar: number }
+  | { kind: 'zoom'; start: [Point, Point]; scale: number }
 
 /** The selected mark the fingers or wheel can resize, if it can be moved. */
 function movableSelection() {
@@ -58,6 +61,8 @@ export function ClothTwoFinger() {
     // Fingers are counted on the canvas's box, so one on a 3D corner handle (CornerHandles, over the canvas) is half a pinch too.
     const area = element.parentElement ?? element
     const touches = new Map<number, Point>()
+    // Fingers that landed on a corner handle (`CornerHandles`): the orbit never heard them.
+    const onHandle = new Set<number>()
     let gesture: Gesture | null = null
     let wheelTimer: number | null = null
 
@@ -96,6 +101,12 @@ export function ClothTwoFinger() {
         }
 
         gesture = { kind: 'turn', start, azimuth: controls.getAzimuthalAngle(), polar: controls.getPolarAngle() }
+      } else if (controls && controls.enableZoom && [...touches.keys()].some((id) => onHandle.has(id))) {
+        // A pinch whose first finger landed on a corner handle (review of
+        // #556): the handle let go of it, but the orbit only ever saw the
+        // second finger and turned the garment with it. Zoom here instead, as
+        // the orbit's own pinch does, and hold the orbit still meanwhile.
+        gesture = { kind: 'zoom', start, scale: 1 }
       }
 
       if (gesture) {
@@ -110,7 +121,19 @@ export function ClothTwoFinger() {
 
       const change = twoFingerChange({ start: gesture.start, now: pair() })
 
-      if (gesture.kind === 'layer') {
+      if (gesture.kind === 'zoom') {
+        const [a, b] = gesture.start
+
+        // A zoom by hand lets go of a held view, as a turn does, or the view pulls the camera back.
+        if (Math.abs(change.scale - 1) * Math.hypot(b.x - a.x, b.y - a.y) > HAND_TURN_PX) {
+          useEditorStore.getState().releaseHeldView()
+        }
+
+        if (controls && change.scale > 0) {
+          controls.dollyOut(change.scale / gesture.scale)
+          gesture.scale = change.scale
+        }
+      } else if (gesture.kind === 'layer') {
         const layerId = gesture.layerId
         const kind = useEditorStore.getState().document.layers.find((item) => item.id === layerId)?.kind
         const placed = pinchedPlacement({ scale: gesture.scale, rotation: gesture.rotation, change, kind })
@@ -148,6 +171,10 @@ export function ClothTwoFinger() {
 
       touches.set(event.pointerId, { x: event.clientX, y: event.clientY })
 
+      if (event.target instanceof Element && event.target.closest('[data-resize-handles]')) {
+        onHandle.add(event.pointerId)
+      }
+
       if (touches.size === 2 && !gesture) {
         begin()
       }
@@ -166,6 +193,8 @@ export function ClothTwoFinger() {
     }
 
     function onPointerUp(event: PointerEvent) {
+      onHandle.delete(event.pointerId)
+
       if (!touches.delete(event.pointerId)) {
         return
       }

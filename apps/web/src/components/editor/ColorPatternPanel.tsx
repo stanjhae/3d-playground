@@ -33,6 +33,7 @@ import { FabricGrid, GarmentMaterialHint } from './FabricChooser'
 import { FabricImport } from './FabricImport'
 import { ColourChoice } from './ColourChoice'
 import { SurfaceChooser } from './SurfaceChooser'
+import { ToolIntro } from './StudioGuide'
 
 const PATTERN_OPTIONS: { id: BasePatternId; label: string }[] = [
   { id: 'solid', label: HOUSE_COPY.solid },
@@ -180,6 +181,7 @@ export function ColorPatternPanel() {
       <h2 id={`${ids}-heading`} className={panelTitleClass()}>
         Colour & fabric
       </h2>
+      <ToolIntro tool="cloth" />
       {/* One part at a time (collaborator, 5 Dec, point 15): the panel was one long scroll. */}
       <div
         role="tablist"

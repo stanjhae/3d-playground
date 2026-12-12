@@ -15,6 +15,8 @@ export type GarmentTrimView = {
   /** What is drawn now (the e2e specs read these). */
   pockets: number
   buttons: number
+  /** Drawstrings, zips and sets of belt loops drawn. */
+  fittings: number
   stitches: number
   collar: boolean
   /** Why this garment takes no collar, in plain words; null when it can. */
@@ -25,7 +27,7 @@ export type GarmentTrimView = {
   onCloth: ((panel: string, x: number, y: number) => boolean) | null
 }
 
-export const EMPTY_GARMENT_TRIM_VIEW: GarmentTrimView = { src: null, scales: {}, pockets: 0, buttons: 0, stitches: 0, collar: false, collarRefusal: null, offCloth: [], onCloth: null }
+export const EMPTY_GARMENT_TRIM_VIEW: GarmentTrimView = { src: null, scales: {}, pockets: 0, buttons: 0, fittings: 0, stitches: 0, collar: false, collarRefusal: null, offCloth: [], onCloth: null }
 
 export const useGarmentTrimView = create<GarmentTrimView>(() => ({ ...EMPTY_GARMENT_TRIM_VIEW }))
 

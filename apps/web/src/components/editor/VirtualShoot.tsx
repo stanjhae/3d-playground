@@ -113,7 +113,11 @@ export default function VirtualShoot() {
   const pattern = useEditorStore((state) => Boolean(state.document.pattern))
   const ghost = useAvatarDisplay((state) => state.display === 'ghost')
   // The design's own background first (client clip 14, 11 Dec): one list for the stage and the shoot.
-  const [backdropId, setBackdropId] = useState<ShootBackdropId>(() => useEditorStore.getState().background)
+  // It follows the Background picker, and a cloud design loading after the page
+  // opens, until a backdrop is picked here (review of #556).
+  const background = useEditorStore((state) => state.background)
+  const [ownBackdrop, setBackdropId] = useState<ShootBackdropId | null>(null)
+  const backdropId: ShootBackdropId = ownBackdrop ?? background
   const [picked, setPicked] = useState<ShootAngleId[]>([...DEFAULT_ANGLES])
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<ShootResult | null>(null)

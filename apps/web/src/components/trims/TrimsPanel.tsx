@@ -10,23 +10,30 @@ import {
   COLLAR_STYLES,
   type CollarStyle,
   DEFAULT_COLLAR_MM,
+  FITTING_KINDS,
+  FITTING_NAMES,
   TRIM_LIMITS,
   type TrimEdit,
   type TrimKind,
   collarName,
   describeGarmentTrim,
+  fittingOffered,
   isLabel,
   newTrimId,
+  placedName,
+  placingNoun,
   pocketSizeLimits,
   trimName,
 } from '../../lib/trims/garment-trims'
+import { FittingFields } from './FittingFields'
 import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
 import { CollarGlyph } from './CollarGlyph'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
 import { PocketLookFields, TrimPresets } from './TrimPresets'
-import { defaultSpot, panelLabelOf, panelScaleOf } from './trim-scale'
+import { panelLabelOf, panelScaleOf, placeTrim } from './trim-scale'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
 import { useTouchFirst } from '../../lib/viewport'
+import { ToolEmptyState } from '../editor/StudioGuide'
 
 /**
  * The Trims tool (trims anywhere, behind `VITE_FLP_TRIMS`): add a patch
@@ -47,6 +54,10 @@ export default function TrimsPanel() {
   const headingId = useId()
   const pockets = trims?.pockets?.length ?? 0
   const buttons = trims?.buttons?.length ?? 0
+  const fittings = trims?.fittings?.length ?? 0
+  const garmentId = useEditorStore((state) => state.garmentId)
+  // Drawstrings and belt loops only where there's a waist or a hood to thread them (`fittingOffered`).
+  const offered = FITTING_KINDS.filter((kind) => fittingOffered({ kind, garmentId }))
   const collar = trims?.collar ?? null
 
   // Leaving the tool (or this garment) drops a placement still waiting.
@@ -98,16 +109,14 @@ export default function TrimsPanel() {
     if (!fromKeyboard) {
       useTrimPlacing.setState({ kind, preset: null })
       setNotice('')
-      announce({ message: PLACEMENT_COPY.trimPrompt({ kind, touch }) })
+      announce({ message: PLACEMENT_COPY.trimPrompt({ kind: placingNoun(kind), touch }) })
       return
     }
 
     // From the keyboard there's nothing to point with: it goes on the side being worked on.
     const id = newTrimId({ trims, kind })
-    const spot = defaultSpot({ kind, panel: paintPanel })
-    const scale = panelScaleOf({ panel: paintPanel })
-    const edit: TrimEdit = kind === 'pocket' ? { type: 'addPocket', id, panel: paintPanel, ...spot, scale } : { type: 'addButton', id, panel: paintPanel, ...spot, scale }
-    const ok = run(edit, `${kind === 'pocket' ? 'Pocket' : 'Button'} added on ${panelLabelOf({ panel: paintPanel })}. Arrow keys move it.`)
+    const edit = placeTrim({ kind, id, panel: paintPanel, scale: panelScaleOf({ panel: paintPanel }) })
+    const ok = run(edit, `${placedName({ kind })} added on ${panelLabelOf({ panel: paintPanel })}. Arrow keys move it.`)
 
     if (ok) {
       // Focus the new trim on its side, so the arrow keys move it at once.
@@ -117,8 +126,9 @@ export default function TrimsPanel() {
 
   const fullPockets = pockets >= TRIM_LIMITS.pockets
   const fullButtons = buttons >= TRIM_LIMITS.buttons
+  const fullFittings = fittings >= TRIM_LIMITS.fittings
   const collarStyle: CollarStyle | 'none' = collar?.style ?? 'none'
-  const full = [fullPockets && `${TRIM_LIMITS.pockets} pockets`, fullButtons && `${TRIM_LIMITS.buttons} buttons`].filter(Boolean).join(' and ')
+  const full = [fullPockets && `${TRIM_LIMITS.pockets} pockets`, fullButtons && `${TRIM_LIMITS.buttons} buttons`, fullFittings && `${TRIM_LIMITS.fittings} fittings`].filter(Boolean).join(' and ')
 
   return (
     <section className={railFrameClass()} aria-labelledby={headingId} data-testid="garment-trims">
@@ -126,6 +136,7 @@ export default function TrimsPanel() {
         Pockets &amp; buttons
       </h2>
       <p className={chromeMutedClass()}>{PLACEMENT_COPY.trimsIntro({ touch })}</p>
+      <ToolEmptyState tool="trims" />
       {/* Pockets, Buttons, Collar types: one group each, Pockets open (client mockups, 11 Dec). */}
       {(['pocket', 'button'] as const).map((kind) => (
         <OptionGroup
@@ -151,9 +162,36 @@ export default function TrimsPanel() {
           {kind === 'pocket' ? <TrimPresets run={run} full={fullPockets} /> : null}
         </OptionGroup>
       ))}
+      {/* Drawstrings, zips and belt loops (client feedback, 12 Dec), those that suit this garment. */}
+      <OptionGroup id="trims.fitting" title="Drawstrings, zips & loops" summary={count(fittings, 'fitting')}>
+        <div className="flex flex-wrap gap-2">
+          {offered.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              disabled={fullFittings}
+              aria-pressed={placing === kind}
+              data-trim-add={kind}
+              onClick={(event) => add(kind, event.detail === 0)}
+              className={choiceClass({ selected: placing === kind })}
+            >
+              {placing === kind ? PLACEMENT_COPY.trimPlacing({ touch }) : `Add ${FITTING_NAMES[kind].toLowerCase()}`}
+            </button>
+          ))}
+        </div>
+        {offered.length < FITTING_KINDS.length ? (
+          <p className={chromeMutedClass()} data-testid="fittings-offered">
+            {FITTING_KINDS.filter((kind) => !offered.includes(kind))
+              .map((kind) => FITTING_NAMES[kind].toLowerCase().replace(/^drawstring$/, 'drawstrings'))
+              .join(' and ')
+              .replace(/^./, (first) => first.toUpperCase())}{' '}
+            need a waist{offered.includes('drawstring') ? '' : ' or a hood'}, so this garment doesn’t take them.
+          </p>
+        ) : null}
+      </OptionGroup>
       <p className={chromeMutedClass()} aria-live="polite">
         {placing
-          ? PLACEMENT_COPY.trimPrompt({ kind: placing, touch })
+          ? PLACEMENT_COPY.trimPrompt({ kind: placingNoun(placing), touch })
           : notice || (full ? `${full} is the most a garment takes.` : '')}
       </p>
       <OptionGroup id="trims.collar" title="Collar types" summary={collarStyle === 'none' ? 'None' : collarName(collarStyle)}>
@@ -250,12 +288,13 @@ export default function TrimsPanel() {
         data-testid="garment-trims-state"
         data-pockets={view.pockets}
         data-buttons={view.buttons}
+        data-fittings={view.fittings}
         data-collar={view.collar}
         data-stitches={view.stitches}
       >
-        {pockets + buttons === 0 && !collar
+        {pockets + buttons + fittings === 0 && !collar
           ? 'No trims yet.'
-          : `In 3D: ${count(view.pockets, 'pocket')}, ${count(view.buttons, 'button')}${view.collar ? `, ${collarName(collar!.style).toLowerCase()}` : ''}.`}
+          : `In 3D: ${count(view.pockets, 'pocket')}, ${count(view.buttons, 'button')}${view.fittings ? `, ${count(view.fittings, 'fitting')}` : ''}${view.collar ? `, ${collarName(collar!.style).toLowerCase()}` : ''}.`}
       </p>
       {view.offCloth.length ? (
         <p className="text-flv-accent" role="status" data-testid="trims-off-cloth">
@@ -276,13 +315,14 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
   const [sewnHint, setSewnHint] = useState('')
   const pocket = trims?.pockets?.find((entry) => entry.id === id)
   const button = trims?.buttons?.find((entry) => entry.id === id)
+  const fitting = trims?.fittings?.find((entry) => entry.id === id)
 
-  if (!pocket && !button) {
+  if (!pocket && !button && !fitting) {
     return null
   }
 
   const name = trimName({ trims, id })
-  const scale = () => panelScaleOf({ panel: (pocket ?? button)!.panel })
+  const scale = () => panelScaleOf({ panel: (pocket ?? button ?? fitting)!.panel })
 
   return (
     <div className="flex flex-col gap-2 border border-flv-line px-3 py-2" data-testid="garment-trim-tools" role="group" aria-label={`${name} settings`}>
@@ -347,6 +387,7 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
           </fieldset>
         </div>
       ) : null}
+      {fitting ? <FittingFields fitting={fitting} name={name} run={run} /> : null}
     </div>
   )
 }

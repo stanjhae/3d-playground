@@ -4,7 +4,7 @@ import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { announce } from '../../lib/studio-announcer'
 import { chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
-import { collarName, describeGarmentTrim, trimName } from '../../lib/trims/garment-trims'
+import { collarName, describeGarmentTrim, placedTrims, trimName } from '../../lib/trims/garment-trims'
 import { panelLabelOf } from './trim-scale'
 
 /**
@@ -16,7 +16,7 @@ import { panelLabelOf } from './trim-scale'
 export function TrimLayers({ headingId }: { headingId: string }) {
   const trims = useEditorStore((state) => (state.document.pattern ? undefined : state.document.trims))
   const selectedTrimId = useEditorStore((state) => state.selectedTrimId)
-  const rows = [...(trims?.pockets ?? []), ...(trims?.buttons ?? [])]
+  const rows = placedTrims(trims)
 
   if (!trims || (rows.length === 0 && !trims.collar)) {
     return null

@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { type Camera, type Mesh, type Object3D, Raycaster, Vector3 } from 'three'
 
+import { resizePivot, type ResizeAnchors } from '../../lib/resize-pivot'
 import { reachOnSurface, type SurfaceMap } from '../../lib/trims/surface-map'
 
 type Point = { x: number; y: number }
@@ -78,8 +79,9 @@ export function CornerHandles({
   const getThree = useThree((state) => state.get)
   const layer = useRef<HTMLDivElement | null>(null)
   const handles = useRef<HTMLDivElement[]>([])
-  // The last screen place of each corner and of the centre, in canvas pixels; null where hidden.
-  const placed = useRef<{ corners: (Point | null)[]; centre: Point | null }>({ corners: [null, null, null, null], centre: null })
+  // The last screen place of each corner and of the centre, in canvas pixels,
+  // seen or not (a drag's fixed point may be round the side); null off the cloth.
+  const placed = useRef<ResizeAnchors>({ corners: [null, null, null, null], centre: null })
   const drag = useRef<{ pointerId: number; corner: number; pivot: Point; from: Point; key: string; element: HTMLElement } | null>(null)
   const latest = useRef({ target, map, onBegin, onDrag, onEnd })
   latest.current = { target, map, onBegin, onDrag, onEnd }
@@ -156,24 +158,26 @@ export function CornerHandles({
 
     function onDown(event: PointerEvent) {
       const element = event.currentTarget as HTMLElement
-      event.stopPropagation()
-      event.preventDefault()
       const corner = Number(element.dataset.resizeHandle)
       const { target: current } = latest.current
-      const { corners, centre } = placed.current
+      const pivot = current ? resizePivot({ pivot: current.pivot, corner, anchors: placed.current }) : null
+
+      // A handle is drawn only with a fixed point to measure from, so this is
+      // a frame's race: the press is not taken, rather than taken and dropped.
+      if (!pivot) {
+        return
+      }
+
+      event.stopPropagation()
+      event.preventDefault()
 
       // A finger landing while another is down is half of a pinch (ClothTwoFinger's), not a resize.
       if (event.button > 0 || drag.current || !current || (event.pointerType === 'touch' && fingers.size > 1)) {
         return
       }
 
-      const pivot = current.pivot === 'centre' ? centre : corners[(corner + 2) % 4]
       const rect = gl.domElement.getBoundingClientRect()
       const from = { x: event.clientX - rect.left, y: event.clientY - rect.top }
-
-      if (!pivot) {
-        return
-      }
 
       try {
         element.setPointerCapture(event.pointerId)
@@ -320,24 +324,9 @@ export function CornerHandles({
 
     frame.updateWorldMatrix(true, false)
     const { world, normal, toCamera, raycaster } = scratch.current
-    const project = (point: readonly number[], facing?: readonly number[]) => {
+    // Where a point falls on screen, seen or not.
+    const project = (point: readonly number[]) => {
       world.set(point[0]!, point[1]!, point[2]!).applyMatrix4(frame.matrixWorld)
-
-      if (facing) {
-        normal.set(facing[0]!, facing[1]!, facing[2]!).transformDirection(frame.matrixWorld)
-        toCamera.copy(camera.position).sub(world)
-
-        // The cloth there faces away: the handle is round the back. A
-        // corner on a side seam seen side-on still shows.
-        if (normal.dot(toCamera.normalize()) < -FACING_SLACK) {
-          return null
-        }
-
-        if (occluded({ world, camera, scene, raycaster })) {
-          return null
-        }
-      }
-
       const ndc = world.clone().project(camera)
 
       if (ndc.z > 1 || ndc.z < -1) {
@@ -346,12 +335,30 @@ export function CornerHandles({
 
       return { x: ((ndc.x + 1) / 2) * size.width, y: ((1 - ndc.y) / 2) * size.height }
     }
+    // Whether the cloth at a point can be seen: only for drawing a handle,
+    // never for the fixed point a drag measures from (review of #556).
+    const seen = (point: readonly number[], facing: readonly number[]) => {
+      world.set(point[0]!, point[1]!, point[2]!).applyMatrix4(frame.matrixWorld)
+      normal.set(facing[0]!, facing[1]!, facing[2]!).transformDirection(frame.matrixWorld)
+      toCamera.copy(camera.position).sub(world)
+
+      // The cloth there faces away: the handle is round the back. A
+      // corner on a side seam seen side-on still shows.
+      if (normal.dot(toCamera.normalize()) < -FACING_SLACK) {
+        return false
+      }
+
+      return !occluded({ world, camera, scene, raycaster })
+    }
 
     const middle = map.locate(target.panel, target.centre.x, target.centre.y)
     const centre = middle ? project(middle.point) : null
-    const corners = target.corners.map((corner) => {
+    const reaches = target.corners.map((corner) => {
       const reach = reachOnSurface({ map, panel: target.panel, from: target.centre, to: corner })
-      const edge = reach && Number.isFinite(reach.past) ? project(reach.point, reach.normal) : null
+      return reach && Number.isFinite(reach.past) ? reach : null
+    })
+    const corners = reaches.map((reach) => {
+      const edge = reach ? project(reach.point) : null
 
       if (!edge || !reach) {
         return null
@@ -360,15 +367,20 @@ export function CornerHandles({
       // A corner past the cloth (a large print) is carried on from its edge on screen, as a frame drawn over the view.
       return centre && reach.past > 1 ? { x: centre.x + (edge.x - centre.x) * reach.past, y: centre.y + (edge.y - centre.y) * reach.past } : edge
     })
+    const anchors = { corners, centre }
+    // An item whose centre is off the cloth still spreads its handles from its middle on screen.
+    const spreadFrom = centre ?? resizePivot({ pivot: 'centre', corner: 0, anchors })
 
     // The fixed points of a drag stay where they were at its press.
     if (!drag.current) {
-      placed.current = { corners, centre }
+      placed.current = anchors
     }
     corners.forEach((at, index) => {
       const handle = made[index]!
+      const reach = reaches[index]
 
-      if (!at) {
+      // Drawn only where it can be seen and a press on it can resize.
+      if (!at || !reach || !seen(reach.point, reach.normal) || !resizePivot({ pivot: target.pivot, corner: index, anchors })) {
         handle.style.display = 'none'
         return
       }
@@ -376,7 +388,8 @@ export function CornerHandles({
       let { x, y } = at
 
       // A small item's handles keep apart, out from its centre.
-      if (centre) {
+      if (spreadFrom) {
+        const centre = spreadFrom
         const dx = x - centre.x
         const dy = y - centre.y
         const length = Math.hypot(dx, dy)

@@ -58,6 +58,10 @@ function ComparePromo({ onDismiss }: { onDismiss: () => void }) {
   )
 }
 
+/** How often, and how many times, a design of yours still being made is read again (about two minutes). */
+const YOURS_RECHECK_MS = 5000
+const YOURS_RECHECK_TRIES = 24
+
 type Feed =
   | { state: 'loading' }
   | { state: 'failed' }
@@ -82,6 +86,7 @@ function YoursRow({ designs }: { designs: OwnFeedEntry[] }) {
               key={design.slug}
               className="snap-start"
               design={design}
+              picturePending={!design.ready}
               badge={<span className="rounded-full bg-flv-ink px-2.5 py-1 font-body text-xs font-medium text-white">Yours</span>}
               votes={
                 <div className="relative z-10 flex flex-col gap-1">
@@ -152,6 +157,52 @@ export function VoteFeed() {
       }
     })
   }, [garmentId, status, accountEpoch, attempt])
+
+  // A design of yours whose pictures are still being made (just published):
+  // read again now and then until they are, so its picture and note replace
+  // the placeholder without a reload (review of #556).
+  const yoursPending = feed.state === 'ready' && feed.yours.some((design) => !design.ready)
+
+  useEffect(() => {
+    if (!yoursPending) {
+      return
+    }
+
+    const id = readId.current
+    let tries = 0
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const check = () => {
+      timer = setTimeout(() => {
+        tries += 1
+        void getVoteFeed({ garmentId }).then((result) => {
+          if (id !== readId.current) {
+            return
+          }
+
+          if (result.ok) {
+            const fresh = result.data.yours ?? []
+            setFeed((current) => (current.state === 'ready' ? { ...current, yours: fresh } : current))
+
+            if (!fresh.some((design) => !design.ready)) {
+              return
+            }
+          }
+
+          if (tries < YOURS_RECHECK_TRIES) {
+            check()
+          }
+        })
+      }, YOURS_RECHECK_MS)
+    }
+
+    check()
+
+    return () => {
+      if (timer !== null) {
+        clearTimeout(timer)
+      }
+    }
+  }, [yoursPending, garmentId])
 
   async function loadMore() {
     if (feed.state !== 'ready' || !feed.next || feed.more === 'loading') {

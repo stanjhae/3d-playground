@@ -39,10 +39,11 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Garment | `garment_picked` (`garment`), `neck_picked` (`neck`), `shape_edited`, `avatar_picked`, `avatar_measured` |
 | Colour and fabric | `fabric_applied` (`fabric`), `colour_applied`, `pattern_picked` (`pattern`), `finish_picked` (`finish`), `surface_picked` (`surface`), `section_fill_added`, `section_fill_edited`, `fabric_imported` (`result`: `imported`, `rejected`, `upload_failed`, `refused`, `sign_in`, `failed`; never the file or fabric name) |
 | Design tools | `tool_opened` (`tool`: draw, text, graphics, upload), `paint_tool_picked` (`tool`), `paint_colour_changed`, `stroke_drawn`, `ink_cleared`, `text_added`, `text_face_picked` (`face`), `graphic_added`, `image_uploaded`, `print_added` |
+| Guided first run (12 Dec) | `tool_next_pressed` (`source`: the tool Next was pressed in; `tool`: the tool it opened). Tool ids are the rail's: garment, cloth, draw, text, graphics, upload, trims, publish. Sent by `NextToolButton` (`StudioGuide.tsx`) through `trackNextPressed`. Names in `GUIDE_EVENTS` (`analytics.ts`) |
 | Layers | `layer_edited`, `layer_transformed`, `layer_removed`, `layer_duplicated`, `layer_mirrored`, `layer_copied`, `layer_pasted`, `layer_reordered`, `layer_moved_panel` (`panel`), `layer_visibility` |
 | History | `undo`, `redo`, `version_restored`, `template_upgraded` |
 | Pattern | `pattern_beta_enabled`, `pattern_beta_disabled`, `pattern_edit` (`action`: point_added, point_moved, cutout_added, slit_opened, preset, reset, pattern_imported, quick_edit, …), `pattern_edit_refused` (`action`), `pattern_exported` (`format`: svg, dxf; `sizes`: one = the sample size, all = graded XS to XXL, a draft from the studio's own grade rules, docs/grading.md) |
-| Draw a garment (`VITE_FLP_SKETCH`) | `sketch_refused` (`reason`: the refusal's code: too-few-points, crosses-itself, crosses-centre, one-sided, too-small, touches-centre, strapless, too-low, sleeve-unclear, side-unclear, too-narrow, sleeve-too-big, unsewable; never its message or the sketch). The outline is read again with every point, so a refusal is sent only once it has stood for 2.5 s or is still showing when the drawing closes, once per reason per opening (`createSketchRefusalReporter`) |
+| Draw a garment (`VITE_FLP_SKETCH`) | `sketch_refused` (`reason`: the refusal's code: too-few-points, crosses-itself, crosses-centre, one-sided, too-small, touches-centre, strapless, too-low, sleeve-unclear, side-unclear, too-narrow, sleeve-too-big, unsewable; never its message or the sketch). The outline is read again with every point, so a refusal is sent only once the drawing has stood still for 2.5 s with it showing (every edit starts the wait again), or it is still showing when the drawing closes, once per reason per opening (`createSketchRefusalReporter`). too-few-points, which every outline passes through as it is drawn, is sent only when the drawing closes on it. Events before the review fixes of 12 Dec counted slow outlines mid-stroke, too-few-points most |
 | Background | `backdrop_picked` (`backdrop`: the backdrop's id). Sent by the studio's Background picker (`BackgroundChoice.tsx`, Phase 2 of the 11 Dec round) through `trackBackdropPicked({ backdrop })` when the person picks a different one, not when a design loads with one. Ids: black, white, grey, forest, beach |
 | Start from a sketch (`VITE_AI_ASSIST`) | `ai_start_opened`, `ai_start_requested` (`sketch`, `words`), `ai_start_result` (`result`), `ai_start_closed` |
 | Feedback | `feedback_opened` (`route`, `entry`: tab, menu), `feedback_sent` (`rating`, `route`, `garment`, `kind`: words, rating_only) |
@@ -66,8 +67,8 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | `pattern_edit_refused` | A pattern edit that couldn't be sewn |
 | `design_limit_reached` (`source`) | A create refused because the account has 20 designs |
 | `sketch_refused` (`reason`) | Draw a garment refused the outline and the person stopped to read why (above). By `reason`, the refusals people meet most |
-| `draw_on_orbit` | With Draw on and the 3D view on Orbit, a mouse drag of 6 px or more on the 3D garment: it turns the garment instead of drawing (the client's clip 2, 11 Dec). At most one per 10 s. Touch draws on Orbit, so it's mouse only |
-| `text_place_abandoned` | A word typed with Tap to place on, then left unplaced: Tap to place switched off, another tool or step, or the page hidden, with the word still in the box (the client's clip 3). Placing it, by tap or Add, or clearing the box isn't |
+| `draw_on_orbit` | With Draw on and the 3D view on Orbit, a mouse drag of 6 px or more that starts on the 3D garment's cloth, not the empty stage round it: it turns the garment instead of drawing (the client's clip 2, 11 Dec). At most one per 10 s. Touch draws on Orbit, so it's mouse only. Before the review fixes of 12 Dec, drags on the empty stage counted too |
+| `text_place_abandoned` | A word typed with Tap to place on, then left unplaced: Tap to place switched off, another tool or step, or the page hidden, with the word still in the box (the client's clip 3). Placing it, by tap or Add, or clearing the box isn't. Once per armed word: hiding the tab, coming back and then leaving the same word counts once (before the review fixes of 12 Dec it counted twice) |
 
 ## Suggested funnels and insights
 
@@ -82,7 +83,8 @@ Build these in PostHog (the admin links to them). Each visitor is one page load,
 7. **Pattern:** `pattern_beta_enabled` (the name predates Pattern leaving beta) → `pattern_edit` → `design_saved`; plus `pattern_edit_refused` by `action`, and `pattern_exported` by `sizes` (how many want the graded draft) and `format`.
 8. **AI suggestion:** `ai_assist_opened` → `ai_assist_requested` → `ai_assist_result` = suggested → `ai_assist_applied`.
 9. **Friction board:** trends of `undo_burst`, `tool_abandoned` by `tool`, `step_idle` by `step`, `error_shown` by `route`, `$rageclick` by `route`, `save_failed`, `publish_failed`, `design_limit_reached`. Open the replays of sessions with these events.
-10. **Web Vitals:** `vital_lcp`, `vital_inp`, `vital_cls` broken down by `rating`, and by `route`.
+10. **Guided first run:** `tool_next_pressed` broken down by `source`, as a funnel within a session: `source = garment` → `cloth` → `draw` → `text` → `graphics` → (`trims`) → `tool = publish`, then `publish_succeeded`. Where the walk stops is where people leave it; compare with sessions that open tools from the rail (`tool_opened` without `tool_next_pressed`).
+11. **Web Vitals:** `vital_lcp`, `vital_inp`, `vital_cls` broken down by `rating`, and by `route`.
 
 ## Dashboards to build (11 Dec round)
 

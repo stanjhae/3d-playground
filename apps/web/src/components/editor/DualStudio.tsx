@@ -110,7 +110,7 @@ export function DualStudio({
       style={dual ? ({ [STUDIO_SPLIT_VAR]: studioSplitColumns({ split: sidesSplit }) } as CSSProperties) : undefined}
     >
       {lgUp && paintPane && flatSides ? (
-        <div className="h-full min-h-0" data-hint-anchor="panels">
+        <div className="h-full min-h-0" data-hint-anchor="garment draw">
           <PaintCanvas layout="quad" />
         </div>
       ) : null}

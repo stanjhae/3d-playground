@@ -168,10 +168,9 @@ test.describe('as a guest', () => {
 
     await firstRun.getByRole('button', { name: /^Statement/ }).click()
     await expect(firstRun).toHaveCount(0)
-    // Guests get hints too, but never "it saves to your account".
+    // Guests get the open tool's tip too (Graphics, the first run's tool).
     const hint = page.getByRole('complementary', { name: 'Hint' })
-    await expect(hint).toBeVisible()
-    await expect(hint).not.toContainText('It saves itself')
+    await expect(hint).toContainText('Find a graphic')
 
     // On the garment step the pattern tools are folded away for a beginner.
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Garment', exact: true }).click()

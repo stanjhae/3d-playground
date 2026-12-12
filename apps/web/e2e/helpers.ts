@@ -634,10 +634,16 @@ export async function fingers({ page }: { page: Page }) {
     // CDP sends the lift only once the page has taken the press, so on a slow
     // page (CI's software WebGL) the browser stamped it seconds late and a tap
     // read as a long press (CI's iPad run, 11 Dec). A finger lifts 80 ms after it lands.
-    async tap(at: TouchPoint) {
+    // `drift`: a finger that slides a little before it lifts, as on a phone; `ms`: how long it rests.
+    async tap(at: TouchPoint, { drift, ms = 80 }: { drift?: TouchPoint; ms?: number } = {}) {
       const landed = Date.now() / 1000
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points([at]), timestamp: landed })
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: landed + 0.08 })
+
+      if (drift) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points([{ x: at.x + drift.x, y: at.y + drift.y }]), timestamp: landed + ms / 2000 })
+      }
+
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: landed + ms / 1000 })
     },
   }
 }

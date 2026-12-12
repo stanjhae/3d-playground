@@ -15,7 +15,8 @@ import {
 import { followClothDrag } from '../../lib/cloth-drag-follow'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
-import { isPlacementTap, isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
+import { isTapStroke, placementMiss, surfaceGesture } from '../../lib/surface-gesture'
+import { clearPlacementMiss, notePlacementMiss } from '../../lib/place-miss'
 import { pickTappedLayer } from '../../lib/tap-pick'
 import { acceptsPointer } from '../../lib/palm-rejection'
 import { claimDrawingPointer, isOtherPointer } from '../../lib/pointer-owner'
@@ -76,18 +77,24 @@ function finishPlacement(event: PointerEvent) {
     return
   }
 
-  // Timed by the events themselves, when the finger landed and lifted: a
-  // slow frame between the two handlers is not a long press (CI's iPad run, 11 Dec).
-  if (!isPlacementTap({ from: pending, to: { x: event.clientX, y: event.clientY }, elapsedMs: event.timeStamp - pending.at })) {
-    return
-  }
-
   const state = useEditorStore.getState()
   const word = state.paintTool === 'type' && state.designTool === 'text' ? placedType({ typeDraft: state.typeDraft }) : null
 
   if (!word) {
     return
   }
+
+  // Timed by the events themselves, when the finger landed and lifted: a
+  // slow frame between the two handlers is not a long press (CI's iPad run, 11 Dec).
+  const miss = placementMiss({ from: pending, to: { x: event.clientX, y: event.clientY }, elapsedMs: event.timeStamp - pending.at, pointerType: event.pointerType })
+
+  // The word stays armed, and the prompt says why nothing went on (review of #556).
+  if (miss) {
+    notePlacementMiss({ miss, pointerType: event.pointerType })
+    return
+  }
+
+  clearPlacementMiss()
 
   state.setPaintPanel({ paintPanel: pending.panel })
   state.addText({ content: word, panel: pending.panel, x: pending.px, y: pending.py, face: state.textFace, scale: state.textScale })
@@ -305,6 +312,7 @@ export function SelectableMesh({
           // Placed on release, if this press turns out to be a tap; a drag
           // turns the garment. Only the nearest cloth takes it, not one behind.
           event.stopPropagation()
+          clearPlacementMiss()
           pendingPlace = {
             pointerId: event.nativeEvent.pointerId,
             x: event.nativeEvent.clientX,

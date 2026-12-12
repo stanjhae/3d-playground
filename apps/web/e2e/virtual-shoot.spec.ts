@@ -53,7 +53,13 @@ test('take shots on a figure, compare them with the flat artwork, download, and 
   await expect(panel.getByTestId('virtual-shoot-figure')).toContainText('Tall · Female')
   // The stage's own backgrounds (client clip 14, 11 Dec), starting on the design's: White.
   await expect(panel.getByRole('radio', { name: 'White' })).toHaveAttribute('aria-checked', 'true')
+  // A Background picked in the same column is the shoot's too (review of #556), until one is picked here.
+  const background = page.getByRole('radiogroup', { name: 'Background' })
+  await background.getByRole('radio', { name: 'Forest' }).click()
+  await expect(panel.getByRole('radio', { name: 'Forest' })).toHaveAttribute('aria-checked', 'true')
   await panel.getByRole('radio', { name: 'Grey' }).click()
+  await expect(panel.getByRole('radio', { name: 'Grey' })).toHaveAttribute('aria-checked', 'true')
+  await background.getByRole('radio', { name: 'Beach' }).click()
   await expect(panel.getByRole('radio', { name: 'Grey' })).toHaveAttribute('aria-checked', 'true')
   await panel.getByRole('checkbox', { name: 'Side' }).uncheck()
   await expect(panel).toContainText('4 shots')

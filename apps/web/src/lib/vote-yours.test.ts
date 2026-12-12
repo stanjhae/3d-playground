@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest'
 
+import { rankActive } from './flp-api/compare'
+import { UNRANKED_RULE, WAITING_FIRST_VOTE } from './flp-api/votes'
+import { AUDIENCE_COPY } from './publish-audience'
 import { YOURS_COPY, ownDesignNote } from './vote-yours'
 
 describe('ownDesignNote', () => {
@@ -18,5 +21,19 @@ describe('ownDesignNote', () => {
 
   test('a counted vote puts it in Ranking', () => {
     expect(ownDesignNote({ listed: true, ready: true, votes: 2 })).toBe(YOURS_COPY.ranked)
+  })
+
+  test('a matchup with no vote puts it in Ranking too, as Ranking itself ranks it (review of #556)', () => {
+    const design = { slug: 'a', votes: 0, rank: 1, tied: false, picks: { won: 1, lost: 0 } }
+    expect(rankActive({ designs: [design] }).ranked).toHaveLength(1)
+    expect(ownDesignNote({ listed: true, ready: true, votes: 0, picks: { won: 0, lost: 1 } })).toBe(YOURS_COPY.ranked)
+    expect(ownDesignNote({ listed: true, ready: true, votes: 0, picks: { won: 0, lost: 0 } })).toBe(YOURS_COPY.waiting)
+  })
+
+  test('every line that says when a design joins Ranking says the same', () => {
+    expect(YOURS_COPY.waiting).toContain('first counted vote or matchup')
+    expect(UNRANKED_RULE).toContain('first counted vote or matchup')
+    expect(WAITING_FIRST_VOTE).toBe('Waiting for its first vote or matchup')
+    expect(AUDIENCE_COPY.public.live).toContain('first counted vote or matchup')
   })
 })

@@ -36,6 +36,20 @@ export const TRIM_LIMITS = {
   labelMm: { min: 15, max: 120 },
   /** How tall a collar stands (rib) or how deep it falls (shirt, polo). */
   collarMm: { min: 10, max: 90 },
+  /** Drawstrings, zips and sets of belt loops, together. */
+  fittings: 12,
+  /** The gap between a drawstring's eyelets, centre to centre. */
+  eyeletGapMm: { min: 20, max: 160 },
+  /** How far a drawstring's cords hang below its eyelets. */
+  cordMm: { min: 40, max: 400 },
+  /** A zip's length, stop to stop. */
+  zipMm: { min: 60, max: 800 },
+  /** The span a set of belt loops covers, first loop to last. */
+  loopSpanMm: { min: 60, max: 520 },
+  /** A belt loop's height. */
+  loopMm: { min: 30, max: 80 },
+  /** Belt loops in a set. */
+  loopCount: { min: 2, max: 8 },
 } as const
 
 export type GarmentPocket = {
@@ -85,14 +99,151 @@ export type GarmentCollar = {
   color?: `#${string}`
 }
 
+/** Drawstrings, zips and belt loops (client feedback, 12 Dec): placed on a panel as a pocket is. */
+export const FITTING_KINDS = ['drawstring', 'zip', 'belt-loops'] as const
+
+export type FittingKind = (typeof FITTING_KINDS)[number]
+
+/**
+ * A drawstring (two metal eyelets and the cords through them), a zip
+ * (tape, teeth and a pull) or a set of belt loops, on a panel. `x`, `y` is
+ * the middle between a drawstring's eyelets (its cords hang below), and
+ * the middle of a zip or a set of loops.
+ */
+export type GarmentFitting = {
+  id: string
+  kind: FittingKind
+  panel: string
+  x: number
+  y: number
+  /** Millimetres: the gap between the eyelets, the zip's length, or the span the loops cover. */
+  w: number
+  /** Millimetres: how far the cords hang, or each loop's height; a zip has none. */
+  h?: number
+  /** The cord's colour, the zip's tape; a belt loop's own cloth (left out, the garment's). */
+  color?: `#${string}`
+  /** A zip that runs across (a pocket's zip); left out, it runs down (a front zip). */
+  across?: true
+  /** A zip's teeth moulded in its tape's colour; left out, metal. */
+  teeth?: 'match'
+  /** How many belt loops. */
+  count?: number
+}
+
 /** Each list is left out when empty, and the block when it has nothing. */
 export type GarmentTrims = {
   pockets?: GarmentPocket[]
   buttons?: GarmentButton[]
+  fittings?: GarmentFitting[]
   collar?: GarmentCollar
 }
 
-export type TrimKind = 'pocket' | 'button'
+export type TrimKind = 'pocket' | 'button' | FittingKind
+
+export function isFittingKind(kind: string): kind is FittingKind {
+  return (FITTING_KINDS as readonly string[]).includes(kind)
+}
+
+/** A placed trim on a panel: a pocket, a button or a fitting. */
+export type PlacedTrim = GarmentPocket | GarmentButton | GarmentFitting
+
+export function isFitting(entry: PlacedTrim): entry is GarmentFitting {
+  return 'kind' in entry
+}
+
+export function isPocket(entry: PlacedTrim): entry is GarmentPocket {
+  return 'sewn' in entry
+}
+
+/** Every pocket, button and fitting, in that order: what the studio picks, lists and drags. */
+export function placedTrims(trims: GarmentTrims | null | undefined): PlacedTrim[] {
+  return [...(trims?.pockets ?? []), ...(trims?.buttons ?? []), ...(trims?.fittings ?? [])]
+}
+
+/** A drawstring's eyelet, outside diameter, mm. */
+export const EYELET_MM = 12
+/** A zip's tape across, both sides of the teeth, mm. */
+export const ZIP_TAPE_MM = 26
+/** A belt loop across, mm. */
+export const LOOP_WIDE_MM = 12
+
+/** Cord colours picked in a tap: white, black, navy, red, khaki, grey. */
+export const CORD_SWATCHES = ['#f4f1ea', '#1d1b19', '#1f2a44', '#b3261e', '#b9a77f', '#8a8d91'] as const
+/** Zip tape colours: black, navy, ecru, olive, red, grey. */
+export const ZIP_SWATCHES = ['#1d1b19', '#1f2a44', '#efe8d8', '#5b6340', '#b3261e', '#8a8d91'] as const
+
+export const FITTING_NAMES: Record<FittingKind, string> = { drawstring: 'Drawstring', zip: 'Zip', 'belt-loops': 'Belt loops' }
+
+/**
+ * Where each fitting makes sense: a drawstring at a hoodie's neckline or a
+ * trouser's waist, belt loops on a trouser's waist; a zip on anything (a
+ * front zip, a pocket's, a dress's back zip). The shorts suit's waist is
+ * under its jacket's front, where the top of the cloth is the jacket's, so
+ * it isn't offered them until its sides are told apart.
+ */
+const FITTING_GARMENTS: Record<FittingKind, readonly string[] | null> = {
+  drawstring: ['hoodie', 'trousers'],
+  zip: null,
+  'belt-loops': ['trousers'],
+}
+
+export function fittingOffered({ kind, garmentId }: { kind: FittingKind; garmentId: string }) {
+  const garments = FITTING_GARMENTS[kind]
+  return garments === null || garments.includes(garmentId)
+}
+
+/** A new fitting's look on a garment: a hoodie's zip runs down its front, anything else's is a pocket zip. */
+export function fittingDefaults({ kind, garmentId }: { kind: FittingKind; garmentId: string }): Omit<GarmentFitting, 'id' | 'kind' | 'panel' | 'x' | 'y'> {
+  if (kind === 'drawstring') {
+    return garmentId === 'hoodie' ? { w: 80, h: 240, color: '#f4f1ea' } : { w: 40, h: 200, color: '#f4f1ea' }
+  }
+
+  if (kind === 'zip') {
+    return garmentId === 'hoodie' || garmentId === 'coat' || garmentId === 'jacket' ? { w: 420, color: '#1d1b19' } : { w: 160, across: true, color: '#1d1b19' }
+  }
+
+  return { w: 300, h: 50, count: 4 }
+}
+
+/** A fitting's size limits: its `w` and, but for a zip, its `h`. */
+export function fittingLimits(kind: FittingKind) {
+  return kind === 'drawstring'
+    ? { w: TRIM_LIMITS.eyeletGapMm, h: TRIM_LIMITS.cordMm }
+    : kind === 'zip'
+      ? { w: TRIM_LIMITS.zipMm, h: null }
+      : { w: TRIM_LIMITS.loopSpanMm, h: TRIM_LIMITS.loopMm }
+}
+
+/**
+ * How far a fitting reaches from its `x`, `y`, millimetres: left, right,
+ * up and down. A drawstring's cords hang below its eyelets.
+ */
+export function fittingReachMm(fitting: Pick<GarmentFitting, 'kind' | 'w' | 'h' | 'across'>) {
+  const h = fitting.h ?? 0
+
+  if (fitting.kind === 'drawstring') {
+    return { l: fitting.w / 2 + EYELET_MM / 2, r: fitting.w / 2 + EYELET_MM / 2, t: EYELET_MM / 2, b: h }
+  }
+
+  if (fitting.kind === 'zip') {
+    const along = fitting.w / 2
+    return fitting.across ? { l: along, r: along, t: ZIP_TAPE_MM / 2, b: ZIP_TAPE_MM / 2 } : { l: ZIP_TAPE_MM / 2, r: ZIP_TAPE_MM / 2, t: along, b: along }
+  }
+
+  return { l: fitting.w / 2 + LOOP_WIDE_MM / 2, r: fitting.w / 2 + LOOP_WIDE_MM / 2, t: h / 2, b: h / 2 }
+}
+
+/** The same as shares of the panel. */
+export function fittingReach({ fitting, scale }: { fitting: Pick<GarmentFitting, 'kind' | 'w' | 'h' | 'across'>; scale: PanelScale }) {
+  const mm = fittingReachMm(fitting)
+  return { l: mm.l / scale.mmX, r: mm.r / scale.mmX, t: mm.t / scale.mmY, b: mm.b / scale.mmY }
+}
+
+/** Where each belt loop of a set sits, millimetres across from the set's middle. */
+export function beltLoopOffsets(fitting: Pick<GarmentFitting, 'w' | 'count'>) {
+  const count = Math.max(1, fitting.count ?? 1)
+  return Array.from({ length: count }, (_, k) => (count === 1 ? 0 : -fitting.w / 2 + (fitting.w * k) / (count - 1)))
+}
 
 export const DEFAULT_POCKET_MM = { w: 120, h: 140, r: 15 } as const
 export const DEFAULT_SEWN: PocketEdge[] = ['right', 'bottom', 'left']
@@ -190,7 +341,7 @@ export function checkGarmentTrims({ value, path, panels, report }: { value: unkn
     number(entry.y, `${at}.y`, 0, 1)
   }
 
-  const trims = fields(value, path, [], ['pockets', 'buttons', 'collar'])
+  const trims = fields(value, path, [], ['pockets', 'buttons', 'fittings', 'collar'])
 
   if (!trims) {
     return
@@ -282,6 +433,54 @@ export function checkGarmentTrims({ value, path, panels, report }: { value: unkn
     })
   }
 
+  if ('fittings' in trims) {
+    list(trims.fittings, `${path}.fittings`, TRIM_LIMITS.fittings)?.forEach((entry, index) => {
+      const at = `${path}.fittings[${index}]`
+      const kind = isRecord(entry) ? entry.kind : undefined
+      const optional = kind === 'drawstring' ? ['color'] : kind === 'zip' ? ['color', 'across', 'teeth'] : ['color']
+      const required = kind === 'zip' ? ['id', 'kind', 'panel', 'x', 'y', 'w'] : kind === 'belt-loops' ? ['id', 'kind', 'panel', 'x', 'y', 'w', 'h', 'count'] : ['id', 'kind', 'panel', 'x', 'y', 'w', 'h']
+      const fitting = fields(entry, at, required, optional)
+
+      if (!fitting) {
+        return
+      }
+
+      if (typeof kind !== 'string' || !isFittingKind(kind)) {
+        report(`${at}.kind`, `expected one of ${FITTING_KINDS.join(', ')}`)
+        return
+      }
+
+      placed(fitting, at)
+      const limits = fittingLimits(kind)
+      number(fitting.w, `${at}.w`, limits.w.min, limits.w.max)
+
+      if (limits.h && 'h' in fitting) {
+        number(fitting.h, `${at}.h`, limits.h.min, limits.h.max)
+      }
+
+      if ('count' in fitting) {
+        if (!Number.isInteger(fitting.count)) report(`${at}.count`, 'expected a whole number')
+        else number(fitting.count, `${at}.count`, TRIM_LIMITS.loopCount.min, TRIM_LIMITS.loopCount.max)
+      }
+
+      if ('color' in fitting && (typeof fitting.color !== 'string' || !COLOR_PATTERN.test(fitting.color))) {
+        report(`${at}.color`, 'expected #rrggbb')
+      }
+
+      if (kind === 'drawstring' && !('color' in fitting)) {
+        report(`${at}.color`, 'required')
+      }
+
+      if ('across' in fitting && fitting.across !== true) {
+        report(`${at}.across`, 'expected true, or leave it out')
+      }
+
+      if ('teeth' in fitting && fitting.teeth !== 'match') {
+        report(`${at}.teeth`, 'expected match, or leave it out for metal')
+      }
+    })
+  }
+
   if ('collar' in trims) {
     const at = `${path}.collar`
     const collar = fields(trims.collar, at, ['style', 'height'], ['color'])
@@ -310,6 +509,7 @@ export function normalizeTrims(trims: GarmentTrims | null | undefined): GarmentT
 
   if (trims.pockets?.length) out.pockets = trims.pockets
   if (trims.buttons?.length) out.buttons = trims.buttons
+  if (trims.fittings?.length) out.fittings = trims.fittings
   if (trims.collar) out.collar = trims.collar
 
   return Object.keys(out).length > 0 ? out : undefined
@@ -360,6 +560,10 @@ export function mapTrimPanels({
     ...(trims.buttons
       ? { buttons: trims.buttons.map((button) => ({ ...button, panel: panelOf(button.panel), ...(mirrored(button.panel) ? { x: flipX(button.x) } : {}) })) }
       : {}),
+    // A fitting is the same either way round: only its place mirrors.
+    ...(trims.fittings
+      ? { fittings: trims.fittings.map((fitting) => ({ ...fitting, panel: panelOf(fitting.panel), ...(mirrored(fitting.panel) ? { x: flipX(fitting.x) } : {}) })) }
+      : {}),
     ...(trims.collar ? { collar: { ...trims.collar } } : {}),
   }
 }
@@ -375,6 +579,14 @@ export function trimName({ trims, id }: { trims: GarmentTrims | undefined; id: s
   }
 
   const button = trims?.buttons?.findIndex((entry) => entry.id === id) ?? -1
+  const fitting = trims?.fittings?.find((entry) => entry.id === id)
+
+  if (fitting) {
+    // Counted by kind: "Zip 1" beside "Drawstring 1".
+    const same = (trims?.fittings ?? []).filter((entry) => entry.kind === fitting.kind)
+    return `${FITTING_NAMES[fitting.kind]} ${same.indexOf(fitting) + 1}`
+  }
+
   return button >= 0 ? `Button ${button + 1}` : id === 'collar' && trims?.collar ? collarName(trims.collar.style) : 'A trim'
 }
 
@@ -385,6 +597,8 @@ export function collarName(style: CollarStyle) {
 export function trimKindOf({ trims, id }: { trims: GarmentTrims | undefined; id: string }): TrimKind | 'collar' | null {
   if (trims?.pockets?.some((entry) => entry.id === id)) return 'pocket'
   if (trims?.buttons?.some((entry) => entry.id === id)) return 'button'
+  const fitting = trims?.fittings?.find((entry) => entry.id === id)
+  if (fitting) return fitting.kind
   return id === 'collar' && trims?.collar ? 'collar' : null
 }
 
@@ -415,7 +629,26 @@ export function describeGarmentTrim({ trims, id, panelLabel }: { trims: GarmentT
     return `${trimName({ trims, id })} on ${panelLabel(button.panel)}, ${cm(button.size)} cm across`
   }
 
+  const fitting = trims?.fittings?.find((entry) => entry.id === id)
+
+  if (fitting) {
+    return `${trimName({ trims, id })} on ${panelLabel(fitting.panel)}, ${fittingWords(fitting)}`
+  }
+
   return trims?.collar && id === 'collar' ? `${collarName(trims.collar.style)}, ${cm(trims.collar.height)} cm` : ''
+}
+
+/** "eyelets 8.0 cm apart, cords 24.0 cm": a fitting's sizes in words. */
+export function fittingWords(fitting: GarmentFitting) {
+  if (fitting.kind === 'drawstring') {
+    return `metal eyelets ${cm(fitting.w)} cm apart, cords hanging ${cm(fitting.h ?? 0)} cm`
+  }
+
+  if (fitting.kind === 'zip') {
+    return `${cm(fitting.w)} cm long, running ${fitting.across ? 'across' : 'down'}, ${fitting.teeth === 'match' ? 'teeth in the tape’s colour' : 'metal teeth'}`
+  }
+
+  return `${fitting.count ?? 0} loops across ${cm(fitting.w)} cm, ${cm(fitting.h ?? 0)} cm high${fitting.color ? '' : ', in the garment’s cloth'}`
 }
 
 /**
@@ -463,6 +696,15 @@ export type TrimEdit =
   /** A `null` colour, flap or pleat takes it off. */
   | { type: 'pocket'; id: string; patch: Partial<Pick<GarmentPocket, 'w' | 'h' | 'r' | 'sewn' | 'x' | 'y'>> & { color?: `#${string}` | null; flap?: PocketFlap | null; pleat?: true | null }; scale: PanelScale }
   | { type: 'button'; id: string; patch: Partial<Pick<GarmentButton, 'size' | 'color' | 'x' | 'y'>>; scale: PanelScale }
+  /** A drawstring, zip or set of belt loops in its `look` (`fittingDefaults` for the garment); left out, any garment's. */
+  | { type: 'addFitting'; id: string; kind: FittingKind; panel: string; x: number; y: number; scale: PanelScale; look?: Omit<GarmentFitting, 'id' | 'kind' | 'panel' | 'x' | 'y'> }
+  /** A fitting's sizes, place, count and look; a `null` colour, `across` or `teeth` takes it off. */
+  | {
+      type: 'fitting'
+      id: string
+      patch: Partial<Pick<GarmentFitting, 'w' | 'h' | 'x' | 'y' | 'count'>> & { color?: `#${string}` | null; across?: true | null; teeth?: 'match' | null }
+      scale: PanelScale
+    }
   | { type: 'remove'; id: string }
   /** A copy beside it (`dx`, `dy` a share of the panel), with its own id. */
   | { type: 'duplicate'; id: string; newId: string; dx: number; dy: number; scale: PanelScale }
@@ -474,6 +716,38 @@ export type TrimEdit =
   | { type: 'mirror'; id: string; newId: string; panel: string | null; scale: PanelScale }
   | { type: 'collar'; collar: GarmentCollar | null }
 
+/** A fitting kept in its ranges and on its panel, as a drag keeps a pocket. */
+function fittingFits(fitting: GarmentFitting, scale: PanelScale): GarmentFitting {
+  const limits = fittingLimits(fitting.kind)
+  const next: GarmentFitting = { ...fitting, w: clampMm(fitting.w, limits.w) }
+
+  if (limits.h) {
+    next.h = clampMm(fitting.h ?? limits.h.min, limits.h)
+  } else {
+    delete next.h
+  }
+
+  if (fitting.kind === 'belt-loops') {
+    next.count = Math.round(Math.min(TRIM_LIMITS.loopCount.max, Math.max(TRIM_LIMITS.loopCount.min, fitting.count ?? 4)))
+  } else {
+    delete next.count
+  }
+
+  if (fitting.kind !== 'zip') {
+    delete next.across
+    delete next.teeth
+  }
+
+  const reach = fittingReach({ fitting: next, scale })
+  return { ...next, ...clampReach({ x: next.x, y: next.y, ...reach }) }
+}
+
+/** A point kept so what reaches `l`, `r`, `t`, `b` (panel shares) from it stays on the panel. */
+function clampReach({ x, y, l, r, t, b }: { x: number; y: number; l: number; r: number; t: number; b: number }) {
+  const keep = (value: number, low: number, high: number) => (low + high >= 1 ? low + (1 - low - high) / 2 : Math.min(1 - high, Math.max(low, value)))
+  return { x: round4(keep(x, l, r)), y: round4(keep(y, b, t)) }
+}
+
 export type TrimEditResult = { ok: true; trims: GarmentTrims | undefined; id: string | null } | { ok: false; reason: string }
 
 /**
@@ -484,8 +758,9 @@ export type TrimEditResult = { ok: true; trims: GarmentTrims | undefined; id: st
 export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; edit: TrimEdit }): TrimEditResult {
   const pockets = [...(trims?.pockets ?? [])]
   const buttons = [...(trims?.buttons ?? [])]
+  const fittings = [...(trims?.fittings ?? [])]
   let collar = trims?.collar
-  const done = (id: string | null): TrimEditResult => ({ ok: true, trims: normalizeTrims({ pockets, buttons, ...(collar ? { collar } : {}) }), id })
+  const done = (id: string | null): TrimEditResult => ({ ok: true, trims: normalizeTrims({ pockets, buttons, fittings, ...(collar ? { collar } : {}) }), id })
   const pocketFits = (pocket: GarmentPocket, scale: PanelScale): GarmentPocket => {
     const w = clampMm(pocket.w, pocketSizeLimits(pocket))
     const h = clampMm(pocket.h, pocketSizeLimits(pocket))
@@ -502,10 +777,13 @@ export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; ed
   }
   const pocketAt = (id: string) => pockets.findIndex((entry) => entry.id === id)
   const buttonAt = (id: string) => buttons.findIndex((entry) => entry.id === id)
+  const fittingAt = (id: string) => fittings.findIndex((entry) => entry.id === id)
   const fullPockets = () => pockets.length >= TRIM_LIMITS.pockets
   const fullButtons = () => buttons.length >= TRIM_LIMITS.buttons
+  const fullFittings = () => fittings.length >= TRIM_LIMITS.fittings
   const POCKETS_FULL = `${TRIM_LIMITS.pockets} pockets is the most a garment takes.`
   const BUTTONS_FULL = `${TRIM_LIMITS.buttons} buttons is the most a garment takes.`
+  const FITTINGS_FULL = `${TRIM_LIMITS.fittings} drawstrings, zips and sets of loops is the most a garment takes.`
 
   switch (edit.type) {
     case 'addPocket': {
@@ -518,14 +796,55 @@ export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; ed
       buttons.push(buttonFits({ id: edit.id, panel: edit.panel, x: edit.x, y: edit.y, size: edit.size ?? DEFAULT_BUTTON.size, color: edit.color ?? DEFAULT_BUTTON.color }, edit.scale))
       return done(edit.id)
     }
+    case 'addFitting': {
+      if (fullFittings()) return { ok: false, reason: FITTINGS_FULL }
+      fittings.push(fittingFits({ id: edit.id, kind: edit.kind, panel: edit.panel, x: edit.x, y: edit.y, ...structuredClone(edit.look ?? fittingDefaults({ kind: edit.kind, garmentId: '' })) }, edit.scale))
+      return done(edit.id)
+    }
+    case 'fitting': {
+      const f = fittingAt(edit.id)
+
+      if (f < 0) return { ok: false, reason: 'That trim has gone.' }
+
+      const { color, across, teeth, ...plain } = edit.patch
+      const next: GarmentFitting = { ...fittings[f]!, ...plain }
+
+      if (color === null) {
+        if (next.kind === 'drawstring') return { ok: false, reason: 'A cord needs a colour.' }
+        delete next.color
+      } else if (color !== undefined) {
+        if (!COLOR_PATTERN.test(color)) return { ok: false, reason: 'Pick a colour as #rrggbb.' }
+        next.color = color
+      }
+
+      if ((across !== undefined || teeth !== undefined) && next.kind !== 'zip') {
+        return { ok: false, reason: 'Only a zip runs across or has teeth.' }
+      }
+
+      if (across === null) delete next.across
+      else if (across) next.across = true
+
+      if (teeth === null) delete next.teeth
+      else if (teeth) next.teeth = 'match'
+
+      if (plain.count !== undefined && next.kind !== 'belt-loops') {
+        return { ok: false, reason: 'Only belt loops come in a set.' }
+      }
+
+      fittings[f] = fittingFits(next, edit.scale)
+      return done(edit.id)
+    }
     case 'move': {
       const p = pocketAt(edit.id)
       const b = buttonAt(edit.id)
+      const f = fittingAt(edit.id)
 
       if (p >= 0) {
         pockets[p] = pocketFits({ ...pockets[p]!, x: edit.x, y: edit.y }, edit.scale)
       } else if (b >= 0) {
         buttons[b] = buttonFits({ ...buttons[b]!, x: edit.x, y: edit.y }, edit.scale)
+      } else if (f >= 0) {
+        fittings[f] = fittingFits({ ...fittings[f]!, x: edit.x, y: edit.y }, edit.scale)
       } else {
         return { ok: false, reason: 'That trim has gone.' }
       }
@@ -597,8 +916,11 @@ export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; ed
       const p = pocketAt(edit.id)
       const b = buttonAt(edit.id)
 
+      const f = fittingAt(edit.id)
+
       if (p >= 0) pockets.splice(p, 1)
       else if (b >= 0) buttons.splice(b, 1)
+      else if (f >= 0) fittings.splice(f, 1)
       else if (edit.id === 'collar') collar = undefined
       else return { ok: false, reason: 'That trim has gone.' }
 
@@ -622,8 +944,13 @@ export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; ed
         if (fullButtons()) return { ok: false, reason: BUTTONS_FULL }
         const from = buttons[b]!
         buttons.splice(b + 1, 0, buttonFits({ ...from, id: edit.newId, ...place(from) }, edit.scale))
+      } else if (fittingAt(edit.id) >= 0) {
+        if (fullFittings()) return { ok: false, reason: FITTINGS_FULL }
+        const f = fittingAt(edit.id)
+        const from = fittings[f]!
+        fittings.splice(f + 1, 0, fittingFits({ ...from, id: edit.newId, ...place(from) }, edit.scale))
       } else {
-        return { ok: false, reason: 'Pick a pocket or a button first.' }
+        return { ok: false, reason: 'Pick a pocket, a button or a fitting first.' }
       }
 
       return done(edit.newId)
@@ -641,9 +968,9 @@ export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; ed
   }
 }
 
-/** A fresh id for a new pocket or button, unused in `trims`. */
+/** A fresh id for a new trim, unused in `trims`. */
 export function newTrimId({ trims, kind }: { trims: GarmentTrims | undefined; kind: TrimKind }) {
-  const taken = new Set([...(trims?.pockets ?? []), ...(trims?.buttons ?? [])].map((entry) => entry.id))
+  const taken = new Set(placedTrims(trims).map((entry) => entry.id))
   let n = 1
 
   while (taken.has(`${kind}-${n}`)) {
@@ -666,10 +993,55 @@ export function trimHalfExtent({ entry, scale }: { entry: GarmentPocket | Garmen
   return 'w' in entry ? pocketHalfExtent({ pocket: entry, scale }) : { hx: entry.size / 2 / scale.mmX, hy: entry.size / 2 / scale.mmY }
 }
 
-/** A trim's four corners as panel points (`TRIM_CORNERS` order). */
-export function trimCornerPoints({ entry, scale }: { entry: GarmentPocket | GarmentButton; scale: PanelScale }) {
+/** How far a trim reaches from its `x`, `y` each way, as shares of its panel (a fitting's needn't be even). */
+export function trimReach({ entry, scale }: { entry: PlacedTrim; scale: PanelScale }) {
+  if (isFitting(entry)) {
+    return fittingReach({ fitting: entry, scale })
+  }
+
   const { hx, hy } = trimHalfExtent({ entry, scale })
-  return TRIM_CORNERS.map(([sx, sy]) => ({ x: entry.x + sx * hx, y: entry.y + sy * hy })) as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }]
+  return { l: hx, r: hx, t: hy, b: hy }
+}
+
+/** A trim's box on its panel: its left, right, top and bottom as panel shares. */
+export function trimBox({ entry, scale }: { entry: PlacedTrim; scale: PanelScale }) {
+  const reach = trimReach({ entry, scale })
+  return { left: entry.x - reach.l, right: entry.x + reach.r, top: entry.y + reach.t, bottom: entry.y - reach.b }
+}
+
+/** A trim's four corners as panel points (`TRIM_CORNERS` order). */
+export function trimCornerPoints({ entry, scale }: { entry: PlacedTrim; scale: PanelScale }) {
+  const box = trimBox({ entry, scale })
+  return TRIM_CORNERS.map(([sx, sy]) => ({ x: sx < 0 ? box.left : box.right, y: sy > 0 ? box.top : box.bottom })) as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }]
+}
+
+/**
+ * A fitting scaled by `ratio`, its sizes kept in range together (a zip by
+ * its length alone), about a fixed point of its box (`corner`, a
+ * `TRIM_CORNERS` index, is the one that moves), or about its own `x`, `y`
+ * without one: the Smaller and Larger buttons.
+ */
+export function scaleFitting({ fitting, ratio, scale, corner }: { fitting: GarmentFitting; ratio: number; scale: PanelScale; corner?: number }): TrimEdit {
+  const limits = fittingLimits(fitting.kind)
+  const h = fitting.h ?? 0
+  const low = Math.max(limits.w.min / fitting.w, limits.h && h ? limits.h.min / h : 0)
+  const high = Math.min(limits.w.max / fitting.w, limits.h && h ? limits.h.max / h : Infinity)
+  const k = Math.min(high, Math.max(low, Number.isFinite(ratio) ? ratio : 1))
+  const sized = { ...fitting, w: Math.round(fitting.w * k), ...(limits.h ? { h: Math.round(h * k) } : {}) }
+
+  if (corner === undefined) {
+    return { type: 'fitting', id: fitting.id, patch: { w: sized.w, ...(limits.h ? { h: sized.h } : {}) }, scale }
+  }
+
+  const [sx, sy] = TRIM_CORNERS[corner] ?? TRIM_CORNERS[2]
+  const before = fittingReach({ fitting, scale })
+  const after = fittingReach({ fitting: sized, scale })
+  // The opposite corner stays where it was.
+  const anchorX = sx > 0 ? fitting.x - before.l : fitting.x + before.r
+  const anchorY = sy > 0 ? fitting.y - before.b : fitting.y + before.t
+  const x = sx > 0 ? anchorX + after.l : anchorX - after.r
+  const y = sy > 0 ? anchorY + after.b : anchorY - after.t
+  return { type: 'fitting', id: fitting.id, patch: { w: sized.w, ...(limits.h ? { h: sized.h } : {}), x, y }, scale }
 }
 
 /**
@@ -695,13 +1067,17 @@ export function resizeTrimFromCorner({
   ratioY,
   scale,
 }: {
-  entry: GarmentPocket | GarmentButton
+  entry: PlacedTrim
   /** Index into `TRIM_CORNERS`: the corner being dragged. */
   corner: number
   ratio: number
   ratioY?: number
   scale: PanelScale
 }): TrimEdit {
+  if (isFitting(entry)) {
+    return scaleFitting({ fitting: entry, ratio, scale, corner })
+  }
+
   const [sx, sy] = TRIM_CORNERS[corner] ?? TRIM_CORNERS[2]
   const before = trimHalfExtent({ entry, scale })
   const anchor = { x: entry.x - sx * before.hx, y: entry.y - sy * before.hy }
@@ -733,5 +1109,81 @@ export function placePocketEdit({ id, panel, x, y, scale, preset }: { id: string
 
 /** What a preset is called once placed, for the announcer: "Cargo pocket added on Front." */
 export function placedName({ kind, preset }: { kind: TrimKind; preset?: TrimPresetId | null }) {
-  return preset ? TRIM_PRESETS[preset].label : kind === 'pocket' ? 'Pocket' : 'Button'
+  return preset ? TRIM_PRESETS[preset].label : kind === 'pocket' ? 'Pocket' : kind === 'button' ? 'Button' : FITTING_NAMES[kind]
+}
+
+/** A trim waiting to be placed, as a prompt names it: "Tap where the set of belt loops goes". */
+export function placingNoun(kind: TrimKind) {
+  return kind === 'belt-loops' ? 'set of belt loops' : kind
+}
+
+/**
+ * Adding any trim waiting to be placed, at a panel point: every placer (a
+ * side, the garment, the keyboard) adds through this, so they agree.
+ * `garmentId` picks a fitting's look for the garment (`fittingDefaults`).
+ */
+export function placeTrimEdit({ kind, id, panel, x, y, scale, preset, garmentId }: { kind: TrimKind; id: string; panel: string; x: number; y: number; scale: PanelScale; preset?: TrimPresetId | null; garmentId: string }): TrimEdit {
+  if (kind === 'pocket') {
+    return placePocketEdit({ id, panel, x, y, scale, preset })
+  }
+
+  if (kind === 'button') {
+    return { type: 'addButton', id, panel, x, y, scale }
+  }
+
+  return { type: 'addFitting', id, kind, panel, x, y, scale, look: fittingDefaults({ kind, garmentId }) }
+}
+
+/**
+ * The top of the cloth down a panel's line at `x` (a hoodie's neckline, a
+ * trouser's waist): the highest panel point on the cloth, scanning down
+ * from the top. Null when the line has no cloth.
+ */
+export function topOfCloth({ onCloth, panel, x }: { onCloth: (panel: string, x: number, y: number) => boolean; panel: string; x: number }) {
+  for (let y = 0.995; y > 0; y -= 0.005) {
+    if (onCloth(panel, x, y)) {
+      return Math.round(y * 1000) / 1000
+    }
+  }
+
+  return null
+}
+
+/**
+ * Where a drawstring or a set of belt loops goes on a panel: centred at
+ * the top of the cloth (the waist, a hoodie's neckline), its eyelets or
+ * loops just below the edge. Null for a zip, or when the panel has no top
+ * to find; it then goes where it was put.
+ */
+export function fittingSpot({
+  kind,
+  garmentId,
+  panel,
+  centreX,
+  scale,
+  onCloth,
+}: {
+  kind: TrimKind
+  garmentId: string
+  panel: string
+  /** The body's centre line across the panel. */
+  centreX: number
+  scale: PanelScale
+  onCloth: ((panel: string, x: number, y: number) => boolean) | null
+}) {
+  if (kind !== 'drawstring' && kind !== 'belt-loops') {
+    return null
+  }
+
+  // Before the model is measured, a guess at a waist or neckline.
+  const top = onCloth ? topOfCloth({ onCloth, panel, x: centreX }) : 0.97
+
+  if (top === null) {
+    return null
+  }
+
+  const look = fittingDefaults({ kind, garmentId })
+  // Eyelets sit in the band 25 mm down (a hood's casing, a waistband); loops' tops 8 mm under the waist edge.
+  const down = kind === 'drawstring' ? (garmentId === 'hoodie' ? 30 : 22) : 8 + (look.h ?? 0) / 2
+  return { x: centreX, y: Math.max(0.05, top - down / scale.mmY) }
 }

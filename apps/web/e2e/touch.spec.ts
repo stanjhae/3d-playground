@@ -14,6 +14,14 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
+/**
+ * Shift+arrow presses (10 mm each) that take a new pocket from the chest to
+ * near the wearer's right side seam, which the 3/4 view sees side-on: about
+ * 30% across the front, where some of its corners hide.
+ */
+const SIDE_SEAM_KEY = 'ArrowLeft'
+const SIDE_SEAM_STEPS = 25
+
 test.beforeEach(({ browserName, hasTouch }) => {
   test.skip(browserName !== 'chromium' || !hasTouch, 'CDP touch emulation: Chromium with hasTouch')
 })
@@ -452,6 +460,175 @@ test('a finger dragging a corner handle on the 3D garment resizes the selected g
   await expect.poll(async () => (await scale())!, { timeout: 30_000 }).toBeCloseTo(before, 4)
 })
 
+test('every corner handle a pocket near the side seam shows in the 3/4 view resizes it (review of #556)', async ({ page }, testInfo) => {
+  // Its far corners are round the side: the handles on the near ones were drawn, but a press did nothing.
+  test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+  // The pocket's place (SIDE_SEAM_STEPS) is where the phone's 3/4 view half-hides it; the iPad's wide layout frames the garment differently.
+  test.skip(testInfo.project.name !== 'chromium-touch', 'Phone-sized only')
+  test.setTimeout(180_000)
+  const email = newEmail({ label: 'touch-pocket-corner' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+  const pocket = async () => {
+    await expectSaved({ page })
+    const designId = new URL(page.url()).searchParams.get('cloud')!
+    return page.evaluate(async (id) => {
+      const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
+      const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+      type Pocket = { x: number; w: number; h: number }
+      return ((await response.json()).head?.content?.trims?.pockets as Pocket[] | undefined)?.[0] ?? null
+    }, designId)
+  }
+
+  // A pocket on the front, moved by keys towards a side seam.
+  await chooseTool({ page, tool: 'Pockets & buttons' })
+  // On the flat side, where a trim takes the arrow keys.
+  const flat = page.getByRole('radio', { name: 'Flat view' })
+
+  if (await flat.isVisible()) {
+    await flat.tap()
+  }
+
+  await page.getByTestId('garment-trims').getByRole('button', { name: 'Add pocket' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-garment-trim="pocket-1"]')).toBeFocused()
+  await expect.poll(pocket, { timeout: 30_000 }).not.toBeNull()
+  const placedAt = (await pocket())!.x
+
+  const onFlat = page.locator('[data-garment-trim="pocket-1"]')
+
+  // One press at a time: each moves the pocket from where the last one left it.
+  for (let step = 0; step < SIDE_SEAM_STEPS; step += 1) {
+    const was = (await onFlat.boundingBox())!.x
+      await page.keyboard.press(`Shift+${SIDE_SEAM_KEY}`)
+    await expect.poll(async () => (await onFlat.boundingBox())!.x).not.toBe(was)
+  }
+
+  await expect.poll(async () => (await pocket())!.x, { timeout: 60_000 }).toBeLessThan(placedAt - 0.3)
+
+  // The 3D garment, from the 3/4 view.
+  const garment = page.getByRole('radio', { name: '3D view' })
+
+  if (await garment.isVisible()) {
+    await garment.tap()
+  }
+
+  await page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: '3/4' }).tap()
+  await stageStill({ page })
+  const handles = page.locator('[data-resize-handle]:visible')
+  await expect.poll(() => handles.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
+  const shown = await handles.evaluateAll((each) => each.map((element) => element.getAttribute('data-resize-handle')!))
+
+  for (const corner of shown) {
+    const before = (await pocket())!.w
+    const all = await handles.evaluateAll((each) =>
+      each.map((element) => {
+        const rect = element.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }),
+    )
+    const box = (await page.locator(`[data-resize-handle="${corner}"]`).boundingBox())!
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    const middle = all.length > 1 ? all.reduce((sum, at) => ({ x: sum.x + at.x / all.length, y: sum.y + at.y / all.length }), { x: 0, y: 0 }) : { x: start.x - 30, y: start.y - 30 }
+    const length = Math.max(1, Math.hypot(start.x - middle.x, start.y - middle.y))
+    // Out from the pocket, 30 px.
+    const out = { x: start.x + ((start.x - middle.x) / length) * 30, y: start.y + ((start.y - middle.y) / length) * 30 }
+    const touch = await fingers({ page })
+    await touch.swipe([{ from: start, to: out }], 10)
+    await expect.poll(async () => (await pocket())!.w, { timeout: 30_000, message: `corner ${corner} resizes` }).toBeGreaterThan(before)
+    // Back to the size it had, so the next corner starts from the same pocket, clear of its largest size.
+    await page.getByRole('button', { name: 'Undo' }).first().tap()
+    await expect.poll(async () => (await pocket())!.w, { timeout: 30_000 }).toBe(before)
+    await stageStill({ page })
+  }
+})
+
+test('a pinch whose first finger lands on a pocket’s corner handle zooms the garment, and leaves the pocket as it was (review of #556)', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-handle-pinch' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+  const pocketWidth = async () => {
+    await expectSaved({ page })
+    const designId = new URL(page.url()).searchParams.get('cloud')!
+    return page.evaluate(async (id) => {
+      const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
+      const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+      return ((await response.json()).head?.content?.trims?.pockets as { w: number }[] | undefined)?.[0]?.w ?? null
+    }, designId)
+  }
+
+  // Enter on Add pocket puts one on the chest (a tap would wait for a tap on the garment).
+  await chooseTool({ page, tool: 'Pockets & buttons' })
+  await page.getByTestId('garment-trims').getByRole('button', { name: 'Add pocket' }).focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(pocketWidth, { timeout: 30_000 }).not.toBeNull()
+  const width = (await pocketWidth())!
+  const garment = page.getByRole('radio', { name: '3D view' })
+
+  if (await garment.isVisible()) {
+    await garment.tap()
+  }
+
+  await page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Front' }).tap()
+  await stageStill({ page })
+  const handles = page.locator('[data-resize-handle]:visible')
+  await expect.poll(() => handles.count(), { timeout: 30_000 }).toBe(4)
+  const centres = () =>
+    handles.evaluateAll((each) =>
+      each.map((element) => {
+        const rect = element.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }),
+    )
+  // How wide the front is on screen, and where its middle is.
+  const front = async () => {
+    const [left, right] = [await clothPoint({ page, panel: 'front', x: 0.2, y: 0.5 }), await clothPoint({ page, panel: 'front', x: 0.8, y: 0.5 })]
+    return { width: Math.abs(right!.x - left!.x), middle: (left!.x + right!.x) / 2 }
+  }
+  const before = await centres()
+  const frontBefore = await front()
+
+  // Finger one on the top-left handle, finger two on the cloth below right; they close in.
+  // (A phone's seat is already the orbit's nearest, so the pinch zooms out.)
+  const one = before[0]!
+  const two = { x: before[2]!.x + 80, y: before[2]!.y + 100 }
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: one.x, y: one.y, id: 1 }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: one.x, y: one.y, id: 1 }, { x: two.x, y: two.y, id: 2 }] })
+  for (let step = 1; step <= 12; step += 1) {
+    const by = step * 4
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [
+        { x: one.x + by, y: one.y + by, id: 1 },
+        { x: two.x - by, y: two.y - by, id: 2 },
+      ],
+    })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+  await stageStill({ page })
+
+  // Zoomed out, not turned: every handle still in view and level, the front narrower on screen round the same middle.
+  await expect(handles).toHaveCount(4)
+  const after = await centres()
+  const tilt = (at: { x: number; y: number }[]) => (at[1]!.y - at[0]!.y) / Math.max(1, at[1]!.x - at[0]!.x)
+  expect(Math.abs(tilt(after) - tilt(before))).toBeLessThan(0.15)
+  const frontAfter = await front()
+  expect(frontAfter.width).toBeLessThan(frontBefore.width * 0.8)
+  expect(Math.abs(frontAfter.middle - frontBefore.middle)).toBeLessThan(frontBefore.width * 0.25)
+  // The pocket keeps its size: the handle let go without a resize.
+  expect(await pocketWidth()).toBe(width)
+})
+
 test('two fingers on a selected mark on a 2D panel resize and turn it, as one undo step; with Draw they leave it and no stroke', async ({ page }) => {
   test.setTimeout(150_000)
   const email = newEmail({ label: 'touch-panel-pinch' })
@@ -828,12 +1005,104 @@ test('a word goes on by Add text, and by Tap to place and a tap on the 3D garmen
   await stageStill({ page })
   expect(await words()).toEqual(['HELLO'])
   await expect(page.getByRole('button', { name: 'Tap to place' })).toHaveAttribute('aria-pressed', 'true')
+  // It says why nothing went on, on the stage and aloud (review of #556: it said nothing).
+  const why = 'That turned the garment, so the text was not placed. Tap without moving to place it.'
+  await expect(page.getByText(why).first()).toBeVisible()
+  await expect(page.locator('p[role="status"][aria-live="polite"]').filter({ hasText: why })).toHaveCount(1)
 
-  // Clear of HELLO (a press on a placed word takes hold of it).
+  // Clear of HELLO (a press on a placed word takes hold of it). A phone's
+  // tap slides a few pixels and rests a moment: it still places the word.
   const again = await clothPoint({ page, panel: 'front', x: 0.3, y: 0.85 })
   expect(again, 'the front is still in view').not.toBeNull()
-  await touch.tap(again!)
+  await touch.tap(again!, { drift: { x: 7, y: 6 }, ms: 300 })
   await expect.poll(async () => (await words()).sort(), { timeout: 30_000 }).toEqual(['HELLO', 'WORLD'])
+  // The prompts are back to where to tap (the screen reader's region keeps the last thing said).
+  await expect(page.locator('[data-place-prompt], [data-place-stage-note]').filter({ hasText: why })).toHaveCount(0)
+})
+
+test('a design of yours just published shows that its pictures are being made, then its picture, with no broken image', async ({ page }) => {
+  // Review of #556: the Yours row drew the front's picture, which answers 404 until it is made.
+  const email = newEmail({ label: 'touch-yours' })
+  emails.push(email)
+  await signIn({ page, email })
+  const slug = 'fresh-design-e2e'
+  let ready = false
+  const own = () => ({
+    slug,
+    title: 'Fresh design',
+    displayName: null,
+    garmentId: 'tee',
+    votes: 0,
+    pending: 0,
+    ownerHandle: null,
+    publishedAt: new Date().toISOString(),
+    image: `/api/flp/public/${slug}/image?seq=1`,
+    listed: true,
+    ready,
+  })
+  await page.route('**/api/flp/public/feed*', (route) => route.fulfill({ json: { designs: [], next: null, yours: [own()] } }))
+  // The picture's address answers as the real one does: nothing until it is made.
+  await page.route(`**/api/flp/public/${slug}/image*`, (route) =>
+    ready ? route.fulfill({ path: 'public/icon-512.png', contentType: 'image/png' }) : route.fulfill({ status: 404, body: '' }),
+  )
+
+  await page.goto('/vote')
+  const row = page.getByTestId('yours-row')
+  await expect(row.getByRole('img', { name: 'Fresh design: pictures are being made' })).toBeVisible()
+  await expect(row.getByText('Pictures are being made')).toBeVisible()
+  await expect(row.locator('img')).toHaveCount(0)
+
+  // Made: the row reads again by itself, and the picture takes the placeholder's place.
+  ready = true
+  const picture = row.getByRole('img', { name: 'Fresh design, front view' })
+  await expect(picture).toBeVisible({ timeout: 20_000 })
+  expect(await picture.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+  await expect(row.locator('[data-picture-pending]')).toHaveCount(0)
+})
+
+test('an info note opens inside the screen and the tool panel, on a phone and in the wide layout (review of #556)', async ({ page }) => {
+  test.setTimeout(120_000)
+  const email = newEmail({ label: 'touch-infotip' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+  await chooseTool({ page, tool: 'Graphics' })
+  await page.locator('button[draggable="true"]').first().tap()
+
+  // The wide layout from 768 px: its tool panel scrolls, and clipped the note at its left edge.
+  for (const [width, name] of [
+    [360, 'About Keep proportions'],
+    [360, 'About Printed size'],
+    [820, 'About Keep proportions'],
+    [820, 'About Printed size'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 760 })
+    const button = page.getByRole('button', { name, exact: true })
+    await button.scrollIntoViewIfNeeded()
+    await button.tap()
+    const note = page.locator('[data-info-tip]')
+    await expect(note).toBeVisible()
+    // Wholly on screen, and not cut off by the scrolling sheet it sits in.
+    const box = await note.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      let clip = { left: 0, right: window.innerWidth }
+
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (getComputedStyle(parent).overflowX !== 'visible') {
+          const bounds = parent.getBoundingClientRect()
+          clip = { left: Math.max(clip.left, bounds.left), right: Math.min(clip.right, bounds.right) }
+        }
+      }
+
+      return { left: rect.left, right: rect.right, clip }
+    })
+    expect(box.left, `${name} at ${width} px`).toBeGreaterThanOrEqual(box.clip.left)
+    expect(box.right, `${name} at ${width} px`).toBeLessThanOrEqual(box.clip.right)
+    await button.tap()
+    await expect(note).toHaveCount(0)
+  }
 })
 
 test('on a phone the command search shows no key badges and no keyboard shortcuts entry', async ({ page }) => {
@@ -857,4 +1126,101 @@ test('on a phone the command search shows no key badges and no keyboard shortcut
   await palette.getByRole('combobox', { name: 'Search commands' }).fill('keys')
   await expect(palette.getByRole('option', { name: /Show keyboard shortcuts/ })).toHaveCount(0)
   await expect(page.getByTestId('shortcuts-button')).toHaveCount(0)
+})
+
+/** The rail's ids for the names Next says (`STUDIO_TOOL_NAMES`). */
+const TOOL_IDS: Record<string, string> = {
+  'Colour & fabric': 'cloth',
+  Draw: 'draw',
+  Text: 'text',
+  Graphics: 'graphics',
+  'Pockets & buttons': 'trims',
+  Publish: 'publish',
+}
+
+test.describe('the guided first run (12 Dec)', () => {
+  // The client's phone: a 392 px Android.
+  test.use({ viewport: { width: 392, height: 850 } })
+
+  test('a new design is walked from Garment to Publish with the Next buttons alone', async ({ page }) => {
+    test.setTimeout(150_000)
+    const email = newEmail({ label: 'guided' })
+    emails.push(email)
+    await signIn({ page, email, hints: true })
+    await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+    await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+
+    const rail = page.getByRole('navigation', { name: 'Studio' })
+    const tools = page.locator('[data-studio-part="tools"]')
+    const hint = page.getByRole('complementary', { name: 'Hint' })
+    const phone = page.viewportSize()!.width < 768
+    // Garment first: its title says what it is for, and its tip shows in full.
+    await expect(tools.locator('[data-tool-intro="garment"]')).toHaveText('Choose what you are designing and how it fits.')
+    await expect(hint).toContainText('Sleeves are named as worn')
+    const walked: string[] = []
+
+    for (let step = 0; step < 8; step += 1) {
+      const next = tools.getByRole('button', { name: /^Next: / })
+
+      if ((await next.count()) === 0) {
+        break
+      }
+
+      const name = (await next.textContent())!.replace(/^Next: /, '').trim()
+      const id = TOOL_IDS[name]
+      expect(id, name).toBeTruthy()
+      await next.tap()
+      walked.push(name)
+
+      // The rail (or the phone's bar) shows the new tool as the current one, in view.
+      const entry = rail.locator(`[data-rail-entry="${id}"]`).filter({ visible: true }).first()
+      await expect(entry).toHaveAttribute(id === 'cloth' || id === 'publish' ? 'aria-current' : 'aria-checked', 'true')
+
+      if (phone) {
+        await expect(async () => {
+          const bar = (await page.locator('[data-bar-scroller]').boundingBox())!
+          const box = (await entry.boundingBox())!
+          expect(box.x).toBeGreaterThanOrEqual(bar.x - 1)
+          expect(box.x + box.width).toBeLessThanOrEqual(bar.x + bar.width + 1)
+        }).toPass({ timeout: 5_000 })
+      }
+
+      // Said aloud, and the panel opens at its title and its one line.
+      await expect(page.getByRole('status').filter({ hasText: new RegExp(`^${name}\\. `) })).toHaveCount(1)
+
+      if (id === 'trims') {
+        await expect(page.getByTestId('garment-trims')).toBeVisible()
+        await expect(page.locator('[data-tool-empty="trims"]')).toHaveText('Nothing sewn on yet. Press Add pocket to start.')
+      } else {
+        await expect(page.locator(`[data-tool-intro="${id}"]`).filter({ visible: true })).toHaveCount(1)
+      }
+
+      // A blank tee: the tools that add things say what to do first.
+      if (id === 'draw') {
+        await expect(tools.locator('[data-tool-empty="draw"]')).toHaveText('Nothing drawn yet. Pick a colour, then draw on the garment with one finger.')
+        // The tip is a finger's, in full, with no key in it.
+        await expect(hint).toContainText('One finger draws on the garment. Two fingers turn it.')
+        await expect(hint.getByRole('button', { name: 'More' })).toHaveCount(0)
+      }
+
+      if (id === 'text') {
+        await expect(tools.locator('[data-tool-empty="text"]')).toHaveText('No words yet. Type one in the box, then press Add text.')
+      }
+
+      if (id === 'graphics') {
+        await expect(tools.locator('[data-tool-empty="graphics"]')).toHaveText('No graphics yet. Tap one below to add it.')
+      }
+    }
+
+    // The design order, Pockets & buttons only where trims are on.
+    expect(walked.filter((name) => name !== 'Pockets & buttons')).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Publish'])
+    expect(walked.at(-1)).toBe('Publish')
+    await expect(page).toHaveURL(/step=share/)
+    // Publish is the last: no Next, and the publish panel is there.
+    await expect(page.getByRole('button', { name: /^Next: / })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Publish' })).toBeVisible()
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow).toBeLessThanOrEqual(1)
+  })
 })

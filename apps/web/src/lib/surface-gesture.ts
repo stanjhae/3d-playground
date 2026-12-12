@@ -95,25 +95,57 @@ export function drawStageNote({ preset, label, touch }: { preset: string; label:
   return preset === 'orbit' ? ORBIT_DRAW_NOTE : null
 }
 
-/** How far (px) and how long (ms) a press may go and still be a tap that places something, as trims do. */
+/** How far (px) and how long (ms) a mouse press may go and still be a tap that places something, as trims do. */
 export const PLACE_TAP_PX = 6
 export const PLACE_TAP_MS = 700
+/**
+ * A finger's: Android counts a tap as one that drifts less than its touch
+ * slop, about 8 dp, and a phone tap lasts longer than a click. The client's
+ * 392 px phone dropped sloppy taps silently (review of #556).
+ */
+export const PLACE_TAP_TOUCH_PX = 14
+export const PLACE_TAP_TOUCH_MS = 1000
+
+/** Why a press on the garment placed nothing: it moved (and turned the garment), or it was held. */
+export type PlacementMiss = 'moved' | 'held'
 
 /**
- * A press that places a word on the 3D garment: taken on release, so a
- * finger that moves turns the garment instead of dropping the word where
- * the turn began (client clip 3, 11 Dec).
+ * Whether a press that would place a word was a tap, and if not, why.
+ * Taken on release, so a finger that moves turns the garment instead of
+ * dropping the word where the turn began (client clip 3, 11 Dec). A finger
+ * or pen is given more room than a mouse.
  */
-export function isPlacementTap({
+export function placementMiss({
   from,
   to,
   elapsedMs,
+  pointerType = 'mouse',
 }: {
   from: { x: number; y: number }
   to: { x: number; y: number }
   elapsedMs: number
-}) {
-  return Math.hypot(to.x - from.x, to.y - from.y) <= PLACE_TAP_PX && elapsedMs <= PLACE_TAP_MS
+  pointerType?: string
+}): PlacementMiss | null {
+  const finger = pointerType !== 'mouse'
+
+  if (Math.hypot(to.x - from.x, to.y - from.y) > (finger ? PLACE_TAP_TOUCH_PX : PLACE_TAP_PX)) {
+    return 'moved'
+  }
+
+  return elapsedMs > (finger ? PLACE_TAP_TOUCH_MS : PLACE_TAP_MS) ? 'held' : null
+}
+
+/** A press that places a word on the 3D garment (`placementMiss`). */
+export function isPlacementTap(press: Parameters<typeof placementMiss>[0]) {
+  return placementMiss(press) === null
+}
+
+/** Said, and shown in the Tap to place prompt, when a press placed nothing: the word stays armed. */
+export function placementMissNote({ miss, touch }: { miss: PlacementMiss; touch: boolean }) {
+  const verb = touch ? 'Tap' : 'Click'
+  return miss === 'moved'
+    ? `That turned the garment, so the text was not placed. ${verb} without moving to place it.`
+    : `That was held, so the text was not placed. ${verb} and let go to place it.`
 }
 
 /**
@@ -121,8 +153,13 @@ export function isPlacementTap({
  * it used to explain itself only in a hover tooltip, which a phone never
  * shows (client clip 3, 11 Dec).
  */
-export function placeTextPrompt({ touch, hasWord }: { touch: boolean; hasWord: boolean }) {
+export function placeTextPrompt({ touch, hasWord, miss = null }: { touch: boolean; hasWord: boolean; /** The last press placed nothing, and why. */ miss?: PlacementMiss | null }) {
   const verb = touch ? 'tap' : 'click'
+
+  if (hasWord && miss) {
+    return placementMissNote({ miss, touch })
+  }
+
   return hasWord
     ? `${touch ? 'Tap' : 'Click'} the garment where the text goes.`
     : `Type your text, then ${verb} the garment where it goes.`

@@ -29,6 +29,7 @@ import { UploadsTray } from './UploadsTray'
 import { cameraBarPresets } from './CameraPresetBar'
 import { placeTextPrompt } from '../../lib/surface-gesture'
 import { useTouchFirst } from '../../lib/viewport'
+import { usePlaceMiss } from '../../lib/place-miss'
 import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ColourChoice } from './ColourChoice'
@@ -38,6 +39,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
 import { track } from '../../lib/assumption-events'
+import { ToolEmptyState, ToolIntro } from './StudioGuide'
 
 export function PaintToolbar({
   tools = 'all',
@@ -80,6 +82,7 @@ export function PaintToolbar({
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const touch = useTouchFirst()
+  const placeMiss = usePlaceMiss((state) => state.miss)
   // What Add text just did, said as graphics say it (client clip 3: the box
   // cleared and nothing said the word went on). Shown while it stays picked.
   const [addedWord, setAddedWord] = useState<{ layerId: string; message: string } | null>(null)
@@ -160,6 +163,8 @@ export function PaintToolbar({
       {showInk ? (
         <>
           <h2 className={panelTitleClass()}>Draw</h2>
+          <ToolIntro tool="draw" />
+          <ToolEmptyState tool="draw" />
           <OptionGroup id="draw.brush" title="Brush" summary={brushSummary} defaultOpen divider={false}>
           {/* One segmented bar of icons; each names itself on hover, by keyboard and to screen readers. */}
           <div role="toolbar" aria-label="Brush tools" className="flex items-center gap-1 rounded-xl border border-flv-field-line/70 bg-flv-line/40 p-1">
@@ -357,6 +362,8 @@ export function PaintToolbar({
       {showUpload ? (
         <>
           <h2 className={panelTitleClass()}>Upload</h2>
+          <ToolIntro tool="upload" />
+          <ToolEmptyState tool="upload" />
           <input
             ref={fileRef}
             type="file"
@@ -483,6 +490,8 @@ export function PaintToolbar({
       {showText ? (
         <>
           <h2 className={panelTitleClass()}>Text</h2>
+          <ToolIntro tool="text" />
+          <ToolEmptyState tool="text" />
           <OptionGroup id="text.word" title="Your text" defaultOpen divider={false}>
           <div className="flex flex-wrap gap-2">
             {/* The box gets a row of its own; Add and Tap to place share the next. */}
@@ -540,7 +549,7 @@ export function PaintToolbar({
               data-place-prompt
               className="border-l-4 border-flv-accent bg-flv-soft px-3 py-2 font-body text-sm font-medium text-flv-ink"
             >
-              {placeTextPrompt({ touch, hasWord: Boolean(typeDraft.trim()) })}
+              {placeTextPrompt({ touch, hasWord: Boolean(typeDraft.trim()), miss: placeMiss })}
             </p>
           ) : null}
           {addedWord && addedWordStillSelected ? (

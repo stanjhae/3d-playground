@@ -147,6 +147,17 @@ export const FRICTION_EVENTS = ['sketch_refused', 'draw_on_orbit', 'text_place_a
 
 export type FrictionEvent = (typeof FRICTION_EVENTS)[number]
 
+/**
+ * The guided first run (12 Dec, client feedback Phase 3): whether people
+ * walk the tools with Next, and where they leave the walk.
+ * - `tool_next_pressed` (`source`: the tool it was pressed in; `tool`: the
+ *   tool it opened). Tool ids are the rail's: garment, cloth, draw, text,
+ *   graphics, upload, trims, publish.
+ */
+export const GUIDE_EVENTS = ['tool_next_pressed'] as const
+
+export type GuideEvent = (typeof GUIDE_EVENTS)[number]
+
 /** A catalogue id or enum value: no spaces, no `@`, nothing long. */
 const ID_LIKE = /^[a-z0-9][a-z0-9_.:-]{0,39}$/i
 

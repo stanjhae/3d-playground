@@ -116,7 +116,7 @@ import {
 } from './canonical-commands'
 import { upgradeToCurrentTemplate } from './template-upgrade'
 import { canonicalPanel, renderPanel, renderPanelSurface, rendersMirrored } from './render-projection'
-import { editTrims, mapTrimPanels, type TrimEdit, type TrimEditResult } from './trims/garment-trims'
+import { editTrims, mapTrimPanels, placedTrims, type TrimEdit, type TrimEditResult } from './trims/garment-trims'
 import { acrossFace, faceMiddle, fitDocumentToPrintFaces, fitPanelToPrintFace, fitToPrintFace, freeSlotShift, printFace, printSpot } from './print-face'
 import { NUDGE_MERGE_MS } from './studio-keys'
 import { clampShape, type GarmentShape, type ShapeSpec } from './garment-shape-params'
@@ -2786,7 +2786,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   selectTrim: ({ trimId }) => {
     set((state) => {
       const trims = state.document.trims
-      const placed = [...(trims?.pockets ?? []), ...(trims?.buttons ?? [])].find((entry) => entry.id === trimId)
+      const placed = placedTrims(trims).find((entry) => entry.id === trimId)
       return {
         selectedTrimId: trimId,
         ...(trimId ? { selectedLayerId: null, multiSelection: [], activeLayerEdit: null } : {}),

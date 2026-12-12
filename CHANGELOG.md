@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Changed (client feedback, Phase 3: a guided first run)
+- **Next at the foot of every panel** walks a design in order: Garment, Colour & fabric, Draw, Text, Graphics, Pockets & buttons, Publish. It opens the next tool as the rail does, and on a phone the bottom bar scrolls to it.
+- **One line under each panel's title** says what the tool is for, and Draw, Text, Graphics, Upload and Pockets & buttons say what to do first while nothing of theirs is on.
+- **Hints are one short tip per tool,** shown in full on phones and never naming a key on touch.
+- **Usage insight:** `tool_next_pressed` (from which tool to which).
+
+### Added (client feedback, 12 Dec: more trims in 3D)
+- **Drawstrings, zips and belt loops** in Pockets & buttons, under "Drawstrings, zips & loops". A **drawstring** is two metal eyelets with cords hanging in a slight bow, ending in metal tips; cord colour, length and the eyelets' gap are yours. A **zip** is a stitched tape with metal teeth (or teeth in the tape's colour), stops, a slider and its pull; it runs down (a front zip) or across (a pocket zip), and its length changes. **Belt loops** are a set evenly spaced across a waist, standing off the cloth with bar tacks, 2 to 8 of them, in the garment's cloth or their own colour.
+- Each is tapped on (a drawstring or belt loops go to the top of that side's cloth, centred: a hoodie's neckline, a trouser waist), dragged to move, resized by its corner on a flat side or in 3D, or with **Smaller** / **Larger** and its size fields. Offered where they make sense: drawstrings on the hoodie and trousers, belt loops on the trousers, a zip on anything (the shorts suit's waist is under its jacket, so not yet there).
+- They save with the design (`trims.fittings`, left out when there are none, so older designs read as before), show on Vote and the share page, go into the GLB download, captures and the spec sheet, and the pattern download marks a drawstring's eyelets.
+
+### Fixed (review of the 11 Dec feedback round, #556)
+- **3D corner handles always work:** a pocket near the side seam in the 3/4 view, or an item whose centre is off the cloth, showed handles that did nothing when pressed. A drag now measures from its fixed corner wherever it is, and a handle is shown only when it can resize.
+- **Virtual shoot follows the Background:** picking Forest under Background on Publish is the shoot's backdrop too, also when the page opens on Publish before the design loads, until a backdrop is picked in the shoot itself.
+- **Tap to place on a phone:** a tap that slides a few pixels or rests a moment still places the word (a finger gets more room than a mouse). A press that places nothing keeps the word waiting and says why on the stage and to screen readers.
+- **Yours on Vote:** a design whose pictures are still being made shows "Pictures are being made" instead of a broken picture, and its picture once they are, without a reload.
+- **`sketch_refused`** is sent only once the drawing has been still for 2.5 s, not while a slow outline is drawn; "too few points" only if the drawing closes on it.
+- **A pinch that starts on a 3D corner handle** zooms the garment, as any pinch does, instead of turning it; the resize it began is dropped, with nothing to undo.
+- **Info notes ("i")** stay inside the screen and the tool panel; in the wide layout the Keep proportions note was cut off at the panel's left edge.
+- **When a design joins Ranking** is said the same everywhere: its first counted vote or matchup. Yours on Vote says "In Vote and Ranking" for a design ranked by a matchup alone.
+- **The 3D stage** follows the studio's wide layout from state, so the camera never keeps a phone's seat once the studio turns wide.
+- **`text_place_abandoned`** counts a word once even after a tab switch; **`draw_on_orbit`** counts only drags that start on the garment, not on the empty stage.
+
 ### Changed (client feedback, phone clips of 11 Dec)
 - **Landing tee:** a picked logo drags at once under a finger and keeps following past the tee. Remove has its own place, apart from Smaller / Larger.
 - **Draw on the 3D garment:** choosing Draw on Orbit turns to the nearest fixed view. By touch, one finger draws and two fingers turn. A line on the stage says so.

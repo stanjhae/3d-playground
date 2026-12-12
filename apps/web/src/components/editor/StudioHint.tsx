@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useEditorStore } from '../../lib/editor-store'
 import { isLivePublication } from '../../lib/flp-api/contract'
@@ -18,12 +18,14 @@ import {
   HINTS_RESET_EVENT,
   STUDIO_HINTS,
   type StudioHintId,
+  type StudioToolId,
   readDismissedHints,
   writeDismissedHints,
 } from '../../lib/studio-hints'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { cn } from '../../lib/cn'
 import { useTouchFirst } from '../../lib/viewport'
+import { activeRailEntry } from './StudioRail'
 
 function hintStorage() {
   try {
@@ -101,21 +103,17 @@ type Decision = {
 /** Below the studio's lg breakpoint hints dock in the tools, never float. */
 const DOCKED_BELOW_WIDTH = 1024
 
-/**
- * Hints that aren't true for a guest: nothing saves to an account until
- * they sign in, and publishing starts with signing in.
- */
-const NOT_FOR_GUESTS = ['saving', 'publishing']
+/** Tips that aren't true for a guest: publishing starts with signing in. */
+const NOT_FOR_GUESTS: StudioHintId[] = ['publish']
 
 export function StudioHint({
   guest = false,
   only,
 }: {
   guest?: boolean
-  /** Just this hint (a guest's first run shows the Draw hint alone). */
+  /** Just this tip (a guest's first run shows the Draw tip alone). */
   only?: StudioHintId
 } = {}) {
-  const step = useEditorStore((state) => state.createStep)
   const [stored, setDismissed] = useState(() => readDismissedHints({ storage: hintStorage() }))
   const others = only ? STUDIO_HINTS.filter((each) => each.id !== only).map((each) => each.id) : []
   const dismissed = [...stored, ...(guest ? NOT_FOR_GUESTS : []), ...others]
@@ -136,12 +134,9 @@ export function StudioHint({
   })
   const learnt = useEditorStore((state) => hintsDoneBy({ layers: state.document.layers, published }).join(' '))
   const sleeves = useEditorStore((state) => sleevePanels({ garmentId: state.garmentId }).length > 0)
-  // A hint about one tool waits until that tool is open.
-  const tool = useEditorStore((state) => state.designTool)
-  const hint = nextHint({ step, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed, sleeves, tool, touch })
-  // On a phone the docked card is one line until opened (beta audit: it took half the tool sheet).
-  const [expanded, setExpanded] = useState(false)
-  const textId = useId()
+  // One tip per tool: the open one's (12 Dec).
+  const tool = useEditorStore((state) => activeRailEntry({ step: state.createStep, tool: state.designTool }).id as StudioToolId)
+  const hint = nextHint({ tool, dismissed: learnt ? [...dismissed, ...learnt.split(' ')] : dismissed, sleeves, touch })
   const card = useRef<HTMLElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const decision = useRef<Decision | null>(null)
@@ -303,7 +298,6 @@ export function StudioHint({
 
   function update(next: string[]) {
     decision.current = null
-    setExpanded(false)
     setDismissed(next)
     writeDismissedHints({ storage: hintStorage(), dismissed: next })
   }
@@ -343,44 +337,24 @@ export function StudioHint({
             )}
           />
         ) : null}
-        {/* Below sm: the title, More and Got it on one line; More shows the rest. */}
-        <div className="flex items-center gap-3">
-          <p className={cn(chromeKickerClass(), 'min-w-0 flex-1 max-sm:truncate')}>{hint.title}</p>
+        {/* In full on a phone too (12 Dec): it is one short line, and a folded tip went unread. */}
+        <p className={chromeKickerClass()}>{hint.title}</p>
+        <p className={chromeMutedClass()}>{hint.text}</p>
+        <div className="flex flex-wrap gap-x-3">
           <button
             type="button"
-            aria-expanded={expanded}
-            aria-controls={textId}
-            className={cn('min-h-9 pointer-coarse:min-h-11 shrink-0 text-flv-muted underline-offset-2 hover:underline sm:hidden', chromeTextClass())}
-            onClick={() => setExpanded((open) => !open)}
-          >
-            {expanded ? 'Less' : 'More'}
-          </button>
-          <button
-            type="button"
-            className={cn('min-h-9 pointer-coarse:min-h-11 shrink-0 text-flv-ink underline-offset-2 hover:underline sm:hidden', chromeTextClass())}
+            className={cn('min-h-9 pointer-coarse:min-h-11 text-flv-ink underline-offset-2 hover:underline', chromeTextClass())}
             onClick={gotIt}
           >
             Got it
           </button>
-        </div>
-        <div id={textId} className={cn('flex flex-col gap-3', !expanded && 'max-sm:hidden')}>
-          <p className={chromeMutedClass()}>{hint.text}</p>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className={cn('min-h-9 pointer-coarse:min-h-11 text-flv-ink underline-offset-2 hover:underline max-sm:hidden', chromeTextClass())}
-              onClick={gotIt}
-            >
-              Got it
-            </button>
-            <button
-              type="button"
-              className={cn('min-h-9 pointer-coarse:min-h-11 text-flv-muted underline-offset-2 hover:underline', chromeTextClass())}
-              onClick={() => update(allHintsHidden())}
-            >
-              Hide all hints
-            </button>
-          </div>
+          <button
+            type="button"
+            className={cn('min-h-9 pointer-coarse:min-h-11 text-flv-muted underline-offset-2 hover:underline', chromeTextClass())}
+            onClick={() => update(allHintsHidden())}
+          >
+            Hide all hints
+          </button>
         </div>
       </aside>
       <div
