@@ -820,7 +820,8 @@ function AtelierHome() {
           <div className={studioBarStartClass()}>
             <StudioHeading />
             <StudioExit />
-            <BetaBadge />
+            {/* On a phone the Garment panel says it instead: the row has no room (header overlap, 12 Dec). */}
+            <BetaBadge className="max-sm:hidden" />
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
             {cloudStatus === 'loaded' ? <CloudSaveStatus /> : null}
             {/* A visible Save beside the state (client photo 1, 11 Dec); it still saves by itself. */}
@@ -831,7 +832,7 @@ function AtelierHome() {
                 role="status"
                 data-testid="guest-save-status"
                 data-tip="Your design is kept in this browser. Sign in to save it to your account."
-                className="min-w-0 truncate font-body text-xs leading-tight text-flv-muted"
+                className="min-w-0 truncate font-body text-xs leading-tight text-flv-muted max-sm:min-w-16"
               >
                 Kept on this device<span className="max-sm:hidden"> · sign in to save it</span>
               </p>
@@ -863,7 +864,7 @@ function AtelierHome() {
                 <UndoRedo />
                 {showsShareRail({ step: createStep }) ? null : (
                   <Button
-                    className="px-4!"
+                    className="px-3! sm:px-4!"
                     onClick={() => {
                       setCreateStep({ createStep: 'share' })
                       setPanelOpen({ panelOpen: true })

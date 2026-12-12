@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, STUDIO_STAGE, touchStroke } from './helpers'
 
@@ -93,6 +93,125 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
         Math.max(0, Math.min(stage.bottom, box.bottom) - Math.max(stage.top, box.top))
       // A pixel of shared edge is fine; anything more covers the garment.
       expect(overlap, `${entry}: ${part} covers the stage`).toBeLessThanOrEqual(stage.right - stage.left)
+    }
+  }
+})
+
+/**
+ * The header's controls and words, measured where they are drawn: every
+ * visible control and the design's name and save state, with what each is.
+ */
+async function headerParts({ page }: { page: Page }) {
+  return page.locator('[data-studio-part="header"]').evaluate((header) => {
+    const parts = [
+      ...header.querySelectorAll('a[href], button, input, [data-save-indicator], [data-beta-badge], [data-testid="guest-save-status"]'),
+    ].filter((element) => !element.closest('[data-save-indicator]') || element.matches('[data-save-indicator]'))
+    return parts.flatMap((element) => {
+      const rect = element.getBoundingClientRect()
+      const style = getComputedStyle(element)
+      // A reader-only status (1 px, clipped) is not drawn, so it covers nothing.
+      if (rect.width <= 2 || rect.height <= 2 || style.visibility === 'hidden' || element.closest('[aria-hidden="true"]')) {
+        return []
+      }
+      const name =
+        element.getAttribute('aria-label') ??
+        element.getAttribute('data-testid') ??
+        (element.matches('[data-save-button]') ? 'Save' : element.matches('[data-save-indicator]') ? 'save state' : element.matches('input') ? 'design name' : (element as HTMLElement).innerText.trim() || element.tagName)
+      return [{ name, control: element.matches('a, button'), left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }]
+    })
+  })
+}
+
+/** Nothing in the header overlaps anything else in it, or runs off the screen; each control is a 44 px target. */
+async function expectHeaderClear({ page, where }: { page: Page; where: string }) {
+  const width = page.viewportSize()!.width
+  // Let a step's header settle (a button goes or comes) before measuring.
+  await page.waitForTimeout(300)
+  const parts = await headerParts({ page })
+  const summary = parts.map((part) => `${part.name} ${Math.round(part.left)}–${Math.round(part.right)}`).join(', ')
+
+  for (const part of parts) {
+    expect(part.left, `${where}: ${part.name} starts on screen (${summary})`).toBeGreaterThanOrEqual(0)
+    expect(part.right, `${where}: ${part.name} ends on screen (${summary})`).toBeLessThanOrEqual(width + 0.5)
+    if (part.control) {
+      expect(part.bottom - part.top, `${where}: ${part.name} is 44 px tall`).toBeGreaterThanOrEqual(43.5)
+      expect(part.right - part.left, `${where}: ${part.name} is 44 px wide`).toBeGreaterThanOrEqual(43.5)
+    }
+  }
+
+  for (const [index, a] of parts.entries()) {
+    for (const b of parts.slice(index + 1)) {
+      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+      const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+      // Touching edges are fine; half a pixel more is an overlap.
+      expect(across > 0.5 && down > 0.5, `${where}: ${a.name} overlaps ${b.name} (${summary})`).toBe(false)
+    }
+  }
+
+  return parts
+}
+
+test('a phone header fits its controls side by side at 392, 360 and 320 px, with a long design name too', async ({ page }) => {
+  // The client's Android phone is 392 px wide (header overlap, 12 Dec): Save sat on Undo and Redo.
+  test.skip(page.viewportSize()!.width >= 768, 'A tablet takes the wide layout')
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-header' })
+  emails.push(email)
+  await page.setViewportSize({ width: 392, height: 850 })
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+
+  const rail = page.getByRole('navigation', { name: 'Studio' })
+  const header = page.locator('[data-studio-part="header"]')
+  const steps = [
+    { name: 'Garment', open: () => rail.getByRole('button', { name: 'Garment', exact: true }).tap() },
+    { name: 'Draw', open: () => rail.getByRole('radio', { name: 'Draw', exact: true }).tap() },
+  ]
+
+  for (const width of [392, 360, 320]) {
+    await page.setViewportSize({ width, height: 850 })
+    for (const step of steps) {
+      await step.open()
+      const parts = await expectHeaderClear({ page, where: `${width} px, ${step.name}` })
+      // All five are there: the way out, Save, Undo, Redo and Publish.
+      const names = parts.map((part) => part.name)
+      for (const control of ['Back to My Studio', 'Save', 'Undo', 'Redo', 'Publish']) {
+        expect(names, `${width} px, ${step.name}: ${control} shows`).toContain(control)
+      }
+      // The name keeps room to read a word or two.
+      const title = parts.find((part) => part.name === 'design name')
+      expect(title && title.right - title.left, `${width} px, ${step.name}: the design's name shows`).toBeGreaterThanOrEqual(48)
+    }
+  }
+
+  // A long name is cut short with an ellipsis rather than pushing anything aside.
+  await page.setViewportSize({ width: 360, height: 850 })
+  const title = header.getByRole('textbox', { name: 'Design name' })
+  await title.fill('An extremely long design name that would never fit on a phone header row')
+  await title.press('Enter')
+  await expectHeaderClear({ page, where: '360 px, long name' })
+  // Saving now shows on the Save button, and the state is still said to a reader.
+  await header.locator('[data-save-button]').tap()
+  await expectHeaderClear({ page, where: '360 px, saving' })
+  await expect(header.locator('[data-save-indicator]')).toHaveAttribute('role', 'status')
+})
+
+test('a guest phone header fits too, with where the design is kept', async ({ page }) => {
+  test.skip(page.viewportSize()!.width >= 768, 'A tablet takes the wide layout')
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 392, height: 850 })
+  await page.goto('/create?step=design')
+  const header = page.locator('[data-studio-part="header"]')
+  await expect(header.getByRole('button', { name: 'Undo' })).toBeVisible({ timeout: 60_000 })
+
+  for (const width of [392, 360, 320]) {
+    await page.setViewportSize({ width, height: 850 })
+    const parts = await expectHeaderClear({ page, where: `guest, ${width} px` })
+    const names = parts.map((part) => part.name)
+    for (const control of ['Back to home', 'Undo', 'Redo', 'Publish']) {
+      expect(names, `guest, ${width} px: ${control} shows`).toContain(control)
     }
   }
 })

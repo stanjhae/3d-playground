@@ -32,6 +32,7 @@
 - **The slip's and gown's sides print too** (`slip@2`, `gown@2`). On all three, the outline that measures the wrap is smoothed so gathered skirts keep art at its true size. The dress, vest and trousers already printed all their sides (they are baked from flat pattern pieces), so they are unchanged.
 
 ### Fixed
+- **The studio header fits a phone** (client's Android, 392 px): Save no longer sits on top of Undo and Redo. Below 640 px the Beta badge is left to the Garment panel's note, the save state is said to screen readers rather than shown, and the Save button shows it as an icon (a tick when saved, a spinner while saving, a warning in red when a save has a problem; a press sends what is waiting, as Retry did). The way out is a full 44 px target. Save, Undo, Redo and Publish fit one row at 360 px; at 320 px history and Publish wrap below the name instead of overlapping. Wider screens are unchanged.
 - **Checks meet at the side seams on lined garments**: a garment's second cloth layer kept its own heights when the print space was measured, so a pattern no longer steps at the seams (slip `@1` included).
 
 ### Changed
