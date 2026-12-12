@@ -739,3 +739,100 @@ test('on a phone the command search shows no key badges and no keyboard shortcut
   await expect(palette.getByRole('option', { name: /Show keyboard shortcuts/ })).toHaveCount(0)
   await expect(page.getByTestId('shortcuts-button')).toHaveCount(0)
 })
+
+/** The rail's ids for the names Next says (`STUDIO_TOOL_NAMES`). */
+const TOOL_IDS: Record<string, string> = {
+  'Colour & fabric': 'cloth',
+  Draw: 'draw',
+  Text: 'text',
+  Graphics: 'graphics',
+  'Pockets & buttons': 'trims',
+  Publish: 'publish',
+}
+
+test.describe('the guided first run (12 Dec)', () => {
+  // The client's phone: a 392 px Android.
+  test.use({ viewport: { width: 392, height: 850 } })
+
+  test('a new design is walked from Garment to Publish with the Next buttons alone', async ({ page }) => {
+    test.setTimeout(150_000)
+    const email = newEmail({ label: 'guided' })
+    emails.push(email)
+    await signIn({ page, email, hints: true })
+    await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+    await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+
+    const rail = page.getByRole('navigation', { name: 'Studio' })
+    const tools = page.locator('[data-studio-part="tools"]')
+    const hint = page.getByRole('complementary', { name: 'Hint' })
+    const phone = page.viewportSize()!.width < 768
+    // Garment first: its title says what it is for, and its tip shows in full.
+    await expect(tools.locator('[data-tool-intro="garment"]')).toHaveText('Choose what you are designing and how it fits.')
+    await expect(hint).toContainText('Sleeves are named as worn')
+    const walked: string[] = []
+
+    for (let step = 0; step < 8; step += 1) {
+      const next = tools.getByRole('button', { name: /^Next: / })
+
+      if ((await next.count()) === 0) {
+        break
+      }
+
+      const name = (await next.textContent())!.replace(/^Next: /, '').trim()
+      const id = TOOL_IDS[name]
+      expect(id, name).toBeTruthy()
+      await next.tap()
+      walked.push(name)
+
+      // The rail (or the phone's bar) shows the new tool as the current one, in view.
+      const entry = rail.locator(`[data-rail-entry="${id}"]`).filter({ visible: true }).first()
+      await expect(entry).toHaveAttribute(id === 'cloth' || id === 'publish' ? 'aria-current' : 'aria-checked', 'true')
+
+      if (phone) {
+        await expect(async () => {
+          const bar = (await page.locator('[data-bar-scroller]').boundingBox())!
+          const box = (await entry.boundingBox())!
+          expect(box.x).toBeGreaterThanOrEqual(bar.x - 1)
+          expect(box.x + box.width).toBeLessThanOrEqual(bar.x + bar.width + 1)
+        }).toPass({ timeout: 5_000 })
+      }
+
+      // Said aloud, and the panel opens at its title and its one line.
+      await expect(page.getByRole('status').filter({ hasText: new RegExp(`^${name}\\. `) })).toHaveCount(1)
+
+      if (id === 'trims') {
+        await expect(page.getByTestId('garment-trims')).toBeVisible()
+        await expect(page.locator('[data-tool-empty="trims"]')).toHaveText('Nothing sewn on yet. Press Add pocket to start.')
+      } else {
+        await expect(page.locator(`[data-tool-intro="${id}"]`).filter({ visible: true })).toHaveCount(1)
+      }
+
+      // A blank tee: the tools that add things say what to do first.
+      if (id === 'draw') {
+        await expect(tools.locator('[data-tool-empty="draw"]')).toHaveText('Nothing drawn yet. Pick a colour, then draw on the garment with one finger.')
+        // The tip is a finger's, in full, with no key in it.
+        await expect(hint).toContainText('One finger draws on the garment. Two fingers turn it.')
+        await expect(hint.getByRole('button', { name: 'More' })).toHaveCount(0)
+      }
+
+      if (id === 'text') {
+        await expect(tools.locator('[data-tool-empty="text"]')).toHaveText('No words yet. Type one in the box, then press Add text.')
+      }
+
+      if (id === 'graphics') {
+        await expect(tools.locator('[data-tool-empty="graphics"]')).toHaveText('No graphics yet. Tap one below to add it.')
+      }
+    }
+
+    // The design order, Pockets & buttons only where trims are on.
+    expect(walked.filter((name) => name !== 'Pockets & buttons')).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Publish'])
+    expect(walked.at(-1)).toBe('Publish')
+    await expect(page).toHaveURL(/step=share/)
+    // Publish is the last: no Next, and the publish panel is there.
+    await expect(page.getByRole('button', { name: /^Next: / })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Publish' })).toBeVisible()
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow).toBeLessThanOrEqual(1)
+  })
+})

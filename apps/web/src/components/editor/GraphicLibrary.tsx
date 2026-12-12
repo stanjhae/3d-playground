@@ -15,13 +15,15 @@ import {
 } from '../../lib/graphics-library'
 import { decodeLayerImage } from '../../lib/layer-images'
 import {
-  chromeKickerClass,
   chromeMutedClass,
   chromeTextClass,
+  panelTitleClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
+import { toolIsEmpty } from '../../lib/studio-hints'
 import { useTouchFirst } from '../../lib/viewport'
+import { ToolEmptyState, ToolIntro } from './StudioGuide'
 
 const SectionFill = retryableLazy(() => import('./SectionFill'))
 
@@ -32,6 +34,7 @@ const CATEGORY_CHIPS: { id: GraphicCategory | 'all'; label: string }[] = [
 
 export function GraphicLibrary() {
   const touch = useTouchFirst()
+  const empty = useEditorStore((state) => toolIsEmpty({ tool: 'graphics', layers: state.document.layers }))
   const addGraphic = useEditorStore((state) => state.addGraphic)
   const [category, setCategory] = useState<GraphicCategory | 'all'>('all')
   const [query, setQuery] = useState('')
@@ -78,11 +81,17 @@ export function GraphicLibrary() {
 
   return (
     <aside className={railFrameClass()}>
-      <p className={chromeKickerClass()}>{FLV_COPY.suggestionsTitle}</p>
-      {/* Said, not only a tooltip a phone never shows: tap to add, drag to move (client clip 4, 11 Dec). */}
-      <p className={chromeMutedClass()} data-graphics-apply>
-        {PLACEMENT_COPY.graphicsApply({ touch })}
-      </p>
+      <h2 className={panelTitleClass()}>{FLV_COPY.suggestionsTitle}</h2>
+      <ToolIntro tool="graphics" />
+      {/* Before the first graphic, the one thing to do; after it, how to place more. */}
+      {empty ? (
+        <ToolEmptyState tool="graphics" />
+      ) : (
+        // Said, not only a tooltip a phone never shows: tap to add, drag to move (client clip 4, 11 Dec).
+        <p className={chromeMutedClass()} data-graphics-apply>
+          {PLACEMENT_COPY.graphicsApply({ touch })}
+        </p>
+      )}
       {added && addedStillSelected ? (
         <p className="font-body text-sm text-flv-ink" role="status">
           {added.message}

@@ -104,12 +104,13 @@ test('only the camera says just "Back": it names the view', async ({ page }) => 
   await expect(page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Back', exact: true })).toBeVisible()
 })
 
-test('the "Pick a side" hint never covers a control such as Publish', async ({ page }) => {
+test('the Draw tip never covers a control such as Publish', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await openDesign({ page, label: 'hintclear', hints: true })
   await gotoStep({ page, step: 'design' })
   const hint = page.getByRole('complementary', { name: 'Hint' })
-  await expect(hint).toContainText('Pick a side')
+  // One tip per tool (12 Dec): Draw's, about the flat sides it may float beside.
+  await expect(hint).toContainText('Draw on a flat side')
   // Placement settles on the next frame.
   await page.waitForTimeout(500)
   const covered = await hint.evaluate((card) => {

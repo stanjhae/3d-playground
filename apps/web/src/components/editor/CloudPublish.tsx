@@ -46,6 +46,7 @@ import { UploadPrintNote } from './UploadPrintNote'
 import { REMIX_COPY } from '../../lib/remix-copy'
 import { track, trackAssumption } from '../../lib/assumption-events'
 import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
+import { ToolIntro } from './StudioGuide'
 
 /**
  * Publish an owned cloud design (P03 #181). Only the exact saved version
@@ -704,7 +705,8 @@ export function CloudPublish() {
     publication && liveAudience ? livePreviewSrc({ slug: publication.slug, seq: publication.seq, audience: liveAudience }) : ''
 
   return (
-    <section className="flv-panel flex w-full flex-col gap-3 p-3" aria-label="Publish" data-hint-anchor="publishing">
+    <section className="flv-panel flex w-full flex-col gap-3 p-3" aria-label="Publish" data-hint-anchor="publish">
+      {live ? null : <ToolIntro tool="publish" />}
       {!statusKnown ? (
         <div className="flex flex-col gap-2">
           <p role="status" className="flex min-h-5 items-center gap-2 font-body text-sm text-flv-muted">

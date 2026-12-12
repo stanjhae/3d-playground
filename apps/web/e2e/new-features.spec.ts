@@ -61,16 +61,16 @@ test('a layer mostly off its panel gets a note, which goes when it moves back', 
   await expect(note).toHaveCount(0)
 })
 
-test('hints come one at a time, stay out of the way, and stay dismissed', async ({ page, context }) => {
+test('one tip per tool, out of the way, and it stays dismissed', async ({ page, context }) => {
   // The card is placed with inline styles: set through the DOM, which the CSP allows (beta audit).
   const violations = await watchCsp({ context })
   await page.setViewportSize({ width: 1366, height: 768 })
   await openDesign({ page, label: 'hints', hints: true })
   await chooseTool({ page, tool: 'Draw' })
   const hint = page.getByRole('complementary', { name: 'Hint' })
-  await expect(hint).toContainText('Pick a side')
+  await expect(hint).toContainText('Draw on a flat side or on the garment itself')
 
-  // In the tools column, clear of the panels, the garment and the bar's Publish.
+  // Clear of the panels, the garment and the bar's Publish.
   const box = (await hint.boundingBox())!
   for (const locator of [
     page.locator('canvas[aria-label^="Design panel Front"]'),
@@ -82,34 +82,22 @@ test('hints come one at a time, stay out of the way, and stay dismissed', async 
     expect(overlaps).toBe(false)
   }
 
-  // The control it is about is outlined: the panels, then the Draw tool (P3).
-  // The ring follows on the next frame after the layout settles.
-  const ringAround = async (anchor: ReturnType<typeof page.locator>) => {
-    await expect(async () => {
-      const ring = (await page.locator('[data-hint-ring]').boundingBox())!
-      const target = (await anchor.boundingBox())!
-      expect(ring.x).toBeLessThanOrEqual(target.x)
-      expect(ring.y).toBeLessThanOrEqual(target.y)
-      expect(ring.x + ring.width).toBeGreaterThanOrEqual(target.x + target.width)
-      expect(ring.y + ring.height).toBeGreaterThanOrEqual(target.y + target.height)
-    }).toPass({ timeout: 5_000 })
-  }
-  await ringAround(page.locator('[data-hint-anchor~="panels"]').last())
+  // Each tool has its own tip (12 Dec): Text's shows with Text.
+  await chooseTool({ page, tool: 'Text' })
+  await expect(hint).toContainText('Move a word')
+  await expect(hint).not.toContainText('Draw on a flat side')
 
-  // By keyboard.
+  // By keyboard: Got it retires Text's tip; Draw's is still there for Draw.
   await hint.getByRole('button', { name: 'Got it' }).focus()
   await page.keyboard.press('Enter')
-  await expect(hint).toContainText('Draw')
-  await ringAround(page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: 'Draw', exact: true }))
-
-  // The Draw hint is about Draw: with Text open the next hint shows, and Draw's comes back with Draw.
-  await chooseTool({ page, tool: 'Text' })
-  await expect(hint).toContainText('Add words and graphics')
-  await expect(hint).not.toContainText('Draw on a panel')
+  await expect(hint).toHaveCount(0)
   await chooseTool({ page, tool: 'Draw' })
-  await expect(hint).toContainText('Draw on a panel')
+  await expect(hint).toContainText('Draw on a flat side')
   await page.reload()
   await expectSaved({ page })
+  await chooseTool({ page, tool: 'Text' })
+  await expect(hint).toHaveCount(0)
+  await chooseTool({ page, tool: 'Draw' })
   await expect(hint).toContainText('Draw')
 
   await hint.getByRole('button', { name: 'Hide all hints' }).click()
@@ -120,27 +108,17 @@ test('hints come one at a time, stay out of the way, and stay dismissed', async 
   expectNoCspViolations({ violations })
 })
 
-test('on a phone the hint is one line with Got it, and its text opens with More', async ({ page }) => {
+test('on a phone the tip shows in full, with Got it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openDesign({ page, label: 'hints-phone', hints: true })
   const hint = page.getByRole('complementary', { name: 'Hint' })
-  await expect(hint).toContainText('Pick a side')
-  const more = hint.getByRole('button', { name: 'More' })
-  const text = page.locator(`[id="${await more.getAttribute('aria-controls')}"]`)
-  await expect(text).toBeHidden()
-  // One line: the title, More and Got it, not half the tool sheet.
-  expect((await hint.boundingBox())!.height).toBeLessThan(72)
-  expect(await hint.getByRole('button', { name: 'Got it' }).count()).toBe(1)
-
-  await more.click()
-  await expect(text).toBeVisible()
-  await expect(hint.getByRole('button', { name: 'Less' })).toHaveAttribute('aria-expanded', 'true')
+  // In full (12 Dec): no More to open it, the words are there.
+  await expect(hint.getByText('Draw on a flat side or on the garment itself.')).toBeVisible()
+  await expect(hint.getByRole('button', { name: 'More' })).toHaveCount(0)
   await expect(hint.getByRole('button', { name: 'Hide all hints' })).toBeVisible()
 
-  // Got it moves on, folded again.
   await hint.getByRole('button', { name: 'Got it' }).click()
-  await expect(hint).not.toContainText('Pick a side')
-  await expect(hint.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false')
+  await expect(hint).toHaveCount(0)
 })
 
 test('the example opens as a private copy, and changing one copy leaves another alone', async ({ page }) => {

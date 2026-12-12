@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed (client feedback, Phase 3: a guided first run)
+- **Next at the foot of every panel** walks a design in order: Garment, Colour & fabric, Draw, Text, Graphics, Pockets & buttons, Publish. It opens the next tool as the rail does, and on a phone the bottom bar scrolls to it.
+- **One line under each panel's title** says what the tool is for, and Draw, Text, Graphics, Upload and Pockets & buttons say what to do first while nothing of theirs is on.
+- **Hints are one short tip per tool,** shown in full on phones and never naming a key on touch.
+- **Usage insight:** `tool_next_pressed` (from which tool to which).
+
 ### Changed (client feedback, phone clips of 11 Dec)
 - **Landing tee:** a picked logo drags at once under a finger and keeps following past the tee. Remove has its own place, apart from Smaller / Larger.
 - **Draw on the 3D garment:** choosing Draw on Orbit turns to the nearest fixed view. By touch, one finger draws and two fingers turn. A line on the stage says so.

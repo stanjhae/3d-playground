@@ -40,6 +40,7 @@ import { trimAngleStillsForLook } from '../../lib/look-payload'
 import { publishTitleLead, suggestedPublishTags } from '../../lib/publish-suggestions'
 import { RadioGroup } from '../ui/RadioGroup'
 import { BlankPublishWarning } from './BlankPublishWarning'
+import { ToolIntro } from './StudioGuide'
 
 let studioCanvas: HTMLCanvasElement | null = null
 
@@ -331,6 +332,7 @@ export function PublishBar({
           })
       }}
     >
+      <ToolIntro tool="publish" />
       <div className="flex w-full flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <p className={chromeKickerClass()}>{HOUSE_COPY.angles}</p>
