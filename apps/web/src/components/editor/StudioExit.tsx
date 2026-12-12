@@ -6,7 +6,7 @@ import { useSessionStore } from '../../lib/auth/session-store'
 import { FLV_COPY } from '../../lib/flv-copy'
 
 const EXIT_CLASS =
-  'inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full pr-2 pl-1 text-flv-ink hover:bg-flv-soft focus-visible:bg-flv-soft'
+  'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full pr-2 pl-1 text-flv-ink hover:bg-flv-soft focus-visible:bg-flv-soft'
 
 function ExitMark() {
   return (
