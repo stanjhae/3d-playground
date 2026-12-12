@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed (review of the 11 Dec feedback round, #556)
+- **3D corner handles always work:** a pocket near the side seam in the 3/4 view, or an item whose centre is off the cloth, showed handles that did nothing when pressed. A drag now measures from its fixed corner wherever it is, and a handle is shown only when it can resize.
+- **Virtual shoot follows the Background:** picking Forest under Background on Publish is the shoot's backdrop too, also when the page opens on Publish before the design loads, until a backdrop is picked in the shoot itself.
+- **Tap to place on a phone:** a tap that slides a few pixels or rests a moment still places the word (a finger gets more room than a mouse). A press that places nothing keeps the word waiting and says why on the stage and to screen readers.
+- **Yours on Vote:** a design whose pictures are still being made shows "Pictures are being made" instead of a broken picture, and its picture once they are, without a reload.
+- **`sketch_refused`** is sent only once the drawing has been still for 2.5 s, not while a slow outline is drawn; "too few points" only if the drawing closes on it.
+
 ### Changed (client feedback, phone clips of 11 Dec)
 - **Landing tee:** a picked logo drags at once under a finger and keeps following past the tee. Remove has its own place, apart from Smaller / Larger.
 - **Draw on the 3D garment:** choosing Draw on Orbit turns to the nearest fixed view. By touch, one finger draws and two fingers turn. A line on the stage says so.

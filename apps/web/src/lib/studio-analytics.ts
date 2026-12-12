@@ -371,11 +371,21 @@ export function installStudioAnalytics({
 }
 
 /**
+ * Refusals that only say the outline is not finished yet (`interpret.ts`
+ * refuses fewer than four points from the first): every outline passes
+ * through them while it is drawn, so they are sent only if the drawing
+ * closes on one, never while it settles (review of #556).
+ */
+const UNFINISHED_REFUSALS: ReadonlySet<string> = new Set(['too-few-points'])
+
+/**
  * `sketch_refused` for Draw a garment: the outline is read again as it is
- * drawn, so a refusal comes and goes with each point. One is sent when it
- * has stood unchanged for `refusalSettleMs` (the person stopped to read
- * it), or is still showing when the drawing closes; once per reason per
- * opening. Only the refusal's code is sent, never its message or the sketch.
+ * drawn, so a refusal comes and goes with each point. One is sent when the
+ * drawing has stood still for `refusalSettleMs` with it showing (the person
+ * stopped to read it), or it is still showing when the drawing closes; once
+ * per reason per opening. Every edit starts the wait again, so a slow
+ * outline is never reported mid-stroke. Only the refusal's code is sent,
+ * never its message or the sketch.
  */
 export function createSketchRefusalReporter({ track, clock = realClock }: { track: Track; clock?: Clock }) {
   const sent = new Set<string>()
@@ -390,16 +400,17 @@ export function createSketchRefusalReporter({ track, clock = realClock }: { trac
   }
 
   return {
-    /** The refusal now on screen, by code, or null when the sketch reads. */
+    /**
+     * The sketch changed: the refusal now on screen, by code, or null when
+     * the sketch reads. Called on every edit, even when the refusal is the
+     * same, so the wait starts again.
+     */
     show(code: string | null) {
-      if (code === shown) {
-        return
-      }
-
       clock.clearTimeout(timer)
+      timer = null
       shown = code
 
-      if (code && !sent.has(code)) {
+      if (code && !sent.has(code) && !UNFINISHED_REFUSALS.has(code)) {
         timer = clock.setTimeout(report, FRICTION.refusalSettleMs)
       }
     },

@@ -320,6 +320,34 @@ describe('friction from the 11 Dec client round', () => {
     expect(sent).toEqual([{ name: 'sketch_refused', properties: { reason: 'crosses-itself' } }])
   })
 
+  test('a slow outline is not reported while it is still being drawn (review of #556)', () => {
+    const sent: Array<{ name: string; properties?: Record<string, unknown> }> = []
+    const clock = fakeClock()
+    const reporter = createSketchRefusalReporter({ track: (event) => void sent.push(event), clock })
+
+    // One point every two seconds: the same refusal, but the drawing never stood still.
+    for (let point = 0; point < 6; point += 1) {
+      reporter.show('crosses-itself')
+      clock.advance(FRICTION.refusalSettleMs - 500)
+    }
+    expect(sent).toEqual([])
+
+    // Then the person stops to read it.
+    clock.advance(500)
+    expect(sent).toEqual([{ name: 'sketch_refused', properties: { reason: 'crosses-itself' } }])
+  })
+
+  test('too few points is only an outline not finished: sent if the drawing closes on it, never while it settles', () => {
+    const sent: Array<{ name: string; properties?: Record<string, unknown> }> = []
+    const clock = fakeClock()
+    const reporter = createSketchRefusalReporter({ track: (event) => void sent.push(event), clock })
+    reporter.show('too-few-points')
+    clock.advance(FRICTION.refusalSettleMs * 4)
+    expect(sent).toEqual([])
+    reporter.close()
+    expect(sent).toEqual([{ name: 'sketch_refused', properties: { reason: 'too-few-points' } }])
+  })
+
   test('a refusal still showing when the drawing closes counts', () => {
     const sent: Array<{ name: string; properties?: Record<string, unknown> }> = []
     const clock = fakeClock()
