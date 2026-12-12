@@ -8,6 +8,7 @@ import { sleevePanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { chromeTextClass } from '../../lib/studio-chrome'
 import { drawStageNote, placeTextPrompt } from '../../lib/surface-gesture'
+import { usePlaceMiss } from '../../lib/place-miss'
 import { useTouchFirst } from '../../lib/viewport'
 import { RadioGroup } from '../ui/RadioGroup'
 import { ColourwaySwitch } from './ColourwaysPanel'
@@ -64,8 +65,9 @@ export function CameraPresetBar({
         : 'empty'
       : null,
   )
+  const miss = usePlaceMiss((state) => state.miss)
   const note = placing
-    ? placeTextPrompt({ touch, hasWord: placing === 'word' })
+    ? placeTextPrompt({ touch, hasWord: placing === 'word', miss })
     : drawing
       ? drawStageNote({ preset: cameraPreset, label: presets.find((preset) => preset.id === cameraPreset)?.label ?? '', touch })
       : null

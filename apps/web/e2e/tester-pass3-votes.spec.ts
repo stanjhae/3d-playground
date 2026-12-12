@@ -93,7 +93,7 @@ test('a new account’s vote reads the same on the share page, My Studio and Ran
   await visitor.goto('/ranking')
   await expect(visitor.getByTestId('feed-loading')).toHaveCount(0)
   const waiting = visitor.getByTestId('unranked')
-  await expect(waiting.getByRole('heading', { name: 'Waiting for its first vote' })).toBeVisible()
+  await expect(waiting.getByRole('heading', { name: 'Waiting for its first vote or matchup' })).toBeVisible()
   await expect(waiting.locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
   await expect(visitor.getByTestId('unranked-note')).toContainText('joins the ranking with its first counted vote or matchup')
 
@@ -174,7 +174,7 @@ test('Vote shows your own design under Yours, not votable, and My Studio keeps t
   await expect(yours.getByRole('heading', { name: 'Yours' })).toBeVisible()
   const own = yours.getByRole('listitem').filter({ has: page.locator(`a[href="/s/${slug}"]`) })
   await expect(own.getByText('Yours', { exact: true })).toBeVisible()
-  await expect(own.locator('[data-own-note]')).toContainText('In Vote. It joins Ranking with its first counted vote.')
+  await expect(own.locator('[data-own-note]')).toContainText('In Vote. It joins Ranking with its first counted vote or matchup.')
   await expect(own.getByRole('button', { name: /^Vote/ })).toHaveCount(0)
   await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
   await page.goto('/studio')

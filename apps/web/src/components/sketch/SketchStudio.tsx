@@ -149,7 +149,8 @@ export default function SketchStudio({
   // `sketch_refused` (docs/analytics.md): a refusal the person stopped to read, by its code only.
   const [refusals] = useState(() => createSketchRefusalReporter({ track: (event) => void track(event) }))
   const refusedCode = reading && !reading.ok ? reading.code : null
-  useEffect(() => refusals.show(refusedCode), [refusals, refusedCode])
+  // Told on every edit (`sketch` is new each time), so the settle wait starts again while drawing.
+  useEffect(() => refusals.show(refusedCode), [refusals, refusedCode, sketch])
   useEffect(() => () => refusals.close(), [refusals])
 
   // The traced picture is an object URL: let it go with the underlay.

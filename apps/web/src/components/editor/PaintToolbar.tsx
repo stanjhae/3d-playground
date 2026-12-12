@@ -29,6 +29,7 @@ import { UploadsTray } from './UploadsTray'
 import { cameraBarPresets } from './CameraPresetBar'
 import { placeTextPrompt } from '../../lib/surface-gesture'
 import { useTouchFirst } from '../../lib/viewport'
+import { usePlaceMiss } from '../../lib/place-miss'
 import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ColourChoice } from './ColourChoice'
@@ -81,6 +82,7 @@ export function PaintToolbar({
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const touch = useTouchFirst()
+  const placeMiss = usePlaceMiss((state) => state.miss)
   // What Add text just did, said as graphics say it (client clip 3: the box
   // cleared and nothing said the word went on). Shown while it stays picked.
   const [addedWord, setAddedWord] = useState<{ layerId: string; message: string } | null>(null)
@@ -547,7 +549,7 @@ export function PaintToolbar({
               data-place-prompt
               className="border-l-4 border-flv-accent bg-flv-soft px-3 py-2 font-body text-sm font-medium text-flv-ink"
             >
-              {placeTextPrompt({ touch, hasWord: Boolean(typeDraft.trim()) })}
+              {placeTextPrompt({ touch, hasWord: Boolean(typeDraft.trim()), miss: placeMiss })}
             </p>
           ) : null}
           {addedWord && addedWordStillSelected ? (
