@@ -20,6 +20,7 @@ import { PaintCanvas } from '../components/editor/PaintCanvas'
 import { pageTitle } from '../lib/page-title'
 import { StudioFileDrop } from '../components/editor/StudioFileDrop'
 import { StudioHint } from '../components/editor/StudioHint'
+import { NextToolButton, ToolIntro } from '../components/editor/StudioGuide'
 import { AdvancedShape, GuestFirstRun, isGuestFirstRun, nothingOnGarment } from '../components/editor/GuestFirstRun'
 import { GraphicLibrary } from '../components/editor/GraphicLibrary'
 import { LayerRail } from '../components/editor/LayerRail'
@@ -930,7 +931,7 @@ function AtelierHome() {
           </div>
         ) : null}
         {drawInFlow && !cloudFailed ? (
-          <div className={studioPhoneDrawClass()} data-hint-anchor="panels">
+          <div className={studioPhoneDrawClass()} data-hint-anchor="garment draw">
             <div className="flex shrink-0 justify-center pb-2">
               <StudioViewToggle />
             </div>
@@ -1003,10 +1004,6 @@ function AtelierHome() {
             >
               {/* A guest's blank first run has its own one line; the hints follow once something is on. */}
               {guestFirstRun ? <GuestFirstRun /> : null}
-              {/* With Draw picked on a first run, its hint shows too (client clip 2, 11 Dec). */}
-              {guestFirstRun && designTool === 'draw' ? <StudioHint guest only="drawing" /> : null}
-              {/* Guests get the hints too (beginner audit, 10 Dec): only once an opened design has loaded. */}
-              {!guestFirstRun && (cloudStatus === 'loaded' || (!cloudId && !signedIn)) ? <StudioHint guest={!signedIn} /> : null}
               {showsSilhouetteRail({ step: createStep }) ? (
                 <SilhouetteSwitch />
               ) : null}
@@ -1037,13 +1034,20 @@ function AtelierHome() {
                   ) : null}
                   {/* With Draw on, a mark tapped on the cloth still shows its controls; Trims has its own. */}
                   {(designTool === 'draw' && !selectedLayerId) || designTool === 'trims' ? null : <TechInspector />}
-                  {/* At lg they hold the column's foot instead (`studioLayersDockClass`). */}
-                  {lgUp ? null : (
-                    <>
-                      <LayerRail starters={!guestFirstRun} />
-                      <HistoryPanel />
-                    </>
-                  )}
+                </>
+              ) : null}
+              {/* The open tool's one tip, after its panel (12 Dec), so the panel's title and what it does come first. */}
+              {/* With Draw picked on a first run, its tip shows too (client clip 2, 11 Dec). */}
+              {guestFirstRun && designTool === 'draw' ? <StudioHint guest only="draw" /> : null}
+              {/* Guests get the tips too (beginner audit, 10 Dec): only once an opened design has loaded. */}
+              {!guestFirstRun && (cloudStatus === 'loaded' || (!cloudId && !signedIn)) ? <StudioHint guest={!signedIn} /> : null}
+              {/* The guided first run (12 Dec): every panel ends with Next, in design order. One mounted button, so focus stays on it from panel to panel. */}
+              <NextToolButton />
+              {/* At lg they hold the column's foot instead (`studioLayersDockClass`). Below lg they follow Next. */}
+              {showsDesignRails({ step: createStep }) && canPaint && !lgUp ? (
+                <>
+                  <LayerRail starters={!guestFirstRun} />
+                  <HistoryPanel />
                 </>
               ) : null}
               {showsDesignRails({ step: createStep }) && !canPaint ? (
@@ -1135,6 +1139,7 @@ function AtelierHome() {
                 // A real call to action: on beta every guest ends up here, and a
                 // trailing text link was easy to miss (MVP pass, 8 Dec).
                 <section aria-label="Publish" className="flv-panel flex w-full flex-col gap-3 p-3" data-testid="guest-publish">
+                  <ToolIntro tool="publish" />
                   <p className="font-body text-sm text-flv-ink">
                     Sign in to publish this design and collect votes. It saves to your account as you work.
                   </p>

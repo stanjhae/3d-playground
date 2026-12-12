@@ -27,6 +27,7 @@ import { PocketLookFields, TrimPresets } from './TrimPresets'
 import { defaultSpot, panelLabelOf, panelScaleOf } from './trim-scale'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
 import { useTouchFirst } from '../../lib/viewport'
+import { ToolEmptyState } from '../editor/StudioGuide'
 
 /**
  * The Trims tool (trims anywhere, behind `VITE_FLP_TRIMS`): add a patch
@@ -126,6 +127,7 @@ export default function TrimsPanel() {
         Pockets &amp; buttons
       </h2>
       <p className={chromeMutedClass()}>{PLACEMENT_COPY.trimsIntro({ touch })}</p>
+      <ToolEmptyState tool="trims" />
       {/* Pockets, Buttons, Collar types: one group each, Pockets open (client mockups, 11 Dec). */}
       {(['pocket', 'button'] as const).map((kind) => (
         <OptionGroup

@@ -33,6 +33,7 @@ import {
 import { RadioGroup } from '../ui/RadioGroup'
 import { GarmentPicture, PlannedGlyph } from '../ui/GarmentGlyph'
 import { BETA_NOTE } from '../ui/BetaBadge'
+import { ToolIntro } from './StudioGuide'
 
 /** Each garment's own fit (expert audit P1-8); none for a garment without one named. */
 function fitLabel({ garmentId }: { garmentId: GarmentId }): string | undefined {
@@ -106,6 +107,7 @@ export function SilhouetteSwitch({
     return (
       <div className={railFrameClass()} data-testid="garment-chosen">
         <h2 className={panelTitleClass()}>Garment</h2>
+        <ToolIntro tool="garment" />
         <div className="flex items-center gap-3">
           <span className="flex shrink-0 justify-center rounded-xl bg-flv-soft p-2 text-flv-ink">
             <GarmentPicture garmentId={current} size="lg" />
@@ -131,6 +133,7 @@ export function SilhouetteSwitch({
   return (
     <div className="flex w-full max-w-full flex-col gap-3">
       <h2 className={panelTitleClass()}>Garment</h2>
+        <ToolIntro tool="garment" />
       <div className="flex flex-wrap gap-2">
         {categories.map((entry) => (
           <button

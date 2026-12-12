@@ -1,68 +1,168 @@
-import type { CreateStepId } from './create-steps'
+/**
+ * The studio's tools, by their rail ids (`StudioRail`): what the guided
+ * first run walks and what each tip and intro is about (client feedback
+ * Phase 3, 12 Dec: "it takes me a while to figure out what I can do").
+ */
+export const STUDIO_TOOL_IDS = ['garment', 'cloth', 'draw', 'text', 'graphics', 'upload', 'trims', 'publish'] as const
 
-/** Brief help for a first design (E13 #214). Each goes once dismissed. */
+export type StudioToolId = (typeof STUDIO_TOOL_IDS)[number]
+
+/** The names the rail shows, which Next repeats ("Next: Text"). */
+export const STUDIO_TOOL_NAMES: Readonly<Record<StudioToolId, string>> = {
+  garment: 'Garment',
+  cloth: 'Colour & fabric',
+  draw: 'Draw',
+  text: 'Text',
+  graphics: 'Graphics',
+  upload: 'Upload',
+  trims: 'Pockets & buttons',
+  publish: 'Publish',
+}
+
+/**
+ * The order a design is made in, which Next walks: the garment, its colour,
+ * what goes on it, what is sewn on, then publishing. Upload is off the walk
+ * (it needs a picture of your own to hand); from Upload, Next goes on as
+ * from Graphics. Pockets & buttons only where trims are on.
+ */
+export function designOrder({ trims }: { trims: boolean }): readonly StudioToolId[] {
+  return ['garment', 'cloth', 'draw', 'text', 'graphics', ...(trims ? (['trims'] as const) : []), 'publish']
+}
+
+/** The tool Next opens from `from`; null on the last (Publish). */
+export function nextStudioTool({ from, trims }: { from: StudioToolId; trims: boolean }): StudioToolId | null {
+  const order = designOrder({ trims })
+  const at = order.indexOf(from === 'upload' ? 'graphics' : from === 'trims' && !trims ? 'graphics' : from)
+  return at < 0 ? null : (order[at + 1] ?? null)
+}
+
+export function nextToolLabel({ to }: { to: StudioToolId }) {
+  return `Next: ${STUDIO_TOOL_NAMES[to]}`
+}
+
+/** One line under each panel's title: what the tool is for. */
+export const STUDIO_TOOL_INTROS: Readonly<Record<StudioToolId, string>> = {
+  garment: 'Choose what you are designing and how it fits.',
+  cloth: 'Choose the colour, the fabric and how the surface looks.',
+  draw: 'Draw freehand on the garment, in any colour.',
+  text: 'Put words on the garment: a name, a slogan, a date.',
+  graphics: 'Add ready-made graphics from the library.',
+  upload: 'Put your own picture or logo on the garment.',
+  trims: 'Sew pockets, buttons and a collar onto the garment.',
+  publish: 'Share your design by link, or enter it in the Vote.',
+}
+
+/** What a tool shows before anything of its kind is on the garment: the first thing to do. */
+export function toolEmptyState({ tool, touch }: { tool: StudioToolId; touch: boolean }) {
+  switch (tool) {
+    case 'draw':
+      return touch ? 'Nothing drawn yet. Pick a colour, then draw on the garment with one finger.' : 'Nothing drawn yet. Pick a colour, then draw on the garment.'
+    case 'text':
+      return 'No words yet. Type one in the box, then press Add text.'
+    case 'graphics':
+      return touch ? 'No graphics yet. Tap one below to add it.' : 'No graphics yet. Click one below to add it.'
+    case 'upload':
+      return 'No pictures yet. Press Upload image to choose one.'
+    case 'trims':
+      return 'Nothing sewn on yet. Press Add pocket to start.'
+    default:
+      return null
+  }
+}
+
+type GuideLayer = { kind: string; strokes?: readonly unknown[]; src?: string }
+
+/** Whether the garment has nothing yet of what `tool` adds (its empty state shows). */
+export function toolIsEmpty({
+  tool,
+  layers,
+  trims,
+}: {
+  tool: StudioToolId
+  layers: ReadonlyArray<GuideLayer>
+  trims?: { pockets?: readonly unknown[]; buttons?: readonly unknown[]; collar?: unknown } | null
+}) {
+  const library = (layer: GuideLayer) => layer.kind === 'graphic' && (layer.src ?? '').startsWith('/graphics/')
+
+  switch (tool) {
+    case 'draw':
+      return !layers.some((layer) => layer.kind === 'paint' && (layer.strokes?.length ?? 0) > 0)
+    case 'text':
+      return !layers.some((layer) => layer.kind === 'text')
+    case 'graphics':
+      return !layers.some(library)
+    case 'upload':
+      return !layers.some((layer) => layer.kind === 'graphic' && !library(layer))
+    case 'trims':
+      return !(trims?.pockets?.length || trims?.buttons?.length || trims?.collar)
+    default:
+      return false
+  }
+}
+
+/**
+ * One short tip per tool (E13 #214, cut to one each on 12 Dec), shown with
+ * that tool's panel, in full on a phone. On touch (`touchText`) a tip never
+ * names a key or the mouse. Each goes once dismissed.
+ */
 export const STUDIO_HINTS = [
   {
-    id: 'panels',
-    steps: ['design'],
-    title: 'Pick a side',
-    text: 'Press a panel to work on it. Sleeves are named as worn: the right sleeve is on the wearer’s right.',
+    id: 'garment',
+    title: 'Sides by name',
+    text: 'Sleeves are named as worn: the right sleeve is on the wearer’s right.',
     // A gown, a slip or a dress has no sleeves to name (2 Dec audit).
-    sleevelessText: 'Press a panel to work on it. The back reads as you see it from behind.',
+    sleevelessText: 'The back reads as you see it from behind.',
   },
   {
-    id: 'drawing',
-    steps: ['design'],
-    // About the Draw tool, so only while it is open (beta audit: it showed over Text).
-    tools: ['draw'],
+    id: 'cloth',
+    title: 'Try before you choose',
+    text: 'Every colour and fabric shows on the garment at once, and Undo takes it back.',
+  },
+  {
+    id: 'draw',
     title: 'Draw',
-    text: 'Draw on a panel or on the garment itself. Every change shows on it straight away.',
+    text: 'Draw on a flat side or on the garment itself. Every change shows on it straight away.',
     // A phone: one finger draws, two fingers turn (client clip 2, 11 Dec).
-    touchText: 'One finger draws on a panel or on the garment. Two fingers turn the garment.',
+    touchText: 'One finger draws on the garment. Two fingers turn it.',
   },
   {
-    id: 'precise',
-    steps: ['design'],
-    title: 'Add words and graphics',
-    text: 'Choose Text, Graphics or Upload, or start from a layout. Drag a piece to move it, and use its handles to size and rotate it.',
-    // One rule on touch: tap to add, drag to move (client clip 4, 11 Dec).
-    touchText: 'Choose Text, Graphics or Upload, or start from a layout. Tap to add a piece, then drag it to move it.',
+    id: 'text',
+    title: 'Move a word',
+    text: 'Drag a word to move it; its handles size and rotate it.',
+    touchText: 'Drag a word on the garment to move it.',
   },
   {
-    id: 'saving',
-    steps: ['design'],
-    title: 'It saves itself',
-    text: 'Changes save to your account as you work. History lets you go back to an earlier version.',
+    id: 'graphics',
+    title: 'Find a graphic',
+    text: 'Search by name: try rose, skull or stars.',
   },
   {
-    // The step from beginner to quick (2 Dec): every action by name, and several items at once.
-    id: 'commands',
-    steps: ['design'],
-    title: 'Find any action',
-    text: 'Search (or ⌘K, Ctrl+K) finds any action by name. Shift-click, or drag a box over bare cloth, to pick several items and move, line up or group them.',
-    // No keys on touch (client clip 7, 11 Dec).
-    touchText: 'Search finds any action by name, from adding a word to lining items up.',
+    id: 'upload',
+    title: 'A clean edge',
+    text: 'A photo with a background? Pick it on the garment and press Remove background.',
   },
   {
-    id: 'publishing',
-    steps: ['share'],
+    id: 'trims',
+    title: 'Change one',
+    text: 'Pick a pocket or button on the garment to change its look or take it off.',
+  },
+  {
+    id: 'publish',
     title: 'Private until you publish',
     text: 'Publishing shares one saved version by link. Later edits stay private until you publish again.',
   },
 ] as const satisfies ReadonlyArray<{
-  id: string
-  steps: readonly CreateStepId[]
-  tools?: readonly string[]
+  id: StudioToolId
   title: string
   text: string
   sleevelessText?: string
-  /** A phone or tablet (`useTouchFirst`): no keys, tap to add, one finger draws. */
+  /** A phone or tablet (`useTouchFirst`): no keys, no mouse, one finger draws. */
   touchText?: string
 }>
 
 export type StudioHintId = (typeof STUDIO_HINTS)[number]['id']
 
-export type StudioHint = { id: StudioHintId; steps: readonly CreateStepId[]; title: string; text: string }
+export type StudioHint = { id: StudioHintId; title: string; text: string }
 
 const STORAGE_KEY = 'flp-hints-dismissed'
 const ALL_HIDDEN = 'all'
@@ -106,12 +206,10 @@ export function allHintsHidden() {
 }
 
 /**
- * Hints whose lesson the design already shows (UX review, 26 Nov): a hint
- * about doing something goes once it's done, rather than staying up over
- * work that proves it was learnt. A stroke means a side was picked and
- * drawn on; a word, graphic or image means pieces were added. A published
- * design has been published: "Private until you publish" stayed up over
- * its live link and read as untrue (beta audit, 10 Dec).
+ * Tips whose lesson the design already shows (UX review, 26 Nov): a stroke
+ * means Draw was learnt. A published design has been published: "Private
+ * until you publish" stayed up over its live link and read as untrue (beta
+ * audit, 10 Dec).
  */
 export function hintsDoneBy({
   layers,
@@ -122,46 +220,32 @@ export function hintsDoneBy({
   published?: boolean
 }) {
   const done: StudioHintId[] = []
-  const drew = layers.some((layer) => layer.kind === 'paint' && (layer.strokes?.length ?? 0) > 0)
-  const placed = layers.some((layer) => layer.kind === 'text' || layer.kind === 'graphic')
 
-  if (drew || placed) {
-    done.push('panels')
-  }
-
-  if (drew) {
-    done.push('drawing')
-  }
-
-  if (placed) {
-    done.push('precise')
+  if (layers.some((layer) => layer.kind === 'paint' && (layer.strokes?.length ?? 0) > 0)) {
+    done.push('draw')
   }
 
   if (published) {
-    done.push('publishing')
+    done.push('publish')
   }
 
   return done
 }
 
 /**
- * The next hint for this step, one at a time, in words that fit the garment:
- * on a garment without sleeve panels (`sleevePanels`) none speaks of them.
- * A hint about one tool waits while another tool is open: the next one that
- * fits shows instead, and it comes back when its tool is opened, since it
- * wasn't dismissed. With no `tool` given, tools aren't considered.
+ * The open tool's one tip, in words that fit the garment and the pointer:
+ * on a garment without sleeve panels (`sleeves`) none speaks of them, and on
+ * touch none names a key or the mouse. Null once dismissed or all hidden.
  */
 export function nextHint({
-  step,
+  tool,
   dismissed,
   sleeves = true,
-  tool,
   touch = false,
 }: {
-  step: CreateStepId
+  tool: StudioToolId
   dismissed: readonly string[]
   sleeves?: boolean
-  tool?: string | null
   /** Words for a finger rather than a mouse and keys. */
   touch?: boolean
 }): StudioHint | null {
@@ -169,14 +253,7 @@ export function nextHint({
     return null
   }
 
-  const hint = STUDIO_HINTS.find((each) => {
-    const tools = 'tools' in each ? (each.tools as readonly string[]) : null
-    return (
-      (each.steps as readonly CreateStepId[]).includes(step) &&
-      !dismissed.includes(each.id) &&
-      (!tools || tool === undefined || (tool !== null && tools.includes(tool)))
-    )
-  })
+  const hint = STUDIO_HINTS.find((each) => each.id === tool && !dismissed.includes(each.id))
 
   if (!hint) {
     return null
@@ -184,7 +261,7 @@ export function nextHint({
 
   const text =
     touch && 'touchText' in hint ? hint.touchText : !sleeves && 'sleevelessText' in hint ? hint.sleevelessText : hint.text
-  return { id: hint.id, steps: hint.steps, title: hint.title, text }
+  return { id: hint.id, title: hint.title, text }
 }
 
 /** The control a hint is about carries `data-hint-anchor="<hint id>"` (P3). */

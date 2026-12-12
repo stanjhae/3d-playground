@@ -163,6 +163,15 @@ export function trackBackdropPicked({ backdrop }: { backdrop: string }) {
   return track({ name: 'backdrop_picked', properties: { backdrop } })
 }
 
+/**
+ * Next pressed at the foot of a tool's panel (`tool_next_pressed`,
+ * docs/analytics.md): the tool it was pressed in and the one it opened, by
+ * their rail ids. Nothing about the design.
+ */
+export function trackNextPressed({ from, to }: { from: string; to: string }) {
+  return track({ name: 'tool_next_pressed', properties: { source: from, tool: to } })
+}
+
 export async function trackAssumption({
   name,
 }: {

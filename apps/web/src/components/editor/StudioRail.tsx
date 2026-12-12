@@ -93,6 +93,29 @@ export function phoneBarEntries({ trims = TRIMS }: { trims?: boolean } = {}): re
   return [GARMENT, CLOTH, DRAW, TEXT, GRAPHICS, UPLOAD, ...(trims ? [TRIMS_ENTRY] : []), PUBLISH]
 }
 
+/**
+ * Opens an entry's panel, as a press on it in the rail or the bar does; the
+ * guided first run's Next (`NextToolButton`) opens the next one the same way.
+ */
+export function openRailEntry({ id }: { id: string }) {
+  const entry = RAIL_ENTRIES.find((each) => each.id === id)
+  const editor = useEditorStore.getState()
+
+  if (!entry) {
+    return
+  }
+
+  if (entry.tool) {
+    editor.setDesignTool({ designTool: entry.tool })
+  }
+
+  if (entry.step !== editor.createStep) {
+    editor.setCreateStep({ createStep: entry.step })
+  }
+
+  useStudioMode.getState().setPanelOpen({ panelOpen: true })
+}
+
 export function activeRailEntry({ step, tool }: { step: CreateStepId; tool: DesignTool }) {
   return RAIL_ENTRIES.find((entry) => entry.step === step && (entry.tool === undefined || entry.tool === tool)) ?? GARMENT
 }
@@ -135,23 +158,13 @@ export function railEntryFlare({ id, current }: { id: string; current: boolean }
 export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
   const createStep = useEditorStore((state) => state.createStep)
   const designTool = useEditorStore((state) => state.designTool)
-  const setCreateStep = useEditorStore((state) => state.setCreateStep)
-  const setDesignTool = useEditorStore((state) => state.setDesignTool)
   const panelOpen = useStudioMode((state) => state.panelOpen)
   const setPanelOpen = useStudioMode((state) => state.setPanelOpen)
   const active = activeRailEntry({ step: createStep, tool: designTool })
   const side = variant === 'side'
 
   function open(entry: RailEntry) {
-    if (entry.tool) {
-      setDesignTool({ designTool: entry.tool })
-    }
-
-    if (entry.step !== createStep) {
-      setCreateStep({ createStep: entry.step })
-    }
-
-    setPanelOpen({ panelOpen: true })
+    openRailEntry({ id: entry.id })
   }
 
   function plain(entry: RailEntry) {
@@ -192,7 +205,6 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
       {plain(CLOTH)}
       <RadioGroup
         aria-label="Tools"
-        data-hint-anchor="precise"
         className={cn('flex gap-1', side ? 'flex-col border-y border-flv-line py-1' : 'min-w-0 flex-[4] flex-row')}
       >
         {tools.map((tool) => (
@@ -235,7 +247,6 @@ function ToolRadio({ tool, side, scroll = false, onOpen }: { tool: RailEntry; si
       aria-label={scroll && tool.barLabel ? tool.label : undefined}
       data-tip={tool.tip ?? tool.label}
       data-rail-entry={tool.id}
-      data-hint-anchor={tool.id === 'draw' ? 'drawing' : undefined}
       onClick={() => onOpen(tool)}
       className={entryClass({ current: checked, side, flare, scroll })}
     >
@@ -390,7 +401,7 @@ function PhoneToolBar({ active, onOpen }: { active: RailEntry; onOpen: (entry: R
           className="flex snap-x snap-proximity gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {lead.map(plain)}
-          <RadioGroup aria-label="Tools" data-hint-anchor="precise" className="flex shrink-0 flex-row gap-1">
+          <RadioGroup aria-label="Tools" className="flex shrink-0 flex-row gap-1">
             {tools.map((tool) => (
               <ToolRadio key={tool.id} tool={tool} side={false} scroll onOpen={onOpen} />
             ))}

@@ -23,7 +23,7 @@ export function StudioViewToggle() {
     <RadioGroup
       as="nav"
       aria-label={HOUSE_COPY.studioView}
-      data-hint-anchor="panels"
+      data-hint-anchor="garment draw"
       data-stage-overlay
       className="flex rounded-full border border-flv-line bg-white p-0.5 lg:hidden"
     >

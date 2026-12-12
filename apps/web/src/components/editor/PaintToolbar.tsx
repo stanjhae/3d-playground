@@ -38,6 +38,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
 import { track } from '../../lib/assumption-events'
+import { ToolEmptyState, ToolIntro } from './StudioGuide'
 
 export function PaintToolbar({
   tools = 'all',
@@ -160,6 +161,8 @@ export function PaintToolbar({
       {showInk ? (
         <>
           <h2 className={panelTitleClass()}>Draw</h2>
+          <ToolIntro tool="draw" />
+          <ToolEmptyState tool="draw" />
           <OptionGroup id="draw.brush" title="Brush" summary={brushSummary} defaultOpen divider={false}>
           {/* One segmented bar of icons; each names itself on hover, by keyboard and to screen readers. */}
           <div role="toolbar" aria-label="Brush tools" className="flex items-center gap-1 rounded-xl border border-flv-field-line/70 bg-flv-line/40 p-1">
@@ -357,6 +360,8 @@ export function PaintToolbar({
       {showUpload ? (
         <>
           <h2 className={panelTitleClass()}>Upload</h2>
+          <ToolIntro tool="upload" />
+          <ToolEmptyState tool="upload" />
           <input
             ref={fileRef}
             type="file"
@@ -483,6 +488,8 @@ export function PaintToolbar({
       {showText ? (
         <>
           <h2 className={panelTitleClass()}>Text</h2>
+          <ToolIntro tool="text" />
+          <ToolEmptyState tool="text" />
           <OptionGroup id="text.word" title="Your text" defaultOpen divider={false}>
           <div className="flex flex-wrap gap-2">
             {/* The box gets a row of its own; Add and Tap to place share the next. */}

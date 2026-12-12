@@ -214,7 +214,6 @@ export function CloudSaveStatus() {
       className={saveIndicatorClass()}
       role="status"
       aria-live="polite"
-      data-hint-anchor="saving"
       data-save-indicator
       data-tip={description}
     >

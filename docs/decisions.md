@@ -3,6 +3,16 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 12 Dec 2026: a guided first run in the studio (Phase 3, guidance)
+
+**Decided by:** the client feedback plan, Phase 3 (the part the layout work left), for the client's "it takes me a while to figure out what I can do".
+
+- **Every panel ends with Next,** which walks the tools in the order a design is made: Garment, Colour & fabric, Draw, Text, Graphics, Pockets & buttons (where trims are on), Publish (`designOrder`, `nextStudioTool` in `studio-hints.ts`). It opens the next panel exactly as the rail does (`openRailEntry`, `StudioRail.tsx`), so the phone's bar scrolls to it and the side rail marks it; it says the new panel aloud through the studio announcer and starts it at its title. Publish has none; the header's Publish stays. It is one mounted button below the panel, so keyboard focus stays on it from panel to panel. On a phone the Layers and History rows now follow it, so Next is not below them.
+- **Upload is off the walk:** it needs a picture of your own to hand, so Next goes from Graphics to Pockets & buttons; from Upload, Next goes on as from Graphics. Upload stays one tap away on the bar and the rail.
+- **Each panel says in one line what its tool does** under its title (`STUDIO_TOOL_INTROS`), and the tools that add things (Draw, Text, Graphics, Upload, Pockets & buttons) name the first thing to do until something of their kind is on the garment (`toolEmptyState`, `toolIsEmpty`). Graphics gets a panel title like the others; its "how to place" line shows once one is on. Pockets & buttons keeps its existing line, which already says what it does.
+- **Hints are one short tip per tool,** shown with that tool's panel, after its content and above Next, in full on a phone (no More / Less), never naming a key or the mouse on touch. The six old hints (Pick a side, Draw, Add words and graphics, It saves itself, Find any action, Private until you publish) became eight tips, one per rail entry; "It saves itself" and "Find any action" are gone (the header's Save and save state, and Search, say both). Dismissed tips are kept by tool id, so a browser that dismissed the old ones sees the new tips once.
+- **New event `tool_next_pressed`** (`source`: the tool it was pressed in, `tool`: the one it opened), inside the existing allowlist.
+
 ## 11 Dec 2026: clarity and less at once (Phase 2)
 
 **Decided by:** the client feedback plan, Phase 2, from the client's mockups and photos of 11 Dec.
