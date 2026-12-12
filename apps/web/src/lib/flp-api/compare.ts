@@ -1,3 +1,5 @@
+import { isRanked } from '../ranking-rule.ts'
+
 /** Prior wins and losses so a single pick cannot outrank a long record. */
 export const COMPARISON_PRIOR = 2
 
@@ -117,8 +119,7 @@ export function rankActive<T extends { votes: number; rank: number; tied: boolea
     return { ranked: [...designs], unranked: [] }
   }
 
-  const played = (design: T) => design.picks!.won + design.picks!.lost
-  const active = designs.filter((design) => design.votes > 0 || played(design) > 0)
+  const active = designs.filter((design) => isRanked(design))
   const score = (design: T) => comparisonScore({ wins: design.picks!.won, losses: design.picks!.lost })
   const ahead = (other: T, design: T) =>
     score(other) > score(design) || (score(other) === score(design) && other.votes > design.votes)

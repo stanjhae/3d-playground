@@ -1738,9 +1738,12 @@ async function readOwnFeed({ admin, viewerId, template }: { admin: SupabaseClien
   }
 
   const rows = await withPublicNames({ admin, rows: (data ?? []) as OwnFeedRow[] })
+  // Each one's head-to-head record, all time as its votes are, so Yours says
+  // "In Ranking" by Ranking's own rule (`ranking-rule.ts`, review of #556).
+  const records = rows.length > 0 ? await matchupRecords({ admin, window: 'all' }) : null
   return rows.map((row): OwnFeedEntry => {
     const { rank: _rank, tied: _tied, ...entry } = boardEntry({ ...row, rank: 0 })
-    return { ...entry, listed: row.listed, ready: row.ready }
+    return { ...entry, listed: row.listed, ready: row.ready, ...(records ? { picks: records.get(row.slug) ?? { won: 0, lost: 0 } } : {}) }
   })
 }
 

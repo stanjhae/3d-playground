@@ -1,4 +1,5 @@
 import { type PublicationAudience, type PublicationStatus, audienceOfStatus } from './flp-api/contract'
+import { JOINS_RANKING_WITH } from './ranking-rule'
 
 /**
  * Who a first publish (or one after unpublishing) starts on. Link-only is a
@@ -31,8 +32,8 @@ export const AUDIENCE_COPY = {
     label: 'Everyone',
     labelDetail: 'it goes into Vote and Ranking, and people can vote and comment',
     hint: 'Also listed on your profile.',
-    // Ranking lists a design once it has a counted vote (client clip 15, 11 Dec).
-    live: 'It’s in Vote now, where people can vote and comment, and under Yours there. It joins Ranking with its first counted vote.',
+    // Ranking lists a design once it has a counted vote or matchup (client clip 15, 11 Dec; `ranking-rule.ts`).
+    live: `It’s in Vote now, where people can vote and comment, and under Yours there. It joins Ranking with ${JOINS_RANKING_WITH}.`,
     published: 'Published to Vote. Share the link to collect votes.',
     switchTo: 'Put it in Vote',
     switched: 'Now in Vote: it’s in Vote, Ranking and on your profile. Its link is unchanged.',

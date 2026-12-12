@@ -1,6 +1,7 @@
 import { type FlpResult, call, publicRead } from './client.ts'
 import type { VoteState } from './contract.ts'
 import type { ComparisonPair, VoteFeedPage } from './publication.ts'
+import { JOINS_RANKING_WITH } from '../ranking-rule.ts'
 
 /**
  * Votes on a published design (V1), one per account. Reading works signed
@@ -93,10 +94,10 @@ export const RANK_RULE =
   'Designs are ranked first by head-to-head picks from Compare two, then by votes, so a design that wins its matchups can rank above one with more votes. Each card says what its place rests on. Picks, like votes, count only from accounts more than a day old, and This week or This month counts only the picks and votes made then.'
 
 /** Why a design isn't on Ranking yet (beginner audit, 10 Dec: they were listed as "=5 Tied"). */
-export const UNRANKED_RULE = 'A design joins the ranking with its first counted vote or matchup.'
+export const UNRANKED_RULE = `A design joins the ranking with ${JOINS_RANKING_WITH}.`
 
 /** What an unranked design's card says on Ranking, in place of a bare count (client clip 15, 11 Dec). */
-export const WAITING_FIRST_VOTE = 'Waiting for its first vote'
+export const WAITING_FIRST_VOTE = 'Waiting for its first vote or matchup'
 
 /** How ties rank on Ranking, said on the page and on each Tied marker. */
 export const TIE_RULE =
