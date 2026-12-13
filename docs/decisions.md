@@ -3,6 +3,14 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 13 Dec 2026: the garment fills a short phone's stage
+
+**Decided by:** the client feedback plan, for the client's "the editor must be clear on a phone" (a 392 px Android, Chrome's address bar showing). Before and after: [evidence/phone-stage-2026-12-13/before-after.jpg](evidence/phone-stage-2026-12-13/before-after.jpg).
+
+- **A phone's stage frames the garment by what is drawn** (`presentedOutline`, `stageView`'s `outline`), not by its bounding box, whose corners reach well past the cloth from the 3/4 view. It fills 90% of the stage left below the Flat / 3D switch (`PHONE_STAGE_FILL`), centred both ways, and at most 92% of its width. Measured at 392 px on Draw: the tee went from 21% to 35% of the stage's width at 740 px tall, and from 13% to 29% at 640. Wider stages (laptop, the wide layout from 768 px) keep the box and the product-page margins.
+- **The tool panel rests lower on a short screen** (`restingSheetHeight`): 42% as before, but no more than leaves the stage 300 px (`PHONE_STAGE_FLOOR`), and never under 30% of the screen. Screens 834 px tall or more are unchanged. It is the same on every tool, so the garment still keeps its size from Draw to Pockets & buttons.
+- **Not changed:** the garment is still larger on Garment and Colour & fabric than on the design tools, because the camera views under the stage and the Flat / 3D switch over it show only on the design tools. Closing that gap means showing them on Garment and Colour too, or moving them off the stage: a layout change, not a framing one. The Draw and Tap to place notes still sit over the stage's foot without being framed round, so the garment stays the same size on Draw as on the other tools.
+
 ## 12 Dec 2026: a guided first run in the studio (Phase 3, guidance)
 
 **Decided by:** the client feedback plan, Phase 3 (the part the layout work left), for the client's "it takes me a while to figure out what I can do".

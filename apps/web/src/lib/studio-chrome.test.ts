@@ -9,6 +9,8 @@ import {
   lookSheetFrameClass,
   nextClothOpen,
   pinnedStageHeight,
+  PHONE_STAGE_FLOOR,
+  PHONE_STUDIO_CHROME,
   restingSheetHeight,
   sheetHeightRange,
   studioHeaderClass,
@@ -210,7 +212,7 @@ describe('the studio workspace (2 Dec)', () => {
   test('with the 11 Dec layout the tool sheet rests at about 42% of the screen, and its resting height is always in range', () => {
     // On by default.
     expect(restingSheetHeight({ viewportHeight: 850 })).toBe(357)
-    expect(restingSheetHeight({ viewportHeight: 640 })).toBe(269)
+    expect(restingSheetHeight({ viewportHeight: 915 })).toBe(384)
     for (const viewportHeight of [480, 640, 740, 850, 915]) {
       const range = sheetHeightRange({ viewportHeight })
       const resting = restingSheetHeight({ viewportHeight })
@@ -219,6 +221,24 @@ describe('the studio workspace (2 Dec)', () => {
     }
     // Dragged all the way up on a 360 × 640 phone, the garment keeps about 200 px under a 56 px header and a 64 px bar.
     expect(640 - 56 - sheetHeightRange({ viewportHeight: 640 }).max - 64).toBeGreaterThanOrEqual(190)
+  })
+
+  test('on a short phone the sheet rests lower, so the stage keeps about 300 px, but never below 30% of the screen', () => {
+    // The client's 392 px Android with Chrome's address bar showing (13 Dec).
+    expect(restingSheetHeight({ viewportHeight: 740 })).toBe(740 - PHONE_STUDIO_CHROME - PHONE_STAGE_FLOOR)
+    expect(740 - PHONE_STUDIO_CHROME - restingSheetHeight({ viewportHeight: 740 })).toBe(PHONE_STAGE_FLOOR)
+    // Shorter still, the sheet keeps 30%: its title and first controls.
+    expect(restingSheetHeight({ viewportHeight: 640 })).toBe(192)
+    expect(restingSheetHeight({ viewportHeight: 480 })).toBe(144)
+    // Tall enough, it is the 42% it was.
+    expect(restingSheetHeight({ viewportHeight: 840 })).toBe(Math.round(840 * 0.42))
+    // Never taller as the screen gets shorter.
+    let last = Infinity
+    for (let viewportHeight = 1000; viewportHeight >= 480; viewportHeight -= 10) {
+      const resting = restingSheetHeight({ viewportHeight })
+      expect(resting).toBeLessThanOrEqual(last)
+      last = resting
+    }
   })
 
   test('the pinned stage is what the header, the sheet and the bar leave, so the garment keeps its size from tool to tool', () => {
