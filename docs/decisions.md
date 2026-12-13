@@ -3,6 +3,18 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 13 Dec 2026: listed designs' pictures are cached at Vercel's edge, purged on unpublish
+
+**Decided by:** owner ("cache them at the edge and purge on unpublish"), for the client's Vote page on an Android phone (LCP target 2.5 s). **Supersedes, for pictures only,** "public media are never cached" (31 Oct, #183).
+
+- **Why:** on beta the Vote page's LCP is its first tile picture, `/api/flp/public/:slug/image?seq=`, which was `no-store` and so ran the function every time: 0.56–1.98 s to the first byte, `x-vercel-cache: MISS`, measured 13 Dec from a throttled phone profile (412×823, 150 ms, 1.6 Mbit/s, 4× CPU).
+- **What is cached:** only a listed (`published`) design's pictures. Vercel's edge keeps one for at most **5 minutes** (`Vercel-CDN-Cache-Control: max-age=300`, `PUBLIC_IMAGE_EDGE_SECONDS` in `edge-cache.ts`), with no stale-while-revalidate, so an expired copy is never served. The browser gets `Cache-Control: public, max-age=0, must-revalidate`: a viewer's device keeps no copy it may reuse without asking again. Each picture is tagged `flp-public-image-<slug>` (`Vercel-Cache-Tag`).
+- **Not cached, as before:** link-only and private designs' pictures, every 404, the public JSON, the share page and the scene stay `no-store`. Row-level security and the image route's checks (live publication, pinned `seq`, the upload's hash) are unchanged; a cached copy is only ever one the route served.
+- **Purge:** the web API deletes the tag at once (`dangerouslyDeleteByTag`, no grace period, `edge-purge.ts`) after an unpublish, any publish (a republish, or a switch to link-only), deleting the design and deleting the account. It runs inside the Vercel Function and needs no token or setting.
+- **Worst case after a design stops being public: 5 minutes.** That is what remains when nothing purges: an operator takedown or unpublish from the admin app or the moderation scripts (a different project, so it can't purge this one's edge), a purge Vercel refuses (it is logged as `flp edge purge failed` and the unpublish still succeeds), or a picture fetched while the unpublish was committing, which the edge may store just after the purge. When the purge runs, Vercel gives no propagation figure; `pnpm hosted:check` (`unpublish-404`) puts a front view on the edge, unpublishes and fails if it is still served 30 s later, recording how long it took.
+- **The edge is per region,** so the first visitor in a region within 5 minutes still waits for the function; the gain is for everyone after. Raising the TTL helps more visitors and lengthens the worst case one for one.
+- **Images already downloaded** still can't be recalled; `/privacy` says so, as before.
+
 ## 13 Dec 2026: the garment fills a short phone's stage
 
 **Decided by:** the client feedback plan, for the client's "the editor must be clear on a phone" (a 392 px Android, Chrome's address bar showing). Before and after: [evidence/phone-stage-2026-12-13/before-after.jpg](evidence/phone-stage-2026-12-13/before-after.jpg).
@@ -443,7 +455,7 @@ The 3D views also render on demand (`frameloop="demand"`, #264). An idle studio 
 
 ## 31 Oct 2026: public media are never cached
 
-**Decided by:** owner (#183).
+**Decided by:** owner (#183). **Superseded for listed designs' pictures** on 13 Dec (edge-cached for at most 5 minutes, purged on unpublish; above).
 
 Public images, the public payload and the share/OG page are sent with `Cache-Control: no-store`, so unpublishing or deleting a design takes effect immediately for every viewer and CDN. The cost is a little more load per view, which is acceptable for the alpha. Images someone already saved can't be recalled; `/privacy` says so.
 

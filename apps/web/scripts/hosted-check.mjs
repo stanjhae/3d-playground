@@ -8,6 +8,7 @@ import { createClient } from '@supabase/supabase-js'
 import { deleteAccounts } from '../e2e/helpers.ts'
 import { ASSUMPTION_EVENTS } from '../src/lib/assumption-events.ts'
 import { GOLDEN_DOCUMENT } from '../src/lib/canonical-fixtures.ts'
+import { PUBLIC_IMAGE_EDGE_SECONDS, publicImageEdgeHeaders } from '../src/lib/flp-api/edge-cache.ts'
 import { createAccount, withImageAsset } from '../src/lib/flp-api/integration-harness.ts'
 import { clearModerationHold, takeDownPublication } from '../src/lib/flp-api/moderation.ts'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
@@ -21,6 +22,11 @@ import {
   supabaseMetaPolicy,
   supabaseOrigin,
 } from '../src/lib/security-headers.ts'
+
+/** What the browser is told about a listed design's picture. */
+const PUBLIC_IMAGE_BROWSER_CACHE = publicImageEdgeHeaders({ slug: 'x' })['Cache-Control']
+/** How long an unpublish may take to reach the edge before the purge counts as broken. */
+const PURGE_LIMIT_MS = 30_000
 
 /**
  * Hosted verification (Q01 #186): the checks that closed issues left for
@@ -579,14 +585,12 @@ await check({
 await check({
   id: 'public-no-store',
   issues: [183, 182],
-  title: 'Public JSON, images and the share page are no-store',
+  title: 'Public JSON and the share page are no-store; listed pictures sit on the edge only',
   run: async ({ note }) => {
     const { fixture } = await setUp()
 
     for (const path of [
       `/api/flp/public/${fixture.slug}`,
-      `/api/flp/public/${fixture.slug}/image`,
-      `/api/flp/public/${fixture.slug}/image?view=view_front&seq=1`,
       `/s/${fixture.slug}`,
       // The link-preview card: only a URL pinned to the live words may be kept (decisions, 10 Dec).
       `/s/${fixture.slug}/card.jpg`,
@@ -598,6 +602,20 @@ await check({
       const cache = response.headers.get('x-vercel-cache')
       expect(!cache || cache !== 'HIT', `${path} came from the CDN cache`)
       note(`\`${path.replace(fixture.slug, ':slug')}\`: 200, no-store${cache ? `, x-vercel-cache ${cache}` : ''}`)
+    }
+
+    // A listed design's pictures: Vercel's edge may keep them five minutes,
+    // purged on unpublish; the browser must ask again every time (decisions, 13 Dec).
+    for (const path of [`/api/flp/public/${fixture.slug}/image`, `/api/flp/public/${fixture.slug}/image?view=view_front&seq=1`]) {
+      const response = await api(path)
+      await response.arrayBuffer()
+      const control = response.headers.get('cache-control')
+      expect(response.status === 200, `${path} is ${response.status}`)
+      expect(control === PUBLIC_IMAGE_BROWSER_CACHE, `${path} is ${control}`)
+      // Vercel's edge reads Vercel-CDN-Cache-Control and never sends it on; a local server has no edge to strip it.
+      const onVercel = response.headers.has('x-vercel-id')
+      expect(!onVercel || !response.headers.get('vercel-cdn-cache-control'), `${path} sent Vercel-CDN-Cache-Control on to the browser`)
+      note(`\`${path.replace(fixture.slug, ':slug')}\`: 200, ${control}, x-vercel-cache ${response.headers.get('x-vercel-cache') ?? 'none'}`)
     }
   },
 })
@@ -611,11 +629,37 @@ await check({
     const share = await (await api(`/s/${fixture.slug}`)).text()
     expect(share.includes('Hosted check tee'), 'the share page did not show the published title before unpublishing')
 
+    // Put the front view on the edge first, so the unpublish has something to purge.
+    const front = `/api/flp/public/${fixture.slug}/image?seq=1`
+    let warmed = 'none'
+    for (let attempt = 0; attempt < 3 && warmed !== 'HIT'; attempt += 1) {
+      const response = await api(front)
+      await response.arrayBuffer()
+      expect(response.status === 200, `${front} before unpublishing is ${response.status}`)
+      warmed = response.headers.get('x-vercel-cache') ?? 'none'
+    }
+    note(`front view before unpublishing: x-vercel-cache ${warmed}`)
+
     const revoked = await api(`/api/flp/designs/${fixture.designId}/publication`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${a.token}` },
     })
     expect(revoked.status < 300, `unpublish answered ${revoked.status}`)
+    const revokedAt = Date.now()
+
+    // The purge should take the edge copy at once; the TTL is only the backstop.
+    let gone = null
+    while (Date.now() - revokedAt < PURGE_LIMIT_MS) {
+      const response = await api(front)
+      await response.arrayBuffer()
+      if (response.status === 404) {
+        gone = Date.now() - revokedAt
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+    }
+    expect(gone !== null, `${front} was still served ${PURGE_LIMIT_MS / 1000} s after unpublishing: the edge purge did not work`)
+    note(`edge-cached front view: 404 ${gone} ms after unpublishing (purge; the edge TTL bounds it at ${PUBLIC_IMAGE_EDGE_SECONDS} s)`)
 
     for (const path of [
       `/api/flp/public/${fixture.slug}`,

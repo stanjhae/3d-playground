@@ -8,6 +8,7 @@ import { listFilesUnder } from './delete-account-runner.mjs'
 import { type Account, createAccount, withImageAsset } from './integration-harness'
 import { type PublicDesign, PUBLIC_RENDER_KINDS } from './publication'
 import { type FlpServerEnv, flpServerEnv, handleFlpRequest } from './server'
+import { publicImageEdgeHeaders } from './edge-cache'
 
 /**
  * Published looks against a real local Supabase: the figure and colourway
@@ -107,7 +108,8 @@ describe.skipIf(!env)('published looks against local Supabase', () => {
     const picture = await api({ path: `public/${slug}/image?view=look_front&seq=1` })
     expect(picture.status).toBe(200)
     expect(picture.headers.get('Content-Type')).toBe('image/png')
-    expect(picture.headers.get('Cache-Control')).toBe('no-store')
+    // Listed, so Vercel's edge may keep it; the browser must ask again (decisions, 13 Dec).
+    expect(picture.headers.get('Cache-Control')).toBe(publicImageEdgeHeaders({ slug })['Cache-Control'])
 
     // Without a share card yet, the link preview stands in with the figure, not the garment alone.
     const card = await api({ path: `public/${slug}/card` })

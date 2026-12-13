@@ -2,6 +2,7 @@ import { DRAPE_ENGINE_LATEST, SOLVER_VERSION } from '../cloth/solver.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { hashPattern } from '../pattern/pattern-hash.ts'
 import { hasReadyMesh } from './pattern-meshes.ts'
+import { publicImageEdgeHeaders } from './edge-cache.ts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { validateImage } from '../image-validate.ts'
@@ -1264,7 +1265,18 @@ export function publicShareCardPath({ slug, seq, fingerprint }: { slug: string; 
 }
 
 /** Streams one stored render of a live publication, or null when it isn't intact. */
-async function streamRender({ admin, published, kind }: { admin: SupabaseClient; published: Publication; kind: string }) {
+async function streamRender({
+  admin,
+  published,
+  kind,
+  edge = false,
+}: {
+  admin: SupabaseClient
+  published: Publication
+  kind: string
+  /** Let Vercel's edge keep it (`edge-cache.ts`): a listed design's pictures only. */
+  edge?: boolean
+}) {
   const path = published.renderPaths.get(kind)
 
   if (!path) {
@@ -1291,7 +1303,7 @@ async function streamRender({ admin, published, kind }: { admin: SupabaseClient;
     status: 200,
     headers: {
       'Content-Type': data.type || 'image/jpeg',
-      'Cache-Control': PUBLIC_CACHE_CONTROL,
+      ...(edge ? publicImageEdgeHeaders({ slug: published.slug }) : { 'Cache-Control': PUBLIC_CACHE_CONTROL }),
       'X-Content-Type-Options': 'nosniff',
       'X-Robots-Tag': PUBLIC_ROBOTS,
     },
@@ -1359,7 +1371,9 @@ export async function readPublicCard({
 /**
  * GET /public/:slug/image[?view=&seq=] — streams one view of the published
  * version (the front by default, for link previews). 404 once unpublished,
- * or when `seq` is no longer the published version.
+ * or when `seq` is no longer the published version. A listed design's
+ * picture may sit on Vercel's edge for a few minutes, purged when it is
+ * unpublished (`edge-cache.ts`); a link-only one is never cached.
  */
 export async function readPublicImage({
   admin,
@@ -1390,7 +1404,7 @@ export async function readPublicImage({
     return goneImage()
   }
 
-  return (await streamRender({ admin, published, kind: view })) ?? goneImage()
+  return (await streamRender({ admin, published, kind: view, edge: published.listed })) ?? goneImage()
 }
 
 /** One published design on the board (V2): only what its share page shows. */

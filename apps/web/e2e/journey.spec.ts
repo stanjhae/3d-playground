@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { publicImageEdgeHeaders } from '../src/lib/flp-api/edge-cache'
 import { chooseTool, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, panelCanvas, signIn, watchCsp, createTee } from './helpers'
 
 /**
@@ -143,7 +144,8 @@ test('create → edit → save → publish → view signed out → unpublish →
   await noScript.close()
   await expect(anonymous.getByText('Creator-supplied preview, not a certified fit or manufacturing render.')).toBeVisible()
   const image = await anonymous.request.get(payload.renders.view_front)
-  expect(image.headers()['cache-control']).toBe('no-store')
+  // Listed, so Vercel's edge may keep it a few minutes; the browser must ask again (decisions, 13 Dec).
+  expect(image.headers()['cache-control']).toBe(publicImageEdgeHeaders({ slug: payload.slug })['Cache-Control'])
   expect(payload.garmentId).toBe('tee')
   expect(Object.keys(payload).sort()).toEqual(['displayName', 'garmentId', 'licence', 'publishedAt', 'renders', 'seq', 'slug', 'title'])
 
