@@ -6,6 +6,8 @@ import {
   cropFov,
   fitCameraToBox,
   frameReach,
+  PHONE_STAGE_FILL,
+  PHONE_STAGE_SIDE_FILL,
   PRESENTATION_FILL,
   PRESENTATION_SIDE_FILL,
   presentationView,
@@ -237,5 +239,70 @@ describe('stageView: the studio frames every garment whole, centred and the same
     const box = GARMENTS.tee!
     expect(sameBox(box, { min: [box.min[0] + 0.001, box.min[1], box.min[2]], max: box.max })).toBe(true)
     expect(sameBox(box, { min: box.min, max: [box.max[0], box.max[1] + 0.05, box.max[2]] })).toBe(false)
+  })
+})
+
+describe('stageView with an outline: a phone frames the garment by what is drawn, closer (13 Dec)', () => {
+  // The drawn tee's vertices, as `presentedOutline` reads them from the stage.
+  const root = createClothingMesh({ pose: 'flat' })
+  root.updateMatrixWorld(true)
+  const outline: [number, number, number][] = []
+  root.traverse((node) => {
+    if (node instanceof Mesh) {
+      const position = node.geometry.attributes.position!
+      for (let index = 0; index < position.count; index += 1) {
+        const point = new Vector3().fromBufferAttribute(position, index).applyMatrix4(node.matrixWorld)
+        outline.push([point.x, point.y, point.z])
+      }
+    }
+  })
+  const bounds = new Box3().setFromObject(root)
+  const box: Box = { min: bounds.min.toArray(), max: bounds.max.toArray() }
+  // A phone's stage at 392 px: 850, 740 and 640 tall screens; the Flat / 3D switch over its top.
+  const STAGES = [
+    { aspect: 392 / 313, insets: { top: 0.21, bottom: 0 } },
+    { aspect: 392 / 304, insets: { top: 0.22, bottom: 0 } },
+    { aspect: 392 / 268, insets: { top: 0.25, bottom: 0 } },
+    { aspect: 392 / 375, insets: { top: 0, bottom: 0 } },
+    // Narrower than tall, where the width binds.
+    { aspect: 0.4, insets: { top: 0.1, bottom: 0.05 } },
+  ]
+
+  for (const preset of ['front', 'threeQuarter', 'back', 'left', 'right'] as const) {
+    test(`${preset}: whole, centred in the open band, filling it to the phone's margin`, () => {
+      for (const { aspect, insets } of STAGES) {
+        const fov = STUDIO_CAMERA.fov
+        const view = stageView({ box, direction: viewDirection({ preset }), fov, aspect, insets, outline, fill: PHONE_STAGE_FILL, sideFill: PHONE_STAGE_SIDE_FILL })
+        const reach = frameReach({ points: outline, position: view.position, target: view.target, fov, aspect })
+        const low = -1 + 2 * insets.bottom
+        const high = 1 - 2 * insets.top
+        const half = (high - low) / 2
+        const what = `${preset}, aspect ${aspect.toFixed(2)}`
+
+        expect(reach.behind, what).toBe(false)
+        expect(reach.top, what).toBeLessThanOrEqual(high - (1 - PHONE_STAGE_FILL) * half + 1e-3)
+        expect(reach.bottom, what).toBeGreaterThanOrEqual(low + (1 - PHONE_STAGE_FILL) * half - 1e-3)
+        expect(Math.abs((reach.top + reach.bottom) / 2 - (low + high) / 2), what).toBeLessThan(0.01)
+        // Centred across by what is drawn, not by its box.
+        expect(Math.abs(reach.left + reach.right), what).toBeLessThan(0.01)
+        expect(reach.right, what).toBeLessThanOrEqual(PHONE_STAGE_SIDE_FILL + 1e-3)
+        const heightBound = Math.abs((reach.top - reach.bottom) / 2 - PHONE_STAGE_FILL * half) < 0.01
+        const widthBound = Math.abs((reach.right - reach.left) / 2 - PHONE_STAGE_SIDE_FILL) < 0.01
+        expect(heightBound || widthBound, what).toBe(true)
+
+        // Larger than the box's corners framed with the product-page margins, as wider stages still are.
+        const boxed = stageView({ box, direction: viewDirection({ preset }), fov, aspect, insets })
+        const boxedReach = frameReach({ points: outline, position: boxed.position, target: boxed.target, fov, aspect })
+        expect(reach.top - reach.bottom, what).toBeGreaterThan((boxedReach.top - boxedReach.bottom) * 1.05)
+      }
+    })
+  }
+
+  test('without an outline it frames the box as before', () => {
+    const insets = { top: 0.2, bottom: 0 }
+    const direction = viewDirection({ preset: 'threeQuarter' })
+    expect(stageView({ box, direction, fov: STUDIO_CAMERA.fov, aspect: 1.25, insets, outline: [] })).toEqual(
+      stageView({ box, direction, fov: STUDIO_CAMERA.fov, aspect: 1.25, insets }),
+    )
   })
 })

@@ -2,8 +2,8 @@ import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PerspectiveCamera, Vector3 } from 'three'
 
-import { type Box, type FittedView, sameBox, stageView, type StageInsets } from '../../lib/fit-camera'
-import { presentedBounds } from '../../lib/presented-bounds'
+import { type Box, type FittedView, PHONE_STAGE_FILL, PHONE_STAGE_SIDE_FILL, sameBox, stageView, type StageInsets, type Vec3 } from '../../lib/fit-camera'
+import { presentedBounds, presentedOutline } from '../../lib/presented-bounds'
 import { captureFov, type CameraPresetName, viewDirection } from '../../lib/studio-camera'
 
 /**
@@ -52,6 +52,11 @@ function overlayInsets(canvas: HTMLCanvasElement): StageInsets {
 
 const sameInsets = (a: StageInsets, b: StageInsets) => Math.abs(a.top - b.top) < 0.005 && Math.abs(a.bottom - b.bottom) < 0.005
 
+/** How a measure is framed: clear of the chrome, and on a phone by the garment's outline, closer. */
+function framing({ insets, outline }: { insets: StageInsets; outline: Vec3[] | null }) {
+  return outline ? { insets, outline, fill: PHONE_STAGE_FILL, sideFill: PHONE_STAGE_SIDE_FILL } : { insets }
+}
+
 /**
  * The fitted camera for `preset` while `active`, null until something is
  * measured (the preset seats stand in). `reframe` names what is shown (the
@@ -64,6 +69,7 @@ export function useStageFit({
   preset,
   free,
   reframe,
+  phone = false,
 }: {
   active: boolean
   /** The view the camera is seated for (Orbit's is the 3/4). */
@@ -71,6 +77,12 @@ export function useStageFit({
   /** The camera is the orbit's (Orbit, or let go by hand), not seated by a view. */
   free: boolean
   reframe: string
+  /**
+   * A phone's stage (`StudioCamera`'s `phoneStage`): framed by the garment's
+   * outline, with a small margin (`PHONE_STAGE_FILL`), so it fills what the
+   * stage leaves at any height. Wider stages keep the box and its margins.
+   */
+  phone?: boolean
 }) {
   const scene = useThree((state) => state.scene)
   const camera = useThree((state) => state.camera) as PerspectiveCamera
@@ -78,7 +90,7 @@ export function useStageFit({
   const size = useThree((state) => state.size)
   const controls = useThree((state) => state.controls) as { target: Vector3; addEventListener?: (type: string, listener: () => void) => void; removeEventListener?: (type: string, listener: () => void) => void } | null
   const invalidate = useThree((state) => state.invalidate)
-  const [measured, setMeasured] = useState<{ box: Box; insets: StageInsets } | null>(null)
+  const [measured, setMeasured] = useState<{ box: Box; insets: StageInsets; outline: Vec3[] | null } | null>(null)
   const handled = useRef(false)
 
   // What is shown changed: frame it afresh, whatever the hand did to the last one.
@@ -106,13 +118,20 @@ export function useStageFit({
     const measure = () => {
       const box = presentedBounds({ root: scene, wholeFigure: true })
       const insets = overlayInsets(canvas)
-      setMeasured((last) => (!box ? last : last && sameBox(last.box, box) && sameInsets(last.insets, insets) ? last : { box, insets }))
+      setMeasured((last) => {
+        if (!box || (last && sameBox(last.box, box) && sameInsets(last.insets, insets) && Boolean(last.outline) === phone)) {
+          return last
+        }
+        // The outline is read again only when the box moved: it walks every vertex.
+        const outline = !phone ? null : last?.outline && sameBox(last.box, box) ? last.outline : presentedOutline({ root: scene })
+        return { box, insets, outline }
+      })
     }
     measure()
     const timer = window.setInterval(measure, MEASURE_EVERY_MS)
     return () => window.clearInterval(timer)
     // The stage's size changes its chrome's share of it.
-  }, [active, canvas, reframe, scene, size.height, size.width])
+  }, [active, canvas, phone, reframe, scene, size.height, size.width])
 
   const aspect = size.width / Math.max(1, size.height)
   const views = useMemo(() => {
@@ -121,7 +140,7 @@ export function useStageFit({
     }
 
     const fov = captureFov({ aspect })
-    const at = (name: CameraPresetName) => stageView({ box: measured.box, direction: viewDirection({ preset: name }), fov, aspect, insets: measured.insets })
+    const at = (name: CameraPresetName) => stageView({ box: measured.box, direction: viewDirection({ preset: name }), fov, aspect, ...framing(measured) })
     return { seat: at(preset), centre: at('threeQuarter') }
   }, [active, aspect, measured, preset])
 
@@ -137,7 +156,7 @@ export function useStageFit({
       direction: [camera.position.x - controls.target.x, camera.position.y - controls.target.y, camera.position.z - controls.target.z],
       fov: captureFov({ aspect }),
       aspect,
-      insets: measured!.insets,
+      ...framing(measured!),
     })
     camera.position.set(...fitted.position)
     controls.target.set(...fitted.target)

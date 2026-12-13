@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed (client feedback, 13 Dec: the garment on a short phone)
+- **The 3D garment fills a phone's stage:** it is framed by its own outline with a small margin, and on a short screen the tool panel rests a little lower, so the stage keeps about 300 px. At 392 × 740 the tee on Draw went from a fifth of the stage's width to a third, the same on every design tool. Laptops and tablets are unchanged.
+
 ### Changed (client feedback, Phase 3: a guided first run)
 - **Next at the foot of every panel** walks a design in order: Garment, Colour & fabric, Draw, Text, Graphics, Pockets & buttons, Publish. It opens the next tool as the rail does, and on a phone the bottom bar scrolls to it.
 - **One line under each panel's title** says what the tool is for, and Draw, Text, Graphics, Upload and Pockets & buttons say what to do first while nothing of theirs is on.

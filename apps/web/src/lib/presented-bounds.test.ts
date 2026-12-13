@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { thumbnailFrontView, DRAFT_STILL } from './draft-thumbnail-capture'
 import { presentationView } from './fit-camera'
-import { presentedBounds, UNFRAMED } from './presented-bounds'
+import { presentedBounds, presentedOutline, UNFRAMED } from './presented-bounds'
 import { FIGURE_STILL_KNEE } from './studio-camera'
 
 /** A garment-shaped box, lit as the garment is. */
@@ -87,5 +87,44 @@ describe('what a presentation frames', () => {
     const box = presentedBounds({ root: scene })!
     const view = presentationView({ box, preset: 'front', aspect: DRAFT_STILL.width / DRAFT_STILL.height })
     expect(thumbnailFrontView({ scene, framing: 'figure' })).toEqual({ seat: view.position, target: view.target })
+  })
+})
+
+describe('presentedOutline: points on what a phone stage frames', () => {
+  it('reaches every edge of the garment, leaves out the stage, hidden and unframed meshes, and is thinned', () => {
+    const scene = new Scene()
+    const hidden = garment({ width: 5 })
+    hidden.visible = false
+    const helper = new Group()
+    helper.userData[UNFRAMED] = true
+    helper.add(garment({ width: 3, y: 0 }))
+    // A dense garment: many more vertices than the outline keeps.
+    const dense = new Mesh(new BoxGeometry(0.5, 1, 0.3, 60, 60, 60), new MeshStandardMaterial())
+    dense.position.y = 0.9
+    scene.add(dense, hidden, helper, ...stageMeshes())
+    const outline = presentedOutline({ root: scene })!
+    const box = presentedBounds({ root: scene })!
+
+    expect(outline.length).toBeLessThan(dense.geometry.getAttribute('position').count / 4)
+    for (const axis of [0, 1, 2]) {
+      expect(Math.min(...outline.map((point) => point[axis]!))).toBeCloseTo(box.min[axis]!)
+      expect(Math.max(...outline.map((point) => point[axis]!))).toBeCloseTo(box.max[axis]!)
+    }
+  })
+
+  it('places an instanced mesh by its instances', () => {
+    const scene = new Scene()
+    const dashes = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(), 1)
+    dashes.setMatrixAt(0, new Matrix4().compose(new Vector3(0, 1.2, 0.15), new Quaternion(), new Vector3(0.003, 0.001, 0.001)))
+    scene.add(garment(), dashes)
+    const outline = presentedOutline({ root: scene })!
+    expect(Math.max(...outline.map((point) => Math.abs(point[0])))).toBeCloseTo(0.25)
+    expect(Math.max(...outline.map((point) => point[2]))).toBeCloseTo(0.15)
+  })
+
+  it('is null with nothing to frame', () => {
+    const scene = new Scene()
+    scene.add(...stageMeshes())
+    expect(presentedOutline({ root: scene })).toBeNull()
   })
 })
