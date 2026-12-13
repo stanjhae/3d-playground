@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /** My Studio cards: pictures, search, sort and copies (P3). */
 
@@ -151,4 +151,24 @@ test('the list filters by clothing and status, shows a list view, and remembers 
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(cards).toHaveCount(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+})
+
+test('a design just published to everyone, with no votes, waits for its first vote: no place in Ranking (beta check, 13 Dec)', async ({ page }) => {
+  // It read "Tied 4th · 0 votes" while Ranking listed it as waiting.
+  test.setTimeout(120_000)
+  const email = newEmail({ label: 'studio-unranked' })
+  emails.push(email)
+  await signIn({ page, email })
+  await createTee({ page })
+  await publishWithPlaceholders({ page, audience: 'public' })
+  // A second, link only: not in Vote, so no place and no line about one.
+  await page.goto('/studio')
+  await createTee({ page })
+  await publishWithPlaceholders({ page, audience: 'link' })
+  await page.goto('/studio')
+
+  const standing = page.getByTestId('studio-standing')
+  await expect(standing).toHaveCount(1)
+  await expect(standing).toHaveText(/^Waiting for its first vote or matchup ·\s*0 votes$/)
+  await expect(standing).not.toContainText(/\d+(st|nd|rd|th)\b/)
 })

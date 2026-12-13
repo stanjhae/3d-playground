@@ -14,8 +14,10 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
+  Raycaster,
   RepeatWrapping,
   RGBAFormat,
+  Vector3,
 } from 'three'
 
 import type { DesignDocument } from '../../lib/design-document'
@@ -23,11 +25,13 @@ import { useEditorStore } from '../../lib/editor-store'
 import { clearStudioTrims, setStudioTrims } from '../../lib/export/studio-garment'
 import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { announce } from '../../lib/studio-announcer'
-import { DEFAULT_BUTTON, type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, trimName } from '../../lib/trims/garment-trims'
+import { DEFAULT_BUTTON, type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, placedTrims, trimCornerPoints, trimName } from '../../lib/trims/garment-trims'
 import { type BuiltFitting, buildFitting, disposeFitting, eyeletShapes } from '../../lib/trims/fitting-geometry'
 import { placeTrim } from '../trims/trim-scale'
 import { findNeckline } from '../../lib/trims/neckline'
 import { type BuiltPocket, FLAP_BUTTON_LIFT, buildPocket, buttonMatrix, buttonShapes, collarGeometry, onPocket, threadColorFor } from '../../lib/trims/trim-geometry'
+import { reachOnSurface, type SurfaceMap } from '../../lib/trims/surface-map'
+import { type TrimOnScreen, isTap, pickTrimOnScreen } from '../../lib/trims/trim-tap-pick'
 import { EMPTY_GARMENT_TRIM_VIEW, useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
 import { buildSurface } from './garment-surface'
 import { createPanelPointAt } from './panel-point-at'
@@ -615,7 +619,153 @@ export default function GarmentTrims({
   })
 
   const onCloth = useMemo(() => (panel: string, x: number, y: number) => surface.map.locate(panel, x, y) !== null, [surface])
-  return picking ? <PlaceOnGarment scales={scales} panelUv={inkDocument.panelUv} onCloth={onCloth} /> : null
+  return picking ? (
+    <>
+      <PlaceOnGarment scales={scales} panelUv={inkDocument.panelUv} onCloth={onCloth} />
+      <PickOnGarment root={root} map={surface.map} trims={trims} scales={scales} />
+    </>
+  ) : null
+}
+
+/** How far past side-on (cosine) the cloth under a trim may turn and the trim still be picked (as a corner handle). */
+const PICK_FACING_SLACK = 0.2
+/** How much nearer other cloth may be than a trim's middle before it hides it (metres, as a corner handle). */
+const PICK_OCCLUSION_SLACK = 0.03
+
+/**
+ * With Pockets & buttons open, a tap on a pocket, label, button or
+ * fitting on the 3D garment picks it, as a tap on its flat side does, so
+ * its corner handles and the panel's controls for it show; a tap on bare
+ * cloth or off the garment lets go of the picked one. A tap is a press
+ * that lifts within 6 px and 700 ms (`isTap`), so a drag still turns the
+ * garment, a pinch still zooms, and neither picks or moves anything. A
+ * small trim answers to a finger's width round it (`pickTrimOnScreen`).
+ * With any other tool a tap on a trim does nothing: trims are picked only
+ * in their own tool, which the panel's list and the flat side's keys also
+ * reach without a pointer.
+ */
+function PickOnGarment({ root, map, trims, scales }: { root: Object3D; map: SurfaceMap; trims: Trims | undefined; scales: Record<string, PanelScale> }) {
+  const gl = useThree((state) => state.gl)
+  const getThree = useThree((state) => state.get)
+  const on = useEditorStore((state) => state.mode === 'design' && state.createStep === 'design' && state.designTool === 'trims')
+  const placing = useTrimPlacing((state) => state.kind !== null)
+  const latest = useRef({ map, trims, scales })
+  latest.current = { map, trims, scales }
+
+  useEffect(() => {
+    if (!on || placing) {
+      return
+    }
+
+    const element = gl.domElement
+    const raycaster = new Raycaster()
+    const world = new Vector3()
+    const normal = new Vector3()
+    const toCamera = new Vector3()
+    // Every finger down: a second one makes it a pinch, not a tap.
+    const fingers = new Set<number>()
+    let down: { id: number; x: number; y: number; at: number } | null = null
+
+    const onDown = (event: PointerEvent) => {
+      fingers.add(event.pointerId)
+      down = fingers.size === 1 && event.button <= 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp } : null
+    }
+
+    const onCancel = (event: PointerEvent) => {
+      fingers.delete(event.pointerId)
+      down = null
+    }
+
+    // Each trim's box on screen, where its middle can be seen.
+    const onScreen = (): TrimOnScreen[] => {
+      const { camera, size, scene } = getThree()
+      const { map: surface, trims: current, scales: measured } = latest.current
+      root.updateWorldMatrix(true, false)
+      const project = (point: readonly number[]) => {
+        const ndc = world.set(point[0]!, point[1]!, point[2]!).applyMatrix4(root.matrixWorld).project(camera)
+        return ndc.z > 1 || ndc.z < -1 ? null : { x: ((ndc.x + 1) / 2) * size.width, y: ((1 - ndc.y) / 2) * size.height }
+      }
+      const out: TrimOnScreen[] = []
+
+      for (const entry of placedTrims(current)) {
+        const scale = measured[entry.panel] ?? fallbackPanelScale({ aspect: 6 / 7 })
+        const middle = surface.locate(entry.panel, entry.x, entry.y)
+
+        if (!middle) {
+          continue
+        }
+
+        world.set(...middle.point).applyMatrix4(root.matrixWorld)
+        normal.set(...middle.normal).transformDirection(root.matrixWorld)
+        const depth = toCamera.copy(camera.position).sub(world).length()
+
+        // Round the back, or behind an arm or the other sleeve: not this tap's.
+        if (normal.dot(toCamera.normalize()) < -PICK_FACING_SLACK) {
+          continue
+        }
+
+        raycaster.set(camera.position, world.clone().sub(camera.position).normalize())
+        raycaster.far = depth
+        const hit = raycaster.intersectObjects(scene.children, true).find((each) => (each.object as Mesh).isMesh && each.object.visible && !each.object.userData.stageCatcher)
+
+        if (hit && hit.distance < depth - PICK_OCCLUSION_SLACK) {
+          continue
+        }
+
+        const centre = project(middle.point)
+        const quad = trimCornerPoints({ entry, scale }).map((corner) => {
+          const reach = reachOnSurface({ map: surface, panel: entry.panel, from: { x: entry.x, y: entry.y }, to: corner })
+          const edge = reach && Number.isFinite(reach.past) ? project(reach.point) : null
+          // A corner past the cloth is carried on from its edge on screen, as a corner handle is.
+          return edge && centre && reach!.past > 1 ? { x: centre.x + (edge.x - centre.x) * reach!.past, y: centre.y + (edge.y - centre.y) * reach!.past } : edge
+        })
+
+        if (quad.every((corner) => corner !== null)) {
+          out.push({ id: entry.id, quad, depth })
+        } else if (centre) {
+          out.push({ id: entry.id, quad: [centre, centre, centre, centre], depth })
+        }
+      }
+
+      return out
+    }
+
+    const onUp = (event: PointerEvent) => {
+      const start = down
+      fingers.delete(event.pointerId)
+      down = null
+
+      if (!start || start.id !== event.pointerId || !isTap({ from: start, to: { x: event.clientX, y: event.clientY }, ms: event.timeStamp - start.at })) {
+        return
+      }
+
+      const rect = element.getBoundingClientRect()
+      const id = pickTrimOnScreen({ tap: { x: event.clientX - rect.left, y: event.clientY - rect.top }, trims: onScreen(), touch: event.pointerType === 'touch' })
+      const store = useEditorStore.getState()
+
+      if (id) {
+        if (store.selectedTrimId !== id) {
+          store.selectTrim({ trimId: id })
+          announce({ message: `${trimName({ trims: store.document.trims, id })} selected.` })
+        }
+      } else if (store.selectedTrimId) {
+        // Bare cloth, or off the garment: let go, as on the flat side.
+        store.selectTrim({ trimId: null })
+      }
+    }
+
+    element.addEventListener('pointerdown', onDown)
+    element.addEventListener('pointerup', onUp)
+    element.addEventListener('pointercancel', onCancel)
+
+    return () => {
+      element.removeEventListener('pointerdown', onDown)
+      element.removeEventListener('pointerup', onUp)
+      element.removeEventListener('pointercancel', onCancel)
+    }
+  }, [getThree, gl, on, placing, root])
+
+  return null
 }
 
 /**
