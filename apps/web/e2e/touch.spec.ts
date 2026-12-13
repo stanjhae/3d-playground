@@ -994,7 +994,9 @@ test('a word goes on by Add text, and by Tap to place and a tap on the 3D garmen
   await page.getByRole('button', { name: 'Tap to place' }).tap()
   await expect(page.getByText('Tap the garment where the text goes').first()).toBeVisible()
   await stageStill({ page })
-  const spot = await clothPoint({ page, panel: 'front', x: 0.5, y: 0.75 })
+  // Clear of HELLO, which a press would take hold of: with the phone's stage
+  // framed closer (13 Dec), the front's middle at 0.75 is on the word.
+  const spot = await clothPoint({ page, panel: 'front', x: 0.3, y: 0.85 })
   expect(spot, 'the front is in view').not.toBeNull()
   const touch = await fingers({ page })
 
