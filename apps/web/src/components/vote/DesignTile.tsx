@@ -26,6 +26,7 @@ export function DesignTile({
   design,
   badge,
   eager = false,
+  priority = false,
   votes,
   className,
   picturePending = false,
@@ -34,6 +35,11 @@ export function DesignTile({
   /** Over the picture's corner: Needs votes, a rank. */
   badge?: ReactNode
   eager?: boolean
+  /**
+   * The page's largest paint on a phone (the top tile): fetched first, ahead
+   * of the fonts and below-the-fold pictures. Implies `eager`.
+   */
+  priority?: boolean
   /** The tally, or the Vote button. */
   votes: ReactNode
   /** Extra classes on the card, e.g. a fixed width in a scrolling row. */
@@ -66,7 +72,8 @@ export function DesignTile({
           <img
             src={design.image}
             alt={`${design.title}, front view`}
-            loading={eager ? 'eager' : 'lazy'}
+            loading={eager || priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : undefined}
             className="aspect-[4/5] w-full object-contain"
           />
         )}

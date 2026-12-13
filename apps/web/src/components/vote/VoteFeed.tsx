@@ -81,11 +81,14 @@ function YoursRow({ designs }: { designs: OwnFeedEntry[] }) {
         <p className="font-body text-sm text-flv-muted">{YOURS_COPY.intro}</p>
       </div>
       <ul className="-mx-4 grid auto-cols-[14rem] grid-flow-col grid-rows-[repeat(5,auto)] gap-x-3 gap-y-1.5 overflow-x-auto px-4 pb-2 snap-x sm:auto-cols-[16rem]">
-        {designs.map((design) => (
+        {designs.map((design, index) => (
             <DesignTile
               key={design.slug}
               className="snap-start"
               design={design}
+              // The row is above the list, so its first picture is the page's largest paint.
+              eager={index < 2}
+              priority={index === 0}
               picturePending={!design.ready}
               badge={<span className="rounded-full bg-flv-ink px-2.5 py-1 font-body text-xs font-medium text-white">Yours</span>}
               votes={
@@ -356,6 +359,8 @@ export function VoteFeed() {
               key={design.slug}
               design={design}
               eager={index < 3}
+              // The top picture, unless your own row is above it (`YoursRow`).
+              priority={index === 0 && yours.length === 0}
               badge={
                 design.needsVotes ? (
                   <span className="rounded-full bg-flv-accent px-2.5 py-1 font-body text-xs font-medium text-white">

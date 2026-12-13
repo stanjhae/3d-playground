@@ -1,11 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { Suspense, lazy } from 'react'
 
-import { GuestBoard } from '../components/vote/GuestBoard'
 import { VoteFeed } from '../components/vote/VoteFeed'
 import { waitForSession } from '../lib/auth/session-store'
 import { AUTH_REQUIRED, getSupabaseClient } from '../lib/auth/supabase-client'
 import { prefetchVoteFeed } from '../lib/vote-feed-prefetch'
 import { pendingPick, type ComparePick } from '../lib/compare-pick'
+
+// The guest board (sample looks, with three.js behind their recipes) loads
+// only in guest builds. Imported here directly, it put 68 KiB of three.js in
+// front of the feed's first pictures on every Vote visit.
+const GuestBoard = lazy(() => import('../components/vote/GuestBoard').then((module) => ({ default: module.GuestBoard })))
 
 export const Route = createFileRoute('/vote')({
   validateSearch: (search: Record<string, unknown>): { entered?: string; mode?: 'compare' } & Partial<ComparePick> => ({
@@ -28,5 +33,9 @@ export const Route = createFileRoute('/vote')({
 
 function GuestVote() {
   const { entered } = Route.useSearch()
-  return <GuestBoard entered={entered} />
+  return (
+    <Suspense fallback={null}>
+      <GuestBoard entered={entered} />
+    </Suspense>
+  )
 }

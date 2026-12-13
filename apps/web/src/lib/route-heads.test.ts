@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { replaceSiteHead } from './html-shell'
-import { HEAD_ROUTES, routeHead, routeHeadFile } from './route-heads'
+import { HEAD_ROUTES, routeHead, routeHeadFile, routePreloads } from './route-heads'
 import { SITEMAP_PATHS, sitemapXml } from './site-origin'
 
 describe('Vote and Ranking heads (benchmark P1-3, P2-2)', () => {
@@ -35,5 +35,30 @@ describe('Vote and Ranking heads (benchmark P1-3, P2-2)', () => {
   test('both are in the sitemap', () => {
     expect(SITEMAP_PATHS).toEqual(expect.arrayContaining(['/vote', '/ranking']))
     expect(sitemapXml({ origin: 'https://house.test' })).toContain('<loc>https://house.test/ranking</loc>')
+  })
+})
+
+describe('Vote and Ranking preload their code (LCP work, 13 Dec)', () => {
+  const manifest = {
+    'index.html': { file: 'assets/index-a.js', isEntry: true },
+    'src/routes/vote.tsx?tsr-split=component': { file: 'assets/vote-b.js', imports: ['index.html', '_DesignTile-c.js', '_VoteButton-d.js'] },
+    '_DesignTile-c.js': { file: 'assets/DesignTile-c.js', imports: ['index.html', '_GownCredit-e.js'] },
+    '_VoteButton-d.js': { file: 'assets/VoteButton-d.js', imports: ['index.html', '_DesignTile-c.js'] },
+    '_GownCredit-e.js': { file: 'assets/GownCredit-e.js', imports: ['index.html'] },
+  }
+
+  test('the route chunk and everything it imports, each once, without the entry', () => {
+    expect(routePreloads({ manifest, path: '/vote' })).toBe(
+      [
+        '<link rel="modulepreload" crossorigin href="/assets/vote-b.js" />',
+        '<link rel="modulepreload" crossorigin href="/assets/DesignTile-c.js" />',
+        '<link rel="modulepreload" crossorigin href="/assets/GownCredit-e.js" />',
+        '<link rel="modulepreload" crossorigin href="/assets/VoteButton-d.js" />',
+      ].join('\n'),
+    )
+  })
+
+  test('null for a route the build has no code for, so the build refuses', () => {
+    expect(routePreloads({ manifest, path: '/ranking' })).toBeNull()
   })
 })
