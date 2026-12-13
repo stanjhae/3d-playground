@@ -18,6 +18,16 @@ export const PRESENTATION_FILL = 0.8
 /** The share of the frame's width it may fill at most: a wide garment (a hoodie, arms out) stops here. */
 export const PRESENTATION_SIDE_FILL = 0.86
 
+/**
+ * A phone's live stage (client, 392 px Android, 13 Dec): the garment's own
+ * outline (`StageOutline`) fills this share of the open band's height, and
+ * of its width at most. Framed by its bounding box with the product-page
+ * margins, the tee filled 28% of a 392 x 313 stage's width and 13% of a
+ * 392 x 192 one's: a thumbnail on a short phone.
+ */
+export const PHONE_STAGE_FILL = 0.9
+export const PHONE_STAGE_SIDE_FILL = 0.92
+
 /** Aim, settle the distance, aim again: enough rounds for the aim to stop moving. */
 const PASSES = 10
 
@@ -281,12 +291,23 @@ export function stageView({
   fov,
   aspect,
   insets = { top: 0, bottom: 0 },
+  outline,
+  fill = PRESENTATION_FILL,
+  sideFill = PRESENTATION_SIDE_FILL,
 }: {
   box: Box
   direction: Vec3
   fov: number
   aspect: number
   insets?: StageInsets
+  /**
+   * Points on the garment's surface (`presentedOutline`): framed instead of
+   * the box's corners, which from a 3/4 view reach well past what is drawn,
+   * and centred across too. The phone's stage passes them, with its fills.
+   */
+  outline?: readonly Vec3[]
+  fill?: number
+  sideFill?: number
 }): FittedView {
   const open = Math.min(1, Math.max(0.4, 1 - insets.top - insets.bottom))
   const tan = Math.tan((fov * Math.PI) / 360)
@@ -300,22 +321,29 @@ export function stageView({
   // frame's: the camera drops that far. Seen in perspective, near and far
   // corners move apart a little as it does, so the size and the drop are
   // settled again against the whole frame, a few times over.
-  const corners = boxCorners({ box })
+  const byOutline = Boolean(outline && outline.length > 0)
+  const points = byOutline ? outline! : boxCorners({ box })
   const toward = unit(minus(fitted.position, fitted.target))
-  const { up } = frameReach({ points: [], position: fitted.position, target: fitted.target, fov, aspect })
+  const { up, side } = frameReach({ points: [], position: fitted.position, target: fitted.target, fov, aspect })
   const middle = insets.bottom - insets.top
   let distance = fitted.distance
   let drop = middle * distance * tan
+  // Only an outline is centred across: a box's corners already are, about its middle.
+  let across = 0
   const seat = () => {
-    const aim: [number, number, number] = [fitted.target[0] - up[0] * drop, fitted.target[1] - up[1] * drop, fitted.target[2] - up[2] * drop]
+    const aim: [number, number, number] = [0, 1, 2].map((axis) => fitted.target[axis]! - up[axis]! * drop + side[axis]! * across) as [number, number, number]
     const position: [number, number, number] = [aim[0] + toward[0] * distance, aim[1] + toward[1] * distance, aim[2] + toward[2] * distance]
     return { position, target: aim, distance }
   }
 
   for (let pass = 0; pass < PASSES; pass += 1) {
     const view = seat()
-    const reach = frameReach({ points: corners, position: view.position, target: view.target, fov, aspect })
-    distance *= Math.max((reach.top - reach.bottom) / 2 / (PRESENTATION_FILL * open), Math.max(reach.right, -reach.left) / PRESENTATION_SIDE_FILL)
+    const reach = frameReach({ points, position: view.position, target: view.target, fov, aspect })
+    if (byOutline) {
+      across += ((reach.right + reach.left) / 2) * distance * tan * aspect
+    }
+    const half = byOutline ? (reach.right - reach.left) / 2 : Math.max(reach.right, -reach.left)
+    distance *= Math.max((reach.top - reach.bottom) / 2 / (fill * open), half / sideFill)
     drop += (middle - (reach.top + reach.bottom) / 2) * distance * tan
   }
 

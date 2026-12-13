@@ -182,6 +182,7 @@ export function PublicationBoard() {
             key={design.slug}
             design={design}
             eager={index < 3}
+            priority={index === 0}
             badge={
               following ? null : (
                 // One neutral marker; a tie reads "=2 tied", the rule on hover.

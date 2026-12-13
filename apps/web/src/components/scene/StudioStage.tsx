@@ -448,7 +448,10 @@ export function StudioCamera({
   const seatPreset = cameraPreset === 'orbit' ? 'threeQuarter' : cameraPreset
   // What the stage shows: a new garment, or the figure put on or off, is framed afresh.
   const shown = useEditorStore((state) => `${state.garmentId}:${isTryOn(state) ? state.avatarId : ''}`)
-  const stageFit = useStageFit({ active: fit && !capturingAngles && !held, preset: seatPreset, free: freeOrbit, reframe: shown })
+  // A phone's live stage (see `presetSeat`): framed closer, by the garment's outline.
+  const phoneStage = stageWidth < COMPACT_STAGE_WIDTH && !lgUp && !studioWide
+  const stageFit = useStageFit({ active: fit && !capturingAngles && !held, preset: seatPreset, free: freeOrbit, reframe: shown, phone: phoneStage })
+
   // A real model (template-built garment) is fitted by its own size and
   // sleeves. Only the stage showing the design passes one: other stages
   // (a look page, the landing) frame their own garment by its preset.
@@ -465,15 +468,6 @@ export function StudioCamera({
       : capturingAngles
         ? stillSeat({ preset: seatPreset, framing })
         : liveSeat({ preset: seatPreset, framing })
-  // A phone's live stage comes closer; stills keep their own framing. A
-  // garment fitted by its own size (`modelSeat`) is already framed for its
-  // width, and closer still would cut a wide one (the hoodie) off at the
-  // sides; a narrow 3D column beside the flat sides on a desktop isn't a
-  // phone either, nor is the studio's wide layout from 768 px (`STUDIO_WIDE_ATTRIBUTE`,
-  // 11 Dec layout), whose garment column sits beside the rail and panel.
-  // Both from state, not read from the page in render: the studio marks
-  // itself wide in an effect, after this has rendered (review of #556).
-  const phoneStage = stageWidth < COMPACT_STAGE_WIDTH && !lgUp && !studioWide
   // A still of the figure frames it head to about the knees, round what it
   // wears, measured as it stands (`figureStillSeat`); the preset seat is the
   // fallback until there is a figure wearing something.
@@ -482,6 +476,14 @@ export function StudioCamera({
     () => (figureStill ? figureStillFrom({ scene, preset: seatPreset }) : null),
     [figureStill, scene, seatPreset],
   )
+  // A phone's live stage comes closer; stills keep their own framing. A
+  // garment fitted by its own size (`modelSeat`) is already framed for its
+  // width, and closer still would cut a wide one (the hoodie) off at the
+  // sides; a narrow 3D column beside the flat sides on a desktop isn't a
+  // phone either, nor is the studio's wide layout from 768 px (`STUDIO_WIDE_ATTRIBUTE`,
+  // 11 Dec layout), whose garment column sits beside the rail and panel.
+  // Both from state, not read from the page in render: the studio marks
+  // itself wide in an effect, after this has rendered (review of #556).
   const presetSeat = useMemo(
     () =>
       capturingAngles || stageFit || fitted || !phoneStage

@@ -252,13 +252,34 @@ export function studioPhoneBarClass() {
 }
 
 /**
+ * Below lg on Design, about what the header, the tool bar and the camera
+ * views under the stage take together (11 Dec layout): the rest is the
+ * stage and the tool sheet.
+ */
+export const PHONE_STUDIO_CHROME = 184
+/**
+ * The stage a short phone keeps before the sheet takes its 42% (client,
+ * 392 px Android with Chrome's address bar showing, 13 Dec): at 740 px tall
+ * the 42% sheet left a 249 px stage, and the tee drew at a fifth of its width.
+ */
+export const PHONE_STAGE_FLOOR = 300
+/** The least share of a short screen the resting sheet keeps, so its title and first controls still show. */
+const SHORT_SHEET_SHARE = 0.3
+
+/**
  * Below lg, the tool sheet's height when nothing has dragged it. With the
  * 11 Dec layout (`STUDIO_LAYOUT`) about 42% of the screen, whatever the tool
  * (client feedback: the panel was too small, and the garment changed size
- * from tool to tool); before, 32% at most 288 px.
+ * from tool to tool), less on a short screen, so the stage keeps
+ * `PHONE_STAGE_FLOOR` (the sheet never below 30%); before, 32% at most 288 px.
  */
 export function restingSheetHeight({ viewportHeight, layout = STUDIO_LAYOUT }: { viewportHeight: number; layout?: boolean }) {
-  return layout ? Math.round(viewportHeight * 0.42) : Math.round(Math.min(viewportHeight * 0.32, 288))
+  if (!layout) {
+    return Math.round(Math.min(viewportHeight * 0.32, 288))
+  }
+
+  const share = Math.min(viewportHeight * 0.42, viewportHeight - PHONE_STUDIO_CHROME - PHONE_STAGE_FLOOR)
+  return Math.round(Math.max(viewportHeight * SHORT_SHEET_SHARE, share))
 }
 
 /**

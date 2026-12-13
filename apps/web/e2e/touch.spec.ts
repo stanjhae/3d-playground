@@ -994,7 +994,9 @@ test('a word goes on by Add text, and by Tap to place and a tap on the 3D garmen
   await page.getByRole('button', { name: 'Tap to place' }).tap()
   await expect(page.getByText('Tap the garment where the text goes').first()).toBeVisible()
   await stageStill({ page })
-  const spot = await clothPoint({ page, panel: 'front', x: 0.5, y: 0.75 })
+  // Clear of HELLO, which a press would take hold of: with the phone's stage
+  // framed closer (13 Dec), the front's middle at 0.75 is on the word.
+  const spot = await clothPoint({ page, panel: 'front', x: 0.3, y: 0.85 })
   expect(spot, 'the front is in view').not.toBeNull()
   const touch = await fingers({ page })
 
@@ -1222,5 +1224,103 @@ test.describe('the guided first run (12 Dec)', () => {
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow).toBeLessThanOrEqual(1)
+  })
+})
+
+/**
+ * The 3D garment's box on the stage, as shares of the canvas's width and
+ * height: the pixels that differ from the backdrop at their row's left edge,
+ * with everything laid over the canvas (the Flat / 3D switch, the stage
+ * notes) hidden for the shot, so only the scene is measured.
+ */
+async function garmentShare({ page }: { page: Page }) {
+  const stage = page.locator(STUDIO_STAGE)
+  await stageStill({ page })
+  // The camera eases to a new framing over a few of the stage's measures (400 ms apart).
+  await page.waitForTimeout(2_000)
+  await stage.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    for (const element of document.body.querySelectorAll<HTMLElement>('*')) {
+      if (element === node || element.contains(node)) continue
+      const box = element.getBoundingClientRect()
+      if (box.width && box.height && box.right > rect.left && box.left < rect.right && box.bottom > rect.top && box.top < rect.bottom) {
+        element.dataset.shareHidden = element.style.visibility
+        element.style.visibility = 'hidden'
+      }
+    }
+  })
+  const png = await stage.screenshot()
+  await page.evaluate(() => {
+    for (const element of document.querySelectorAll<HTMLElement>('[data-share-hidden]')) {
+      element.style.visibility = element.dataset.shareHidden!
+      delete element.dataset.shareHidden
+    }
+  })
+  return page.evaluate(async (data) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${data}`
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height)
+    const at = (x: number, y: number) => (y * canvas.width + x) * 4
+    const box = { left: canvas.width, right: -1, top: canvas.height, bottom: -1 }
+    const RIM = 4
+    for (let y = RIM; y < canvas.height - RIM; y += 1) {
+      const edge = at(RIM, y)
+      for (let x = RIM; x < canvas.width - RIM; x += 1) {
+        const p = at(x, y)
+        if (Math.abs(pixels[p]! - pixels[edge]!) + Math.abs(pixels[p + 1]! - pixels[edge + 1]!) + Math.abs(pixels[p + 2]! - pixels[edge + 2]!) > 24) {
+          box.left = Math.min(box.left, x)
+          box.right = Math.max(box.right, x)
+          box.top = Math.min(box.top, y)
+          box.bottom = Math.max(box.bottom, y)
+        }
+      }
+    }
+    return { width: (box.right - box.left + 1) / canvas.width, height: (box.bottom - box.top + 1) / canvas.height }
+  }, png.toString('base64'))
+}
+
+test.describe('a short phone (13 Dec)', () => {
+  // The client's 392 px Android with Chrome's address bar showing.
+  test.use({ viewport: { width: 392, height: 740 } })
+
+  test('the tee fills most of the 3D stage, the same on every design tool', async ({ page }) => {
+    test.setTimeout(180_000)
+    const email = newEmail({ label: 'touch-stage-fill' })
+    emails.push(email)
+    await signIn({ page, email })
+    await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+    await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+    await expectSaved({ page })
+
+    const tools = page.getByRole('radiogroup', { name: 'Tools' })
+    const names = ['Draw', 'Text', 'Graphics', 'Upload', 'Pockets & buttons']
+    const shares: Record<string, { width: number; height: number }> = {}
+
+    for (const name of names) {
+      const entry = tools.getByRole('radio', { name, exact: true })
+      // Pockets & buttons only where trims are on.
+      if ((await entry.count()) === 0) continue
+      await entry.tap()
+      await expect(entry).toHaveAttribute('aria-checked', 'true')
+      shares[name] = await garmentShare({ page })
+    }
+
+    await test.info().attach('garment share of the stage', { body: JSON.stringify(shares, null, 2), contentType: 'application/json' })
+    const draw = shares.Draw!
+    // Framed by its outline under the Flat / 3D switch: on master (a 249 px
+    // stage, framed by its box) it was 52% of the height and 21% of the width.
+    expect(draw.height, 'the tee fills most of the stage').toBeGreaterThan(0.65)
+    expect(draw.width).toBeGreaterThan(0.28)
+
+    for (const [name, share] of Object.entries(shares)) {
+      expect(Math.abs(share.height - draw.height), `${name}: the same size as on Draw`).toBeLessThan(0.02)
+      expect(Math.abs(share.width - draw.width), `${name}: the same size as on Draw`).toBeLessThan(0.02)
+    }
   })
 })

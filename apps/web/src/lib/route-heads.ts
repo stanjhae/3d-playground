@@ -47,3 +47,42 @@ export function routeHead({ origin, path }: { origin: string; path: HeadRoute })
     canonical: true,
   })
 }
+
+/** The parts of Vite's build manifest (`build.manifest`) that `routePreloads` reads. */
+export type BuildManifest = Record<string, { file: string; imports?: string[]; isEntry?: boolean }>
+
+/**
+ * `<link rel="modulepreload">` for the route's own code and every chunk it
+ * imports, the entry left out (its script tag already loads it).
+ *
+ * Without them the browser learnt of Vote's code only once the 164 KiB
+ * entry had run. On a throttled phone that held the route past the
+ * router's 300 ms pending threshold, and the pending screen then stays for
+ * at least 500 ms, so Vote's heading and first pictures waited for it:
+ * LCP 2.6–2.7 s (LCP work, 13 Dec). Null when the manifest has no such
+ * route, so the build can refuse rather than ship a page without them.
+ */
+export function routePreloads({ manifest, path }: { manifest: BuildManifest; path: HeadRoute }) {
+  const route = manifest[`src/routes/${path.slice(1)}.tsx?tsr-split=component`]
+
+  if (!route) {
+    return null
+  }
+
+  const files: string[] = []
+  const seen = new Set<string>()
+  const visit = (key: string) => {
+    const chunk = manifest[key]
+
+    if (!chunk || chunk.isEntry || seen.has(key)) {
+      return
+    }
+
+    seen.add(key)
+    files.push(chunk.file)
+    chunk.imports?.forEach(visit)
+  }
+  visit(`src/routes/${path.slice(1)}.tsx?tsr-split=component`)
+
+  return files.map((file) => `<link rel="modulepreload" crossorigin href="/${file}" />`).join('\n')
+}

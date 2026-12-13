@@ -501,6 +501,9 @@ export default defineConfig(({ command, mode }) => {
       rolldownOptions: { plugins: [r3fCatalogue(), noMeshoptDecoder(), browserAuthOnly()] },
     },
     build: {
+      // Read by scripts/prerender-landing.mjs to preload Vote's and
+      // Ranking's code from their HTML, then deleted: it never ships.
+      manifest: true,
       rolldownOptions: {
         // Inline every exported constant where it's read, not only the ones
         // Rolldown judges worth it ('smart'): about 1.7 KiB off all JS. It

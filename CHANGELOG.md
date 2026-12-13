@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed (client feedback, 13 Dec: the garment on a short phone)
+- **The 3D garment fills a phone's stage:** it is framed by its own outline with a small margin, and on a short screen the tool panel rests a little lower, so the stage keeps about 300 px. At 392 × 740 the tee on Draw went from a fifth of the stage's width to a third, the same on every design tool. Laptops and tablets are unchanged.
+
+### Fixed (beta check, 13 Dec)
+- **Pick a pocket, button, label or fitting on the 3D garment:** with Pockets & buttons open, a tap or click on one picks it, as on its flat side, so its corner handles and settings show and screen readers hear "Pocket 1 selected." A tap on bare cloth or off the garment lets go. Only a tap picks (it lifts within 6 px and 700 ms): a drag that starts on a trim still turns the garment and moves nothing, and a pinch still zooms. By finger a small trim such as a button or belt loop answers within a 44 px target; where trims overlap, the nearest to the camera, then the smaller (a button on its pocket). With other tools a tap on a trim does nothing, as before: trims are picked in their own tool, where the Trims list and the flat side's keys are the way without a pointer.
+- **My Studio no longer ranks a design with no votes:** a design in Vote with no counted vote and no matchup said "Tied 4th · 0 votes" while Ranking listed it as waiting. Its card now says "Waiting for its first vote or matchup", by the rule Ranking uses, and ranked designs are numbered among the ranked only, as on Ranking. Link-only designs show no place, as before.
+
 ### Changed (client feedback, Phase 3: a guided first run)
 - **Next at the foot of every panel** walks a design in order: Garment, Colour & fabric, Draw, Text, Graphics, Pockets & buttons, Publish. It opens the next tool as the rail does, and on a phone the bottom bar scrolls to it.
 - **One line under each panel's title** says what the tool is for, and Draw, Text, Graphics, Upload and Pockets & buttons say what to do first while nothing of theirs is on.
