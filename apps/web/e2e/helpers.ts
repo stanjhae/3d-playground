@@ -491,12 +491,15 @@ export async function publishWithPlaceholders({
   extras = [],
   still,
   allowRemix,
+  audience,
 }: {
   page: Page
   extras?: Array<{ kind: string; data?: string }>
   still?: string
   /** Left out, the server's default: not remixable (owner, 9 Dec). */
   allowRemix?: boolean
+  /** Everyone (in Vote) or link only; left out, the server's default. */
+  audience?: 'public' | 'link'
 }) {
   const { TINY_JPEG } = await import('../src/lib/image-fixtures')
   const { PUBLIC_RENDER_KINDS } = await import('../src/lib/flp-api/render-kinds.mjs')
@@ -513,7 +516,7 @@ export async function publishWithPlaceholders({
   ]
   const rendered = await request.post(`/api/flp/designs/${designId}/renders`, { headers, data: { seq: head.seq, renders } })
   expect(rendered.status(), 'renders upload').toBe(201)
-  const published = await request.post(`/api/flp/designs/${designId}/publication`, { headers, data: { seq: head.seq, ...(allowRemix === undefined ? {} : { allowRemix }) } })
+  const published = await request.post(`/api/flp/designs/${designId}/publication`, { headers, data: { seq: head.seq, ...(allowRemix === undefined ? {} : { allowRemix }), ...(audience ? { audience } : {}) } })
   expect(published.status(), 'publish').toBe(200)
   return ((await published.json()) as { slug: string }).slug
 }

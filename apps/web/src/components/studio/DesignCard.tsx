@@ -14,15 +14,15 @@ import { VoteTally } from '../share/VoteTally'
 import { buttonClass } from '../ui/Button'
 import { STUDIO_BACKDROP_CLASS } from '../../lib/presentation-backdrop'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
-import { standingLabel } from '../../lib/studio-standing'
+import { UNRANKED_RULE } from '../../lib/flp-api/votes'
+import { type Standing, standingLine } from '../../lib/studio-standing'
 
 /**
  * One owned design in My Studio: open, rename in place, duplicate, or delete
  * after a confirmation that names it (A06 #150, A07 #151, P3).
  */
 
-/** A published design's place on the public board (all time). */
-export type Standing = { rank: number; votes: number; pending: number; tied: boolean }
+export type { Standing }
 
 const smallButton =
   'inline-flex min-h-9 pointer-coarse:min-h-11 items-center rounded-full border border-flv-line bg-white px-3 font-body text-xs font-medium hover:border-flv-ink disabled:opacity-50'
@@ -60,6 +60,7 @@ export function DesignCard({
   const moreButton = useRef<HTMLButtonElement>(null)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const previousMode = useRef(mode)
+  const place = standingLine({ visibility: design.visibility, standing: standing ?? undefined })
 
   useEffect(() => {
     // The buttons come back with view mode: focus goes back to the menu's button.
@@ -332,12 +333,12 @@ export function DesignCard({
             edited {new Date(design.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
           </span>
         </span>
-        {design.visibility === 'published' && standing ? (
+        {place && standing ? (
           <span className="flex flex-col gap-0.5 font-body text-xs">
             {/* Neutral, in words: "=5 on the board" in red read as an error (beta audit, 10 Dec). */}
             <span className="flex flex-wrap items-baseline gap-x-1 font-medium text-flv-ink" data-testid="studio-standing">
               <span>
-                <span title="Its place in Ranking">{standingLabel({ rank: standing.rank, tied: standing.tied })}</span> ·
+                <span title={standing.rank === null ? UNRANKED_RULE : 'Its place in Ranking'}>{place}</span> ·
               </span>
               <VoteTally count={standing.votes} pending={standing.pending} />
             </span>

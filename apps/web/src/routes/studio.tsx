@@ -5,6 +5,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { RequireSession } from '../components/auth/RequireSession'
 import { cn } from '../lib/cn'
 import { getBoard } from '../lib/flp-api/public-read'
+import { standingsFromBoard } from '../lib/studio-standing'
 import { DeleteAccount } from '../components/studio/DeleteAccount'
 import { DesignCard, type Standing } from '../components/studio/DesignCard'
 import { thumbnailBackfill, whenIdle } from '../lib/thumbnail-backfill'
@@ -243,7 +244,7 @@ function MyStudio() {
     void load()
   }, [load, accountEpoch])
 
-  // How each published design is doing: its rank and votes on the public board.
+  // How each published design is doing: its place in Ranking, if it has one, and its votes.
   const [standings, setStandings] = useState<Map<string, Standing>>(new Map())
   const anyPublished = list.status === 'ready' && list.designs.some((design) => design.publicationSlug)
 
@@ -256,11 +257,8 @@ function MyStudio() {
 
     void getBoard().then((result) => {
       if (!cancelled && result.ok) {
-        setStandings(
-          new Map(
-            result.data.map((entry) => [entry.slug, { rank: entry.rank, votes: entry.votes, pending: entry.pending, tied: entry.tied }]),
-          ),
-        )
+        // Ranked by Ranking's own rule: no place before a counted vote or matchup.
+        setStandings(standingsFromBoard({ board: result.data }))
       }
     })
 
