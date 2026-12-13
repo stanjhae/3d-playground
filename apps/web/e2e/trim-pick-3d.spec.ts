@@ -55,7 +55,10 @@ async function bareCloth({ page, avoid }: { page: Page; avoid: { x: number; y: n
   const away = [...avoid, ...corners]
   let best: { x: number; y: number; clear: number } | null = null
 
-  for (const [x, y] of [[0.2, 0.25], [0.8, 0.25], [0.5, 0.15], [0.2, 0.5], [0.8, 0.5], [0.5, 0.35]] as const) {
+  // The upper chest's far side too: the button goes down and the pocket sits low, so it stays
+  // 55 px or more clear. Without it the best spot was 37-40 px off, as the 3D framing
+  // settled a few pixels either way (CI, 14 Dec).
+  for (const [x, y] of [[0.2, 0.25], [0.8, 0.25], [0.5, 0.15], [0.2, 0.5], [0.8, 0.5], [0.5, 0.35], [0.2, 0.75], [0.3, 0.85]] as const) {
     const at = await clothPoint({ page, panel: 'front', x, y })
 
     if (!at) continue
