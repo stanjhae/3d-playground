@@ -216,6 +216,9 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
   await expect(page.locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
   await expect(page.getByTestId('yours-row').locator(`a[href="/s/${slug}"]`)).toHaveCount(1)
   await expect(page.getByTestId('yours-row').getByRole('button', { name: 'Vote', exact: true })).toHaveCount(0)
+  // Your row is on top, so its first picture is the one fetched first (LCP work, 13 Dec).
+  await expect(page.locator('img[fetchpriority="high"]')).toHaveCount(1)
+  await expect(page.getByTestId('yours-row').locator('img').first()).toHaveAttribute('fetchpriority', 'high')
 
   // Signed out: it's there, needing votes, with no Vote button and a way to sign in.
   const visitorContext = await browser.newContext()
@@ -225,6 +228,22 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
   await expect(card.getByText('Needs votes')).toBeVisible()
   await expect(card.getByTestId('vote-count')).toHaveText('0 votes')
   await expect(visitor.getByRole('button', { name: 'Vote', exact: true })).toHaveCount(0)
+  // Vote's largest paint on a phone is its top picture: fetched first and
+  // never lazy, the first row eager, the rest lazy. In the production build
+  // the page's code is preloaded beside the entry (vote.html), so the route
+  // doesn't wait for the entry to ask for it (LCP work, 13 Dec).
+  const pictures = visitor.getByRole('img', { name: /, front view$/ })
+  await expect(pictures.first()).toHaveAttribute('fetchpriority', 'high')
+  await expect(pictures.first()).toHaveAttribute('loading', 'eager')
+  await expect(visitor.locator('img[fetchpriority="high"]')).toHaveCount(1)
+  for (const index of [3, 4, 5]) {
+    if ((await pictures.count()) > index) {
+      await expect(pictures.nth(index)).toHaveAttribute('loading', 'lazy')
+    }
+  }
+  if (process.env.E2E_SERVER === 'preview' || process.env.E2E_BASE_URL) {
+    await expect(visitor.locator('link[rel="modulepreload"][href^="/assets/vote-"]')).toHaveCount(1)
+  }
   await visitor.getByRole('link', { name: 'Sign in to vote' }).click()
   await expect(visitor).toHaveURL(/\/sign-in\?/)
   expect(new URL(visitor.url()).searchParams.get('returnTo')).toBe('/vote')

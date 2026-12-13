@@ -89,6 +89,19 @@ try {
   failures.push('the JSON-LD does not parse')
 }
 
+// Vite's manifest, for the routes' preloads; read here and removed below, so it never ships.
+const manifestFile = new URL('.vite/manifest.json', dist)
+let manifest = {}
+try {
+  manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
+} catch {
+  failures.push('dist/.vite/manifest.json is missing: vite.config.ts sets build.manifest')
+}
+const routePreloads = Object.fromEntries(landing.HEAD_ROUTES.map((path) => [path, landing.routePreloads({ manifest, path })]))
+for (const path of landing.HEAD_ROUTES) {
+  if (!routePreloads[path]) failures.push(`no code for ${path} in the build manifest`)
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`::error::prerender-landing: ${failure}`)
   process.exit(1)
@@ -100,13 +113,16 @@ writeFileSync(new URL('app.html', dist), appShell)
 // real 404 status: the app shell, which shows its own not-found page.
 writeFileSync(new URL('404.html', dist), appShell)
 // Vote and Ranking: the plain shell with their own title, description,
-// canonical and card (src/lib/route-heads.ts), routed in vercel.json.
+// canonical and card (src/lib/route-heads.ts), routed in vercel.json, and
+// their code preloaded beside the entry (`routePreloads`).
 for (const path of landing.HEAD_ROUTES) {
-  writeFileSync(new URL(landing.routeHeadFile({ path }), dist), landing.replaceSiteHead({ shell: appShell, head: landing.routeHead({ origin, path }) }))
+  const head = `${landing.routeHead({ origin, path })}\n${routePreloads[path]}`
+  writeFileSync(new URL(landing.routeHeadFile({ path }), dist), landing.replaceSiteHead({ shell: appShell, head }))
 }
 writeFileSync(new URL('index.html', dist), html)
 writeFileSync(new URL('robots.txt', dist), landing.robotsTxt({ origin, indexable }))
 writeFileSync(new URL('sitemap.xml', dist), landing.sitemapXml({ origin }))
 rmSync(outDir, { recursive: true, force: true })
+rmSync(new URL('.vite/', dist), { recursive: true, force: true })
 
 console.log(`prerender-landing: ${Math.round(html.length / 1024)} KiB landing for ${origin}${indexable ? '' : ' (not indexable)'}`)

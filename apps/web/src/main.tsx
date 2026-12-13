@@ -67,12 +67,25 @@ installWindowHandlers({ target: window, report })
 
 const dsn = sentryDsn({ env: import.meta.env })
 
-// The literal env read lets a build without a DSN leave the SDK's chunk out
-// altogether (as for the mood board in create.tsx).
-if (import.meta.env.VITE_SENTRY_DSN && dsn) {
-  void import('./lib/sentry').then(({ startSentry }) => {
-    sentry = startSentry({ dsn, env: import.meta.env, router, replay: !prefersNoTracking() })
+// The first route has loaded (its code and data), or 15 s have passed.
+const firstRoute = new Promise<void>((resolve) => {
+  const stop = router.subscribe('onResolved', () => {
+    stop()
+    resolve()
   })
+  setTimeout(resolve, 15_000)
+})
+
+// The literal env read lets a build without a DSN leave the SDK's chunk out
+// altogether (as for the mood board in create.tsx). It loads once the page
+// has settled (its first pictures, a studio's garment), as PostHog does:
+// started at once, it took Vote's top picture's bandwidth (LCP work, 13 Dec).
+if (import.meta.env.VITE_SENTRY_DSN && dsn) {
+  void whenPageSettles({ firstRoute })
+    .then(() => import('./lib/sentry'))
+    .then(({ startSentry }) => {
+      sentry = startSentry({ dsn, env: import.meta.env, router, replay: !prefersNoTracking() })
+    })
 }
 
 // Web Vitals ratings (P4, docs/operations.md), also production only.
@@ -85,13 +98,6 @@ if (import.meta.env.PROD) {
 // tracked. Without it, nothing loads and every event is counts only.
 if (analyticsConfig({ env: import.meta.env }) && !prefersNoTracking()) {
   // After the first page (and a studio's garment) has loaded: events queue until then.
-  const firstRoute = new Promise<void>((resolve) => {
-    const stop = router.subscribe('onResolved', () => {
-      stop()
-      resolve()
-    })
-    setTimeout(resolve, 15_000)
-  })
   void startAnalytics({ env: import.meta.env, wait: () => whenPageSettles({ firstRoute }) })
   const send = (event: Parameters<typeof track>[0]) => void track(event)
   // When a page that edits loads the store, before anything uses it.
