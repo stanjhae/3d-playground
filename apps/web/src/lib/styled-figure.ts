@@ -291,7 +291,7 @@ export function poseStyledFigure({
 }
 
 /** The elbow's bend, forward, from straight (radians): a relaxed arm isn't locked (bare, or in a short sleeve). */
-export const ELBOW_BEND = 0.1
+export const ELBOW_BEND = 0.06
 /** The knee's bend from straight (radians): a relaxed stance, slight. */
 export const KNEE_BEND = 0.09
 /** Each foot's toes turned out from straight ahead (radians). */

@@ -51,7 +51,7 @@ fashion client would see them.
 | --- | --- | --- |
 | Neck and head join | Left | Nothing reads wrong enough to change; the male's long neck and pointed ears are the model's own shape. |
 | Shoulders, shoulder to arm | **Fixed** | The skin's hand-over from collarbone to upper arm is spread over the shoulder cap (`easeShoulders`): the shoulder rounds into the arm, no corner, no dip (bare-upper, front and back). A slight crease remains at the front of the armpit. |
-| Elbows | **Fixed** | Bent 0.1 rad forward; straight in a long sleeve (coat, tailored, mixed, hoodie), where the arm is measured into the sleeve. |
+| Elbows | **Fixed** | Bent 0.06 rad forward (0.1 brought the tall female's hand over the tee's hem in 3/4: 1.05% skin on cloth, over the e2e's 1%; 0.84% now); straight in a long sleeve (coat, tailored, mixed, hoodie), where the arm is measured into the sleeve. |
 | Wrists and hands | Unchanged | Already relaxed. Hands in the mixed outfit's long cuffs still go whole as before. |
 | Chest and torso depth from the side | **Fixed** | Full depth (`STYLED_FIGURE_DEPTH` 1): chest, back and seat read in profile. |
 | Waist | Fixed with depth | Shape in profile restored. |
