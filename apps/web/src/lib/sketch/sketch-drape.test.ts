@@ -178,6 +178,41 @@ describe('on the round drape body, sketched garments have depth from the side', 
     30_000,
   )
 
+  /**
+   * The round body's hips once hung a 22 cm deep ball between the thighs,
+   * below the crotch the sketch reader draws: the shorts were pulled up
+   * round it and their legs splayed out like a skirt's, 20 cm from the
+   * middle at the hem where the flat body's hang at 14 cm (14 Dec).
+   */
+  test('sketched shorts hang with their legs down, as on the flat body, not splayed round the seat', () => {
+    const result = interpretSketch({ sketch: SKETCH_EXAMPLES.find((entry) => entry.id === 'shorts')!.sketch })
+
+    if (!result.ok) {
+      throw new Error(result.message)
+    }
+
+    // How far out the legs hang: the mean |x| of the lowest tenth of the cloth.
+    const legsOut = (shape: DrapeShape) => {
+      const built = clothFromPattern({ pattern: result.pattern, colliders: bodyColliders({ shape }), shape })
+      const x = simulateCloth(built.input, { maxSeconds: 8 }).positions
+      const heights = Array.from({ length: x.length / 3 }, (_, i) => x[i * 3 + 1]!).sort((a, b) => a - b)
+      const low = heights[Math.floor(heights.length / 10)]!
+      let sum = 0
+      let count = 0
+
+      for (let i = 0; i < x.length; i += 3) {
+        if (x[i + 1]! <= low) {
+          sum += Math.abs(x[i]!)
+          count += 1
+        }
+      }
+
+      return sum / count
+    }
+
+    expect(legsOut('round')).toBeLessThan(legsOut('flat') + 0.02)
+  }, 30_000)
+
   test('the boxy tee is at least 4 cm deeper at the chest than on the flat body', () => {
     const result = interpretSketch({ sketch: SKETCH_EXAMPLES.find((entry) => entry.id === 'boxy-tee')!.sketch })
 

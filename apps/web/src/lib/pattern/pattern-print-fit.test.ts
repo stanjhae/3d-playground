@@ -156,6 +156,63 @@ describe('a pattern drape prints where the tee model prints', () => {
     expect(after.back).toBeLessThan(0.05)
   })
 
+  /**
+   * The same sleeve, read round its own axis rather than at its front-most
+   * point, so it holds on either drape body. On the round body (engine 3)
+   * the sleeve hangs a little flatter, pressed like a sleeve on a hanger:
+   * its front is a flat face about 6 cm tall, and the front-most point of a
+   * wide slice landed anywhere on it (a "half turn" of 0.33 where the model
+   * has 0.5). Round the axis, the print sits where the model has it on both
+   * bodies (14 Dec).
+   */
+  test('round its axis, a sleeve prints its top, front and back where the model does, on either drape body', () => {
+    const template = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 7 })!
+    const renderPanels = Object.fromEntries(Object.keys(TEE_CREW_SHORT_V7.regions).map((panel) => [panel, panel as PanelId]))
+    const panelUv = Object.fromEntries(Object.keys(renderPanels).map((panel) => [panel, UNIT]))
+    const uv = patternPrintUvFor({ template, renderPanels, panelUv })
+    const pieces = new Map(expandPieces({ pattern: template.pattern }).map((piece) => [piece.id, piece]))
+    const seen: Record<string, { top: number; front: number; back: number }> = {}
+
+    mesh.pieceIds.forEach((id, which) => {
+      const panel = pieces.get(id)!.panel
+
+      if (panel !== 'left' && panel !== 'right') {
+        return
+      }
+
+      const points: Array<{ x: number; y: number; z: number; u: number }> = []
+
+      for (let i = 0; i < mesh.pieceOf.length; i += 1) {
+        if (mesh.pieceOf[i] === which) {
+          points.push({ x: Math.abs(mesh.positions[i * 3]!), y: mesh.positions[i * 3 + 1]!, z: mesh.positions[i * 3 + 2]!, u: uv[i * 2]! })
+        }
+      }
+
+      const reach = Math.max(...points.map((p) => p.x))
+      const span = reach - Math.min(...points.map((p) => p.x))
+      // A thin ring halfway along the arm, and its centre.
+      const ring = points.filter((p) => Math.abs(p.x - (reach - span / 2)) < span * 0.06)
+      const cy = ring.reduce((sum, p) => sum + p.y, 0) / ring.length
+      const cz = ring.reduce((sum, p) => sum + p.z, 0) / ring.length
+      // The print at the point round the ring nearest an angle from the top (+90° the front).
+      const at = (degrees: number) =>
+        ring.reduce((best, p) => {
+          const turn = (q: typeof p) => Math.abs(((((Math.atan2(q.z - cz, q.y - cy) * 180) / Math.PI - degrees) % 360) + 540) % 360 - 180)
+          return turn(p) < turn(best) ? p : best
+        }).u
+
+      seen[panel] = { top: Number(at(0).toFixed(2)), front: Number(at(90).toFixed(2)), back: Number(at(-90).toFixed(2)) }
+    })
+
+    // The model: the outside (top) at u 0.5; the left sleeve's front at 0.25 and back at 0.75, the right's the other way.
+    expect(seen.left!.top).toBeCloseTo(0.5, 1)
+    expect(seen.right!.top).toBeCloseTo(0.5, 1)
+    expect(Math.abs(seen.left!.front - 0.25), JSON.stringify(seen)).toBeLessThan(0.08)
+    expect(Math.abs(seen.left!.back - 0.75), JSON.stringify(seen)).toBeLessThan(0.08)
+    expect(Math.abs(seen.right!.front - 0.75), JSON.stringify(seen)).toBeLessThan(0.08)
+    expect(Math.abs(seen.right!.back - 0.25), JSON.stringify(seen)).toBeLessThan(0.08)
+  })
+
   // A sleeve is matched by where on the arm a point lies, not by nearest
   // model point: the drape's narrower sleeve sits inside the model's, so a
   // nearest point snaps to whichever side is closer.

@@ -94,7 +94,7 @@ export const SKETCH_EXAMPLES: readonly SketchExample[] = [
       points: [
         { x: 0, y: 1000 },
         { x: 166, y: 1000 },
-        { x: 214, y: 880, smooth: true },
+        { x: 216, y: 880, smooth: true },
         { x: 196, y: 500, smooth: true },
         { x: 182, y: 100 },
         { x: 46, y: 100 },
@@ -112,7 +112,7 @@ export const SKETCH_EXAMPLES: readonly SketchExample[] = [
       points: [
         { x: 0, y: 1000 },
         { x: 168, y: 1000 },
-        { x: 214, y: 880, smooth: true },
+        { x: 216, y: 880, smooth: true },
         { x: 230, y: 610 },
         { x: 70, y: 600 },
         { x: 0, y: 750 },

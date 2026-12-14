@@ -69,6 +69,9 @@ const FLAG_KEYS = [
   'VITE_FLP_PATTERN_BUILD',
   'VITE_FLP_PATTERN_IMPORT',
   'VITE_FLP_SHOOT',
+  // On unless set to false (round drape body, engine 3): `off` drapes on the
+  // flat body (engine 2), so a flag-off run still covers it.
+  'VITE_FLP_ROUND_DRAPE',
 ] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
 
@@ -96,6 +99,8 @@ const BETA_FLAGS_ON: readonly FlagKey[] = [
   'VITE_FLP_PAPER_CAPTURE',
   'VITE_FLP_PATTERN_BUILD',
   'VITE_FLP_PATTERN_IMPORT',
+  // Unset on beta, which is on since the 14 Dec default.
+  'VITE_FLP_ROUND_DRAPE',
 ]
 
 /**

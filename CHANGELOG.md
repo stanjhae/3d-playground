@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed (client feedback, 11 Dec clip 11: drawn garments look flat from the side)
+- **Garments made from a pattern drape on a rounder body by default:** Draw a garment, Pattern build and the pattern templates hang on a dress form with a 20 cm deep chest, 22 cm deep hips and a 71 cm waist between, instead of a body 12 cm deep, so they have depth from the side. `VITE_FLP_ROUND_DRAPE=false` goes back to the flat body.
+- **Existing designs look as they did:** a design keeps the drape it was stored with until it is draped again (an edit). Publish, the share page and every download work with either.
+- **A boxy tee's side seam no longer shows as a scalloped line of light:** where a seam folds sharply its two sides keep their own shading.
+- **Drawn shorts and trousers hang with their legs down** on the round body, rather than held out round the seat. The Trousers and Shorts starters are 2 mm wider each side at the hip.
+
 ### Changed (client feedback, 13 Dec: Vote loads faster on a phone)
 - **Vote's pictures come from Vercel's edge:** a listed design's pictures are kept at the edge for up to 5 minutes instead of being fetched from the server every time, so the first tile shows sooner. Unpublishing, republishing, switching to link-only, deleting the design or the account takes them off the edge at once; whatever is not purged is gone within 5 minutes. Link-only and private designs' pictures are never cached, and a viewer's browser keeps no copy it may reuse. On a local production build with beta-like server times, the Vote page's LCP on a throttled phone went from 2.77 s to 2.38 s (median of 5).
 - **A picture replaced in storage behind the app** is still never shown: a cached copy is the checked original until it expires, at most 5 minutes later, and any request the cache can't answer is refused at once. The hosted check now tests both (it failed on beta after the edge cache came in, because the cached original answered its request).
