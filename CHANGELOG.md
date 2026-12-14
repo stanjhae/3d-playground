@@ -4,6 +4,7 @@
 
 ### Changed (client feedback, 13 Dec: Vote loads faster on a phone)
 - **Vote's pictures come from Vercel's edge:** a listed design's pictures are kept at the edge for up to 5 minutes instead of being fetched from the server every time, so the first tile shows sooner. Unpublishing, republishing, switching to link-only, deleting the design or the account takes them off the edge at once; whatever is not purged is gone within 5 minutes. Link-only and private designs' pictures are never cached, and a viewer's browser keeps no copy it may reuse. On a local production build with beta-like server times, the Vote page's LCP on a throttled phone went from 2.77 s to 2.38 s (median of 5).
+- **A picture replaced in storage behind the app** is still never shown: a cached copy is the checked original until it expires, at most 5 minutes later, and any request the cache can't answer is refused at once. The hosted check now tests both (it failed on beta after the edge cache came in, because the cached original answered its request).
 
 ### Changed (client feedback, 13 Dec: the garment on a short phone)
 - **The 3D garment fills a phone's stage:** it is framed by its own outline with a small margin, and on a short screen the tool panel rests a little lower, so the stage keeps about 300 px. At 392 × 740 the tee on Draw went from a fifth of the stage's width to a third, the same on every design tool. Laptops and tablets are unchanged.

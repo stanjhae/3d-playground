@@ -570,17 +570,71 @@ await check({
       note(`${kind}: 200, sha256 ${sha256(bytes).slice(0, 12)}… matches render_artifacts`)
     }
 
-    // A file replaced in storage behind the API is refused, not shown.
+    // A listed design's pictures sit on Vercel's edge (decisions, 13 Dec), so
+    // the tamper refusal is proved on a request the edge cannot answer: the
+    // route reads only `view` and `seq`, and the edge keys on the whole query,
+    // so an unknown parameter is a fresh cache key for the same picture.
+    const { onVercel } = await fetchView(page.renders.view_front)
+    const fresh = (path) => `${path}${path.includes('?') ? '&' : '?'}hosted-check=${crypto.randomUUID()}`
+    const control = await fetchView(fresh(page.renders.view_front))
+    expect(control.status === 200, `view_front with an unknown parameter is ${control.status}, not 200`)
+    expect(control.sha === recorded.get('view_front').sha256, "view_front with an unknown parameter doesn't match its hash")
+    expect(control.edge !== 'HIT', 'a never-seen cache key was answered from the edge')
+    note(`an unknown query parameter is ignored by the route: view_front 200, hash matches, x-vercel-cache ${control.edge ?? 'none'}`)
+
+    // Put view_back on the edge before replacing it, so (c) asks the cached copy.
     const back = recorded.get('view_back')
+    let warmed = await fetchView(page.renders.view_back)
+    for (let attempt = 0; onVercel && attempt < 3 && warmed.edge !== 'HIT'; attempt += 1) {
+      warmed = await fetchView(page.renders.view_back)
+    }
+    expect(warmed.status === 200 && warmed.sha === back.sha256, 'view_back did not load intact before replacing it')
+    note(`view_back before replacing it: 200, x-vercel-cache ${warmed.edge ?? 'none'}`)
+
+    const tamperedBytes = new Uint8Array([...TINY_JPEG, 0])
+    const tamperedSha = sha256(tamperedBytes)
     const replaced = await admin.storage
       .from('design-assets')
-      .upload(back.storage_path, new Uint8Array([...TINY_JPEG, 0]), { upsert: true, contentType: 'image/jpeg' })
+      .upload(back.storage_path, tamperedBytes, { upsert: true, contentType: 'image/jpeg' })
     expect(!replaced.error, `could not replace the stored back view: ${replaced.error?.message}`)
-    const tampered = await api(page.renders.view_back)
-    expect(tampered.status === 404, `a replaced view_back file is served (${tampered.status})`)
-    note('view_back replaced in storage: 404')
+
+    // (b) The function itself refuses the replaced file.
+    const miss = await fetchView(fresh(page.renders.view_back))
+    expect(miss.edge !== 'HIT', 'the cache-miss request for the replaced view_back was answered from the edge')
+    expect(miss.sha !== tamperedSha, 'the replaced view_back bytes were served on a cache miss')
+    expect(miss.status === 404, `a replaced view_back file is served on a cache miss (${miss.status})`)
+    note(`view_back replaced in storage, request the edge has not seen: 404, x-vercel-cache ${miss.edge ?? 'none'}`)
+
+    // (c) The URL already on the edge never shows the replaced bytes. On
+    // Vercel it may still give the original, hash-checked copy until that
+    // expires; with no edge it is refused at once.
+    const cached = await fetchView(page.renders.view_back)
+    expect(cached.sha !== tamperedSha, 'the replaced view_back bytes were served from the cached URL')
+    if (cached.status === 404) {
+      note(`view_back, the URL already on the edge: 404, x-vercel-cache ${cached.edge ?? 'none'}`)
+    } else {
+      expect(onVercel, `with no edge, the replaced view_back is ${cached.status}, not 404`)
+      expect(cached.status === 200 && cached.sha === back.sha256, `the cached view_back is ${cached.status} with bytes that match no recorded hash`)
+      expect(cached.edge === 'HIT', `the cached view_back is 200 but x-vercel-cache ${cached.edge}, so the function served it`)
+      note(
+        `view_back, the URL already on the edge: 200 with the original bytes (sha256 ${cached.sha.slice(0, 12)}…, x-vercel-cache HIT); ` +
+          `the replaced file is refused there once the edge copy expires, at most ${PUBLIC_IMAGE_EDGE_SECONDS} s (PUBLIC_IMAGE_EDGE_SECONDS)`,
+      )
+    }
   },
 })
+
+/** One picture through the image route: status, hash of the body, and Vercel's cache result (null with no edge). */
+async function fetchView(path) {
+  const response = await api(path)
+  const bytes = await response.arrayBuffer()
+  return {
+    status: response.status,
+    sha: sha256(bytes),
+    edge: response.headers.get('x-vercel-cache'),
+    onVercel: response.headers.has('x-vercel-id'),
+  }
+}
 
 await check({
   id: 'public-no-store',
