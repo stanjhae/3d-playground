@@ -10,6 +10,10 @@ import { BASE_PUBLIC_RENDER_KINDS, PUBLIC_RENDER_KINDS } from './publication'
 import { SHARE_CARD_IMAGE_CACHE, handleShareCardImage } from './share-card-image'
 import { handleSharePage } from './share-page'
 import { type FlpServerEnv, flpServerEnv, handleFlpRequest } from './server'
+import { publicImageEdgeHeaders } from './edge-cache'
+
+/** What the browser is told about a listed design's picture. */
+const EDGE_IMAGE_BROWSER_CACHE = publicImageEdgeHeaders({ slug: 'x' })['Cache-Control']
 
 /**
  * Publication against a real local Supabase (P01–P05, #179–#183).
@@ -163,7 +167,8 @@ describe.skipIf(!env)('publication against local Supabase', () => {
     const front = await handleFlpRequest({ env: serverEnv, request: new Request(`http://localhost${page.renders.view_front}`) })
     expect(front.status).toBe(200)
     expect(front.headers.get('Content-Type')).toMatch(/^image\//)
-    expect(front.headers.get('Cache-Control')).toBe('no-store')
+    // A listed design's picture may sit on Vercel's edge; the browser must ask again (decisions, 13 Dec).
+    expect(front.headers.get('Cache-Control')).toBe(EDGE_IMAGE_BROWSER_CACHE)
     expect(front.headers.get('X-Robots-Tag')).toBe('noindex')
     expect(anonymous.headers.get('Cache-Control')).toBe('no-store')
 
@@ -536,7 +541,7 @@ describe.skipIf(!env)('publication against local Supabase', () => {
 
   const image = ({ slug, query = '' }: { slug: string; query?: string }) => api({ path: `public/${slug}/image${query}` })
 
-  test('earlier image URLs stop at a republish, every one stops at an unpublish, and all of it is no-store', async () => {
+  test('earlier image URLs stop at a republish, every one stops at an unpublish, and none is kept by the browser', async () => {
     const owner = await freshOwner({ label: 'pub-versions' })
     const { id, slug } = await publishedDesign({ owner, title: 'Versions' })
 
@@ -560,7 +565,7 @@ describe.skipIf(!env)('publication against local Supabase', () => {
       expect(old.headers.get('Cache-Control'), `${kind} v1`).toBe('no-store')
       const current = await image({ slug, query: `?view=${kind}&seq=2` })
       expect(current.status, `${kind} v2`).toBe(200)
-      expect(current.headers.get('Cache-Control'), `${kind} v2`).toBe('no-store')
+      expect(current.headers.get('Cache-Control'), `${kind} v2`).toBe(EDGE_IMAGE_BROWSER_CACHE)
     }
 
     const live = await handleSharePage({ env: serverEnv, request: new Request(`http://localhost/s/${slug}`), loadShell: async () => null })

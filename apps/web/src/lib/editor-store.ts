@@ -214,6 +214,12 @@ type EditorState = {
   cloud: CloudContext | null
   /** Bumped by every `loadCanonical`, so autosave restarts on a reload. */
   cloudLoad: number
+  /**
+   * The cloud design being opened (`beginCloudOpen`) until `loadCanonical`
+   * lands it: its fresh start on Draw was already made, so a tool picked
+   * while it opened is kept.
+   */
+  openingDesignId: string | null
   title: string
   author: string
   lastPublished: Omit<Design, 'id' | 'votes'> | null
@@ -647,6 +653,13 @@ type EditorState = {
     cloud: CloudContext
     undoable?: boolean
   }) => void
+  /**
+   * A cloud design starts opening. Another design than the one open starts
+   * on Draw here, as the open begins, not when it lands: the tools can be
+   * pressed during "Opening your design…", and a pick made then must stay
+   * (CI, 14 Dec: Pockets & buttons pressed while opening came back as Draw).
+   */
+  beginCloudOpen: ({ designId }: { designId: string }) => void
   /** Record a cloud acknowledgement (autosave, S04 #173). */
   setCloudHead: ({ headSeq }: { headSeq: number }) => void
   /** The server time of the head, after a load or an acknowledgement. */
@@ -1280,6 +1293,7 @@ const INITIAL_EDITOR_STATE = {
   shapePreview: null as GarmentShape | null,
   cloud: null as CloudContext | null,
   cloudLoad: 0,
+  openingDesignId: null as string | null,
   title: '',
   author: 'Guest',
   lastPublished: null as Omit<Design, 'id' | 'votes'> | null,
@@ -3468,7 +3482,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     // Another design than the one open: it starts with no tool of the last
     // one's (client photo 3, 11 Dec: a new design opened on Text because the
     // previous one was left there). A restore of the same design keeps it.
-    const another = get().cloud?.designId !== cloud.designId
+    // Opened through `beginCloudOpen`, the fresh start was made as it began.
+    const another = get().cloud?.designId !== cloud.designId && get().openingDesignId !== cloud.designId
     canonicalShelves.clear()
     activeGarment = garment
     tee = pushed?.ok
@@ -3478,6 +3493,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ...syncFromStack(),
       cloud,
       cloudLoad: get().cloudLoad + 1,
+      openingDesignId: null,
       title: cloud.title,
       ...(another ? { designTool: 'draw' as DesignTool, paintTool: 'brush' as StrokeTool, rotateView: false } : {}),
       importNotes: [],
@@ -3487,6 +3503,15 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       activeLayerEdit: null,
       selectedLayerId: null,
     })
+  },
+  beginCloudOpen: ({ designId }) => {
+    const { cloud, openingDesignId } = get()
+
+    if (cloud?.designId === designId || openingDesignId === designId) {
+      return
+    }
+
+    set({ openingDesignId: designId, designTool: 'draw', paintTool: 'brush', rotateView: false })
   },
   setCloudHead: ({ headSeq }) => {
     set((state) => (state.cloud ? { cloud: { ...state.cloud, headSeq } } : state))

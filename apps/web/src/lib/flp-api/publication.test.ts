@@ -19,6 +19,7 @@ import {
   unofferedRender,
   uploadRenders,
 } from './publication'
+import { PUBLIC_IMAGE_EDGE_SECONDS, publicImageCacheTag } from './edge-cache'
 import { TINY_JPEG } from '../image-fixtures'
 import { STILL_RENDERER_VERSION } from '../still-version'
 
@@ -637,5 +638,41 @@ describe('a failed read is not "missing" (tech pass, Dec 2026)', () => {
     changed.files.set(path, new Blob([bytes], { type: 'image/jpeg' }))
 
     expect((await readPublicImage({ admin: changed.client, slug, search: new URLSearchParams() })).status).toBe(404)
+  })
+
+  test('a listed design’s picture may sit on Vercel’s edge for five minutes; a link-only one, or a 404, never', async () => {
+    const slug = '0123456789abcdef'
+    const path = `o/${DESIGN}/v2/view_front.jpg`
+    const bytes = new Uint8Array(TINY_JPEG)
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
+    const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    const renderRows = BASE_PUBLIC_RENDER_KINDS.map((kind) => ({ kind, storage_path: kind === 'view_front' ? path : `${kind}.jpg`, sha256: kind === 'view_front' ? hash : 'x' }))
+    const publication = (status: string) => ({ slug, design_id: DESIGN, owner_id: 'o', version_seq: 2, title: 'Tee', display_name: null, published_at: '2026-12-01T00:00:00Z', status })
+    const serve = async ({ status, search = 'seq=2' }: { status: string; search?: string }) => {
+      const stub = client({ rows: { publications: [publication(status)], render_artifacts: renderRows } })
+      stub.files.set(path, new Blob([bytes], { type: 'image/jpeg' }))
+      return readPublicImage({ admin: stub.client, slug, search: new URLSearchParams(search) })
+    }
+
+    const listed = await serve({ status: 'published' })
+    expect(listed.status).toBe(200)
+    // The browser asks again every time; only the edge keeps it, tagged for the purge.
+    expect(listed.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate')
+    expect(listed.headers.get('Vercel-CDN-Cache-Control')).toBe(`max-age=${PUBLIC_IMAGE_EDGE_SECONDS}`)
+    expect(PUBLIC_IMAGE_EDGE_SECONDS).toBe(300)
+    expect(listed.headers.get('Vercel-Cache-Tag')).toBe(publicImageCacheTag({ slug }))
+    expect(listed.headers.get('Cache-Control')).not.toMatch(/s-maxage|stale-while-revalidate/)
+
+    const linkOnly = await serve({ status: 'unlisted' })
+    expect(linkOnly.status).toBe(200)
+    expect(linkOnly.headers.get('Cache-Control')).toBe(PUBLIC_CACHE_CONTROL)
+    expect(linkOnly.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
+    expect(linkOnly.headers.get('Vercel-Cache-Tag')).toBeNull()
+
+    for (const gone of [await serve({ status: 'revoked' }), await serve({ status: 'published', search: 'seq=1' })]) {
+      expect(gone.status).toBe(404)
+      expect(gone.headers.get('Cache-Control')).toBe('no-store')
+      expect(gone.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
+    }
   })
 })

@@ -30,4 +30,23 @@ describe('a new design opens on Garment with no tool of the last one', () => {
     expect(store().designTool).toBe('draw')
     expect(store().paintTool).toBe('brush')
   })
+
+  // CI, 14 Dec: Pockets & buttons pressed during "Opening your design…" came back as Draw when it landed.
+  test('a tool picked while another design opens is kept when it lands', () => {
+    const store = () => useEditorStore.getState()
+    store().loadCanonical({ document: createEmptyCanonicalDocument(), cloud: { designId: 'first', headSeq: 1, title: 'First' } })
+    store().setDesignTool({ designTool: 'text' })
+
+    store().beginCloudOpen({ designId: 'second' })
+    expect(store().designTool).toBe('draw')
+    store().setDesignTool({ designTool: 'trims' })
+
+    store().loadCanonical({ document: createEmptyCanonicalDocument(), cloud: { designId: 'second', headSeq: 1, title: 'Second' } })
+    expect(store().designTool).toBe('trims')
+    expect(store().openingDesignId).toBeNull()
+
+    // Reopening the same design (a retry) starts nothing afresh.
+    store().beginCloudOpen({ designId: 'second' })
+    expect(store().designTool).toBe('trims')
+  })
 })

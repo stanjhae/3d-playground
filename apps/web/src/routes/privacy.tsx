@@ -83,9 +83,9 @@ function Privacy() {
         <p className={textClass}>
           Only you can see your designs, history, uploads and votes. Others see only how many votes a shared design
           has, never who voted. A published design can be viewed, and its pictures
-          copied, by anyone with its link. Unpublishing or deleting it stops the link and its pictures working straight
-          away. A page someone already has open may keep showing its pictures, and pictures someone already saved can't
-          be taken back.
+          copied, by anyone with its link. Unpublishing or deleting it stops the link working straight away, and its
+          pictures within 5 minutes at most, usually at once. A page someone already has open may keep showing its
+          pictures, and pictures someone already saved can't be taken back.
         </p>
       </div>
 

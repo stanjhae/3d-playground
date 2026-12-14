@@ -1,9 +1,19 @@
 import { type SupabaseClient, createClient } from '@supabase/supabase-js'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+
+/** Every edge purge the API asks Vercel for (`edge-cache.ts`). */
+const purged = vi.hoisted(() => [] as string[])
+
+vi.mock('@vercel/functions', () => ({
+  dangerouslyDeleteByTag: async (tags: string[]) => {
+    purged.push(...tags)
+  },
+}))
 
 import { GOLDEN_DOCUMENT } from '../canonical-fixtures'
 import { TINY_JPEG } from '../image-fixtures'
 import { type Account, acceptTermsFor, createAccount, withImageAsset } from './integration-harness'
+import { PUBLIC_IMAGE_EDGE_SECONDS, publicImageCacheTag } from './edge-cache'
 import { takeDownPublication } from './moderation'
 import { PUBLIC_RENDER_KINDS } from './publication'
 import { type FlpServerEnv, flpServerEnv, handleFlpRequest } from './server'
@@ -182,6 +192,46 @@ describe.skipIf(!env)('link-only publications against local Supabase', () => {
     // A first publish with no audience is public, as before (older clients).
     const otherId = await design({ title: 'Old client' })
     expect(await publish({ designId: otherId })).toMatchObject({ status: 'published' })
+  })
+
+  test('only a listed design’s pictures may sit on the edge, and every change of audience or unpublish purges them', async () => {
+    const designId = await design({ title: 'Edge cached' })
+    const listed = await publish({ designId, audience: 'public' })
+    const tag = publicImageCacheTag({ slug: listed.slug })
+    const image = () => api({ path: `public/${listed.slug}/image?seq=1` })
+
+    expect(purged).toContain(tag)
+    let response = await image()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate')
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe(`max-age=${PUBLIC_IMAGE_EDGE_SECONDS}`)
+    expect(response.headers.get('Vercel-Cache-Tag')).toBe(tag)
+
+    // Link-only: never cached, and what the edge held for the listed design goes.
+    purged.length = 0
+    await publish({ designId, audience: 'link' })
+    expect(purged).toEqual([tag])
+    response = await image()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
+
+    // Public again, then unpublished: purged, and the picture is a 404 nobody keeps.
+    await publish({ designId, audience: 'public' })
+    purged.length = 0
+    expect((await api({ path: `designs/${designId}/publication`, method: 'DELETE', token: owner.token })).status).toBe(204)
+    expect(purged).toEqual([tag])
+    response = await image()
+    expect(response.status).toBe(404)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
+
+    // Deleting a design purges the link it had, read before the rows go.
+    const doomedId = await design({ title: 'Deleted soon' })
+    const doomed = await publish({ designId: doomedId, audience: 'public' })
+    purged.length = 0
+    expect((await api({ path: `designs/${doomedId}`, method: 'DELETE', token: owner.token })).status).toBeLessThan(300)
+    expect(purged).toEqual([publicImageCacheTag({ slug: doomed.slug })])
   })
 
   test('unpublishing a link-only design stops its link', async () => {

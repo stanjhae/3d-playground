@@ -84,6 +84,7 @@ import {
 } from '../rate-limit.ts'
 import { TERMS_VERSION } from '../terms.ts'
 import { deleteAccountAndFiles } from './account-deletion.mjs'
+import { publicationSlugs, purgePublicImages } from './edge-purge.ts'
 import { isQuotaRefusal, recordRefusal, routeLabel } from './refusals.ts'
 import { handlePatternMeshes } from './pattern-meshes.ts'
 import { handleDesignThumbnail } from './thumbnail.ts'
@@ -1051,6 +1052,19 @@ async function designObjectPaths({
   return paths
 }
 
+/**
+ * After a publication change that succeeded, takes the design's pictures off
+ * Vercel's edge (`edge-purge.ts`). The revoked row keeps its slug, so it is
+ * read after the change.
+ */
+async function purgedAfter({ admin, designId, response }: { admin: SupabaseClient; designId: string; response: Response }) {
+  if (response.ok) {
+    await purgePublicImages({ slugs: await publicationSlugs({ admin, designId }) })
+  }
+
+  return response
+}
+
 // DELETE /designs/:id — revokes any publication, deletes the design with
 // its history and render files (A07 #151). Uploaded originals are account
 // assets and stay for the owner's other designs.
@@ -1063,6 +1077,8 @@ async function deleteDesign({
   userId: string
   designId: string
 }) {
+  // Read first: the publication may go with the design.
+  const slugs = await publicationSlugs({ admin, designId })
   const { error } = await admin.rpc('flp_delete_design', {
     p_owner_id: userId,
     p_design_id: designId,
@@ -1071,6 +1087,8 @@ async function deleteDesign({
   if (error) {
     return writeFailed({ fn: 'flp_delete_design', error })
   }
+
+  await purgePublicImages({ slugs })
 
   const paths = await designObjectPaths({ admin, userId, designId })
 
@@ -1361,8 +1379,12 @@ async function deleteOwnAccount({
     })
   }
 
+  // Every link the account published, read before its rows go.
+  const slugs = await publicationSlugs({ admin, ownerId: userId })
+
   try {
     await deleteAccountAndFiles({ admin, userId })
+    await purgePublicImages({ slugs })
   } catch (error) {
     // Nothing is half-visible: files are private, and the account and its
     // rows stay until a retry (or scripts/delete-account.mjs) finishes.
@@ -2673,7 +2695,7 @@ async function routeFlpRequest({
     }
 
     if (action === 'publication' && request.method === 'DELETE') {
-      return unpublish({ admin, userId: user.userId, designId, respond })
+      return purgedAfter({ admin, designId, response: await unpublish({ admin, userId: user.userId, designId, respond }) })
     }
 
     if (request.method !== 'POST') {
@@ -2692,7 +2714,8 @@ async function routeFlpRequest({
 
     return action === 'renders'
       ? uploadRenders({ value: body.value, admin, asUser, designId, respond })
-      : publishVersion({ value: body.value, admin, asUser, userId: user.userId, designId, respond })
+      : // A republish, or a switch to link-only or private, retires what the edge holds for this link.
+        purgedAfter({ admin, designId, response: await publishVersion({ value: body.value, admin, asUser, userId: user.userId, designId, respond }) })
   }
 
   if (request.method === 'GET' && designId && action === 'versions') {

@@ -237,7 +237,7 @@ Code: `src/lib/flp-api/publication.ts`, the studio panel `src/components/editor/
 - Without a cloud design, and wherever sign-in is required, the legacy guest board publish is not offered.
 
 **Limits:**
-- Public images, the public payload and the share page are sent with `Cache-Control: no-store` (#183), so unpublishing takes effect immediately for every viewer and CDN. Images someone already downloaded can't be recalled (PRD §6.3).
+- The public payload, the share page and link-only designs' images are sent with `Cache-Control: no-store` (#183), so unpublishing takes effect immediately for every viewer and CDN. A listed design's images may sit on Vercel's edge for up to 5 minutes, tagged by slug and purged when the web API unpublishes, republishes or deletes; the browser must revalidate them (`edge-cache.ts`, decisions 13 Dec). Images someone already downloaded can't be recalled (PRD §6.3).
 - The public page is static views only; read-only 3D (PRD S3) would need the published texture.
 
 **Licences** (9 Dec, FLV2-05 and FLV2-11; migration `20261209130000_flp_publication_licence.sql`, tests in `supabase/tests/flp_publication_licence.test.sql` and `licence.integration.test.ts`):

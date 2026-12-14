@@ -63,8 +63,8 @@ The short path for the owner. Sections 1–5 below have the detail behind each s
 | `email-code-config` | #145, #146 | Site URL and the redirect allowlist are the staging origin only. The code is 6 digits with 600 s expiry, resend waits 60 s, SMTP is custom, and both templates send the code with no link. Config only: delivery is the e2e sign-in plus one real-inbox sign-in (section 5) |
 | `owner-isolation` | #148, #188, #149, #170 | Another account gets 404 on every owner route in the table, without leaking ids, and the owner's design, publication and asset don't change |
 | `render-hash` | #180, #179, #182 | All five published views are served through the image route with the SHA-256 recorded at upload. A view replaced in storage returns 404 |
-| `public-no-store` | #183, #182 | The public payload, the images and `/s/:slug` are `no-store`, and none of them come from the CDN cache |
-| `unpublish-404` | #183, #181 | After unpublishing, the payload and every image URL return 404 no-store, and the share page loses the title |
+| `public-no-store` | #183, #182 | The public payload and `/s/:slug` are `no-store` and never come from the CDN cache; a listed design's pictures tell the browser `max-age=0, must-revalidate` and keep `Vercel-CDN-Cache-Control` at the edge (decisions, 13 Dec) |
+| `unpublish-404` | #183, #181 | With the front view on the edge, unpublishing purges it within 30 s (the time is recorded); then the payload and every image URL return 404 no-store, and the share page loses the title |
 | `e2e` | #189, #146, #149, #152, #172, #174, #175, #176, #177, #181, #187, #190 | `pnpm e2e` with `E2E_BASE_URL` covers the four-panel journey, isolation, CSP and XSS, the failure matrix, publish review and the rest of `e2e/` |
 
 **Still manual** (from #186): `supabase test db --linked` for #143 and #148 (step 2), a dry run of `scripts/cleanup-orphans.mjs` for #178 (section 7), required status checks for #188 and #192, the rights sign-off for #142 (#138), and one real-inbox sign-in for #145 and #146.

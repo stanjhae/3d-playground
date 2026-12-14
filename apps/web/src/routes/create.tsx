@@ -330,6 +330,8 @@ function AtelierHome() {
 
     let cancelled = false
     setCloudStatus('loading')
+    // Another design starts on Draw now, so a tool pressed while it opens stays.
+    useEditorStore.getState().beginCloudOpen({ designId: cloudId })
     // Whether it is published is read beside opening it, so the Publish
     // panel knows on arrival instead of seconds later (third test pass).
     resetPublicationStatus()
