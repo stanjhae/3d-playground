@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed (client feedback, 11 Dec clip 11: drawn garments look flat from the side)
+- **Garments made from a pattern drape on a rounder body by default:** Draw a garment, Pattern build and the pattern templates hang on a dress form with a 20 cm deep chest, 22 cm deep hips and a 71 cm waist between, instead of a body 12 cm deep, so they have depth from the side. `VITE_FLP_ROUND_DRAPE=false` goes back to the flat body.
+- **Existing designs look as they did:** a design keeps the drape it was stored with until it is draped again (an edit). Publish, the share page and every download work with either.
+- **A boxy tee's side seam no longer shows as a scalloped line of light:** where a seam folds sharply its two sides keep their own shading.
+- **Drawn shorts and trousers hang with their legs down** on the round body, rather than held out round the seat. The Trousers and Shorts starters are 2 mm wider each side at the hip.
+
 ### Checked (14 Dec: four events missing from PostHog)
 - **`landing_demo_used`, `landing_cta_clicked`, `draw_on_orbit` and `sketch_refused` are sent:** reproduced on beta and on a production build, each leaves in PostHog's batch with its property, and PostHog accepts it. No code change: they shipped on 12 Dec, and no visitor had done these things since. `e2e/posthog-delivery.spec.ts` checks what a production build sends (opt-in, with every PostHog request intercepted), and `docs/analytics.md` notes that posthog-js sends nothing from an automated browser.
 

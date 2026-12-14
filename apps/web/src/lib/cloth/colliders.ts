@@ -37,12 +37,13 @@ const ARM_DROP = 0.42 - 0.08
  *   with a 71 cm waist between (`ROUND_WAIST`); torso pieces start wrapped
  *   round it (`place.ts`) and normals are shared across seams
  *   (`drape-job.ts`). Drape engine 3 (`solver.ts`).
- * Round only with `VITE_FLP_ROUND_DRAPE=true` (`DRAPE_SHAPE`), so it can be
- * turned off; meshes stored by engine 2 keep loading either way.
+ * Round unless `VITE_FLP_ROUND_DRAPE=false` (`DRAPE_SHAPE`; on by default
+ * since 14 Dec), so it can be turned off; meshes stored by engine 2 keep
+ * loading either way.
  */
 export type DrapeShape = 'flat' | 'round'
 
-export const DRAPE_SHAPE: DrapeShape = readEnv('VITE_FLP_ROUND_DRAPE') === 'true' ? 'round' : 'flat'
+export const DRAPE_SHAPE: DrapeShape = readEnv('VITE_FLP_ROUND_DRAPE') === 'false' ? 'flat' : 'round'
 
 function readEnv(name: string): string | undefined {
   // `import.meta.env` is Vite's (the app, its worker, Vitest); a plain Node script has none.
@@ -57,9 +58,9 @@ export const BODY_DEPTH: Record<DrapeShape, { torso: number; hips: number }> = {
 
 /**
  * The round body's waist, as the GLB bake's dress form has it
- * (`BAKE_WAIST`, scripts/pattern-bake-finish.mjs, which a test holds this
- * to). Deepening the torso and hips capsules alone deepens their round
- * ends too, and those ends are the waist: 86 cm round where the dress's
+ * (`BAKE_WAIST`, scripts/pattern-bake-finish.mjs; kept in step by hand,
+ * no test holds the two together). Deepening the torso and hips capsules
+ * alone deepens their round ends too, and those ends are the waist: 86 cm round where the dress's
  * 70 cm waist seam hangs, which held it stretched and swelled the bodice
  * over it like a belly (beta, 7 Dec). So the chest keeps its depth down to
  * `chestTo`, tapers like a torso (an upright ellipsoid) to a 71 cm waist,
@@ -69,8 +70,25 @@ const ROUND_WAIST = {
   chestTo: 1.2,
   taper: { y: 1.2, stretch: 1.6 },
   waist: { from: 0.93, to: 1.1, r: 0.15, s: [0.9, 1, 0.58] as Vec3 },
-  hipsTo: 0.86,
 }
+
+/**
+ * The round body's seat: the hips keep their 22 cm depth and their flare up
+ * to the waist, but end at 0.77 m, where the legs part, instead of 0.69 m.
+ * A capsule's ends are as deep as its middle, so the bake's hips (and this
+ * body's, to 14 Dec) hung a 22 cm ball between the thighs, 6 cm below the
+ * crotch the sketch reader draws: sketched shorts and trousers were pulled
+ * up round it, a bulge under the waistband with the legs splayed like a
+ * skirt (14 Dec). Spanning 0.86 to 0.905 m, squashed to 0.6 of its radius
+ * upright, the hips keep their 90 cm round from 0.86 to 0.9 m and are
+ * fuller above (88 cm at 0.92 m, against 82; 78 at 0.95 m, against 72),
+ * which holds a skirt's or a coat's waist where it hung: a seat that kept
+ * the old girth above 0.86 m let the D1 dress's skirt slide 3 cm and the
+ * coat's rib collar twist (`templates.test.ts`, `rib-collar.test.ts`).
+ * The GLB bake keeps its own form (`bakeColliders`): its trousers are a
+ * template's, baked and checked apart.
+ */
+const ROUND_SEAT = { from: 0.86, to: 0.905, stretch: 0.6 }
 
 /** The flat body's capsules made round: deeper, with a waist (`ROUND_WAIST`). */
 function rounded(capsules: Capsule[]): Capsule[] {
@@ -86,7 +104,8 @@ function rounded(capsules: Capsule[]): Capsule[] {
         { name: 'waist', a: [x, ROUND_WAIST.waist.from, z], b: [x, ROUND_WAIST.waist.to, z], r: ROUND_WAIST.waist.r, s: ROUND_WAIST.waist.s },
       )
     } else if (capsule.name === 'hips') {
-      out.push({ ...capsule, b: [capsule.b[0], Math.min(capsule.b[1], ROUND_WAIST.hipsTo), capsule.b[2]], s: [capsule.s[0], capsule.s[1], depth.hips] })
+      const [x, , z] = capsule.a
+      out.push({ ...capsule, a: [x, ROUND_SEAT.from, z], b: [x, ROUND_SEAT.to, z], s: [capsule.s[0], ROUND_SEAT.stretch, depth.hips] })
     } else if (capsule.name.startsWith('bust-')) {
       // On the front of the deeper chest.
       out.push({ ...capsule, a: [capsule.a[0], capsule.a[1], 0.06], b: [capsule.b[0], capsule.b[1], 0.06], s: [capsule.s[0], capsule.s[1], 0.75] })

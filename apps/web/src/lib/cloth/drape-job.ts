@@ -1,7 +1,7 @@
 import { clothFromPattern } from '../pattern/build-cloth.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { addTrims } from '../pattern/trim-cloth.ts'
-import { type ColliderBuild, DRAPE_SHAPE, bodyColliders } from './colliders.ts'
+import { type ColliderBuild, DRAPE_SHAPE, type DrapeShape, bodyColliders } from './colliders.ts'
 import { bakeOcclusion } from './occlusion.ts'
 import type { SelfCollisionMode } from './self-collision.ts'
 import { DRAPE_ENGINE_VERSION, SOLVER_VERSION, simulateCloth } from './solver.ts'
@@ -91,13 +91,26 @@ export function vertexNormals(positions: ArrayLike<number>, indices: ArrayLike<n
 }
 
 /**
+ * Where a seam's sides meet at more than `fold[1]` degrees the cloth really
+ * folds there (a boxy tee's side seam stands out from the body like a
+ * ridge, its front and back about 100° apart), and each side keeps its own
+ * normal; below `fold[0]` they share one; between, the two are eased. Averaged
+ * across such a fold, the seam's normal pointed some 50° off the faces either
+ * side of it, and the shading between them made a scalloped line down the
+ * seam (14 Dec). Eased rather than switched, so a seam whose angle wanders
+ * about the limit doesn't flicker from one to the other along its length.
+ */
+export const SEAM_FOLD_DEGREES: readonly [number, number] = [30, 60]
+
+/**
  * One normal for each set of particles a seam sews together, the average of
  * theirs: each piece is meshed apart, so without this a seam shows as a
  * crease of light across the garment even where the cloth runs smoothly
- * over it. Edges not sewn (a hem, an armhole without a sleeve) keep their
- * own. In place; `stitches` are particle pairs.
+ * over it. A set whose normals spread wider is a fold and keeps them
+ * (`SEAM_FOLD_DEGREES`). Edges not sewn (a hem, an armhole without a
+ * sleeve) keep their own. In place; `stitches` are particle pairs.
  */
-export function shareSeamNormals(normals: Float32Array, stitches: ArrayLike<number>) {
+export function shareSeamNormals(normals: Float32Array, stitches: ArrayLike<number>, { fold = SEAM_FOLD_DEGREES }: { fold?: readonly [number, number] } = {}) {
   const parent = new Map<number, number>()
   const root = (v: number): number => {
     let r = v
@@ -121,30 +134,85 @@ export function shareSeamNormals(normals: Float32Array, stitches: ArrayLike<numb
     parent.set(a, root(a))
   }
 
-  const sums = new Map<number, [number, number, number]>()
+  const groups = new Map<number, number[]>()
 
   for (const v of parent.keys()) {
     const r = root(v)
-    const sum = sums.get(r) ?? [0, 0, 0]
-    sum[0] += normals[v * 3]!
-    sum[1] += normals[v * 3 + 1]!
-    sum[2] += normals[v * 3 + 2]!
-    sums.set(r, sum)
+    const list = groups.get(r)
+
+    if (list) {
+      list.push(v)
+    } else {
+      groups.set(r, [v])
+    }
   }
 
-  for (const v of parent.keys()) {
-    const [x, y, z] = sums.get(root(v))!
+  const [smooth, folded] = fold.map((degrees) => (degrees * Math.PI) / 180) as [number, number]
+
+  for (const list of groups.values()) {
+    let x = 0
+    let y = 0
+    let z = 0
+    // The widest angle between two of the set's own normals.
+    let least = 1
+
+    for (let i = 0; i < list.length; i += 1) {
+      const a = list[i]! * 3
+      x += normals[a]!
+      y += normals[a + 1]!
+      z += normals[a + 2]!
+
+      for (let j = i + 1; j < list.length; j += 1) {
+        const b = list[j]! * 3
+        least = Math.min(least, normals[a]! * normals[b]! + normals[a + 1]! * normals[b + 1]! + normals[a + 2]! * normals[b + 2]!)
+      }
+    }
+
     const length = Math.hypot(x, y, z)
 
     // Two sides facing exactly apart have no shared normal: leave them.
-    if (length > 1e-6) {
-      normals[v * 3] = x / length
-      normals[v * 3 + 1] = y / length
-      normals[v * 3 + 2] = z / length
+    if (length <= 1e-6) {
+      continue
+    }
+
+    const angle = Math.acos(Math.max(-1, Math.min(1, least)))
+    const t = Math.max(0, Math.min(1, (folded - angle) / (folded - smooth)))
+    // Smoothstep: how much of the shared normal each keeps.
+    const share = t * t * (3 - 2 * t)
+
+    if (share === 0) {
+      continue
+    }
+
+    for (const v of list) {
+      const o = v * 3
+      const nx = normals[o]! + ((x / length) - normals[o]!) * share
+      const ny = normals[o + 1]! + ((y / length) - normals[o + 1]!) * share
+      const nz = normals[o + 2]! + ((z / length) - normals[o + 2]!) * share
+      const l = Math.hypot(nx, ny, nz) || 1
+      normals[o] = nx / l
+      normals[o + 1] = ny / l
+      normals[o + 2] = nz / l
     }
   }
 
   return normals
+}
+
+/** A finished drape's normals: smooth, and on the round body (engine 3) shared across seams that run smoothly. */
+export function drapeNormals({
+  positions,
+  indices,
+  stitches,
+  shape = DRAPE_SHAPE,
+}: {
+  positions: ArrayLike<number>
+  indices: ArrayLike<number>
+  stitches: ArrayLike<number>
+  shape?: DrapeShape
+}) {
+  const normals = vertexNormals(positions, indices)
+  return shape === 'round' ? shareSeamNormals(normals, stitches) : normals
 }
 
 export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage, transfer?: Transferable[]) => void) {
@@ -168,12 +236,7 @@ export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage,
     })
     const positions = Float32Array.from(result.positions)
     const indices = Uint32Array.from(built.triangles)
-    const normals = vertexNormals(positions, indices)
-
-    // Engine 3, the round drape body: seams don't show as creases of light.
-    if (DRAPE_SHAPE === 'round') {
-      shareSeamNormals(normals, built.input.stitches)
-    }
+    const normals = drapeNormals({ positions, indices, stitches: built.input.stitches })
 
     const mesh: DrapedMesh = {
       positions,
