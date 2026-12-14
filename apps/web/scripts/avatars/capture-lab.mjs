@@ -20,6 +20,10 @@ const SHOTS = {
   hips: 'focus=0.85&span=0.6',
   knees: 'focus=0.45&span=0.6',
   feet: 'focus=0.1&span=0.35',
+  // Close-ups off the midline (the figure's left), and the side with a plumb line through the ankle.
+  pits: 'focus=1.33&span=0.32&pan=0.17',
+  ankles: 'focus=0.12&span=0.3&pan=0.09',
+  plumb: 'focus=0.92&span=2.0&plumb=1',
 }
 
 mkdirSync(out, { recursive: true })

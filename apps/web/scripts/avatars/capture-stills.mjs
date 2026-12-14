@@ -18,6 +18,8 @@ const GARMENTS = garmentArg ? garmentArg.split(',') : ['tee', 'gown', 'slip', 'm
 const AVATARS = avatarArg ? avatarArg.split(',') : ['atelier-tall', 'atelier-tall-female']
 const VIEWS = viewArg ? viewArg.split(',') : ['Front', '3/4', 'Back', 'Right sleeve']
 const display = process.env.AVATAR_DISPLAY ?? 'figure'
+// AVATAR_SCALE=4: device pixels per CSS pixel (default 2), for close-ups cropped from the still.
+const scale = Number(process.env.AVATAR_SCALE ?? 2)
 
 mkdirSync(out, { recursive: true })
 const browser = await puppeteer.launch({
@@ -28,7 +30,7 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage()
 // No turntable: the views stay where they are put.
 await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-await page.setViewport({ width: 1366, height: 768, deviceScaleFactor: 2 })
+await page.setViewport({ width: 1366, height: 768, deviceScaleFactor: scale })
 page.on('pageerror', (error) => console.error('page error:', error.message))
 await page.goto(`${base}/create?step=share`, { waitUntil: 'networkidle2' })
 await page.waitForSelector('canvas', { timeout: 30000 })

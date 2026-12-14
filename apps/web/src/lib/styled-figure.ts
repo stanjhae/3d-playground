@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   type BufferGeometry,
   Group,
+  type InterleavedBufferAttribute,
   Matrix3,
   Matrix4,
   Mesh,
@@ -270,7 +271,12 @@ export function poseStyledFigure({
     const hip = bone.getWorldPosition(new Vector3())
     const side = hip.x < 0 ? 'left' : 'right'
     const frame = legFrame({ side, pose: legPose })
-    const toAnkle = pointToFigure(frame.origin.clone().addScaledVector(frame.dir, LEG_LENGTH)).sub(hip).normalize()
+    const ankleAt = pointToFigure(frame.origin.clone().addScaledVector(frame.dir, LEG_LENGTH))
+    // Plumb: the ankle under the hip from the side. The procedural ankle is
+    // under the procedural hip, which stands ~2.4 cm forward of this figure's,
+    // so the feet stood ahead of the hips and the figure read as leaning back.
+    ankleAt.z = hip.z + ANKLE_UNDER_HIP
+    const toAnkle = ankleAt.sub(hip).normalize()
     // The knee eased a little forward of the hip-to-ankle line (`KNEE_BEND`),
     // the ankle kept on it: a relaxed stance rather than a locked one.
     const thighLength = calf.getWorldPosition(new Vector3()).distanceTo(hip)
@@ -294,6 +300,8 @@ export function poseStyledFigure({
 export const ELBOW_BEND = 0.06
 /** The knee's bend from straight (radians): a relaxed stance, slight. */
 export const KNEE_BEND = 0.09
+/** The ankle joint's offset forward of the hip joint, seen from the side (figure frame, metres): plumb. */
+export const ANKLE_UNDER_HIP = 0
 /** Each foot's toes turned out from straight ahead (radians). */
 export const TOE_OUT = 0.1
 
@@ -396,16 +404,15 @@ export function createStyledFigure({
     const source = body.geometry
     body.geometry = source.clone()
     // Measured once per loaded model; each figure after takes a copy.
-    const eased = EASED_WEIGHTS.get(source)
+    const eased = SHAPED_SKIN.get(source)
     if (eased) {
-      weightArray(body.geometry, 'skinIndex').set(eased.skinIndex)
-      weightArray(body.geometry, 'skinWeight').set(eased.skinWeight)
+      for (const name of SHAPED_ATTRIBUTES) skinArray(body.geometry, name).set(eased[name])
     } else {
       easeShoulders(body)
-      EASED_WEIGHTS.set(source, {
-        skinIndex: weightArray(body.geometry, 'skinIndex').slice(),
-        skinWeight: weightArray(body.geometry, 'skinWeight').slice(),
-      })
+      easeArmpits(body)
+      shapeAnkles(body)
+      const copy = (name: (typeof SHAPED_ATTRIBUTES)[number]) => skinArray(body.geometry, name).slice()
+      SHAPED_SKIN.set(source, { skinIndex: copy('skinIndex'), skinWeight: copy('skinWeight'), position: copy('position') })
     }
     // The base layer under whatever it wears (`base-layer.ts`).
     body.material = dressBaseLayer({ material: body.material as MeshStandardMaterial, build })
@@ -414,13 +421,17 @@ export function createStyledFigure({
   return { root, body: body ? tagBody(body) : null }
 }
 
-/** A skin attribute's array (as loaded: bytes for the bones, floats for the weights). */
-function weightArray(geometry: BufferGeometry, name: 'skinIndex' | 'skinWeight') {
+/** What the load-time shaping changes: the skin's weights (shoulders, armpits) and its shape (ankles). */
+const SHAPED_ATTRIBUTES = ['skinIndex', 'skinWeight', 'position'] as const
+type ShapedSkin = Record<(typeof SHAPED_ATTRIBUTES)[number], ArrayLike<number>>
+
+/** A body attribute's array (as loaded: bytes for the bones, floats for the weights and positions). */
+function skinArray(geometry: BufferGeometry, name: (typeof SHAPED_ATTRIBUTES)[number]) {
   return geometry.getAttribute(name).array as Uint8Array | Uint16Array | Float32Array
 }
 
-/** Each loaded body's weights once `easeShoulders` has run on a copy of them. */
-const EASED_WEIGHTS = new WeakMap<BufferGeometry, { skinIndex: ArrayLike<number>; skinWeight: ArrayLike<number> }>()
+/** Each loaded body's skin once `easeShoulders`, `easeArmpits` and `shapeAnkles` have run on a copy of it. */
+const SHAPED_SKIN = new WeakMap<BufferGeometry, ShapedSkin>()
 
 /**
  * Passes spreading the hand-over from collarbone to upper arm across the
@@ -453,18 +464,7 @@ export function easeShoulders(mesh: SkinnedMesh) {
   if (!index || !position || !skinIndex || !skinWeight) return
 
   // Weld by position: the mesh's seams split a vertex, and its halves must move alike.
-  const key = new Map<string, number>()
-  const cluster = new Int32Array(position.count)
-  for (let i = 0; i < position.count; i += 1) {
-    const k = `${position.getX(i).toFixed(4)},${position.getY(i).toFixed(4)},${position.getZ(i).toFixed(4)}`
-    if (!key.has(k)) key.set(k, key.size)
-    cluster[i] = key.get(k)!
-  }
-  const neighbours: Set<number>[] = Array.from({ length: key.size }, () => new Set())
-  for (let t = 0; t + 2 < index.count; t += 3) {
-    const corners = [cluster[index.getX(t)], cluster[index.getX(t + 1)], cluster[index.getX(t + 2)]]
-    for (const a of corners) for (const b of corners) if (a !== b) neighbours[a].add(b)
-  }
+  const { cluster, neighbours, count } = weldClusters({ position, index })
 
   const joint = new Vector3()
   const bind = new Matrix4()
@@ -479,8 +479,8 @@ export function easeShoulders(mesh: SkinnedMesh) {
     const out = Math.sign(joint.x) || 1
 
     // Per cluster: its upper-arm share, and whether it is on the cap (free to change).
-    const share = new Float32Array(key.size).fill(-1)
-    const free = new Uint8Array(key.size)
+    const share = new Float32Array(count).fill(-1)
+    const free = new Uint8Array(count)
     for (let i = 0; i < position.count; i += 1) {
       let up = 0
       let clav = 0
@@ -497,7 +497,7 @@ export function easeShoulders(mesh: SkinnedMesh) {
 
     for (let pass = 0; pass < SHOULDER_EASE.passes; pass += 1) {
       const next = Float32Array.from(share)
-      for (let c = 0; c < key.size; c += 1) {
+      for (let c = 0; c < count; c += 1) {
         if (!free[c]) continue
         let total = share[c]
         let count = 1
@@ -532,6 +532,185 @@ export function easeShoulders(mesh: SkinnedMesh) {
 
   ;(skinIndex as BufferAttribute).needsUpdate = true
   skinWeight.needsUpdate = true
+}
+
+/**
+ * The armpit's region, below and either side of each shoulder joint (metres,
+ * the figure's own frame), and the smoothing passes over it (`easeArmpits`).
+ */
+export const ARMPIT_EASE = { passes: 4, below: [0.03, 0.1], inward: 0.04, outward: 0.03 } as const
+
+/**
+ * Softens the fold at the front and back of each armpit. There the skin hangs
+ * from four bones (collarbone, two spine bones, upper arm) and hands over from
+ * torso to arm within a centimetre or two; the arm hung 70° down from the
+ * T-pose pinched that hand-over into a crease (audit, 15 Dec). Each vertex's
+ * whole weighting is averaged with its neighbours' a few times over the
+ * region, its edge held, so the hand-over is spread and the skin folds by
+ * degrees; each keeps its four strongest bones.
+ */
+export function easeArmpits(mesh: SkinnedMesh) {
+  const geometry = mesh.geometry
+  const position = geometry.getAttribute('position')
+  const skinIndex = geometry.getAttribute('skinIndex') as BufferAttribute
+  const skinWeight = geometry.getAttribute('skinWeight') as BufferAttribute
+  const index = geometry.getIndex()
+  const bones = mesh.skeleton.bones
+
+  if (!index || !position || !skinIndex || !skinWeight) return
+
+  const { cluster, neighbours, count } = weldClusters({ position, index })
+  // Each cluster's weighting, as a sparse map bone → weight (a seam's halves share one).
+  const weights: Map<number, number>[] = Array.from({ length: count }, () => new Map())
+  for (let i = 0; i < position.count; i += 1) {
+    const c = cluster[i]
+    if (weights[c].size) continue
+    for (let k = 0; k < 4; k += 1) {
+      const w = skinWeight.getComponent(i, k)
+      if (w > 0) weights[c].set(skinIndex.getComponent(i, k), (weights[c].get(skinIndex.getComponent(i, k)) ?? 0) + w)
+    }
+  }
+
+  const free = new Uint8Array(count)
+  const joint = new Vector3()
+  const bind = new Matrix4()
+  for (const side of ['l', 'r'] as const) {
+    const upper = bones.findIndex((bone) => bone.name === `upperarm_${side}`)
+    if (upper < 0) continue
+    joint.setFromMatrixPosition(bind.copy(mesh.skeleton.boneInverses[upper]).invert()).applyMatrix4(mesh.bindMatrixInverse)
+    const out = Math.sign(joint.x) || 1
+    for (let i = 0; i < position.count; i += 1) {
+      const drop = joint.y - position.getY(i)
+      const across = (position.getX(i) - joint.x) * out
+      if (drop > ARMPIT_EASE.below[0] && drop < ARMPIT_EASE.below[1] && across > -ARMPIT_EASE.inward && across < ARMPIT_EASE.outward) free[cluster[i]] = 1
+    }
+  }
+
+  for (let pass = 0; pass < ARMPIT_EASE.passes; pass += 1) {
+    const next = weights.map((w) => w)
+    for (let c = 0; c < count; c += 1) {
+      if (!free[c]) continue
+      const sum = new Map(weights[c])
+      for (const n of neighbours[c]) for (const [bone, w] of weights[n]) sum.set(bone, (sum.get(bone) ?? 0) + w)
+      const total = [...sum.values()].reduce((a, b) => a + b, 0)
+      next[c] = new Map([...sum].map(([bone, w]) => [bone, w / total]))
+    }
+    for (let c = 0; c < count; c += 1) weights[c] = next[c]
+  }
+
+  for (let i = 0; i < position.count; i += 1) {
+    const c = cluster[i]
+    if (!free[c]) continue
+    const top = [...weights[c]].sort((a, b) => b[1] - a[1]).slice(0, 4)
+    const total = top.reduce((a, [, w]) => a + w, 0)
+    for (let k = 0; k < 4; k += 1) {
+      skinIndex.setComponent(i, k, top[k]?.[0] ?? 0)
+      skinWeight.setComponent(i, k, top[k] ? top[k][1] / total : 0)
+    }
+  }
+
+  skinIndex.needsUpdate = true
+  skinWeight.needsUpdate = true
+}
+
+/**
+ * The ankle's shaping (`shapeAnkles`): how much of the leg's half-depth behind
+ * its middle, and of its half-width, is taken in at the narrowest (fractions),
+ * and the heights above the ankle joint it runs between (metres, the figure's
+ * own frame), deepest halfway.
+ */
+export const ANKLE_SHAPE = { back: 0.3, sides: 0.1, from: 0.015, to: 0.15 } as const
+
+/**
+ * Narrows the leg above each heel. The pack's shin ran into the foot as one
+ * column, no Achilles tendon, no narrowing (audit, 14 Dec); each ring of skin
+ * from just above the ankle joint up the lower calf is taken in behind (and a
+ * little at the sides) toward the ring's middle, most halfway up, none at
+ * either end, so the heel stands out under a slimmer ankle. The mesh is too
+ * coarse there (a ring of 8–16 vertices) for the ankle bones themselves. The
+ * figure's own copy of the geometry changes.
+ */
+export function shapeAnkles(mesh: SkinnedMesh) {
+  const geometry = mesh.geometry
+  const position = geometry.getAttribute('position') as BufferAttribute
+  const skinIndex = geometry.getAttribute('skinIndex')
+  const skinWeight = geometry.getAttribute('skinWeight')
+  const bones = mesh.skeleton.bones
+
+  if (!position || !skinIndex || !skinWeight) return
+
+  const joint = new Vector3()
+  const bind = new Matrix4()
+  const { from, to } = ANKLE_SHAPE
+
+  for (const side of ['l', 'r'] as const) {
+    const calf = bones.findIndex((bone) => bone.name === `calf_${side}`)
+    const foot = bones.findIndex((bone) => bone.name === `foot_${side}`)
+    if (calf < 0 || foot < 0) continue
+    joint.setFromMatrixPosition(bind.copy(mesh.skeleton.boneInverses[foot]).invert()).applyMatrix4(mesh.bindMatrixInverse)
+
+    // The lower leg's skin above this ankle (hung mostly from its calf and foot).
+    const leg: number[] = []
+    for (let i = 0; i < position.count; i += 1) {
+      const h = position.getY(i) - joint.y
+      if (h < from - 0.015 || h > to + 0.015 || Math.abs(position.getX(i) - joint.x) > 0.1) continue
+      let w = 0
+      for (let k = 0; k < 4; k += 1) {
+        const bone = skinIndex.getComponent(i, k)
+        if (bone === calf || bone === foot) w += skinWeight.getComponent(i, k)
+      }
+      if (w >= 0.5) leg.push(i)
+    }
+
+    const moved: [number, number, number][] = []
+    for (const i of leg) {
+      const h = position.getY(i) - joint.y
+      if (h <= from || h >= to) continue
+      // This vertex's ring: the leg's skin within a centimetre of its height; its middle, between the extremes.
+      let x0 = Infinity
+      let x1 = -Infinity
+      let z0 = Infinity
+      let z1 = -Infinity
+      for (const j of leg) {
+        if (Math.abs(position.getY(j) - position.getY(i)) > 0.01) continue
+        x0 = Math.min(x0, position.getX(j))
+        x1 = Math.max(x1, position.getX(j))
+        z0 = Math.min(z0, position.getZ(j))
+        z1 = Math.max(z1, position.getZ(j))
+      }
+      const amount = 0.5 - 0.5 * Math.cos((2 * Math.PI * (h - from)) / (to - from))
+      const cx = (x0 + x1) / 2
+      const cz = (z0 + z1) / 2
+      const dz = position.getZ(i) - cz
+      const x = cx + (position.getX(i) - cx) * (1 - ANKLE_SHAPE.sides * amount)
+      const z = dz < 0 ? cz + dz * (1 - ANKLE_SHAPE.back * amount) : position.getZ(i)
+      moved.push([i, x, z])
+    }
+    // Rings are read from the shape as built, then moved together.
+    for (const [i, x, z] of moved) {
+      position.setX(i, x)
+      position.setZ(i, z)
+    }
+  }
+
+  position.needsUpdate = true
+}
+
+/** Welds a mesh's vertices by position (its seams split a vertex), with each weld's neighbours. */
+function weldClusters({ position, index }: { position: BufferAttribute | InterleavedBufferAttribute; index: BufferAttribute }) {
+  const key = new Map<string, number>()
+  const cluster = new Int32Array(position.count)
+  for (let i = 0; i < position.count; i += 1) {
+    const k = `${position.getX(i).toFixed(4)},${position.getY(i).toFixed(4)},${position.getZ(i).toFixed(4)}`
+    if (!key.has(k)) key.set(k, key.size)
+    cluster[i] = key.get(k)!
+  }
+  const neighbours: Set<number>[] = Array.from({ length: key.size }, () => new Set())
+  for (let t = 0; t + 2 < index.count; t += 3) {
+    const corners = [cluster[index.getX(t)], cluster[index.getX(t + 1)], cluster[index.getX(t + 2)]]
+    for (const a of corners) for (const b of corners) if (a !== b) neighbours[a].add(b)
+  }
+  return { cluster, neighbours, count: key.size }
 }
 
 /** The pelvis to the head: the axis the torso's skin is measured from. */
@@ -746,7 +925,7 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
   wholeHands({ region, side: sides, inside: inHand, covered })
   wholeHands({ region, side: sides, inside: inHand, covered, part: 'foot' })
   // A triangle with any corner still poking goes too, so no sliver of it is left at the edge,
-  // but for an arm's across a sleeve's hem (`hemTriangle`): without it, a notch.
+  // but for one across a sleeve's or a top's hem (`hemTriangle`): without it, a notch.
   const drawn = uncoveredIndex({ index: fullIndex, covered })
   const kept: number[] = []
   for (let t = 0; t + 2 < drawn.length; t += 3) {
@@ -855,7 +1034,12 @@ export function wholeHands({
  * one opened a white notch onto the sleeve's inside, just below its hem, on
  * every figure (beta audit, 10 Dec). Kept, what crosses the hem is the arm
  * going on into its sleeve. Over a shoulder (bare skin above the poking
- * corner, not below) it still goes.
+ * corner, not below) it still goes. The same below a top's hem, across the
+ * hips and thighs (a leg's triangle, or one from the torso into the leg): the
+ * thigh poking through a vest's or tee's hem opened notches onto the back's
+ * inside below the front hem (audit, 15 Dec). On the hips, one crossing a
+ * waistband from bare skin above it is kept too: left out, the skin over the
+ * trousers' waistband ended in teeth onto their inside.
  */
 export function hemTriangle({
   corners,
@@ -871,10 +1055,15 @@ export function hemTriangle({
   /** Each vertex's height, posed (metres). */
   height: (vertex: number) => number
 }) {
-  if (!corners.every((corner) => region[corner] === 'arm')) return false
+  const arm = corners.every((corner) => region[corner] === 'arm')
+  const hips = corners.every((corner) => region[corner] === 'leg' || region[corner] === 'torso') && corners.some((corner) => region[corner] === 'leg')
+  if (!arm && !hips) return false
   const pokes = corners.filter((corner) => poking[corner])
   const lowest = Math.min(...pokes.map(height))
-  return corners.some((corner) => !poking[corner] && !covered[corner] && height(corner) < lowest)
+  const highest = Math.max(...pokes.map(height))
+  const bare = corners.filter((corner) => !poking[corner] && !covered[corner])
+  // Below a hem; on the hips, above a waistband too (bare skin above the hips poking under it).
+  return bare.some((corner) => height(corner) < lowest || (hips && height(corner) > highest))
 }
 
 /** The deepest a limb's skin pokes through its sleeve or trouser leg (metres). */

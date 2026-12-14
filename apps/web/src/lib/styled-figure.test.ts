@@ -1,7 +1,7 @@
 import { Bone, BufferGeometry, Float32BufferAttribute, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { easeShoulders, FOOT_HIDDEN_SHARE, HAND_HIDDEN_SHARE, hemTriangle, KNEE_BEND, kneeOnBend, legReach, type SkinRegion, skinRegionForBone, wholeHands } from './styled-figure'
+import { ANKLE_SHAPE, easeArmpits, easeShoulders, FOOT_HIDDEN_SHARE, HAND_HIDDEN_SHARE, hemTriangle, KNEE_BEND, kneeOnBend, legReach, shapeAnkles, type SkinRegion, skinRegionForBone, wholeHands } from './styled-figure'
 
 /** Ten hand vertices a side, then an arm's and the torso's. */
 function skin() {
@@ -102,6 +102,18 @@ describe('hemTriangle (beta audit, 10 Dec: white notches below a sleeve’s hem)
     expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['arm', 'torso', 'arm'], height: (i) => heights[i]! })).toBe(false)
     expect(hemTriangle({ corners: [0, 1, 2], poking, covered: [1, 1, 1], region: arm, height: (i) => heights[i]! })).toBe(false)
   })
+
+  test('below a top’s hem, a leg’s triangle from bare thigh up into the hem stays (audit, 15 Dec)', () => {
+    const heights = [0.9, 0.85, 0.87]
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['leg', 'leg', 'leg'], height: (i) => heights[i]! })).toBe(true)
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['leg', 'torso', 'leg'], height: (i) => heights[i]! })).toBe(true)
+  })
+
+  test('on the hips, one from bare skin above a waistband down into it stays; on the torso alone it goes', () => {
+    const heights = [0.95, 1.0, 1.02]
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['leg', 'torso', 'torso'], height: (i) => heights[i]! })).toBe(true)
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['torso', 'torso', 'torso'], height: (i) => heights[i]! })).toBe(false)
+  })
 })
 
 describe('kneeOnBend and legReach (audit, 14 Dec: locked knees)', () => {
@@ -197,5 +209,71 @@ describe('easeShoulders (audit, 14 Dec: a corner on top of the shoulder)', () =>
     for (let i = 0; i < weight.count; i += 1) expect([0, 1, 2, 3].reduce((sum, k) => sum + weight.getComponent(i, k), 0)).toBeCloseTo(1, 5)
     const armpit = armShare(mesh).slice(count)
     expect(armpit).toEqual(Array.from({ length: count }, (_, i) => (0.1 + i * 0.015 >= 0.24 ? 1 : 0)))
+  })
+
+  test('easeArmpits spreads the armpit’s hand-over to the arm, holding its edge and the cap', () => {
+    const { mesh, count } = shoulder()
+    const before = armShare(mesh)
+    easeArmpits(mesh)
+    const after = armShare(mesh)
+    // The cap (above the joint) is not the armpit's.
+    expect(after.slice(0, count)).toEqual(before.slice(0, count))
+    // Just inside the old hand-over (x 0.235) turns a little with the arm now; outside the region (x 0.25, x 0.175) as built.
+    const pit = after.slice(count)
+    expect(pit[9]).toBeGreaterThan(0.05)
+    expect(pit[9]).toBeLessThan(0.95)
+    expect(pit[10]).toBe(1)
+    expect(pit[5]).toBe(0)
+    const weight = mesh.geometry.getAttribute('skinWeight')
+    for (let i = 0; i < weight.count; i += 1) expect([0, 1, 2, 3].reduce((sum, k) => sum + weight.getComponent(i, k), 0)).toBeCloseTo(1, 5)
+  })
+})
+
+describe('shapeAnkles (audit, 15 Dec: the shin ran into the foot as one column)', () => {
+  /** A left lower leg: rings of 8 round (0.1, z 0.03), radius 4 cm, from the ankle joint (y 0.08) up, hung from the calf. */
+  function lowerLeg() {
+    const calf = new Bone()
+    calf.name = 'calf_l'
+    calf.position.set(0.1, 0.5, 0)
+    const foot = new Bone()
+    foot.name = 'foot_l'
+    foot.position.set(0, -0.42, 0)
+    calf.add(foot)
+    const heights = [0.08, 0.08 + ANKLE_SHAPE.from, 0.08 + (ANKLE_SHAPE.from + ANKLE_SHAPE.to) / 2, 0.08 + ANKLE_SHAPE.to, 0.3]
+    const positions: number[] = []
+    const indices: number[] = []
+    for (const y of heights) {
+      for (let k = 0; k < 8; k += 1) positions.push(0.1 + 0.04 * Math.sin((k * Math.PI) / 4), y, 0.03 + 0.04 * Math.cos((k * Math.PI) / 4))
+    }
+    for (let r = 0; r + 1 < heights.length; r += 1) {
+      for (let k = 0; k < 8; k += 1) {
+        const a = r * 8 + k
+        const b = r * 8 + ((k + 1) % 8)
+        indices.push(a, b, a + 8, b, b + 8, a + 8)
+      }
+    }
+    const count = positions.length / 3
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(Array.from({ length: count * 4 }, () => 0), 4))
+    geometry.setAttribute('skinWeight', new Float32BufferAttribute(Array.from({ length: count }, () => [1, 0, 0, 0]).flat(), 4))
+    geometry.setIndex(indices)
+    const mesh = new SkinnedMesh(geometry)
+    mesh.add(calf)
+    mesh.updateMatrixWorld(true)
+    mesh.bind(new Skeleton([calf, foot]))
+    return mesh
+  }
+
+  test('the back of the leg is taken in most halfway up, the front and the ends not at all', () => {
+    const mesh = lowerLeg()
+    const before = Float32Array.from(mesh.geometry.getAttribute('position').array)
+    shapeAnkles(mesh)
+    const after = mesh.geometry.getAttribute('position').array
+    const z = (array: ArrayLike<number>, ring: number, k: number) => array[(ring * 8 + k) * 3 + 2]!
+    // k = 4 is the back of the ring (z 0.03 − 0.04), k = 0 the front.
+    expect(z(after, 2, 4) - z(before, 2, 4)).toBeCloseTo(0.04 * ANKLE_SHAPE.back, 3)
+    expect(z(after, 2, 0)).toBeCloseTo(z(before, 2, 0), 6)
+    for (const ring of [0, 1, 3, 4]) for (let k = 0; k < 8; k += 1) expect(z(after, ring, k)).toBeCloseTo(z(before, ring, k), 6)
   })
 })

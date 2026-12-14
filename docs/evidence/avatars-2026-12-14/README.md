@@ -27,6 +27,7 @@ fashion client would see them.
   before above after, female then male. `bare-side-before-after.jpg`: bare,
   side views and the male shoulders front and back.
 - `after/*-ghost.jpg`, `after/sheet-ghost.jpg`: the Ghost view.
+- `joints-before-after.jpg`: the armpits (female front; male front, three-quarter, back) and ankles (side and back), before above after. `edges-before-after.jpg`: the trousers' waistband and the tee's and vest's hems at 2.5× (`AVATAR_SCALE=5`), each before above after.
 - PNG captures were saved as JPEG (760 px) to keep the folder small.
 
 ## Checklist (before)
@@ -47,22 +48,31 @@ fashion client would see them.
 
 ## Checklist (after)
 
-| Area | Fixed? | What changed |
-| --- | --- | --- |
-| Neck and head join | Left | Nothing reads wrong enough to change; the male's long neck and pointed ears are the model's own shape. |
-| Shoulders, shoulder to arm | **Fixed** | The skin's hand-over from collarbone to upper arm is spread over the shoulder cap (`easeShoulders`): the shoulder rounds into the arm, no corner, no dip (bare-upper, front and back). A slight crease remains at the front of the armpit. |
-| Elbows | **Fixed** | Bent 0.06 rad forward (0.1 brought the tall female's hand over the tee's hem in 3/4: 1.05% skin on cloth, over the e2e's 1%; 0.84% now); straight in a long sleeve (coat, tailored, mixed, hoodie), where the arm is measured into the sleeve. |
-| Wrists and hands | Unchanged | Already relaxed. Hands in the mixed outfit's long cuffs still go whole as before. |
-| Chest and torso depth from the side | **Fixed** | Full depth (`STYLED_FIGURE_DEPTH` 1): chest, back and seat read in profile. |
-| Waist | Fixed with depth | Shape in profile restored. |
-| Hips | Fixed with depth | The seat shows from the side. |
-| Crotch and thigh join | Unchanged | Was clean. |
-| Knees | **Fixed** | Eased 0.09 rad off locked, the ankle kept where every trouser leg falls. |
-| Ankles and feet | **Fixed (feet); left (ankle shape)** | Feet set flat on the floor as at rest, toes turned out 0.1 rad. The ankle's bone and heel shape would need the model re-sculpted (no new model files): left. |
-| Under garments | **Fixed (gown toes); left (pre-existing)** | Flat feet put the toes through the gown's front; a foot mostly under a hem now goes whole. Left as they were: the trousers' jagged waistband edge and small white notches under the vest's and tee's hems (both in `before/` too). |
+| Area | Fixed? | What changed, or why it is left | Picture |
+| --- | --- | --- | --- |
+| Chest and torso depth from the side | **Fixed** | Full depth (`STYLED_FIGURE_DEPTH` 1): chest, back and seat read in profile. | side-before-after, bare-side-before-after |
+| Standing line (plumb) | **Fixed** | Each ankle under its hip (it stood 2.4 cm ahead of it, so the figure leaned back): ear, shoulder, hip, ankle on one line, the red line in `bare-plumb`. | bare-side-before-after, before/after bare-plumb |
+| Knees | **Fixed** | Eased 0.09 rad off locked, the knee 2.1 cm forward of the plumb line: flexed, not swayed back. The calf's curve below the knee is the model's. | after/bare-knees, bare-plumb |
+| Shoulders, shoulder to arm | **Fixed** | `easeShoulders`: the shoulder rounds into the arm, no corner, no dip. | bare-side-before-after (male front, back) |
+| Front of the armpit | **Softened** | `easeArmpits` (4 passes over the armpit's four-bone hand-over): the crease is softer, the female's bandeau notch smaller. A small fold stays where the inner arm meets the chest: 12 passes over a wider region made a notch instead. | joints-before-after (top rows) |
+| Male upper arm from the side | **Left: the model's** | 12.5 cm deep a quarter of the way down, 10.6 cm halfway, against a 26.3 cm torso; 10.9 cm halfway without the shoulder easing, so the easing hasn't widened it. | after/bare-arms |
+| Line low on the male back | **Explained: a shadow** | The arm's cast shadow where the key light only grazes the back: it goes with shadows off. No split vertex or hard normal in either mesh (checked: 0). In the app, with trousers, the dent there is the skin tucked under the trousers' waistband (next rows). | back-line-shadow, back-in-trousers |
+| Elbows | **Fixed** | Bent 0.06 rad forward (0.1 brought the tall female's hand over the tee's hem in 3/4: 1.05% skin on cloth, over the e2e's 1%; 0.84% now); straight in a long sleeve (coat, tailored, mixed, hoodie). | after/bare-arms |
+| Ankles | **Fixed (Achilles); left (ankle bones)** | `shapeAnkles`: the lower leg is taken in behind (up to 30%) and at the sides (10%) above the heel, so the heel stands out under a slimmer ankle. The ankle bones would be one or two vertices of an 8–16-vertex ring: a facet, not a bump. | joints-before-after (bottom rows) |
+| Feet | **Fixed** | Flat on the floor, toes out 0.1 rad. | after/bare-feet |
+| Neck/head, wrists/hands, waist, hips, crotch | Unchanged or fixed with depth | Nothing read wrong. | after/bare-upper, bare-hips |
+| Hems of the vest and tee | **Fixed** | The white notches were hip and thigh triangles crossing the hem, dropped whole for a corner poking through the cloth (83 on the female in the vest). Kept now, as a sleeve's (`hemTriangle`). | edges-before-after |
+| Trousers' waistband | **Fixed (jagged edge); left (narrow band)** | The jagged skin edge was 66 such triangles crossing the waistband upward: kept now. A narrow even dark band stays: the trousers' waist stands off the figure. | edges-before-after (top rows) |
+| Trousers from the side | **Left: the garment's** | A flat tube from the side in Ghost view too, so it is the trousers' model, not the figure: for separate handling. The figure's hips poke up to 6.7 cm through it. | trousers-side-garment |
 
-Every worn garment (13: tee, gown, slip, mixed, coat, suit, hoodie, overall,
-tailored, vest, crop, dress, trousers) was captured on both figures from the
-front, three-quarter, side and back with the old and the new posing, and
-compared side by side: no skin shows through any garment that didn't before.
-Only the five garments above are kept here.
+Every worn garment (13) was captured on both figures from four views with the
+old and new posing on 14 Dec; on 15 Dec the tee, trousers, dress, slip, gown
+and vest again (`after/`), and the tee, trousers and vest at 2.5× for the
+edges (`edges-before-after.jpg`: before is this branch before the hem rule,
+after is with it).
+
+The bare `before/` and `after/` pictures (15 Dec) are both from the lab with
+the studio's shadow bias (`lab.html`, as `StudioStage.tsx`), the before ones
+with the base commit's `styled-figure.ts` and `avatar-geometry.ts` swapped in.
+`bare-pits`, `bare-ankles` and `bare-plumb` are the joint close-ups and the
+plumb line (`capture-lab.mjs`).

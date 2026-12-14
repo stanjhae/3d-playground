@@ -7,6 +7,9 @@
 - **Rounder shoulders:** the corner on top of each shoulder where the arm meets it (the male figure's most of all) and the dip under it are gone; the shoulder now rounds over into the arm.
 - **A relaxed stance:** elbows bend slightly forward (not in a long sleeve, where the forearm keeps the sleeve's line), knees ease a little off locked, and the feet stand flat on the floor, toes turned slightly out, instead of tipping with the leg.
 - **No toes through a floor-length gown:** a foot mostly under a hem is hidden whole, as a hand in a long cuff is.
+- **Upright from the side:** each ankle stands under its hip, so the figure no longer leans back on its feet.
+- **Softer armpits and shaped ankles:** the crease at the front and back of each armpit is eased, and the lower leg narrows above the heel.
+- **Clean edges at hems and waistbands:** no white notches below a vest's or tee's hem, and no jagged skin above the trousers' waistband.
 - Garments sit as before on both figures from every side (13 garments checked); the Ghost view is unchanged. Before and after pictures: `docs/evidence/avatars-2026-12-14/`.
 
 ### Changed (client feedback, 13 Dec: Vote loads faster on a phone)

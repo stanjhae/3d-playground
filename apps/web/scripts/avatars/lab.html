@@ -22,7 +22,7 @@
        *   /scripts/avatars/lab.html?builds=female,male&views=front,threeQuarter,side,back
        *   &focus=0.5 (height in metres to centre on) &span=1.1 (metres shown top to bottom)
        */
-      import { Box3, Color, DirectionalLight, HemisphereLight, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector3, WebGLRenderer, ACESFilmicToneMapping, Mesh, PlaneGeometry, MeshStandardMaterial, PCFSoftShadowMap } from 'three'
+      import { Box3, Color, DirectionalLight, HemisphereLight, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector3, WebGLRenderer, ACESFilmicToneMapping, Mesh, PlaneGeometry, MeshStandardMaterial, BoxGeometry, MeshBasicMaterial, PCFSoftShadowMap } from 'three'
       import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
       import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
       import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -34,6 +34,12 @@
       const focus = Number(params.get('focus') ?? 0.92)
       const span = Number(params.get('span') ?? 2.0)
       const size = Number(params.get('size') ?? 420)
+      // &plumb=1: a thin vertical line through the left ankle joint, at its depth (read from the side views).
+      const plumb = params.get('plumb') === '1'
+      // &pan=0.17: the point looked at, moved this far along +x (the figure's left), for close-ups off the midline.
+      const pan = Number(params.get('pan') ?? 0)
+      // &shadows=0: no shadow map (tells a cast shadow from a mark in the skin).
+      const shadows = params.get('shadows') !== '0'
       const ANGLE = { front: 0, threeQuarter: Math.PI / 4, side: Math.PI / 2, back: Math.PI, otherSide: -Math.PI / 2 }
 
       const draco = new DRACOLoader().setDecoderPath('/draco/')
@@ -46,7 +52,7 @@
       renderer.setSize(size, Math.round(size * 1.4))
       renderer.outputColorSpace = SRGBColorSpace
       renderer.toneMapping = ACESFilmicToneMapping
-      renderer.shadowMap.enabled = true
+      renderer.shadowMap.enabled = shadows
       renderer.shadowMap.type = PCFSoftShadowMap
 
       for (const build of builds) {
@@ -62,6 +68,9 @@
         key.target.position.set(0, 0.95, 0)
         key.castShadow = true
         key.shadow.mapSize.set(2048, 2048)
+        // As the studio's key light (`StudioStage.tsx`).
+        key.shadow.bias = -0.0004
+        key.shadow.normalBias = 0.008
         Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 1.2, bottom: -1.2 })
         scene.add(key, key.target)
         const fill = new DirectionalLight('#e4e8ee', 1.1)
@@ -76,13 +85,20 @@
         const figure = createStyledFigure({ scene: gltf.scene, build })
         scene.add(figure.root)
         window.__lab = { ...(window.__lab ?? {}), [build]: figure }
+        if (plumb) {
+          figure.root.updateMatrixWorld(true)
+          const ankle = figure.root.getObjectByName('foot_l').getWorldPosition(new Vector3())
+          const line = new Mesh(new BoxGeometry(0.002, 1.9, 0.002), new MeshBasicMaterial({ color: '#c0392b' }))
+          line.position.set(0.3, 0.95, ankle.z)
+          scene.add(line)
+        }
 
         const camera = new PerspectiveCamera(26, 1 / 1.4, 0.1, 50)
         const distance = span / 2 / Math.tan((13 * Math.PI) / 180)
         for (const view of views) {
           const a = ANGLE[view] ?? 0
-          camera.position.set(Math.sin(a) * distance, focus, Math.cos(a) * distance)
-          camera.lookAt(0, focus, 0)
+          camera.position.set(pan + Math.sin(a) * distance, focus, Math.cos(a) * distance)
+          camera.lookAt(pan, focus, 0)
           // Rotating the camera, not the figure, keeps the light where the studio has it.
           renderer.render(scene, camera)
           const cell = document.createElement('figure')
