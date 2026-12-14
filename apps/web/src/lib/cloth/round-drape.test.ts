@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'vitest'
 
+import { clothFromPattern } from '../pattern/build-cloth'
 import { placementFor } from '../pattern/place'
+import { SKETCH_EXAMPLES } from '../sketch/examples'
+import { interpretSketch } from '../sketch/interpret'
 import type { PatternPlacement } from '../pattern/pattern-document'
 import { BODY_DEPTH, DRAPE_SHAPE, bodyColliders } from './colliders'
-import { shareSeamNormals } from './drape-job'
-import { DRAPE_ENGINE_LATEST, DRAPE_ENGINE_VERSION } from './solver'
+import { drapeNormals, shareSeamNormals } from './drape-job'
+import { DRAPE_ENGINE_LATEST, DRAPE_ENGINE_VERSION, simulateCloth } from './solver'
 
 /**
  * The round drape body, its pieces' start and its seams' light (client
@@ -37,6 +40,15 @@ describe('the drape body’s depth', () => {
     expect(capsule('flat', 'waist')).toBeUndefined()
   })
 
+  test('round hips end where the legs part, not in a ball between the thighs below the crotch (14 Dec)', () => {
+    const hips = capsule('round', 'hips')
+    const seatBottom = Math.min(hips.a[1], hips.b[1]) - hips.r * hips.s[1]
+    // The sketch reader's crotch is at 0.76 m at most (`MAX_CROTCH_MM`): the seat ends above it.
+    expect(seatBottom).toBeGreaterThan(0.76)
+    // Still as deep, at the hip line.
+    expect(2 * hips.r * hips.s[2]).toBeCloseTo(0.222, 3)
+  })
+
   test('the female build’s bust stands proud of the round chest', () => {
     const colliders = bodyColliders({ build: 'female', shape: 'round' })
     const bust = colliders.find((entry) => entry.name.startsWith('bust'))!
@@ -44,8 +56,8 @@ describe('the drape body’s depth', () => {
     expect(bust.a[2] + bust.r * bust.s[2]).toBeGreaterThan(torso.a[2] + torso.r * BODY_DEPTH.round.torso)
   })
 
-  test('off unless VITE_FLP_ROUND_DRAPE=true: engine 2 then, engine 3 with it; the server accepts either', () => {
-    expect(DRAPE_SHAPE).toBe(import.meta.env.VITE_FLP_ROUND_DRAPE === 'true' ? 'round' : 'flat')
+  test('on unless VITE_FLP_ROUND_DRAPE=false: engine 3 then, engine 2 with it off; the server accepts either', () => {
+    expect(DRAPE_SHAPE).toBe(import.meta.env.VITE_FLP_ROUND_DRAPE === 'false' ? 'flat' : 'round')
     expect(DRAPE_ENGINE_VERSION).toBe(DRAPE_SHAPE === 'round' ? 3 : 2)
     expect(DRAPE_ENGINE_LATEST).toBeGreaterThanOrEqual(DRAPE_ENGINE_VERSION)
   })
@@ -111,16 +123,94 @@ describe('a torso piece’s start', () => {
 })
 
 describe('seams don’t show as creases of light', () => {
-  test('sewn particles share one normal, the average of theirs; the rest keep their own', () => {
-    // Particles 0 and 1 sewn, 2 free; 3, 4 and 5 sewn in a chain (a corner where three pieces meet).
-    const normals = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1])
+  /** Unit normals `degrees` apart, either side of +z, round the y axis. */
+  const apart = (degrees: number) => {
+    const h = (degrees * Math.PI) / 360
+    return [Math.sin(h), 0, Math.cos(h), -Math.sin(h), 0, Math.cos(h)]
+  }
+
+  test('sewn particles that meet smoothly share one normal, the average of theirs; the rest keep their own', () => {
+    // Particles 0 and 1 sewn, 20° apart; 2 free; 3, 4 and 5 sewn in a chain (a corner where three pieces meet).
+    const third = [Math.sin(0.15), Math.cos(0.15) * Math.sin(0.1), Math.cos(0.15) * Math.cos(0.1)]
+    const normals = new Float32Array([...apart(20), 1, 0, 0, ...apart(10), ...third])
     shareSeamNormals(normals, [0, 1, 3, 4, 4, 5])
     const at = (v: number) => [...normals.slice(v * 3, v * 3 + 3)]
     expect(at(0)).toEqual(at(1))
-    expect(at(0)[0]).toBeCloseTo(Math.SQRT1_2, 6)
-    expect(at(2)).toEqual([0, 0, 1])
+    expect(at(0)[2]).toBeCloseTo(1, 6)
+    expect(at(2)).toEqual([1, 0, 0])
     expect(at(3)).toEqual(at(5))
     expect(Math.hypot(...at(3))).toBeCloseTo(1, 6)
-    expect(at(3)[2]).toBeCloseTo(1 / Math.sqrt(3), 6)
   })
+
+  test('where the cloth folds at a seam (more than 60°), each side keeps its own normal; between 30° and 60° they ease', () => {
+    const fold = new Float32Array(apart(100))
+    shareSeamNormals(fold, [0, 1])
+    expect([...fold]).toEqual([...new Float32Array(apart(100))])
+
+    const eased = new Float32Array(apart(45))
+    shareSeamNormals(eased, [0, 1])
+    const angle = (Math.acos(eased[0]! * eased[3]! + eased[1]! * eased[4]! + eased[2]! * eased[5]!) * 180) / Math.PI
+    expect(angle).toBeGreaterThan(5)
+    expect(angle).toBeLessThan(40)
+  })
+
+  /**
+   * Beta evidence, 11 Dec (`side-boxy-tee-round.png`): a scalloped line of
+   * shade down the boxy tee's side seam. Its seam is a real fold, front and
+   * back about 100° apart; their averaged normal pointed about 50° off the
+   * faces beside it (3° on the flat body), and the shading between made the
+   * scallops. The seam's vertices now keep within a few degrees of their faces.
+   */
+  test('on the round body, the boxy tee’s side seam is lit like the cloth beside it', () => {
+    const result = interpretSketch({ sketch: SKETCH_EXAMPLES.find((entry) => entry.id === 'boxy-tee')!.sketch })
+
+    if (!result.ok) {
+      throw new Error(result.message)
+    }
+
+    const built = clothFromPattern({ pattern: result.pattern, colliders: bodyColliders({ shape: 'round' }), shape: 'round' })
+    const x = simulateCloth(built.input, { maxSeconds: 8, selfCollision: 'full' }).positions
+    const tri = built.triangles
+    const normals = drapeNormals({ positions: x, indices: tri, stitches: built.input.stitches, shape: 'round' })
+    const faces = new Map<number, number[]>()
+
+    for (let t = 0; t < tri.length; t += 3) {
+      for (let k = 0; k < 3; k += 1) {
+        faces.set(tri[t + k]!, [...(faces.get(tri[t + k]!) ?? []), t])
+      }
+    }
+
+    // How far a vertex's normal is from the faces round it, at worst.
+    const offFaces = (v: number) => {
+      let worst = 0
+
+      for (const t of faces.get(v) ?? []) {
+        const [a, b, c] = [tri[t]! * 3, tri[t + 1]! * 3, tri[t + 2]! * 3]
+        const u = [x[b]! - x[a]!, x[b + 1]! - x[a + 1]!, x[b + 2]! - x[a + 2]!]
+        const w = [x[c]! - x[a]!, x[c + 1]! - x[a + 1]!, x[c + 2]! - x[a + 2]!]
+        const n = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!]
+        const dot = (n[0]! * normals[v * 3]! + n[1]! * normals[v * 3 + 1]! + n[2]! * normals[v * 3 + 2]!) / (Math.hypot(n[0]!, n[1]!, n[2]!) || 1)
+        worst = Math.max(worst, (Math.acos(Math.max(-1, Math.min(1, dot))) * 180) / Math.PI)
+      }
+
+      return worst
+    }
+
+    // The side seams, between the hem and the underarm.
+    const side: number[] = []
+    const stitches = built.input.stitches
+
+    for (let k = 0; k < stitches.length; k += 1) {
+      const v = stitches[k]!
+
+      if (x[v * 3 + 1]! > 0.8 && x[v * 3 + 1]! < 1.15 && Math.abs(x[v * 3]!) > 0.12) {
+        side.push(v)
+      }
+    }
+
+    expect(side.length).toBeGreaterThan(40)
+    const mean = side.reduce((sum, v) => sum + offFaces(v), 0) / side.length
+    // 52° before; the flat body's 3°.
+    expect(mean).toBeLessThan(10)
+  }, 30_000)
 })
