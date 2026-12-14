@@ -244,16 +244,97 @@ function between(flat: FlatOutline, start: number, end: number): Point2[] {
   return out
 }
 
+/**
+ * How much stiffer a seam is to bend than the cloth either side: the two
+ * seam allowances lie under it, stitched through. At 4 the boxy tee's side
+ * seam bends no more sharply than the cloth beside it (its normals 8.7°
+ * off their faces, the cloth's 7.3°); at the cloth's own stiffness it was
+ * still the sharpest bend there (11.4°).
+ */
+export const SEAM_BEND_STIFFNESS = 4
+
+/**
+ * Bending across a seam, as within a piece: for each stitch-to-stitch edge
+ * of the seam, a link between the two triangles' far vertices, as long as
+ * they are apart with the two pieces laid flat edge to edge. Without these
+ * a seam is a free hinge: a boxy tee's front and back each hang flat and
+ * meet at the side like a paper bag's, about 110° apart, a hard line down
+ * the seam, and a shorts leg hangs as a flat slab, pointed at each seam
+ * (14 Dec). They come in once the seams are sewn (`ClothInput.late`):
+ * a skirt's or trousers' pieces start flat in front of and behind the
+ * hips, folded right over at every seam, and bending there from the start
+ * twisted a shorts leg round. `a` and `b` are the seam's particles, paired
+ * in order.
+ */
+function seamBendLinks({
+  a,
+  b,
+  acrossEdge,
+  flat,
+  links,
+  rest,
+  compliance,
+  bend,
+}: {
+  a: readonly number[]
+  b: readonly number[]
+  acrossEdge: ReadonlyMap<string, number>
+  flat: readonly number[]
+  links: number[]
+  rest: number[]
+  compliance: number[]
+  bend: (particle: number) => number
+}) {
+  const far = (p: number, q: number) => acrossEdge.get(p < q ? `${p},${q}` : `${q},${p}`)
+  // Along the edge p→q, and out from it, of vertex o: millimetres on its piece.
+  const foot = (p: number, q: number, o: number) => {
+    const ex = flat[q * 2]! - flat[p * 2]!
+    const ey = flat[q * 2 + 1]! - flat[p * 2 + 1]!
+    const length = Math.hypot(ex, ey) || 1
+    const ox = flat[o * 2]! - flat[p * 2]!
+    const oy = flat[o * 2 + 1]! - flat[p * 2 + 1]!
+    return { along: (ox * ex + oy * ey) / length, out: Math.abs(ox * ey - oy * ex) / length, length }
+  }
+
+  for (let k = 0; k + 1 < a.length; k += 1) {
+    const [pa, qa, pb, qb] = [a[k]!, a[k + 1]!, b[k]!, b[k + 1]!]
+
+    // A seam's end sewn to a point (both stitches on one particle) has no edge.
+    if (pa === qa || pb === qb) {
+      continue
+    }
+
+    const oa = far(pa, qa)
+    const ob = far(pb, qb)
+
+    if (oa === undefined || ob === undefined || oa === ob) {
+      continue
+    }
+
+    const sa = foot(pa, qa, oa)
+    const sb = foot(pb, qb, ob)
+    // Laid flat across the seam, each edge scaled to their mean length.
+    const scale = (sa.length + sb.length) / 2
+    const along = (sa.along / sa.length - sb.along / sb.length) * scale
+    links.push(oa, ob)
+    rest.push(Math.hypot(along, sa.out + sb.out) / 1000)
+    compliance.push((bend(oa) + bend(ob)) / 2 / SEAM_BEND_STIFFNESS)
+  }
+}
+
 export function buildCloth({
   pieces,
   seams,
   colliders,
   spacing = DEFAULT_SPACING_MM,
+  bendAcross,
 }: {
   pieces: readonly ClothPiece[]
   seams: readonly ClothSeam[]
   colliders: readonly Capsule[]
   spacing?: number
+  /** Seams (ids) whose cloth bends across them as it does either side (`seamBendLinks`); none when unset. */
+  bendAcross?: ReadonlySet<string>
 }): BuiltCloth {
   const byId = new Map(pieces.map((piece) => [piece.id, piece]))
   const cornerOf = (piece: ClothPiece, id: string) => {
@@ -316,6 +397,8 @@ export function buildCloth({
   const thickness: number[] = []
   const triangles: number[] = []
   const links: number[] = []
+  /** Each outline edge (`low,high` particle) to the vertex of its triangle across from it. */
+  const acrossEdge = new Map<string, number>()
   const rest: number[] = []
   const compliance: number[] = []
   /** Links (by index) that only resist stretch: the cloth by a gathered edge. */
@@ -451,6 +534,14 @@ export function buildCloth({
       }
     }
 
+    // An outline edge's one triangle: the vertex across it, for bending across a seam.
+    for (const [key, opposite] of edgeTris) {
+      if (opposite.length === 1) {
+        const [i, j] = key.split(',').map(Number) as [number, number]
+        acrossEdge.set(`${base + i},${base + j}`, base + opposite[0]!)
+      }
+    }
+
     // Stretch links first, then bending, each in a fixed order.
     const keys = [...edgeTris.keys()].sort()
     const bendPairs = new Set<string>()
@@ -487,6 +578,8 @@ export function buildCloth({
   })
 
   const stitches: number[] = []
+  // Links after this come in once the seams are sewn (`ClothInput.late`).
+  const lateFrom = links.length / 2
 
   for (const seam of seams) {
     const a = seamParticles.get(`${seam.id}:a`)
@@ -500,6 +593,10 @@ export function buildCloth({
 
       for (let k = 0; k < a.length; k += 1) {
         stitches.push(a[k]!, b[b.length - 1 - k]!)
+      }
+
+      if (bendAcross?.has(seam.id)) {
+        seamBendLinks({ a, b: [...b].reverse(), acrossEdge, flat, links, rest, compliance, bend: (particle) => pieces[pieceOf[particle]!]!.bendCompliance })
       }
 
       continue
@@ -541,6 +638,8 @@ export function buildCloth({
       holdY: holdY.some((y) => Number.isFinite(y)) ? Float64Array.from(holdY) : undefined,
       // Only an eased seam with a stated ease sends these; the rest drape as before.
       ...(slack.length > 0 ? { slack: Uint32Array.from(slack) } : {}),
+      // Only bending across seams sends this; every other drape solves as before.
+      ...(links.length / 2 > lateFrom ? { late: { from: lateFrom, to: links.length / 2 } } : {}),
       // Cloth collides with cloth.
       triangles: Uint32Array.from(triangles),
       clothThickness: Float64Array.from(thickness),
@@ -636,5 +735,8 @@ export function clothFromPattern({
     }
   })
 
-  return buildCloth({ pieces, seams: pattern.seams, colliders, spacing })
+  // On the round body (engine 4) a plain seam bends like the cloth either
+  // side of it, once it is sewn (`seamBendLinks`).
+  const bendAcross = shape === 'round' ? new Set(pattern.seams.filter((seam) => seam.kind === 'sew' && !seam.chain).map((seam) => seam.id)) : undefined
+  return buildCloth({ pieces, seams: pattern.seams, colliders, spacing, bendAcross })
 }

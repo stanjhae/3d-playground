@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed (review of the round drape, 15 Dec)
+- **A drawn skirt's, dress's, shorts' or trousers' hem no longer drops to a point at the side seam:** the hem is curved to meet each seam square, as a pattern cutter would, so it hangs level all round. Only new drawings change; a saved design keeps its pattern.
+- **A boxy tee's side seam no longer shows as a hard line down the side,** and a shorts leg hangs round rather than as a flat slab pointed at its seams, on the round body: the cloth bends across a seam as it does either side of it.
+
 ### Changed (client feedback, 11 Dec clip 11: drawn garments look flat from the side)
 - **Garments made from a pattern drape on a rounder body by default:** Draw a garment, Pattern build and the pattern templates hang on a dress form with a 20 cm deep chest, 22 cm deep hips and a 71 cm waist between, instead of a body 12 cm deep, so they have depth from the side. `VITE_FLP_ROUND_DRAPE=false` goes back to the flat body.
 - **Existing designs look as they did:** a design keeps the drape it was stored with until it is draped again (an edit). Publish, the share page and every download work with either.

@@ -199,7 +199,7 @@ export function shareSeamNormals(normals: Float32Array, stitches: ArrayLike<numb
   return normals
 }
 
-/** A finished drape's normals: smooth, and on the round body (engine 3) shared across seams that run smoothly. */
+/** A finished drape's normals: smooth, and on the round body (engine 4) shared across seams that run smoothly. */
 export function drapeNormals({
   positions,
   indices,

@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest'
 
 import { type DrapeShape, bodyColliders } from '../cloth/colliders'
 import { simulateCloth } from '../cloth/solver'
+import { flattenOutline } from '../pattern/bezier'
 import { clothFromPattern } from '../pattern/build-cloth'
+import { expandPieces } from '../pattern/mirror'
 import type { CanonicalPattern } from '../pattern/pattern-document'
 import { SKETCH_EXAMPLES } from './examples'
 import { fuzzSketch, mulberry32 } from './fuzz-sketches'
@@ -224,4 +226,91 @@ describe('on the round drape body, sketched garments have depth from the side', 
     const round = drapeChecks(result.pattern, 'round')
     expect(round.chestDepth - flat.chestDepth).toBeGreaterThan(0.04)
   }, 30_000)
+})
+
+/**
+ * How far a hem's seam point hangs below the hem 5–12 cm either side of it,
+ * metres, at the worst seam: the V a seam makes when the hem isn't trued.
+ */
+function hemDropAtSeams(pattern: CanonicalPattern, shape: DrapeShape) {
+  const built = clothFromPattern({ pattern, colliders: bodyColliders({ shape }), shape })
+  const x = simulateCloth(built.input, { maxSeconds: 8 }).positions
+  // Each piece's hem, flattened: segments between its hem points, millimetres.
+  const hems = expandPieces({ pattern }).map((piece) => {
+    const flat = flattenOutline({ outline: piece.outline })
+    const hem = new Set(piece.roles?.hem ?? [])
+    const segments: [number, number, number, number][] = []
+
+    piece.outline.forEach((point, index) => {
+      const next = piece.outline[(index + 1) % piece.outline.length]!
+
+      if (!hem.has(point.id) || !hem.has(next.id)) {
+        return
+      }
+
+      const to = index + 1 === piece.outline.length ? flat.points.length : flat.corners[index + 1]!
+
+      for (let k = flat.corners[index]!; k < to; k += 1) {
+        const [a, b] = [flat.points[k]!, flat.points[(k + 1) % flat.points.length]!]
+        segments.push([a[0], a[1], b[0], b[1]])
+      }
+    })
+
+    return segments
+  })
+  const onHem = Array.from({ length: built.pieceOf.length }, (_, i) =>
+    hems[built.pieceOf[i]!]!.some(([ax, ay, bx, by]) => {
+      const [px, py] = [built.flat[i * 2]!, built.flat[i * 2 + 1]!]
+      const [vx, vy] = [bx - ax, by - ay]
+      const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)))
+      return Math.hypot(px - ax - vx * t, py - ay - vy * t) < 1
+    }),
+  )
+  const stitches = built.input.stitches
+  let worst = -Infinity
+
+  for (let k = 0; k < stitches.length; k += 2) {
+    const seam = stitches[k]!
+
+    if (!onHem[seam]) {
+      continue
+    }
+
+    let sum = 0
+    let count = 0
+
+    for (let i = 0; i < onHem.length; i += 1) {
+      const away = Math.hypot(x[i * 3]! - x[seam * 3]!, x[i * 3 + 2]! - x[seam * 3 + 2]!)
+
+      if (onHem[i] && away > 0.05 && away < 0.12) {
+        sum += x[i * 3 + 1]!
+        count += 1
+      }
+    }
+
+    if (count > 0) {
+      worst = Math.max(worst, sum / count - x[seam * 3 + 1]!)
+    }
+  }
+
+  return worst
+}
+
+describe('a sketched hem hangs level where it meets a seam', () => {
+  // Before the hems were trued (14 Dec) the seam point hung 13–38 mm below
+  // the hem beside it: a V at the flared skirt's sides, the dress's, the
+  // shorts' and trousers' outseams.
+  for (const id of ['flared-skirt', 'a-line-dress', 'shorts', 'straight-trousers']) {
+    test(`${id}, on either drape body`, () => {
+      const result = interpretSketch({ sketch: SKETCH_EXAMPLES.find((entry) => entry.id === id)!.sketch })
+
+      if (!result.ok) {
+        throw new Error(result.message)
+      }
+
+      for (const shape of ['flat', 'round'] as const) {
+        expect(hemDropAtSeams(result.pattern, shape), shape).toBeLessThan(0.012)
+      }
+    }, 60_000)
+  }
 })

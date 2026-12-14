@@ -1,5 +1,5 @@
 import { FIGURE } from './figure.ts'
-import { WRAP } from './interpret.ts'
+import { WRAP, untrueHems } from './interpret.ts'
 import { expandPieces } from '../pattern/mirror.ts'
 import type { CanonicalPattern, PatternPoint } from '../pattern/pattern-document.ts'
 import type { SketchPoint } from './path.ts'
@@ -17,7 +17,8 @@ import { type Sketch, sketchHalves } from './sketch.ts'
 const ARM_DROP = 0.34
 
 export function sketchFromPattern({ pattern }: { pattern: CanonicalPattern }): Sketch | null {
-  const pieces = expandPieces({ pattern })
+  // The hems as drawn, before the sketch reader trued them to their seams.
+  const pieces = expandPieces({ pattern: { ...pattern, pieces: untrueHems({ pieces: pattern.pieces, seams: pattern.seams }) } })
   const upper = pieces.filter((piece) => piece.place.anchor === 'front')
   const lower = pieces.filter((piece) => piece.place.anchor === 'hip-front')
 
