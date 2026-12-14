@@ -63,13 +63,17 @@ fashion client would see them.
 | Neck/head, wrists/hands, waist, hips, crotch | Unchanged or fixed with depth | Nothing read wrong. | after/bare-upper, bare-hips |
 | Hems of the vest and tee | **Fixed** | The white notches were hip and thigh triangles crossing the hem, dropped whole for a corner poking through the cloth (83 on the female in the vest). Kept now, as a sleeve's (`hemTriangle`). | edges-before-after |
 | Trousers' waistband | **Fixed (jagged edge); left (narrow band)** | The jagged skin edge was 66 such triangles crossing the waistband upward: kept now. A narrow even dark band stays: the trousers' waist stands off the figure. | edges-before-after (top rows) |
+| Other garments' edges (15 Dec) | **Checked; one fixed** | The same hem rule at first kept thigh triangles poking 2–3.5 cm out through the suit's shorts: a dark mark on the back of the female's thigh (`garments/suit-thigh-through-shorts.jpg`). Now a triangle on the hips is kept only when what pokes lies under the cloth (0 mm out: every one on the tee, vest, trousers and the 10 others); the suit's and the dress's deeper ones go, as before. The hoodie's white notches below its hem went with the vest's. | garments/*-before-after.jpg |
 | Trousers from the side | **Left: the garment's** | A flat tube from the side in Ghost view too, so it is the trousers' model, not the figure: for separate handling. The figure's hips poke up to 6.7 cm through it. | trousers-side-garment |
 
 Every worn garment (13) was captured on both figures from four views with the
 old and new posing on 14 Dec; on 15 Dec the tee, trousers, dress, slip, gown
 and vest again (`after/`), and the tee, trousers and vest at 2.5× for the
 edges (`edges-before-after.jpg`: before is this branch before the hem rule,
-after is with it).
+after is with it). `garments/` has the other seven (mixed, coat, suit,
+hoodie, overall, tailored, crop) and the dress, base commit above this
+branch on the merged head, both figures, four views (the base capture has
+no male 3/4 of the crop).
 
 The bare `before/` and `after/` pictures (15 Dec) are both from the lab with
 the studio's shadow bias (`lab.html`, as `StudioStage.tsx`), the before ones

@@ -930,7 +930,7 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
   const kept: number[] = []
   for (let t = 0; t + 2 < drawn.length; t += 3) {
     const corners = [drawn[t], drawn[t + 1], drawn[t + 2]]
-    if (!corners.some((corner) => poking[corner]) || hemTriangle({ corners, poking, covered, region, height: (i) => sunk[i * 3 + 1] })) kept.push(...corners)
+    if (!corners.some((corner) => poking[corner]) || hemTriangle({ corners, poking, covered, region, height: (i) => sunk[i * 3 + 1], through: still.depth })) kept.push(...corners)
   }
   drawIndex(body, kept)
   // Under a bodice the base layer's top loses its sides, which only showed through the armhole.
@@ -1039,7 +1039,10 @@ export function wholeHands({
  * thigh poking through a vest's or tee's hem opened notches onto the back's
  * inside below the front hem (audit, 15 Dec). On the hips, one crossing a
  * waistband from bare skin above it is kept too: left out, the skin over the
- * trousers' waistband ended in teeth onto their inside.
+ * trousers' waistband ended in teeth onto their inside. Only where what
+ * pokes lies under the cloth (found by the seam probe, `through` 0): a thigh
+ * through a trouser leg or a skirt (2–3.5 cm out, under the suit's shorts)
+ * would show on the cloth, so that triangle still goes.
  */
 export function hemTriangle({
   corners,
@@ -1047,6 +1050,7 @@ export function hemTriangle({
   covered,
   region,
   height,
+  through,
 }: {
   corners: readonly number[]
   poking: ArrayLike<number>
@@ -1054,11 +1058,14 @@ export function hemTriangle({
   region: readonly SkinRegion[]
   /** Each vertex's height, posed (metres). */
   height: (vertex: number) => number
+  /** How far each vertex pokes out through the cloth (metres); 0 under it. */
+  through?: ArrayLike<number>
 }) {
   const arm = corners.every((corner) => region[corner] === 'arm')
   const hips = corners.every((corner) => region[corner] === 'leg' || region[corner] === 'torso') && corners.some((corner) => region[corner] === 'leg')
   if (!arm && !hips) return false
   const pokes = corners.filter((corner) => poking[corner])
+  if (hips && through && pokes.some((corner) => through[corner] > 0)) return false
   const lowest = Math.min(...pokes.map(height))
   const highest = Math.max(...pokes.map(height))
   const bare = corners.filter((corner) => !poking[corner] && !covered[corner])

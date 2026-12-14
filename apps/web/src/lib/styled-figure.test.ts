@@ -114,6 +114,15 @@ describe('hemTriangle (beta audit, 10 Dec: white notches below a sleeve’s hem)
     expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['leg', 'torso', 'torso'], height: (i) => heights[i]! })).toBe(true)
     expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['torso', 'torso', 'torso'], height: (i) => heights[i]! })).toBe(false)
   })
+
+  test('a thigh poking out through a trouser leg goes, so it doesn’t show on the cloth (the suit’s shorts, 15 Dec)', () => {
+    const heights = [0.63, 0.6, 0.6]
+    const region: SkinRegion[] = ['leg', 'leg', 'leg']
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region, height: (i) => heights[i]!, through: [0, 0, 0] })).toBe(true)
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region, height: (i) => heights[i]!, through: [0.03, 0, 0] })).toBe(false)
+    // A sleeve's rule is unchanged.
+    expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: arm, height: (i) => [0.9, 0.85, 0.87][i]!, through: [0.03, 0, 0] })).toBe(true)
+  })
 })
 
 describe('kneeOnBend and legReach (audit, 14 Dec: locked knees)', () => {
