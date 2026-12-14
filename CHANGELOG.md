@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Checked (14 Dec: four events missing from PostHog)
+- **`landing_demo_used`, `landing_cta_clicked`, `draw_on_orbit` and `sketch_refused` are sent:** reproduced on beta and on a production build, each leaves in PostHog's batch with its property, and PostHog accepts it. No code change: they shipped on 12 Dec, and no visitor had done these things since. `e2e/posthog-delivery.spec.ts` checks what a production build sends (opt-in, with every PostHog request intercepted), and `docs/analytics.md` notes that posthog-js sends nothing from an automated browser.
+
 ### Changed (client feedback, 13 Dec: Vote loads faster on a phone)
 - **Vote's pictures come from Vercel's edge:** a listed design's pictures are kept at the edge for up to 5 minutes instead of being fetched from the server every time, so the first tile shows sooner. Unpublishing, republishing, switching to link-only, deleting the design or the account takes them off the edge at once; whatever is not purged is gone within 5 minutes. Link-only and private designs' pictures are never cached, and a viewer's browser keeps no copy it may reuse. On a local production build with beta-like server times, the Vote page's LCP on a throttled phone went from 2.77 s to 2.38 s (median of 5).
 - **A picture replaced in storage behind the app** is still never shown: a cached copy is the checked original until it expires, at most 5 minutes later, and any request the cache can't answer is refused at once. The hosted check now tests both (it failed on beta after the edge cache came in, because the cached original answered its request).
