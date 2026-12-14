@@ -3,6 +3,15 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 14 Dec 2026: the styled figures' joints and depth (item 6.4)
+
+**Decided by:** owner (not waiting for the client to name joints: audit every one).
+
+- **Full depth (`STYLED_FIGURE_DEPTH` 0.86 → 1).** The shallow figure was there so pattern-draped garments sat over it; the skin cover (`coverSkin`) already sinks or leaves out any skin a garment doesn't reach, and on all 13 garments, both figures, four views, nothing new showed through. The procedural body and the per-garment tables in `avatar-geometry.ts` (`MODEL_SHOULDER_LIFT`, `MODEL_ARM_POSE`, `MODEL_LEG_POSE`) are measured against the procedural body, not the styled figure, so their numbers don't change and `avatars.test.ts` passes unchanged.
+- **Shoulders by weights, not by the collarbone.** Turning the collarbone with the arm was tried (14% and 30% of the arm's drop): with the arm's joint held where the sleeves hang, it pulled a ridge over the shoulder. Instead the skin's hand-over from collarbone to upper arm is spread over the shoulder cap at load (`easeShoulders`, the figure's own copy of the weights, once per model).
+- **Slight bends, kept small.** Elbow 0.1 rad (0.17 put the hand's shadow on the thigh and pulled hands out of long cuffs; long sleeves stay straight, `ArmPose.longSleeve`), knee 0.09 rad, toes out 0.1 rad. Feet are set flat as at rest; that dropped the toes into the gown's hem, so feet are now measured like hands (`FOOT_HIDDEN_SHARE` 0.2, between the trousers' 5–7% and the gown's 31–36%).
+- **No new model files.** All of it is at runtime; the GLBs and their bytes are unchanged. Ankle bones and heel shape are in the model and left as they are.
+
 ## 13 Dec 2026: listed designs' pictures are cached at Vercel's edge, purged on unpublish
 
 **Decided by:** owner ("cache them at the edge and purge on unpublish"), for the client's Vote page on an Android phone (LCP target 2.5 s). **Supersedes, for pictures only,** "public media are never cached" (31 Oct, #183).

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed (client feedback, 11 Dec, item 6.4: the figure's joints and body shape)
+- **The studio figures read as bodies from the side:** both are drawn at their full front-to-back depth again, not 14% shallower, so chest, back, waist and seat have their shape in profile instead of a flat board.
+- **Rounder shoulders:** the corner on top of each shoulder where the arm meets it (the male figure's most of all) and the dip under it are gone; the shoulder now rounds over into the arm.
+- **A relaxed stance:** elbows bend slightly forward (not in a long sleeve, where the forearm keeps the sleeve's line), knees ease a little off locked, and the feet stand flat on the floor, toes turned slightly out, instead of tipping with the leg.
+- **No toes through a floor-length gown:** a foot mostly under a hem is hidden whole, as a hand in a long cuff is.
+- Garments sit as before on both figures from every side (13 garments checked); the Ghost view is unchanged. Before and after pictures: `docs/evidence/avatars-2026-12-14/`.
+
 ### Changed (client feedback, 13 Dec: Vote loads faster on a phone)
 - **Vote's pictures come from Vercel's edge:** a listed design's pictures are kept at the edge for up to 5 minutes instead of being fetched from the server every time, so the first tile shows sooner. Unpublishing, republishing, switching to link-only, deleting the design or the account takes them off the edge at once; whatever is not purged is gone within 5 minutes. Link-only and private designs' pictures are never cached, and a viewer's browser keeps no copy it may reuse. On a local production build with beta-like server times, the Vote page's LCP on a throttled phone went from 2.77 s to 2.38 s (median of 5).
 - **A picture replaced in storage behind the app** is still never shown: a cached copy is the checked original until it expires, at most 5 minutes later, and any request the cache can't answer is refused at once. The hosted check now tests both (it failed on beta after the edge cache came in, because the cached original answered its request).

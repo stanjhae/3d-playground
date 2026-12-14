@@ -1,6 +1,7 @@
+import { Bone, BufferGeometry, Float32BufferAttribute, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { HAND_HIDDEN_SHARE, hemTriangle, type SkinRegion, skinRegionForBone, wholeHands } from './styled-figure'
+import { easeShoulders, FOOT_HIDDEN_SHARE, HAND_HIDDEN_SHARE, hemTriangle, KNEE_BEND, kneeOnBend, legReach, type SkinRegion, skinRegionForBone, wholeHands } from './styled-figure'
 
 /** Ten hand vertices a side, then an arm's and the torso's. */
 function skin() {
@@ -56,6 +57,28 @@ describe('wholeHands', () => {
   test('the rig names its hand and finger bones as hands', () => {
     for (const name of ['hand_l', 'index_01_r', 'thumb_02_l', 'pinky_03_r']) expect(skinRegionForBone(name)).toBe('hand')
   })
+  test('a foot under a floor-length hem goes whole; one under a trouser hem stays (audit, 14 Dec: toes through a gown)', () => {
+    const region: SkinRegion[] = [...Array<SkinRegion>(10).fill('foot'), ...Array<SkinRegion>(10).fill('foot')]
+    const side: ('l' | 'r')[] = [...Array<'l'>(10).fill('l'), ...Array<'r'>(10).fill('r')]
+    const inside = new Uint8Array(20)
+    const covered = new Uint8Array(20)
+    // The gown holds a third of the left foot; a trouser hem a tenth of the right.
+    inside.fill(1, 0, 3)
+    inside.fill(1, 10, 11)
+    wholeHands({ region, side, inside, covered, part: 'foot' })
+    expect(Array.from(covered.subarray(0, 10))).toEqual(Array(10).fill(1))
+    expect(Array.from(covered.subarray(10))).toEqual(Array(10).fill(0))
+    expect(FOOT_HIDDEN_SHARE).toBeGreaterThan(0.07)
+    expect(FOOT_HIDDEN_SHARE).toBeLessThan(0.31)
+  })
+
+  test('the rig names its foot bones as feet, and hands are decided apart from them', () => {
+    for (const name of ['foot_l', 'ball_r']) expect(skinRegionForBone(name)).toBe('foot')
+    const region: SkinRegion[] = ['foot', 'foot', 'hand', 'hand']
+    const covered = new Uint8Array(4)
+    wholeHands({ region, side: ['l', 'l', 'l', 'l'], inside: new Uint8Array([1, 1, 0, 0]), covered })
+    expect(Array.from(covered)).toEqual([0, 0, 0, 0])
+  })
 })
 
 describe('hemTriangle (beta audit, 10 Dec: white notches below a sleeve’s hem)', () => {
@@ -78,5 +101,101 @@ describe('hemTriangle (beta audit, 10 Dec: white notches below a sleeve’s hem)
     const heights = [1.3, 1.2, 1.25]
     expect(hemTriangle({ corners: [0, 1, 2], poking, covered, region: ['arm', 'torso', 'arm'], height: (i) => heights[i]! })).toBe(false)
     expect(hemTriangle({ corners: [0, 1, 2], poking, covered: [1, 1, 1], region: arm, height: (i) => heights[i]! })).toBe(false)
+  })
+})
+
+describe('kneeOnBend and legReach (audit, 14 Dec: locked knees)', () => {
+  const hip = new Vector3(0.1, 0.95, 0)
+  const toAnkle = new Vector3(-0.02, -1, 0).normalize()
+
+  test('a straight leg reaches its whole length, a bent one a little less', () => {
+    expect(legReach({ thighLength: 0.45, calfLength: 0.45, bend: 0 })).toBeCloseTo(0.9, 6)
+    const bent = legReach({ thighLength: 0.45, calfLength: 0.45, bend: KNEE_BEND })
+    expect(bent).toBeLessThan(0.9)
+    // Slight: the foot lifts by about a millimetre.
+    expect(0.9 - bent).toBeLessThan(0.002)
+  })
+
+  test('the knee sits forward of the hip-to-ankle line, each bone its own length', () => {
+    const knee = kneeOnBend({ hip, toAnkle, thighLength: 0.42, calfLength: 0.46, bend: KNEE_BEND })
+    const ankle = hip.clone().addScaledVector(toAnkle, legReach({ thighLength: 0.42, calfLength: 0.46, bend: KNEE_BEND }))
+    expect(knee.distanceTo(hip)).toBeCloseTo(0.42, 6)
+    expect(knee.distanceTo(ankle)).toBeCloseTo(0.46, 6)
+    expect(knee.z).toBeGreaterThan(0.01)
+    expect(knee.z).toBeLessThan(0.03)
+    // The angle between thigh and calf is the bend.
+    const thigh = knee.clone().sub(hip).normalize()
+    const calf = ankle.clone().sub(knee).normalize()
+    expect(Math.acos(thigh.dot(calf))).toBeCloseTo(KNEE_BEND, 6)
+  })
+})
+
+describe('easeShoulders (audit, 14 Dec: a corner on top of the shoulder)', () => {
+  /** A strip of skin across the top of a left shoulder (joint at x 0.215, y 1.44), handed from collarbone to upper arm at x 0.24. */
+  function shoulder() {
+    const spine = new Bone()
+    spine.name = 'spine_03'
+    spine.position.set(0, 1.3, 0)
+    const clavicle = new Bone()
+    clavicle.name = 'clavicle_l'
+    clavicle.position.set(0.03, 0.18, 0.05)
+    const upper = new Bone()
+    upper.name = 'upperarm_l'
+    upper.position.set(0.185, -0.04, -0.05)
+    spine.add(clavicle)
+    clavicle.add(upper)
+    const xs = Array.from({ length: 16 }, (_, i) => 0.1 + i * 0.015)
+    const positions: number[] = []
+    const indices: number[] = []
+    const weights: number[] = []
+    const bones: number[] = []
+    // Two rows: the cap (above the joint), and the armpit (below it).
+    for (const y of [1.48, 1.36]) {
+      for (const x of xs) {
+        positions.push(x, y, 0)
+        const onArm = x >= 0.24
+        bones.push(onArm ? 2 : 1, 0, 0, 0)
+        weights.push(1, 0, 0, 0)
+      }
+    }
+    for (let i = 0; i + 1 < xs.length; i += 1) indices.push(i, i + 1, i + xs.length, i + 1, i + xs.length + 1, i + xs.length)
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(bones, 4))
+    geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
+    geometry.setIndex(indices)
+    const mesh = new SkinnedMesh(geometry)
+    mesh.add(spine)
+    mesh.updateMatrixWorld(true)
+    mesh.bind(new Skeleton([spine, clavicle, upper]))
+    return { mesh, count: xs.length }
+  }
+
+  /** Each vertex's share hanging from the upper arm (bone 2). */
+  function armShare(mesh: SkinnedMesh) {
+    const index = mesh.geometry.getAttribute('skinIndex')
+    const weight = mesh.geometry.getAttribute('skinWeight')
+    return Array.from({ length: index.count }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + (index.getComponent(i, k) === 2 ? weight.getComponent(i, k) : 0), 0))
+  }
+
+  test('the cap hands over from collarbone to upper arm by degrees, not in one step', () => {
+    const { mesh, count } = shoulder()
+    easeShoulders(mesh)
+    const cap = armShare(mesh).slice(0, count)
+    // Still collarbone by the neck, upper arm out along the arm, and in order between.
+    expect(cap[0]).toBeLessThan(0.05)
+    expect(cap[count - 1]).toBeGreaterThan(0.6)
+    for (let i = 1; i < count; i += 1) expect(cap[i]).toBeGreaterThanOrEqual(cap[i - 1] - 1e-6)
+    // Spread: some skin inside the old hand-over turns a little with the arm, some outside it holds back a little.
+    expect(cap.filter((share) => share > 0.05 && share < 0.95).length).toBeGreaterThanOrEqual(3)
+  })
+
+  test('each vertex still hangs wholly from its bones, and the armpit is left as built', () => {
+    const { mesh, count } = shoulder()
+    easeShoulders(mesh)
+    const weight = mesh.geometry.getAttribute('skinWeight')
+    for (let i = 0; i < weight.count; i += 1) expect([0, 1, 2, 3].reduce((sum, k) => sum + weight.getComponent(i, k), 0)).toBeCloseTo(1, 5)
+    const armpit = armShare(mesh).slice(count)
+    expect(armpit).toEqual(Array.from({ length: count }, (_, i) => (0.1 + i * 0.015 >= 0.24 ? 1 : 0)))
   })
 })

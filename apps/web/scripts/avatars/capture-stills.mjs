@@ -4,6 +4,9 @@
  * avatar-cover.test.ts).
  *
  *   node scripts/avatars/capture-stills.mjs http://localhost:5188 <out dir> [garment,…] [avatar,…] [view,…]
+ *
+ * A view is a Camera rail label (Front, 3/4, Back, …) or a camera preset's id
+ * (front, threeQuarter, back, left, right: `left` and `right` are the side views).
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +26,8 @@ const browser = await puppeteer.launch({
   args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'],
 })
 const page = await browser.newPage()
+// No turntable: the views stay where they are put.
+await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
 await page.setViewport({ width: 1366, height: 768, deviceScaleFactor: 2 })
 page.on('pageerror', (error) => console.error('page error:', error.message))
 await page.goto(`${base}/create?step=share`, { waitUntil: 'networkidle2' })
@@ -40,9 +45,11 @@ for (const garmentId of GARMENTS) {
         if (store.garmentId !== garmentId) store.setGarmentId({ garmentId })
         useEditorStore.getState().setCreateStep({ createStep: 'share' })
         useEditorStore.getState().setAvatarId({ avatarId })
-        // Through the Avatar rail's own control (the store's module may be a newer copy after an edit).
+        // Through the Avatar rail's own control where it shows, else its store.
         const label = display === 'ghost' ? 'Ghost' : 'Figure'
-        ;[...document.querySelectorAll('[role=radiogroup][aria-label=Mannequin] [role=radio]')].find((entry) => entry.textContent.trim() === label)?.click()
+        const radio = [...document.querySelectorAll('[role=radiogroup][aria-label=Mannequin] [role=radio]')].find((entry) => entry.textContent.trim() === label)
+        if (radio) radio.click()
+        else (await import('/src/lib/avatar-display.ts')).useAvatarDisplay.getState().setDisplay(display)
         const now = useEditorStore.getState()
         return { garment: now.garmentId, step: now.createStep, tryOn: isTryOn(now), model: now.document.modelSrc ?? null }
       },
@@ -52,13 +59,30 @@ for (const garmentId of GARMENTS) {
     await settle(1500)
 
     for (const view of VIEWS) {
-      await page.evaluate((view) => {
+      await page.evaluate(async (view) => {
+        // A camera preset's id (front, threeQuarter, back, left, right) through the store; else the Camera rail's label.
+        if (['front', 'threeQuarter', 'back', 'left', 'right', 'side'].includes(view)) {
+          const { useEditorStore } = await import('/src/lib/editor-store.ts')
+          useEditorStore.getState().setCameraPreset({ cameraPreset: view === 'side' ? 'front' : view })
+          return
+        }
         const radio = [...document.querySelectorAll('[role=radiogroup][aria-label=Camera] [role=radio]')].find((entry) => entry.textContent.trim() === view)
         radio?.click()
       }, view)
       await settle(2600)
       const canvas = await page.$('canvas[data-engine]')
       const box = await canvas.boundingBox()
+      if (view === 'side') {
+        // No preset looks square from the side: turn the camera a quarter round
+        // from the front (the orbit turns a full circle per 2π × the canvas's height).
+        const y = box.y + box.height * 0.5
+        const x = box.x + box.width * 0.5
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        for (let step = 1; step <= 10; step += 1) await page.mouse.move(x - (box.height / 4) * (step / 10), y)
+        await page.mouse.up()
+        await settle(1200)
+      }
       const clip = { x: box.x + box.width * 0.2, y: box.y, width: box.width * 0.6, height: box.height - 80 }
       const name = `${garmentId}-${avatarId.replace('atelier-', '')}-${view.replace(/\W+/g, '').toLowerCase()}${display === 'ghost' ? '-ghost' : ''}.png`
       await page.screenshot({ clip, path: join(out, name) })
