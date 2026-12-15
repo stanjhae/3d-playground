@@ -5,6 +5,7 @@ import { type ContentHash, hashCanonicalDocument } from './canonical-hash.ts'
 import type { DesignDocument } from './design-document.ts'
 import { listLayerSrcs } from './layer-images.ts'
 import { textFaceState } from './text-faces.ts'
+import { textLines } from './text-style.ts'
 
 /**
  * Whether the atlas on the 3D garment is the whole of the current document
@@ -58,7 +59,7 @@ export function artworkState({
     }
 
     if (layer.kind === 'text' && layer.content.trim()) {
-      const state = faceState({ face: layer.face, text: layer.content.slice(0, 32) })
+      const state = faceState({ face: layer.face, text: textLines(layer.content).join('\n'), bold: layer.bold, italic: layer.italic })
       loading ||= state === 'loading'
       standIn ||= state === 'failed'
     }

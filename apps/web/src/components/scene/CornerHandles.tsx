@@ -2,10 +2,10 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { type Camera, type Mesh, type Object3D, Raycaster, Vector3 } from 'three'
 
+import type { LayerEdge } from '../../lib/layer-hit'
+import { axisRatios } from '../../lib/resize-3d'
 import { resizePivot, type ResizeAnchors } from '../../lib/resize-pivot'
 import { reachOnSurface, type SurfaceMap } from '../../lib/trims/surface-map'
-
-type Point = { x: number; y: number }
 
 /** What the handles sit on: the selected item's corners and centre, as panel points. */
 export type HandleTarget = {
@@ -20,14 +20,42 @@ export type HandleTarget = {
    * word, as on its flat side) or the opposite corner (a pocket or button).
    */
   pivot: 'centre' | 'opposite'
+  /**
+   * Mid-side handles that stretch one side, the opposite one staying put
+   * (a word or an image, as its flat side's square handles).
+   */
+  edges?: boolean
+  /**
+   * Whether a corner lets width and height go their own ways, as on its
+   * flat side: with Shift (`true`), or always (`'always'`, a drawn
+   * garment's pocket, as the Pattern editor's sheet resizes it).
+   */
+  free?: boolean | 'always'
 }
 
-export type CornerDrag = { corner: number; ratio: number }
+/**
+ * A drag's progress. `ratio`: the pointer's distance on screen from the
+ * fixed point over its distance at the press. `free`: with Shift on a
+ * corner that allows it, the same along the item's width and its height
+ * apart. `edge`: an edge handle's drag, `ratio` then being along that
+ * side's axis only.
+ */
+export type CornerDrag = { corner: number; ratio: number; free?: { x: number; y: number }; edge?: LayerEdge }
+
+/** The mid-side handles, in order after the four corners: each sits between two corners. */
+export const HANDLE_EDGES: readonly { edge: LayerEdge; between: readonly [number, number]; opposite: number }[] = [
+  { edge: 'top', between: [0, 1], opposite: 2 },
+  { edge: 'right', between: [1, 2], opposite: 3 },
+  { edge: 'bottom', between: [2, 3], opposite: 0 },
+  { edge: 'left', between: [3, 0], opposite: 1 },
+]
 
 /** A finger's width: the least a handle answers to (WCAG 2.5.8 asks 24; the studio keeps 44). */
 export const HANDLE_TARGET_PX = 44
 /** The dot drawn at the corner. */
 const HANDLE_DOT_PX = 16
+/** The square drawn at a side's middle (squares, as the flat side's, told apart from the round corners). */
+const EDGE_DOT_PX = 13
 /**
  * Handles of a small item are kept at least this far from its centre on
  * screen, so they don't sit on each other and a pinch started on the item's
@@ -42,6 +70,22 @@ const OCCLUSION_SLACK = 0.03
 const MIN_REACH_PX = 6
 
 const CURSORS = ['nwse-resize', 'nesw-resize', 'nwse-resize', 'nesw-resize'] as const
+const EDGE_CURSORS: Record<LayerEdge, string> = { top: 'ns-resize', bottom: 'ns-resize', left: 'ew-resize', right: 'ew-resize' }
+
+type Point = { x: number; y: number }
+/** Where an item's corners, side middles and centre fall on screen (`ResizeAnchors` with its sides). */
+type Placed = ResizeAnchors & { edges: readonly (Point | null)[] }
+const NOTHING_PLACED: Placed = { corners: [null, null, null, null], centre: null, edges: [null, null, null, null] }
+
+/** The item's width and height as they fall on screen: top-left to top-right, bottom-left to top-left (or the other pair). */
+function screenAxes(corners: readonly (Point | null)[]) {
+  const [a, b, c, d] = corners
+  const pick = (p: Point | null | undefined, q: Point | null | undefined, r: Point | null | undefined, s: Point | null | undefined) =>
+    p && q ? { x: q.x - p.x, y: q.y - p.y } : r && s ? { x: s.x - r.x, y: s.y - r.y } : null
+  const across = pick(a, b, d, c)
+  const up = pick(d, a, c, b)
+  return across && up ? { across, up } : null
+}
 
 /**
  * Corner handles on the 3D garment for the selected item (client clips 8
@@ -81,8 +125,19 @@ export function CornerHandles({
   const handles = useRef<HTMLDivElement[]>([])
   // The last screen place of each corner and of the centre, in canvas pixels,
   // seen or not (a drag's fixed point may be round the side); null off the cloth.
-  const placed = useRef<ResizeAnchors>({ corners: [null, null, null, null], centre: null })
-  const drag = useRef<{ pointerId: number; corner: number; pivot: Point; from: Point; key: string; element: HTMLElement } | null>(null)
+  const placed = useRef<Placed>(NOTHING_PLACED)
+  const drag = useRef<{
+    pointerId: number
+    corner: number
+    edge: LayerEdge | null
+    pivot: Point
+    from: Point
+    key: string
+    element: HTMLElement
+    /** The item's axes on screen at the press, for a drag that doesn't keep proportions. */
+    axes: { across: Point; up: Point } | null
+    free: boolean | 'always'
+  } | null>(null)
   const latest = useRef({ target, map, onBegin, onDrag, onEnd })
   latest.current = { target, map, onBegin, onDrag, onEnd }
 
@@ -135,6 +190,40 @@ export function CornerHandles({
       made.push(handle)
     }
 
+    for (const { edge } of HANDLE_EDGES) {
+      const handle = document.createElement('div')
+      handle.dataset.resizeEdge = edge
+      handle.style.cssText = [
+        'position:absolute',
+        'left:0',
+        'top:0',
+        `width:${HANDLE_TARGET_PX}px`,
+        `height:${HANDLE_TARGET_PX}px`,
+        `margin:${-HANDLE_TARGET_PX / 2}px 0 0 ${-HANDLE_TARGET_PX / 2}px`,
+        'display:none',
+        'pointer-events:auto',
+        'touch-action:none',
+        `cursor:${EDGE_CURSORS[edge]}`,
+        '-webkit-tap-highlight-color:transparent',
+      ].join(';')
+      const dot = document.createElement('span')
+      dot.style.cssText = [
+        'position:absolute',
+        `left:${(HANDLE_TARGET_PX - EDGE_DOT_PX) / 2}px`,
+        `top:${(HANDLE_TARGET_PX - EDGE_DOT_PX) / 2}px`,
+        `width:${EDGE_DOT_PX}px`,
+        `height:${EDGE_DOT_PX}px`,
+        'box-sizing:border-box',
+        'border-radius:2px',
+        'background:#fff',
+        'border:2px solid var(--color-flv-accent, #e8572a)',
+        'box-shadow:0 1px 3px rgb(0 0 0 / 0.35)',
+      ].join(';')
+      handle.appendChild(dot)
+      root.appendChild(handle)
+      made.push(handle)
+    }
+
     host.appendChild(root)
     layer.current = root
     handles.current = made
@@ -158,9 +247,17 @@ export function CornerHandles({
 
     function onDown(event: PointerEvent) {
       const element = event.currentTarget as HTMLElement
-      const corner = Number(element.dataset.resizeHandle)
+      const side = HANDLE_EDGES.findIndex((entry) => entry.edge === element.dataset.resizeEdge)
+      const edge = side >= 0 ? HANDLE_EDGES[side]! : null
+      // An edge's drag is told to the caller as the corner it moves away from the middle of (its first).
+      const corner = edge ? edge.between[0] : Number(element.dataset.resizeHandle)
       const { target: current } = latest.current
-      const pivot = current ? resizePivot({ pivot: current.pivot, corner, anchors: placed.current }) : null
+      // An edge measures from the opposite side's middle, else the centre.
+      const pivot = !current
+        ? null
+        : edge
+          ? (placed.current.edges[edge.opposite] ?? resizePivot({ pivot: 'centre', corner, anchors: placed.current }))
+          : resizePivot({ pivot: current.pivot, corner, anchors: placed.current })
 
       // A handle is drawn only with a fixed point to measure from, so this is
       // a frame's race: the press is not taken, rather than taken and dropped.
@@ -185,7 +282,7 @@ export function CornerHandles({
         // Not tracked any more; the drag still follows its moves here.
       }
 
-      drag.current = { pointerId: event.pointerId, corner, pivot, from, key: current.key, element }
+      drag.current = { pointerId: event.pointerId, corner, edge: edge?.edge ?? null, pivot, from, key: current.key, element, axes: screenAxes(placed.current.corners), free: current.free ?? false }
       latest.current.onBegin(corner)
     }
 
@@ -207,7 +304,16 @@ export function CornerHandles({
       const rect = gl.domElement.getBoundingClientRect()
       const to = { x: event.clientX - rect.left, y: event.clientY - rect.top }
       const ratio = Math.hypot(to.x - held.pivot.x, to.y - held.pivot.y) / Math.max(MIN_REACH_PX, Math.hypot(held.from.x - held.pivot.x, held.from.y - held.pivot.y))
-      latest.current.onDrag({ corner: held.corner, ratio })
+      // An edge, or a corner with Shift where its flat side allows it: along the item's own axes.
+      const apart = (held.edge || held.free === 'always' || (held.free && event.shiftKey)) && held.axes ? axisRatios({ pivot: held.pivot, from: held.from, to, ...held.axes }) : null
+
+      if (held.edge) {
+        const horizontal = held.edge === 'left' || held.edge === 'right'
+        latest.current.onDrag({ corner: held.corner, ratio: apart ? (horizontal ? apart.x : apart.y) : ratio, edge: held.edge })
+      } else {
+        latest.current.onDrag({ corner: held.corner, ratio, ...(apart ? { free: apart } : {}) })
+      }
+
       invalidate()
     }
 
@@ -314,10 +420,10 @@ export function CornerHandles({
       made.forEach((handle) => {
         handle.style.display = 'none'
       })
-      placed.current = { corners: [null, null, null, null], centre: null }
+      placed.current = NOTHING_PLACED
     }
 
-    if (!target || !map || made.length !== 4) {
+    if (!target || !map || made.length !== 4 + HANDLE_EDGES.length) {
       hideAll()
       return
     }
@@ -367,7 +473,18 @@ export function CornerHandles({
       // A corner past the cloth (a large print) is carried on from its edge on screen, as a frame drawn over the view.
       return centre && reach.past > 1 ? { x: centre.x + (edge.x - centre.x) * reach.past, y: centre.y + (edge.y - centre.y) * reach.past } : edge
     })
-    const anchors = { corners, centre }
+    // The sides' middles, laid on the cloth as the corners are; only for an item that stretches.
+    const sides = HANDLE_EDGES.map(({ between: [a, b] }) => {
+      if (!target.edges) {
+        return null
+      }
+
+      const [p, q] = [target.corners[a]!, target.corners[b]!]
+      const reach = reachOnSurface({ map, panel: target.panel, from: target.centre, to: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } })
+      const edge = reach && Number.isFinite(reach.past) ? project(reach.point) : null
+      return reach && edge ? { reach, at: centre && reach.past > 1 ? { x: centre.x + (edge.x - centre.x) * reach.past, y: centre.y + (edge.y - centre.y) * reach.past } : edge } : null
+    })
+    const anchors: Placed = { corners, centre, edges: sides.map((side) => side?.at ?? null) }
     // An item whose centre is off the cloth still spreads its handles from its middle on screen.
     const spreadFrom = centre ?? resizePivot({ pivot: 'centre', corner: 0, anchors })
 
@@ -375,6 +492,8 @@ export function CornerHandles({
     if (!drag.current) {
       placed.current = anchors
     }
+    // Where each corner handle is drawn, for keeping the side handles clear of them.
+    const drawn: (Point | null)[] = [null, null, null, null]
     corners.forEach((at, index) => {
       const handle = made[index]!
       const reach = reaches[index]
@@ -404,6 +523,27 @@ export function CornerHandles({
 
       handle.style.display = 'block'
       handle.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
+      drawn[index] = { x, y }
+    })
+    sides.forEach((side, index) => {
+      const handle = made[4 + index]!
+      const { between, opposite } = HANDLE_EDGES[index]!
+      const at = side?.at
+      // A side handle shows where it can be seen and a press on it has a side across to measure from, a
+      // finger's width clear of the corner handles beside it and of the item's middle (where a pinch
+      // starts): on an item too small for that, the corners and the size fields resize it.
+      const clear =
+        at &&
+        between.every((corner) => !drawn[corner] || Math.hypot(drawn[corner]!.x - at.x, drawn[corner]!.y - at.y) >= HANDLE_TARGET_PX) &&
+        (!spreadFrom || Math.hypot(spreadFrom.x - at.x, spreadFrom.y - at.y) >= HANDLE_TARGET_PX)
+
+      if (!side || !at || !clear || !seen(side.reach.point, side.reach.normal) || !(anchors.edges[opposite] ?? anchors.centre)) {
+        handle.style.display = 'none'
+        return
+      }
+
+      handle.style.display = 'block'
+      handle.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`
     })
   })
 

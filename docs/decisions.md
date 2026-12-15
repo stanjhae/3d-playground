@@ -25,6 +25,42 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Cut pieces through grading, the size chart and import.** Grading grades pieces cut from one (same panel and placement, none a body on its own) as the one body piece they make (`cutGroups`); the size chart measures their joined outline (`joinCutPieces`). The exporter labels every stretch of a chained seam, naming all its pieces from the whole side; the importer takes a label on three or more pieces only with the pieces named, skips an edge our export labelled for another seam, reads a front yoke as front cloth, not a band (`roles.ts`), and, when the file marks its mirrors (DXF "mirror of", SVG "(mirrored)"), takes only those as mirrors, so the trucker's two side panels stay two pieces.
 - **Pattern import can read the bands back:** a band piece's top edge may gather onto a body or sleeve hem, and a collar-role piece may close on itself (`auto-sew.ts`), so the bomber's exported pattern sews back up.
 
+## 15 Dec 2026: belt loops start under the cloth's edge; free resize and drawn-garment handles in 3D
+
+**Decided by:** rough-edges review of the 3D view (15 Dec).
+
+- **The waist a belt loop hangs from is where the cloth ends, not where the surface map snaps to** (`SurfaceMap.covers`, `surface-map.ts`; `topOfCloth`, `garment-trims.ts`). `locate` snaps a point in a seam's sliver onto the nearest cloth (`SNAP`, 0.012 of the panel), and that snap reached past a free edge as well: on the trousers it put the waist 15–20 mm above where the cloth stops, so loops placed 8 mm under it started above the waistband and their top rows were clamped onto the edge. `covers` answers without the snap, `topOfCloth` bisects to 0.1 mm, and the loop row hangs from the lowest edge under any loop (each loop's own column, not just the middle). Measured on the trousers in 3D, a loop's top is now 8.5–9 mm under the waist edge (it was 0.2–0.4 mm above). Trousers are the one garment that takes loops; both figures and the garment alone share this placement.
+- **A 3D resize reads the drag along the item's own axes on screen** (`resize-3d.ts`). A side handle or a Shift corner splits the pointer's travel into across and up in the item's projected frame, then gives the flat side's own result (`stretchEdge`, `scaleCorner` free, `resizeTrimFromCorner`): the same rules, range limits and legibility floor, not a second set. Seen side-on, where the two axes are one line on screen, it falls back to proportional, so it never jumps. Buttons stay round and print patterns square, as on the flat side.
+- **Side handles only where they fit:** each is a 44 px target, shown only when it is at least 44 px from the drawn corner handles beside it and from the item's middle on screen; the corners always come first. The flat side's keyboard and panel controls remain the way to resize without a pointer.
+- **A drawn garment's trims are resized on the drape from the Pattern editor's pick** (`trim-resize-3d.ts`, `PatternResizeHandles.tsx`). Its pockets and buttons are cloth sewn into the drape, in millimetres on their piece, so the handles sit where the piece's point drapes, and the change is one `setPattern` on release: one re-drape and one undo, as an edit on the sheet. Re-draping on every move would be seconds per frame.
+- **Ready-made Trousers' depth (item 3) goes in its own pull request,** as template version 2: it needs a new bake form, print space and outlines, and is much larger than these two.
+
+## 15 Dec 2026: bold, italic, underline and line alignment for text
+
+**Decided by:** owner (the client's 11 Dec mockups show them; built before replying to the client).
+
+- **Stored only when on.** A word carries optional `bold`, `italic`, `underline` (each `true` or left out) and `align` (`'left'` or `'right'`, left out when centred) in the canonical document. A design saved before these existed has none of them, so it validates, opens, draws and saves exactly as before; no migration of the stored shape. The validator refuses `false` and `'centre'` (one form per look, as `curve` and `tracking`). A regular word asks for the same font string and the same font-load key as before, and the atlas goldens pass unchanged, so `ATLAS_COMPILER_VERSION` stays 3.
+- **Real faces where the font ships one; otherwise a drawn slant for italic, or the button is off with a reason.** Per face:
+
+  | Face (family, drawn at) | Bold | Italic |
+  | --- | --- | --- |
+  | Serif (Cormorant Garamond 600) | real 700 | real italic (600, and 700 when bold) |
+  | Sans (Outfit 600) | real 800, under its own name `Outfit Heavy` | slanted 12° |
+  | Slab (Roboto Slab 700) | real 900 | slanted 12° |
+  | Condensed (Oswald 600) | real 700 | slanted 12° |
+  | Mono (Space Mono 700) | off: already the heaviest Space Mono | real italic (700) |
+  | Script (Pacifico 400) | off: one weight | off: it already leans |
+  | Marker (Sedgwick Ave 400) | off: one weight | off: hand-drawn slant |
+  | Gothic (UnifrakturMaguntia 400) | off: one weight | off: blackletter stands upright |
+
+  A slant is a 12° shear the atlas draws itself, so it is the same on the flat side, the 3D garment, the share page, Virtual shoot and the exported sheet (all draw through `rasterizeLayers`), on every browser; a browser's own synthesised bold or italic differs between Chrome and Safari, so it is never asked for. Emboldening a one-weight face by stroking its letters was rejected: it closes the counters of Script and Gothic and fights the Outline. Underline is drawn by the atlas for every face. A style a face can't draw stays stored, so switching back to a face that can brings it back; the button shows off and disabled, with the face's reason beneath it.
+- **Outfit 800 under its own family name.** Adding a weight of 600 or more to the `Outfit` family would make the browser pick it for the 600 a regular Sans word asks for (only 300–500 are bundled), changing every Sans word already drawn. `Outfit Heavy` is registered from the same `@fontsource/outfit` files in `src/text-style-fonts.css`.
+- **Font weight on the wire.** Six faces are added (Cormorant 700, 600 italic, 700 italic; Roboto Slab 900; Oswald 700; Space Mono 700 italic; Outfit 800). They sit behind `unicode-range`, so the browser fetches one only when a word draws in it: an editor with no bold or italic word loads nothing more, and the JS budgets are unchanged (`scripts/check-budgets.mjs`). Publishing waits for a styled word's face as it does for a regular one (`atlas-status.ts`).
+- **Line breaks added, so alignment means something.** A word was one line (the box was an `<input>`; a phrase too long for the panel is split by the studio into two words in a group). Alignment on one line changes nothing, so leaving it out was the alternative; the mockups show it, so a word may now hold up to four lines of 32 letters (Shift + Enter in the Text box, the selected item's Text box and on the garment; on a phone, whose keyboard has no Shift + Enter, Return breaks a line and Add or leaving the box places it). Lines are 1.15 em apart, centred on the word's point, and line up inside the widest. One line is drawn exactly as before. A word the studio splits for you is still two words, as before.
+- **Arc and letter spacing with each style.** Every style is drawn letter by letter on an arc or with spacing, as the plain word is. On an arc the lines run round one centre, each a line's height further in or out; the circle is sized so no line bends further than the arc asked for (an inner line of a tight arc otherwise curled into a ring), and a single line keeps the arc it always had. The underline follows the arc.
+- **Shortcuts on desktop only:** ⌘B / ⌘I / ⌘U (Ctrl elsewhere) for the picked word, or for the next word with the Text tool out, also from the word's own text boxes; not in other fields or dialogs, and not listened for on a touch-first device. Alignment has no shortcut: the usual ⇧⌘L / ⇧⌘E / ⇧⌘R clash with Export (⇧⌘E here) and the browser's reload (⇧⌘R).
+- **Analytics unchanged:** no new event, and no property carries typed text.
+
 ## 15 Dec 2026: the phone stage's chrome moves off the stage; Next walks Upload; pocket type before Add pocket
 
 **Decided by:** the owner's pass over the known rough edges before replying to the client (feedback of 11 Dec, the client's mockups). Before and after: [evidence/panel-rough-edges/](evidence/panel-rough-edges/).

@@ -39,6 +39,12 @@ export type SurfaceHit = {
 export type SurfaceMap = {
   /** The surface under a panel point, or null where the garment doesn't print. */
   locate: (panel: string, x: number, y: number) => SurfaceHit | null
+  /**
+   * Whether the cloth itself is under a panel point: `locate` without the
+   * seam sliver's snap, which reaches up to `SNAP` past a free edge too (a
+   * waist's, a neckline's) and so read a trouser waist about 15 mm high.
+   */
+  covers: (panel: string, x: number, y: number) => boolean
   /** Millimetres across the panel's full width and height, measured on the model; null when it has no cloth. */
   scale: (panel: string) => { mmX: number; mmY: number } | null
   /** The garment's vertical axis, seen from above (x, z). */
@@ -167,7 +173,10 @@ export function createSurfaceMap({ parts, rects }: { parts: readonly SurfacePart
     return { part: tri.part, tri: ids, weights, point, normal }
   }
 
-  const locate = (panel: string, x: number, y: number): SurfaceHit | null => {
+  const locate = (panel: string, x: number, y: number): SurfaceHit | null => find(panel, x, y, true)
+  const covers = (panel: string, x: number, y: number) => find(panel, x, y, false) !== null
+
+  function find(panel: string, x: number, y: number, snap: boolean): SurfaceHit | null {
     const index = panelTriangles(panel)
 
     if (!index) {
@@ -212,7 +221,7 @@ export function createSurfaceMap({ parts, rects }: { parts: readonly SurfacePart
     }
 
     // In a seam's sliver: the nearest cloth, clamped onto its triangle.
-    if (near && near.gap < 0.6) {
+    if (snap && near && near.gap < 0.6) {
       const clamped = near.weights.map((w) => Math.max(0, w))
       const sum = clamped[0]! + clamped[1]! + clamped[2]!
       return hitOn(near.tri, [clamped[0]! / sum, clamped[1]! / sum, clamped[2]! / sum])
@@ -268,7 +277,7 @@ export function createSurfaceMap({ parts, rects }: { parts: readonly SurfacePart
     return measured
   }
 
-  return { locate, scale, axis }
+  return { locate, covers, scale, axis }
 }
 
 /** Weights of (u, v) in the UV triangle, or null when it is degenerate. */
