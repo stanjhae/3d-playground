@@ -3,7 +3,7 @@ import { type CSSProperties, type ReactNode, Suspense, useEffect, useId, useLayo
 
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { BackgroundChoice } from '../components/editor/BackgroundChoice'
-import { CameraPresetBar } from '../components/editor/CameraPresetBar'
+import { CameraPresetBar, StageNote } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
 import { ColourwaySwitch } from '../components/editor/ColourwaysPanel'
 import { StudioRail } from '../components/editor/StudioRail'
@@ -949,17 +949,17 @@ function AtelierHome() {
             data-hint-keep-clear
             data-studio-part="stage"
           >
-            {/* Flat sides or the 3D garment: over the top of the stage, not a header row of its own. */}
-            {!lgUp && phoneViewToggle ? (
-              <div className="pointer-events-auto absolute top-2 left-1/2 z-10 -translate-x-1/2">
-                <StudioViewToggle />
-              </div>
-            ) : null}
-            {/* The camera views ride the bottom of the garment, as at lg, not a header row of their own. */}
-            {/* On Design too, so a phone can pick a view or let the tee turn freely. */}
-            {!lgUp && mode === 'design' && (showsPreviewRails({ step: createStep }) || showsDesignRails({ step: createStep })) ? (
+            {/*
+              The camera views ride the bottom of the garment, as at lg, on
+              every tool (15 Dec): the stage stops above them, so with them
+              on Garment and Colour too the garment is the same size from
+              tool to tool. Flat view / 3D view and the Draw note head the
+              tool sheet instead of sitting over the stage, so the garment
+              fills the stage (`PHONE_STAGE_FILL`) and nothing covers its hem.
+            */}
+            {!lgUp && mode === 'design' ? (
               <div data-stage-bar className="pointer-events-auto absolute inset-x-2 bottom-2 flex justify-center">
-                <CameraPresetBar compact />
+                <CameraPresetBar compact note={false} />
               </div>
             ) : null}
             {/* On a phone the publish column has no room to spare: Download image rides the stage. */}
@@ -992,6 +992,13 @@ function AtelierHome() {
                 fromDrag={({ start, dy }) => start - dy}
                 className="pointer-events-auto h-6 shrink-0 bg-flv-paper"
               />
+            ) : null}
+            {/* Below lg, Flat view / 3D view and the Draw note head the sheet, off the stage (15 Dec). Text's note is in its panel. */}
+            {!lgUp && !drawInFlow && phoneViewToggle ? (
+              <div className="pointer-events-auto flex shrink-0 flex-col items-center gap-0.5 bg-flv-paper px-3 pb-1" data-studio-part="sheet-head">
+                <StudioViewToggle />
+                <StageNote only="draw" line />
+              </div>
             ) : null}
             {/* With the 11 Dec layout, Remove and the rest for what is picked head the panel rather than cover the garment. */}
             {pinned && canPaint && showsDualStudio({ step: createStep }) ? (
@@ -1141,6 +1148,7 @@ function AtelierHome() {
                 // A real call to action: on beta every guest ends up here, and a
                 // trailing text link was easy to miss (MVP pass, 8 Dec).
                 <section aria-label="Publish" className="flv-panel flex w-full flex-col gap-3 p-3" data-testid="guest-publish">
+                  <h2 className={panelTitleClass()}>Publish</h2>
                   <ToolIntro tool="publish" />
                   <p className="font-body text-sm text-flv-ink">
                     Sign in to publish this design and collect votes. It saves to your account as you work.

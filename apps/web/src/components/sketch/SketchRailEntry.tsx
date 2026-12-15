@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
 import { getGarment } from '../../lib/garments'
@@ -11,6 +11,7 @@ import { SKETCH_STAGE } from '../../lib/sketch/stage'
 import { DRAFT_SKETCH, loadSketch, saveSketch } from '../../lib/sketch/store'
 import { garmentOfTemplate } from '../../lib/template-manifest'
 import { chromeKickerClass, chromeMutedClass } from '../../lib/studio-chrome'
+import { takeGarmentAction, useGarmentAction } from '../../lib/garment-actions'
 import SketchStudio, { type MadeSketch } from './SketchStudio'
 import { createSketchedDesign } from './create-design'
 
@@ -43,6 +44,23 @@ export default function SketchRailEntry() {
   const [notice, setNotice] = useState<string | null>(null)
   const navigate = useNavigate()
   const keepDraft = useCallback((sketch: Sketch) => saveSketch({ designId: designId ?? DRAFT_SKETCH, sketch }), [designId])
+  const sectionRef = useRef<HTMLElement | null>(null)
+
+  const openSketch = useCallback(() => {
+    const { template } = getCanonicalDocument()
+    const garment = getGarment({ garmentId: garmentOfTemplate({ id: template.id, version: template.version }) }).label.toLowerCase()
+    setNotice(null)
+    setOpen({ initial: startingSketch({ designId }), current: { id: template.id, version: template.version, garment } })
+  }, [designId])
+
+  // Edit sketch under the garment (`GarmentActions`) opens it from here.
+  const pending = useGarmentAction((state) => state.pending)
+  useEffect(() => {
+    if (pending === 'sketch' && takeGarmentAction({ action: 'sketch' })) {
+      sectionRef.current?.scrollIntoView({ block: 'nearest' })
+      openSketch()
+    }
+  }, [openSketch, pending])
 
   const make = async (made: MadeSketch) => {
     const { template, pattern } = getCanonicalDocument()
@@ -73,7 +91,7 @@ export default function SketchRailEntry() {
   }
 
   return (
-    <section className="flex flex-col gap-1 border-b border-flv-line pb-3" data-testid="sketch-entry">
+    <section ref={sectionRef} className="flex flex-col gap-1 border-b border-flv-line pb-3" data-testid="sketch-entry">
       <p className={chromeKickerClass()}>Sketch ({SKETCH_STAGE.toLowerCase()})</p>
       <p className={chromeMutedClass()}>
         {hasSketch ? 'Change the drawing this garment was made from, and it drapes again.' : 'Draw this garment’s outline your way; the pattern is cut and draped for you.'}
@@ -81,12 +99,7 @@ export default function SketchRailEntry() {
       <button
         type="button"
         className="inline-flex min-h-11 items-center justify-center self-start border border-flv-line bg-white px-3 font-body text-sm font-medium text-flv-ink hover:border-flv-ink"
-        onClick={() => {
-          const { template } = getCanonicalDocument()
-          const garment = getGarment({ garmentId: garmentOfTemplate({ id: template.id, version: template.version }) }).label.toLowerCase()
-          setNotice(null)
-          setOpen({ initial: startingSketch({ designId }), current: { id: template.id, version: template.version, garment } })
-        }}
+        onClick={openSketch}
       >
         {hasSketch ? 'Edit the sketch' : 'Draw it as a sketch'}
       </button>

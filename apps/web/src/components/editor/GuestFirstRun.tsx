@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useId, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
+import { useGarmentAction } from '../../lib/garment-actions'
 import { getGarment } from '../../lib/garments'
 import { chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { useTouchFirst } from '../../lib/viewport'
@@ -91,6 +92,13 @@ export const ADVANCED_SHAPE_LABEL = 'Change the shape (advanced)'
 export function AdvancedShape({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const bodyId = useId()
+  // Edit sketch or Pattern under the garment (`GarmentActions`): what they open is in here.
+  const asked = useGarmentAction((state) => state.pending !== null)
+  useEffect(() => {
+    if (asked) {
+      setOpen(true)
+    }
+  }, [asked])
 
   return (
     <div className="flex flex-col gap-3" data-advanced-shape>
