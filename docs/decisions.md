@@ -13,6 +13,18 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **A drawn garment's trims are resized on the drape from the Pattern editor's pick** (`trim-resize-3d.ts`, `PatternResizeHandles.tsx`). Its pockets and buttons are cloth sewn into the drape, in millimetres on their piece, so the handles sit where the piece's point drapes, and the change is one `setPattern` on release: one re-drape and one undo, as an edit on the sheet. Re-draping on every move would be seconds per frame.
 - **Ready-made Trousers' depth (item 3) goes in its own pull request,** as template version 2: it needs a new bake form, print space and outlines, and is much larger than these two.
 
+## 15 Dec 2026: Vote's feed and top picture start from its HTML
+
+**Decided by:** owner's target for the Vote page on a slow phone (LCP clearly under 2.5 s, aim 2.2 s), after #567 left the median at 2.51 s. Evidence: `docs/evidence/vote-lcp-2026-12-15.md`.
+
+- **Why:** the LCP is the top tile's picture. Its request waited on two things in a row. First the feed (`/api/flp/public/feed`, no-store, 0.3–2.3 s of function time on beta), which itself waited on the 170 KiB entry script (about 1.5 s on the throttled profile), because only the app knew to ask for it. The picture itself is small (11–23 KiB) and is never lazy or late to render, so a format or size change would not have moved it.
+- **What:** `vote.html` loads a 682-byte script ahead of the entry (`src/boot/vote-boot.ts`, `src/lib/vote-boot-feed.ts`), `async`. It is built separately by `scripts/prerender-landing.mjs` (no imports, refused otherwise) and lives in `/assets/` with a content hash. For a visitor it starts the feed. When the feed answers, it preloads the first design's picture with `fetchpriority=high`. The app takes that response once (`takeBootFeed`) rather than asking again, while it is fresh (`PREFETCH_MAX_AGE_MS`) and the session is signed out.
+- **Not a server render.** Writing the first page of the feed into `vote.html` would have made the page itself no-store and function-rendered, adding the feed's 0.3–2.3 s to TTFB for everyone. The page stays a static file.
+- **What it doesn't change:** it makes the same anonymous request the page already made signed out, with no cookie or token, and reads only whether a session is stored (`flp-auth` in localStorage, `storage-key.ts`), never its contents. The feed and the share page stay no-store, only listed pictures sit on the edge, and unpublishing still purges them (`edge-purge.ts` untouched). With a session stored, or in compare mode, the script does nothing and the page loads as before. Guest builds (`AUTH_REQUIRED` false) don't get the script.
+- **CSP unchanged:** the script is a same-origin file (`script-src 'self'`), not inline.
+- **Guard:** `e2e/voting.spec.ts` checks, on a production build, that `vote.html` loads the boot script, that the top picture is preloaded with high priority, and that the feed's first page is read once. Unit tests cover the script (`vote-boot-feed.test.ts`), the hand-over (`vote-feed-prefetch.test.ts`) and where the tag goes (`route-heads.test.ts`).
+- **Beta's real number** can only be measured after deploy: `node apps/web/scripts/vote-lcp.mjs https://beta.fashionleadervote.com 5`. What the feed costs on the day still decides it: with a feed under about 1 s LCP is the first paint (about 1.7–1.9 s), and with a 2 s feed it is about 2.6–2.9 s.
+
 ## 15 Dec 2026: sketched hems hang level at the seams; the round body's torso seams bend
 
 **Decided by:** review of the round drape's side views (14 Dec evidence).

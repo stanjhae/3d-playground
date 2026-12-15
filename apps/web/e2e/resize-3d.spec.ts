@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
+import { HOUSE_COPY } from '../src/lib/house-copy'
 import { chooseTool, createTee, deleteAccounts, expectSaved, newEmail, signIn, STUDIO_STAGE as STAGE } from './helpers'
 
 /**
@@ -161,12 +162,27 @@ test('a drawn tee: a picked image takes corner and side handles, and the Pattern
   await page.goto(url.toString())
   await expectSaved({ page })
   await expect(page.getByTestId('pattern-drape-state').or(page.locator(STAGE))).toBeVisible({ timeout: 60_000 })
-  await page.evaluate(async () => {
-    const { getCanonicalDocument, useEditorStore } = await import('/src/lib/editor-store.ts')
-    type Layer = { id: string; kind: string }
-    const image = (getCanonicalDocument().panels.front.layers as Layer[]).find((layer) => layer.kind === 'image')!
-    useEditorStore.getState().selectLayer({ selectedLayerId: image.id })
-  })
+  // Picked from the Layers rail, as a person would. (It was picked through the store's
+  // source module, which exists only on the dev server: CI runs the built app, 15 Dec.)
+  await chooseTool({ page, tool: 'Graphics' })
+  const rail = page.getByRole('complementary', { name: HOUSE_COPY.onTheCloth })
+  const row = rail.locator('[data-layer-panel="front"] [data-layer-control="select"]').first()
+
+  if (!(await row.isVisible())) {
+    await rail.getByRole('button', { name: /layers/i, expanded: false }).first().click()
+  }
+
+  await row.click()
   await expect.poll(() => page.locator('[data-resize-handle]:visible').count(), { timeout: 60_000 }).toBeGreaterThanOrEqual(2)
+  // Side handles show only with room for a 44 px target between the corners: with the
+  // Graphics library open the stage is narrower, so come in closer on the image first.
+  const corners = await page.locator('[data-resize-handle]:visible').evaluateAll((each) =>
+    each.map((element) => {
+      const rect = element.getBoundingClientRect()
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+    }),
+  )
+  await page.mouse.move(corners.reduce((sum, at) => sum + at.x, 0) / corners.length, corners.reduce((sum, at) => sum + at.y, 0) / corners.length)
+  for (let step = 0; step < 4; step += 1) await page.mouse.wheel(0, -240)
   await expect.poll(() => page.locator('[data-resize-edge]:visible').count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
 })
