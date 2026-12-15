@@ -9,6 +9,9 @@
 - **Pattern files of a garment with a yoke or panels:** the exported pattern names every piece a chained seam runs over, the size chart measures the front as the whole it was cut from, grading keeps the yoke and panels growing as one front, and importing our own DXF or SVG of it sews it back up as it was.
 - **Not yet on the bomber or trucker:** the Shape sliders (length, width, sleeves), which need the sleeves told apart from the body on a one-piece baked model. The trucker's chest pockets and tabs are flat trims on the cloth, not cut pieces.
 
+### Changed (Vote's largest paint on a slow phone, 15 Dec)
+- **Vote's first picture shows sooner on a phone:** the page asks for the designs and the top picture while its code is still downloading, not after. On a local production build with a beta-like 700 ms feed, Vote's LCP on a throttled phone went from 2.67 s to 1.69 s (median of 5), and from 2.17 s to 1.78 s with the local API as is. Signed-in visitors and Compare two load as before. Nothing new is read or stored: it is the same anonymous request the page made already. Beta's number is measured after deploy (`docs/evidence/vote-lcp-2026-12-15.md`).
+
 ### Fixed (review of the round drape, 15 Dec)
 - **A drawn skirt's, dress's, shorts' or trousers' hem no longer drops to a point at the side seam:** the hem is curved to meet each seam square, as a pattern cutter would, so it hangs level all round. Only new drawings change; a saved design keeps its pattern.
 - **A boxy tee's side seam no longer shows as a hard line down the side,** and a shorts leg hangs round rather than as a flat slab pointed at its seams, on the round body: the cloth bends across a seam as it does either side of it.
