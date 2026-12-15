@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useEditorStore, usePatternFit } from '../../lib/editor-store'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { takeGarmentAction, useGarmentAction } from '../../lib/garment-actions'
 
 /**
  * Pattern on the Garment step: draw the garment's real pieces in 2D
@@ -22,14 +23,41 @@ export function PatternSwitch() {
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<'on' | 'off' | null>(null)
 
+  const sectionRef = useRef<HTMLElement | null>(null)
+  const switchRef = useRef<HTMLInputElement | null>(null)
+
   async function turnOn() {
     setBusy(true)
     await enablePattern()
     setBusy(false)
   }
 
+  // Pattern under the garment (`GarmentActions`): turned on as this switch
+  // would (asking first where the garment is rebuilt), and shown.
+  const pending = useGarmentAction((state) => state.pending)
+  useEffect(() => {
+    if (pending !== 'pattern' || !takeGarmentAction({ action: 'pattern' })) {
+      return
+    }
+
+    sectionRef.current?.scrollIntoView({ block: 'start' })
+    switchRef.current?.focus({ preventScroll: true })
+
+    if (on) {
+      return
+    }
+
+    if (simplified) {
+      setAsking('on')
+      return
+    }
+
+    setBusy(true)
+    void enablePattern().then(() => setBusy(false))
+  }, [enablePattern, on, pending, simplified])
+
   return (
-    <section className={railFrameClass()} data-testid="pattern-switch">
+    <section ref={sectionRef} className={railFrameClass()} data-testid="pattern-switch">
       <label className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 ${chromeTextClass()}`}>
         <span className="flex flex-col gap-1">
           <span className={chromeKickerClass()}>Pattern</span>
@@ -42,6 +70,7 @@ export function PatternSwitch() {
         </span>
         <input
           type="checkbox"
+          ref={switchRef}
           role="switch"
           aria-label="Pattern"
           checked={on}
