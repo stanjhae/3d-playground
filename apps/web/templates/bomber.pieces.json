@@ -1,0 +1,24 @@
+{
+  "$comment": "Bomber @1 from a download (bomber_jacket.glb, cahendricks, CC BY 4.0), prepared by scripts/prepare-sourced-garment.mjs (templates/bomber.prepare.json: sleeves bent down to the figure's arms, painted maps dropped, normal map kept) and compressed (scripts/compress-models.sh). Front and back wrap round the body to its sides and share the one body node (torsoSplit); each sleeve prints all round.",
+  "templateId": "bomber",
+  "version": 1,
+  "garmentId": "bomber",
+  "glb": "public/.sourced/bomber-prepared.glb",
+  "out": "public/models/bomber.glb",
+  "file": "/models/bomber.glb",
+  "manifest": "src/lib/templates/bomber.ts",
+  "atlas": 2048,
+  "color": "#6f7556",
+  "facingMin": 0.05,
+  "padding": 16,
+  "frames": true,
+  "torsoSplit": true,
+  "sleeveAxis": "normals",
+  "sleeveFolds": true,
+  "panels": [
+    { "id": "front", "label": "Front", "view": "front", "pieces": [{ "node": "body" }], "wrap": "torso" },
+    { "id": "back", "label": "Back", "view": "back", "pieces": [{ "node": "body" }], "wrap": "torso" },
+    { "id": "left", "label": "Left sleeve", "view": "left", "pieces": [{ "node": "body-1" }], "wrap": true },
+    { "id": "right", "label": "Right sleeve", "view": "right", "pieces": [{ "node": "body-2" }], "wrap": true }
+  ]
+}

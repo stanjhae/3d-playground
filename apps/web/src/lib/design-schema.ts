@@ -24,6 +24,8 @@ export const GARMENT_IDS = [
   'crop',
   'dress',
   'trousers',
+  // Outerwear baked from pattern recipes (11 Dec mockups).
+  'bomber',
   ...UPCOMING_GARMENT_IDS_LIST,
 ] as const
 

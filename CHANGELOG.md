@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added (15 Dec: more ready-made jackets)
+- **Bomber jacket:** a new outerwear garment in the picker, after the zip jacket: rib collar, cuffs and hem band, a blouson body, a sleeve pocket and slash pockets. The model is "Bomber Jacket" by cahendricks (CC BY 4.0, credited on the garment as the hoodie's maker is), its sleeves bent down to the figure's arms and its painted colour taken off, so it takes any colour, fabric, pattern and print; its folds stay. Front, back and both sleeves print and draw, wrapped round the body to the sides.
+- **A new bomber design starts with its front zip** as an ordinary trim (where trims are on, as on beta): recolour, move or remove it like any other. Other garments start bare, as before.
+- **Not yet on the bomber:** the Shape sliders (length, width, sleeves), which need the sleeves told apart from the body on a one-piece baked model.
+
 ### Fixed (rough edges in 3D, 15 Dec)
 - **Belt loops sit on the waistband:** the Trousers' loops (the one garment that takes them) started about 8 mm above the cloth's top edge, their tops clamped onto it, so they stood out above the waistband. They now start under the edge, on both figures and on the garment alone. The waist was read through the 3D surface's seam snap, which reaches past a free edge; the waist is now found where the cloth itself ends, under every loop.
 - **Free resize on the 3D garment, as on the flat side:** a selected word or image has a square handle on each side that stretches that side only, the side across staying put, and Shift on a corner sets width and height apart. A pocket's corner takes Shift the same way; a button and a print pattern keep their proportions. Each drag is one undo. Side handles show only where there is room for a 44 px target clear of the corners, so a small item keeps its corner handles; a pinch on the garment still zooms.

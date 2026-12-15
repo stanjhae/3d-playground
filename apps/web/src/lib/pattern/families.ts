@@ -523,10 +523,17 @@ export function layoutFrames({
   pieces,
   aspects,
   margin = 0.15,
+  gap,
 }: {
   pieces: PatternPiece[]
   aspects: Record<string, number>
   margin?: number
+  /**
+   * Millimetres between stacked pieces; left out, the margin's. A garment
+   * whose band is sewn to its hem lays the band right under it (0), so a
+   * print or a front zip runs on across the seam.
+   */
+  gap?: number
 }): Record<string, PatternFrame> {
   const frames: Record<string, PatternFrame> = {}
   const drawn = new Map(pieces.filter((p) => p.outline).map((p) => [p.id, p.outline!]))
@@ -544,8 +551,9 @@ export function layoutFrames({
     const contentWidth = Math.max(...boxes.map((b) => b.maxX - b.minX))
     const contentHeight = boxes.reduce((sum, b) => sum + (b.maxY - b.minY), 0)
     const pad = Math.max(contentWidth, contentHeight) * margin
+    const between = gap ?? pad
     let width = contentWidth + pad * 2
-    let height = contentHeight + pad * (members.length + 1)
+    let height = contentHeight + pad * 2 + between * (members.length - 1)
     const aspect = aspects[panel] ?? width / height
 
     if (width / height < aspect) {
@@ -556,7 +564,7 @@ export function layoutFrames({
 
     width = round(width)
     height = round(height)
-    let top = height - (height - contentHeight - pad * (members.length - 1)) / 2
+    let top = height - (height - contentHeight - between * (members.length - 1)) / 2
 
     members.forEach((member, index) => {
       const box = boxes[index]!
@@ -564,7 +572,7 @@ export function layoutFrames({
       const originX = round(width / 2 - (box.minX + box.maxX) / 2)
       const originY = round(top - boxHeight - box.minY)
       member.panelOrigin = [originX, originY] as Pair
-      top -= boxHeight + pad
+      top -= boxHeight + between
     })
 
     // A back panel reads as if seen through the body from the front.
@@ -573,4 +581,81 @@ export function layoutFrames({
   }
 
   return frames
+}
+
+// --- Bands -------------------------------------------------------------------
+
+export type BandSpec = {
+  /** Half the band's length, laid flat (a hem band's front or back half; a cuff's half round). */
+  half: number
+  /** How deep the band is, seam to edge. */
+  height: number
+}
+
+function bandOutline({ half, height }: BandSpec): PatternPoint[] {
+  return [point('bandBL', -half, 0), point('bandBR', half, 0), point('bandTR', half, height), point('bandTL', -half, height)]
+}
+
+/** A band's free edge is its hem (a cuff's too: grading fits a band to the edge it is sewn to, where a `cuff` role would read it as a sleeve). */
+const BAND_ROLES = { hem: ['bandBL', 'bandBR'] }
+
+/**
+ * A rib band sewn round a bodice's hem (a bomber's waistband): a front and
+ * a back half, sewn at the sides, the bodice's hem gathered into it when
+ * the band is the shorter (`ease`). Placed just under the bodice, so it
+ * starts where it is sewn.
+ */
+export function hemBand({ spec, front, back, shoulderY, fabric, lift = 0 }: { spec: BandSpec; front: PatternPiece; back: PatternPiece; shoulderY: number; fabric?: PatternFabric; lift?: number }): Part {
+  const outline = bandOutline(spec)
+  const place = (anchor: 'front' | 'back'): PatternPlacement => ({ anchor, wrap: 'plane', offset: [0, -shoulderY - spec.height, 100 + lift], rot: 0 })
+  const hemOf = (host: PatternPiece) => {
+    const hemL = host.outline!.find((p) => p.id === 'hemL')!
+    const hemR = host.outline!.find((p) => p.id === 'hemR')!
+    return hemR.x - hemL.x
+  }
+  const gather = (host: PatternPiece) => Math.max(0, Math.round(hemOf(host) - spec.half * 2))
+  const seam = (id: string, host: PatternPiece, band: string): PatternSeam => {
+    const ease = gather(host)
+    return { id, kind: ease > 0 ? 'ease' : 'sew', a: { piece: host.id, from: 'hemL', to: 'hemR' }, b: { piece: band, from: 'bandTR', to: 'bandTL' }, ...(ease > 0 ? { ease } : {}) }
+  }
+
+  return {
+    pieces: [
+      piece({ id: 'bandFront', panel: front.panel, label: 'Hem band, front', outline, roles: BAND_ROLES, place: place('front'), fabric }),
+      piece({ id: 'bandBack', panel: back.panel, label: 'Hem band, back', outline: bandOutline(spec), roles: BAND_ROLES, place: place('back'), fabric }),
+    ],
+    seams: [
+      seam('bandHemFront', front, 'bandFront'),
+      seam('bandHemBack', back, 'bandBack'),
+      { id: 'bandSideL', kind: 'sew', a: { piece: 'bandFront', from: 'bandBR', to: 'bandTR' }, b: { piece: 'bandBack', from: 'bandTL', to: 'bandBL' } },
+      { id: 'bandSideR', kind: 'sew', a: { piece: 'bandFront', from: 'bandTL', to: 'bandBL' }, b: { piece: 'bandBack', from: 'bandBR', to: 'bandTR' } },
+    ],
+  }
+}
+
+/**
+ * A rib cuff on each sleeve (`sleeves`' `sleeveR` and its mirror `sleeveL`),
+ * the sleeve's end gathered into it when the cuff is the shorter. Laid round
+ * the arm just past the sleeve's end.
+ */
+export function cuffs({ spec, sleeve, fabric }: { spec: BandSpec; sleeve: { piece: PatternPiece; length: number }; fabric?: PatternFabric }): Part {
+  const outline = bandOutline(spec)
+  const cuffL = sleeve.piece.outline!.find((p) => p.id === 'cuffL')!
+  const cuffR = sleeve.piece.outline!.find((p) => p.id === 'cuffR')!
+  const ease = Math.max(0, Math.round(cuffR.x - cuffL.x - spec.half * 2))
+  const place = (side: 'left' | 'right'): PatternPlacement => ({ anchor: `arm-${side}`, wrap: 'cylinder', offset: [0, 30 + sleeve.length, 12], rot: 0 })
+  const join = (id: string, a: PatternSeam['a'], b: PatternSeam['b']): PatternSeam => ({ id, kind: ease > 0 ? 'ease' : 'sew', a, b, ...(ease > 0 ? { ease } : {}) })
+
+  return {
+    pieces: [
+      piece({ id: 'cuffBandR', panel: sleeve.piece.panel, label: 'Right cuff', outline, roles: BAND_ROLES, place: place('right'), fabric }),
+      { id: 'cuffBandL', panel: 'left', label: 'Left cuff', panelOrigin: [0, 0], mirrorOf: 'cuffBandR', roles: BAND_ROLES, place: place('left'), ...(fabric ? { fabric } : {}) },
+    ],
+    seams: [
+      join('cuffSeamR', { piece: 'sleeveR', from: 'cuffL', to: 'cuffR' }, { piece: 'cuffBandR', from: 'bandTR', to: 'bandTL' }),
+      join('cuffSeamL', { piece: 'sleeveL', from: 'cuffR', to: 'cuffL' }, { piece: 'cuffBandL', from: 'bandTL', to: 'bandTR' }),
+      { id: 'cuffUnderR', kind: 'sew', a: { piece: 'cuffBandR', from: 'bandBR', to: 'bandTR' }, b: { piece: 'cuffBandR', from: 'bandTL', to: 'bandBL' } },
+      { id: 'cuffUnderL', kind: 'sew', a: { piece: 'cuffBandL', from: 'bandTR', to: 'bandBR' }, b: { piece: 'cuffBandL', from: 'bandBL', to: 'bandTL' } },
+    ],
+  }
 }

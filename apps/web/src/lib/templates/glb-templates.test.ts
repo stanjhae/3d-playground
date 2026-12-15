@@ -24,6 +24,7 @@ import { SLIP_V2 } from './slip-v2'
 import { SUIT_V1 } from './suit'
 import { TAILORED_V1 } from './tailored'
 import { VEST_V1 } from './vest'
+import { BOMBER_V1 } from './bomber'
 import { CROP_V1 } from './crop'
 import { DRESS_V1 } from './dress'
 import { TROUSERS_V1 } from './trousers'
@@ -55,6 +56,8 @@ const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: SLIP_V2, panels: ['front', 'back'] },
   { manifest: OVERALL_V2, panels: ['front', 'back'] },
   { manifest: GOWN_V2, panels: ['front', 'back'] },
+  // From a download, prepared for the studio (scripts/prepare-sourced-garment.mjs).
+  { manifest: BOMBER_V1, panels: ['front', 'back', 'left', 'right'] },
   // Roadmap D1: baked from their pattern recipes.
   { manifest: VEST_V1, panels: ['front', 'back'] },
   { manifest: CROP_V1, panels: ['front', 'back', 'left', 'right'] },
