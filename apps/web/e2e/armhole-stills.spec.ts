@@ -15,7 +15,7 @@ test.skip(!process.env.ARMHOLE_STILLS, 'armhole captures only (ARMHOLE_STILLS=1)
 
 const OUT = process.env.ARMHOLE_STILLS_OUT ?? 'test-results/armhole-stills'
 const PRESETS = (process.env.ARMHOLE_STILLS_PRESETS ?? 'front,threeQuarter,left,right').split(',')
-const GARMENTS = (process.env.ARMHOLE_STILLS_GARMENTS ?? 'dress,vest,crop,gown,slip,overall,trousers,bomber,trucker').split(',')
+const GARMENTS = (process.env.ARMHOLE_STILLS_GARMENTS ?? 'dress,vest,crop,gown,slip,overall,trousers,bomber,trucker,field').split(',')
 const AVATARS = (process.env.ARMHOLE_STILLS_AVATARS ?? 'atelier-tall-female,atelier-tall').split(',')
 
 const emails: string[] = []

@@ -135,6 +135,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `crop@1` | front, back, left/right sleeve | `public/models/crop.glb`, baked from its pattern recipe |
 | `bomber@1` | front, back, left/right sleeve | `public/models/bomber.glb`, baked from its pattern recipe (see "The jackets") |
 | `trucker@1` | front, back, left/right sleeve | `public/models/trucker.glb`, baked from its pattern recipe (see "The jackets") |
+| `field@1` | front, back, left/right sleeve | `public/models/field.glb`, baked from its pattern recipe (see "The jackets") |
 
 Every garment but the hidden house jacket now has a template (the four D1 garments are our own baked models, with no credit line); front and back take all of a garment's cloth pieces (the facing test keeps them apart), and sleeves their own nodes. A board look on one of these garments opens in the studio with its cloth colour; its marks and art stay on the original.
 
@@ -219,6 +220,7 @@ Each garment's current template version has a **pattern template**: the sewing p
 | `crop@1` | Front, back, two short sleeves; the hem about 80 mm above the waist (jersey) |
 | `bomber@1` | Front, back, two long sleeves (woven), a rib hem band front and back, gathered onto the body's hem, and two rib cuffs (jersey). The band is laid in the body's frame right under it, each cuff in its sleeve's |
 | `trucker@1` | Front cut into a chest yoke and centre and side panels, back, two long sleeves, a waistband front and back and two cuffs (denim). The yoke, panels and band are laid as one front, each cuff under its sleeve |
+| `field@1` | Front and back each cut across at the waist, two long sleeves (woven). Each side's two halves are laid as one |
 | `dress@1` | A bodice to the waist (woven), sewn there to a flared two-piece skirt (satin). The bodice's hem is the waist seam (role `waist`), so hem edits act on the skirt |
 | `trousers@1` | A front and a back across both legs, full length, at the waist (woven). **Shorts** are a length preset of the same pattern (below) |
 
@@ -299,7 +301,7 @@ Five things changed along the way:
 - **Pattern (beta) reaches every garment with a pattern.** The Garment step showed the Pattern (beta) switch only where shape sliders exist, which is the tee alone, so no other garment could open Pattern mode. It now shows wherever the build has Pattern (beta) on and the garment has a pattern template (`create.tsx`). With the beta off, nothing changes.
 - **The garment picker follows a loading design.** Its category was set once, at first render, before a saved design's garment arrived, so a pair of trousers opened on "Tops". It now follows the open garment (`SilhouetteSwitch.tsx`).
 
-## The jackets (15 Dec): bomber and trucker
+## The jackets (15 Dec): bomber, trucker and field jacket
 
 ```bash
 pnpm bake:pattern --template bomber --version 1 --garment bomber --color '#6f7556' --glb public/models/bomber.glb --manifest src/lib/templates/bomber.ts
@@ -332,3 +334,14 @@ New for the trucker, all additive:
 - **`creaseDepthMm`** in a recipe's `finish`: how far a seam line sinks; the trucker's 3 mm makes its yoke and panel seams read on denim.
 
 Start trims: a pointed (shirt) collar, six buttons down the centre front (the last on the waistband), two pleated chest pockets hanging from the yoke seam with buttoned flaps, and a label-style tab with a button on the waistband near each side seam (`garment-start-trims.test.ts` checks each against the pattern).
+
+```bash
+pnpm bake:pattern --template field --version 1 --garment field --color '#9a8a62' --glb public/models/field.glb --manifest src/lib/templates/field.ts
+```
+
+| Template | Pieces | Print frames | GLB |
+| --- | --- | --- | --- |
+| `field@1` | Front and back each cut across at the waist (235 mm above the hem: the drawcord channel's seam), two long plain sleeves, woven | front, back 81.6 × 89.1 cm (above and below the waist in one frame); sleeves 61.2 × 78.0 cm | 58.1 KiB |
+
+Start trims: a stand (rib-style) collar, a concealed front (a zip from neckline to hem, tape and teeth in the cloth's colour), and two chest and two hip patch pockets with buttoned flaps; the waist seam is its drawcord line (`garment-start-trims.test.ts` checks each against the pattern).
+

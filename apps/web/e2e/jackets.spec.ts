@@ -10,6 +10,7 @@ import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholde
 const JACKETS = [
   { id: 'bomber', label: 'Bomber jacket', button: 'Create a bomber jacket', collar: 'rib', fittings: ['zip'], pockets: 0, buttons: 0 },
   { id: 'trucker', label: 'Trucker jacket', button: 'Create a trucker jacket', collar: 'shirt', fittings: [], pockets: 4, buttons: 8 },
+  { id: 'field', label: 'Field jacket', button: 'Create a field jacket', collar: 'rib', fittings: ['zip'], pockets: 4, buttons: 0 },
 ]
 
 const emails: string[] = []

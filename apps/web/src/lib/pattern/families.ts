@@ -951,7 +951,8 @@ export function joinCutPieces(pieces: readonly PatternPiece[]): PatternPoint[] |
     ring.push({ ...point, ...(incoming?.b.hi ? { hi: incoming.b.hi } : {}), ...(edge.a.ho ? { ho: edge.a.ho } : {}) })
     const following = next.get(edge.b.id)
 
-    if (!following) {
+    // Every outer edge in one ring: back at the start only after the last.
+    if (!following || (following === outer[0] && step < outer.length - 1)) {
       return null
     }
 

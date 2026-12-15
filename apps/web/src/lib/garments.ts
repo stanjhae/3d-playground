@@ -318,6 +318,15 @@ export const GARMENTS: readonly GarmentEntry[] = [
     parts: partsNamed({ ids: ['body'] }),
     rail: true,
   },
+  // Its stand collar, concealed front and flap pockets are start trims too; the waist seam is its drawcord line.
+  {
+    id: 'field',
+    label: 'Field jacket',
+    longLabel: 'Four-pocket field jacket',
+    src: '/models/field.glb',
+    parts: partsNamed({ ids: ['body'] }),
+    rail: true,
+  },
   {
     id: 'jacket',
     label: 'Jacket',

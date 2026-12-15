@@ -336,7 +336,8 @@ export function suggestSeams({ assembled }: { assembled: Assembled }): SeamSugge
 
       if (order > 0) continue
 
-      const allowedAs = allowed(a, b)
+      // A seam across a body side (a field jacket's waist), its upper edge shaped like a hem: our own export's labels say it is one.
+      const allowedAs = allowed(a, b) ?? (isBody(a.role) && a.role === b.role && a.piece.id !== b.piece.id && hintsAgree(a, b, assembled) ? 'sew' : null)
 
       if (!allowedAs) continue
 

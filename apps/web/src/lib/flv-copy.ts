@@ -156,4 +156,5 @@ export const GARMENT_FIT_LABELS = {
   trousers: 'Straight wide leg',
   bomber: 'Blouson, rib-trimmed',
   trucker: 'Boxy, cropped at the hip',
+  field: 'Straight and roomy, to the hip',
 } as const satisfies Partial<Record<GarmentId, string>>

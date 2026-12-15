@@ -1,5 +1,5 @@
 import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize, type FitZone, SIZE_CHART } from '../fit-estimate.ts'
-import { runLength } from './families.ts'
+import { joinCutPieces, runLength } from './families.ts'
 import { mirrorOutline } from './mirror.ts'
 import { type CanonicalPattern, type PatternPiece, type PatternPoint, type PatternSeam, type PatternSeamSide, seamSides } from './pattern-document.ts'
 
@@ -372,22 +372,47 @@ function proportionalMap(piece: Drawn, grade: Grade): Map2 {
 
 /**
  * Pieces cut from one (`cutPiece`): two or more drawn pieces on one panel
- * with the same placement, none of them a body piece the rules know alone.
+ * with the same placement, joined by the cut points they share, that join
+ * back into one outline (`joinCutPieces`). Each may look like a body piece
+ * alone (a field jacket's front above its waist seam) or not (a yoke).
  */
-function cutGroups({ drawn, kinds }: { drawn: readonly Drawn[]; kinds: ReadonlyMap<string, Kind> }): Drawn[][] {
-  const groups = new Map<string, Drawn[]>()
+function cutGroups({ drawn }: { drawn: readonly Drawn[] }): Drawn[][] {
+  const byPlace = new Map<string, Drawn[]>()
 
   for (const piece of drawn) {
-    if (kinds.get(piece.id) !== 'other') {
-      continue
-    }
-
     const { anchor, wrap, offset } = piece.place
     const key = JSON.stringify([piece.panel, anchor, wrap, offset])
-    groups.set(key, [...(groups.get(key) ?? []), piece])
+    byPlace.set(key, [...(byPlace.get(key) ?? []), piece])
   }
 
-  return [...groups.values()].filter((group) => group.length > 1)
+  const out: Drawn[][] = []
+
+  for (const pieces of byPlace.values()) {
+    // Linked by shared point ids: a band sewn below (its own ids) stays apart.
+    const left = [...pieces]
+
+    while (left.length > 0) {
+      const group = [left.shift()!]
+
+      for (let grown = true; grown; ) {
+        grown = false
+        const ids = new Set(group.flatMap((piece) => piece.outline.map((point) => point.id)))
+
+        for (let k = left.length - 1; k >= 0; k -= 1) {
+          if (left[k]!.outline.filter((point) => ids.has(point.id)).length >= 2) {
+            group.push(...left.splice(k, 1))
+            grown = true
+          }
+        }
+      }
+
+      if (group.length > 1 && joinCutPieces(group)) {
+        out.push(group)
+      }
+    }
+  }
+
+  return out
 }
 
 /** Body kinds: drawn about a centre line at x = 0, hem at y = 0. */
@@ -710,7 +735,7 @@ export function gradePattern({ pattern, size, base = DEFAULT_FIT_SIZE }: { patte
 
   // Pieces cut from one body piece (a yoke over front panels) share its frame and placement: together they
   // hold its landmarks, so they grade as that one piece did, and the seams between them stay put.
-  for (const group of cutGroups({ drawn, kinds })) {
+  for (const group of cutGroups({ drawn })) {
     const whole: Drawn = {
       ...group[0]!,
       outline: group.flatMap((piece) => piece.outline),

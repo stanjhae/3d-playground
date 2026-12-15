@@ -27,6 +27,7 @@ import { VEST_V1 } from './vest'
 import { BOMBER_V1 } from './bomber'
 import { CROP_V1 } from './crop'
 import { TRUCKER_V1 } from './trucker'
+import { FIELD_V1 } from './field'
 import { DRESS_V1 } from './dress'
 import { TROUSERS_V1 } from './trousers'
 
@@ -474,6 +475,7 @@ const BAKED: Array<{ manifest: TemplateManifest; sha256: string }> = [
   { manifest: TROUSERS_V1, sha256: 'ec4c131101aca87f8485baee929a8c4988f0eaca1cb635af49a9af657c5378e1' },
   { manifest: BOMBER_V1, sha256: '4199fc996419abc313cdc18cc1ce66a0e0789fabbd11acb98669b7c35fce820b' },
   { manifest: TRUCKER_V1, sha256: '1fa554b6253f9625ccae90900ca4ee43b9605de1d0d3df6591564075d60bab0c' },
+  { manifest: FIELD_V1, sha256: '0c7ea78215875eb494376b700acf4ecd1859a91130966e7d9c6ebfe46b3795d4' },
 ]
 
 describe.each(BAKED)('$manifest.id@$manifest.version (baked from its recipe)', ({ manifest, sha256 }) => {

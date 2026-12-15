@@ -93,6 +93,18 @@ export function FormGlyph({
     )
   }
 
+  if (garmentId === 'field') {
+    // Stand collar, a straight body to the hip, four flap pockets either side of the front, the waist line.
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
+        <path
+          fillRule="evenodd"
+          d="M19 4 L29 4 L29 7 L37 10 L42 38 L37 39 L34 21 L34 44 L14 44 L14 21 L11 39 L6 38 L11 10 L19 7 Z M16 15 L22 15 L22 21 L16 21 Z M26 15 L32 15 L32 21 L26 21 Z M16 32 L22 32 L22 39 L16 39 Z M26 32 L32 32 L32 39 L26 39 Z M14 28 L34 28 L34 29.2 L14 29.2 Z M23.4 7 L24.6 7 L24.6 44 L23.4 44 Z"
+        />
+      </svg>
+    )
+  }
+
   if (garmentId === 'trucker') {
     // Pointed collar, a boxy body to a waistband, chest pockets either side of the button front.
     return (

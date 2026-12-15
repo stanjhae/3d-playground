@@ -108,6 +108,13 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
     right: { y: 0.5, top: 0.855, bottom: 0.145 },
     left: { y: 0.5, top: 0.855, bottom: 0.145 },
   },
+  // Its stand collar, as the bomber's.
+  'field@1': {
+    front: { y: 0.636, top: 0.757, bottom: 0.162 },
+    back: { y: 0.683, top: 0.805, bottom: 0.162 },
+    right: { y: 0.5, top: 0.855, bottom: 0.145 },
+    left: { y: 0.5, top: 0.855, bottom: 0.145 },
+  },
   'dress@1': { front: { y: 0.75, top: 0.81, bottom: 0.13 }, back: { y: 0.78, top: 0.85, bottom: 0.13 } },
 })
 

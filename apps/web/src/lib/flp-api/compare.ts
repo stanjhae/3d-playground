@@ -41,6 +41,7 @@ const GARMENT_FAMILY: Record<string, string> = {
   coat: 'outerwear',
   bomber: 'outerwear',
   trucker: 'outerwear',
+  field: 'outerwear',
   jacket: 'outerwear',
 }
 

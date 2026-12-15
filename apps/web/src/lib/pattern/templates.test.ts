@@ -40,6 +40,7 @@ const PINNED: Record<string, [string, string]> = {
   'dress@1': ['sha256:80494d45d7e99f4bd81567e179df075ea23cd63233c71c743117a3a0b5678a13', '65b655ce94b3b01a'],
   'bomber@1': ['sha256:04a26529f1bda25ad48e23ff4818e15e5b5d977e5c5d438cc70e217a326d7eff', '0d8dad3cd2fb80ac'],
   'trucker@1': ['sha256:5046461f0a6752db523d2221cf1b76f8870e758499eefc9d48d3f5e7318cd118', 'dcb23616bfaa328d'],
+  'field@1': ['sha256:9a1a8ec09c627158f61ea019185658db4821a82765601d6162198ebfde4ff769', 'a4c6b2680b8581f2'],
   'trousers@1': ['sha256:99a74606456912d1a2db48379b61c9aec94618f868a5c94a6e714cbc1ee5352e', '2231faa5dc56e885'],
 }
 
@@ -205,6 +206,17 @@ describe('pattern templates', () => {
         expect(extent.get('bandFront')!.minY).toBeLessThan(waist)
         for (const id of ['cuffBandR', 'cuffBandL']) {
           expect(extent.get(id)!.maxY, id).toBeLessThan(extent.get('frontCentre')!.minY + 0.1)
+        }
+      },
+      // Straight to the hip: the waist channel's seam meets above and below it, front and back; the hem below the waist.
+      'field@1': (extent) => {
+        for (const [lower, upper] of [
+          ['frontLower', 'frontUpper'],
+          ['backLower', 'backUpper'],
+        ] as const) {
+          expect(Math.abs(extent.get(lower)!.maxY - extent.get(upper)!.minY), lower).toBeLessThan(0.03)
+          expect(extent.get(lower)!.minY, lower).toBeLessThan(waist - 0.1)
+          expect(extent.get(lower)!.minY, lower).toBeGreaterThan(0.6)
         }
       },
       // At the waist, down to the ankle.

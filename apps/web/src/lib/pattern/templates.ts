@@ -333,6 +333,41 @@ const truckerRecipe: Recipe = {
   },
 }
 
+/** The field jacket's body: straight, roomy, to the hip, with a set-in shoulder. */
+const FIELD_SPEC: BodiceSpec = { hemHalf: 305, armpitHalf: 305, armpitY: 440, shoulderHalf: 220, shoulderY: 650, neckHalf: 82, neckY: 685, frontNeckDip: 75, backNeckDip: 22, ...SHIRT_NECK, armholeIn: 12 }
+/** The drawcord channel's line, at the natural waist: this far up from the hem. */
+const FIELD_WAIST_Y = 235
+
+/**
+ * The field jacket (11 Dec mockups): a straight hip-length body cut across
+ * at the waist front and back, the seam its drawcord runs in, and long
+ * plain sleeves. Its stand collar, concealed front, four flap pockets and
+ * the cord are start trims.
+ */
+const fieldRecipe: Recipe = {
+  patternVersion: 1,
+  assemble: [
+    ['frontLower', 'frontUpper'],
+    ['backLower', 'backUpper'],
+  ],
+  panelLabels: { front: 'Front', back: 'Back' },
+  build: () => {
+    const top = upper({ spec: FIELD_SPEC, sleeve: { length: 600, cuffHalf: 135, capHeight: 75 }, fabric: 'woven' })
+    const front = cutPiece({ pieces: top.pieces, seams: top.seams, cut: { piece: 'front', axis: 'y', at: FIELD_WAIST_Y, ids: ['chanR', 'chanL'], low: { id: 'frontLower', label: 'Front, below the waist' }, high: { id: 'frontUpper', label: 'Front, above the waist' } } })
+    return cutPiece({ ...front, cut: { piece: 'back', axis: 'y', at: FIELD_WAIST_Y, ids: ['chanR', 'chanL'], low: { id: 'backLower', label: 'Back, below the waist' }, high: { id: 'backUpper', label: 'Back, above the waist' } } })
+  },
+  finish: {
+    // The shoulder and side seams too: closed along their length, or a broad shoulder shows through at the seam.
+    creases: [
+      ['frontLower', 'frontUpper'],
+      ['backLower', 'backUpper'],
+      ['frontUpper', 'backUpper'],
+      ['frontLower', 'backLower'],
+    ],
+    creaseDepthMm: 3,
+  },
+}
+
 const RECIPES: Record<string, Recipe> = {
   'tee-crew-short@4': teeRecipe,
   // The same tee, its sleeve panels wrapped all round: wider sleeve frames.
@@ -464,6 +499,7 @@ const RECIPES: Record<string, Recipe> = {
   // Outerwear baked from its recipe (11 Dec mockups).
   'bomber@1': bomberRecipe,
   'trucker@1': truckerRecipe,
+  'field@1': fieldRecipe,
 
   // Full length; shorts are a length preset (`PATTERN_PRESETS`).
   'trousers@1': {

@@ -176,4 +176,13 @@ export const PRINT_SPACES: Readonly<Record<string, PrintSpaceTable>> = {
       'left': { pieces: [[0.5416,0.9368,-1.1501]] },
     },
   },
+  '/models/field.glb': {
+    metresPerUv: 1.68146,
+    panels: {
+      'front': { pieces: [[0.5301,0.9352,-0.8914]], seamLeft: [null,null,null,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,null,null,null,null,null,null,null,null,null] },
+      'back': { mirror: true, pieces: [[0.5301,0.9352,-0.8914]], seamLeft: [null,null,null,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,-0.303,null,null,null,null,null,null,null,null,null] },
+      'right': { pieces: [[0.0571,0.412,-0.3944]] },
+      'left': { pieces: [[0.0571,0.412,-0.3944]] },
+    },
+  },
 }

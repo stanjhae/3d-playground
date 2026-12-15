@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { createEmptyCanonicalDocument, validateCanonicalDocument } from './canonical-document'
 import { garmentStartTrims } from './garment-start-trims'
+import { ZIP_TAPE_MM } from './trims/garment-trims'
 import { patternTemplateFor } from './pattern/templates'
 
 /** A point of a piece, in its panel's print frame (mm, y up). */
@@ -66,6 +67,45 @@ describe('the trims a new design starts with', () => {
     }
   })
 
+  test('the field jacket starts with a stand collar, a concealed front and four flap pockets about its waist seam', () => {
+    const trims = garmentStartTrims({ template: { id: 'field', version: 1 } })!
+    expect(trims.collar?.style).toBe('rib')
+    const neck = framePoint({ templateId: 'field', piece: 'frontUpper', point: 'neckC' })
+    const hem = framePoint({ templateId: 'field', piece: 'frontLower', point: 'hemL' })
+    const channel = framePoint({ templateId: 'field', piece: 'frontLower', point: 'chanL' })
+    const side = framePoint({ templateId: 'field', piece: 'frontLower', point: 'hemR' })
+    const arm = framePoint({ templateId: 'field', piece: 'frontUpper', point: 'armR' })
+    const { frame } = neck
+    const mm = ({ x, y }: { x: number; y: number }) => ({ x: x * frame.width, y: y * frame.height })
+
+    // Concealed: a zip down the centre front, neckline to hem, in the cloth's own colour, teeth matched.
+    const zip = trims.fittings!.find((fitting) => fitting.kind === 'zip')!
+    expect(zip.x).toBe(0.5)
+    expect(Math.abs(zip.w - (neck.y - hem.y))).toBeLessThan(2)
+    expect(Math.abs(mm(zip).y - (neck.y + hem.y) / 2)).toBeLessThan(2)
+    expect(zip.teeth).toBe('match')
+
+    // Four flapped pockets, a pair above the channel and a pair below it, each inside the side seams and clear of the front.
+    const pockets = trims.pockets!
+    expect(pockets).toHaveLength(4)
+    for (const pocket of pockets) {
+      const at = mm(pocket)
+      expect(pocket.flap?.button).toBe(true)
+      expect(at.x - pocket.w / 2).toBeGreaterThan(hem.x)
+      expect(at.x + pocket.w / 2).toBeLessThan(side.x)
+      expect(Math.abs(at.x - frame.width / 2)).toBeGreaterThan(pocket.w / 2 + ZIP_TAPE_MM / 2)
+      expect(at.y - pocket.h / 2).toBeGreaterThan(hem.y)
+    }
+    const [chest, hip] = [pockets.slice(0, 2), pockets.slice(2)]
+    for (const pocket of chest) {
+      expect(mm(pocket).y - pocket.h / 2).toBeGreaterThan(channel.y)
+      expect(mm(pocket).y + pocket.h / 2).toBeLessThan(arm.y + 120)
+    }
+    for (const pocket of hip) {
+      expect(mm(pocket).y + pocket.h / 2).toBeLessThan(channel.y)
+    }
+  })
+
   test('a new bomber design carries them and is valid; other garments start bare, as before', () => {
     const bomber = createEmptyCanonicalDocument({ templateId: 'bomber' })
     expect(bomber.trims?.collar?.style).toBe('rib')
@@ -74,6 +114,10 @@ describe('the trims a new design starts with', () => {
     const trucker = createEmptyCanonicalDocument({ templateId: 'trucker' })
     expect(validateCanonicalDocument({ value: trucker }).ok).toBe(true)
     expect(trucker.trims?.pockets).toHaveLength(4)
+
+    const field = createEmptyCanonicalDocument({ templateId: 'field' })
+    expect(validateCanonicalDocument({ value: field }).ok).toBe(true)
+    expect(field.trims?.fittings?.map((fitting) => fitting.kind)).toEqual(['zip'])
 
     for (const templateId of ['tee-crew-short', 'coat', 'vest'] as const) {
       expect(createEmptyCanonicalDocument({ templateId }).trims).toBeUndefined()

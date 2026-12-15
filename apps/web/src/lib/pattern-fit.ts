@@ -45,6 +45,7 @@ export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
   'crop@1': 'matches',
   'bomber@1': 'matches',
   'trucker@1': 'matches',
+  'field@1': 'matches',
   'dress@1': 'matches',
   'trousers@1': 'matches',
 }

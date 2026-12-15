@@ -42,6 +42,7 @@ const START_GARMENTS = [
   { garmentId: 'trousers', label: 'Trousers', about: 'full length' },
   { garmentId: 'bomber', label: 'Bomber jacket', about: 'long sleeves into rib cuffs, a blouson body gathered into a rib band at the waist' },
   { garmentId: 'trucker', label: 'Trucker jacket', about: 'a boxy denim jacket to the hip: pointed collar, button front, chest yoke with two flap pockets, a straight waistband, buttoned cuffs' },
+  { garmentId: 'field', label: 'Field jacket', about: 'a straight utility jacket to the hip: stand collar, concealed front, four flap pockets, a drawcord at the waist' },
 ] as const
 
 export type StartChoice = {
