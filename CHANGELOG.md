@@ -3,8 +3,8 @@
 ## Unreleased
 
 ### Added (15 Dec: more ready-made jackets)
-- **Bomber jacket:** a new outerwear garment in the picker, after the zip jacket. Rib-knit collar, cuffs and hem band, a front zip, a blouson body gathered into the band and a slightly dropped shoulder. Front, back and both sleeves print and draw, as on the other garments; the band and cuffs are part of their panels, so a print runs on across the seam. Our own model, baked from its pattern like the vest and crop top: no third-party model or photo.
-- **A new bomber design starts with its collar and zip** as ordinary trims (where trims are on, as on beta): recolour, move or remove them like any other. Other garments start bare, as before.
+- **Bomber jacket:** a new outerwear garment in the picker, after the zip jacket: rib collar, cuffs and hem band, a blouson body, a sleeve pocket and slash pockets. The model is "Bomber Jacket" by cahendricks (CC BY 4.0, credited on the garment as the hoodie's maker is), its sleeves bent down to the figure's arms and its painted colour taken off, so it takes any colour, fabric, pattern and print; its folds stay. Front, back and both sleeves print and draw, wrapped round the body to the sides.
+- **A new bomber design starts with its front zip** as an ordinary trim (where trims are on, as on beta): recolour, move or remove it like any other. Other garments start bare, as before.
 - **Not yet on the bomber:** the Shape sliders (length, width, sleeves), which need the sleeves told apart from the body on a one-piece baked model.
 
 ### Changed (Vote's largest paint on a slow phone, 15 Dec)

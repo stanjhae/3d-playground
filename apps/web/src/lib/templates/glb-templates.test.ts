@@ -56,6 +56,8 @@ const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: SLIP_V2, panels: ['front', 'back'] },
   { manifest: OVERALL_V2, panels: ['front', 'back'] },
   { manifest: GOWN_V2, panels: ['front', 'back'] },
+  // From a download, prepared for the studio (scripts/prepare-sourced-garment.mjs).
+  { manifest: BOMBER_V1, panels: ['front', 'back', 'left', 'right'] },
   // Roadmap D1: baked from their pattern recipes.
   { manifest: VEST_V1, panels: ['front', 'back'] },
   { manifest: CROP_V1, panels: ['front', 'back', 'left', 'right'] },
@@ -471,7 +473,6 @@ const BAKED: Array<{ manifest: TemplateManifest; sha256: string }> = [
   { manifest: CROP_V1, sha256: '32c9078500b44501a30f31b5f5bd69865d2d7611d723a59745d2c620d8f32bb1' },
   { manifest: DRESS_V1, sha256: 'd79a0da1c02e547455b25d8db4cb55770722ed38c0aef3c18bbf9730f9f6e406' },
   { manifest: TROUSERS_V1, sha256: 'ec4c131101aca87f8485baee929a8c4988f0eaca1cb635af49a9af657c5378e1' },
-  { manifest: BOMBER_V1, sha256: '4199fc996419abc313cdc18cc1ce66a0e0789fabbd11acb98669b7c35fce820b' },
 ]
 
 describe.each(BAKED)('$manifest.id@$manifest.version (baked from its recipe)', ({ manifest, sha256 }) => {

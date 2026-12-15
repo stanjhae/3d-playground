@@ -59,8 +59,8 @@ async function loadGarment({ garmentId }: { garmentId: string }) {
 const cloth = (parts: Loaded[]) => parts.filter((entry) => !/collar|hardware/.test(entry.name)).map((entry) => entry.part)
 
 describe('the neckline a collar is sewn to', () => {
-  test('the tee, dress, crop top, vest and bomber have one: round the neck, at the top, the right length', async () => {
-    for (const garmentId of ['tee', 'dress', 'crop', 'vest', 'bomber']) {
+  test('the tee, dress, crop top and vest have one: round the neck, at the top, the right length', async () => {
+    for (const garmentId of ['tee', 'dress', 'crop', 'vest']) {
       const { manifest, parts } = await loadGarment({ garmentId })
       const neck = findNeckline({ parts: cloth(parts) })
       expect(neck.ok, garmentId).toBe(true)
@@ -75,8 +75,8 @@ describe('the neckline a collar is sewn to', () => {
     }
   }, 60_000)
 
-  test('the hoodie (hood sewn in), the coat and the trousers have none', async () => {
-    for (const garmentId of ['hoodie', 'coat', 'trousers']) {
+  test('the hoodie (hood sewn in), the bomber (collar sewn in), the coat and the trousers have none', async () => {
+    for (const garmentId of ['hoodie', 'bomber', 'coat', 'trousers']) {
       const { parts } = await loadGarment({ garmentId })
       expect(findNeckline({ parts: cloth(parts) }).ok, garmentId).toBe(false)
     }

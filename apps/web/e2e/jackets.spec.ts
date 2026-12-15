@@ -3,11 +3,11 @@ import { type Page, expect, test } from '@playwright/test'
 import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
 
 /**
- * The jackets baked from our own patterns (15 Dec): each is picked under
- * Outerwear, starts with its own trims (collar, zip or buttons, pockets),
+ * The ready-made jackets (15 Dec): each is picked under Outerwear, starts
+ * with its own trims (a zip, buttons or pockets; a collar where the model has none),
  * takes a virtual shoot, publishes, and its share page loads the model.
  */
-const JACKETS = [{ id: 'bomber', label: 'Bomber jacket', button: 'Create a bomber jacket', collar: 'rib', fittings: ['zip'] }]
+const JACKETS = [{ id: 'bomber', label: 'Bomber jacket', button: 'Create a bomber jacket', collar: undefined, fittings: ['zip'] }]
 
 const emails: string[] = []
 

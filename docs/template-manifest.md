@@ -133,7 +133,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `slip@2`, `gown@2` | front, back, wrapped round the body | `public/models/slip-v2.glb`, `garment-print-v2.glb` (`templates/slip-v2.pieces.json`, `gown-v2.pieces.json`); see below |
 | `vest@1`, `dress@1`, `trousers@1` | front, back | `public/models/vest.glb`, `dress.glb`, `trousers.glb`, baked from their pattern recipes (see "Baked from a pattern") |
 | `crop@1` | front, back, left/right sleeve | `public/models/crop.glb`, baked from its pattern recipe |
-| `bomber@1` | front, back, left/right sleeve | `public/models/bomber.glb`, baked from its pattern recipe (see "The jackets") |
+| `bomber@1` | front, back, left/right sleeve | `public/models/bomber.glb` (`templates/bomber.prepare.json`, `templates/bomber.pieces.json`): "Bomber Jacket" by cahendricks, CC BY 4.0 |
 
 Every garment but the hidden house jacket now has a template (the four D1 garments are our own baked models, with no credit line); front and back take all of a garment's cloth pieces (the facing test keeps them apart), and sleeves their own nodes. A board look on one of these garments opens in the studio with its cloth colour; its marks and art stay on the original.
 
@@ -297,20 +297,49 @@ Five things changed along the way:
 - **Pattern (beta) reaches every garment with a pattern.** The Garment step showed the Pattern (beta) switch only where shape sliders exist, which is the tee alone, so no other garment could open Pattern mode. It now shows wherever the build has Pattern (beta) on and the garment has a pattern template (`create.tsx`). With the beta off, nothing changes.
 - **The garment picker follows a loading design.** Its category was set once, at first render, before a saved design's garment arrived, so a pair of trousers opened on "Tops". It now follows the open garment (`SilhouetteSwitch.tsx`).
 
-## The jackets (15 Dec): bomber
+## The jackets (15 Dec): bomber, from a download
+
+The bomber is "Bomber Jacket" by cahendricks (https://sketchfab.com/3d-models/bomber-jacket-92fa765da6504d2e8ee2c0fe3f41f7df, CC BY 4.0; credited in `garments.ts`). The download is kept out of the repository; put it at `.sourced-models/bomber_jacket.glb` in the checkout, then:
 
 ```bash
-pnpm bake:pattern --template bomber --version 1 --garment bomber --color '#6f7556' --glb public/models/bomber.glb --manifest src/lib/templates/bomber.ts
+node scripts/prepare-sourced-garment.mjs --spec templates/bomber.prepare.json
+bash scripts/compress-models.sh public/.sourced/bomber-prepared.glb
+node scripts/build-template.mjs --pieces templates/bomber.pieces.json
 ```
 
-| Template | Drape (mannequin frame, metres) | Print frames | GLB |
-| --- | --- | --- | --- |
-| `bomber@1` | collar at 1.485; the body's hem band down to 0.944, the cuffs to 0.85 at the wrists | front, back 83.2 × 75.7 cm (body over band); sleeves 61.9 × 79.3 cm (sleeve over cuff) | 105.6 KiB |
+Each step is deterministic (the same GLB, byte for byte, on a rerun). `prepare-sourced-garment.mjs` bakes the node transforms in, bends each sleeve down about its armhole (arms 0.3 rad out from straight down), seats the armholes on the house body (±0.215 m at 1.385 m; depth × 0.75), drops the back hem 5.5 cm (it rode up over the female figure's hips), splits the body, each sleeve and the zip pull into nodes, drops the painted maps and keeps the normal map at 1024². Then regenerate `print-space`, `front-outlines` and the picker thumbnail, and measure `MODEL_ARM_POSE` and the print spots again.
 
-New in the families and the bake, all additive (every earlier pinned pattern and GLB is unchanged):
+| Template | On the body (metres) | Print frames | GLB |
+| --- | --- | --- | --- |
+| `bomber@1` | collar to 1.59, hem 0.83 (back) to 0.87 (front) | front 58.7 × 69.1 cm, wrapped round the body to the sides; back likewise; each sleeve all round | 194 KiB |
+
+Start trims (`garment-start-trims.ts`): a front zip down the centre line from the hem to the collar's front edge (the download's zip was painted). The first bomber, baked from its pattern recipe, is on branch `claude/bomber-baked`; its recipe stays the bomber's sewing pattern.
+
+Its sewing pattern (`bomber@1` in `pattern/templates.ts`) added to the families and the bake, all additive (every earlier pinned pattern and GLB is unchanged):
 
 - **`hemBand` and `cuffs`** (`families.ts`): rib pieces sewn to a body's hem or a sleeve's cuff. The seam to the body is an `ease` seam carrying the difference, so the body gathers into the band (the blouson). Both use the `hem` role, so grading keeps them in proportion.
 - **`stackGap`** (`layoutFrames`'s `gap`): 0 lays the band right under the body in the front frame, so a print or the front zip runs on across the seam.
 - **`finish`** on a recipe (`pattern-bake-finish.mjs`): `ribs` subdivides the band and cuffs and presses fine ridges into them; `creases` closes the T-junctions the gathering leaves along those seams (`zipSeams`) and sinks the seam line slightly with its own shading, so it reads as a seam, not a crack.
 
-Start trims (`garment-start-trims.ts`): a new `bomber@1` design starts with a rib collar and a front zip from the neckline to the band's foot; `garment-start-trims.test.ts` measures the zip again from the pattern.
+## Sourced garments: acceptance checklist and import recipe (15 Dec)
+
+A downloaded model is taken only if it passes every line:
+
+1. **Garment alone:** no body, mannequin, hanger or second garment in the file (a lining as its own mesh is fine; it is dropped).
+2. **Closed:** the front is zipped or buttoned shut, or the style is open by design (a blazer); an open front shows the inside and the figure.
+3. **Clean unwrap:** the cloth's UVs are laid out as pattern pieces (front, back, sleeves; CLO and Style3D exports are, one island per piece), not an automatic unwrap of hundreds of islands. Our print UVs are built fresh by `build-template.mjs`, but the normal map rides on the file's own UVs.
+4. **Nothing painted that cannot come off:** lettering, logos and colour blocks may be in the base colour (dropped) but not in the normal map or the geometry. Trademarks are out whatever map they are in.
+5. **Within budget:** at most about 60k triangles and the GLB under `glbPerTemplateKiB` (1.2 MiB) after Draco and a 1024² normal map; the shipped bomber is 194 KiB.
+6. **Licence:** CC BY 4.0 or CC0 (or the Style3D terms), read on the model's own page; the maker is credited through `garmentCredit` and listed here.
+
+Import recipe (what the bomber went through):
+
+1. Put the download in `.sourced-models/` (ignored); copy it, never run anything from it.
+2. Write `templates/<id>.prepare.json`: source, credit, seat (armhole pivot ±0.215 m at 1.385 m; depth scale), arms (drop 0.3 rad: down to the figure's arms), hardware boxes, colour, normal map size; optionally `lengthen` and `hem`.
+3. `node scripts/prepare-sourced-garment.mjs --spec templates/<id>.prepare.json`: transforms baked in, sleeves bent down about the armhole, seated on the house body, split into `body`, `body-1`, `body-2` and `hardware`, painted maps dropped, normal map kept.
+4. `bash scripts/compress-models.sh public/.sourced/<id>-prepared.glb`.
+5. Write `templates/<id>.pieces.json` (front and back wrap the body node, `torsoSplit`; each sleeve wraps its own node) and run `node scripts/build-template.mjs --pieces templates/<id>.pieces.json`.
+6. Register the garment (`garments.ts` with `credit`, picker thumbnail, category), regenerate `print-space`, `front-outlines` and `panel-outlines`, measure `MODEL_ARM_POSE` (`avatar-geometry.ts`) and the print spots (`print-face.ts`), and check every figure in `avatars.test.ts`.
+7. Look at it on the tall female and male figures from front, side, back and three-quarter; if skin shows under the hem, lengthen the back or bring the arms in.
+
+**Arms:** downloads come with arms held out. The sleeves are bent down at import, not the figure's arms put out: every garment already in the app is a fixed mesh with sleeves hanging down, and an arms-out figure would come out through all of them (see `docs/evidence/sourced-jackets-2026-12-15/arm-pose-out-vs-down.jpg`).

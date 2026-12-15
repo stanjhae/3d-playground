@@ -3,6 +3,16 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 15 Dec 2026: the bomber is a sourced model, prepared at import; sleeves are bent down, not the figure's arms put out
+
+**Decided by:** owner (sourced models look more finished than the baked ones; licensed CC BY files supplied), and this change for the pose.
+
+- **Sourced, prepared, credited.** The bomber is "Bomber Jacket" by cahendricks (Sketchfab, CC BY 4.0), credited through `garmentCredit` like the Style3D garments. The baked bomber (our own pattern, PR #576's first version) stays on branch `claude/bomber-baked` as the baseline it was compared against (`docs/evidence/sourced-jackets-2026-12-15/`): the sourced one has real folds, pockets and rib detail and reads like the hoodie; the baked one reads smooth and plain. Its pattern recipe stays the bomber's sewing pattern.
+- **Geometry apart from registration.** Picker entry, category, fit table, print spots and start trims are keyed by `bomber@1` and its garment id; the model comes in through `scripts/prepare-sourced-garment.mjs` (`templates/bomber.prepare.json`) and `scripts/build-template.mjs` (`templates/bomber.pieces.json`), so another file can replace it by those two specs and a regenerate.
+- **Arms down, at import.** The download holds its arms out (about 40° below level); the figures stand with arms down. Bending the sleeves down at import (smoothly across the armhole, the body left as it is) keeps every garment in one pose, the natural look, and costs nothing at runtime. A second, arms-out figure pose was not built: the existing garments are fixed meshes whose sleeves hang down, so an arms-out figure would come out through every one of them; a toggle would need every garment re-posed or rigged. The figure's arm then follows the bent sleeve as for the other downloads (`MODEL_ARM_POSE`, measured).
+- **Plain cloth.** The painted base colour, metal/roughness and occlusion maps are dropped; the normal map (folds, quilting, rib) is kept at 1024², which survives any colour. The zip pull is kept as hardware; the zip itself was painted, so it is a start trim.
+- **What it does not do yet:** the print meets itself across the shoulder line less well than the baked one (82% of a check's cells against 97%: the shoulder runs along the rows, as on the tee); the figure's cover leaves a few pixels open at the centre back under the rib hem on both tall figures; no collar trim (the collar is the model's own, no neckline to sew to); no Shape sliders.
+
 ## 15 Dec 2026: new jackets are baked from our own patterns, and start with their trims
 
 **Decided by:** owner (more ready-made jackets: bomber, trucker, field jacket; everything generated in-house).

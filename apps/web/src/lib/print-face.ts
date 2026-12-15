@@ -37,6 +37,8 @@ export const PRINT_FACES: Readonly<Record<string, Partial<Record<PanelId, PrintF
   'overall@2': { front: { x0: 0.351, x1: 0.65 }, back: { x0: 0.325, x1: 0.687 } },
   'slip@2': { front: { x0: 0.198, x1: 0.8 }, back: { x0: 0.25, x1: 0.751 } },
   'gown@2': { front: { x0: 0.206, x1: 0.8 }, back: { x0: 0.21, x1: 0.8 } },
+  // The bomber from a download, wrapped the same way.
+  'bomber@1': { front: { x0: 0.1, x1: 0.918 }, back: { x0: 0.307, x1: 0.825 } },
 })
 
 /**
@@ -94,12 +96,10 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
     right: { y: 0.5, top: 0.78, bottom: 0.23 },
     left: { y: 0.5, top: 0.78, bottom: 0.23 },
   },
-  // The rib band and cuffs are part of their panels: a print placed for you stays above them.
   'bomber@1': {
-    front: { y: 0.583, top: 0.72, bottom: 0.18 },
-    back: { y: 0.631, top: 0.782, bottom: 0.18 },
-    right: { y: 0.5, top: 0.855, bottom: 0.146 },
-    left: { y: 0.5, top: 0.855, bottom: 0.146 },
+    front: { y: 0.674, top: 0.832, bottom: 0.057 },
+    back: { y: 0.714, top: 0.941, bottom: 0.053 },
+    ...SLEEVES,
   },
   'dress@1': { front: { y: 0.75, top: 0.81, bottom: 0.13 }, back: { y: 0.78, top: 0.85, bottom: 0.13 } },
 })
