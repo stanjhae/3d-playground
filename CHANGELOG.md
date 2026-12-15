@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed (client feedback, 11 Dec, item 6.4: the figure's joints and body shape)
+- **The studio figures read as bodies from the side:** both are drawn at their full front-to-back depth again, not 14% shallower, so chest, back, waist and seat have their shape in profile instead of a flat board.
+- **Rounder shoulders:** the corner on top of each shoulder where the arm meets it (the male figure's most of all) and the dip under it are gone; the shoulder now rounds over into the arm.
+- **A relaxed stance:** elbows bend slightly forward (not in a long sleeve, where the forearm keeps the sleeve's line), knees ease a little off locked, and the feet stand flat on the floor, toes turned slightly out, instead of tipping with the leg.
+- **No toes through a floor-length gown:** a foot mostly under a hem is hidden whole, as a hand in a long cuff is.
+- **Upright from the side:** each ankle stands under its hip, so the figure no longer leans back on its feet.
+- **Softer armpits and shaped ankles:** the crease at the front and back of each armpit is eased, and the lower leg narrows above the heel.
+- **Clean edges at hems and waistbands:** no white notches below a vest's or tee's hem, and no jagged skin above the trousers' waistband.
+- Garments sit as before on both figures from every side (13 garments checked); the Ghost view is unchanged. Before and after pictures: `docs/evidence/avatars-2026-12-14/`.
+
 ### Changed (client feedback, 11 Dec clip 11: drawn garments look flat from the side)
 - **Garments made from a pattern drape on a rounder body by default:** Draw a garment, Pattern build and the pattern templates hang on a dress form with a 20 cm deep chest, 22 cm deep hips and a 71 cm waist between, instead of a body 12 cm deep, so they have depth from the side. `VITE_FLP_ROUND_DRAPE=false` goes back to the flat body.
 - **Existing designs look as they did:** a design keeps the drape it was stored with until it is draped again (an edit). Publish, the share page and every download work with either.
