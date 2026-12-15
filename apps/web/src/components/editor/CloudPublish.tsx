@@ -47,6 +47,7 @@ import { REMIX_COPY } from '../../lib/remix-copy'
 import { track, trackAssumption } from '../../lib/assumption-events'
 import { loadPublicationStatus, publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 import { ToolIntro } from './StudioGuide'
+import { panelTitleClass } from '../../lib/studio-chrome'
 
 /**
  * Publish an owned cloud design (P03 #181). Only the exact saved version
@@ -706,6 +707,8 @@ export function CloudPublish() {
 
   return (
     <section className="flv-panel flex w-full flex-col gap-3 p-3" aria-label="Publish" data-hint-anchor="publish">
+      {/* The same bold title as every other panel (client, 15 Dec: Publish had none). */}
+      <h2 className={panelTitleClass()}>Publish</h2>
       {live ? null : <ToolIntro tool="publish" />}
       {!statusKnown ? (
         <div className="flex flex-col gap-2">
