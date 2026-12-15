@@ -18,7 +18,9 @@ import {
   validateCanonicalDocument,
   type CanonicalAvatar,
   type CanonicalBackground,
+  type TextAlign,
 } from './canonical-document.ts'
+import { TEXT_STYLE_KEYS } from './text-style.ts'
 import { isNeutralShape } from './garment-shape-params.ts'
 import { normalizeRecolor } from './svg-recolor.ts'
 import { makeColourwayFirst } from './colourways.ts'
@@ -70,6 +72,12 @@ export type CanonicalLayerPatch = {
   outline?: { color: Color; width: number } | null
   /** A graphic's colour swaps, whole; null (or none left) removes them. */
   recolor?: Record<Color, Color> | null
+  /** A word's bold, italic and underline: true stores the flag, false removes it. */
+  bold?: boolean
+  italic?: boolean
+  underline?: boolean
+  /** How a word's lines line up; 'centre' removes it. */
+  align?: TextAlign
 }
 
 /**
@@ -410,7 +418,7 @@ function applyToDocument({
         ? ['opacity', 'visible', 'name', 'locked']
         : found.layer.kind === 'image'
           ? ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'flipX', 'flipY', 'locked', 'saturation', 'group', 'recolor', 'assetId']
-          : ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'content', 'face', 'color', 'flipX', 'flipY', 'locked', 'curve', 'group', 'tracking', 'outline']
+          : ['x', 'y', 'scale', 'scaleY', 'rotation', 'opacity', 'visible', 'name', 'content', 'face', 'color', 'flipX', 'flipY', 'locked', 'curve', 'group', 'tracking', 'outline', ...TEXT_STYLE_KEYS]
 
     for (const [key, value] of Object.entries(command.patch)) {
       if (value === undefined) {
@@ -424,7 +432,11 @@ function applyToDocument({
         }
       }
 
-      if (((key === 'flipX' || key === 'flipY' || key === 'locked') && value === false) || ((key === 'group' || key === 'outline' || key === 'recolor') && value === null)) {
+      if (
+        ((key === 'flipX' || key === 'flipY' || key === 'locked' || key === 'bold' || key === 'italic' || key === 'underline') && value === false) ||
+        (key === 'align' && value === 'centre') ||
+        ((key === 'group' || key === 'outline' || key === 'recolor') && value === null)
+      ) {
         delete (found.layer as Record<string, unknown>)[key]
         continue
       }

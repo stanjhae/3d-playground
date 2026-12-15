@@ -3,11 +3,13 @@
 //   dist/404.html    the same shell, served with a 404 for any other path
 //   dist/index.html  the shell with the landing's head and prerendered body
 //   dist/vote.html, dist/ranking.html  the plain shell with that page's own head
+//   dist/assets/vote-boot-<hash>.js  Vote's boot script (src/lib/vote-boot-feed.ts)
 //   dist/robots.txt, dist/sitemap.xml
 // The renderer is built with Vite's SSR mode into .flv-prerender/, outside
 // dist/, so it never ships or counts against the JS budgets. It refuses to
 // write a landing that makes a claim the alpha can't back, carries inline
 // styles (blocked by the CSP) or lost the page's CSP meta.
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -102,6 +104,34 @@ for (const path of landing.HEAD_ROUTES) {
   if (!routePreloads[path]) failures.push(`no code for ${path} in the build manifest`)
 }
 
+// Vote's boot script: built on its own, with none of the app's config or
+// chunking, so it stays one small file with no imports. It starts the feed
+// and the top picture beside the entry (src/lib/vote-boot-feed.ts). Only
+// where Vote is the signed-in feed: the guest build shows sample looks.
+let bootFile = null
+if (landing.AUTH_REQUIRED) {
+  const output = await build({
+    root,
+    mode,
+    configFile: false,
+    logLevel: 'warn',
+    publicDir: false,
+    build: {
+      write: false,
+      minify: true,
+      rolldownOptions: { input: 'src/boot/vote-boot.ts', output: { format: 'es' } },
+    },
+  })
+  const chunks = (Array.isArray(output) ? output : [output]).flatMap((result) => result.output).filter((file) => file.type === 'chunk')
+  if (chunks.length !== 1 || chunks[0].imports.length > 0 || chunks[0].dynamicImports.length > 0) {
+    failures.push(`the Vote boot script must build to one file with no imports, got ${chunks.map((chunk) => chunk.fileName).join(', ')}`)
+  } else {
+    const code = chunks[0].code
+    bootFile = landing.bootScriptFile({ hash: createHash('sha256').update(code).digest('base64url').slice(0, 8) })
+    writeFileSync(new URL(bootFile, dist), code)
+  }
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`::error::prerender-landing: ${failure}`)
   process.exit(1)
@@ -117,7 +147,15 @@ writeFileSync(new URL('404.html', dist), appShell)
 // their code preloaded beside the entry (`routePreloads`).
 for (const path of landing.HEAD_ROUTES) {
   const head = `${landing.routeHead({ origin, path })}\n${routePreloads[path]}`
-  writeFileSync(new URL(landing.routeHeadFile({ path }), dist), landing.replaceSiteHead({ shell: appShell, head }))
+  let page = landing.replaceSiteHead({ shell: appShell, head })
+  if (path === '/vote' && bootFile) {
+    page = landing.withBootScript({ html: page, file: bootFile })
+    if (!page) {
+      console.error('::error::prerender-landing: no entry script in the shell for Vote\'s boot script to go before')
+      process.exit(1)
+    }
+  }
+  writeFileSync(new URL(landing.routeHeadFile({ path }), dist), page)
 }
 writeFileSync(new URL('index.html', dist), html)
 writeFileSync(new URL('robots.txt', dist), landing.robotsTxt({ origin, indexable }))

@@ -33,6 +33,7 @@ import {
 import { RadioGroup } from '../ui/RadioGroup'
 import { GarmentPicture, PlannedGlyph } from '../ui/GarmentGlyph'
 import { BETA_NOTE } from '../ui/BetaBadge'
+import { GarmentActions } from './GarmentActions'
 import { ToolIntro } from './StudioGuide'
 
 /** Each garment's own fit (expert audit P1-8); none for a garment without one named. */
@@ -119,6 +120,8 @@ export function SilhouetteSwitch({
             <p className={chromeMutedClass()}>{garmentSummary({ garmentId: current, canPaint })}</p>
           </div>
         </div>
+        {/* Under the garment (client mockup, 15 Dec): its sketch and its pattern, where they apply. */}
+        <GarmentActions />
         <p role="note" className="font-body text-sm text-flv-ink">
           This design is {withArticle({ noun: garment.label.toLowerCase() })}. {LOCKED_GARMENT_NOTE}
         </p>
@@ -251,6 +254,7 @@ export function SilhouetteSwitch({
           ) : null}
         </aside>
       ) : null}
+      <GarmentActions />
     </div>
   )
 }

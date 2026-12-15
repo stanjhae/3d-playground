@@ -86,3 +86,25 @@ export function routePreloads({ manifest, path }: { manifest: BuildManifest; pat
 
   return files.map((file) => `<link rel="modulepreload" crossorigin href="/${file}" />`).join('\n')
 }
+
+/** Where `vote.html`'s boot script is served from: `/assets/vote-boot-<hash>.js`. */
+export function bootScriptFile({ hash }: { hash: string }) {
+  return `assets/vote-boot-${hash}.js`
+}
+
+/**
+ * Puts Vote's boot script (`src/lib/vote-boot-feed.ts`) ahead of the app's
+ * entry script, so it is asked for first: it is ~1 KiB, the entry ~170 KiB,
+ * and it starts the feed and the top picture. `async`, so it runs as soon as
+ * it arrives, not after the entry. Null when the shell has no entry script,
+ * so the build can refuse rather than ship a page without it.
+ */
+export function withBootScript({ html, file }: { html: string; file: string }) {
+  const entry = /<script type="module" crossorigin src="\/assets\/index-[\w-]+\.js"><\/script>/
+
+  if (!entry.test(html)) {
+    return null
+  }
+
+  return html.replace(entry, (tag) => `<script type="module" async src="/${file}"></script>\n    ${tag}`)
+}
