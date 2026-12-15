@@ -51,7 +51,7 @@ const GARMENTS_BY_CATEGORY: Record<GarmentCategoryId, readonly GarmentId[]> = {
   dresses: ['dress', 'slip', 'overall', 'gown'],
   bottoms: ['trousers'],
   suits: ['tailored', 'suit', 'mixed'],
-  outerwear: ['coat', 'jacket'],
+  outerwear: ['coat', 'bomber', 'jacket'],
   accessories: [],
 }
 

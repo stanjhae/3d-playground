@@ -38,6 +38,7 @@ const PINNED: Record<string, [string, string]> = {
   'vest@1': ['sha256:37b08e7b500950f2d1ab4d8a63bc7dbb3aebcb47425e37dacd4175db931543ed', '100358093c658ef2'],
   'crop@1': ['sha256:1dec861639757e7933b6d873b3e266dd402168a2311b68b1e984c4a28c681c72', '4f5e730c91a51c6d'],
   'dress@1': ['sha256:80494d45d7e99f4bd81567e179df075ea23cd63233c71c743117a3a0b5678a13', '65b655ce94b3b01a'],
+  'bomber@1': ['sha256:04a26529f1bda25ad48e23ff4818e15e5b5d977e5c5d438cc70e217a326d7eff', '0d8dad3cd2fb80ac'],
   'trousers@1': ['sha256:99a74606456912d1a2db48379b61c9aec94618f868a5c94a6e714cbc1ee5352e', '2231faa5dc56e885'],
 }
 
@@ -181,6 +182,17 @@ describe('pattern templates', () => {
         expect(Math.abs(extent.get('front')!.minY - extent.get('skirtFront')!.maxY)).toBeLessThan(0.02)
         expect(Math.abs(extent.get('skirtFront')!.maxY - waist)).toBeLessThan(0.03)
         expect(extent.get('skirtFront')!.minY).toBeLessThan(0.45)
+      },
+      // Blouson to the hip: the rib band hangs under the body, the cuffs at the wrists below it.
+      'bomber@1': (extent) => {
+        for (const [body, band] of [['front', 'bandFront'], ['back', 'bandBack']] as const) {
+          expect(Math.abs(extent.get(body)!.minY - extent.get(band)!.maxY), body).toBeLessThan(0.03)
+          expect(extent.get(band)!.minY, band).toBeGreaterThan(0.85)
+          expect(extent.get(band)!.minY, band).toBeLessThan(waist)
+        }
+        for (const id of ['cuffBandR', 'cuffBandL']) {
+          expect(extent.get(id)!.maxY, id).toBeLessThan(extent.get('front')!.minY + 0.1)
+        }
       },
       // At the waist, down to the ankle.
       'trousers@1': (extent) => {

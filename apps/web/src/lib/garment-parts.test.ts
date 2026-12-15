@@ -75,6 +75,7 @@ describe('listRailGarments', () => {
       'crop',
       'dress',
       'trousers',
+      'bomber',
     ])
   })
 })

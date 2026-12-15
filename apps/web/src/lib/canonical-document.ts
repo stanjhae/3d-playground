@@ -30,6 +30,7 @@ import {
 import { type CanonicalCustomFabric, checkCustomFabric } from './fabric-import/custom-fabric.ts'
 import { BASE_FABRIC_IDS, type BaseFabricId } from './fabrics.ts'
 import { type CanonicalPattern, checkPattern } from './pattern/pattern-document.ts'
+import { garmentStartTrims } from './garment-start-trims.ts'
 import { checkGarmentTrims, type GarmentTrims } from './trims/garment-trims.ts'
 import {
   currentTemplateFor,
@@ -1555,15 +1556,19 @@ export function createEmptyCanonicalDocument({
 } = {}): CanonicalDocument {
   const pinned = version === undefined ? null : resolveTemplate({ id: templateId, version })
   const manifest = pinned?.ok ? pinned.manifest : currentTemplateFor({ templateId })
+  const template = { id: manifest.id, version: manifest.version }
+  // A jacket whose model is only its body starts with its collar and fastening as trims.
+  const trims = garmentStartTrims({ template })
 
   return {
     schemaVersion: CANONICAL_SCHEMA_VERSION,
-    template: { id: manifest.id, version: manifest.version },
+    template,
     // The template's own material colour, so an untouched garment renders as before.
     base: { kind: 'solid', color: manifest.material.color as `#${string}` },
     panels: Object.fromEntries(
       Object.keys(manifest.regions).map((panel) => [panel, { layers: [] }]),
     ),
+    ...(trims ? { trims } : {}),
   }
 }
 

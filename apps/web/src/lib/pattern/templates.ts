@@ -1,5 +1,5 @@
 import { resolveTemplate } from '../template-manifest.ts'
-import { type BodiceSpec, type PatternFrame, type SleeveSpec, type TrouserSpec, bodice, hood, layoutFrames, skirt, sleeves, trousers } from './families.ts'
+import { type BandSpec, type BodiceSpec, type PatternFrame, type SleeveSpec, type TrouserSpec, bodice, cuffs, hemBand, hood, layoutFrames, skirt, sleeves, trousers } from './families.ts'
 import type { CanonicalPattern, PatternFabric, PatternPiece, PatternSeam } from './pattern-document.ts'
 
 /**
@@ -67,6 +67,22 @@ type Recipe = {
    * template version, so its prints stay exactly where they were.
    */
   framesFrom?: Recipe
+  /**
+   * How the bake (`scripts/bake-pattern-glb.mjs`) finishes the drape beyond
+   * the shared steps: pieces knitted as rib (ridged), and seams that show
+   * as sewn lines rather than shading as one surface. The pattern and its
+   * hash are untouched; a recipe without it bakes as before.
+   */
+  finish?: PatternFinish
+  /** Millimetres between a panel's stacked pieces in its frame (`layoutFrames`' `gap`); left out, the usual margin. */
+  stackGap?: number
+}
+
+export type PatternFinish = {
+  /** Piece ids (mirrored ones included) ridged as rib. */
+  ribs?: readonly string[]
+  /** Pairs of piece ids whose seams show as sewn lines. */
+  creases?: readonly (readonly [string, string])[]
 }
 
 const SHIRT_NECK = { neck: 'round', armholeIn: 18 } as const
@@ -220,6 +236,46 @@ const overallRecipe: Recipe = {
     }),
 }
 
+/**
+ * A jacket with rib bands: its body gathered into a band at the hem and
+ * its sleeves into rib cuffs (the bomber).
+ */
+function banded({ spec, sleeve, band, cuff, fabric, ribFabric }: { spec: BodiceSpec; sleeve: SleeveSpec; band: BandSpec; cuff: BandSpec; fabric: PatternFabric; ribFabric: PatternFabric }): Built {
+  const top = upper({ spec, sleeve, fabric })
+  const sleeveR = top.pieces.find((entry) => entry.id === 'sleeveR')!
+  const hem = hemBand({ spec: band, front: top.front, back: top.back, shoulderY: spec.shoulderY, fabric: ribFabric })
+  const ends = cuffs({ spec: cuff, sleeve: { piece: sleeveR, length: sleeve.length }, fabric: ribFabric })
+  return { pieces: [...top.pieces, ...hem.pieces, ...ends.pieces], seams: [...top.seams, ...hem.seams, ...ends.seams] }
+}
+
+/**
+ * The bomber (11 Dec mockups): a blouson body, wider than its rib hem band
+ * and gathered into it, a slightly dropped shoulder, full sleeves gathered
+ * into rib cuffs, and a high round neck for its rib collar.
+ */
+const bomberRecipe: Recipe = {
+  patternVersion: 1,
+  stackGap: 0,
+  build: () =>
+    banded({
+      spec: { hemHalf: 320, armpitHalf: 300, armpitY: 255, shoulderHalf: 215, shoulderY: 465, neckHalf: 88, neckY: 500, frontNeckDip: 75, backNeckDip: 22, ...SHIRT_NECK, armholeIn: 12 },
+      sleeve: { length: 540, cuffHalf: 140, capHeight: 70 },
+      band: { half: 215, height: 65 },
+      cuff: { half: 100, height: 70 },
+      fabric: 'woven',
+      ribFabric: 'jersey',
+    }),
+  finish: {
+    ribs: ['bandFront', 'bandBack', 'cuffBandR', 'cuffBandL'],
+    creases: [
+      ['front', 'bandFront'],
+      ['back', 'bandBack'],
+      ['sleeveR', 'cuffBandR'],
+      ['sleeveL', 'cuffBandL'],
+    ],
+  },
+}
+
 const RECIPES: Record<string, Recipe> = {
   'tee-crew-short@4': teeRecipe,
   // The same tee, its sleeve panels wrapped all round: wider sleeve frames.
@@ -348,6 +404,9 @@ const RECIPES: Record<string, Recipe> = {
     build: () => waistedDress(),
   },
 
+  // Outerwear baked from its recipe (11 Dec mockups).
+  'bomber@1': bomberRecipe,
+
   // Full length; shorts are a length preset (`PATTERN_PRESETS`).
   'trousers@1': {
     patternVersion: 1,
@@ -409,7 +468,7 @@ export function patternTemplateFor({ templateId, templateVersion }: { templateId
   }
 
   const earlier = recipe.framesFrom?.build().pieces
-  const frames = layoutFrames({ pieces: earlier ?? pieces, aspects })
+  const frames = layoutFrames({ pieces: earlier ?? pieces, aspects, ...(recipe.stackGap === undefined ? {} : { gap: recipe.stackGap }) })
 
   if (earlier) {
     // `layoutFrames` placed the earlier pieces; these go top-aligned where those went.
@@ -424,6 +483,11 @@ export function patternTemplateFor({ templateId, templateVersion }: { templateId
   }
   cache.set(key, template)
   return structuredClone(template)
+}
+
+/** How the bake finishes a template version's drape (`Recipe.finish`); empty for most. */
+export function patternFinishFor({ templateId, templateVersion }: { templateId: string; templateVersion: number }): PatternFinish {
+  return RECIPES[`${templateId}@${templateVersion}`]?.finish ?? {}
 }
 
 export function templateHasPattern({ templateId, templateVersion }: { templateId: string; templateVersion: number }) {

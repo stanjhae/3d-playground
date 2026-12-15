@@ -3,6 +3,16 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 15 Dec 2026: new jackets are baked from our own patterns, and start with their trims
+
+**Decided by:** owner (more ready-made jackets: bomber, trucker, field jacket; everything generated in-house).
+
+- **Baked, not downloaded.** The zip jacket and hoodie are Style3D models; new garments may not use third-party models, so each jacket is a pattern recipe draped and baked like the D1 garments (`bake-pattern-glb.mjs`). Prints map from the pattern frames, so every side prints to its seams; the model hangs on the house arm, so no arm pose is needed.
+- **Collars, zips, buttons and pockets are start trims,** not modelled cloth: a new design on the template starts with them (`garment-start-trims.ts`, through `createEmptyCanonicalDocument`). They stay editable (recolour, move, remove). The rib band and cuffs are cloth, since they change the drape (the blouson gathers into them).
+- **No Shape sliders on the bomber yet.** The sleeved sliders sort sleeves from the body by separate mesh pieces; a baked jacket is one welded mesh. Telling them apart by print region needs the rig to read UVs, left for later rather than widened here.
+- **Rib collar on a long-sleeved baked jacket:** the neckline finder took long sleeves hanging beside the body for openings below the middle, and found no neck. An opening that is long and beside the body (within 22 cm in x) is now taken as an arm whatever its height (`neckline.ts`); the other garments' necklines are unchanged (`garment-mesh.test.ts`).
+- **Pattern import can read the bands back:** a band piece's top edge may gather onto a body or sleeve hem, and a collar-role piece may close on itself (`auto-sew.ts`), so the bomber's exported pattern sews back up.
+
 ## 15 Dec 2026: sketched hems hang level at the seams; the round body's torso seams bend
 
 **Decided by:** review of the round drape's side views (14 Dec evidence).

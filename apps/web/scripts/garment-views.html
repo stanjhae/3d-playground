@@ -1,0 +1,75 @@
+<!doctype html>
+<!--
+  A dev-only page (never built): a garment GLB from front, side, back and
+  three-quarter, in plain cloth, with fine seam-line shading, so a drape can
+  be judged before it ships. Optional ?atlas=1 prints each panel's test
+  colour instead.
+
+    pnpm bake:pattern --template bomber --version 1 --garment bomber
+    pnpm dev, then open /scripts/garment-views.html?glb=/.bake/bomber@1/bomber-v1.glb
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Garment views</title>
+    <style>
+      body { margin: 0; background: #f4f1ec; font: 13px/1.4 system-ui, sans-serif; }
+      #grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px; }
+      figure { margin: 0; background: #fff; }
+      figcaption { padding: 4px 8px; }
+      canvas { display: block; width: 100%; aspect-ratio: 3 / 4; }
+    </style>
+  </head>
+  <body>
+    <div id="grid"></div>
+    <script type="module">
+      import * as THREE from 'three'
+      import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+      import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+
+      const params = new URLSearchParams(location.search)
+      const file = params.get('glb')
+      const color = params.get('color') ?? '#5b6340'
+      const draco = new DRACOLoader().setDecoderPath('/draco/')
+      const loader = new GLTFLoader().setDRACOLoader(draco)
+      const gltf = await loader.loadAsync(file)
+      const box = new THREE.Box3().setFromObject(gltf.scene)
+      const centre = box.getCenter(new THREE.Vector3())
+      const size = box.getSize(new THREE.Vector3())
+      gltf.scene.traverse((child) => {
+        if (child.isMesh) child.material = new THREE.MeshStandardMaterial({ color, roughness: 0.8, side: THREE.DoubleSide })
+      })
+
+      const VIEWS = [
+        ['front', 0],
+        ['three-quarter', Math.PI / 4],
+        ['side', Math.PI / 2],
+        ['back', Math.PI],
+      ]
+
+      for (const [title, angle] of VIEWS) {
+        const figure = document.createElement('figure')
+        const caption = document.createElement('figcaption')
+        caption.textContent = `${title} · ${(size.x * 100).toFixed(0)} × ${(size.y * 100).toFixed(0)} × ${(size.z * 100).toFixed(0)} cm, y ${box.min.y.toFixed(3)}–${box.max.y.toFixed(3)}`
+        const canvas = document.createElement('canvas')
+        figure.append(caption, canvas)
+        document.getElementById('grid').append(figure)
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
+        renderer.setSize(420, 560, false)
+        renderer.setClearColor('#ffffff')
+        const scene = new THREE.Scene()
+        scene.add(new THREE.HemisphereLight('#ffffff', '#555555', 1.8))
+        const sun = new THREE.DirectionalLight('#ffffff', 2)
+        sun.position.set(Math.sin(angle) * 3 + 1, 2.5, Math.cos(angle) * 3)
+        scene.add(sun)
+        scene.add(gltf.scene.clone())
+        const span = Math.max(size.x, size.y * 0.75, size.z)
+        const camera = new THREE.PerspectiveCamera(30, 3 / 4, 0.01, 20)
+        camera.position.set(centre.x + Math.sin(angle) * span * 2.6, centre.y, centre.z + Math.cos(angle) * span * 2.6)
+        camera.lookAt(centre)
+        renderer.render(scene, camera)
+      }
+      document.body.dataset.ready = 'true'
+    </script>
+  </body>
+</html>

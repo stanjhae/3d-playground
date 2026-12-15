@@ -298,6 +298,17 @@ export const GARMENTS: readonly GarmentEntry[] = [
     parts: partsNamed({ ids: ['body'] }),
     rail: true,
   },
+  // Outerwear baked from its own pattern recipe (11 Dec mockups), with no
+  // credit line. Its collar and zip are trims a new design starts with
+  // (`garmentStartTrims`), so they can be changed or taken off.
+  {
+    id: 'bomber',
+    label: 'Bomber jacket',
+    longLabel: 'Rib-trimmed bomber jacket',
+    src: '/models/bomber.glb',
+    parts: partsNamed({ ids: ['body'] }),
+    rail: true,
+  },
   {
     id: 'jacket',
     label: 'Jacket',

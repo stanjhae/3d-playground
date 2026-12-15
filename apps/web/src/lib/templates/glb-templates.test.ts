@@ -24,6 +24,7 @@ import { SLIP_V2 } from './slip-v2'
 import { SUIT_V1 } from './suit'
 import { TAILORED_V1 } from './tailored'
 import { VEST_V1 } from './vest'
+import { BOMBER_V1 } from './bomber'
 import { CROP_V1 } from './crop'
 import { DRESS_V1 } from './dress'
 import { TROUSERS_V1 } from './trousers'
@@ -470,6 +471,7 @@ const BAKED: Array<{ manifest: TemplateManifest; sha256: string }> = [
   { manifest: CROP_V1, sha256: '32c9078500b44501a30f31b5f5bd69865d2d7611d723a59745d2c620d8f32bb1' },
   { manifest: DRESS_V1, sha256: 'd79a0da1c02e547455b25d8db4cb55770722ed38c0aef3c18bbf9730f9f6e406' },
   { manifest: TROUSERS_V1, sha256: 'ec4c131101aca87f8485baee929a8c4988f0eaca1cb635af49a9af657c5378e1' },
+  { manifest: BOMBER_V1, sha256: '4199fc996419abc313cdc18cc1ce66a0e0789fabbd11acb98669b7c35fce820b' },
 ]
 
 describe.each(BAKED)('$manifest.id@$manifest.version (baked from its recipe)', ({ manifest, sha256 }) => {

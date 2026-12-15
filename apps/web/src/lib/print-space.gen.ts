@@ -158,4 +158,13 @@ export const PRINT_SPACES: Readonly<Record<string, PrintSpaceTable>> = {
       'back': { mirror: true, pieces: [[0.2758,0.9021,-0.3993]], seamLeft: [null,null,-0.111,-0.111,-0.111,-0.12,-0.11,-0.11,-0.11,-0.101,-0.11,-0.119,-0.11,-0.11,-0.119,-0.11,-0.164,-0.22,-0.221,-0.216,-0.19,-0.171,null,null] },
     },
   },
+  '/models/bomber.glb': {
+    metresPerUv: 1.6902,
+    panels: {
+      'front': { pieces: [[0.1286,0.4643,-0.2174]], seamLeft: [null,null,null,-0.216,-0.216,-0.289,-0.318,-0.315,-0.313,-0.31,-0.308,-0.305,-0.303,null,null,null,null,null,null,null,null,null,null,null] },
+      'back': { mirror: true, pieces: [[0.1286,0.4643,-0.2174]], seamLeft: [null,null,null,-0.216,-0.216,-0.289,-0.318,-0.315,-0.313,-0.31,-0.308,-0.305,-0.303,null,null,null,null,null,null,null,null,null,null,null] },
+      'right': { pieces: [[0.5798,0.9421,-1.2861]] },
+      'left': { pieces: [[0.5798,0.9421,-1.2861]] },
+    },
+  },
 }

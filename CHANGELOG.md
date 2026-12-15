@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added (15 Dec: more ready-made jackets)
+- **Bomber jacket:** a new outerwear garment in the picker, after the zip jacket. Rib-knit collar, cuffs and hem band, a front zip, a blouson body gathered into the band and a slightly dropped shoulder. Front, back and both sleeves print and draw, as on the other garments; the band and cuffs are part of their panels, so a print runs on across the seam. Our own model, baked from its pattern like the vest and crop top: no third-party model or photo.
+- **A new bomber design starts with its collar and zip** as ordinary trims (where trims are on, as on beta): recolour, move or remove them like any other. Other garments start bare, as before.
+- **Not yet on the bomber:** the Shape sliders (length, width, sleeves), which need the sleeves told apart from the body on a one-piece baked model.
+
 ### Fixed (review of the round drape, 15 Dec)
 - **A drawn skirt's, dress's, shorts' or trousers' hem no longer drops to a point at the side seam:** the hem is curved to meet each seam square, as a pattern cutter would, so it hangs level all round. Only new drawings change; a saved design keeps its pattern.
 - **A boxy tee's side seam no longer shows as a hard line down the side,** and a shorts leg hangs round rather than as a flat slab pointed at its seams, on the round body: the cloth bends across a seam as it does either side of it.

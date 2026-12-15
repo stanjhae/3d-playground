@@ -94,6 +94,13 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
     right: { y: 0.5, top: 0.78, bottom: 0.23 },
     left: { y: 0.5, top: 0.78, bottom: 0.23 },
   },
+  // The rib band and cuffs are part of their panels: a print placed for you stays above them.
+  'bomber@1': {
+    front: { y: 0.583, top: 0.72, bottom: 0.18 },
+    back: { y: 0.631, top: 0.782, bottom: 0.18 },
+    right: { y: 0.5, top: 0.855, bottom: 0.146 },
+    left: { y: 0.5, top: 0.855, bottom: 0.146 },
+  },
   'dress@1': { front: { y: 0.75, top: 0.81, bottom: 0.13 }, back: { y: 0.78, top: 0.85, bottom: 0.13 } },
 })
 

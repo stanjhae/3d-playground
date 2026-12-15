@@ -133,6 +133,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `slip@2`, `gown@2` | front, back, wrapped round the body | `public/models/slip-v2.glb`, `garment-print-v2.glb` (`templates/slip-v2.pieces.json`, `gown-v2.pieces.json`); see below |
 | `vest@1`, `dress@1`, `trousers@1` | front, back | `public/models/vest.glb`, `dress.glb`, `trousers.glb`, baked from their pattern recipes (see "Baked from a pattern") |
 | `crop@1` | front, back, left/right sleeve | `public/models/crop.glb`, baked from its pattern recipe |
+| `bomber@1` | front, back, left/right sleeve | `public/models/bomber.glb`, baked from its pattern recipe (see "The jackets") |
 
 Every garment but the hidden house jacket now has a template (the four D1 garments are our own baked models, with no credit line); front and back take all of a garment's cloth pieces (the facing test keeps them apart), and sleeves their own nodes. A board look on one of these garments opens in the studio with its cloth colour; its marks and art stay on the original.
 
@@ -215,6 +216,7 @@ Each garment's current template version has a **pattern template**: the sewing p
 | `slip@1`, `overall@1`, `gown@1` | Front and back: straps and a V, a square bib, or a fitted floor-length bodice |
 | `vest@1` | A sleeveless front and back, cut deep under the arm, with a V front (woven) |
 | `crop@1` | Front, back, two short sleeves; the hem about 80 mm above the waist (jersey) |
+| `bomber@1` | Front, back, two long sleeves (woven), a rib hem band front and back, gathered onto the body's hem, and two rib cuffs (jersey). The band is laid in the body's frame right under it, each cuff in its sleeve's |
 | `dress@1` | A bodice to the waist (woven), sewn there to a flared two-piece skirt (satin). The bodice's hem is the waist seam (role `waist`), so hem edits act on the skirt |
 | `trousers@1` | A front and a back across both legs, full length, at the waist (woven). **Shorts** are a length preset of the same pattern (below) |
 
@@ -294,3 +296,21 @@ Five things changed along the way:
 - **No selection outline on open cloth.** The hover and selection outline is an inflated back-facing shell. On a garment draped from its pattern (one open layer of cloth, mesh `body-pattern`: these GLBs, or the live drape in Pattern mode), the shell showed through the neck, armholes and hem as a gold lining. Such a mesh gets no outline (`isOpenClothMesh`).
 - **Pattern (beta) reaches every garment with a pattern.** The Garment step showed the Pattern (beta) switch only where shape sliders exist, which is the tee alone, so no other garment could open Pattern mode. It now shows wherever the build has Pattern (beta) on and the garment has a pattern template (`create.tsx`). With the beta off, nothing changes.
 - **The garment picker follows a loading design.** Its category was set once, at first render, before a saved design's garment arrived, so a pair of trousers opened on "Tops". It now follows the open garment (`SilhouetteSwitch.tsx`).
+
+## The jackets (15 Dec): bomber
+
+```bash
+pnpm bake:pattern --template bomber --version 1 --garment bomber --color '#6f7556' --glb public/models/bomber.glb --manifest src/lib/templates/bomber.ts
+```
+
+| Template | Drape (mannequin frame, metres) | Print frames | GLB |
+| --- | --- | --- | --- |
+| `bomber@1` | collar at 1.485; the body's hem band down to 0.944, the cuffs to 0.85 at the wrists | front, back 83.2 × 75.7 cm (body over band); sleeves 61.9 × 79.3 cm (sleeve over cuff) | 105.6 KiB |
+
+New in the families and the bake, all additive (every earlier pinned pattern and GLB is unchanged):
+
+- **`hemBand` and `cuffs`** (`families.ts`): rib pieces sewn to a body's hem or a sleeve's cuff. The seam to the body is an `ease` seam carrying the difference, so the body gathers into the band (the blouson). Both use the `hem` role, so grading keeps them in proportion.
+- **`stackGap`** (`layoutFrames`'s `gap`): 0 lays the band right under the body in the front frame, so a print or the front zip runs on across the seam.
+- **`finish`** on a recipe (`pattern-bake-finish.mjs`): `ribs` subdivides the band and cuffs and presses fine ridges into them; `creases` closes the T-junctions the gathering leaves along those seams (`zipSeams`) and sinks the seam line slightly with its own shading, so it reads as a seam, not a crack.
+
+Start trims (`garment-start-trims.ts`): a new `bomber@1` design starts with a rib collar and a front zip from the neckline to the band's foot; `garment-start-trims.test.ts` measures the zip again from the pattern.
