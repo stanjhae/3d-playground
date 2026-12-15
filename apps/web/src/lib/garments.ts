@@ -298,6 +298,25 @@ export const GARMENTS: readonly GarmentEntry[] = [
     parts: partsNamed({ ids: ['body'] }),
     rail: true,
   },
+  // Outerwear from a download (bomber_jacket.glb), its sleeves bent down to
+  // the figure's arms and its painted colour stripped
+  // (`scripts/prepare-sourced-garment.mjs`). Its zip is a trim a new design
+  // starts with (`garmentStartTrims`), so it can be changed or taken off.
+  {
+    id: 'bomber',
+    label: 'Bomber jacket',
+    longLabel: 'Rib-trimmed bomber jacket',
+    src: '/models/bomber.glb',
+    parts: partsNamed({ ids: ['body', 'hardware'] }),
+    rail: true,
+    credit: {
+      label: 'Bomber jacket by cahendricks (modified)',
+      author: 'cahendricks',
+      href: 'https://sketchfab.com/3d-models/bomber-jacket-92fa765da6504d2e8ee2c0fe3f41f7df',
+      license: 'CC BY 4.0',
+      licenseHref: 'https://creativecommons.org/licenses/by/4.0/',
+    },
+  },
   {
     id: 'jacket',
     label: 'Jacket',

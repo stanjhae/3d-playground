@@ -4,9 +4,9 @@
  * are welded where they meet (a few millimetres), the edges left with one
  * face are walked into loops, and the neck is the highest loop that goes
  * round the body's axis, on a garment that also has arm openings above its
- * middle (so a waistband is never taken for one). A garment whose cloth has
- * thickness all round (no free edges) or whose hood is sewn into the neck
- * has none, and says so.
+ * middle or long sleeves hanging beside it (so a waistband is never taken
+ * for one). A garment whose cloth has thickness all round (no free edges)
+ * or whose hood is sewn into the neck has none, and says so.
  */
 
 export type NeckPart = {
@@ -28,6 +28,8 @@ export type Neckline =
   | { ok: false; reason: 'no-open-edges' | 'no-neck' }
 
 const WELD_M = 0.003
+/** How far beside the body's axis a long sleeve's cuff hangs, at least (a trouser leg's hem is under the body, about 0.1 m out). */
+const ARM_BESIDE_M = 0.22
 
 type Opening = { loop: [number, number, number][]; y: number; round: boolean; length: number; centre: [number, number, number] }
 type Openings = { ok: true; loops: Opening[]; axis: [number, number]; middle: number; minY: number } | { ok: false }
@@ -141,7 +143,9 @@ export function findNeckline({ parts }: { parts: readonly NeckPart[] }): Necklin
   }
 
   const { loops: described, axis, middle } = openings
-  const arms = described.some((entry) => !entry.round && entry.y > middle && entry.length > 0.15)
+  // Arm openings: above the middle (an armhole, a short sleeve), or a long sleeve's cuff hanging beside the body. A trouser leg's hem hangs under it.
+  const beside = (entry: Opening) => Math.hypot(entry.centre[0] - axis[0], entry.centre[2] - axis[1]) > ARM_BESIDE_M
+  const arms = described.some((entry) => !entry.round && entry.length > 0.15 && (entry.y > middle || beside(entry)))
   const neck = described.filter((entry) => entry.round && entry.y > middle && entry.length > 0.25 && entry.length < 1.1).sort((a, b) => b.y - a.y)[0]
 
   if (!neck || !arms) {

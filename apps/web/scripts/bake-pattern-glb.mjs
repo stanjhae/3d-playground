@@ -44,10 +44,10 @@ import { DRAPE_ENGINE_VERSION, SOLVER_VERSION, simulateCloth } from '../src/lib/
 import { FABRICS, clothFromPattern } from '../src/lib/pattern/build-cloth.ts'
 import { expandPieces } from '../src/lib/pattern/mirror.ts'
 import { buildPatternScene } from '../src/lib/pattern/pattern-scene.ts'
-import { patternTemplateFor } from '../src/lib/pattern/templates.ts'
+import { patternFinishFor, patternTemplateFor } from '../src/lib/pattern/templates.ts'
 import { resolveTemplate } from '../src/lib/template-manifest.ts'
 import { atlasRects, packPanels } from './atlas-pack.mjs'
-import { WRAP_ANCHORS, bakeColliders, closeSeams, clothNormals, hemLevel, mirrorPartners, orientOutward, seamBendLinks, smoothCloth, smoothFreeEdges, symmetrize, trimBelow, wrapAroundBody } from './pattern-bake-finish.mjs'
+import { WRAP_ANCHORS, bakeColliders, closeSeams, clothNormals, creasedNormals, hemLevel, mirrorPartners, orientOutward, ribRidges, seamBendLinks, smoothCloth, smoothFreeEdges, subdividePieces, symmetrize, trimBelow, wrapAroundBody, zipSeams } from './pattern-bake-finish.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -115,7 +115,7 @@ function meanStretch({ positions, input }) {
  * wound to face out, the drape made symmetric, free edges and cloth
  * smoothed, seams closed, and normals shared across them.
  */
-export function drapeRecipe({ pattern, spacing = BAKE_SPACING_MM }) {
+export function drapeRecipe({ pattern, spacing = BAKE_SPACING_MM, finish = {} }) {
   // The bake makes its own dress form from the flat drape body, and wraps its own rows.
   const built = clothFromPattern({ pattern, colliders: bakeColliders({ colliders: bodyColliders({ shape: 'flat' }) }), spacing, shape: 'flat' })
   // An outer layer stands off an inner one (a jacket over trousers). A
@@ -158,14 +158,15 @@ export function drapeRecipe({ pattern, spacing = BAKE_SPACING_MM }) {
   // A level hem: trimmed at one height all round, as a dressmaker would.
   const level = hemLevel({ positions, indices, stitches, pieceOf: built.pieceOf, pieces: new Set(facing.keys()) })
   const trimmed = level === null ? { positions, flat: built.flat, pieceOf: built.pieceOf, indices } : trimBelow({ positions, flat: built.flat, indices, pieceOf: built.pieceOf, height: level })
-  const out = Float32Array.from(trimmed.positions)
+  const detailed = finishDetail({ trimmed, pieceIds: built.pieceIds, finish })
+  const out = Float32Array.from(detailed.positions)
 
   return {
     positions: out,
-    normals: clothNormals({ positions: out, indices: trimmed.indices }),
-    indices: trimmed.indices,
-    flat: Float32Array.from(trimmed.flat),
-    pieceOf: Uint16Array.from(trimmed.pieceOf),
+    normals: detailed.normals ?? clothNormals({ positions: out, indices: detailed.indices }),
+    indices: detailed.indices,
+    flat: Float32Array.from(detailed.flat),
+    pieceOf: Uint16Array.from(detailed.pieceOf),
     pieceIds: built.pieceIds,
     solverVersion: SOLVER_VERSION,
     engineVersion: DRAPE_ENGINE_VERSION,
@@ -174,6 +175,36 @@ export function drapeRecipe({ pattern, spacing = BAKE_SPACING_MM }) {
     stitchGap: closed.widestGap,
     stretch: meanStretch({ positions: result.positions, input: built.input }),
   }
+}
+
+/**
+ * A recipe's own finish (`Recipe.finish`): rib pieces split finer and
+ * ridged, then the named seams creased. Without one the drape is as it was.
+ */
+function finishDetail({ trimmed, pieceIds, finish }) {
+  const indexOf = (id) => {
+    const at = pieceIds.indexOf(id)
+    if (at === -1) throw new Error(`The recipe's finish names a piece it lacks: ${id}`)
+    return at
+  }
+  let mesh = trimmed
+  const ribs = new Set((finish.ribs ?? []).map(indexOf))
+
+  if (ribs.size > 0) {
+    mesh = subdividePieces({ ...mesh, pieces: ribs })
+    mesh = { ...mesh, positions: ribRidges({ ...mesh, pieces: ribs }) }
+  }
+
+  if (!finish.creases?.length) {
+    return mesh
+  }
+
+  const pairs = finish.creases.map(([a, b]) => [indexOf(a), indexOf(b)])
+  const creases = new Set(pairs.map(([a, b]) => `${a}|${b}`))
+  // A gathered or finer side leaves hairline cracks at the seam: close them with cloth.
+  const zipped = zipSeams({ positions: mesh.positions, indices: mesh.indices, pieceOf: mesh.pieceOf, pairs })
+  const { positions, normals } = creasedNormals({ positions: mesh.positions, indices: zipped.indices, pieceOf: mesh.pieceOf, creases, onSeam: zipped.onSeam })
+  return { ...mesh, indices: zipped.indices, positions, normals }
 }
 
 const PANEL_ORDER = ['front', 'back', 'left', 'right']
@@ -201,7 +232,7 @@ export async function bakeRawGlb({ templateId, version, atlas = 2048, spacing, c
   if (!template) throw new Error(`No pattern recipe for ${templateId}@${version} (src/lib/pattern/templates.ts)`)
 
   const { pattern, frames } = template
-  const mesh = drapeRecipe({ pattern, spacing })
+  const mesh = drapeRecipe({ pattern, spacing, finish: patternFinishFor({ templateId, templateVersion: version }) })
   const panels = framePanels({ pattern, frames, atlas })
   const render = { pattern, renderPanels: Object.fromEntries(panels.map((panel) => [panel.id, panel.renderPanel])) }
   const panelUv = Object.fromEntries(panels.map((panel) => [panel.renderPanel, panel.uv]))

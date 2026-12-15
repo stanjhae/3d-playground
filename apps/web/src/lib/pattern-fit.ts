@@ -43,6 +43,7 @@ export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
   // Baked from their own recipes (scripts/bake-pattern-glb.mjs).
   'vest@1': 'matches',
   'crop@1': 'matches',
+  'bomber@1': 'matches',
   'dress@1': 'matches',
   'trousers@1': 'matches',
 }

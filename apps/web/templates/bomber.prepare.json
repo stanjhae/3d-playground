@@ -1,0 +1,43 @@
+{
+  "src": "../../.sourced-models/bomber_jacket.glb",
+  "out": "public/.sourced/bomber-prepared.glb",
+  "credit": {
+    "author": "cahendricks",
+    "title": "Bomber Jacket",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/bomber-jacket-92fa765da6504d2e8ee2c0fe3f41f7df"
+  },
+  "seat": {
+    "pivotX": 0.215,
+    "pivotY": 1.385,
+    "depth": 0.75,
+    "z": 0
+  },
+  "arms": {
+    "drop": 0.3,
+    "swing": 0.0,
+    "blend": 0.06
+  },
+  "lengthen": {
+    "from": 1.05,
+    "by": 0.055,
+    "front": 0
+  },
+  "hardware": [
+    {
+      "min": [
+        -0.1,
+        0.6,
+        0.2
+      ],
+      "max": [
+        0.1,
+        0.9,
+        0.45
+      ]
+    }
+  ],
+  "color": "#6f7556",
+  "normalMap": 1024,
+  "roughness": 0.85
+}

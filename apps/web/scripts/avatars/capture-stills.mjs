@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import puppeteer from 'puppeteer-core'
 
 const [base = 'http://localhost:5188', out = 'stills', garmentArg, avatarArg, viewArg] = process.argv.slice(2)
-const GARMENTS = garmentArg ? garmentArg.split(',') : ['tee', 'gown', 'slip', 'mixed', 'coat', 'suit', 'hoodie', 'overall', 'tailored', 'vest', 'crop', 'dress', 'trousers', 'jacket']
+const GARMENTS = garmentArg ? garmentArg.split(',') : ['tee', 'gown', 'slip', 'mixed', 'coat', 'suit', 'hoodie', 'overall', 'tailored', 'vest', 'crop', 'dress', 'trousers', 'jacket', 'bomber']
 const AVATARS = avatarArg ? avatarArg.split(',') : ['atelier-tall', 'atelier-tall-female']
 const VIEWS = viewArg ? viewArg.split(',') : ['Front', '3/4', 'Back', 'Right sleeve']
 const display = process.env.AVATAR_DISPLAY ?? 'figure'
