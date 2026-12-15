@@ -1136,6 +1136,7 @@ const TOOL_IDS: Record<string, string> = {
   Draw: 'draw',
   Text: 'text',
   Graphics: 'graphics',
+  Upload: 'upload',
   'Pockets & buttons': 'trims',
   Publish: 'publish',
 }
@@ -1212,10 +1213,15 @@ test.describe('the guided first run (12 Dec)', () => {
       if (id === 'graphics') {
         await expect(tools.locator('[data-tool-empty="graphics"]')).toHaveText('No graphics yet. Tap one below to add it.')
       }
+
+      // No picture to hand: Upload says Next goes on.
+      if (id === 'upload') {
+        await expect(tools.locator('[data-tool-empty="upload"]')).toHaveText('No pictures yet. Press Upload image to choose one. No picture to hand? Press Next to go on.')
+      }
     }
 
-    // The design order, Pockets & buttons only where trims are on.
-    expect(walked.filter((name) => name !== 'Pockets & buttons')).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Publish'])
+    // The phone bar's order, Upload included (15 Dec), Pockets & buttons only where trims are on.
+    expect(walked.filter((name) => name !== 'Pockets & buttons')).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
     expect(walked.at(-1)).toBe('Publish')
     await expect(page).toHaveURL(/step=share/)
     // Publish is the last: no Next, and the publish panel is there.

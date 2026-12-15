@@ -35,11 +35,81 @@ const COMPACT_LABELS: Record<string, string> = {
   [HOUSE_COPY.wearerLeft]: 'L sleeve',
 }
 
+/**
+ * The line the stage shows while Draw or Text's Tap to place is on: where a
+ * stroke lands and how to turn the garment (client clip 2, 11 Dec), or where
+ * to tap for the word (client clip 3). Null when neither applies.
+ */
+function useStageNote() {
+  const cameraPreset = useEditorStore((state) => state.cameraPreset)
+  const garmentId = useEditorStore((state) => state.garmentId)
+  const drawing = useEditorStore((state) => state.designTool === 'draw' && !state.rotateView && showsPaintPane({ step: state.createStep }))
+  const touch = useTouchFirst()
+  const placing = useEditorStore((state) =>
+    state.designTool === 'text' && state.paintTool === 'type' && showsPaintPane({ step: state.createStep })
+      ? state.typeDraft.trim().length > 0
+        ? 'word'
+        : 'empty'
+      : null,
+  )
+  const miss = usePlaceMiss((state) => state.miss)
+  const label = cameraBarPresets({ garmentId }).find((preset) => preset.id === cameraPreset)?.label ?? ''
+  const text = placing
+    ? placeTextPrompt({ touch, hasWord: placing === 'word', miss })
+    : drawing
+      ? drawStageNote({ preset: cameraPreset, label, touch })
+      : null
+
+  return text ? { text, kind: placing ? ('place' as const) : ('draw' as const), orbit: cameraPreset === 'orbit' } : null
+}
+
+/**
+ * The stage's note, in the flow wherever it is put, so it is never laid over
+ * the garment (client, 15 Dec: it covered the hem). `only` limits it to one
+ * kind: a phone shows Draw's at the head of the tool sheet, and Text's is
+ * already said in the Text panel there.
+ */
+export function StageNote({
+  only,
+  line = false,
+  className,
+}: {
+  only?: 'draw' | 'place'
+  /** A plain line of small type (a phone's sheet head, where room is short) rather than a card. */
+  line?: boolean
+  className?: string
+}) {
+  const note = useStageNote()
+
+  if (!note || (only && note.kind !== only)) {
+    return null
+  }
+
+  return (
+    <p
+      data-draw-stage-note={note.kind === 'draw' ? '' : undefined}
+      data-place-stage-note={note.kind === 'place' ? '' : undefined}
+      data-orbit-note={note.orbit ? '' : undefined}
+      role="status"
+      className={cn('text-center font-body font-medium text-flv-ink', line ? 'text-xs leading-snug' : 'text-sm', className)}
+    >
+      {line ? note.text : <span className="inline-block rounded-lg border border-flv-line bg-flv-paper px-3 py-1.5 shadow-sm">{note.text}</span>}
+    </p>
+  )
+}
+
 export function CameraPresetBar({
   compact = false,
+  note = true,
 }: {
   /** Phones: one row that never wraps over the garment, with short sleeve labels. */
   compact?: boolean
+  /**
+   * The stage's note above the views (`StageNote`), in the bar's own flow,
+   * so the garment is framed clear of it (`useStageFit`). Off on a phone,
+   * where it heads the tool sheet instead and the stage keeps its size.
+   */
+  note?: boolean
 } = {}) {
   const cameraPreset = useEditorStore((state) => state.cameraPreset)
   const garmentId = useEditorStore((state) => state.garmentId)
@@ -53,42 +123,13 @@ export function CameraPresetBar({
     presets.length > 4
       ? { bar: '@max-[22rem]:grid @max-[22rem]:grid-cols-3', button: '@max-[22rem]:min-h-9', full: '@max-[22rem]:hidden', short: 'hidden @max-[22rem]:inline' }
       : { bar: '@max-[13rem]:grid @max-[13rem]:grid-cols-2', button: '@max-[13rem]:min-h-9', full: '@max-[13rem]:hidden', short: 'hidden @max-[13rem]:inline' }
-  // With Draw on, a clear line on the stage says where a stroke lands and
-  // how to turn the garment (client clip 2, 11 Dec).
-  const drawing = useEditorStore((state) => state.designTool === 'draw' && !state.rotateView && showsPaintPane({ step: state.createStep }))
-  const touch = useTouchFirst()
-  // Tap to place on: the stage says where to tap (client clip 3, 11 Dec).
-  const placing = useEditorStore((state) =>
-    state.designTool === 'text' && state.paintTool === 'type' && showsPaintPane({ step: state.createStep })
-      ? state.typeDraft.trim().length > 0
-        ? 'word'
-        : 'empty'
-      : null,
-  )
-  const miss = usePlaceMiss((state) => state.miss)
-  const note = placing
-    ? placeTextPrompt({ touch, hasWord: placing === 'word', miss })
-    : drawing
-      ? drawStageNote({ preset: cameraPreset, label: presets.find((preset) => preset.id === cameraPreset)?.label ?? '', touch })
-      : null
 
   return (
-    // Laid over the stage: the garment is framed clear of it (`useStageFit`).
+    // Laid over the stage: the garment is framed clear of it, its note included (`useStageFit`).
     <div data-stage-overlay className="relative flex max-w-full flex-col gap-1.5">
       {/* The design's colourways, when it has any, on a phone: at lg they are in the studio bar. */}
       {compact ? <ColourwaySwitch /> : null}
-      {note ? (
-        // Above the bar, out of the layout and the pointer's way.
-        <p
-          data-draw-stage-note={drawing && !placing ? '' : undefined}
-          data-place-stage-note={placing ? '' : undefined}
-          data-orbit-note={cameraPreset === 'orbit' ? '' : undefined}
-          role="status"
-          className="pointer-events-none absolute inset-x-0 bottom-full mb-1.5 text-center font-body text-sm font-medium text-flv-ink"
-        >
-          <span className="inline-block rounded-lg border border-flv-line bg-flv-paper px-3 py-1.5 shadow-sm">{note}</span>
-        </p>
-      ) : null}
+      {note ? <StageNote className="pointer-events-none" /> : null}
       <RadioGroup
         as="nav"
         aria-label="Camera"

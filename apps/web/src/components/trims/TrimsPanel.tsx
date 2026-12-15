@@ -13,6 +13,7 @@ import {
   FITTING_KINDS,
   FITTING_NAMES,
   TRIM_LIMITS,
+  TRIM_PRESETS,
   type TrimEdit,
   type TrimKind,
   collarName,
@@ -31,7 +32,7 @@ import { BandFields, MoreTrimGroups, PatchFields, StudFields } from './MoreTrims
 import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
 import { CollarGlyph } from './CollarGlyph'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
-import { PocketLookFields, TrimPresets } from './TrimPresets'
+import { type PocketType, PocketLookFields, PocketTypePicker, addPocketLabel, placePocketType, pocketTypePreset } from './TrimPresets'
 import { panelLabelOf, panelScaleOf, placeTrim } from './trim-scale'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
 import { useTouchFirst } from '../../lib/viewport'
@@ -53,6 +54,8 @@ export default function TrimsPanel() {
   const touch = useTouchFirst()
   const view = useGarmentTrimView()
   const [notice, setNotice] = useState('')
+  // What Add pocket adds (client mockup, 15 Dec): picked by picture first.
+  const [pocketType, setPocketType] = useState<PocketType>('patch')
   const headingId = useId()
   const pockets = trims?.pockets?.length ?? 0
   const buttons = trims?.buttons?.length ?? 0
@@ -108,10 +111,18 @@ export default function TrimsPanel() {
       return
     }
 
+    const preset = kind === 'pocket' ? pocketTypePreset({ type: pocketType }) : null
+
     if (!fromKeyboard) {
-      useTrimPlacing.setState({ kind, preset: null })
+      useTrimPlacing.setState({ kind, preset })
       setNotice('')
-      announce({ message: PLACEMENT_COPY.trimPrompt({ kind: placingNoun(kind), touch }) })
+      announce({ message: PLACEMENT_COPY.trimPrompt({ kind: preset ? TRIM_PRESETS[preset].label.toLowerCase() : placingNoun(kind), touch }) })
+      return
+    }
+
+    // A ready-made type goes where that type goes (a label low on the hem).
+    if (preset) {
+      placePocketType({ type: pocketType, run })
       return
     }
 
@@ -148,6 +159,19 @@ export default function TrimsPanel() {
           summary={kind === 'pocket' ? count(pockets, 'pocket') : count(buttons, 'button')}
           defaultOpen={kind === 'pocket'}
         >
+          {kind === 'pocket' ? (
+            <PocketTypePicker
+              type={pocketType}
+              disabled={fullPockets}
+              onChange={(type) => {
+                setPocketType(type)
+                // Waiting to place one: it is now this type.
+                if (useTrimPlacing.getState().kind === 'pocket') {
+                  useTrimPlacing.setState({ kind: 'pocket', preset: pocketTypePreset({ type }) })
+                }
+              }}
+            />
+          ) : null}
           <button
             key={kind}
             type="button"
@@ -158,10 +182,8 @@ export default function TrimsPanel() {
             onClick={(event) => add(kind, event.detail === 0)}
             className={choiceClass({ selected: placing === kind })}
           >
-            {placing === kind ? PLACEMENT_COPY.trimPlacing({ touch }) : kind === 'pocket' ? 'Add pocket' : 'Add button'}
+            {placing === kind ? PLACEMENT_COPY.trimPlacing({ touch }) : kind === 'pocket' ? addPocketLabel({ type: pocketType }) : 'Add button'}
           </button>
-          {/* The ready-made pockets and label (Phase 6) are the pocket-type choice Phase 2 left open, so they sit in Pockets. */}
-          {kind === 'pocket' ? <TrimPresets run={run} full={fullPockets} /> : null}
         </OptionGroup>
       ))}
       {/* Patches, rivets and snaps (client feedback, 15 Dec). */}

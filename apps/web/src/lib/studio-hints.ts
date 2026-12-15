@@ -20,19 +20,21 @@ export const STUDIO_TOOL_NAMES: Readonly<Record<StudioToolId, string>> = {
 }
 
 /**
- * The order a design is made in, which Next walks: the garment, its colour,
- * what goes on it, what is sewn on, then publishing. Upload is off the walk
- * (it needs a picture of your own to hand); from Upload, Next goes on as
- * from Graphics. Pockets & buttons only where trims are on.
+ * The order a design is made in, which Next walks: the phone bar's order
+ * (`phoneBarEntries`), every tool in it. The garment, its colour, what goes
+ * on it, what is sewn on, then publishing. Upload is on the walk (client,
+ * 15 Dec: Next went from Graphics to Pockets and skipped it); its panel says
+ * how to go on without a picture (`toolEmptyState`). Pockets & buttons only
+ * where trims are on.
  */
 export function designOrder({ trims }: { trims: boolean }): readonly StudioToolId[] {
-  return ['garment', 'cloth', 'draw', 'text', 'graphics', ...(trims ? (['trims'] as const) : []), 'publish']
+  return ['garment', 'cloth', 'draw', 'text', 'graphics', 'upload', ...(trims ? (['trims'] as const) : []), 'publish']
 }
 
-/** The tool Next opens from `from`; null on the last (Publish). */
+/** The tool Next opens from `from`; null on the last (Publish). Pockets & buttons with trims off goes on as Upload does. */
 export function nextStudioTool({ from, trims }: { from: StudioToolId; trims: boolean }): StudioToolId | null {
   const order = designOrder({ trims })
-  const at = order.indexOf(from === 'upload' ? 'graphics' : from === 'trims' && !trims ? 'graphics' : from)
+  const at = order.indexOf(from === 'trims' && !trims ? 'upload' : from)
   return at < 0 ? null : (order[at + 1] ?? null)
 }
 
@@ -62,7 +64,8 @@ export function toolEmptyState({ tool, touch }: { tool: StudioToolId; touch: boo
     case 'graphics':
       return touch ? 'No graphics yet. Tap one below to add it.' : 'No graphics yet. Click one below to add it.'
     case 'upload':
-      return 'No pictures yet. Press Upload image to choose one.'
+      // On the guided walk (15 Dec): someone with no picture to hand is told how to go on.
+      return 'No pictures yet. Press Upload image to choose one. No picture to hand? Press Next to go on.'
     case 'trims':
       return 'Nothing sewn on yet. Press Add pocket to start.'
     default:
