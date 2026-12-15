@@ -32,6 +32,8 @@ const NAME_RULES: { role: PieceRole; test: RegExp }[] = [
   { role: 'lower-back', test: /\b(skirt|trouser|pant|short|jean|culotte|leg)s?\b.*\b(back|rück|ruck|dos|trasero)|\b(back|rück|dos)\b.*\b(skirt|trouser|pant|short|jean|leg)s?\b/i },
   { role: 'sleeve', test: /\b(sleeve|ärmel|armel|manche|manga|arm)\b/i },
   { role: 'hood', test: /\b(hood|kapuze|capuche|capucha)\b/i },
+  // A front yoke is the front's own cloth over the chest (a trucker's), not a band.
+  { role: 'front', test: /\bfront\b.*\byoke\b|\byoke\b.*\bfront\b/i },
   { role: 'collar', test: /\b(collar|kragen|col|cuello|band|neckband|waistband|bund|cuff|yoke|facing)\b/i },
   { role: 'front', test: /\b(front|vorder\w*|devant|delantero|bodice front)\b/i },
   { role: 'back', test: /\b(back|rück\w*|ruck\w*|dos|espalda|trasero)\b/i },

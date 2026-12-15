@@ -309,6 +309,15 @@ export const GARMENTS: readonly GarmentEntry[] = [
     parts: partsNamed({ ids: ['body'] }),
     rail: true,
   },
+  // Its collar, buttons, chest pockets and waistband tabs are start trims, as the bomber's are.
+  {
+    id: 'trucker',
+    label: 'Trucker jacket',
+    longLabel: 'Denim trucker jacket',
+    src: '/models/trucker.glb',
+    parts: partsNamed({ ids: ['body'] }),
+    rail: true,
+  },
   {
     id: 'jacket',
     label: 'Jacket',

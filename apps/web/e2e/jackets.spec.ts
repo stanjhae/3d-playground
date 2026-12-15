@@ -7,7 +7,10 @@ import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholde
  * Outerwear, starts with its own trims (collar, zip or buttons, pockets),
  * takes a virtual shoot, publishes, and its share page loads the model.
  */
-const JACKETS = [{ id: 'bomber', label: 'Bomber jacket', button: 'Create a bomber jacket', collar: 'rib', fittings: ['zip'] }]
+const JACKETS = [
+  { id: 'bomber', label: 'Bomber jacket', button: 'Create a bomber jacket', collar: 'rib', fittings: ['zip'], pockets: 0, buttons: 0 },
+  { id: 'trucker', label: 'Trucker jacket', button: 'Create a trucker jacket', collar: 'shirt', fittings: [], pockets: 4, buttons: 8 },
+]
 
 const emails: string[] = []
 
@@ -22,7 +25,7 @@ async function savedContent({ page }: { page: Page }) {
     const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
     return (await response.json()).head.content as {
       template: { id: string; version: number }
-      trims?: { collar?: { style: string }; fittings?: Array<{ kind: string }> }
+      trims?: { collar?: { style: string }; fittings?: Array<{ kind: string }>; pockets?: unknown[]; buttons?: unknown[] }
     }
   }, designId)
 }
@@ -52,6 +55,8 @@ for (const jacket of JACKETS) {
     expect(content.template).toEqual({ id: jacket.id, version: 1 })
     expect(content.trims?.collar?.style).toBe(jacket.collar)
     expect((content.trims?.fittings ?? []).map((fitting) => fitting.kind).sort()).toEqual(jacket.fittings)
+    expect(content.trims?.pockets ?? []).toHaveLength(jacket.pockets)
+    expect(content.trims?.buttons ?? []).toHaveLength(jacket.buttons)
 
     // A virtual shoot on the figure.
     await openPanel({ page, name: 'Publish' })

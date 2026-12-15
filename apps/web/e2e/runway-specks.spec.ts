@@ -21,7 +21,7 @@ import { deleteAccounts, newEmail, signIn } from './helpers'
 test.skip(!process.env.RUNWAY_SPECKS, 'Runway speck captures only (RUNWAY_SPECKS=1)')
 
 const OUT = process.env.RUNWAY_SPECKS_OUT
-const GARMENTS = (process.env.RUNWAY_SPECKS_GARMENTS ?? 'tee,gown,slip,mixed,coat,suit,hoodie,overall,tailored,vest,crop,dress,trousers,bomber').split(',')
+const GARMENTS = (process.env.RUNWAY_SPECKS_GARMENTS ?? 'tee,gown,slip,mixed,coat,suit,hoodie,overall,tailored,vest,crop,dress,trousers,bomber,trucker').split(',')
 const AVATARS = (process.env.RUNWAY_SPECKS_AVATARS ?? 'atelier-tall-female,atelier-tall').split(',')
 const LAPTOP = { width: 1366, height: 768 }
 /** Marks the skin magenta to count specks; RUNWAY_SPECKS_NATURAL=1 shoots it as it is drawn (for the PR). */

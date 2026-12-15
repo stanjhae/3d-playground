@@ -151,6 +151,7 @@ const MATCHED = [
   ['vest', 0.97],
   ['trousers', 0.97],
   ['bomber', 0.97],
+  ['trucker', 0.97],
   ['coat', 0.9],
   ['gown', 0.9],
   ['slip', 0.9],

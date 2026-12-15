@@ -134,6 +134,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `vest@1`, `dress@1`, `trousers@1` | front, back | `public/models/vest.glb`, `dress.glb`, `trousers.glb`, baked from their pattern recipes (see "Baked from a pattern") |
 | `crop@1` | front, back, left/right sleeve | `public/models/crop.glb`, baked from its pattern recipe |
 | `bomber@1` | front, back, left/right sleeve | `public/models/bomber.glb`, baked from its pattern recipe (see "The jackets") |
+| `trucker@1` | front, back, left/right sleeve | `public/models/trucker.glb`, baked from its pattern recipe (see "The jackets") |
 
 Every garment but the hidden house jacket now has a template (the four D1 garments are our own baked models, with no credit line); front and back take all of a garment's cloth pieces (the facing test keeps them apart), and sleeves their own nodes. A board look on one of these garments opens in the studio with its cloth colour; its marks and art stay on the original.
 
@@ -217,6 +218,7 @@ Each garment's current template version has a **pattern template**: the sewing p
 | `vest@1` | A sleeveless front and back, cut deep under the arm, with a V front (woven) |
 | `crop@1` | Front, back, two short sleeves; the hem about 80 mm above the waist (jersey) |
 | `bomber@1` | Front, back, two long sleeves (woven), a rib hem band front and back, gathered onto the body's hem, and two rib cuffs (jersey). The band is laid in the body's frame right under it, each cuff in its sleeve's |
+| `trucker@1` | Front cut into a chest yoke and centre and side panels, back, two long sleeves, a waistband front and back and two cuffs (denim). The yoke, panels and band are laid as one front, each cuff under its sleeve |
 | `dress@1` | A bodice to the waist (woven), sewn there to a flared two-piece skirt (satin). The bodice's hem is the waist seam (role `waist`), so hem edits act on the skirt |
 | `trousers@1` | A front and a back across both legs, full length, at the waist (woven). **Shorts** are a length preset of the same pattern (below) |
 
@@ -297,7 +299,7 @@ Five things changed along the way:
 - **Pattern (beta) reaches every garment with a pattern.** The Garment step showed the Pattern (beta) switch only where shape sliders exist, which is the tee alone, so no other garment could open Pattern mode. It now shows wherever the build has Pattern (beta) on and the garment has a pattern template (`create.tsx`). With the beta off, nothing changes.
 - **The garment picker follows a loading design.** Its category was set once, at first render, before a saved design's garment arrived, so a pair of trousers opened on "Tops". It now follows the open garment (`SilhouetteSwitch.tsx`).
 
-## The jackets (15 Dec): bomber
+## The jackets (15 Dec): bomber and trucker
 
 ```bash
 pnpm bake:pattern --template bomber --version 1 --garment bomber --color '#6f7556' --glb public/models/bomber.glb --manifest src/lib/templates/bomber.ts
@@ -314,3 +316,19 @@ New in the families and the bake, all additive (every earlier pinned pattern and
 - **`finish`** on a recipe (`pattern-bake-finish.mjs`): `ribs` subdivides the band and cuffs and presses fine ridges into them; `creases` closes the T-junctions the gathering leaves along those seams (`zipSeams`) and sinks the seam line slightly with its own shading, so it reads as a seam, not a crack.
 
 Start trims (`garment-start-trims.ts`): a new `bomber@1` design starts with a rib collar and a front zip from the neckline to the band's foot; `garment-start-trims.test.ts` measures the zip again from the pattern.
+
+```bash
+pnpm bake:pattern --template trucker --version 1 --garment trucker --color '#3f5f86' --glb public/models/trucker.glb --manifest src/lib/templates/trucker.ts
+```
+
+| Template | Pieces | Print frames | GLB |
+| --- | --- | --- | --- |
+| `trucker@1` | Front cut into a chest yoke (across, halfway from armpit to shoulder) and centre and two side panels (down, 95 mm either side of centre front); back; two sleeves; a waistband front and back (eased onto the body by 6 mm a side) and two cuffs, all denim | front, back 77.5 × 72.4 cm (yoke, panels and band in one frame); sleeves 61.4 × 80.6 cm (sleeve over cuff) | 48.6 KiB |
+
+New for the trucker, all additive:
+
+- **`cutPiece`** (`families.ts`): cuts a piece along a straight line, makes the crossing points, re-routes seams and sews the two halves along the cut. A cut over a curved edge is refused. **`joinCutPieces`** joins them back into the outline they were cut from.
+- **`assemble`** on a recipe (`layoutFrames`): pieces cut from one are laid as one block, in their shared coordinates, so the front frame is the whole front.
+- **`creaseDepthMm`** in a recipe's `finish`: how far a seam line sinks; the trucker's 3 mm makes its yoke and panel seams read on denim.
+
+Start trims: a pointed (shirt) collar, six buttons down the centre front (the last on the waistband), two pleated chest pockets hanging from the yoke seam with buttoned flaps, and a label-style tab with a button on the waistband near each side seam (`garment-start-trims.test.ts` checks each against the pattern).

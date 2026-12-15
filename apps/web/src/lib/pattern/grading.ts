@@ -370,6 +370,26 @@ function proportionalMap(piece: Drawn, grade: Grade): Map2 {
   return (x, y) => [x * (1 + grade.chestShare), base + (y - base) * tall]
 }
 
+/**
+ * Pieces cut from one (`cutPiece`): two or more drawn pieces on one panel
+ * with the same placement, none of them a body piece the rules know alone.
+ */
+function cutGroups({ drawn, kinds }: { drawn: readonly Drawn[]; kinds: ReadonlyMap<string, Kind> }): Drawn[][] {
+  const groups = new Map<string, Drawn[]>()
+
+  for (const piece of drawn) {
+    if (kinds.get(piece.id) !== 'other') {
+      continue
+    }
+
+    const { anchor, wrap, offset } = piece.place
+    const key = JSON.stringify([piece.panel, anchor, wrap, offset])
+    groups.set(key, [...(groups.get(key) ?? []), piece])
+  }
+
+  return [...groups.values()].filter((group) => group.length > 1)
+}
+
 /** Body kinds: drawn about a centre line at x = 0, hem at y = 0. */
 const BODY_KINDS: ReadonlySet<Kind> = new Set(['bodice', 'skirt', 'trousers'])
 
@@ -685,6 +705,28 @@ export function gradePattern({ pattern, size, base = DEFAULT_FIT_SIZE }: { patte
     if (body) {
       settle(piece, body.map)
       tops.set(piece.id, body.top)
+    }
+  }
+
+  // Pieces cut from one body piece (a yoke over front panels) share its frame and placement: together they
+  // hold its landmarks, so they grade as that one piece did, and the seams between them stay put.
+  for (const group of cutGroups({ drawn, kinds })) {
+    const whole: Drawn = {
+      ...group[0]!,
+      outline: group.flatMap((piece) => piece.outline),
+      roles: Object.fromEntries(
+        [...new Set(group.flatMap((piece) => Object.keys(piece.roles ?? {})))].map((role) => [role, group.flatMap((piece) => piece.roles?.[role as keyof NonNullable<PatternPiece['roles']>] ?? [])]),
+      ),
+    }
+    const kind = kindOf(whole)
+    const body = kind === 'bodice' ? bodiceMap(whole, grade) : kind === 'skirt' ? skirtMap(whole, grade) : null
+
+    if (body) {
+      for (const piece of group) {
+        settle(piece, body.map)
+        tops.set(piece.id, body.top)
+        kinds.set(piece.id, kind)
+      }
     }
   }
 

@@ -184,7 +184,7 @@ describe('realGarmentSeat: every model rests on the body (beta audit: straps flo
   /** Garments that hang from the shoulders (trousers hang from the waist). */
   const UPPER = MODELS.filter((model) => model.id !== 'trousers')
   /** Brought in from a download, stood with their top at 1.65 m (the rest were draped on this body). */
-  const DOWNLOADED = MODELS.filter((model) => !['vest', 'crop', 'dress', 'trousers', 'bomber'].includes(model.id))
+  const DOWNLOADED = MODELS.filter((model) => !['vest', 'crop', 'dress', 'trousers', 'bomber', 'trucker'].includes(model.id))
 
   const shoulders = avatarFitShapes({ measurements: DEFAULT_AVATAR_MEASUREMENTS }).find((shape) => shape.name === 'avatar-shoulders')!
   const local = new Vector3()

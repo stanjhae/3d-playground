@@ -30,10 +30,50 @@ describe('the trims a new design starts with', () => {
     expect(Math.abs(zip.y * frame.height - (neck.y + foot.y) / 2)).toBeLessThan(2)
   })
 
+  test('the trucker starts with a pointed collar, a button front, two flap chest pockets and its waistband tabs, each where its cloth is', () => {
+    const trims = garmentStartTrims({ template: { id: 'trucker', version: 1 } })!
+    expect(trims.collar?.style).toBe('shirt')
+    const yoke = framePoint({ templateId: 'trucker', piece: 'frontYoke', point: 'neckC' })
+    const band = framePoint({ templateId: 'trucker', piece: 'bandFront', point: 'bandBL' })
+    const bandTop = framePoint({ templateId: 'trucker', piece: 'bandFront', point: 'bandTL' })
+    const seam = framePoint({ templateId: 'trucker', piece: 'frontYoke', point: 'armRm' })
+    const panelSeam = framePoint({ templateId: 'trucker', piece: 'frontSideR', point: 'panelRT' })
+    const { frame } = yoke
+    const mm = ({ x, y }: { x: number; y: number }) => ({ x: x * frame.width, y: y * frame.height })
+
+    // The front's buttons run down the centre front, below the neckline, the last on the waistband.
+    const front = trims.buttons!.filter((button) => button.x === 0.5).map(mm)
+    expect(front.length).toBe(6)
+    expect(Math.max(...front.map((button) => button.y))).toBeLessThan(yoke.y)
+    expect(front.at(-1)!.y).toBeGreaterThan(band.y)
+    expect(front.at(-1)!.y).toBeLessThan(bandTop.y)
+
+    const [right, left, ...tabs] = trims.pockets!
+    // Each chest pocket hangs from the yoke seam on its side panel, clear of the panel seam and the centre front.
+    for (const pocket of [right!, left!]) {
+      const at = mm(pocket)
+      expect(Math.abs(at.y + pocket.h / 2 - seam.y)).toBeLessThan(10)
+      expect(pocket.flap?.button).toBe(true)
+    }
+    expect(mm(right!).x + right!.w / 2).toBeLessThan(panelSeam.x)
+    expect(mm(left!).x).toBeCloseTo(frame.width - mm(right!).x, 0)
+    // The tabs are labels sewn all round on the waistband, a button on each.
+    for (const tab of tabs) {
+      expect(tab.style).toBe('label')
+      expect(mm(tab).y).toBeGreaterThan(band.y)
+      expect(mm(tab).y).toBeLessThan(bandTop.y)
+      expect(trims.buttons!.some((button) => button.x === tab.x && button.y === tab.y)).toBe(true)
+    }
+  })
+
   test('a new bomber design carries them and is valid; other garments start bare, as before', () => {
     const bomber = createEmptyCanonicalDocument({ templateId: 'bomber' })
     expect(bomber.trims?.collar?.style).toBe('rib')
     expect(validateCanonicalDocument({ value: bomber }).ok).toBe(true)
+
+    const trucker = createEmptyCanonicalDocument({ templateId: 'trucker' })
+    expect(validateCanonicalDocument({ value: trucker }).ok).toBe(true)
+    expect(trucker.trims?.pockets).toHaveLength(4)
 
     for (const templateId of ['tee-crew-short', 'coat', 'vest'] as const) {
       expect(createEmptyCanonicalDocument({ templateId }).trims).toBeUndefined()

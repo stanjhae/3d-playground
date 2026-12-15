@@ -1,5 +1,6 @@
 import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize } from '../fit-estimate.ts'
 import { flattenOutline, outlineRun, polylineLength } from '../pattern/bezier.ts'
+import { joinCutPieces } from '../pattern/families.ts'
 import { drapeFabricFor } from '../pattern/fabric-drape.ts'
 import { gradePattern, seamCheck, seamLengths } from '../pattern/grading.ts'
 import type { CanonicalPattern, PatternFabric, PatternPiece, PatternPoint, PatternSeam } from '../pattern/pattern-document.ts'
@@ -109,9 +110,26 @@ function partsOf(pattern: CanonicalPattern) {
   const trousers = (piece: Drawn) => hasPoints(piece, TROUSER_IDS)
   const skirt = (piece: Drawn) => hasPoints(piece, SKIRT_IDS) && !pointOf(piece, 'crotch') && !pointOf(piece, 'armR')
 
+  // A front cut into a yoke and panels (the trucker) is measured as the piece it was cut from.
+  const whole = (anchor: string) => {
+    const pieces = drawn.filter((piece) => piece.place.anchor === anchor)
+    const groups = new Map<string, Drawn[]>()
+    for (const piece of pieces) {
+      const key = JSON.stringify([piece.panel, piece.place])
+      groups.set(key, [...(groups.get(key) ?? []), piece])
+    }
+    for (const group of groups.values()) {
+      const outline = joinCutPieces(group)
+      const { roles: _roles, ...first } = group[0]!
+      const joined: Drawn | null = outline ? { ...first, outline } : null
+      if (joined && bodice(joined)) return joined
+    }
+    return undefined
+  }
+
   return {
-    front: find('front', bodice),
-    back: find('back', bodice),
+    front: find('front', bodice) ?? whole('front'),
+    back: find('back', bodice) ?? whole('back'),
     sleeve: drawn.find((piece) => hasPoints(piece, SLEEVE_IDS)),
     hood: drawn.find((piece) => hasPoints(piece, HOOD_IDS)),
     skirtFront: find('hip-front', skirt),
