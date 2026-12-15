@@ -39,6 +39,8 @@ export const PRINT_FACES: Readonly<Record<string, Partial<Record<PanelId, PrintF
   'gown@2': { front: { x0: 0.206, x1: 0.8 }, back: { x0: 0.21, x1: 0.8 } },
   // The bomber from a download, wrapped the same way.
   'bomber@1': { front: { x0: 0.1, x1: 0.918 }, back: { x0: 0.307, x1: 0.825 } },
+  // The trucker from a download, likewise.
+  'trucker@1': { front: { x0: 0.226, x1: 0.775 }, back: { x0: 0.255, x1: 0.75 } },
 })
 
 /**
@@ -101,12 +103,12 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
     back: { y: 0.714, top: 0.941, bottom: 0.053 },
     ...SLEEVES,
   },
-  // Its waistband and cuffs, likewise.
+  // The trucker from a download, measured the same way.
   'trucker@1': {
-    front: { y: 0.577, top: 0.729, bottom: 0.177 },
-    back: { y: 0.627, top: 0.792, bottom: 0.177 },
-    right: { y: 0.5, top: 0.855, bottom: 0.145 },
-    left: { y: 0.5, top: 0.855, bottom: 0.145 },
+    front: { y: 0.718, top: 0.878, bottom: 0.058 },
+    back: { y: 0.805, top: 0.957, bottom: 0.041 },
+    right: { y: 0.498, top: 0.964, bottom: 0.031 },
+    left: { y: 0.494, top: 0.957, bottom: 0.031 },
   },
   'dress@1': { front: { y: 0.75, top: 0.81, bottom: 0.13 }, back: { y: 0.78, top: 0.85, bottom: 0.13 } },
 })

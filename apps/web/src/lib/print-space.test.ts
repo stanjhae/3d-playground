@@ -154,8 +154,9 @@ const MATCHED = [
   ['gown', 0.9],
   ['slip', 0.9],
   ['overall', 0.9],
-  // From a download, wrapped (the sides meet; its shoulder line runs along the rows, as the tee's does).
+  // From downloads, wrapped (the sides meet; the shoulder line runs along the rows, as the tee's does).
   ['bomber', 0.82],
+  ['trucker', 0.79],
 ] as const
 
 describe('print space tables', () => {

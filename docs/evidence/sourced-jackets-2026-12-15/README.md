@@ -45,3 +45,15 @@ As loaded with their own maps (`triage/<file>.jpg`: front, three-quarter, side, 
 | `pink_drawstring_hooded_sweatshirt.glb` (Style3D) | yes | n/a (cropped hoodie, pullover) | yes, pattern pieces | plain | 110k, 544 | **Accept with rework:** simplify to ~50k; close to our hoodie, so a cropped variant |
 
 **`pants.glb` against the Trousers:** it would look better: pockets, flaps, top-stitching and folds against the Trousers' plain 13 cm-deep tube (`triage/pants-vs-trousers.jpg`: Trousers, `pants.glb` in one colour, `pants.glb` as downloaded). But it is a different garment (wide cargo, stacked hems that touch the floor), not a better plain trouser, so it should come in as its own "cargo trousers" beside the Trousers, not in their place. The Trousers template was not touched.
+
+## Trucker: baked against sourced
+
+`compare-trucker-female.jpg`, `compare-trucker-male.jpg`: baked trucker (top), sourced from `modern_denim_jacket.glb` (middle), hoodie (bottom); front, three-quarter, side, back. Single stills: `trucker-sourced-*.jpg`.
+
+**Verdict: ship the baked trucker (PR #579), not this one.** The sourced denim jacket keeps real folds and pocket flaps, but as prepared it looks worse on the figure:
+- The figure's shoulders show through at both shoulder seams.
+- The collar's edge is ragged against the neck.
+- It hangs to mid-thigh over the shorts, a shirt-jacket length rather than a trucker's.
+- Its stitching, rivets and buttons were painted in the base colour, so they go with it. Buttons come back as start trims, the stitching does not.
+
+Fixing the shoulders and length would mean seating it higher, shortening the body at import, and measuring again. The work stays on branch `claude/trucker-sourced`.
