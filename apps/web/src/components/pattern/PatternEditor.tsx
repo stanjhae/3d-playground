@@ -48,6 +48,7 @@ import { PATTERN_BUILD, TRIMS } from '../../lib/studio-flags'
 import { pickedSide, usePatternBuild } from '../../lib/pattern/build-store'
 import { addButton, addButtonSomewhere, addPocket, defaultPocketPiece, defaultTrimPiece, describeTrim, flapButtonAt, flapShape, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
 import type { Point2 } from '../../lib/pattern/triangulate'
+import { usePatternTrimPick } from '../../lib/pattern/trim-resize-3d'
 import { SelectedTrimTools, TrimTools } from './TrimTools'
 import { type PatternLink, linkKey, usePatternLink } from '../../lib/pattern/pattern-link'
 import { StrainMapControls } from './StrainMapControls'
@@ -114,7 +115,10 @@ export default function PatternEditor() {
   const [expanded, setExpanded] = useState(false)
   const drag = useRef<Drag | null>(null)
   /** Trims (behind `VITE_FLP_TRIMS`): the selected pocket or button, and whether a button waits for a click. */
-  const [trim, setTrim] = useState<string | null>(null)
+  // Shared with the 3D drape, whose corner handles resize it (`PatternResizeHandles`).
+  const trim = usePatternTrimPick((state) => state.id)
+  const setTrim = (id: string | null) => usePatternTrimPick.setState({ id })
+  useEffect(() => () => usePatternTrimPick.setState({ id: null }), [])
   const [placing, setPlacing] = useState(false)
   const trimDrag = useRef<TrimDrag | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)

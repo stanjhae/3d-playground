@@ -587,7 +587,7 @@ export default function GarmentTrims({
       return
     }
 
-    useGarmentTrimView.setState({ src: inkDocument.modelSrc ?? 'house', scales, collarRefusal, onCloth: (panel, x, y) => surface.map.locate(panel, x, y) !== null, ...built.view })
+    useGarmentTrimView.setState({ src: inkDocument.modelSrc ?? 'house', scales, collarRefusal, onCloth: surface.map.covers, ...built.view })
   }, [built, collarRefusal, inkDocument.modelSrc, picking, scales, surface])
 
   useEffect(() => (picking ? () => useGarmentTrimView.setState({ ...EMPTY_GARMENT_TRIM_VIEW }) : undefined), [picking])
@@ -618,7 +618,7 @@ export default function GarmentTrims({
     }
   })
 
-  const onCloth = useMemo(() => (panel: string, x: number, y: number) => surface.map.locate(panel, x, y) !== null, [surface])
+  const onCloth = useMemo(() => surface.map.covers, [surface])
   return picking ? (
     <>
       <PlaceOnGarment scales={scales} panelUv={inkDocument.panelUv} onCloth={onCloth} />

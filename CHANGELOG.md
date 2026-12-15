@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (rough edges in 3D, 15 Dec)
+- **Belt loops sit on the waistband:** the Trousers' loops (the one garment that takes them) started about 8 mm above the cloth's top edge, their tops clamped onto it, so they stood out above the waistband. They now start under the edge, on both figures and on the garment alone. The waist was read through the 3D surface's seam snap, which reaches past a free edge; the waist is now found where the cloth itself ends, under every loop.
+- **Free resize on the 3D garment, as on the flat side:** a selected word or image has a square handle on each side that stretches that side only, the side across staying put, and Shift on a corner sets width and height apart. A pocket's corner takes Shift the same way; a button and a print pattern keep their proportions. Each drag is one undo. Side handles show only where there is room for a 44 px target clear of the corners, so a small item keeps its corner handles; a pinch on the garment still zooms.
+- **Handles on a drawn garment:** a word or image picked on a drawn (pattern) garment has its corner and side handles in 3D, as on a ready-made one. A pocket or button picked in the Pattern editor has corner handles on the drape: a pocket's corner resizes it, width and height apart, the corner across staying put, as on the editor's sheet; a button grows or shrinks about its centre. The drape changes once, when the handle is let go, as one pattern edit and one undo.
+
 ### Fixed (review of the round drape, 15 Dec)
 - **A drawn skirt's, dress's, shorts' or trousers' hem no longer drops to a point at the side seam:** the hem is curved to meet each seam square, as a pattern cutter would, so it hangs level all round. Only new drawings change; a saved design keeps its pattern.
 - **A boxy tee's side seam no longer shows as a hard line down the side,** and a shorts leg hangs round rather than as a flat slab pointed at its seams, on the round body: the cloth bends across a seam as it does either side of it.

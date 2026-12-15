@@ -4,12 +4,13 @@ import type { Matrix4, Mesh, Object3D } from 'three'
 
 import type { DesignDocument } from '../../lib/design-document'
 import { activeTemplate, useEditorStore } from '../../lib/editor-store'
-import { type PlaceableLayer, applyLayerEdit, layerCornerPoints, scaleLayerByRatio } from '../../lib/layer-hit'
+import { type PlaceableLayer, applyLayerEdit, layerCornerPoints, layerStretches, scaleLayerByRatio } from '../../lib/layer-hit'
 import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { usePrintUnit } from '../../lib/print-units'
 import { legibilityNote, letterHeightCm, panelPrintSize, smallestLegibleTextScale } from '../../lib/print-resolution'
+import { scaleLayerFree, stretchLayerByRatio } from '../../lib/resize-3d'
 import { announce } from '../../lib/studio-announcer'
-import { type GarmentTrims, type PlacedTrim, editTrims, fallbackPanelScale, fittingWords, isFitting, placedTrims, resizeTrimFromCorner, trimCornerPoints, trimName, type TrimEdit } from '../../lib/trims/garment-trims'
+import { type GarmentTrims, type PlacedTrim, editTrims, fallbackPanelScale, fittingWords, isFitting, isPocket, placedTrims, resizeTrimFromCorner, trimCornerPoints, trimName, type TrimEdit } from '../../lib/trims/garment-trims'
 import { useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
 import { CornerHandles, type CornerDrag, type HandleTarget } from './CornerHandles'
 import { buildSurface } from './garment-surface'
@@ -91,9 +92,12 @@ export default function StudioResizeHandles({
   if (capturing || placingText || placingTrim) {
     target = null
   } else if (trim) {
-    target = { key: `trim:${trim.id}`, panel: trim.panel, centre: { x: trim.x, y: trim.y }, corners: trimCornerPoints({ entry: trim, scale: scaleOf(trim.panel) }), pivot: 'opposite' }
+    // Shift frees a pocket's corner, as on its flat side (`TrimsOverlay`); a button stays round.
+    target = { key: `trim:${trim.id}`, panel: trim.panel, centre: { x: trim.x, y: trim.y }, corners: trimCornerPoints({ entry: trim, scale: scaleOf(trim.panel) }), pivot: 'opposite', free: isPocket(trim) }
   } else if (layer) {
-    target = { key: `layer:${layer.id}`, panel: layer.panel, centre: { x: layer.x, y: layer.y }, corners: layerCornerPoints({ layer }), pivot: 'centre' }
+    // A word or an image stretches: side handles and Shift on a corner, as on its flat side (`PaintCanvas`).
+    const stretches = layerStretches({ layer })
+    target = { key: `layer:${layer.id}`, panel: layer.panel, centre: { x: layer.x, y: layer.y }, corners: layerCornerPoints({ layer }), pivot: 'centre', edges: stretches, free: stretches }
   }
 
   // What the drag started from, and its last edit.
@@ -127,14 +131,18 @@ export default function StudioResizeHandles({
     state.startLayerEdit({ edit: { layerId: stored.id, x: stored.x, y: stored.y, scale: stored.scale, rotation: stored.rotation, ...(stored.kind !== 'pattern' && stored.scaleY !== undefined ? { scaleY: stored.scaleY } : {}) } })
   }
 
-  function onDrag({ ratio }: CornerDrag) {
+  function onDrag({ ratio, free, edge }: CornerDrag) {
     const drag = held.current
 
     if (drag?.kind === 'layer') {
-      const edit = scaleLayerByRatio({ layer: drag.layer, ratio, least: drag.least })
+      const edit = edge
+        ? stretchLayerByRatio({ layer: drag.layer, edge, ratio })
+        : free
+          ? scaleLayerFree({ layer: drag.layer, ratioX: free.x, ratioY: free.y, least: drag.least })
+          : scaleLayerByRatio({ layer: drag.layer, ratio, least: drag.least })
       useEditorStore.getState().moveLayerEdit({ edit: { layerId: drag.layer.id, ...edit } })
     } else if (drag?.kind === 'trim') {
-      const edit = resizeTrimFromCorner({ entry: drag.entry, corner: drag.corner, ratio, scale: scaleOf(drag.entry.panel) })
+      const edit = resizeTrimFromCorner({ entry: drag.entry, corner: drag.corner, ...(free && isPocket(drag.entry) ? { ratio: free.x, ratioY: free.y } : { ratio }), scale: scaleOf(drag.entry.panel) })
       const result = editTrims({ trims: drag.trims, edit })
 
       if (result.ok) {
@@ -152,7 +160,7 @@ export default function StudioResizeHandles({
     if (drag?.kind === 'layer') {
       if (cancelled && state.activeLayerEdit?.layerId === drag.layer.id) {
         const { layer: start } = drag
-        state.moveLayerEdit({ edit: { layerId: start.id, x: start.x, y: start.y, scale: start.scale, rotation: start.rotation } })
+        state.moveLayerEdit({ edit: { layerId: start.id, x: start.x, y: start.y, scale: start.scale, rotation: start.rotation, ...(start.kind !== 'pattern' && start.scaleY !== undefined ? { scaleY: start.scaleY } : {}) } })
       }
 
       state.endLayerEdit()

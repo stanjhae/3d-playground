@@ -968,7 +968,7 @@ export function SeatedForm({
           <GarmentTrims root={tree.object} meshes={meshes} toGarment={toGarment} inkDocument={inkDocument} picking={picking} />
         </ToolSuspense>
       ) : null}
-      {resizing && !inkDocument.pattern ? (
+      {resizing ? (
         <ToolSuspense quiet>
           <StudioResizeHandles root={tree.object} meshes={meshes} toGarment={toGarment} inkDocument={inkDocument} />
         </ToolSuspense>
