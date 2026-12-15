@@ -8,6 +8,9 @@
 - **Words on more than one line:** Shift + Enter (Return on a phone) starts a new line, up to four, in the Text box, the selected item's Text box and when editing on the garment. Left, centre and right line the lines up; arcs and letter spacing work with every line and style.
 - Designs saved before keep their look exactly: nothing about a word changes until a style is set.
 
+### Changed (Vote's largest paint on a slow phone, 15 Dec)
+- **Vote's first picture shows sooner on a phone:** the page asks for the designs and the top picture while its code is still downloading, not after. On a local production build with a beta-like 700 ms feed, Vote's LCP on a throttled phone went from 2.67 s to 1.69 s (median of 5), and from 2.17 s to 1.78 s with the local API as is. Signed-in visitors and Compare two load as before. Nothing new is read or stored: it is the same anonymous request the page made already. Beta's number is measured after deploy (`docs/evidence/vote-lcp-2026-12-15.md`).
+
 ### Fixed (review of the round drape, 15 Dec)
 - **A drawn skirt's, dress's, shorts' or trousers' hem no longer drops to a point at the side seam:** the hem is curved to meet each seam square, as a pattern cutter would, so it hangs level all round. Only new drawings change; a saved design keeps its pattern.
 - **A boxy tee's side seam no longer shows as a hard line down the side,** and a shorts leg hangs round rather than as a flat slab pointed at its seams, on the round body: the cloth bends across a seam as it does either side of it.
