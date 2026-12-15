@@ -1,6 +1,6 @@
 # The jackets (15 Dec): evidence
 
-Taken on a local dev server with trims on (as beta), on the round drape.
+Taken on a local dev server with trims on (as beta), on the round drape. The figure stills are taken in a portrait window and cropped to the figure: the first set's front and three-quarter caught the stage before it had framed the figure (small, in a corner) and were retaken.
 
 ## Bomber jacket (`bomber@1`)
 
