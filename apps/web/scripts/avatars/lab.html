@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Avatar lab</title>
+    <style>
+      body { margin: 0; background: #efece6; font: 13px system-ui, sans-serif; }
+      #grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+      figure { margin: 0; position: relative; }
+      figcaption { position: absolute; left: 8px; top: 6px; color: #444; }
+      canvas { display: block; width: 100%; }
+    </style>
+  </head>
+  <body>
+    <div id="grid"></div>
+    <script type="module">
+      /*
+       * The styled figures bare, posed as the studio poses them, from the four
+       * sides, under the studio's lights: a review aid for joints and body
+       * shape (dev server only; nothing in the app links here).
+       *
+       *   /scripts/avatars/lab.html?builds=female,male&views=front,threeQuarter,side,back
+       *   &focus=0.5 (height in metres to centre on) &span=1.1 (metres shown top to bottom)
+       */
+      import { Box3, Color, DirectionalLight, HemisphereLight, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector3, WebGLRenderer, ACESFilmicToneMapping, Mesh, PlaneGeometry, MeshStandardMaterial, BoxGeometry, MeshBasicMaterial, PCFSoftShadowMap } from 'three'
+      import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+      import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+      import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+      import { createStyledFigure } from '/src/lib/styled-figure.ts'
+
+      const params = new URLSearchParams(location.search)
+      const builds = (params.get('builds') ?? 'female,male').split(',')
+      const views = (params.get('views') ?? 'front,threeQuarter,side,back').split(',')
+      const focus = Number(params.get('focus') ?? 0.92)
+      const span = Number(params.get('span') ?? 2.0)
+      const size = Number(params.get('size') ?? 420)
+      // &plumb=1: a thin vertical line through the left ankle joint, at its depth (read from the side views).
+      const plumb = params.get('plumb') === '1'
+      // &pan=0.17: the point looked at, moved this far along +x (the figure's left), for close-ups off the midline.
+      const pan = Number(params.get('pan') ?? 0)
+      // &shadows=0: no shadow map (tells a cast shadow from a mark in the skin).
+      const shadows = params.get('shadows') !== '0'
+      const ANGLE = { front: 0, threeQuarter: Math.PI / 4, side: Math.PI / 2, back: Math.PI, otherSide: -Math.PI / 2 }
+
+      const draco = new DRACOLoader().setDecoderPath('/draco/')
+      const loader = new GLTFLoader().setDRACOLoader(draco)
+      const grid = document.getElementById('grid')
+      grid.style.gridTemplateColumns = `repeat(${views.length}, ${size}px)`
+
+      const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+      renderer.setPixelRatio(1)
+      renderer.setSize(size, Math.round(size * 1.4))
+      renderer.outputColorSpace = SRGBColorSpace
+      renderer.toneMapping = ACESFilmicToneMapping
+      renderer.shadowMap.enabled = shadows
+      renderer.shadowMap.type = PCFSoftShadowMap
+
+      for (const build of builds) {
+        const gltf = await loader.loadAsync(`/models/avatars/${build}.glb`)
+        const scene = new Scene()
+        scene.background = new Color('#efece6')
+        const pmrem = new PMREMGenerator(renderer)
+        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+        scene.environmentIntensity = 0.72
+        scene.add(new HemisphereLight('#f4ead4', '#cfccc6', 0.32))
+        const key = new DirectionalLight('#fffaf2', 1.85)
+        key.position.set(2.2, 3.4 + 0.95, 1.6)
+        key.target.position.set(0, 0.95, 0)
+        key.castShadow = true
+        key.shadow.mapSize.set(2048, 2048)
+        // As the studio's key light (`StudioStage.tsx`).
+        key.shadow.bias = -0.0004
+        key.shadow.normalBias = 0.008
+        Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 1.2, bottom: -1.2 })
+        scene.add(key, key.target)
+        const fill = new DirectionalLight('#e4e8ee', 1.1)
+        fill.position.set(-2.4, 1.2, -1.2)
+        const rim = new DirectionalLight('#f2ede4', 1.2)
+        rim.position.set(0.2, 1.8, -2.4)
+        scene.add(fill, rim)
+        const floor = new Mesh(new PlaneGeometry(6, 6), new MeshStandardMaterial({ color: '#e3ded5', roughness: 1 }))
+        floor.rotation.x = -Math.PI / 2
+        floor.receiveShadow = true
+        scene.add(floor)
+        const figure = createStyledFigure({ scene: gltf.scene, build })
+        scene.add(figure.root)
+        window.__lab = { ...(window.__lab ?? {}), [build]: figure }
+        if (plumb) {
+          figure.root.updateMatrixWorld(true)
+          const ankle = figure.root.getObjectByName('foot_l').getWorldPosition(new Vector3())
+          const line = new Mesh(new BoxGeometry(0.002, 1.9, 0.002), new MeshBasicMaterial({ color: '#c0392b' }))
+          line.position.set(0.3, 0.95, ankle.z)
+          scene.add(line)
+        }
+
+        const camera = new PerspectiveCamera(26, 1 / 1.4, 0.1, 50)
+        const distance = span / 2 / Math.tan((13 * Math.PI) / 180)
+        for (const view of views) {
+          const a = ANGLE[view] ?? 0
+          camera.position.set(pan + Math.sin(a) * distance, focus, Math.cos(a) * distance)
+          camera.lookAt(pan, focus, 0)
+          // Rotating the camera, not the figure, keeps the light where the studio has it.
+          renderer.render(scene, camera)
+          const cell = document.createElement('figure')
+          const canvas = document.createElement('canvas')
+          canvas.width = renderer.domElement.width
+          canvas.height = renderer.domElement.height
+          canvas.getContext('2d').drawImage(renderer.domElement, 0, 0)
+          const caption = document.createElement('figcaption')
+          caption.textContent = `${build} · ${view}`
+          cell.append(canvas, caption)
+          grid.append(cell)
+        }
+      }
+      document.body.dataset.ready = '1'
+    </script>
+  </body>
+</html>

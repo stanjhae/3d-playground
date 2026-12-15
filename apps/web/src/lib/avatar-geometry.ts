@@ -84,6 +84,13 @@ export type ArmPose = {
    */
   covered?: boolean
   /**
+   * The sleeve runs to the wrist, and the arm is measured into it straight:
+   * the styled figure's forearm keeps that line rather than bending a little
+   * at the elbow (`poseStyledFigure`), which drew the hand half out of a cuff
+   * cut long.
+   */
+  longSleeve?: boolean
+  /**
    * One arm hung otherwise than the other, for a model whose sleeves aren't
    * mirror images (the real tee's right sleeve hangs back: `MODEL_ARM_POSE`).
    * `left` is the arm at −x (`avatar-arm-left`, the wearer's right).
@@ -485,16 +492,20 @@ const REAL_TEE_ARM_POSE: ArmPose = Object.freeze({
  * `covered`: they hang straight down under the jacket, and neither they
  * nor the hands are drawn, as a shop mannequin wears a jacket over its
  * shoulders.
+ *
+ * The long sleeves (the coat, the tailored suit, the mixed outfit's shirt, the
+ * hoodie) are marked `longSleeve`: the styled figure's forearm stays on the
+ * line it was measured to, unbent.
  */
 export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
   '/models/tee-real.glb': REAL_TEE_ARM_POSE,
   '/models/tee-real-v5.glb': REAL_TEE_ARM_POSE,
   '/models/tee-real-v6.glb': REAL_TEE_ARM_POSE,
   '/models/tee-real-v7.glb': REAL_TEE_ARM_POSE,
-  '/models/coat.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9 }),
-  '/models/tailored.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95 }),
-  '/models/mixed.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8 }),
-  '/models/hoodie.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1 }),
+  '/models/coat.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9, longSleeve: true }),
+  '/models/tailored.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95, longSleeve: true }),
+  '/models/mixed.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8, longSleeve: true }),
+  '/models/hoodie.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1, longSleeve: true }),
   '/models/suit.glb': Object.freeze({ drop: 0, swing: 0, out: -0.03, forward: 0, girth: 1, covered: true }),
 })
 
