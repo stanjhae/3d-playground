@@ -102,7 +102,7 @@ export function placeTrim({
   const snapped = isFittingKind(kind) ? fittingSpot({ kind, garmentId, panel, centreX: centreOf({ panel }), scale, onCloth }) : null
   // From the keyboard a front zip goes down the centre line; a pocket zip where a pocket would.
   const frontZip = kind === 'zip' && !fittingDefaults({ kind, garmentId }).across
-  const spot = snapped ?? at ?? (frontZip ? { x: centreOf({ panel }), y: 0.55 } : defaultSpot({ kind: kind === 'button' ? 'button' : 'pocket', panel }))
+  const spot = snapped ?? at ?? (frontZip ? { x: centreOf({ panel }), y: 0.55 } : defaultSpot({ kind: kind === 'button' || kind === 'rivet' || kind === 'snap' ? 'button' : 'pocket', panel }))
   return placeTrimEdit({ kind, id, panel, ...spot, scale, preset, garmentId })
 }
 

@@ -18,7 +18,8 @@ import {
   collarName,
   describeGarmentTrim,
   fittingOffered,
-  isLabel,
+  isPatch,
+  sewnAllRound,
   newTrimId,
   placedName,
   placingNoun,
@@ -26,6 +27,7 @@ import {
   trimName,
 } from '../../lib/trims/garment-trims'
 import { FittingFields } from './FittingFields'
+import { BandFields, MoreTrimGroups, PatchFields, StudFields } from './MoreTrims'
 import { useGarmentTrimView, useTrimPlacing } from '../../lib/trims/trim-view'
 import { CollarGlyph } from './CollarGlyph'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
@@ -162,6 +164,8 @@ export default function TrimsPanel() {
           {kind === 'pocket' ? <TrimPresets run={run} full={fullPockets} /> : null}
         </OptionGroup>
       ))}
+      {/* Patches, rivets and snaps (client feedback, 15 Dec). */}
+      <MoreTrimGroups add={add} placing={placing} fullPockets={fullPockets} fullButtons={fullButtons} />
       {/* Drawstrings, zips and belt loops (client feedback, 12 Dec), those that suit this garment. */}
       <OptionGroup id="trims.fitting" title="Drawstrings, zips & loops" summary={count(fittings, 'fitting')}>
         <div className="flex flex-wrap gap-2">
@@ -282,6 +286,8 @@ export default function TrimsPanel() {
         ) : null}
       </fieldset>
       </OptionGroup>
+      {/* Ribbed cuffs and hem band (client feedback, 15 Dec). */}
+      <BandFields run={run} />
       {selectedTrimId ? <SelectedTrim id={selectedTrimId} run={run} /> : null}
       <p
         className={chromeMutedClass()}
@@ -291,8 +297,14 @@ export default function TrimsPanel() {
         data-fittings={view.fittings}
         data-collar={view.collar}
         data-stitches={view.stitches}
+        data-patches={view.patches}
+        data-patch-art={view.patchArt}
+        data-rivets={view.rivets}
+        data-snaps={view.snaps}
+        data-cuffs={view.cuffs}
+        data-hem={view.hem}
       >
-        {pockets + buttons + fittings === 0 && !collar
+        {pockets + buttons + fittings === 0 && !collar && !trims?.cuffs && !trims?.hem
           ? 'No trims yet.'
           : `In 3D: ${count(view.pockets, 'pocket')}, ${count(view.buttons, 'button')}${view.fittings ? `, ${count(view.fittings, 'fitting')}` : ''}${view.collar ? `, ${collarName(collar!.style).toLowerCase()}` : ''}.`}
       </p>
@@ -327,7 +339,8 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
   return (
     <div className="flex flex-col gap-2 border border-flv-line px-3 py-2" data-testid="garment-trim-tools" role="group" aria-label={`${name} settings`}>
       <p className={chromeMutedClass()}>{describeGarmentTrim({ trims, id, panelLabel: (panel) => panelLabelOf({ panel }) })}</p>
-      {pocket ? (
+      {pocket && isPatch(pocket) ? <PatchFields pocket={pocket} name={name} run={run} /> : null}
+      {pocket && !isPatch(pocket) ? (
         <>
           <div className="flex flex-wrap items-end gap-2">
             <MmField name="pocket-width" label="Width, mm" value={pocket.w} limits={pocketSizeLimits(pocket)} apply={(w) => run({ type: 'pocket', id, patch: { w }, scale: scale() }, `${name} ${(w / 10).toFixed(1)} cm wide`)} />
@@ -341,7 +354,7 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
             />
           </div>
           <PocketLookFields pocket={pocket} name={name} run={run} />
-          {isLabel(pocket) ? null : <SewnEdgesField
+          {sewnAllRound(pocket) ? null : <SewnEdgesField
             sewn={pocket.sewn}
             hint={sewnHint}
             onToggle={(edge, sewn) => {
@@ -358,7 +371,8 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
           />}
         </>
       ) : null}
-      {button ? (
+      {button?.style ? <StudFields button={button} name={name} run={run} /> : null}
+      {button && !button.style ? (
         <div className="flex flex-wrap items-end gap-2">
           <MmField name="button-size" label="Across, mm" value={button.size} limits={TRIM_LIMITS.buttonMm} step={1} apply={(size) => run({ type: 'button', id, patch: { size }, scale: scale() }, `${name} ${(size / 10).toFixed(1)} cm across`)} />
           <fieldset className="flex flex-col gap-1">

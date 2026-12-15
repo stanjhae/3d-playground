@@ -359,7 +359,7 @@ export function buttonSizeLimits(button: Pick<GarmentButton, 'style'>) {
 
 /** Words a patch can carry: printable, at most `TRIM_LIMITS.patchText` long, not blank. */
 export function patchTextOk(text: unknown): text is string {
-  return typeof text === 'string' && text.trim().length > 0 && [...text].length <= TRIM_LIMITS.patchText && !/[\u0000-\u001f\u007f]/.test(text)
+  return typeof text === 'string' && text.trim().length > 0 && [...text].length <= TRIM_LIMITS.patchText && [...text].every((char) => char.charCodeAt(0) >= 0x20 && char.charCodeAt(0) !== 0x7f)
 }
 
 /**

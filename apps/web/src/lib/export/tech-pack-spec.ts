@@ -312,6 +312,12 @@ function patternTrimRows({ trims, collar }: { trims: CanonicalPattern['trims']; 
     })),
     ...(buttons.length ? [{ label: 'Buttons', value: `${buttons.length} × ${sizes.join(', ')} four-hole, colour to choose; placed as marked on the pieces` }] : []),
     ...(collar ? [{ label: 'Collar', value: `Rib knit, ${formatMm(collar.height)} high, sewn to the neckline` }] : []),
+    ...BAND_KINDS.flatMap((kind) => {
+      const band = trims?.[kind]
+      return band
+        ? [{ label: BAND_NAMES[kind], value: `1×1 rib, ${formatMm(band.height)} deep, knitted on at the ${kind === 'cuffs' ? 'sleeve ends' : 'hem'}${band.color ? '' : ', in the garment’s colour'}`, ...(band.color ? { swatches: [band.color] } : {}) }]
+        : []
+    }),
   ]
 }
 
