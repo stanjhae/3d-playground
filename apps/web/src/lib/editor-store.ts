@@ -127,6 +127,15 @@ import type { LayerMove } from './multi-select'
 import { STARTER_DESIGNS } from './starter-designs'
 import { layerNameMessage } from './glyph-coverage'
 import { textInkFor } from './cloth-color'
+import {
+  type TextStyleFlags,
+  type TextStylePatch,
+  applyTextStylePatch,
+  textLines,
+  textStyleOf,
+  textStylePatchChanges,
+  tidyTextContent,
+} from './text-style'
 import { normalizeRecolor } from './svg-recolor'
 import type { DrawView } from './studio-camera'
 
@@ -247,6 +256,8 @@ type EditorState = {
   activeLayerEdit: LayerEdit | null
   textFace: TextFace
   textScale: number
+  /** Bold, italic, underline and alignment the next word takes, as Font and Size do. */
+  textStyle: TextStyleFlags
   /**
    * The ink new words take. Null follows the cloth: dark on light, light on
    * dark (`textInkFor`). Words no longer take the brush colour.
@@ -556,6 +567,7 @@ type EditorState = {
   setLayersVisible: ({ layerIds, visible }: { layerIds: string[]; visible: boolean }) => void
   setTextFace: ({ textFace }: { textFace: TextFace }) => void
   setTextScale: ({ textScale }: { textScale: number }) => void
+  setTextStyle: ({ patch }: { patch: TextStylePatch }) => void
   setTextColor: ({ textColor }: { textColor: string | null }) => void
   setTypeDraft: ({ typeDraft }: { typeDraft: string }) => void
   removeLayer: ({ layerId }: { layerId: string }) => void
@@ -763,7 +775,8 @@ function wrappedForYou({
   surface?: TextLayer['surface']
   document: DesignDocument
 }): TextLayer[] | null {
-  const split = twoLines({ content: layer.content })
+  // Lines the designer broke themselves are kept as they are.
+  const split = layer.content.includes('\n') ? null : twoLines({ content: layer.content })
 
   if (!split) {
     return null
@@ -1200,6 +1213,11 @@ function layerPatchChanges({
     return true
   }
 
+  // A word's bold, italic, underline and line alignment.
+  if (layer.kind === 'text' && textStylePatchChanges({ layer, patch })) {
+    return true
+  }
+
   // A word's spacing (absent means even) and outline (absent means none).
   if (patch.tracking !== undefined && layer.kind === 'text' && patch.tracking !== (layer.tracking ?? 0)) {
     return true
@@ -1313,6 +1331,7 @@ const INITIAL_EDITOR_STATE = {
   // A bold sans reads at any size; the thin Serif made a long phrase a grey hairline (audit, 10 Dec).
   textFace: 'condensed' as TextFace,
   textScale: TYPE_SIZES[1]?.scale ?? 0.12,
+  textStyle: {},
   textColor: null as string | null,
   typeDraft: '',
   snapshots: listSnapshots(),
@@ -2730,7 +2749,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     })
   },
   addText: ({ content, panel, x, y, face, scale }) => {
-    const trimmed = content.trim()
+    // Lines broken with Shift + Enter stay; one line is trimmed as it always was.
+    const trimmed = tidyTextContent(content)
 
     if (!trimmed) {
       return
@@ -2743,8 +2763,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         id: layerId,
         kind: 'text',
         panel: target,
-        content: trimmed.slice(0, 32),
+        content: textLines(trimmed).join('\n'),
         face: face ?? state.textFace,
+        ...textStyleOf(state.textStyle),
         color: textInkFor({ textColor: state.textColor, document: state.document }),
         x: x ?? 0.5,
         y: y ?? 0.38,
@@ -3240,6 +3261,13 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
   setTextFace: ({ textFace }) => {
     set({ textFace })
+  },
+  setTextStyle: ({ patch }) => {
+    set((state) => {
+      const textStyle = { ...state.textStyle }
+      applyTextStylePatch({ layer: textStyle, patch })
+      return { textStyle }
+    })
   },
   setTextScale: ({ textScale }) => {
     set({ textScale })

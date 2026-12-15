@@ -8,7 +8,8 @@ import { partLabel } from '../garments.ts'
 import { GRAPHIC_ASSETS } from '../graphics-library.ts'
 import { CM_PER_INCH, repeatCm } from '../print-resolution.ts'
 import { resolveTemplate } from '../template-manifest.ts'
-import { TEXT_FACE_CATALOGUE } from '../text-face-catalogue.ts'
+import { TEXT_FACE_CATALOGUE, faceStyle } from '../text-face-catalogue.ts'
+import { oneLineText } from '../text-style.ts'
 import type { ArtworkPlacement } from './artwork-placement.ts'
 import { allowanceText, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import type { CanonicalPattern, PatternCollar } from '../pattern/pattern-document.ts'
@@ -82,9 +83,17 @@ function layerRow({ layer }: { layer: CanonicalLayer }): SpecRow {
     }
     case 'text': {
       const face = TEXT_FACE_CATALOGUE[layer.face]
+      // As drawn: the bold or italic face where the font has one (client mockups, 11 Dec).
+      const drawn = face ? faceStyle({ face: layer.face, bold: layer.bold, italic: layer.italic }) : null
+      const styles = [
+        drawn && layer.bold && face?.bold ? 'bold' : null,
+        drawn?.italicFace ? 'italic' : drawn?.slant ? 'slanted italic' : null,
+        layer.underline ? 'underlined' : null,
+        layer.align ? `lines ${layer.align}-aligned` : null,
+      ].filter(Boolean)
       return {
         label: `Text${hidden}`,
-        value: `${name}"${layer.content}", ${face ? `${face.label} (${face.family} ${face.weight})` : layer.face}, ${layer.color}`,
+        value: `${name}"${oneLineText(layer.content)}", ${face && drawn ? `${face.label} (${drawn.family} ${drawn.weight}${drawn.italicFace ? ' italic' : ''})` : layer.face}${styles.length ? `, ${styles.join(', ')}` : ''}, ${layer.color}`,
         swatches: [layer.color],
       }
     }

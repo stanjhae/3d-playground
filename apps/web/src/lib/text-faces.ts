@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 import type { CanonicalTextFace } from './canonical-document'
-import { TEXT_FACE_CATALOGUE, faceCss } from './text-face-catalogue'
+import { TEXT_FACE_CATALOGUE, faceCss, faceStyle } from './text-face-catalogue'
 
 /**
  * Web font loading for text drawn into the atlas (#155). Canvas text never
@@ -49,8 +49,8 @@ function bumpSoon() {
   })
 }
 
-function faceFont({ face, size }: { face: CanonicalTextFace; size: number }) {
-  return faceCss({ face, size })
+function faceFont({ face, size, bold, italic }: { face: CanonicalTextFace; size: number; bold?: boolean; italic?: boolean }) {
+  return faceCss({ face, size, bold, italic })
 }
 
 type FontSet = Pick<FontFaceSet, 'check' | 'load'>
@@ -65,14 +65,23 @@ function fontSet(): FontSet | null {
  */
 export function textFaceState({
   face,
-  text,
+  text: typed,
+  bold = false,
+  italic = false,
   fonts = fontSet(),
 }: {
   face: CanonicalTextFace
   text: string
+  /** Bold or italic, each a face of its own to load where the font has one. */
+  bold?: boolean
+  italic?: boolean
   fonts?: FontSet | null
 }): TextFaceState {
-  const key = `${face}\u0000${text}`
+  // Line breaks are no glyph of any face.
+  const text = typed.replace(/\n/g, '')
+  const variant = faceCss({ face, size: 32, bold, italic })
+  // A regular word keeps the key it always had.
+  const key = variant === faceCss({ face, size: 32 }) ? `${face}\u0000${text}` : `${variant}\u0000${text}`
   const known = settled.get(key)
 
   if (known) {
@@ -83,7 +92,7 @@ export function textFaceState({
     return 'failed'
   }
 
-  const font = faceFont({ face, size: 32 })
+  const font = faceFont({ face, size: 32, bold, italic })
 
   try {
     if (fonts.check(font, text)) {
@@ -135,15 +144,21 @@ export function textCanvasFont({
   face,
   size,
   state,
+  bold = false,
+  italic = false,
 }: {
   face: CanonicalTextFace
   size: number
   state: TextFaceState
+  bold?: boolean
+  italic?: boolean
 }) {
   const info = TEXT_FACE_CATALOGUE[face]
+  const style = faceStyle({ face, bold, italic })
+  const lean = style.italicFace ? 'italic ' : ''
   return state === 'ready'
-    ? `${info.weight} ${size}px "${info.family}", ${info.fallback}`
-    : `${info.weight} ${size}px ${info.fallback}`
+    ? `${lean}${style.weight} ${size}px "${style.family}", ${info.fallback}`
+    : `${lean}${style.weight} ${size}px ${info.fallback}`
 }
 
 export function textFacesVersion() {

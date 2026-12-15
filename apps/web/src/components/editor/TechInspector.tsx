@@ -31,6 +31,9 @@ import { InfoTip } from '../ui/InfoTip'
 import { ColourSummary, OptionGroup } from '../ui/OptionGroup'
 import { MultiInspector } from './MultiInspector'
 import { TextStyleControls } from './TextStyleControls'
+import { TextStyleRow, textStyleSummary } from './TextStyleRow'
+import { useTouchFirst } from '../../lib/viewport'
+import { TEXT_LINE_LETTERS, TEXT_MAX_LINES, textLines, textStyleOf, tidyTextContent } from '../../lib/text-style'
 import { GraphicRecolour } from './GraphicRecolour'
 import { UploadedImageTools } from './UploadedImageTools'
 import { PrintPosition, PrintSize } from './PrintMeasure'
@@ -91,13 +94,16 @@ function TextContentField({
   onCommit: ({ content }: { content: string }) => void
 }) {
   const [text, setText] = useState(content)
+  // A phone keyboard has no Shift + Enter: there Return breaks a line and leaving the box commits.
+  const touch = useTouchFirst()
 
   useEffect(() => {
     setText(content)
   }, [content, layerId])
 
   function commit() {
-    const trimmed = text.trim().slice(0, 32)
+    // Lines kept (Shift + Enter), each cut at 32 letters as the word always was.
+    const trimmed = textLines(tidyTextContent(text)).join('\n')
 
     if (!trimmed) {
       setText(content)
@@ -112,14 +118,17 @@ function TextContentField({
   return (
     <label className="flex flex-col gap-1">
       <span className="font-body text-xs font-medium text-flv-ink">Text</span>
-      <input
+      <textarea
         value={text}
-        maxLength={32}
+        rows={Math.min(TEXT_MAX_LINES, text.split('\n').length)}
+        maxLength={TEXT_MAX_LINES * (TEXT_LINE_LETTERS + 1)}
         disabled={disabled}
-        onChange={(event) => setText(event.target.value)}
+        aria-description={touch ? 'Return starts a new line' : 'Shift + Enter starts a new line'}
+        onChange={(event) => setText(event.target.value.split('\n').slice(0, TEXT_MAX_LINES).join('\n'))}
         onBlur={commit}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          // Shift + Enter breaks a line; Enter alone commits.
+          if (event.key === 'Enter' && !event.shiftKey && !touch && !event.nativeEvent.isComposing) {
             event.preventDefault()
             commit()
           } else if (event.key === 'Escape') {
@@ -128,7 +137,7 @@ function TextContentField({
           }
         }}
         data-type-field
-        className="min-h-11 min-w-0 border border-flv-line bg-flv-paper px-3 font-body text-sm text-flv-ink disabled:opacity-50"
+        className="min-h-11 min-w-0 resize-none border border-flv-line bg-flv-paper px-3 py-2.5 font-body text-sm leading-5 text-flv-ink disabled:opacity-50"
       />
     </label>
   )
@@ -437,6 +446,18 @@ export function TechInspector() {
       ) : null}
       {/* Size, Printed size, Rotate, Text shape, Colour, Align and flip, Position: one group each,
           Size open, each with a divider (client photo 10, 11 Dec). */}
+      {selected.kind === 'text' ? (
+        <OptionGroup id="item.textStyle" title="Style" summary={textStyleSummary({ style: textStyleOf(selected), face: selected.face })} defaultOpen>
+          <TextStyleRow
+            name={layerVoice({ layer: selected })}
+            style={textStyleOf(selected)}
+            face={selected.face}
+            multiLine={selected.content.includes('\n')}
+            disabled={locked}
+            onChange={({ patch }) => commitDraft({ patch })}
+          />
+        </OptionGroup>
+      ) : null}
       <OptionGroup id="item.size" title={HOUSE_COPY.size} summary={`${Math.round(pose.scale * 100)}%`} defaultOpen>
       <div className="flex flex-col gap-1">
         <div className="flex items-start gap-2">

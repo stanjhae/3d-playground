@@ -487,7 +487,7 @@ test('undo and redo cover add, colour, word, position, order and delete', async 
   // The word itself, typed in the box over the panel.
   const at = await handles({ page, layer: (await word('ONE'))! })
   await page.mouse.click(at.body.x, at.body.y)
-  const editor = page.locator('input:focus')
+  const editor = page.locator('textarea:focus')
   await expect(editor).toHaveValue('ONE')
   await editor.fill('EDITED')
   await editor.press('Enter')
