@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { replaceSiteHead } from './html-shell'
-import { HEAD_ROUTES, routeHead, routeHeadFile, routePreloads } from './route-heads'
+import { HEAD_ROUTES, bootScriptFile, routeHead, routeHeadFile, routePreloads, withBootScript } from './route-heads'
 import { SITEMAP_PATHS, sitemapXml } from './site-origin'
 
 describe('Vote and Ranking heads (benchmark P1-3, P2-2)', () => {
@@ -60,5 +60,27 @@ describe('Vote and Ranking preload their code (LCP work, 13 Dec)', () => {
 
   test('null for a route the build has no code for, so the build refuses', () => {
     expect(routePreloads({ manifest, path: '/ranking' })).toBeNull()
+  })
+})
+
+describe('Vote’s boot script goes ahead of the entry (LCP work, 15 Dec)', () => {
+  const shell = [
+    '<head>',
+    '    <script type="module" crossorigin src="/assets/index-Fki_Pqb-.js"></script>',
+    '    <link rel="stylesheet" crossorigin href="/assets/index-a.css">',
+    '</head>',
+  ].join('\n')
+
+  test('asked for first, async, once', () => {
+    const file = bootScriptFile({ hash: '7lMo539y' })
+    const html = withBootScript({ html: shell, file })!
+
+    expect(file).toBe('assets/vote-boot-7lMo539y.js')
+    expect(html.match(/vote-boot-/g)).toHaveLength(1)
+    expect(html.indexOf('<script type="module" async src="/assets/vote-boot-7lMo539y.js"></script>')).toBeLessThan(html.indexOf('/assets/index-Fki_Pqb-.js'))
+  })
+
+  test('null without an entry script, so the build refuses', () => {
+    expect(withBootScript({ html: '<head></head>', file: bootScriptFile({ hash: 'x' }) })).toBeNull()
   })
 })
