@@ -3,6 +3,16 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 15 Dec 2026: belt loops start under the cloth's edge; free resize and drawn-garment handles in 3D
+
+**Decided by:** rough-edges review of the 3D view (15 Dec).
+
+- **The waist a belt loop hangs from is where the cloth ends, not where the surface map snaps to** (`SurfaceMap.covers`, `surface-map.ts`; `topOfCloth`, `garment-trims.ts`). `locate` snaps a point in a seam's sliver onto the nearest cloth (`SNAP`, 0.012 of the panel), and that snap reached past a free edge as well: on the trousers it put the waist 15–20 mm above where the cloth stops, so loops placed 8 mm under it started above the waistband and their top rows were clamped onto the edge. `covers` answers without the snap, `topOfCloth` bisects to 0.1 mm, and the loop row hangs from the lowest edge under any loop (each loop's own column, not just the middle). Measured on the trousers in 3D, a loop's top is now 8.5–9 mm under the waist edge (it was 0.2–0.4 mm above). Trousers are the one garment that takes loops; both figures and the garment alone share this placement.
+- **A 3D resize reads the drag along the item's own axes on screen** (`resize-3d.ts`). A side handle or a Shift corner splits the pointer's travel into across and up in the item's projected frame, then gives the flat side's own result (`stretchEdge`, `scaleCorner` free, `resizeTrimFromCorner`): the same rules, range limits and legibility floor, not a second set. Seen side-on, where the two axes are one line on screen, it falls back to proportional, so it never jumps. Buttons stay round and print patterns square, as on the flat side.
+- **Side handles only where they fit:** each is a 44 px target, shown only when it is at least 44 px from the drawn corner handles beside it and from the item's middle on screen; the corners always come first. The flat side's keyboard and panel controls remain the way to resize without a pointer.
+- **A drawn garment's trims are resized on the drape from the Pattern editor's pick** (`trim-resize-3d.ts`, `PatternResizeHandles.tsx`). Its pockets and buttons are cloth sewn into the drape, in millimetres on their piece, so the handles sit where the piece's point drapes, and the change is one `setPattern` on release: one re-drape and one undo, as an edit on the sheet. Re-draping on every move would be seconds per frame.
+- **Ready-made Trousers' depth (item 3) goes in its own pull request,** as template version 2: it needs a new bake form, print space and outlines, and is much larger than these two.
+
 ## 15 Dec 2026: bold, italic, underline and line alignment for text
 
 **Decided by:** owner (the client's 11 Dec mockups show them; built before replying to the client).

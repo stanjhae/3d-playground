@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (rough edges in 3D, 15 Dec)
+- **Belt loops sit on the waistband:** the Trousers' loops (the one garment that takes them) started about 8 mm above the cloth's top edge, their tops clamped onto it, so they stood out above the waistband. They now start under the edge, on both figures and on the garment alone. The waist was read through the 3D surface's seam snap, which reaches past a free edge; the waist is now found where the cloth itself ends, under every loop.
+- **Free resize on the 3D garment, as on the flat side:** a selected word or image has a square handle on each side that stretches that side only, the side across staying put, and Shift on a corner sets width and height apart. A pocket's corner takes Shift the same way; a button and a print pattern keep their proportions. Each drag is one undo. Side handles show only where there is room for a 44 px target clear of the corners, so a small item keeps its corner handles; a pinch on the garment still zooms.
+- **Handles on a drawn garment:** a word or image picked on a drawn (pattern) garment has its corner and side handles in 3D, as on a ready-made one. A pocket or button picked in the Pattern editor has corner handles on the drape: a pocket's corner resizes it, width and height apart, the corner across staying put, as on the editor's sheet; a button grows or shrinks about its centre. The drape changes once, when the handle is let go, as one pattern edit and one undo.
+
 ### Added (client mockups, 11 Dec: text styles)
 - **Bold, Italic, Underline and line alignment for text:** a row of toggles under Style in the Text panel and in the selected item's panel, one undo step each, and ⌘B / ⌘I / ⌘U on a desktop. Set with nothing picked, they apply to the next word added. They are saved with the design and show the same on the flat side, the 3D garment, the share page, Virtual shoot, the exported sheet and the tech pack's spec.
 - **Each font's own bold and italic** where it has one (Serif, Sans, Slab and Condensed have a heavier weight; Serif and Mono a true italic). Sans, Slab and Condensed lean their letters for italic. Mono is already at its heaviest, and Script, Marker and Gothic come in one weight and style, so those buttons are off for them, with the reason beside them.

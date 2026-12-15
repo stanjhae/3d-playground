@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 
 import { templateForGarment } from '../template-manifest'
 import { findNeckline } from './neckline'
-import { type GarmentFitting, type GarmentPocket, type PocketLook, TRIM_PRESETS, type TrimPresetId, fittingDefaults, fittingSpot } from './garment-trims'
+import { type GarmentFitting, type GarmentPocket, type PocketLook, TRIM_PRESETS, type TrimPresetId, beltLoopOffsets, fittingDefaults, fittingSpot } from './garment-trims'
 import { buildFitting } from './fitting-geometry'
 import { createSurfaceMap, type SurfacePart } from './surface-map'
 import { BUTTON_PROFILE, buildPocket, buttonShapes } from './trim-geometry'
@@ -184,8 +184,8 @@ describe('drawstrings, zips and belt loops on the models (12 Dec)', () => {
     const used = cloth(parts)
     const map = createSurfaceMap({ parts: used, rects })
     const scale = map.scale('front')!
-    const onCloth = (panel: string, x: number, y: number) => map.locate(panel, x, y) !== null
-    // As the studio places one: at the top of the front's cloth, centred.
+    // As the studio tells cloth (`GarmentTrims.tsx`) and places one: at the top of the front's cloth, centred.
+    const onCloth = map.covers
     const spot = (kind: GarmentFitting['kind']) => fittingSpot({ kind, garmentId, panel: 'front', centreX: 0.5, scale, onCloth })
     const fitting = (kind: GarmentFitting['kind'], at: { x: number; y: number }): GarmentFitting => ({ id: kind, kind, panel: 'front', ...at, ...fittingDefaults({ kind, garmentId }) })
     return { map, hosts: used.map(() => ({ extra: [] })), scale, spot, fitting }
@@ -240,6 +240,41 @@ describe('drawstrings, zips and belt loops on the models (12 Dec)', () => {
     // A drawstring at the trousers' waist too.
     const drawstring = buildFitting({ fitting: fitting('drawstring', spot('drawstring')!), scale, map, hosts })!
     expect(drawstring.eyelets).toHaveLength(2)
+  }, 60_000)
+
+  /**
+   * Belt loops sat on the waist's very edge, their tops 0.2–0.4 mm above
+   * it (15 Dec): the waist line was read through the surface map's snap,
+   * which reaches about 15 mm past a free edge on the trousers, so loops
+   * placed 8 mm under it started above the cloth and their top rows piled
+   * onto the edge. Each loop's top now sits under the waist edge above it,
+   * in 3D, by about the 8 mm the placement asks for.
+   */
+  test('trousers’ belt loops sit on the waistband, their tops under its edge', async () => {
+    const { map, hosts, scale, spot, fitting } = await onModel({ garmentId: 'trousers' })
+    const loops = fitting('belt-loops', spot('belt-loops')!)
+    const built = buildFitting({ fitting: loops, scale, map, hosts })!
+    const strip = built.cloth!.getAttribute('position')
+    const below: number[] = []
+
+    for (const offset of beltLoopOffsets(loops)) {
+      const x = loops.x + offset / scale.mmX
+      const middle = map.locate('front', x, loops.y)!.point
+      // The waist's edge above the loop, in 3D: the first cloth down the panel's line (snapped onto the edge).
+      let edge = -Infinity
+      for (let y = 1; y > loops.y && edge === -Infinity; y -= 0.0025) edge = map.locate('front', x, y)?.point[1] ?? -Infinity
+      let top = -Infinity
+      for (let k = 0; k < strip.count; k += 1) {
+        if (Math.abs(strip.getX(k) - middle[0]) < 0.008 && Math.abs(strip.getZ(k) - middle[2]) < 0.02) top = Math.max(top, strip.getY(k))
+      }
+      below.push(Math.round((edge - top) * 10000) / 10)
+    }
+
+    // Millimetres from each loop's top down from the edge.
+    for (const mm of below) {
+      expect(mm, below.join(', ')).toBeGreaterThan(5)
+      expect(mm, below.join(', ')).toBeLessThan(12)
+    }
   }, 60_000)
 
   test('off the cloth, nothing is built', async () => {

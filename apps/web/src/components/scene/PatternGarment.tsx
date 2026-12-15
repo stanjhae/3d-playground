@@ -23,11 +23,14 @@ import { SeatedForm } from './Garment'
 import { PatternOverlays } from './PatternOverlays'
 import { PatternTrims, TrimWarmup } from './PatternTrims'
 import { usePatternLink } from '../../lib/pattern/pattern-link'
+import { usePatternTrimPick } from '../../lib/pattern/trim-resize-3d'
 import { pieceAtVertex } from '../../lib/pattern/pattern-link-mesh'
 
 // Where a piece being placed starts its drape (pattern build); only with its flag on.
 // Reads the env var directly so a build with the flag off drops the chunk.
 const PlacementGhost = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? retryableLazy(() => import('./PlacementGhost')) : null
+// Corner handles on the drape for the Pattern editor's picked pocket or button.
+const PatternResizeHandles = retryableLazy(() => import('./PatternResizeHandles'))
 
 /** A drape left alone this long is stored, so the next visit loads it instead of draping. */
 const STORE_AFTER_MS = 30_000
@@ -186,6 +189,8 @@ export default function PatternGarment({
   const capturing = useEditorStore((state) => state.capturingAngles)
   const editing = useEditorStore((state) => picking && !capturing && state.createStep === 'select')
   const studioView = picking && !capturing
+  // A pocket or button picked in the Pattern editor takes corner handles on the drape, as on a ready-made garment.
+  const trimPicked = usePatternTrimPick((state) => state.id !== null)
 
   // A tap on the cloth while the pattern editor is up picks its piece there.
   const onTap = (event: ThreeEvent<MouseEvent>) => {
@@ -214,6 +219,11 @@ export default function PatternGarment({
       {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain linked={editing} /> : null}
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} /> : null}
       {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
+      {TRIMS && trimmed && editing && trimPicked ? (
+        <ToolSuspense quiet>
+          <PatternResizeHandles mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} />
+        </ToolSuspense>
+      ) : null}
       {PlacementGhost && picking ? (
         <ToolSuspense quiet>
           <PlacementGhost pattern={render.pattern} seat={seat} />

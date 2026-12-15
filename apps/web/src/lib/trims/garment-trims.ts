@@ -1137,12 +1137,25 @@ export function placeTrimEdit({ kind, id, panel, x, y, scale, preset, garmentId 
 /**
  * The top of the cloth down a panel's line at `x` (a hoodie's neckline, a
  * trouser's waist): the highest panel point on the cloth, scanning down
- * from the top. Null when the line has no cloth.
+ * from the top in steps of 0.005 and then halving the last step six times
+ * (to well under a millimetre on any garment). Null when the line has no
+ * cloth. `onCloth` must be the cloth itself, not a hit that snaps onto a
+ * nearby edge (`SurfaceMap.covers`): a snapping one reads a free edge as
+ * far above it as it snaps.
  */
 export function topOfCloth({ onCloth, panel, x }: { onCloth: (panel: string, x: number, y: number) => boolean; panel: string; x: number }) {
   for (let y = 0.995; y > 0; y -= 0.005) {
     if (onCloth(panel, x, y)) {
-      return Math.round(y * 1000) / 1000
+      let on = y
+      let off = Math.min(1, y + 0.005)
+
+      for (let step = 0; step < 6; step += 1) {
+        const mid = (on + off) / 2
+        if (onCloth(panel, x, mid)) on = mid
+        else off = mid
+      }
+
+      return Math.round(on * 10000) / 10000
     }
   }
 
@@ -1175,14 +1188,21 @@ export function fittingSpot({
     return null
   }
 
+  const look = fittingDefaults({ kind, garmentId })
+  // Belt loops are sewn along the waist: their tops go under its lowest
+  // point across the set, so none starts above the edge (a waist that
+  // dips at the fly or the sides). A drawstring's eyelets, by the middle.
+  const across = kind === 'belt-loops' ? beltLoopOffsets(look).map((offset) => centreX + offset / scale.mmX) : [centreX]
   // Before the model is measured, a guess at a waist or neckline.
-  const top = onCloth ? topOfCloth({ onCloth, panel, x: centreX }) : 0.97
+  const middle = onCloth ? topOfCloth({ onCloth, panel, x: centreX }) : 0.97
 
-  if (top === null) {
+  if (middle === null) {
     return null
   }
 
-  const look = fittingDefaults({ kind, garmentId })
+  // A loop past the cloth's side (a narrow garment) is left out of the waist line.
+  const tops = onCloth ? across.flatMap((x) => topOfCloth({ onCloth, panel, x }) ?? []) : []
+  const top = Math.min(middle, ...tops)
   // Eyelets sit in the band 25 mm down (a hood's casing, a waistband); loops' tops 8 mm under the waist edge.
   const down = kind === 'drawstring' ? (garmentId === 'hoodie' ? 30 : 22) : 8 + (look.h ?? 0) / 2
   return { x: centreX, y: Math.max(0.05, top - down / scale.mmY) }
