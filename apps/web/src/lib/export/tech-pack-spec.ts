@@ -13,7 +13,7 @@ import type { ArtworkPlacement } from './artwork-placement.ts'
 import { allowanceText, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import type { CanonicalPattern, PatternCollar } from '../pattern/pattern-document.ts'
 import { pocketPrintText, sewnEdgesText, trimName } from '../pattern/trims.ts'
-import { BAND_KINDS, BAND_NAMES, EYELET_MM, type GarmentFitting, type GarmentTrims, LOOP_WIDE_MM, PATCH_SHAPE_NAMES, type PanelScale, collarName, isLabel, isPatch, metalName, patchShapeOf, sewnEdgesWords, trimName as garmentTrimName } from '../trims/garment-trims.ts'
+import { BAND_KINDS, BAND_NAMES, EYELET_MM, type GarmentFitting, type GarmentTrims, LOOP_WIDE_MM, PATCH_SHAPE_NAMES, type PanelScale, collarName, graphicWords, isLabel, isPatch, metalName, patchShapeOf, sewnEdgesWords, trimName as garmentTrimName } from '../trims/garment-trims.ts'
 import {
   APPROVAL_STAGES,
   SAMPLING_STATUS,
@@ -239,7 +239,7 @@ export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: Garment
       isPatch(pocket)
         ? {
             label: garmentTrimName({ trims, id: pocket.id }),
-            value: `${PATCH_SHAPE_NAMES[patchShapeOf(pocket)]} patch on ${panelLabel(pocket.panel)}, ${patchShapeOf(pocket) === 'circle' ? `${formatMm(pocket.w)} across` : `${formatMm(pocket.w)} × ${formatMm(pocket.h)}`}, ${placementText({ x: pocket.x, y: pocket.y, scale: scaleOf(pocket.panel) })}, stitched all round${pocket.text ? `, embroidered “${pocket.text}”` : pocket.graphic ? `, embroidered ${pocket.graphic.replace(/-/g, ' ')} graphic` : ''}`,
+            value: `${PATCH_SHAPE_NAMES[patchShapeOf(pocket)]} patch on ${panelLabel(pocket.panel)}, ${patchShapeOf(pocket) === 'circle' ? `${formatMm(pocket.w)} across` : `${formatMm(pocket.w)} × ${formatMm(pocket.h)}`}, ${placementText({ x: pocket.x, y: pocket.y, scale: scaleOf(pocket.panel) })}, stitched all round${pocket.text ? `, embroidered “${pocket.text}”` : pocket.graphic ? `, embroidered ${graphicWords(pocket.graphic)} graphic` : ''}`,
             swatches: [pocket.color ?? '#ffffff', ...(pocket.ink && (pocket.text || pocket.graphic) ? [pocket.ink] : [])] as `#${string}`[],
           }
         : isLabel(pocket)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added (client feedback, 15 Dec: the trims "next in line")
+- **Patches:** Pockets & buttons has a Patches group. A patch is sewn on all round in its own cloth, with a stitched border and a little thickness, as a rectangle, a circle or a shield, 2.5 to 16 cm. It carries a few words (up to 24 characters) or a graphic from the library, in a thread colour. Add it with a tap on the garment or a side, or from the keyboard; drag it, resize it by its corners on the side or in 3D, duplicate or mirror it, as a pocket.
+- **Rivets and snaps:** a Rivets & snaps group. Both are small metal studs in nickel, brass, antique brass, gunmetal, copper or black. A rivet is 6 to 14 mm, a snap (a press stud, in place of a button) 9 to 22 mm. They're placed, dragged and resized as buttons are.
+- **Ribbed cuffs and a ribbed hem band:** switched on in a Ribbed cuffs & hem group, 2 to 12 cm deep, in the garment's colour or their own. They're knitted onto the sleeve ends and the hem: on the tee (cuffs and hem band), the crop top (cuffs) and any drawn garment with sleeves or a hem (in the Pattern editor, without draping it again). Garments finished all round, such as the hoodie and coat, say why they can't take them.
+- All of these save, publish and undo with the design, show on the share page and in Virtual shoot, and are listed on the spec sheet and in version history. Close-ups: `docs/evidence/more-trims-2026-12-15/`.
+
 ### Fixed (rough edges in 3D, 15 Dec)
 - **Belt loops sit on the waistband:** the Trousers' loops (the one garment that takes them) started about 8 mm above the cloth's top edge, their tops clamped onto it, so they stood out above the waistband. They now start under the edge, on both figures and on the garment alone. The waist was read through the 3D surface's seam snap, which reaches past a free edge; the waist is now found where the cloth itself ends, under every loop.
 - **Free resize on the 3D garment, as on the flat side:** a selected word or image has a square handle on each side that stretches that side only, the side across staying put, and Shift on a corner sets width and height apart. A pocket's corner takes Shift the same way; a button and a print pattern keep their proportions. Each drag is one undo. Side handles show only where there is room for a 44 px target clear of the corners, so a small item keeps its corner handles; a pinch on the garment still zooms.

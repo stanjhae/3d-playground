@@ -209,7 +209,7 @@ describe('rivets and snaps', () => {
 
   test('duplicate and mirror keep the kind', () => {
     const { trims } = add(undefined, 'rivet', 0.3, 0.5)
-    const mirrored = editTrims({ trims, edit: { type: 'mirror', id: 'rivet-1', newId: 'rivet-2', scale } })
+    const mirrored = editTrims({ trims, edit: { type: 'mirror', id: 'rivet-1', newId: 'rivet-2', panel: null, scale } })
     expect(mirrored.ok && mirrored.trims!.buttons!.map((entry) => entry.style)).toEqual(['rivet', 'rivet'])
     expect(mirrored.ok && trimName({ trims: mirrored.trims, id: 'rivet-2' })).toBe('Rivet 2')
   })

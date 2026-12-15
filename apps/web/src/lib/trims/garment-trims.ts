@@ -357,6 +357,11 @@ export function buttonSizeLimits(button: Pick<GarmentButton, 'style'>) {
   return button.style === 'rivet' ? TRIM_LIMITS.rivetMm : button.style === 'snap' ? TRIM_LIMITS.snapMm : TRIM_LIMITS.buttonMm
 }
 
+/** A library graphic's id in words: "star-five" is "star five", "mark-shield-classic" "shield classic". */
+export function graphicWords(id: string) {
+  return id.replace(/^(mark|logo|icon|shape)-/, '').replace(/-/g, ' ')
+}
+
 /** Words a patch can carry: printable, at most `TRIM_LIMITS.patchText` long, not blank. */
 export function patchTextOk(text: unknown): text is string {
   return typeof text === 'string' && text.trim().length > 0 && [...text].length <= TRIM_LIMITS.patchText && [...text].every((char) => char.charCodeAt(0) >= 0x20 && char.charCodeAt(0) !== 0x7f)
@@ -782,7 +787,7 @@ export function describeGarmentTrim({ trims, id, panelLabel }: { trims: GarmentT
   if (pocket && isPatch(pocket)) {
     const shape = patchShapeOf(pocket)
     const size = shape === 'circle' ? `${cm(pocket.w)} cm across` : `${cm(pocket.w)} by ${cm(pocket.h)} cm`
-    const art = pocket.text ? `, with “${pocket.text}”` : pocket.graphic ? `, with a ${pocket.graphic.replace(/-/g, ' ')}` : ''
+    const art = pocket.text ? `, with “${pocket.text}”` : pocket.graphic ? `, with the ${graphicWords(pocket.graphic)} graphic` : ''
     return `${trimName({ trims, id })} on ${panelLabel(pocket.panel)}, ${PATCH_SHAPE_NAMES[shape].toLowerCase()}, ${size}, stitched all round${art}`
   }
 
