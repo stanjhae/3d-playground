@@ -1,5 +1,6 @@
 import { useSessionStore } from './auth/session-store'
 import { getVoteFeed } from './flp-api/votes'
+import { type BootFeed, takeBootFeed } from './vote-boot-feed'
 
 /**
  * The Vote feed's first page, asked for while the page's code is still
@@ -11,6 +12,10 @@ import { getVoteFeed } from './flp-api/votes'
  * route's loader starts it as soon as the session is known, and the feed
  * takes that answer instead of asking again, if it is still the right one:
  * the same account (`accountEpoch` and status), unfiltered, and fresh.
+ *
+ * Signed out, the request is usually already under way: `vote.html`'s boot
+ * script started it with the page (`vote-boot-feed.ts`), and that answer is
+ * the one taken.
  */
 
 type Prefetched = {
@@ -26,10 +31,22 @@ export const PREFETCH_MAX_AGE_MS = 15_000
 let prefetched: Prefetched | null = null
 
 /** Starts the unfiltered first page for this session, unless one is already waiting. */
-export function prefetchVoteFeed({ now = Date.now(), read = getVoteFeed }: { now?: number; read?: typeof getVoteFeed } = {}) {
+export function prefetchVoteFeed({
+  now = Date.now(),
+  read = getVoteFeed,
+  boot = takeBootFeed,
+}: { now?: number; read?: typeof getVoteFeed; boot?: () => BootFeed | null } = {}) {
   const { status, accountEpoch } = useSessionStore.getState()
 
   if (status === 'loading') {
+    return
+  }
+
+  // The boot script's request is the anonymous one: only a visitor's, and only while fresh.
+  const started = status === 'signed-out' ? boot() : null
+
+  if (started && now - started.at < PREFETCH_MAX_AGE_MS) {
+    prefetched = { epoch: accountEpoch, status, at: started.at, result: read({ garmentId: null, fetchImpl: () => started.response }) }
     return
   }
 

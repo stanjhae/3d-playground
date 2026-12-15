@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { useSessionStore } from './auth/session-store'
 import type { getVoteFeed } from './flp-api/votes'
@@ -64,5 +64,31 @@ describe('vote feed prefetch', () => {
 
     prefetchVoteFeed({ now: 1_000, read })
     expect(takePrefetchedVoteFeed({ garmentId: null, now: 1_000 + PREFETCH_MAX_AGE_MS })).toBeNull()
+  })
+
+  test('a visitor takes the boot script’s request instead of asking again', async () => {
+    const response = Promise.resolve(new Response(JSON.stringify({ designs: [], next: null })))
+    const { read, calls } = fakeRead()
+    prefetchVoteFeed({ now: 1_000, read, boot: () => ({ at: 900, response }) })
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.garmentId).toBeNull()
+    expect(await calls[0]!.fetchImpl!('/api/flp/public/feed')).toBe(await response)
+  })
+
+  test('a signed-in viewer, or a stale boot request, asks itself', () => {
+    const boot = vi.fn(() => ({ at: 0, response: Promise.resolve(new Response('{}')) }))
+    const { read, calls } = fakeRead()
+
+    useSessionStore.setState({ status: 'signed-in', accountEpoch: 2 })
+    prefetchVoteFeed({ now: 1_000, read, boot })
+    expect(boot).not.toHaveBeenCalled()
+    expect(calls[0]!.fetchImpl).toBeUndefined()
+    takePrefetchedVoteFeed({ garmentId: null, now: 1_000 })
+
+    useSessionStore.setState({ status: 'signed-out', accountEpoch: 3 })
+    prefetchVoteFeed({ now: PREFETCH_MAX_AGE_MS + 1, read, boot })
+    expect(boot).toHaveBeenCalledTimes(1)
+    expect(calls[1]!.fetchImpl).toBeUndefined()
   })
 })

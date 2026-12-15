@@ -1,5 +1,7 @@
 import { AuthClient, type GoTrueClient } from '@supabase/auth-js'
 
+import { AUTH_STORAGE_KEY } from './storage-key'
+
 /**
  * Browser Supabase client. Only the public URL and publishable key are
  * read here; service-role credentials live on the server (F08 #143).
@@ -11,7 +13,7 @@ const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as
   | string
   | undefined
 
-export const AUTH_STORAGE_KEY = 'flp-auth'
+export { AUTH_STORAGE_KEY }
 
 /**
  * The studio requires a session wherever Supabase is configured (PRD:
