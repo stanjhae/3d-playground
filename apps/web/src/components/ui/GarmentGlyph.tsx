@@ -81,6 +81,18 @@ export function FormGlyph({
     )
   }
 
+  if (garmentId === 'bomber') {
+    // Rib collar, a zip, a blouson body gathered into a rib band, rib cuffs.
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
+        <path
+          fillRule="evenodd"
+          d="M19 6 L29 6 L30 10 L18 10 Z M18 10 L30 10 L37 12 L42 34 L42 38 L37 38 L36 34 L33 22 L34 34 L33 37 L15 37 L14 34 L15 22 L12 34 L11 38 L6 38 L6 34 L11 12 Z M15 37 L33 37 L33 41 L15 41 Z M23.3 10 L24.7 10 L24.7 41 L23.3 41 Z"
+        />
+      </svg>
+    )
+  }
+
   if (garmentId === 'trousers') {
     return (
       <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">

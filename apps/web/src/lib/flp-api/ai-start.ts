@@ -40,6 +40,7 @@ const START_GARMENTS = [
   { garmentId: 'overall', label: 'Overall dress', about: 'sleeveless, square neck, a pinafore dress' },
   { garmentId: 'gown', label: 'Gown', about: 'sleeveless, round neck, floor length with a full skirt' },
   { garmentId: 'trousers', label: 'Trousers', about: 'full length' },
+  { garmentId: 'bomber', label: 'Bomber jacket', about: 'long sleeves into rib cuffs, a blouson body gathered into a rib band at the waist' },
 ] as const
 
 export type StartChoice = {

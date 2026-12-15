@@ -16,6 +16,26 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Skin over cloth:** compared worn against Ghost shots on both figures, the only new skin-coloured pixels where the Ghost shows cloth are at the waist opening, where the Ghost sees the inside of the back panel that the body covers when worn (the opening is deeper now). No skin shows through the cloth.
 - **Known:** a small fold stands out at each side seam just under the waistband on @2 (a fainter one on @1), from the waist gathering in to the seat. Widening the seat (1.02 to 1.08) and moving the thighs did not change it.
 
+## 15 Dec 2026: the bomber is a sourced model, prepared at import; sleeves are bent down, not the figure's arms put out
+
+**Decided by:** owner (sourced models look more finished than the baked ones; licensed CC BY files supplied), and this change for the pose.
+
+- **Sourced, prepared, credited.** The bomber is "Bomber Jacket" by cahendricks (Sketchfab, CC BY 4.0), credited through `garmentCredit` like the Style3D garments. The baked bomber (our own pattern, PR #576's first version) stays on branch `claude/bomber-baked` as the baseline it was compared against (`docs/evidence/sourced-jackets-2026-12-15/`): the sourced one has real folds, pockets and rib detail and reads like the hoodie; the baked one reads smooth and plain. Its pattern recipe stays the bomber's sewing pattern.
+- **Geometry apart from registration.** Picker entry, category, fit table, print spots and start trims are keyed by `bomber@1` and its garment id; the model comes in through `scripts/prepare-sourced-garment.mjs` (`templates/bomber.prepare.json`) and `scripts/build-template.mjs` (`templates/bomber.pieces.json`), so another file can replace it by those two specs and a regenerate.
+- **Arms down, at import.** The download holds its arms out (about 40° below level); the figures stand with arms down. Bending the sleeves down at import (smoothly across the armhole, the body left as it is) keeps every garment in one pose, the natural look, and costs nothing at runtime. A second, arms-out figure pose was not built: the existing garments are fixed meshes whose sleeves hang down, so an arms-out figure would come out through every one of them; a toggle would need every garment re-posed or rigged. The figure's arm then follows the bent sleeve as for the other downloads (`MODEL_ARM_POSE`, measured).
+- **Plain cloth.** The painted base colour, metal/roughness and occlusion maps are dropped; the normal map (folds, quilting, rib) is kept at 1024², which survives any colour. The zip pull is kept as hardware; the zip itself was painted, so it is a start trim.
+- **What it does not do yet:** the print meets itself across the shoulder line less well than the baked one (82% of a check's cells against 97%: the shoulder runs along the rows, as on the tee); the figure's cover leaves a few pixels open at the centre back under the rib hem on both tall figures; no collar trim (the collar is the model's own, no neckline to sew to); no Shape sliders.
+
+## 15 Dec 2026: new jackets are baked from our own patterns, and start with their trims
+
+**Decided by:** owner (more ready-made jackets: bomber, trucker, field jacket; everything generated in-house).
+
+- **Baked, not downloaded.** The zip jacket and hoodie are Style3D models; new garments may not use third-party models, so each jacket is a pattern recipe draped and baked like the D1 garments (`bake-pattern-glb.mjs`). Prints map from the pattern frames, so every side prints to its seams; the model hangs on the house arm, so no arm pose is needed.
+- **Collars, zips, buttons and pockets are start trims,** not modelled cloth: a new design on the template starts with them (`garment-start-trims.ts`, through `createEmptyCanonicalDocument`). They stay editable (recolour, move, remove). The rib band and cuffs are cloth, since they change the drape (the blouson gathers into them).
+- **No Shape sliders on the bomber yet.** The sleeved sliders sort sleeves from the body by separate mesh pieces; a baked jacket is one welded mesh. Telling them apart by print region needs the rig to read UVs, left for later rather than widened here.
+- **Rib collar on a long-sleeved baked jacket:** the neckline finder took long sleeves hanging beside the body for openings below the middle, and found no neck. An opening that is long and beside the body (within 22 cm in x) is now taken as an arm whatever its height (`neckline.ts`); the other garments' necklines are unchanged (`garment-mesh.test.ts`).
+- **Pattern import can read the bands back:** a band piece's top edge may gather onto a body or sleeve hem, and a collar-role piece may close on itself (`auto-sew.ts`), so the bomber's exported pattern sews back up.
+
 ## 15 Dec 2026: belt loops start under the cloth's edge; free resize and drawn-garment handles in 3D
 
 **Decided by:** rough-edges review of the 3D view (15 Dec).

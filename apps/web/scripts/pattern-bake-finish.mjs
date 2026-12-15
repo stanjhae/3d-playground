@@ -1024,3 +1024,218 @@ export function bakeColliders({ colliders, legs = false }) {
 
   return out
 }
+
+// --- Rib and seam detail (the bomber, trucker and field jackets, 15 Dec) -----
+
+/**
+ * Splits every triangle of the named pieces into four, `levels` times
+ * (midpoint split; positions, flat pattern points and pieces carried along).
+ * A rib band's ridges are a few millimetres apart, finer than the 12 mm
+ * drape. Only those pieces change; every other vertex keeps its index.
+ */
+export function subdividePieces({ positions, flat, indices, pieceOf, pieces, levels = 2 }) {
+  let pos = Array.from(positions)
+  let fl = Array.from(flat)
+  let owner = Array.from(pieceOf)
+  let tris = Array.from(indices)
+
+  for (let level = 0; level < levels; level += 1) {
+    const mid = new Map()
+    const out = []
+    const midpoint = (a, b) => {
+      const key = a < b ? `${a},${b}` : `${b},${a}`
+      const hit = mid.get(key)
+      if (hit !== undefined) return hit
+      const index = owner.length
+      for (let axis = 0; axis < 3; axis += 1) pos.push((pos[a * 3 + axis] + pos[b * 3 + axis]) / 2)
+      fl.push((fl[a * 2] + fl[b * 2]) / 2, (fl[a * 2 + 1] + fl[b * 2 + 1]) / 2)
+      owner.push(owner[a])
+      mid.set(key, index)
+      return index
+    }
+
+    for (let t = 0; t < tris.length; t += 3) {
+      const [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]]
+
+      if (!pieces.has(owner[a])) {
+        out.push(a, b, c)
+        continue
+      }
+
+      const ab = midpoint(a, b)
+      const bc = midpoint(b, c)
+      const ca = midpoint(c, a)
+      out.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
+    }
+
+    tris = out
+  }
+
+  return { positions: pos, flat: fl, indices: tris, pieceOf: owner }
+}
+
+/**
+ * Rib: the named pieces ridged across their length (flat x), `periodMm`
+ * from ridge to ridge, pushed in and out along the cloth's normal by
+ * `depthMm`. Their sewn edges (flat y at the top) keep their place, easing
+ * in over the first `periodMm`, so the seam stays closed.
+ */
+export function ribRidges({ positions, flat, indices, pieceOf, pieces, periodMm = 9, depthMm = 0.9 }) {
+  const normals = clothNormals({ positions, indices })
+  const out = Float64Array.from(positions)
+  const top = new Map()
+
+  for (let i = 0; i < pieceOf.length; i += 1) {
+    if (pieces.has(pieceOf[i])) top.set(pieceOf[i], Math.max(top.get(pieceOf[i]) ?? -Infinity, flat[i * 2 + 1]))
+  }
+
+  for (let i = 0; i < pieceOf.length; i += 1) {
+    if (!pieces.has(pieceOf[i])) continue
+    const ease = Math.min(1, Math.max(0, (top.get(pieceOf[i]) - flat[i * 2 + 1]) / periodMm))
+    const bump = (Math.cos((2 * Math.PI * flat[i * 2]) / periodMm) * depthMm * ease) / 1000
+    for (let axis = 0; axis < 3; axis += 1) out[i * 3 + axis] += normals[i * 3 + axis] * bump
+  }
+
+  return out
+}
+
+/**
+ * Normals shared across every closed seam (`clothNormals`) but those in
+ * `creases` (pairs of piece indices, as "a|b"), where each side keeps its
+ * own and the seam line is sunk `depthMm` into the cloth: it shades as a
+ * sewn seam (a yoke, a band, a panel seam) instead of one smooth surface.
+ */
+export function creasedNormals({ positions, indices, pieceOf, creases, onSeam = new Set(), depthMm = 1.2 }) {
+  const creased = (a, b) => a !== b && (creases.has(`${a}|${b}`) || creases.has(`${b}|${a}`))
+  const shared = clothNormals({ positions, indices })
+  const sunk = Float64Array.from(positions)
+  const groups = coincident({ positions })
+  const sink = new Set(onSeam)
+
+  for (const group of groups) {
+    if (group.some((i) => group.some((j) => creased(pieceOf[i], pieceOf[j])))) group.forEach((i) => sink.add(i))
+  }
+
+  // Each seam point sinks along the cloth's shared normal there: the same for a closed seam's two sides.
+  for (const i of sink) {
+    for (let axis = 0; axis < 3; axis += 1) sunk[i * 3 + axis] -= (shared[i * 3 + axis] * depthMm) / 1000
+  }
+
+  // Area-weighted normals, shared only between sides that aren't creased.
+  const sum = new Float64Array(sunk.length)
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]]
+    const n = triangleNormal(sunk, a, b, c)
+    for (const v of [a, b, c]) {
+      sum[v * 3] += n[0]
+      sum[v * 3 + 1] += n[1]
+      sum[v * 3 + 2] += n[2]
+    }
+  }
+
+  const total = Float64Array.from(sum)
+  for (const group of groups) {
+    for (const i of group) {
+      for (const j of group) {
+        if (i === j || creased(pieceOf[i], pieceOf[j])) continue
+        total[i * 3] += sum[j * 3]
+        total[i * 3 + 1] += sum[j * 3 + 1]
+        total[i * 3 + 2] += sum[j * 3 + 2]
+      }
+    }
+  }
+
+  const normals = new Float32Array(sunk.length)
+  for (let i = 0; i < normals.length; i += 3) {
+    const length = Math.hypot(total[i], total[i + 1], total[i + 2]) || 1
+    normals[i] = total[i] / length
+    normals[i + 1] = total[i + 1] / length
+    normals[i + 2] = total[i + 2] / length
+  }
+
+  return { positions: Float32Array.from(sunk), normals }
+}
+
+/** Each piece's free edges (one triangle), as [a, b] in the triangle's own order. */
+function freeEdges({ indices, pieceOf }) {
+  const count = new Map()
+  const order = new Map()
+
+  for (let t = 0; t < indices.length; t += 3) {
+    for (let k = 0; k < 3; k += 1) {
+      const a = indices[t + k]
+      const b = indices[t + ((k + 1) % 3)]
+      const key = a < b ? `${a},${b}` : `${b},${a}`
+      count.set(key, (count.get(key) ?? 0) + 1)
+      order.set(key, [a, b])
+    }
+  }
+
+  const byPiece = new Map()
+
+  for (const [key, n] of count) {
+    if (n !== 1) continue
+    const edge = order.get(key)
+    const piece = pieceOf[edge[0]]
+    if (!byPiece.has(piece)) byPiece.set(piece, [])
+    byPiece.get(piece).push(edge)
+  }
+
+  return byPiece
+}
+
+/**
+ * Closes the hairline cracks along a seam whose two sides were cut at
+ * different spacings (a gathered hem into a rib band, the band split finer
+ * for its ridges): each free edge of one side is fanned to the other
+ * side's free-edge points that lie along it, so the sliver between the
+ * two is cloth. Returns the triangles added and every vertex on the seam.
+ */
+export function zipSeams({ positions, indices, pieceOf, pairs, toleranceMm = 3 }) {
+  const free = freeEdges({ indices, pieceOf })
+  const tolerance = toleranceMm / 1000
+  const added = []
+  const onSeam = new Set()
+  const at = (i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]]
+
+  for (const [p, q] of pairs) {
+    for (const [mine, theirs] of [
+      [p, q],
+      [q, p],
+    ]) {
+      const edges = free.get(mine) ?? []
+      const others = [...new Set((free.get(theirs) ?? []).flat())]
+
+      for (const [a, b] of edges) {
+        const [pa, pb] = [at(a), at(b)]
+        const d = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]]
+        const length2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2
+        if (length2 < 1e-12) continue
+        const between = []
+
+        for (const w of others) {
+          const pw = at(w)
+          const t = ((pw[0] - pa[0]) * d[0] + (pw[1] - pa[1]) * d[1] + (pw[2] - pa[2]) * d[2]) / length2
+          const off = Math.hypot(pa[0] + d[0] * t - pw[0], pa[1] + d[1] * t - pw[1], pa[2] + d[2] * t - pw[2])
+          const near = Math.hypot(pw[0] - pa[0], pw[1] - pa[1], pw[2] - pa[2]) < tolerance || Math.hypot(pw[0] - pb[0], pw[1] - pb[1], pw[2] - pb[2]) < tolerance
+          if (off < tolerance && t > -0.02 && t < 1.02) {
+            onSeam.add(a)
+            onSeam.add(b)
+            onSeam.add(w)
+            if (!near && t > 0.001 && t < 0.999) between.push([t, w])
+          }
+        }
+
+        between.sort((x, y) => x[0] - y[0])
+        // Across the edge from the cloth, so wound the other way along it (b to a): it faces as the cloth beside it does.
+        const fan = [a, ...between.map(([, w]) => w), b]
+
+        for (let k = 1; k < fan.length - 1; k += 1) {
+          added.push(a, fan[k], fan[k + 1])
+        }
+      }
+    }
+  }
+
+  return { indices: [...indices, ...added], added: added.length / 3, onSeam }
+}

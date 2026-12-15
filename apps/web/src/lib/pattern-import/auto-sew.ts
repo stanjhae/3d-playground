@@ -208,7 +208,7 @@ const isUpper = (role: PieceRole) => role === 'front' || role === 'back'
 const isHem = (run: Run) => run.facing === 'down' && run.role !== 'hood'
 
 /** Whether two runs' pieces and places let them be sewn, and if so whether it's a sleeve cap (eased). */
-function allowed(a: Run, b: Run): 'sew' | 'ease' | null {
+function allowed(a: Run, b: Run): 'sew' | 'ease' | 'ring' | null {
   const same = a.piece.id === b.piece.id
 
   if (same && (a.fromIndex === b.toIndex || a.toIndex === b.fromIndex)) {
@@ -253,7 +253,23 @@ function allowed(a: Run, b: Run): 'sew' | 'ease' | null {
 
   if (a.role === 'collar' || b.role === 'collar') {
     const [collar, other] = a.role === 'collar' ? [a, b] : [b, a]
-    return !same && (isNeck(other) || other.role === 'collar') && collar.facing !== 'up' ? 'sew' : null
+
+    // A cuff closed into a ring: its own two ends, where our own export's labels say so (a waistband's half has two such ends too).
+    if (same) {
+      return a.facing === 'side' && b.facing === 'side' && a.across !== b.across ? 'ring' : null
+    }
+
+    // A band's top sewn to a body's hem or a sleeve's end (a bomber's waistband, a rib cuff), which may be gathered into it.
+    if (collar.facing === 'up' && isHem(other) && (isBody(other.role) || other.role === 'sleeve')) {
+      return 'ease'
+    }
+
+    // A band's foot is a free edge: two bands (a waistband's front and back, two cuffs) meet only at their ends.
+    if (other.role === 'collar' && (isHem(collar) || isHem(other))) {
+      return null
+    }
+
+    return (isNeck(other) || other.role === 'collar') && collar.facing !== 'up' ? 'sew' : null
   }
 
   if (a.role === 'other' || b.role === 'other') {
@@ -275,12 +291,30 @@ function hintsAgree(a: Run, b: Run, assembled: Assembled) {
   return aHints.some((ha) => bHints.some((hb) => ha.label === hb.label && (!ha.joins || ha.joins === b.piece.label || ha.joins === assembled.pieces[b.piece.id]?.name)))
 }
 
+/**
+ * Whether our own export labels two of a piece's edges as one seam (a cuff
+ * closed into a ring): the same label twice on it, at the run's length.
+ * A waistband's half carries two labels there, one for each side seam.
+ */
+function closesOnItself(run: Run, assembled: Assembled) {
+  const counts = new Map<string, number>()
+
+  for (const hint of assembled.pieces[run.piece.id]?.seamHints ?? []) {
+    if (hint.lengthMm !== null && Math.abs(hint.lengthMm - run.lengthMm) <= 0.6) {
+      counts.set(hint.label, (counts.get(hint.label) ?? 0) + 1)
+    }
+  }
+
+  return [...counts.values()].some((count) => count >= 2)
+}
+
 export function suggestSeams({ assembled }: { assembled: Assembled }): SeamSuggestion[] {
   const { pattern, roles } = assembled
   const drawn = expandPieces({ pattern })
   const sourceOf = new Map(pattern.pieces.map((piece) => [piece.id, piece.mirrorOf ?? piece.id]))
   const runs = drawn.flatMap((piece) => runsOf({ piece, role: roles[piece.id] ?? 'other', notched: new Set(assembled.notches[piece.id] ?? assembled.notches[sourceOf.get(piece.id)!] ?? []) }))
-  const candidates: { a: Run; b: Run; kind: 'sew' | 'ease'; score: number }[] = []
+  // `gathered`: a band's millimetres of ease, past what a plain eased seam takes (our own exports say so).
+  const candidates: { a: Run; b: Run; kind: 'sew' | 'ease'; score: number; gathered: number }[] = []
 
   for (let i = 0; i < runs.length; i += 1) {
     for (let j = 0; j < runs.length; j += 1) {
@@ -293,14 +327,19 @@ export function suggestSeams({ assembled }: { assembled: Assembled }): SeamSugge
 
       if (order > 0) continue
 
-      const kind = allowed(a, b)
+      const allowedAs = allowed(a, b)
 
-      if (!kind) continue
+      if (!allowedAs) continue
+
+      const hinted = hintsAgree(a, b, assembled)
+
+      if (allowedAs === 'ring' && !closesOnItself(a, assembled)) continue
+
+      const kind = allowedAs === 'ring' ? 'sew' : allowedAs
 
       const longer = Math.max(a.lengthMm, b.lengthMm)
       const difference = Math.abs(a.lengthMm - b.lengthMm)
       const tolerance = Math.max(GEOMETRY_LIMITS.sewMm, longer * GEOMETRY_LIMITS.sewFraction)
-      const hinted = hintsAgree(a, b, assembled)
       const limit = kind === 'ease' ? longer * GEOMETRY_LIMITS.easeFraction : tolerance
 
       if (difference > limit && !hinted) continue
@@ -309,7 +348,7 @@ export function suggestSeams({ assembled }: { assembled: Assembled }): SeamSugge
       const apart = gap(a.ends[0], b.ends[1]) + gap(a.ends[1], b.ends[0])
       const notchMatch = a.notchesWithin === b.notchesWithin ? 0 : 0.5
       const score = difference / tolerance + apart * 2 + notchMatch - (hinted ? 10 : 0)
-      candidates.push({ a, b, kind, score })
+      candidates.push({ a, b, kind, score, gathered: kind === 'ease' && difference > limit ? Math.round(difference) : 0 })
     }
   }
 
@@ -318,14 +357,14 @@ export function suggestSeams({ assembled }: { assembled: Assembled }): SeamSugge
   const key = (run: Run) => `${run.piece.id}:${run.fromIndex}`
   const out: SeamSuggestion[] = []
 
-  for (const { a, b, kind } of candidates) {
+  for (const { a, b, kind, gathered } of candidates) {
     if (used.has(key(a)) || used.has(key(b)) || out.length >= PATTERN_LIMITS.seams) {
       continue
     }
 
     used.add(key(a))
     used.add(key(b))
-    const seam: PatternSeam = { id: `seam${out.length + 1}`, kind, a: { piece: a.piece.id, from: a.from, to: a.to }, b: { piece: b.piece.id, from: b.from, to: b.to } }
+    const seam: PatternSeam = { id: `seam${out.length + 1}`, kind, a: { piece: a.piece.id, from: a.from, to: a.to }, b: { piece: b.piece.id, from: b.from, to: b.to }, ...(gathered > 0 ? { ease: gathered } : {}) }
     out.push({ seam, lengthsMm: [Math.round(a.lengthMm), Math.round(b.lengthMm)], label: a.piece.id === b.piece.id ? `${a.piece.label}, closed` : `${a.piece.label} (${edgeWords(a)}) to ${b.piece.label} (${edgeWords(b)})` })
   }
 
