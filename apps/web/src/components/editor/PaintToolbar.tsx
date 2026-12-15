@@ -40,6 +40,13 @@ import { useSessionStore } from '../../lib/auth/session-store'
 import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
 import { track } from '../../lib/assumption-events'
 import { ToolEmptyState, ToolIntro } from './StudioGuide'
+import { TextStyleRow, textStyleSummary } from './TextStyleRow'
+import { TEXT_MAX_LINES, oneLineText, textStyleOf } from '../../lib/text-style'
+
+/** Typed text kept to the lines a word may have. */
+function limitLines(value: string) {
+  return value.split('\n').slice(0, TEXT_MAX_LINES).join('\n')
+}
 
 export function PaintToolbar({
   tools = 'all',
@@ -77,6 +84,8 @@ export function PaintToolbar({
   const documentState = useEditorStore((state) => state.document)
   const setTextFace = useEditorStore((state) => state.setTextFace)
   const setTextScale = useEditorStore((state) => state.setTextScale)
+  const textStyle = useEditorStore((state) => state.textStyle)
+  const setTextStyle = useEditorStore((state) => state.setTextStyle)
   const setTypeDraft = useEditorStore((state) => state.setTypeDraft)
   const addText = useEditorStore((state) => state.addText)
   const updateLayer = useEditorStore((state) => state.updateLayer)
@@ -150,6 +159,8 @@ export function PaintToolbar({
     selectedLayerId,
   })
   const shownFace = selectedWord?.face ?? textFace
+  // The picked word's style, or the one the next word takes.
+  const shownStyle = selectedWord ? textStyleOf(selectedWord) : textStyle
   const brushSummary =
     rotateView ? HOUSE_COPY.rotateView : paintTool === 'eraser' ? HOUSE_COPY.erase : paintTool === 'fill' ? FLV_COPY.fillTool : HOUSE_COPY.brush
   const showInk = tools === 'all' || tools === 'ink'
@@ -497,24 +508,32 @@ export function PaintToolbar({
             {/* The box gets a row of its own; Add and Tap to place share the next. */}
             <label className="flex min-w-0 basis-full items-center gap-2">
               <span className="sr-only">{HOUSE_COPY.type}</span>
-              <input
+              <textarea
                 value={typeDraft}
+                // One row until Shift + Enter breaks a line; grows to four.
+                rows={Math.min(TEXT_MAX_LINES, typeDraft.split('\n').length)}
                 onChange={(event) => {
-                  setTypeDraft({ typeDraft: event.target.value })
+                  setTypeDraft({ typeDraft: limitLines(event.target.value) })
                 }}
                 onKeyDown={(event) => {
-                  // Keyboard placement (#163): the word lands on the active panel.
-                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || !typeDraft.trim()) {
+                  // Shift + Enter starts a new line (client mockups, 11 Dec: aligned lines);
+                  // on a phone, whose keyboard has no Shift + Enter, Return does and Add places it.
+                  if (event.key !== 'Enter' || event.shiftKey || touch || event.nativeEvent.isComposing) {
                     return
                   }
 
+                  // Keyboard placement (#163): the word lands on the active panel.
                   event.preventDefault()
-                  addWord()
+
+                  if (typeDraft.trim()) {
+                    addWord()
+                  }
                 }}
                 placeholder={HOUSE_COPY.type}
+                aria-description={touch ? 'Return starts a new line' : 'Shift + Enter starts a new line'}
                 // Esc here lets go of the word just placed (studio keys); other fields keep their Esc.
                 data-type-field
-                className="min-h-11 min-w-0 flex-1 border border-flv-line bg-flv-paper px-3 font-body text-sm text-flv-ink"
+                className="min-h-11 min-w-0 flex-1 resize-none border border-flv-line bg-flv-paper px-3 py-2.5 font-body text-sm leading-5 text-flv-ink"
               />
             </label>
             {/* A plain Add, so placing a word never depends on knowing Enter: the main action (client photo 9). */}
@@ -585,6 +604,21 @@ export function PaintToolbar({
               )
             })}
           </div>
+          </OptionGroup>
+          <OptionGroup id="text.style" title="Style" summary={textStyleSummary({ style: shownStyle, face: shownFace })} defaultOpen>
+            <TextStyleRow
+              name={selectedWord ? oneLineText(selectedWord.content) : 'the next word'}
+              style={shownStyle}
+              face={shownFace}
+              multiLine={(selectedWord?.content ?? typeDraft).includes('\n')}
+              disabled={Boolean(selectedWord?.locked)}
+              onChange={({ patch }) => {
+                setTextStyle({ patch })
+                if (selectedWord) {
+                  updateLayer({ layerId: selectedWord.id, patch })
+                }
+              }}
+            />
           </OptionGroup>
           <OptionGroup id="text.size" title="Size" summary={TYPE_SIZES.find((size) => size.scale === textScale)?.label ?? 'Your own'}>
           <div role="group" aria-label="Text size" className="flex flex-wrap gap-2">
