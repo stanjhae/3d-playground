@@ -31,15 +31,18 @@ export const SOLVER_VERSION = 2
  * 3. The round drape body (`DrapeShape`, behind `VITE_FLP_ROUND_DRAPE`): a
  *    dress form's chest and hip depth, torso pieces wrapped round it at the
  *    start, normals shared across seams. Off, the engine stays 2.
+ * 4. The round body's torso seams bend like the cloth either side of them
+ *    (`seamBendLinks`, `build-cloth.ts`), where they were free hinges.
+ *    Engine 3 only ever draped on development builds, never on beta.
  */
-export const DRAPE_ENGINE_VERSION = DRAPE_SHAPE === 'round' ? 3 : 2
+export const DRAPE_ENGINE_VERSION = DRAPE_SHAPE === 'round' ? 4 : 2
 
 /**
  * The newest engine any client may drape with. The API server never
  * drapes, and runs without the build's flags, so it accepts a stored mesh
  * from any engine up to this one (publishing checks one is ready).
  */
-export const DRAPE_ENGINE_LATEST = 3
+export const DRAPE_ENGINE_LATEST = 4
 
 export type ClothInput = {
   /** Start positions, metres, xyz per particle. */
@@ -85,6 +88,16 @@ export type ClothInput = {
    * Absent (every pattern without one), the solve is exactly as before.
    */
   slack?: Uint32Array
+  /**
+   * Links in this range (by index into `links`, `to` not included) come in
+   * only once the seams are sewn: none
+   * before `rampSeconds`, then stiffening to their compliance over the next
+   * `rampSeconds`. Bending across a seam (`seamBendLinks`) is one: pieces
+   * that start apart fold right over at the seam as it closes, and bending
+   * there from the start fought it. Absent, every link is solved from the
+   * start, exactly as before.
+   */
+  late?: { from: number; to: number }
   attach?: {
     particle: Uint32Array
     tri: Uint32Array
@@ -235,13 +248,20 @@ export function simulateCloth(input: ClothInput, options: ClothOptions = {}): Cl
       x[o + 2] = x[o + 2]! + v[o + 2]! * dt
     }
 
-    if (tensionOnly) {
-      for (let k = 0; k < linkCount; k += 1) {
-        solveDistance(x, w, links[k * 2]!, links[k * 2 + 1]!, input.rest[k]!, alphaOverDt2[k]!, tensionOnly[k] === 1)
-      }
-    } else {
-      for (let k = 0; k < linkCount; k += 1) {
-        solveDistance(x, w, links[k * 2]!, links[k * 2 + 1]!, input.rest[k]!, alphaOverDt2[k]!)
+    // Every link but the late ones (`ClothInput.late`), in order.
+    const lateFrom = input.late?.from ?? linkCount
+    const lateTo = input.late?.to ?? linkCount
+
+    for (let k = 0; k < linkCount; k = k + 1 === lateFrom ? lateTo : k + 1) {
+      solveDistance(x, w, links[k * 2]!, links[k * 2 + 1]!, input.rest[k]!, alphaOverDt2[k]!, tensionOnly ? tensionOnly[k] === 1 : false)
+    }
+
+    if (lateFrom < lateTo && t >= ramp) {
+      const come = Math.min(1, (t - ramp) / ramp)
+      const soften = 1 / Math.max(1e-4, come * come)
+
+      for (let k = lateFrom; k < lateTo; k += 1) {
+        solveDistance(x, w, links[k * 2]!, links[k * 2 + 1]!, input.rest[k]!, alphaOverDt2[k]! * soften, tensionOnly ? tensionOnly[k] === 1 : false)
       }
     }
 

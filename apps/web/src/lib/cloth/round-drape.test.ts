@@ -56,9 +56,9 @@ describe('the drape body’s depth', () => {
     expect(bust.a[2] + bust.r * bust.s[2]).toBeGreaterThan(torso.a[2] + torso.r * BODY_DEPTH.round.torso)
   })
 
-  test('on unless VITE_FLP_ROUND_DRAPE=false: engine 3 then, engine 2 with it off; the server accepts either', () => {
+  test('on unless VITE_FLP_ROUND_DRAPE=false: engine 4 then, engine 2 with it off; the server accepts either', () => {
     expect(DRAPE_SHAPE).toBe(import.meta.env.VITE_FLP_ROUND_DRAPE === 'false' ? 'flat' : 'round')
-    expect(DRAPE_ENGINE_VERSION).toBe(DRAPE_SHAPE === 'round' ? 3 : 2)
+    expect(DRAPE_ENGINE_VERSION).toBe(DRAPE_SHAPE === 'round' ? 4 : 2)
     expect(DRAPE_ENGINE_LATEST).toBeGreaterThanOrEqual(DRAPE_ENGINE_VERSION)
   })
 })
@@ -212,5 +212,65 @@ describe('seams don’t show as creases of light', () => {
     const mean = side.reduce((sum, v) => sum + offFaces(v), 0) / side.length
     // 52° before; the flat body's 3°.
     expect(mean).toBeLessThan(10)
+  }, 30_000)
+
+  test('on the round body, the boxy tee’s side seam is cloth, not a hinge: front and back meet nearly in line', () => {
+    const result = interpretSketch({ sketch: SKETCH_EXAMPLES.find((entry) => entry.id === 'boxy-tee')!.sketch })
+
+    if (!result.ok) {
+      throw new Error(result.message)
+    }
+
+    const built = clothFromPattern({ pattern: result.pattern, colliders: bodyColliders({ shape: 'round' }), shape: 'round' })
+    const x = simulateCloth(built.input, { maxSeconds: 8, selfCollision: 'full' }).positions
+    const tri = built.triangles
+    const faces = new Map<number, number[]>()
+
+    for (let t = 0; t < tri.length; t += 3) {
+      for (let k = 0; k < 3; k += 1) {
+        faces.set(tri[t + k]!, [...(faces.get(tri[t + k]!) ?? []), t])
+      }
+    }
+
+    // A particle's own piece's facing there: its faces' normals, averaged.
+    const facing = (v: number) => {
+      const sum = [0, 0, 0]
+
+      for (const t of faces.get(v) ?? []) {
+        const [a, b, c] = [tri[t]! * 3, tri[t + 1]! * 3, tri[t + 2]! * 3]
+        const u = [x[b]! - x[a]!, x[b + 1]! - x[a + 1]!, x[b + 2]! - x[a + 2]!]
+        const w = [x[c]! - x[a]!, x[c + 1]! - x[a + 1]!, x[c + 2]! - x[a + 2]!]
+        const n = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!]
+        const length = Math.hypot(n[0]!, n[1]!, n[2]!) || 1
+        sum[0]! += n[0]! / length
+        sum[1]! += n[1]! / length
+        sum[2]! += n[2]! / length
+      }
+
+      const length = Math.hypot(sum[0]!, sum[1]!, sum[2]!) || 1
+      return sum.map((value) => value / length)
+    }
+
+    // Front against back at each stitch of the side seams, between the hem and the underarm.
+    const angles: number[] = []
+    const stitches = built.input.stitches
+    const front = built.pieceIds.indexOf('front')
+    const back = built.pieceIds.indexOf('back')
+
+    for (let k = 0; k < stitches.length; k += 2) {
+      const [a, b] = [stitches[k]!, stitches[k + 1]!]
+
+      if (built.pieceOf[a] !== front || built.pieceOf[b] !== back || x[a * 3 + 1]! < 0.8 || x[a * 3 + 1]! > 1.15 || Math.abs(x[a * 3]!) < 0.12) {
+        continue
+      }
+
+      const [p, q] = [facing(a), facing(b)]
+      angles.push((Math.acos(Math.max(-1, Math.min(1, p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]!))) * 180) / Math.PI)
+    }
+
+    angles.sort((p, q) => p - q)
+    expect(angles.length).toBeGreaterThan(20)
+    // About 110° apart while a seam was a free hinge (a ridge down the side, 14 Dec); about 20° now.
+    expect(angles[Math.floor(angles.length / 2)]).toBeLessThan(45)
   }, 30_000)
 })

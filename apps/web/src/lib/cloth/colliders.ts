@@ -36,7 +36,7 @@ const ARM_DROP = 0.42 - 0.08
  * - round: the GLB bake's dress form, a chest 20 cm and hips 22 cm deep
  *   with a 71 cm waist between (`ROUND_WAIST`); torso pieces start wrapped
  *   round it (`place.ts`) and normals are shared across seams
- *   (`drape-job.ts`). Drape engine 3 (`solver.ts`).
+ *   (`drape-job.ts`). Drape engine 4 (`solver.ts`).
  * Round unless `VITE_FLP_ROUND_DRAPE=false` (`DRAPE_SHAPE`; on by default
  * since 14 Dec), so it can be turned off; meshes stored by engine 2 keep
  * loading either way.

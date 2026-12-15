@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed (review of the round drape, 15 Dec)
+- **A drawn skirt's, dress's, shorts' or trousers' hem no longer drops to a point at the side seam:** the hem is curved to meet each seam square, as a pattern cutter would, so it hangs level all round. Only new drawings change; a saved design keeps its pattern.
+- **A boxy tee's side seam no longer shows as a hard line down the side,** and a shorts leg hangs round rather than as a flat slab pointed at its seams, on the round body: the cloth bends across a seam as it does either side of it.
+
 ### Changed (client feedback, 11 Dec, item 6.4: the figure's joints and body shape)
 - **The studio figures read as bodies from the side:** both are drawn at their full front-to-back depth again, not 14% shallower, so chest, back, waist and seat have their shape in profile instead of a flat board.
 - **Rounder shoulders:** the corner on top of each shoulder where the arm meets it (the male figure's most of all) and the dip under it are gone; the shoulder now rounds over into the arm.

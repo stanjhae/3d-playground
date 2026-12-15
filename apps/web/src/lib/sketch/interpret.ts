@@ -1,4 +1,4 @@
-import { checkPattern, type CanonicalPattern, type PatternFabric, type PatternPiece, type PatternPoint, type PatternSeam } from '../pattern/pattern-document.ts'
+import { checkPattern, seamSides, type CanonicalPattern, type PatternFabric, type PatternPiece, type PatternPoint, type PatternSeam } from '../pattern/pattern-document.ts'
 import { bodice, skirt, sleeves, trousers } from '../pattern/families.ts'
 import { mirrorOutline } from '../pattern/mirror.ts'
 import { patternTemplateFor, templateHasPattern } from '../pattern/templates.ts'
@@ -1537,8 +1537,198 @@ function partLocator({ right, left, mirrored }: { right: PartLabel[]; left: Part
   }
 }
 
+/** A hem end within this many degrees of square to its seam is left as drawn. */
+const HEM_SQUARE_TOLERANCE_DEGREES = 3
+
+/**
+ * How much of the turn a hem is trued by (`trueHems`). A panel's seams don't
+ * hang quite upright on the body: they keep some of their flare. Measured on
+ * the starters, the drop at the seam went by 0.4–0.7 of the full turn
+ * (skirt, dress, either drape body); 0.6 leaves every starter's hem within
+ * 1 cm of level at its seams.
+ */
+const HEM_TRUE_SHARE = 0.6
+
+/**
+ * Trues each hem to the seams it runs between, as a pattern cutter does a
+ * flared one. A panel hangs with its seams near upright, so it turns: a
+ * flared skirt's or dress's about the point its two seams meet carried on
+ * up, a splayed shorts leg about its own axis. A hem drawn level across it
+ * then slopes down to the seam, and two panels sewn there drop to a point,
+ * a V well below the rest of the hem (14 Dec: 4–5 cm on the flared skirt,
+ * 6 cm at the shorts' outseam). Trued, the hem turns back by
+ * `HEM_TRUE_SHARE` of that: on a flare towards an arc about the apex, each
+ * point as far from it as it's drawn below it; on a leg square to the
+ * leg's axis, its low end brought up. Its ends move along their seams,
+ * only ever up (both sides of a seam alike, so it still sews). A hem within
+ * `HEM_SQUARE_TOLERANCE_DEGREES` of square to its seams (a boxy tee's) is
+ * left as drawn; so are sleeve cuffs, which come from the drafted sleeve.
+ * Point ids stay, so seams, frames and labels hold.
+ */
+export function trueHems({ pieces, seams }: { pieces: readonly PatternPiece[]; seams: readonly PatternSeam[] }): PatternPiece[] {
+  // Every seam end on each piece: the points a seam runs from or to.
+  const seamEnds = new Map<string, Set<string>>()
+
+  for (const seam of seams) {
+    for (const { side } of seamSides(seam)) {
+      const ends = seamEnds.get(side.piece) ?? new Set<string>()
+      ends.add(side.from).add(side.to)
+      seamEnds.set(side.piece, ends)
+    }
+  }
+
+  return pieces.map((piece) => {
+    const hem = new Set(piece.roles?.hem ?? [])
+    const ends = seamEnds.get(piece.id)
+
+    if (!piece.outline || hem.size === 0 || !ends) {
+      return piece
+    }
+
+    const drawn = piece.outline
+    const outline = drawn.map((point) => ({ ...point }))
+    const n = drawn.length
+    const at = (index: number) => (index + n) % n
+    const isEnd = (index: number) => hem.has(drawn[index]!.id) && ends.has(drawn[index]!.id)
+
+    for (let first = 0; first < n; first += 1) {
+      // A hem run: from a seam end along hem points to the next seam end.
+      if (!isEnd(first) || !hem.has(drawn[at(first + 1)]!.id)) {
+        continue
+      }
+
+      const run = [first]
+
+      while (run.length < n && !isEnd(at(run.at(-1)! + 1)) && hem.has(drawn[at(run.at(-1)! + 1)]!.id)) {
+        run.push(at(run.at(-1)! + 1))
+      }
+
+      const last = at(run.at(-1)! + 1)
+
+      if (!isEnd(last)) {
+        continue
+      }
+
+      run.push(last)
+      const trued = trueRun({ drawn, run, before: drawn[at(first - 1)]!, after: drawn[at(last + 1)]! })
+
+      for (const [index, point] of trued) {
+        outline[index] = point
+      }
+    }
+
+    return { ...piece, outline } as PatternPiece
+  })
+}
+
+/**
+ * The hems as they were drawn, from trued ones (`trueHems`): what reading a
+ * pattern back into a sketch starts from, so drawing it again trues it once,
+ * not twice. Truing moves each hem point a little along a fixed line, so a
+ * few rounds of correcting a guess by what truing makes of it find it.
+ */
+export function untrueHems({ pieces, seams }: { pieces: readonly PatternPiece[]; seams: readonly PatternSeam[] }): PatternPiece[] {
+  let guess = pieces.map((piece) => (piece.outline ? ({ ...piece, outline: piece.outline.map((point) => ({ ...point })) } as PatternPiece) : piece))
+
+  for (let round = 0; round < 12; round += 1) {
+    const trued = trueHems({ pieces: guess, seams })
+    let moved = false
+    guess = guess.map((piece, i) => {
+      const want = pieces[i]!.outline
+      const got = trued[i]!.outline
+
+      if (!piece.outline || !want || !got) {
+        return piece
+      }
+
+      const outline = piece.outline.map((point, j) => {
+        const [dx, dy] = [want[j]!.x - got[j]!.x, want[j]!.y - got[j]!.y]
+        moved ||= dx !== 0 || dy !== 0
+        return dx === 0 && dy === 0 ? point : { ...point, x: point.x + dx, y: point.y + dy }
+      })
+      return { ...piece, outline } as PatternPiece
+    })
+
+    if (!moved) {
+      break
+    }
+  }
+
+  return guess
+}
+
+/** One hem run trued (`trueHems`): each changed point by its index, or nothing when the run is square enough. */
+function trueRun({ drawn, run, before, after }: { drawn: readonly PatternPoint[]; run: number[]; before: PatternPoint; after: PatternPoint }): [number, PatternPoint][] {
+  const start = drawn[run[0]!]!
+  const end = drawn[run.at(-1)!]!
+  // Each seam's direction up from the hem: its handle at the hem, else its chord.
+  const up = (corner: PatternPoint, handle: readonly [number, number] | undefined, toward: PatternPoint) => {
+    const [x, y] = handle ?? [toward.x - corner.x, toward.y - corner.y]
+    const length = Math.hypot(x, y) || 1
+    return [x / length, y / length] as const
+  }
+  const [ax, ay] = up(start, start.hi, before)
+  const [bx, by] = up(end, end.ho, after)
+  const square = (corner: PatternPoint, [ux, uy]: readonly [number, number], next: PatternPoint) => {
+    const hx = next.x - corner.x
+    const hy = next.y - corner.y
+    const cos = (ux * hx + uy * hy) / (Math.hypot(hx, hy) || 1)
+    return Math.abs((Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI - 90) <= HEM_SQUARE_TOLERANCE_DEGREES
+  }
+
+  if (square(start, [ax, ay], drawn[run[1]!]!) && square(end, [bx, by], drawn[run.at(-2)!]!)) {
+    return []
+  }
+
+  const points = run.map((index) => drawn[index]!)
+  // Where the two seams meet carried on up: start + t·a = end + s·b.
+  const det = ax * -by - ay * -bx
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  const t = Math.abs(det) < 1e-6 ? -1 : (dx * -by - dy * -bx) / det
+  const s = Math.abs(det) < 1e-6 ? -1 : (ax * dy - ay * dx) / det
+  const apex = { x: start.x + ax * t, y: start.y + ay * t }
+  let target: { x: number; y: number }[]
+
+  if (t > 0 && s > 0 && points.every((point) => point.y < apex.y)) {
+    // A flare: each point as far from the apex as it's drawn below it, on its own line from it.
+    target = points.map((point) => {
+      const k = (apex.y - point.y) / (Math.hypot(point.x - apex.x, point.y - apex.y) || 1)
+      return { x: apex.x + (point.x - apex.x) * k, y: apex.y + (point.y - apex.y) * k }
+    })
+  } else {
+    // A leg: square across its axis (between its seams' directions).
+    const axisLength = Math.hypot(ax + bx, ay + by)
+
+    if (axisLength < 1e-6) {
+      return []
+    }
+
+    const [ux, uy] = [(ax + bx) / axisLength, (ay + by) / axisLength]
+    const along = dx * ux + dy * uy
+    // How far each end moves up its own seam so the two sit level across the axis.
+    const level = [along / 2 / (ax * ux + ay * uy), -along / 2 / (bx * ux + by * uy)] as const
+    // Only up: the end that hangs low comes up its seam, the other stays, so
+    // no seam gets longer (lengthening the inseam twisted a shorts leg round).
+    const lift = [level[0] - Math.min(...level), level[1] - Math.min(...level)]
+    const across = (point: PatternPoint) => {
+      const width = dx * -uy + dy * ux
+      return width === 0 ? 0 : ((point.x - start.x) * -uy + (point.y - start.y) * ux) / width
+    }
+    target = points.map((point) => {
+      const k = Math.max(0, Math.min(1, across(point)))
+      return { x: point.x + (1 - k) * ax * lift[0]! + k * bx * lift[1]!, y: point.y + (1 - k) * ay * lift[0]! + k * by * lift[1]! }
+    })
+  }
+
+  return points.map((point, k) => [
+    run[k]!,
+    { ...point, x: Math.round(point.x + (target[k]!.x - point.x) * HEM_TRUE_SHARE), y: Math.round(point.y + (target[k]!.y - point.y) * HEM_TRUE_SHARE) },
+  ])
+}
+
 function finish({
-  pattern: { pieces, seams },
+  pattern: { pieces: drawn, seams },
   host,
   family,
   warnings,
@@ -1554,6 +1744,11 @@ function finish({
   labels: PartLabel[]
   locate: Locator
 }): Interpretation {
+  // Trued only where that leaves a sewable outline (a hem traced from a
+  // photo can zigzag): otherwise as drawn, so the drawing's own faults are
+  // the ones reported.
+  const trued = trueHems({ pieces: drawn, seams })
+  const pieces = trued === drawn || validateGeometry({ pattern: { v: 1, basis: { templateId: host.id, templateVersion: host.version, patternVersion: 1 }, pieces: trued, seams } }).length === 0 ? trued : drawn
   const template = layInFrames({ pieces, host })
   const pattern: CanonicalPattern = {
     v: 1,
