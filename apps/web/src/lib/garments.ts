@@ -317,7 +317,8 @@ export const GARMENTS: readonly GarmentEntry[] = [
       licenseHref: 'https://creativecommons.org/licenses/by/4.0/',
     },
   },
-  // Its collar, buttons, chest pockets and waistband tabs are start trims, as the bomber's are.
+  // Outerwear from a download (modern_denim_jacket.glb), prepared as the
+  // bomber is. Its buttons were painted on, so they are start trims.
   {
     id: 'trucker',
     label: 'Trucker jacket',
@@ -325,6 +326,13 @@ export const GARMENTS: readonly GarmentEntry[] = [
     src: '/models/trucker.glb',
     parts: partsNamed({ ids: ['body'] }),
     rail: true,
+    credit: {
+      label: 'Modern Denim Jacket by OsvaldoOrtega (modified)',
+      author: 'OsvaldoOrtega',
+      href: 'https://sketchfab.com/3d-models/modern-denim-jacket-588fedde7a0a4c5e8a9c6986fb110947',
+      license: 'CC BY 4.0',
+      licenseHref: 'https://creativecommons.org/licenses/by/4.0/',
+    },
   },
   {
     id: 'jacket',

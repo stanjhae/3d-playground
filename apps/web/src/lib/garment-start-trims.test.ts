@@ -22,40 +22,24 @@ describe('the trims a new design starts with', () => {
     expect(Math.abs(frame.y0 * 1000 + zip.y * mm.y + zip.w / 2 - 1467)).toBeLessThan(3)
   })
 
-  test('the trucker starts with a pointed collar, a button front, two flap chest pockets and its waistband tabs, each where its cloth is', () => {
+  test('the trucker starts with six buttons down its centre line, from the collar’s V to the hem; its collar and chest pockets are the model’s own', () => {
     const trims = garmentStartTrims({ template: { id: 'trucker', version: 1 } })!
-    expect(trims.collar?.style).toBe('shirt')
-    const yoke = framePoint({ templateId: 'trucker', piece: 'frontYoke', point: 'neckC' })
-    const band = framePoint({ templateId: 'trucker', piece: 'bandFront', point: 'bandBL' })
-    const bandTop = framePoint({ templateId: 'trucker', piece: 'bandFront', point: 'bandTL' })
-    const seam = framePoint({ templateId: 'trucker', piece: 'frontYoke', point: 'armRm' })
-    const panelSeam = framePoint({ templateId: 'trucker', piece: 'frontSideR', point: 'panelRT' })
-    const { frame } = yoke
-    const mm = ({ x, y }: { x: number; y: number }) => ({ x: x * frame.width, y: y * frame.height })
+    expect(trims.collar).toBeUndefined()
+    expect(trims.pockets).toBeUndefined()
+    const resolved = resolveTemplate({ id: 'trucker', version: 1 })
+    expect(resolved.ok).toBe(true)
+    const frame = (resolved as { ok: true; manifest: TemplateManifest }).manifest.regions.front!.frame!
+    const mm = { x: (frame.x1 - frame.x0) * 1000, y: (frame.y1 - frame.y0) * 1000 }
+    const buttons = trims.buttons!.map((button) => ({ x: frame.x0 * 1000 + button.x * mm.x, y: frame.y0 * 1000 + button.y * mm.y }))
 
-    // The front's buttons run down the centre front, below the neckline, the last on the waistband.
-    const front = trims.buttons!.filter((button) => button.x === 0.5).map(mm)
-    expect(front.length).toBe(6)
-    expect(Math.max(...front.map((button) => button.y))).toBeLessThan(yoke.y)
-    expect(front.at(-1)!.y).toBeGreaterThan(band.y)
-    expect(front.at(-1)!.y).toBeLessThan(bandTop.y)
-
-    const [right, left, ...tabs] = trims.pockets!
-    // Each chest pocket hangs from the yoke seam on its side panel, clear of the panel seam and the centre front.
-    for (const pocket of [right!, left!]) {
-      const at = mm(pocket)
-      expect(Math.abs(at.y + pocket.h / 2 - seam.y)).toBeLessThan(10)
-      expect(pocket.flap?.button).toBe(true)
-    }
-    expect(mm(right!).x + right!.w / 2).toBeLessThan(panelSeam.x)
-    expect(mm(left!).x).toBeCloseTo(frame.width - mm(right!).x, 0)
-    // The tabs are labels sewn all round on the waistband, a button on each.
-    for (const tab of tabs) {
-      expect(tab.style).toBe('label')
-      expect(mm(tab).y).toBeGreaterThan(band.y)
-      expect(mm(tab).y).toBeLessThan(bandTop.y)
-      expect(trims.buttons!.some((button) => button.x === tab.x && button.y === tab.y)).toBe(true)
-    }
+    expect(buttons).toHaveLength(6)
+    for (const button of buttons) expect(Math.abs(button.x)).toBeLessThan(2)
+    // The top one 4.6 cm under the collar's V (1.406 m, measured from the model), the last 4.9 cm above the hem.
+    expect(buttons[0]!.y).toBeLessThan(1406 - 40)
+    expect(buttons.at(-1)!.y - frame.y0 * 1000).toBeGreaterThan(40)
+    // Evenly spaced.
+    const gaps = buttons.slice(1).map((button, k) => buttons[k]!.y - button.y)
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(2)
   })
 
   test('a new bomber design carries them and is valid; other garments start bare, as before', () => {
@@ -65,7 +49,7 @@ describe('the trims a new design starts with', () => {
 
     const trucker = createEmptyCanonicalDocument({ templateId: 'trucker' })
     expect(validateCanonicalDocument({ value: trucker }).ok).toBe(true)
-    expect(trucker.trims?.pockets).toHaveLength(4)
+    expect(trucker.trims?.buttons).toHaveLength(6)
 
     for (const templateId of ['tee-crew-short', 'coat', 'vest'] as const) {
       expect(createEmptyCanonicalDocument({ templateId }).trims).toBeUndefined()

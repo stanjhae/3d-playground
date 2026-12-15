@@ -75,8 +75,8 @@ describe('the neckline a collar is sewn to', () => {
     }
   }, 60_000)
 
-  test('the hoodie (hood sewn in), the bomber (collar sewn in), the coat and the trousers have none', async () => {
-    for (const garmentId of ['hoodie', 'bomber', 'coat', 'trousers']) {
+  test('the hoodie (hood sewn in), the bomber and trucker (collars sewn in), the coat and the trousers have none', async () => {
+    for (const garmentId of ['hoodie', 'bomber', 'trucker', 'coat', 'trousers']) {
       const { parts } = await loadGarment({ garmentId })
       expect(findNeckline({ parts: cloth(parts) }).ok, garmentId).toBe(false)
     }

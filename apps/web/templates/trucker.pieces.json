@@ -1,0 +1,63 @@
+{
+  "$comment": "Trucker @1 from a download (modern_denim_jacket.glb, OsvaldoOrtega, CC BY 4.0), prepared by scripts/prepare-sourced-garment.mjs (templates/trucker.prepare.json: sleeves bent down to the figure's arms, painted maps dropped, normal map kept) and compressed (scripts/compress-models.sh). Front and back wrap round the body to its sides and share the one body node (torsoSplit); each sleeve prints all round.",
+  "templateId": "trucker",
+  "version": 1,
+  "garmentId": "trucker",
+  "glb": "public/.sourced/trucker-prepared.glb",
+  "out": "public/models/trucker.glb",
+  "file": "/models/trucker.glb",
+  "manifest": "src/lib/templates/trucker.ts",
+  "atlas": 2048,
+  "color": "#3f5f86",
+  "facingMin": 0.05,
+  "padding": 16,
+  "frames": true,
+  "torsoSplit": true,
+  "sleeveAxis": "normals",
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "view": "front",
+      "pieces": [
+        {
+          "node": "body"
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "view": "back",
+      "pieces": [
+        {
+          "node": "body"
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "left",
+      "label": "Left sleeve",
+      "view": "left",
+      "pieces": [
+        {
+          "node": "body-1"
+        }
+      ],
+      "wrap": true
+    },
+    {
+      "id": "right",
+      "label": "Right sleeve",
+      "view": "right",
+      "pieces": [
+        {
+          "node": "body-2"
+        }
+      ],
+      "wrap": true
+    }
+  ]
+}

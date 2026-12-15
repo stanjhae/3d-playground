@@ -59,6 +59,7 @@ const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: GOWN_V2, panels: ['front', 'back'] },
   // From a download, prepared for the studio (scripts/prepare-sourced-garment.mjs).
   { manifest: BOMBER_V1, panels: ['front', 'back', 'left', 'right'] },
+  { manifest: TRUCKER_V1, panels: ['front', 'back', 'left', 'right'] },
   // Roadmap D1: baked from their pattern recipes.
   { manifest: VEST_V1, panels: ['front', 'back'] },
   { manifest: CROP_V1, panels: ['front', 'back', 'left', 'right'] },

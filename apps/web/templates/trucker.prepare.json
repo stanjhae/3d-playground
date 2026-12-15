@@ -1,0 +1,11 @@
+{
+  "src": "../../.sourced-models/modern_denim_jacket.glb",
+  "out": "public/.sourced/trucker-prepared.glb",
+  "credit": { "author": "OsvaldoOrtega", "title": "Modern Denim Jacket", "license": "CC-BY-4.0", "source": "https://sketchfab.com/3d-models/modern-denim-jacket-588fedde7a0a4c5e8a9c6986fb110947" },
+  "seat": { "pivotX": 0.215, "pivotY": 1.385, "depth": 1, "z": 0 },
+  "arms": { "drop": 0.3, "swing": 0, "blend": 0.06 },
+  "hardware": [],
+  "color": "#3f5f86",
+  "normalMap": 1024,
+  "roughness": 0.9
+}
