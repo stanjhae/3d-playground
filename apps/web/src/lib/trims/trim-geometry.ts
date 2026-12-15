@@ -64,6 +64,9 @@ const THREAD_HIGH = 0.0009
 /** How far the contact shadow spreads out from the edge, and its depth there. */
 const SHADOW_MM = 9
 const SHADOW_ALPHA = 0.5
+/** A patch stands barely off the cloth: its shadow is a thin line at its edge, not a pocket's. */
+const PATCH_SHADOW_MM = 2.5
+const PATCH_SHADOW_ALPHA = 0.3
 /** How far the shadow inside an open mouth reaches down, and its depth at the edge. */
 const MOUTH_SHADOW_MM = 10
 const MOUTH_SHADOW_ALPHA = 0.32
@@ -347,8 +350,9 @@ function shadowGeometry({ pocket, ring, scale, map, part, base, edgeLift, puff }
     const out: Point2 = [ty / length, -tx / length]
     return out[0] * p[0] + out[1] * p[1] >= 0 ? out : ([-out[0], -out[1]] as Point2)
   })
-  const edge = ring.map((p) => at(p, base + 0.00035, SHADOW_ALPHA))
-  const far = ring.map((p, n) => at([p[0] + outward[n]![0] * SHADOW_MM, p[1] + outward[n]![1] * SHADOW_MM], base + 0.00025, 0))
+  const [spread, dark] = isPatch(pocket) ? [PATCH_SHADOW_MM, PATCH_SHADOW_ALPHA] : [SHADOW_MM, SHADOW_ALPHA]
+  const edge = ring.map((p) => at(p, base + 0.00035, dark))
+  const far = ring.map((p, n) => at([p[0] + outward[n]![0] * spread, p[1] + outward[n]![1] * spread], base + 0.00025, 0))
 
   for (let n = 0; n < ring.length; n += 1) {
     const m = (n + 1) % ring.length
@@ -851,7 +855,9 @@ export const SNAP_PROFILE: readonly (readonly [number, number])[] = [
 ]
 
 export function studShapes() {
-  const lathe = (profile: readonly (readonly [number, number])[]) => new LatheGeometry(profile.map(([r, h]) => new Vector2(r, h)), 40)
+  // Turned from the cloth up to the middle of the cap, so its faces (and normals) point out:
+  // drawn the other way a stud is inside out, and its face shows the far wall, dark (15 Dec).
+  const lathe = (profile: readonly (readonly [number, number])[]) => new LatheGeometry([...profile].reverse().map(([r, h]) => new Vector2(r, h)), 40)
   return { rivet: lathe(RIVET_PROFILE), snap: lathe(SNAP_PROFILE) }
 }
 

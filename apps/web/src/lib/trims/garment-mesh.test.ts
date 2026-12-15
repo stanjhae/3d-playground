@@ -378,5 +378,21 @@ describe('more trims on the real models (15 Dec)', () => {
     expect(dips.length).toBe(1)
     expect(studs.rivet.getAttribute('position').count).toBeGreaterThan(100)
     expect(studs.snap.getAttribute('position').count).toBeGreaterThan(100)
+
+    // Faces out: the cap's normals point up and the rim's away from the middle. Turned the
+    // other way a stud is inside out and its face shows the far wall, dark (evidence, 15 Dec).
+    for (const geometry of [studs.rivet, studs.snap]) {
+      const position = geometry.getAttribute('position')
+      const normal = geometry.getAttribute('normal')
+      let wrong = 0
+
+      for (let k = 0; k < position.count; k += 1) {
+        const r = Math.hypot(position.getX(k), position.getZ(k))
+        if (r < 0.002 && normal.getY(k) <= 0) wrong += 1
+        if (r > 0.007 && position.getX(k) * normal.getX(k) + position.getZ(k) * normal.getZ(k) <= 0) wrong += 1
+      }
+
+      expect(wrong).toBe(0)
+    }
   })
 })

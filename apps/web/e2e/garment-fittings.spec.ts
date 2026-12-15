@@ -137,7 +137,9 @@ test('trousers: belt loops round the waist, more of them and larger, saved and r
   test.setTimeout(240_000)
   const panel = await openGarment({ page, label: 'fittings-trousers', garment: /Trousers/, button: 'Create a pair of trousers' })
   const state = page.getByTestId('garment-trims-state')
-  await expect(panel.locator('[data-trim-add]')).toHaveCount(5)
+  // Pocket, button, drawstring, zip and belt loops, and since 15 Dec a patch, a rivet and a snap.
+  await expect(panel.locator('[data-trim-add]')).toHaveCount(8)
+  await expect(panel.locator('[data-trim-add="patch"], [data-trim-add="rivet"], [data-trim-add="snap"]')).toHaveCount(3)
 
   // Tapped onto the front anywhere: a set at the waist.
   const front = await boxOf(await frontSide({ page }))

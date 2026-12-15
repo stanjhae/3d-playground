@@ -257,7 +257,7 @@ test('ribbed cuffs and hem band on a tee: on, deeper, in their own colour, saved
 test('evidence: each new trim close up on a tee, from the front and three-quarters', async ({ browser }, testInfo) => {
   test.skip(!process.env.TRIMS_EVIDENCE || testInfo.project.name !== 'chromium', 'writes docs/evidence pictures on request')
   test.setTimeout(300_000)
-  const context = await browser.newContext({ viewport: { width: 1500, height: 1100 }, deviceScaleFactor: 2 })
+  const context = await browser.newContext({ viewport: { width: 1900, height: 1300 }, deviceScaleFactor: 3 })
   const page = await context.newPage()
   await openTee({ page, label: 'trims-evidence' })
 
@@ -278,9 +278,9 @@ test('evidence: each new trim close up on a tee, from the front and three-quarte
     run({ type: 'pocket', id: 'patch-2', patch: { shape: 'circle', w: 90, text: 'FLV', color: '#1f2a44' }, scale })
     place('patch', 'patch-3', 0.66, 0.38)
     run({ type: 'pocket', id: 'patch-3', patch: { w: 110, h: 50, text: 'CLUB 26', color: '#5b6340' }, scale })
-    place('rivet', 'rivet-1', 0.34, 0.68)
+    place('rivet', 'rivet-1', 0.54, 0.28)
     run({ type: 'button', id: 'rivet-1', patch: { color: '#b08d3c', size: 12 }, scale })
-    place('rivet', 'rivet-2', 0.3, 0.68)
+    place('rivet', 'rivet-2', 0.6, 0.28)
     run({ type: 'button', id: 'rivet-2', patch: { color: '#a8643a', size: 12 }, scale })
     place('snap', 'snap-1', 0.5, 0.58)
     place('snap', 'snap-2', 0.5, 0.5)
@@ -297,8 +297,8 @@ test('evidence: each new trim close up on a tee, from the front and three-quarte
   const stage = page.locator(STUDIO_STAGE)
   const shots: { name: string; panel: string; x: number; y: number; size: number }[] = [
     { name: 'patches', panel: 'front', x: 0.52, y: 0.55, size: 300 },
-    { name: 'rivets', panel: 'front', x: 0.32, y: 0.68, size: 130 },
-    { name: 'snaps', panel: 'front', x: 0.5, y: 0.54, size: 150 },
+    { name: 'rivets', panel: 'front', x: 0.57, y: 0.28, size: 120 },
+    { name: 'snaps', panel: 'front', x: 0.5, y: 0.54, size: 140 },
     { name: 'hem-band', panel: 'front', x: 0.35, y: 0.06, size: 220 },
     { name: 'cuff', panel: 'left', x: 0.5, y: 0.15, size: 220 },
   ]
@@ -314,7 +314,9 @@ test('evidence: each new trim close up on a tee, from the front and three-quarte
     await stageStill({ page })
 
     for (const shot of shots) {
-      const at = (await clothPoint({ page, panel: shot.panel, x: shot.x, y: shot.y })) ?? (shot.panel === 'left' ? await clothPoint({ page, panel: 'right', x: shot.x, y: shot.y }) : null)
+      // A cuff: whichever sleeve's end is in view (each panel's nearest point to the cuff, the closer one).
+      const found = shot.panel === 'left' ? [await clothPoint({ page, panel: 'left', x: shot.x, y: shot.y }), await clothPoint({ page, panel: 'right', x: shot.x, y: shot.y })] : [await clothPoint({ page, panel: shot.panel, x: shot.x, y: shot.y })]
+      const at = found.filter((each) => each !== null).sort((a, b) => a.distance - b.distance)[0] ?? null
       if (!at) continue
       const half = shot.size / 2
       const x = Math.max(box.x, Math.min(at.x - half, box.x + box.width - shot.size))
