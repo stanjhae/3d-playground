@@ -99,8 +99,14 @@ function leftAndRight(a: string, b: string) {
  * A mirror pair: one flipped is the other, and it's plainly a pair (the
  * shape isn't the same both ways, or the file says it's flipped, or the
  * names are a left and a right). A symmetric front and back stay two pieces.
+ * A file that marks some pieces flipped says which are mirrors: two front
+ * panels cut as mirror images but drawn each in full stay two pieces.
  */
-function mirrorPair(source: ImportedPiece, piece: ImportedPiece) {
+function mirrorPair(source: ImportedPiece, piece: ImportedPiece, marked: boolean) {
+  if (marked) {
+    return piece.mirrored && isMirrorOf(source, piece)
+  }
+
   return isMirrorOf(source, piece) && (!isCopyOf(source, piece) || piece.mirrored || leftAndRight(source.name, piece.name))
 }
 
@@ -146,10 +152,11 @@ export function readPatternFile({ name, text }: { name: string; text: string }):
   }
 
   const mirrors: Record<string, string> = {}
+  const marked = pieces.some((piece) => piece.mirrored)
 
   pieces.forEach((piece, j) => {
     for (const source of pieces.slice(0, j)) {
-      if (!mirrors[source.key] && !Object.values(mirrors).includes(piece.key) && mirrorPair(source, piece)) {
+      if (!mirrors[source.key] && !Object.values(mirrors).includes(piece.key) && mirrorPair(source, piece, marked)) {
         mirrors[piece.key] = source.key
         break
       }

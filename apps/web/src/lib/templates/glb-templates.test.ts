@@ -26,6 +26,7 @@ import { TAILORED_V1 } from './tailored'
 import { VEST_V1 } from './vest'
 import { BOMBER_V1 } from './bomber'
 import { CROP_V1 } from './crop'
+import { TRUCKER_V1 } from './trucker'
 import { DRESS_V1 } from './dress'
 import { TROUSERS_V1 } from './trousers'
 

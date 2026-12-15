@@ -60,6 +60,7 @@ export const STYLE_EASE: Readonly<Record<string, StyleEase>> = Object.freeze({
   trousers: { waist: 2, hips: 6 },
   // A blouson body gathered into a rib band at the waist.
   bomber: { chest: 16, waist: 8, sleeves: 12 },
+  trucker: { chest: 14, waist: 12, sleeves: 10 },
 })
 
 export type FitFeel = 'tight' | 'snug' | 'easy' | 'relaxed' | 'loose'

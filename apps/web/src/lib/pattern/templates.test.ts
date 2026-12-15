@@ -194,6 +194,18 @@ describe('pattern templates', () => {
           expect(extent.get(id)!.maxY, id).toBeLessThan(extent.get('front')!.minY + 0.1)
         }
       },
+      // Boxy to the hip: the yoke over its three panels, the waistband under them, cuffs at the wrists.
+      'trucker@1': (extent) => {
+        for (const panel of ['frontSideR', 'frontCentre', 'frontSideL']) {
+          expect(Math.abs(extent.get(panel)!.maxY - extent.get('frontYoke')!.minY), panel).toBeLessThan(0.03)
+          expect(Math.abs(extent.get(panel)!.minY - extent.get('bandFront')!.maxY), panel).toBeLessThan(0.03)
+        }
+        expect(extent.get('bandFront')!.minY).toBeGreaterThan(0.85)
+        expect(extent.get('bandFront')!.minY).toBeLessThan(waist)
+        for (const id of ['cuffBandR', 'cuffBandL']) {
+          expect(extent.get(id)!.maxY, id).toBeLessThan(extent.get('frontCentre')!.minY + 0.1)
+        }
+      },
       // At the waist, down to the ankle.
       'trousers@1': (extent) => {
         expect(Math.abs(extent.get('trouserFront')!.maxY - waist)).toBeLessThan(0.04)

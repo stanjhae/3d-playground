@@ -524,6 +524,7 @@ export function layoutFrames({
   aspects,
   margin = 0.15,
   gap,
+  assemble,
 }: {
   pieces: PatternPiece[]
   aspects: Record<string, number>
@@ -534,6 +535,12 @@ export function layoutFrames({
    * print or a front zip runs on across the seam.
    */
   gap?: number
+  /**
+   * Pieces cut from one (a yoke over side-by-side front panels): each group
+   * is laid as it was cut, in its pieces' own shared coordinates, as one
+   * block in the stack, so a print runs on across their seams.
+   */
+  assemble?: readonly (readonly string[])[]
 }): Record<string, PatternFrame> {
   const frames: Record<string, PatternFrame> = {}
   const drawn = new Map(pieces.filter((p) => p.outline).map((p) => [p.id, p.outline!]))
@@ -541,9 +548,23 @@ export function layoutFrames({
   const panels = [...new Set(pieces.map((p) => p.panel))]
 
   for (const panel of panels) {
-    const members = pieces.filter((p) => p.panel === panel)
-    const boxes = members.map((p) => {
-      const points = flattenOutline({ outline: outlineOf(p) }).points
+    const onPanel = pieces.filter((p) => p.panel === panel)
+    // Each block: one piece, or a group laid as it was cut (`assemble`), in the order its first piece comes.
+    const groupOf = (p: PatternPiece) => assemble?.find((group) => group.includes(p.id))
+    const members: PatternPiece[][] = []
+
+    for (const piece of onPanel) {
+      const group = groupOf(piece)
+
+      if (!group) {
+        members.push([piece])
+      } else if (!members.some((block) => block.includes(piece))) {
+        members.push(onPanel.filter((p) => group.includes(p.id)))
+      }
+    }
+
+    const boxes = members.map((block) => {
+      const points = block.flatMap((p) => flattenOutline({ outline: outlineOf(p) }).points)
       const xs = points.map(([x]) => x)
       const ys = points.map(([, y]) => y)
       return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
@@ -566,17 +587,17 @@ export function layoutFrames({
     height = round(height)
     let top = height - (height - contentHeight - between * (members.length - 1)) / 2
 
-    members.forEach((member, index) => {
+    members.forEach((block, index) => {
       const box = boxes[index]!
       const boxHeight = box.maxY - box.minY
       const originX = round(width / 2 - (box.minX + box.maxX) / 2)
       const originY = round(top - boxHeight - box.minY)
-      member.panelOrigin = [originX, originY] as Pair
+      for (const member of block) member.panelOrigin = [originX, originY] as Pair
       top -= boxHeight + between
     })
 
     // A back panel reads as if seen through the body from the front.
-    const mirrorX = members.every((p) => p.place.anchor === 'back' || p.place.anchor === 'hip-back')
+    const mirrorX = onPanel.every((p) => p.place.anchor === 'back' || p.place.anchor === 'hip-back')
     frames[panel] = { width, height, ...(mirrorX ? { mirrorX: true } : {}) }
   }
 
@@ -658,4 +679,284 @@ export function cuffs({ spec, sleeve, fabric }: { spec: BandSpec; sleeve: { piec
       { id: 'cuffUnderL', kind: 'sew', a: { piece: 'cuffBandL', from: 'bandTR', to: 'bandBR' }, b: { piece: 'cuffBandL', from: 'bandBL', to: 'bandTL' } },
     ],
   }
+}
+
+// --- Cut lines (yokes, panel seams, a drawcord channel) ----------------------
+
+
+/**
+ * A straight cut across a piece: `axis: 'y'` cuts across at height `at`
+ * (a yoke, a waist channel), `axis: 'x'` cuts down at `at` (a front panel
+ * seam). Where it crosses the outline a new point is made: for a cut
+ * across, `ids[0]` on the +x side and `ids[1]` on the −x side; for a cut
+ * down, `ids[0]` the lower and `ids[1]` the upper. A cut through an existing
+ * point keeps that point. `below` (or `left`, toward −x) and `above` (or
+ * `right`) name the two pieces.
+ */
+export type PieceCut = {
+  piece: string
+  axis: 'x' | 'y'
+  at: number
+  ids: [string, string]
+  /** The low side's piece (below a cut across, −x of a cut down) and the high side's: id and label. */
+  low: { id: string; label: string }
+  high: { id: string; label: string }
+}
+
+const ON_LINE_MM = 0.5
+
+type Ring = { points: PatternPoint[]; cuts: number[] }
+
+/** The outline with the cut's crossing points inserted, and their places in it. */
+function ringWithCut(outline: readonly PatternPoint[], { axis, at, ids }: PieceCut): Ring {
+  const value = (p: PatternPoint) => (axis === 'y' ? p.y : p.x)
+  const side = (p: PatternPoint) => (Math.abs(value(p) - at) <= ON_LINE_MM ? 0 : value(p) < at ? -1 : 1)
+  const points: PatternPoint[] = []
+  const cuts: number[] = []
+
+  outline.forEach((p, index) => {
+    if (side(p) === 0) {
+      cuts.push(points.length)
+    }
+
+    points.push({ ...p })
+
+    const next = outline[(index + 1) % outline.length]!
+
+    if (side(p) * side(next) < 0) {
+      if (p.ho || next.hi) {
+        throw new Error(`A cut at ${axis} = ${at} crosses a curved edge (${p.id} to ${next.id})`)
+      }
+
+      const t = (at - value(p)) / (value(next) - value(p))
+      const x = p.x + (next.x - p.x) * t
+      const y = p.y + (next.y - p.y) * t
+      cuts.push(points.length)
+      points.push(point('', x, y))
+    }
+  })
+
+  if (cuts.length !== 2) {
+    throw new Error(`A cut at ${axis} = ${at} must cross the outline twice; it crosses ${cuts.length} times`)
+  }
+
+  // Name the new crossings by where they are.
+  const [i, j] = cuts as [number, number]
+  const [a, b] = [points[i]!, points[j]!]
+  const aFirst = axis === 'y' ? a.x > b.x : a.y < b.y
+
+  for (const [index, id] of [
+    [i, aFirst ? ids[0] : ids[1]],
+    [j, aFirst ? ids[1] : ids[0]],
+  ] as const) {
+    if (points[index]!.id === '') {
+      points[index]!.id = id
+    }
+  }
+
+  return { points, cuts }
+}
+
+/** The ring's points from index `from` to `to`, counter-clockwise, ends included. */
+function ringSpan(points: readonly PatternPoint[], from: number, to: number) {
+  const out: PatternPoint[] = []
+
+  for (let k = from; ; k = (k + 1) % points.length) {
+    out.push({ ...points[k]! })
+
+    if (k === to) {
+      return out
+    }
+  }
+}
+
+/** A cut piece's outline: its first and last points meet the straight cut edge, so they lose the handles that faced it. */
+function cutOutline(span: PatternPoint[]) {
+  const first = span[0]!
+  const last = span[span.length - 1]!
+  delete first.hi
+  delete last.ho
+  delete first.k
+  delete last.k
+  return span
+}
+
+type SideRun = { piece: string; from: string; to: string }
+
+/** A run on the cut piece, as runs on the pieces it became (in order). */
+function splitRun(run: SideRun, ring: readonly PatternPoint[], owners: Map<string, string[]>): SideRun[] {
+  const start = ring.findIndex((p) => p.id === run.from)
+  const end = ring.findIndex((p) => p.id === run.to)
+
+  if (start < 0 || end < 0) {
+    throw new Error(`A seam names a point the piece lacks: ${run.piece} ${run.from} to ${run.to}`)
+  }
+
+  const ownerOf = (a: string, b: string) => {
+    for (const [piece, ids] of owners) {
+      const k = ids.indexOf(a)
+      if (k >= 0 && ids[(k + 1) % ids.length] === b) return piece
+    }
+    throw new Error(`No piece holds the edge ${a} to ${b} after the cut`)
+  }
+  const parts: SideRun[] = []
+
+  for (let k = start; k !== end; k = (k + 1) % ring.length) {
+    const a = ring[k]!.id
+    const b = ring[(k + 1) % ring.length]!.id
+    const piece = ownerOf(a, b)
+    const last = parts[parts.length - 1]
+
+    if (last && last.piece === piece) {
+      last.to = b
+    } else {
+      parts.push({ piece, from: a, to: b })
+    }
+  }
+
+  return parts
+}
+
+/**
+ * Cuts a piece in two along a straight line, and re-routes every seam that
+ * ran along it: a run now on one piece names it, a run over both becomes a
+ * chain (or, when both sides of a seam were cut, one seam per stretch), and
+ * the two pieces are sewn along the cut.
+ */
+export function cutPiece({ pieces, seams, cut }: { pieces: PatternPiece[]; seams: PatternSeam[]; cut: PieceCut }): Part {
+  const host = pieces.find((p) => p.id === cut.piece)
+
+  if (!host?.outline) {
+    throw new Error(`No drawn piece ${cut.piece} to cut`)
+  }
+
+  const { points, cuts } = ringWithCut(host.outline, cut)
+  const [i, j] = cuts as [number, number]
+  const spanA = cutOutline(ringSpan(points, i, j))
+  const spanB = cutOutline(ringSpan(points, j, i))
+  // The low side's span holds a point below (or left of) the line.
+  const low = (span: PatternPoint[]) => span.some((p) => (cut.axis === 'y' ? p.y : p.x) < cut.at - ON_LINE_MM)
+  const [lowSpan, highSpan] = low(spanA) ? [spanA, spanB] : [spanB, spanA]
+  // A crossing made on an edge between two points of a role (a cut through the hem) is that role's too.
+  const roles = Object.fromEntries(
+    Object.entries(host.roles ?? {}).map(([role, ids]) => {
+      const set = new Set(ids ?? [])
+      const added = cuts.flatMap((index) => {
+        const made = points[index]!
+        const before = points[(index - 1 + points.length) % points.length]!
+        const after = points[(index + 1) % points.length]!
+        const isNew = !host.outline!.some((p) => p.id === made.id)
+        return isNew && set.has(before.id) && set.has(after.id) ? [made.id] : []
+      })
+      return [role, [...(ids ?? []), ...added]]
+    }),
+  )
+  const rolesFor = (outline: PatternPoint[]) => {
+    const has = new Set(outline.map((p) => p.id))
+    const kept = Object.entries(roles).flatMap(([role, ids]) => {
+      const left = ids.filter((id) => has.has(id))
+      return left.length > 0 ? [[role, left] as const] : []
+    })
+    return Object.fromEntries(kept) as PatternPiece['roles']
+  }
+  const made = [
+    { ...host, id: cut.low.id, label: cut.low.label, outline: lowSpan, roles: rolesFor(lowSpan) },
+    { ...host, id: cut.high.id, label: cut.high.label, outline: highSpan, roles: rolesFor(highSpan) },
+  ]
+  const owners = new Map(made.map((p) => [p.id, p.outline.map((q) => q.id)]))
+  const split = (side: SideRun) => (side.piece === host.id ? splitRun(side, points, owners) : [side])
+  const out: PatternSeam[] = []
+
+  for (const seam of seams) {
+    const a = split(seam.a)
+    const run = [seam.b, ...(seam.chain ?? [])].flatMap(split)
+
+    if (a.length === 1) {
+      out.push({ ...seam, a: a[0]!, b: run[0]!, ...(run.length > 1 ? { chain: run.slice(1) } : {}) })
+    } else if (run.length === 1) {
+      // `a` must be one run: the other side, still whole, takes its place.
+      const { chain: _chain, ...rest } = seam
+      out.push({ ...rest, a: run[0]!, b: a[0]!, chain: a.slice(1) })
+    } else if (run.length === a.length && seam.ease === undefined) {
+      // Both sides cut at the same line (side seams across a channel): stretch by stretch, `a` running against `b`.
+      a.forEach((part, k) => {
+        const { chain: _chain, ...rest } = seam
+        out.push({ ...rest, id: k === 0 ? seam.id : `${seam.id}${k + 1}`, a: part, b: run[run.length - 1 - k]! })
+      })
+    } else {
+      throw new Error(`Seam ${seam.id} runs over the cut on both sides unevenly`)
+    }
+  }
+
+  const ends = [lowSpan[0]!.id, lowSpan[lowSpan.length - 1]!.id]
+  out.push({
+    id: `${cut.low.id}-${cut.high.id}`,
+    kind: 'sew',
+    a: { piece: cut.low.id, from: ends[1]!, to: ends[0]! },
+    b: { piece: cut.high.id, from: ends[0]!, to: ends[1]! },
+  })
+
+  return { pieces: pieces.flatMap((p) => (p.id === host.id ? made : [p])), seams: out }
+}
+
+/**
+ * Pieces cut from one (`cutPiece`) joined back into the outline they were
+ * cut from: the cut points keep their ids on both sides, so every edge
+ * the pieces share runs once each way and drops out; what is left, walked
+ * round, is the whole. Null unless the pieces share one placement and
+ * their outer edges close into a single ring.
+ */
+export function joinCutPieces(pieces: readonly PatternPiece[]): PatternPoint[] | null {
+  const drawn = pieces.filter((piece) => piece.outline)
+
+  if (drawn.length < 2 || new Set(drawn.map((piece) => JSON.stringify([piece.panel, piece.place]))).size !== 1) {
+    return null
+  }
+
+  // A straight edge another piece's point lies on (a yoke's foot where the panel seams meet it) is split there first.
+  const all = drawn.flatMap((piece) => piece.outline!)
+  const edges = drawn.flatMap((piece) =>
+    piece.outline!.flatMap((a, index) => {
+      const b = piece.outline![(index + 1) % piece.outline!.length]!
+
+      if (a.ho || b.hi) {
+        return [{ a, b }]
+      }
+
+      const length = Math.hypot(b.x - a.x, b.y - a.y)
+      const on = all
+        .filter((p) => p.id !== a.id && p.id !== b.id)
+        .map((p) => ({ p, t: ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (length * length) }))
+        .filter(({ p, t }) => t > 0 && t < 1 && Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length <= ON_LINE_MM)
+        .sort((u, v) => u.t - v.t)
+        .filter(({ p }, k, list) => list.findIndex((other) => other.p.id === p.id) === k)
+      const stops = [a, ...on.map(({ p }) => ({ id: p.id, x: p.x, y: p.y }) as PatternPoint), b]
+      return stops.slice(1).map((stop, k) => ({ a: stops[k]!, b: stop }))
+    }),
+  )
+  const inner = new Set(edges.map(({ a, b }) => `${a.id}>${b.id}`))
+  const outer = edges.filter(({ a, b }) => !inner.has(`${b.id}>${a.id}`))
+  const next = new Map(outer.map((edge) => [edge.a.id, edge]))
+
+  if (next.size !== outer.length) {
+    return null
+  }
+
+  const ring: PatternPoint[] = []
+  let edge = outer[0]!
+
+  for (let step = 0; step < outer.length; step += 1) {
+    const incoming = outer.find((other) => other.b.id === edge.a.id)
+    const { hi: _hi, ho: _ho, ...point } = edge.a
+    ring.push({ ...point, ...(incoming?.b.hi ? { hi: incoming.b.hi } : {}), ...(edge.a.ho ? { ho: edge.a.ho } : {}) })
+    const following = next.get(edge.b.id)
+
+    if (!following) {
+      return null
+    }
+
+    edge = following
+  }
+
+  return edge === outer[0] ? ring : null
 }

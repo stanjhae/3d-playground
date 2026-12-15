@@ -317,6 +317,15 @@ export const GARMENTS: readonly GarmentEntry[] = [
       licenseHref: 'https://creativecommons.org/licenses/by/4.0/',
     },
   },
+  // Its collar, buttons, chest pockets and waistband tabs are start trims, as the bomber's are.
+  {
+    id: 'trucker',
+    label: 'Trucker jacket',
+    longLabel: 'Denim trucker jacket',
+    src: '/models/trucker.glb',
+    parts: partsNamed({ ids: ['body'] }),
+    rail: true,
+  },
   {
     id: 'jacket',
     label: 'Jacket',

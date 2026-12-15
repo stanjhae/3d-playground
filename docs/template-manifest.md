@@ -217,6 +217,7 @@ Each garment's current template version has a **pattern template**: the sewing p
 | `vest@1` | A sleeveless front and back, cut deep under the arm, with a V front (woven) |
 | `crop@1` | Front, back, two short sleeves; the hem about 80 mm above the waist (jersey) |
 | `bomber@1` | Front, back, two long sleeves (woven), a rib hem band front and back, gathered onto the body's hem, and two rib cuffs (jersey). The band is laid in the body's frame right under it, each cuff in its sleeve's |
+| `trucker@1` | Front cut into a chest yoke and centre and side panels, back, two long sleeves, a waistband front and back and two cuffs (denim). The yoke, panels and band are laid as one front, each cuff under its sleeve |
 | `dress@1` | A bodice to the waist (woven), sewn there to a flared two-piece skirt (satin). The bodice's hem is the waist seam (role `waist`), so hem edits act on the skirt |
 | `trousers@1` | A front and a back across both legs, full length, at the waist (woven). **Shorts** are a length preset of the same pattern (below) |
 

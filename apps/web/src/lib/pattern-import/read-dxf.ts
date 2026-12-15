@@ -344,7 +344,8 @@ function pieceFrom({ gathered, fallbackName, ownFrame, mirrored }: { gathered: G
     notches: orientedNotches,
     quantity: quantityFrom(texts.filter(({ text }) => /^\s*quantity\s*:/i.test(text)).map(({ text }) => text)),
     material: keyword(texts, 'Material'),
-    mirrored,
+    // Our own export notes the mirror of a pair it drew as two pieces ("Cut 1, mirror of Right sleeve").
+    mirrored: mirrored || texts.some(({ text }) => /^\s*cut \d+, mirror of /i.test(text)),
     seamHints,
     allowanceMm: allowance === null ? null : Math.round(allowance * 10) / 10,
     ownFrame,

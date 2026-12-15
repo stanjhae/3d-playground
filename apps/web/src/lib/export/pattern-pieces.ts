@@ -593,10 +593,8 @@ export function exportPieces({
     }
 
     pattern.seams.forEach((seam, index) => {
-      for (const [side, other] of [
-        [seam.a, seam.b],
-        [seam.b, seam.a],
-      ] as const) {
+      // A chained seam's later stretches are labelled too, each against the whole other side.
+      for (const [side, other] of [[seam.a, seam.b] as const, [seam.b, seam.a] as const, ...(seam.chain ?? []).map((link) => [link, seam.a] as const)]) {
         if (side.piece !== piece.id) {
           continue
         }
@@ -612,7 +610,8 @@ export function exportPieces({
         seams.push({
           seamId: seam.id,
           label: seamLabel(index),
-          joins: labels.get(other.piece) ?? other.piece,
+          // A seam chained over several pieces (a yoke over three front panels) names them all from the whole side.
+          joins: (side === seam.a && seam.chain ? [seam.b, ...seam.chain] : [other]).map((entry) => labels.get(entry.piece) ?? entry.piece).join(' then '),
           lengthMm: polylineLength(run),
           labelAt: [middle.at[0] - middle.out[0] * inset, middle.at[1] - middle.out[1] * inset],
           run,

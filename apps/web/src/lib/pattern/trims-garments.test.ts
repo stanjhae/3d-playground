@@ -74,7 +74,7 @@ describe('the dresses take buttons, not pockets', () => {
   })
 
   test('everything else still takes them', () => {
-    for (const templateId of ['hoodie', 'coat', 'bomber', 'suit', 'tailored', 'mixed', 'vest', 'crop', 'trousers']) {
+    for (const templateId of ['hoodie', 'coat', 'bomber', 'trucker', 'suit', 'tailored', 'mixed', 'vest', 'crop', 'trousers']) {
       expect(takesPockets({ pattern: template(templateId) })).toBe(true)
     }
   })

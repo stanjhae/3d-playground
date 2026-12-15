@@ -93,6 +93,18 @@ export function FormGlyph({
     )
   }
 
+  if (garmentId === 'trucker') {
+    // Pointed collar, a boxy body to a waistband, chest pockets either side of the button front.
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
+        <path
+          fillRule="evenodd"
+          d="M17 7 L24 13 L31 7 L37 11 L42 36 L37 37 L33 20 L33 37 L15 37 L15 20 L11 37 L6 36 L11 11 Z M15 37 L33 37 L33 41 L15 41 Z M16.5 17 L21.5 17 L21.5 22 L16.5 22 Z M26.5 17 L31.5 17 L31.5 22 L26.5 22 Z M23.4 13 L24.6 13 L24.6 41 L23.4 41 Z"
+        />
+      </svg>
+    )
+  }
+
   if (garmentId === 'trousers') {
     return (
       <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
