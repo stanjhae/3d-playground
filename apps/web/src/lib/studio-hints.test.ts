@@ -23,9 +23,11 @@ import {
 const KEYS = /⌘|Ctrl|\bShift\b|\bAlt\b|\bEsc\b|\bEnter\b|[Aa]rrow keys|Delete key|press [A-Z]\b|[Cc]lick|[Mm]ouse|right button/
 
 describe('the guided first run (12 Dec)', () => {
-  test('Next walks the tools in design order, ending at Publish', () => {
-    expect(designOrder({ trims: true })).toEqual(['garment', 'cloth', 'draw', 'text', 'graphics', 'trims', 'publish'])
-    expect(designOrder({ trims: false })).toEqual(['garment', 'cloth', 'draw', 'text', 'graphics', 'publish'])
+  test('Next walks every tool in the phone bar’s order, Upload included, ending at Publish (15 Dec)', () => {
+    expect(designOrder({ trims: true })).toEqual(['garment', 'cloth', 'draw', 'text', 'graphics', 'upload', 'trims', 'publish'])
+    expect(designOrder({ trims: false })).toEqual(['garment', 'cloth', 'draw', 'text', 'graphics', 'upload', 'publish'])
+    // The bar's own order (`phoneBarEntries`), which is `STUDIO_TOOL_IDS`.
+    expect(designOrder({ trims: true })).toEqual(STUDIO_TOOL_IDS)
 
     const walk = (trims: boolean) => {
       const seen: string[] = ['garment']
@@ -42,9 +44,20 @@ describe('the guided first run (12 Dec)', () => {
     expect(nextStudioTool({ from: 'publish', trims: true })).toBeNull()
   })
 
-  test('from Upload, off the walk, Next goes on as from Graphics', () => {
+  test('Graphics goes on to Upload, and Upload to Pockets & buttons (or Publish without trims)', () => {
+    expect(nextStudioTool({ from: 'graphics', trims: true })).toBe('upload')
     expect(nextStudioTool({ from: 'upload', trims: true })).toBe('trims')
     expect(nextStudioTool({ from: 'upload', trims: false })).toBe('publish')
+    // Pockets & buttons opened with trims off (an old link) goes on as Upload does.
+    expect(nextStudioTool({ from: 'trims', trims: false })).toBe('publish')
+  })
+
+  test('Upload says how to go on without a picture', () => {
+    for (const touch of [true, false]) {
+      const empty = toolEmptyState({ tool: 'upload', touch })
+      expect(empty).toContain('Upload image')
+      expect(empty).toContain('No picture to hand? Press Next')
+    }
   })
 
   test('Next names the tool it opens, as the rail does', () => {
