@@ -256,7 +256,19 @@ export type CanonicalTextLayer = LayerCommon &
     tracking?: number
     /** A line round each letter, under its fill; `width` in ems (`TEXT_OUTLINE_WIDTH`). */
     outline?: { color: Color; width: number }
+    /** Set in the face's bold (`text-face-catalogue.ts`); left out when regular. */
+    bold?: true
+    /** Set in italic: the face's own, or slanted where it has none; left out when upright. */
+    italic?: true
+    /** A line under each line of the word; left out when there is none. */
+    underline?: true
+    /** How the lines of a word line up with each other; left out when centred. */
+    align?: 'left' | 'right'
   }
+
+/** How the lines of a word line up; centred is the default, and left out. */
+export type TextAlign = 'left' | 'centre' | 'right'
+export const TEXT_ALIGNS: readonly TextAlign[] = ['left', 'centre', 'right']
 
 /** What a `fill` layer repeats: an uploaded image, or stripes or a check. */
 export type FillSource =
@@ -1095,7 +1107,7 @@ export const TEXT_OUTLINE_WIDTH = { min: 0.02, max: 0.2 } as const
 const LAYER_OPTIONAL_FIELDS: Record<CanonicalLayerKind, readonly string[]> = {
   paint: ['name', 'locked'],
   image: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'saturation', 'group', 'recolor'],
-  text: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'curve', 'group', 'tracking', 'outline'],
+  text: ['name', 'locked', 'flipX', 'flipY', 'scaleY', 'curve', 'group', 'tracking', 'outline', 'bold', 'italic', 'underline', 'align'],
   fill: ['name', 'locked', 'offsetX', 'offsetY'],
 }
 
@@ -1175,6 +1187,17 @@ function checkLayer({
     if (value.tracking === 0) {
       report({ context, path: `${path}.tracking`, message: 'equal to 0; leave it out' })
     }
+  }
+
+  // One form per look: a style that is off, or centred lines, leave the field out.
+  for (const flag of ['bold', 'italic', 'underline'] as const) {
+    if (kind === 'text' && flag in value && value[flag] !== true) {
+      report({ context, path: `${path}.${flag}`, message: 'expected true; leave it out when off' })
+    }
+  }
+
+  if (kind === 'text' && 'align' in value && value.align !== 'left' && value.align !== 'right') {
+    report({ context, path: `${path}.align`, message: "expected 'left' or 'right'; leave it out when centred" })
   }
 
   if (kind === 'text' && 'outline' in value) {

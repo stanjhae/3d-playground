@@ -58,6 +58,11 @@ export function unsupportedCharacters({
   const missing = new Set<string>()
 
   for (const character of graphemes({ text: text.normalize('NFC') })) {
+    // A line break (Shift + Enter) is no glyph: every face takes it.
+    if (character === '\n') {
+      continue
+    }
+
     for (const symbol of character) {
       if (!faceCovers({ face, codePoint: symbol.codePointAt(0)! })) {
         missing.add(character)

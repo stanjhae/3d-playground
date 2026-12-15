@@ -44,7 +44,15 @@ export type LayerPatch = {
   outline?: { color: string; width: number } | null
   /** A library graphic's colour swaps, original to new, whole; null gives it its own colours back. */
   recolor?: Record<string, string> | null
+  /** A word's bold, italic and underline; false takes it off. */
+  bold?: boolean
+  italic?: boolean
+  underline?: boolean
+  /** How a word's lines line up; 'centre' is the default. */
+  align?: TextAlign
 }
+import type { TextAlign } from './canonical-document.ts'
+import { applyTextStylePatch } from './text-style.ts'
 import type { MaterialOverride } from './design-schema'
 import { normalizeRecolor } from './svg-recolor'
 
@@ -309,6 +317,8 @@ function applyToDocument({
         } else if (command.patch.outline !== undefined) {
           layer.outline = { ...command.patch.outline }
         }
+
+        applyTextStylePatch({ layer, patch: command.patch })
 
         if (command.patch.content !== undefined) {
           layer.content = command.patch.content

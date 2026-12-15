@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
+import { faceTakes } from './TextStyleRow'
 import { Pencil, Search } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
@@ -270,6 +271,27 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
           group: 'Selected item',
           keywords: ['letter spacing', 'tracking', 'reset', 'normal'],
           run: () => state.updateLayer({ layerId: item.id, patch: { tracking: 0 } }),
+        })
+      }
+
+      // Bold, italic and underline (client mockups, 11 Dec), where the face draws them.
+      const takes = faceTakes({ face: item.face })
+
+      for (const [flag, word, can] of [
+        ['bold', 'bold', takes.bold],
+        ['italic', 'italic', takes.italic],
+        ['underline', 'underlined', true],
+      ] as const) {
+        if (!can) {
+          continue
+        }
+
+        commands.push({
+          id: `style-${flag}`,
+          label: item[flag] ? `Make ${name} not ${word}` : `Make ${name} ${word}`,
+          group: 'Selected item',
+          keywords: [flag, 'style', 'text', 'font'],
+          run: () => state.updateLayer({ layerId: item.id, patch: { [flag]: !item[flag] } }),
         })
       }
     }
