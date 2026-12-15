@@ -76,8 +76,8 @@ export function MoreTrimGroups({ add, placing, fullPockets, fullButtons }: { add
 
   return (
     <>
-      <OptionGroup id="trims.patch" title="Patches" summary={count(patches, 'patch', 'patches')}>
-        {addButton('patch', 'Add patch', fullPockets)}
+      <OptionGroup id="trims.patch" title="Sewn-on patches" summary={count(patches, 'patch', 'patches')}>
+        {addButton('patch', 'Add sewn-on patch', fullPockets)}
         <p className={chromeMutedClass()}>Sewn on all round, in its own cloth: a rectangle, circle or shield, with words or a graphic.</p>
       </OptionGroup>
       <OptionGroup id="trims.stud" title="Rivets & snaps" summary={`${count(rivets, 'rivet')}, ${count(snaps, 'snap')}`}>
