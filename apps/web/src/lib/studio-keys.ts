@@ -136,6 +136,42 @@ const RESIZE_ARROWS: Record<string, 1 | -1> = {
   ArrowLeft: -1,
 }
 
+/**
+ * ⌘B, ⌘I and ⌘U: bold, italic and underline for the picked word, or for the
+ * next word with the Text tool out (client mockups, 11 Dec). Taken in the
+ * word's own text boxes too, where they mean nothing else; not in other
+ * fields, nor in a dialog. Desktop only: the caller doesn't listen on touch.
+ */
+export function textStyleKeyAction({
+  key,
+  shiftKey = false,
+  metaKey = false,
+  ctrlKey = false,
+  altKey = false,
+  target = null,
+}: {
+  key: string
+  shiftKey?: boolean
+  metaKey?: boolean
+  ctrlKey?: boolean
+  altKey?: boolean
+  target?: unknown
+}): 'bold' | 'italic' | 'underline' | null {
+  if (!(metaKey || ctrlKey) || altKey || shiftKey || inDialog({ target })) {
+    return null
+  }
+
+  const node = target as NonNullable<KeyTarget> | null
+  const wordField = Boolean(node && typeof node.closest === 'function' && node.closest('[data-type-field]'))
+
+  if (isTypingTarget({ target }) && !wordField) {
+    return null
+  }
+
+  const lower = key.toLowerCase()
+  return lower === 'b' ? 'bold' : lower === 'i' ? 'italic' : lower === 'u' ? 'underline' : null
+}
+
 export function studioKeyAction({
   key,
   shiftKey = false,
@@ -387,6 +423,7 @@ export function studioKeyList({ mod = MOD }: { mod?: string } = {}) {
     { keys: `${mod} + ] or ${mod} + [`, does: 'Bring the selected item forward, or send it back' },
     { keys: `Shift + ${mod} + ] or [`, does: 'Bring it to the front, or send it to the back' },
     { keys: `${mod} + L`, does: 'Lock the selected item, or unlock it' },
+    { keys: `${mod} + B, ${mod} + I or ${mod} + U`, does: 'Bold, italic or underline for the selected word, or the next one you add' },
     { keys: '+ or −', does: 'Zoom the active flat side in or out' },
     { keys: '0', does: 'Fit the active flat side' },
     { keys: `${mod} + scroll, or pinch`, does: 'Zoom a flat side where the pointer is' },

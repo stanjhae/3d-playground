@@ -7,6 +7,12 @@
 - **A new bomber design starts with its front zip** as an ordinary trim (where trims are on, as on beta): recolour, move or remove it like any other. Other garments start bare, as before.
 - **Not yet on the bomber:** the Shape sliders (length, width, sleeves), which need the sleeves told apart from the body on a one-piece baked model.
 
+### Added (client mockups, 11 Dec: text styles)
+- **Bold, Italic, Underline and line alignment for text:** a row of toggles under Style in the Text panel and in the selected item's panel, one undo step each, and ⌘B / ⌘I / ⌘U on a desktop. Set with nothing picked, they apply to the next word added. They are saved with the design and show the same on the flat side, the 3D garment, the share page, Virtual shoot, the exported sheet and the tech pack's spec.
+- **Each font's own bold and italic** where it has one (Serif, Sans, Slab and Condensed have a heavier weight; Serif and Mono a true italic). Sans, Slab and Condensed lean their letters for italic. Mono is already at its heaviest, and Script, Marker and Gothic come in one weight and style, so those buttons are off for them, with the reason beside them.
+- **Words on more than one line:** Shift + Enter (Return on a phone) starts a new line, up to four, in the Text box, the selected item's Text box and when editing on the garment. Left, centre and right line the lines up; arcs and letter spacing work with every line and style.
+- Designs saved before keep their look exactly: nothing about a word changes until a style is set.
+
 ### Fixed (rough edges before the reply to the client, 15 Dec)
 - **The garment fills a short phone's stage, the same size on every tool:** the Flat view / 3D view switch moved from over the top of the stage to the head of the tool panel, and the camera views now show under the stage on Garment and Colour & fabric too. At 392 x 850 the tee went from 70% of the stage's height on Draw (90% on Garment) to 90% on every tool; at 360 x 640 from 67% to 90%.
 - **The Draw and Tap to place notes never cover the garment:** on a phone the Draw note is a line under the Flat / 3D switch at the head of the tool panel (Tap to place's is already in the Text panel); at laptop width both sit in the camera bar's own space, so the garment is framed clear of them.

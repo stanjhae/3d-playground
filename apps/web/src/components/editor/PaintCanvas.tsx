@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react'
+import { useTouchFirst } from '../../lib/viewport'
 import { retryableLazy } from '../../lib/retryable-lazy'
 import { ToolSuspense } from '../ui/ToolBoundary'
 import { forgetFailedModel } from '../scene/forget-failed-model'
@@ -73,6 +74,7 @@ import { useStudioWide } from '../../lib/viewport'
 import { useStudioMode } from '../../lib/studio-mode'
 import { RadioGroup } from '../ui/RadioGroup'
 import { CANONICAL_LIMITS } from '../../lib/canonical-document'
+import { TEXT_MAX_LINES, tidyTextContent } from '../../lib/text-style'
 import {
   type FramePoint,
   type PanelView,
@@ -537,6 +539,8 @@ function WordOnCloth({
     width: canvasWidth,
     height: canvasHeight,
   })
+  // A phone keyboard has no Shift + Enter: there Return breaks a line and leaving the box commits.
+  const touch = useTouchFirst()
 
   return (
     <label
@@ -544,19 +548,21 @@ function WordOnCloth({
       style={{
         left: `${(frame.x / canvasWidth) * 100}%`,
         top: `${(frame.y / canvasHeight) * 100}%`,
-        width: wordEditorWidth({ frameShare: frame.width / canvasWidth, length: draftWord.length }),
+        width: wordEditorWidth({ frameShare: frame.width / canvasWidth, length: Math.max(...draftWord.split('\n').map((line) => line.length)) }),
         transform: `translate(-50%, -50%) rotate(${-layer.rotation}rad)`,
       }}
     >
       <span className="sr-only">{HOUSE_COPY.type}</span>
-      <input
+      <textarea
         autoFocus
         // The whole word is selected to start: typing replaces it, an arrow key keeps it.
         onFocus={(event) => event.currentTarget.select()}
         value={draftWord}
+        // A word broken onto lines (Shift + Enter) keeps them here.
+        rows={Math.min(TEXT_MAX_LINES, draftWord.split('\n').length)}
         maxLength={CANONICAL_LIMITS.textLength}
         onChange={(event) => {
-          setDraftWord(event.target.value)
+          setDraftWord(event.target.value.split('\n').slice(0, TEXT_MAX_LINES).join('\n'))
         }}
         onBlur={() => {
           if (
@@ -573,8 +579,8 @@ function WordOnCloth({
           onClose()
         }}
         onKeyDown={(event) => {
-          // Leaving the box commits the word.
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          // Leaving the box commits the word; Shift + Enter starts a new line.
+          if (event.key === 'Enter' && !event.shiftKey && !touch && !event.nativeEvent.isComposing) {
             event.preventDefault()
             event.currentTarget.blur()
             return
@@ -587,7 +593,7 @@ function WordOnCloth({
           event.preventDefault()
           onClose()
         }}
-        className="min-h-11 w-full border border-flv-accent bg-white px-3 text-flv-ink"
+        className="block min-h-11 w-full resize-none border border-flv-accent bg-white px-3 py-2.5 leading-5 text-flv-ink"
       />
     </label>
   )
@@ -1976,7 +1982,8 @@ function PaintSurface({
             onCommit={({ content }: { content: string }) => {
               updateLayer({
                 layerId: selected.id,
-                patch: { content },
+                // Blank lines and spaces round the lines go; one line is left as typed.
+                patch: { content: content.includes('\n') ? tidyTextContent(content) : content },
               })
             }}
           />
