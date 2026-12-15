@@ -3,6 +3,16 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 15 Dec 2026: the phone stage's chrome moves off the stage; Next walks Upload; pocket type before Add pocket
+
+**Decided by:** the owner's pass over the known rough edges before replying to the client (feedback of 11 Dec, the client's mockups). Before and after: [evidence/panel-rough-edges/](evidence/panel-rough-edges/).
+
+- **Nothing sits over a phone's stage on Design but the camera views under it.** The Flat view / 3D view switch heads the tool panel instead of the stage's top, and the Draw note is one line under it (`StageNote`, `CameraPresetBar.tsx`); the 13 Dec entry left both as the reason the garment was smaller on the design tools and the notes covered its hem. The camera views show on Garment and Colour & fabric too, so the stage is the same height on every tool. Measured with the stage's own hit test (`e2e/panel-rough-edges.spec.ts`): the tee fills 90% of the stage's height on every tool at 392 x 850 and at 360 x 640 (was 70% and 67% on the design tools). The cost is panel room: the switch and the note take about 70 px of the tool sheet on the design tools; on a 640 px screen the Draw panel's title still shows under them.
+- **At lg the notes stay with the camera bar but in its flow,** so the bar's box (`data-stage-overlay`) includes them and the garment is framed above them. Text's Tap to place note is not repeated at the head of a phone's panel: the Text panel already says it under Tap to place.
+- **Upload is on Next's walk** (reverses the 12 Dec choice to leave it off): Next follows the phone bar's order, every tool in it. Upload's empty state says how to go on without a picture ("No picture to hand? Press Next to go on.").
+- **The pocket type is chosen first, by picture** (client mockup): Patch, Chest, Cargo with flap, Woven label, a radio group in the shared choice look (`PocketTypePicker`, `TrimPresets.tsx`). Choosing places nothing; Add pocket adds the chosen type, by a tap on the garment or straight onto the side being worked on from the keyboard. The type is kept while the panel is open and starts at Patch. The woven label is one of the four because the code makes it as a pocket; its button reads Add label.
+- **Edit sketch and Pattern under the garment on the Garment step** (client mockup) surface the existing entry points rather than add new ones (`GarmentActions`, `garment-actions.ts`): each asks its entry point (`SketchRailEntry`, `PatternSwitch`) to do what its own control does, and a guest's folded "shape" section opens for it. Edit sketch shows only when this browser holds the design's sketch (the sketch is kept per browser, as before); Pattern only where Pattern is offered (`usePatternAvailable`).
+
 ## 15 Dec 2026: sketched hems hang level at the seams; the round body's torso seams bend
 
 **Decided by:** review of the round drape's side views (14 Dec evidence).

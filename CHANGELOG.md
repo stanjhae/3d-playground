@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed (rough edges before the reply to the client, 15 Dec)
+- **The garment fills a short phone's stage, the same size on every tool:** the Flat view / 3D view switch moved from over the top of the stage to the head of the tool panel, and the camera views now show under the stage on Garment and Colour & fabric too. At 392 x 850 the tee went from 70% of the stage's height on Draw (90% on Garment) to 90% on every tool; at 360 x 640 from 67% to 90%.
+- **The Draw and Tap to place notes never cover the garment:** on a phone the Draw note is a line under the Flat / 3D switch at the head of the tool panel (Tap to place's is already in the Text panel); at laptop width both sit in the camera bar's own space, so the garment is framed clear of them.
+- **Next walks every tool in the bar's order, Upload included:** Graphics, then Upload, then Pockets & buttons. With no picture to hand, Upload says "No picture to hand? Press Next to go on."
+- **The Publish panel has the same bold title as every other panel.**
+- **Pick the pocket type before Add pocket (client mockup):** Patch, Chest, Cargo with flap and Woven label, as small pictures in the shared choice style; Add pocket adds the one chosen (Add label for the woven label). They replace the "Ready-made" row under Add pocket.
+- **Edit sketch and Pattern are two buttons under the garment on the Garment step (client mockup):** Edit sketch only for a garment drawn as a sketch, Pattern only where the garment has pattern pieces. Each does what its entry point further down already does: Edit sketch opens the sketch, Pattern turns Pattern on (asking first where the garment is rebuilt) and shows the editor.
+- Before and after at 392 x 850, 360 x 640 and 1366 wide: `docs/evidence/panel-rough-edges/`.
+
 ### Fixed (review of the round drape, 15 Dec)
 - **A drawn skirt's, dress's, shorts' or trousers' hem no longer drops to a point at the side seam:** the hem is curved to meet each seam square, as a pattern cutter would, so it hangs level all round. Only new drawings change; a saved design keeps its pattern.
 - **A boxy tee's side seam no longer shows as a hard line down the side,** and a shorts leg hangs round rather than as a flat slab pointed at its seams, on the round body: the cloth bends across a seam as it does either side of it.
