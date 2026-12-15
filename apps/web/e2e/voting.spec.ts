@@ -223,6 +223,12 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
   // Signed out: it's there, needing votes, with no Vote button and a way to sign in.
   const visitorContext = await browser.newContext()
   const visitor = await visitorContext.newPage()
+  const feedReads: string[] = []
+  visitor.on('request', (request) => {
+    const url = new URL(request.url())
+    // The first page only: "Load more" reads later ones with a cursor.
+    if (url.pathname === '/api/flp/public/feed' && !url.search) feedReads.push(request.url())
+  })
   await visitor.goto('/vote')
   let card = await feedCard({ on: visitor })
   await expect(card.getByText('Needs votes')).toBeVisible()
@@ -243,6 +249,13 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
   }
   if (process.env.E2E_SERVER === 'preview' || process.env.E2E_BASE_URL) {
     await expect(visitor.locator('link[rel="modulepreload"][href^="/assets/vote-"]')).toHaveCount(1)
+    // vote.html's boot script asks for the feed beside the entry and
+    // preloads the top picture once it answers; the app takes that answer
+    // rather than asking again (LCP work, 15 Dec).
+    await expect(visitor.locator('script[src^="/assets/vote-boot-"]')).toHaveCount(1)
+    const top = await pictures.first().getAttribute('src')
+    await expect(visitor.locator('link[rel="preload"][as="image"][fetchpriority="high"]')).toHaveAttribute('href', top!)
+    expect(feedReads, 'the first page of the feed is read once').toHaveLength(1)
   }
   await visitor.getByRole('link', { name: 'Sign in to vote' }).click()
   await expect(visitor).toHaveURL(/\/sign-in\?/)
@@ -256,7 +269,10 @@ test('a new design shows on Vote, is voted on from its card, and then counts on 
   const vote = card.getByRole('button', { name: 'Vote', exact: true })
   await expect(vote).toHaveAttribute('aria-pressed', 'false')
   await vote.click()
+  // The reload below must not cut the vote off mid-request (a loaded machine, 15 Dec).
+  const recorded = visitor.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/api/flp/public/${slug}/vote`) && response.ok())
   await card.getByRole('button', { name: 'Accept and vote' }).click()
+  await recorded
   await expect(card.getByRole('button', { name: 'Voted', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(card.getByTestId('vote-count')).toHaveText('1 vote')
 
