@@ -183,7 +183,7 @@ describe('realGarmentSeat: every model rests on the body (beta audit: straps flo
   )
   /** Garments that hang from the shoulders (trousers hang from the waist). */
   const UPPER = MODELS.filter((model) => model.id !== 'trousers')
-  /** Brought in from a download, stood with their top at 1.65 m (the rest were draped on this body). */
+  /** Brought in from a download, stood with their top at 1.65 m (the rest were draped on this body, the trucker among them, or seated on it as they were prepared: the bomber). */
   const DOWNLOADED = MODELS.filter((model) => !['vest', 'crop', 'dress', 'trousers', 'bomber', 'trucker'].includes(model.id))
 
   const shoulders = avatarFitShapes({ measurements: DEFAULT_AVATAR_MEASUREMENTS }).find((shape) => shape.name === 'avatar-shoulders')!
@@ -432,6 +432,8 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
     '/models/tailored.glb': 0,
     '/models/coat.glb': 0.01,
     '/models/hoodie.glb': 0.03,
+    // Cut slim in the sleeve: what shows is the top of the arm, under the shoulder's head.
+    '/models/bomber.glb': 0.09,
     '/models/mixed.glb': 0.08,
     '/models/suit.glb': 0,
     // Its arm in the right sleeve (which hangs back) swings back with it (beta audit, 10 Dec: P0-3).
