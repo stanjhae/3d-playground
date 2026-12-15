@@ -19,6 +19,7 @@ import { VEST_V1 } from './templates/vest.ts'
 import { CROP_V1 } from './templates/crop.ts'
 import { DRESS_V1 } from './templates/dress.ts'
 import { TROUSERS_V1 } from './templates/trousers.ts'
+import { TROUSERS_V2 } from './templates/trousers-v2.ts'
 
 /**
  * Pinned garment templates (FLP F07 #142). A canonical document names
@@ -296,7 +297,8 @@ const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   vest: { 1: VEST_V1 },
   crop: { 1: CROP_V1 },
   dress: { 1: DRESS_V1 },
-  trousers: { 1: TROUSERS_V1 },
+  // @2 (15 Dec): the same pattern baked on the deep dress form, with depth at the seat and thighs.
+  trousers: { 1: TROUSERS_V1, 2: TROUSERS_V2 },
 }
 
 /** The version new designs pin, per template: its highest. */

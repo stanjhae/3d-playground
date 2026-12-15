@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed (rough edges in 3D, 15 Dec: Trousers @2)
+- **Trousers have a seat and thighs:** the ready-made Trousers were a flat sheet from the side (13 cm deep at the seat) and their waistband stood off the figure at the back. New designs get Trousers @2: the same pattern, draped on a form with a seat and thighs that taper to the knee, about 23 cm deep at the seat and 20 cm at the thigh, with a waist as round as the figure's, so the waistband sits on both figures.
+- **Prints land where they did:** @2 keeps @1's pattern, print layout and flat sides; only the 3D shape changes. Belt loops sit on its waistband as on @1.
+- **Saved designs keep their Trousers** until moved: the studio offers "Use the new Trousers", naming the trousers rather than the T-shirt, with marks keeping their size and place; Undo takes it back.
+- The Trouser suit and the Shorts suit already have depth at the seat (about 20 and 28 cm) and are unchanged. Before and after pictures: `docs/evidence/trousers-depth-2026-12-15/`.
+
 ### Fixed (rough edges in 3D, 15 Dec)
 - **Belt loops sit on the waistband:** the Trousers' loops (the one garment that takes them) started about 8 mm above the cloth's top edge, their tops clamped onto it, so they stood out above the waistband. They now start under the edge, on both figures and on the garment alone. The waist was read through the 3D surface's seam snap, which reaches past a free edge; the waist is now found where the cloth itself ends, under every loop.
 - **Free resize on the 3D garment, as on the flat side:** a selected word or image has a square handle on each side that stretches that side only, the side across staying put, and Shift on a corner sets width and height apart. A pocket's corner takes Shift the same way; a button and a print pattern keep their proportions. Each drag is one undo. Side handles show only where there is room for a 44 px target clear of the corners, so a small item keeps its corner handles; a pinch on the garment still zooms.

@@ -92,7 +92,7 @@ describe('start from a sketch', () => {
   test('a preset comes back as its garment plus the preset', async () => {
     const { fetchImpl } = stub(answer({ garment: 'trousers:shorts', ops: [], notes: 'Shorts.' }))
     const result = await sketchToStart({ request: { prompt: 'denim shorts', image: null }, env, fetchImpl })
-    expect(result.ok && result.body).toMatchObject({ garmentId: 'trousers', template: { id: 'trousers', version: 1 }, preset: 'shorts', ops: [] })
+    expect(result.ok && result.body).toMatchObject({ garmentId: 'trousers', template: { id: 'trousers', version: 2 }, preset: 'shorts', ops: [] })
   })
 
   test('a garment the studio doesn’t have is refused, and the call still counts', async () => {

@@ -240,6 +240,7 @@ const SPECS: Record<string, ShapeSpec> = {
   'crop@1': CROP_SPEC,
   'dress@1': DRESS_SPEC,
   'trousers@1': TROUSERS_SPEC,
+  'trousers@2': TROUSERS_SPEC,
   'slip@1': SLIP_SPEC,
   'slip@2': SLIP_SPEC,
   'overall@1': OVERALL_SPEC,

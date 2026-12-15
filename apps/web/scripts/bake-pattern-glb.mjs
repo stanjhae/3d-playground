@@ -117,11 +117,13 @@ function meanStretch({ positions, input }) {
  */
 export function drapeRecipe({ pattern, spacing = BAKE_SPACING_MM }) {
   // The bake makes its own dress form from the flat drape body, and wraps its own rows.
-  const built = clothFromPattern({ pattern, colliders: bakeColliders({ colliders: bodyColliders({ shape: 'flat' }) }), spacing, shape: 'flat' })
+  const pieces = expandPieces({ pattern })
+  // Trousers and shorts (every piece from the hips down, sewn up an inseam) take the form's seat and thighs.
+  const legs = pieces.every((piece) => /^(hip|leg)-/.test(piece.place.anchor)) && pattern.seams.some((seam) => /^inseam/.test(seam.id))
+  const built = clothFromPattern({ pattern, colliders: bakeColliders({ colliders: bodyColliders({ shape: 'flat' }), legs }), spacing, shape: 'flat' })
   // An outer layer stands off an inner one (a jacket over trousers). A
   // bodice sewn to its own skirt is one garment, not two layers: held 8 mm
   // apart, the waist seam could never close (the dress's 12 mm gap).
-  const pieces = expandPieces({ pattern })
   const lower = new Set(pieces.flatMap((piece, index) => (/^(hip|leg)-/.test(piece.place.anchor) ? [index] : [])))
   const sewnAcross = pattern.seams.some((seam) => {
     const a = pieces.findIndex((piece) => piece.id === seam.a.piece)

@@ -3,6 +3,19 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 15 Dec 2026: Trousers @2, draped on a form with a seat and thighs
+
+**Decided by:** rough-edges review of the 3D view (15 Dec), item 3.
+
+- **Why they were flat:** `trousers@1` was baked on the bake form's hips capsule cut off at 0.86 m and the bare leg capsules, so the cloth hung from the waist as a sheet 13 cm deep at the seat and 12 cm at the thigh, and its waist was a ring a third as deep as wide, which stood off the figure at the back (`docs/evidence/avatars-2026-12-14/trousers-side-garment.jpg`, `back-in-trousers.jpg`).
+- **The fix is the form, not the pattern** (`BAKE_SEAT`, `bakeColliders({ legs })`, `pattern-bake-finish.mjs`): for a garment with legs the hips capsule becomes a seat from 0.84 to 0.905 m, and each leg gets 19 short capsules from the crotch to the knee, each 1.2 mm thinner than the one above (a capsule has one radius, so a taper is a run of them; three showed as rings). The cloth is the same pattern, `trousers@2` being `@1`'s recipe, so its pieces, frames and print layout hash the same as `@1`'s (`templates.test.ts`), and marks keep their size and place on upgrade (`upgradeKeepsSize`).
+- **The hem hangs 1.9 cm higher** (0.058 against 0.039 m): the seat and thighs take up that much of the leg's length. The trousers still reach the ankle on both figures.
+- **The pattern stays as it is.** The figures' thighs are about 57 cm round and the trousers' about 45 per leg; a closer fit needs a fork in the pattern (a leg each), which would move every print frame. Not done here.
+- **A new version, not a rebake of @1:** a saved design keeps `trousers@1` and its GLB, and `TemplateUpgradeBanner` offers @2. Its words now name the garment (`upgradeCopy`), so trousers aren't offered "the new 3D T-shirt".
+- **Checked:** half-depths 115 mm at the seat and at least 98 at the thighs, the waist ring 0.72 as deep as wide against the figures' 0.63 (`avatars.test.ts`); the leg and seat checks pass on @2 as on @1; belt loops 8.5–9 mm under the waist edge on @1 and @2 (`garment-mesh.test.ts`). The Trouser suit (`tailored`, about 20 cm deep at the seat) and the Shorts suit (`suit`, about 28 cm) were measured on both figures and already have depth: unchanged.
+- **Skin over cloth:** compared worn against Ghost shots on both figures, the only new skin-coloured pixels where the Ghost shows cloth are at the waist opening, where the Ghost sees the inside of the back panel that the body covers when worn (the opening is deeper now). No skin shows through the cloth.
+- **Known:** a small fold stands out at each side seam just under the waistband on @2 (a fainter one on @1), from the waist gathering in to the seat. Widening the seat (1.02 to 1.08) and moving the thighs did not change it.
+
 ## 15 Dec 2026: belt loops start under the cloth's edge; free resize and drawn-garment handles in 3D
 
 **Decided by:** rough-edges review of the 3D view (15 Dec).
@@ -11,7 +24,7 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **A 3D resize reads the drag along the item's own axes on screen** (`resize-3d.ts`). A side handle or a Shift corner splits the pointer's travel into across and up in the item's projected frame, then gives the flat side's own result (`stretchEdge`, `scaleCorner` free, `resizeTrimFromCorner`): the same rules, range limits and legibility floor, not a second set. Seen side-on, where the two axes are one line on screen, it falls back to proportional, so it never jumps. Buttons stay round and print patterns square, as on the flat side.
 - **Side handles only where they fit:** each is a 44 px target, shown only when it is at least 44 px from the drawn corner handles beside it and from the item's middle on screen; the corners always come first. The flat side's keyboard and panel controls remain the way to resize without a pointer.
 - **A drawn garment's trims are resized on the drape from the Pattern editor's pick** (`trim-resize-3d.ts`, `PatternResizeHandles.tsx`). Its pockets and buttons are cloth sewn into the drape, in millimetres on their piece, so the handles sit where the piece's point drapes, and the change is one `setPattern` on release: one re-drape and one undo, as an edit on the sheet. Re-draping on every move would be seconds per frame.
-- **Ready-made Trousers' depth (item 3) goes in its own pull request,** as template version 2: it needs a new bake form, print space and outlines, and is much larger than these two.
+- **Ready-made Trousers' depth (item 3) goes in its own pull request,** as template version 2: it needs a new bake form, print space and outlines, and is much larger than these two (see below).
 
 ## 15 Dec 2026: sketched hems hang level at the seams; the round body's torso seams bend
 

@@ -2,7 +2,7 @@ import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { describe, expect, test } from 'vitest'
 
-import { templateForGarment } from '../template-manifest'
+import { resolveTemplate, templateForGarment } from '../template-manifest'
 import { findNeckline } from './neckline'
 import { type GarmentFitting, type GarmentPocket, type PocketLook, TRIM_PRESETS, type TrimPresetId, beltLoopOffsets, fittingDefaults, fittingSpot } from './garment-trims'
 import { buildFitting } from './fitting-geometry'
@@ -16,8 +16,10 @@ import { BUTTON_PROFILE, buildPocket, buttonShapes } from './trim-geometry'
 
 type Loaded = { name: string; part: SurfacePart }
 
-async function loadGarment({ garmentId }: { garmentId: string }) {
-  const manifest = templateForGarment({ garmentId })!
+async function loadGarment({ garmentId, version }: { garmentId: string; version?: number }) {
+  const current = templateForGarment({ garmentId })!
+  const pinned = version === undefined ? null : resolveTemplate({ id: current.id, version })
+  const manifest = pinned?.ok ? pinned.manifest : current
   // @ts-expect-error untyped CommonJS module
   const draco3d = (await import('draco3dgltf')) as { default: { createDecoderModule: () => Promise<unknown> } }
   const { readFileSync } = (await import(
@@ -178,8 +180,8 @@ describe('pockets and buttons that look made (6.2)', () => {
 })
 
 describe('drawstrings, zips and belt loops on the models (12 Dec)', () => {
-  async function onModel({ garmentId }: { garmentId: string }) {
-    const { manifest, parts } = await loadGarment({ garmentId })
+  async function onModel({ garmentId, version }: { garmentId: string; version?: number }) {
+    const { manifest, parts } = await loadGarment({ garmentId, version })
     const rects = Object.fromEntries(Object.values(manifest.regions).map((region) => [region.renderPanel, region.uv]))
     const used = cloth(parts)
     const map = createSurfaceMap({ parts: used, rects })
@@ -248,10 +250,11 @@ describe('drawstrings, zips and belt loops on the models (12 Dec)', () => {
    * which reaches about 15 mm past a free edge on the trousers, so loops
    * placed 8 mm under it started above the cloth and their top rows piled
    * onto the edge. Each loop's top now sits under the waist edge above it,
-   * in 3D, by about the 8 mm the placement asks for.
+   * in 3D, by about the 8 mm the placement asks for. On the trousers saved
+   * designs keep (`@1`) and the ones with a seat and thighs (`@2`, 15 Dec).
    */
-  test('trousers’ belt loops sit on the waistband, their tops under its edge', async () => {
-    const { map, hosts, scale, spot, fitting } = await onModel({ garmentId: 'trousers' })
+  test.each([1, 2])('trousers @%i: belt loops sit on the waistband, their tops under its edge', async (version) => {
+    const { map, hosts, scale, spot, fitting } = await onModel({ garmentId: 'trousers', version })
     const loops = fitting('belt-loops', spot('belt-loops')!)
     const built = buildFitting({ fitting: loops, scale, map, hosts })!
     const strip = built.cloth!.getAttribute('position')

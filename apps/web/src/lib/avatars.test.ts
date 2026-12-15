@@ -570,7 +570,7 @@ describe('legs and seat inside the trousers (founder: a leg showed through the b
   /** A point of a leg or the seat may stand this far out of the cloth (the cloth's own thickness), as an arm's may. */
   const TOLERANCE = 0.0025
   /** The real models with trouser legs. */
-  const TROUSERED = ['/models/tailored.glb', '/models/trousers.glb']
+  const TROUSERED = ['/models/tailored.glb', '/models/trousers.glb', '/models/trousers-v2.glb']
 
   const measured = new Map<string, { sides: ReturnType<typeof trouserCloth>; whole: ReturnType<typeof wholeCloth>; crotch: number }>()
   async function cloth(file: string) {
@@ -635,6 +635,47 @@ describe('legs and seat inside the trousers (founder: a leg showed through the b
       const seat = await seatShowing({ file, pose })
       expect(seat, `${file}: ${seatWhere(seat)}`).toEqual([])
     }
+  }, 60_000)
+
+  /**
+   * The ready-made trousers came out flat (15 Dec): `@1` was draped on a
+   * form 13 cm deep at the seat and 12 cm at the thighs, so from the side
+   * it was a sheet, and its waist a flat ring (a third as deep as wide)
+   * that stood off the figure at the back. `@2` is the same pattern draped
+   * on a form with a seat and tapered thighs. Half-depths, front to back,
+   * in metres, measured on the cloth at the middle (the seat) and on each
+   * leg's line (the thighs); the waist ring's depth for its width against
+   * the styled figures' waists, which measure about 0.63.
+   */
+  test('the trousers have depth at the seat and thighs, and a waist as round as the figure’s (@2; @1 kept as it was)', async () => {
+    const shape = async (file: string) => {
+      const points: [number, number, number][] = []
+      for (const { positions } of await modelMeshes({ file })) {
+        for (let at = 0; at < positions.length; at += 3) points.push([positions[at]!, positions[at + 1]!, positions[at + 2]!])
+      }
+      const depth = (y: number, near: (x: number) => boolean) => {
+        const zs = points.filter(([x, py]) => Math.abs(py - y) < 0.01 && near(x)).map(([, , z]) => Math.abs(z))
+        return Math.max(...zs)
+      }
+      const top = Math.max(...points.map(([, y]) => y))
+      const ring = points.filter(([, y]) => y > top - 0.006)
+      return {
+        seat: Math.min(...[0.83, 0.86, 0.89, 0.92].map((y) => depth(y, (x) => Math.abs(x) < 0.04))),
+        thighs: Math.min(...[0.8, 0.83, 0.86].flatMap((y) => [depth(y, (x) => Math.abs(x - 0.09) < 0.02), depth(y, (x) => Math.abs(x + 0.09) < 0.02)])),
+        waist: Math.max(...ring.map(([, , z]) => Math.abs(z))) / Math.max(...ring.map(([x]) => Math.abs(x))),
+      }
+    }
+    const current = resolveTemplate({ id: 'trousers', version: 2 })
+    expect(current.ok && current.manifest.geometry.file).toBe('/models/trousers-v2.glb')
+    const now = await shape('/models/trousers-v2.glb')
+    expect(now.seat, JSON.stringify(now)).toBeGreaterThan(0.105)
+    expect(now.thighs, JSON.stringify(now)).toBeGreaterThan(0.09)
+    expect(now.waist, JSON.stringify(now)).toBeGreaterThan(0.6)
+    // Saved designs keep @1 until moved: its model is the flat one, unchanged.
+    const before = await shape('/models/trousers.glb')
+    expect(before.seat).toBeLessThan(0.07)
+    expect(before.thighs).toBeLessThan(0.065)
+    expect(before.waist).toBeLessThan(0.4)
   }, 60_000)
 
   test('a pose turns the legs out only a little, and slims them and raises the seat only as far as its trousers need', async () => {
