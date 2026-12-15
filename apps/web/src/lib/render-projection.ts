@@ -16,6 +16,7 @@ import { getFabricById } from './fabrics.ts'
 import { templateHasShape } from './garment-shape-params.ts'
 import { CURRENT_TEMPLATE, TEMPLATE_IDS, type TemplateManifest, resolveTemplate } from './template-manifest.ts'
 import { mapTrimPanels } from './trims/garment-trims.ts'
+import { textStyleOf } from './text-style.ts'
 
 /**
  * The single interim conversion (FLP E01 #152): canonical v2 → the v1
@@ -455,6 +456,7 @@ export function toRenderDocument({
         ...(layer.curve ? { curve: layer.curve } : {}),
         ...(layer.tracking ? { tracking: layer.tracking } : {}),
         ...(layer.outline ? { outline: { ...layer.outline } } : {}),
+        ...textStyleOf(layer),
         opacity: layer.opacity,
         visible: layer.visible,
         ...flipsOf(layer),

@@ -157,6 +157,14 @@ export type TextLayer = {
   tracking?: number
   /** A line round each letter, under its fill; width in ems (canonical `outline`). */
   outline?: { color: string; width: number }
+  /** Set in the face's bold (canonical `bold`); absent is regular. */
+  bold?: true
+  /** Set in italic, the face's own or slanted (canonical `italic`); absent is upright. */
+  italic?: true
+  /** A line under each line (canonical `underline`); absent is none. */
+  underline?: true
+  /** How its lines line up (canonical `align`); absent is centred. */
+  align?: 'left' | 'right'
   rotation: number
   opacity: number
   visible: boolean

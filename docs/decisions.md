@@ -3,6 +3,32 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 15 Dec 2026: bold, italic, underline and line alignment for text
+
+**Decided by:** owner (the client's 11 Dec mockups show them; built before replying to the client).
+
+- **Stored only when on.** A word carries optional `bold`, `italic`, `underline` (each `true` or left out) and `align` (`'left'` or `'right'`, left out when centred) in the canonical document. A design saved before these existed has none of them, so it validates, opens, draws and saves exactly as before; no migration of the stored shape. The validator refuses `false` and `'centre'` (one form per look, as `curve` and `tracking`). A regular word asks for the same font string and the same font-load key as before, and the atlas goldens pass unchanged, so `ATLAS_COMPILER_VERSION` stays 3.
+- **Real faces where the font ships one; otherwise a drawn slant for italic, or the button is off with a reason.** Per face:
+
+  | Face (family, drawn at) | Bold | Italic |
+  | --- | --- | --- |
+  | Serif (Cormorant Garamond 600) | real 700 | real italic (600, and 700 when bold) |
+  | Sans (Outfit 600) | real 800, under its own name `Outfit Heavy` | slanted 12° |
+  | Slab (Roboto Slab 700) | real 900 | slanted 12° |
+  | Condensed (Oswald 600) | real 700 | slanted 12° |
+  | Mono (Space Mono 700) | off: already the heaviest Space Mono | real italic (700) |
+  | Script (Pacifico 400) | off: one weight | off: it already leans |
+  | Marker (Sedgwick Ave 400) | off: one weight | off: hand-drawn slant |
+  | Gothic (UnifrakturMaguntia 400) | off: one weight | off: blackletter stands upright |
+
+  A slant is a 12° shear the atlas draws itself, so it is the same on the flat side, the 3D garment, the share page, Virtual shoot and the exported sheet (all draw through `rasterizeLayers`), on every browser; a browser's own synthesised bold or italic differs between Chrome and Safari, so it is never asked for. Emboldening a one-weight face by stroking its letters was rejected: it closes the counters of Script and Gothic and fights the Outline. Underline is drawn by the atlas for every face. A style a face can't draw stays stored, so switching back to a face that can brings it back; the button shows off and disabled, with the face's reason beneath it.
+- **Outfit 800 under its own family name.** Adding a weight of 600 or more to the `Outfit` family would make the browser pick it for the 600 a regular Sans word asks for (only 300–500 are bundled), changing every Sans word already drawn. `Outfit Heavy` is registered from the same `@fontsource/outfit` files in `src/text-style-fonts.css`.
+- **Font weight on the wire.** Six faces are added (Cormorant 700, 600 italic, 700 italic; Roboto Slab 900; Oswald 700; Space Mono 700 italic; Outfit 800). They sit behind `unicode-range`, so the browser fetches one only when a word draws in it: an editor with no bold or italic word loads nothing more, and the JS budgets are unchanged (`scripts/check-budgets.mjs`). Publishing waits for a styled word's face as it does for a regular one (`atlas-status.ts`).
+- **Line breaks added, so alignment means something.** A word was one line (the box was an `<input>`; a phrase too long for the panel is split by the studio into two words in a group). Alignment on one line changes nothing, so leaving it out was the alternative; the mockups show it, so a word may now hold up to four lines of 32 letters (Shift + Enter in the Text box, the selected item's Text box and on the garment; on a phone, whose keyboard has no Shift + Enter, Return breaks a line and Add or leaving the box places it). Lines are 1.15 em apart, centred on the word's point, and line up inside the widest. One line is drawn exactly as before. A word the studio splits for you is still two words, as before.
+- **Arc and letter spacing with each style.** Every style is drawn letter by letter on an arc or with spacing, as the plain word is. On an arc the lines run round one centre, each a line's height further in or out; the circle is sized so no line bends further than the arc asked for (an inner line of a tight arc otherwise curled into a ring), and a single line keeps the arc it always had. The underline follows the arc.
+- **Shortcuts on desktop only:** ⌘B / ⌘I / ⌘U (Ctrl elsewhere) for the picked word, or for the next word with the Text tool out, also from the word's own text boxes; not in other fields or dialogs, and not listened for on a touch-first device. Alignment has no shortcut: the usual ⇧⌘L / ⇧⌘E / ⇧⌘R clash with Export (⇧⌘E here) and the browser's reload (⇧⌘R).
+- **Analytics unchanged:** no new event, and no property carries typed text.
+
 ## 15 Dec 2026: sketched hems hang level at the seams; the round body's torso seams bend
 
 **Decided by:** review of the round drape's side views (14 Dec evidence).

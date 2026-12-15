@@ -31,6 +31,7 @@ import {
 } from './canonical-document.ts'
 import type { DesignCommand, LayerPatch } from './design-commands.ts'
 import type { DesignDocument, Stroke } from './design-document.ts'
+import { TEXT_STYLE_KEYS, textStyleOf } from './text-style.ts'
 import { glyphMessage, layerNameMessage } from './glyph-coverage.ts'
 import {
   type ImportNote,
@@ -378,6 +379,9 @@ function translatePatch({
     if (patch.face !== undefined) next.face = patch.face
     if (patch.curve !== undefined) next.curve = Math.min(TEXT_CURVE_MAX, Math.max(-TEXT_CURVE_MAX, patch.curve))
     if (patch.tracking !== undefined) next.tracking = Math.round(Math.min(TEXT_TRACKING.max, Math.max(TEXT_TRACKING.min, patch.tracking)) * 1000) / 1000
+    for (const key of TEXT_STYLE_KEYS) {
+      if (patch[key] !== undefined) (next as Record<string, unknown>)[key] = patch[key]
+    }
     if (patch.outline === null) next.outline = null
     if (patch.outline) {
       const color = toColor({ value: patch.outline.color })
@@ -564,6 +568,8 @@ export function translateCommand({
                 },
               }
             : {}),
+          // And its bold, italic, underline and alignment.
+          ...textStyleOf(layer),
           ...flipsFrom(layer),
         },
       },

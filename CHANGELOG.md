@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added (client mockups, 11 Dec: text styles)
+- **Bold, Italic, Underline and line alignment for text:** a row of toggles under Style in the Text panel and in the selected item's panel, one undo step each, and ⌘B / ⌘I / ⌘U on a desktop. Set with nothing picked, they apply to the next word added. They are saved with the design and show the same on the flat side, the 3D garment, the share page, Virtual shoot, the exported sheet and the tech pack's spec.
+- **Each font's own bold and italic** where it has one (Serif, Sans, Slab and Condensed have a heavier weight; Serif and Mono a true italic). Sans, Slab and Condensed lean their letters for italic. Mono is already at its heaviest, and Script, Marker and Gothic come in one weight and style, so those buttons are off for them, with the reason beside them.
+- **Words on more than one line:** Shift + Enter (Return on a phone) starts a new line, up to four, in the Text box, the selected item's Text box and when editing on the garment. Left, centre and right line the lines up; arcs and letter spacing work with every line and style.
+- Designs saved before keep their look exactly: nothing about a word changes until a style is set.
+
 ### Fixed (review of the round drape, 15 Dec)
 - **A drawn skirt's, dress's, shorts' or trousers' hem no longer drops to a point at the side seam:** the hem is curved to meet each seam square, as a pattern cutter would, so it hangs level all round. Only new drawings change; a saved design keeps its pattern.
 - **A boxy tee's side seam no longer shows as a hard line down the side,** and a shorts leg hangs round rather than as a flat slab pointed at its seams, on the round body: the cloth bends across a seam as it does either side of it.

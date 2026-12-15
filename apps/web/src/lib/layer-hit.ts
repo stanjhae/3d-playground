@@ -14,6 +14,8 @@ import { imageBox } from './canonical-document'
 import { GRAPHIC_ROWS } from './graphics-catalogue.gen'
 import { DEFAULT_PANEL_UV } from './panel-uv'
 import { textCanvasFont, textFaceState } from './text-faces'
+import { TEXT_SLANT, faceStyle } from './text-face-catalogue'
+import { TEXT_LINE_HEIGHT, oneLineText, textLines } from './text-style'
 
 export type PlaceableLayer = GraphicLayer | TextLayer | PatternLayer
 
@@ -174,7 +176,17 @@ let measureContext: OffscreenCanvasRenderingContext2D | null | undefined
  * How wide `text` draws in `face`, in ems, as the atlas draws it (the same
  * font, the same 32-letter cut); null where nothing can measure (tests, the server).
  */
-export function measuredTextEm({ face, text }: { face: TextLayer['face']; text: string }) {
+export function measuredTextEm({
+  face,
+  text,
+  bold = false,
+  italic = false,
+}: {
+  face: TextLayer['face']
+  text: string
+  bold?: boolean
+  italic?: boolean
+}) {
   if (measureContext === undefined) {
     try {
       measureContext = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('2d')
@@ -188,15 +200,15 @@ export function measuredTextEm({ face, text }: { face: TextLayer['face']; text: 
   }
 
   const shown = text.slice(0, 32)
-  const state = textFaceState({ face, text: shown })
-  const key = `${face}\u0000${state}\u0000${shown}`
+  const state = textFaceState({ face, text: shown, bold, italic })
+  const key = `${face}\u0000${state}\u0000${bold ? 'b' : ''}${italic ? 'i' : ''}\u0000${shown}`
   const known = measuredEms.get(key)
 
   if (known !== undefined) {
     return known
   }
 
-  measureContext.font = textCanvasFont({ face, size: 100, state })
+  measureContext.font = textCanvasFont({ face, size: 100, state, bold, italic })
   const em = measureContext.measureText(shown).width / 100
 
   if (measuredEms.size > 500) {
@@ -215,22 +227,29 @@ function atlasBox({
   measure: boolean
 }) {
   if (layer.kind === 'text') {
-    const letters = Math.max(1, layer.content.trim().length)
-    // Spacing adds (or takes) an em-share between letters; an outline grows every edge.
-    const spacing = (letters - 1) * (layer.tracking ?? 0)
+    // A word broken onto lines (Shift + Enter) is as wide as its widest line.
+    const lines = layer.content.includes('\n') ? textLines(layer.content) : [layer.content]
     const outline = 2 * (layer.outline?.width ?? 0)
-    // The estimate ran short on capitals and wide faces: "BOLD MOVES" in
-    // Serif drew past both sides of its frame (8 Dec). Measured, the frame
-    // keeps a little margin either side, as the estimate's 0.7 em did.
-    const em = measure ? measuredTextEm({ face: layer.face, text: layer.content }) : null
-    const glyphs = em === null ? 0.7 + letters * 0.36 : em + 0.3
+    // A slanted italic leans past its upright width at the top and bottom.
+    const lean = faceStyle({ face: layer.face, bold: layer.bold, italic: layer.italic }).slant ? TEXT_SLANT * 0.9 : 0
+    const lineWidth = (line: string) => {
+      const letters = Math.max(1, line.trim().length)
+      // Spacing adds (or takes) an em-share between letters; an outline grows every edge.
+      const spacing = (letters - 1) * (layer.tracking ?? 0)
+      // The estimate ran short on capitals and wide faces: "BOLD MOVES" in
+      // Serif drew past both sides of its frame (8 Dec). Measured, the frame
+      // keeps a little margin either side, as the estimate's 0.7 em did.
+      const em = measure ? measuredTextEm({ face: layer.face, text: line, bold: layer.bold, italic: layer.italic }) : null
+      const glyphs = em === null ? 0.7 + letters * 0.36 : em + 0.3
+      return glyphs + spacing
+    }
     // The floors only keep a frame big enough to see: a small word measures
     // its own size, so Printed size tells the truth below the old 7% floor
     // (client clip 12, 11 Dec).
     const straight = {
-      width: Math.max(0.02, layer.scale * (glyphs + spacing + outline)),
-      // A stretched word (reader R2) is taller or shorter, never wider.
-      height: Math.max(0.012, (layer.scaleY ?? layer.scale) * (0.9 + outline)),
+      width: Math.max(0.02, layer.scale * (Math.max(...lines.map(lineWidth)) + lean + outline)),
+      // A stretched word (reader R2) is taller or shorter, never wider; each line below the first adds a line's height.
+      height: Math.max(0.012, (layer.scaleY ?? layer.scale) * (0.9 + (lines.length - 1) * TEXT_LINE_HEIGHT + outline)),
     }
 
     // A word on an arc fills the arc's box (tester, 22 Nov).
@@ -759,7 +778,7 @@ export function layerVoice({
   }
 
   if (layer.kind === 'text') {
-    return layer.content.trim() || 'Word'
+    return oneLineText(layer.content.trim()) || 'Word'
   }
 
   if (layer.kind === 'pattern') {
