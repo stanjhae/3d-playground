@@ -21,13 +21,25 @@ export type GarmentTrimView = {
   collar: boolean
   /** Why this garment takes no collar, in plain words; null when it can. */
   collarRefusal: string | null
+  /** Patches, rivets and snaps drawn (patches are in `pockets` too, rivets and snaps in `buttons`). */
+  patches: number
+  rivets: number
+  snaps: number
+  /** Patches whose words or graphic are drawn on them. */
+  patchArt: number
+  /** Ribbed bands drawn: two cuffs, one hem band. */
+  cuffs: number
+  hem: boolean
+  /** Why this garment takes no ribbed cuffs or hem band, in plain words; null when it can. */
+  cuffsRefusal: string | null
+  hemRefusal: string | null
   /** Trims whose middle isn't on the cloth here (a gap between pieces, past an edge), so not drawn. */
   offCloth: string[]
   /** Whether a panel point is on this garment's cloth; null until the model is measured. */
   onCloth: ((panel: string, x: number, y: number) => boolean) | null
 }
 
-export const EMPTY_GARMENT_TRIM_VIEW: GarmentTrimView = { src: null, scales: {}, pockets: 0, buttons: 0, fittings: 0, stitches: 0, collar: false, collarRefusal: null, offCloth: [], onCloth: null }
+export const EMPTY_GARMENT_TRIM_VIEW: GarmentTrimView = { src: null, scales: {}, pockets: 0, buttons: 0, fittings: 0, stitches: 0, collar: false, collarRefusal: null, patches: 0, rivets: 0, snaps: 0, patchArt: 0, cuffs: 0, hem: false, cuffsRefusal: null, hemRefusal: null, offCloth: [], onCloth: null }
 
 export const useGarmentTrimView = create<GarmentTrimView>(() => ({ ...EMPTY_GARMENT_TRIM_VIEW }))
 

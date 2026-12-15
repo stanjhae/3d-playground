@@ -28,8 +28,10 @@ import { announce } from '../../lib/studio-announcer'
 import { DEFAULT_BUTTON, type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, placedTrims, trimCornerPoints, trimName } from '../../lib/trims/garment-trims'
 import { type BuiltFitting, buildFitting, disposeFitting, eyeletShapes } from '../../lib/trims/fitting-geometry'
 import { placeTrim } from '../trims/trim-scale'
-import { findNeckline } from '../../lib/trims/neckline'
-import { type BuiltPocket, FLAP_BUTTON_LIFT, buildPocket, buttonMatrix, buttonShapes, collarGeometry, onPocket, threadColorFor } from '../../lib/trims/trim-geometry'
+import { findCuffs, findHem, findNeckline } from '../../lib/trims/neckline'
+import { patchArtKey, patchArtTexture } from '../../lib/trims/patch-art'
+import { garmentHasSleeves } from '../../lib/garments'
+import { type BuiltPocket, FLAP_BUTTON_LIFT, bandGeometry, buildPocket, buttonMatrix, buttonShapes, collarGeometry, onPocket, studShapes, threadColorFor } from '../../lib/trims/trim-geometry'
 import { reachOnSurface, type SurfaceMap } from '../../lib/trims/surface-map'
 import { type TrimOnScreen, isTap, pickTrimOnScreen } from '../../lib/trims/trim-tap-pick'
 import { EMPTY_GARMENT_TRIM_VIEW, useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
@@ -60,6 +62,18 @@ export function collarRefusalFor({ garmentId }: { garmentId: string }) {
   return COLLAR_REFUSALS[garmentId] ?? NO_NECK
 }
 
+/** Why a garment takes no ribbed cuffs: it has no sleeves, or its sleeve ends aren't open edges. */
+export function cuffsRefusalFor({ garmentId, found }: { garmentId: string; found: boolean }) {
+  if (!garmentHasSleeves({ garmentId })) return 'This garment has no sleeves for cuffs.'
+  return found ? null : 'This garment’s sleeve ends are finished all round, so there’s no open edge for a cuff.'
+}
+
+/** Why a garment takes no ribbed hem band. */
+export function hemRefusalFor({ garmentId, found }: { garmentId: string; found: boolean }) {
+  if (garmentId === 'trousers') return 'Trousers have legs, not a hem round the body, for a hem band.'
+  return found ? null : 'This garment’s hem is finished all round, so there’s no open edge for a hem band.'
+}
+
 /** Trim such as a tee's own neckband, which a collar takes the place of. */
 const OWN_COLLAR = /collar/i
 /** A pocket's geometries, its flap's with them, let go. */
@@ -71,6 +85,7 @@ function disposePocket(built: BuiltPocket | null | undefined) {
   built.patch.dispose()
   built.lip?.dispose()
   built.shadow?.dispose()
+  built.art?.dispose()
   disposePocket(built.flap)
 }
 
@@ -176,6 +191,13 @@ export default function GarmentTrims({
   const scaleOf = (panel: string) => scales[panel] ?? fallbackPanelScale({ aspect: 6 / 7 })
   const neckline = useMemo(() => findNeckline({ parts: surface.neckParts }), [surface])
   const collarRefusal = neckline.ok ? null : collarRefusalFor({ garmentId: inkDocument.garmentId })
+  const sleeved = garmentHasSleeves({ garmentId: inkDocument.garmentId })
+  // Sleeve ends and the hem, for ribbed bands: looked for only once a band is asked for or the tool is open.
+  const wantsBands = picking || Boolean(trims?.cuffs || trims?.hem)
+  const cuffEdges = useMemo(() => (wantsBands && sleeved ? findCuffs({ parts: surface.neckParts }) : null), [sleeved, surface, wantsBands])
+  const hemEdge = useMemo(() => (wantsBands && inkDocument.garmentId !== 'trousers' ? findHem({ parts: surface.neckParts }) : null), [inkDocument.garmentId, surface, wantsBands])
+  const cuffsRefusal = cuffsRefusalFor({ garmentId: inkDocument.garmentId, found: Boolean(cuffEdges?.ok) })
+  const hemRefusal = hemRefusalFor({ garmentId: inkDocument.garmentId, found: Boolean(hemEdge?.ok) })
 
   // Pockets are rebuilt only when they change, so a drag redoes one pocket a frame.
   const pocketCache = useRef(new Map<string, BuiltPocket | null>())
@@ -207,11 +229,20 @@ export default function GarmentTrims({
       eyeletHole: new MeshStandardMaterial({ color: '#1e1b18', roughness: 0.9 }),
       // An eyelet is darker than a zip's pull, so its ring reads on pale cloth.
       eyelet: new MeshStandardMaterial({ color: '#8d9096', roughness: 0.28, metalness: 0.9 }),
+      // Ribbed cuffs and hem band: knit, as a rib collar.
+      cuffs: new MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, side: DoubleSide }),
+      hem: new MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, side: DoubleSide }),
       ribs: ribNormalMap(),
       round: roundShadowMap(),
     }),
     [],
   )
+  // A patch's words or graphic, by what they are and the patch's size.
+  const artLooks = useRef(new Map<string, MeshStandardMaterial>())
+  const [artReady, setArtReady] = useState(0)
+  // Rivets' and snaps' metal, by finish.
+  const studLooks = useRef(new Map<string, MeshStandardMaterial>())
+  const studs = useMemo(() => studShapes(), [])
   // Each own-colour pocket's cloth, its lip and its thread, by colour.
   const pocketLooks = useRef(new Map<string, { cloth: MeshStandardMaterial; lip: MeshStandardMaterial; thread: MeshStandardMaterial; cord: MeshStandardMaterial; teeth: MeshStandardMaterial }>())
   useLayoutEffect(() => {
@@ -238,9 +269,17 @@ export default function GarmentTrims({
         look.thread.dispose()
       })
       buttonLooks.current.clear()
+      artLooks.current.forEach((material) => {
+        material.map?.dispose()
+        material.dispose()
+      })
+      artLooks.current.clear()
+      studLooks.current.forEach((material) => material.dispose())
+      studLooks.current.clear()
+      Object.values(studs).forEach((geometry) => geometry.dispose())
       dash.dispose()
     },
-    [dash, eyelet, materials, shapes],
+    [dash, eyelet, materials, shapes, studs],
   )
 
   const built = useMemo(() => {
@@ -255,7 +294,25 @@ export default function GarmentTrims({
     const flapButtons: { button: Pick<GarmentButton, 'panel' | 'x' | 'y' | 'size'>; color: string }[] = []
     let pocketCount = 0
     let stitchCount = 0
+    let patchCount = 0
+    let artCount = 0
     const offCloth: string[] = []
+    const keepArt = new Set<string>()
+
+    const artOf = (pocket: GarmentPocket) => {
+      const key = patchArtKey(pocket)
+      keepArt.add(key)
+      let material = artLooks.current.get(key)
+
+      if (!material) {
+        const texture = patchArtTexture({ pocket, onReady: () => setArtReady((n) => n + 1) })
+        // Embroidery: matte thread over the patch, its cut-out letters letting the patch show through.
+        material = new MeshStandardMaterial({ map: texture, transparent: true, alphaTest: 0.35, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+        artLooks.current.set(key, material)
+      }
+
+      return material
+    }
 
     const lookOf = (color: string) => {
       let look = pocketLooks.current.get(color)
@@ -304,6 +361,13 @@ export default function GarmentTrims({
         group.add(shadow)
       }
 
+      if (made.art) {
+        const art = new Mesh(made.art, artOf(pocket))
+        art.name = `${name}-art`
+        group.add(art)
+        artCount += 1
+      }
+
       const key = pocket.color ?? 'cloth'
       dashes.set(key, [...(dashes.get(key) ?? []), ...made.dashes])
       stitchCount += made.dashes.length
@@ -335,6 +399,16 @@ export default function GarmentTrims({
 
       addPocket(pocket, made, `trim-${pocket.id}`)
       pocketCount += 1
+      if (pocket.style === 'patch') patchCount += 1
+    }
+
+    // Art no patch wears any more goes.
+    for (const [key, material] of artLooks.current) {
+      if (!keepArt.has(key)) {
+        material.map?.dispose()
+        material.dispose()
+        artLooks.current.delete(key)
+      }
     }
 
     // Pockets no longer drawn go.
@@ -346,19 +420,28 @@ export default function GarmentTrims({
     }
 
     const placed: { button: Pick<GarmentButton, 'color'>; matrix: Matrix4 }[] = []
+    // Rivets and snaps: metal, by kind and finish.
+    const studsPlaced = new Map<string, Matrix4[]>()
+    let rivetCount = 0
+    let snapCount = 0
 
     for (const button of trims?.buttons ?? []) {
       const raised = onPocket({ pockets, panel: button.panel, x: button.x, y: button.y, scale: scaleOf })
       const matrix = buttonMatrix({ button, map: surface.map, scale: scaleOf(button.panel), raised })
 
-      if (matrix) {
-        placed.push({ button, matrix })
-      } else {
+      if (!matrix) {
         offCloth.push(button.id)
+      } else if (button.style) {
+        const key = `${button.style}|${button.color}`
+        studsPlaced.set(key, [...(studsPlaced.get(key) ?? []), matrix])
+        if (button.style === 'rivet') rivetCount += 1
+        else snapCount += 1
+      } else {
+        placed.push({ button, matrix })
       }
     }
 
-    const shown = placed.length
+    const shown = placed.length + rivetCount + snapCount
 
     // A cargo pocket's flap button stands on its flap.
     for (const { button, color } of flapButtons) {
@@ -370,10 +453,12 @@ export default function GarmentTrims({
     const byColor = new Map<string, Matrix4[]>()
     placed.forEach(({ button, matrix }) => byColor.set(button.color, [...(byColor.get(button.color) ?? []), matrix]))
 
-    if (placed.length) {
-      // Each button's soft shadow on the cloth under it.
-      const shadows = new InstancedMesh(shapes.shadow, materials.buttonShadow, placed.length)
-      placed.forEach(({ matrix }, k) => shadows.setMatrixAt(k, matrix))
+    const shaded = [...placed.map(({ matrix }) => matrix), ...[...studsPlaced.values()].flat()]
+
+    if (shaded.length) {
+      // Each button's, rivet's and snap's soft shadow on the cloth under it.
+      const shadows = new InstancedMesh(shapes.shadow, materials.buttonShadow, shaded.length)
+      shaded.forEach((matrix, k) => shadows.setMatrixAt(k, matrix))
       shadows.instanceMatrix.needsUpdate = true
       shadows.computeBoundingSphere()
       shadows.name = 'trim-button-shadows'
@@ -406,6 +491,26 @@ export default function GarmentTrims({
         mesh.name = ['trim-buttons', 'trim-button-holes', 'trim-button-thread'][n]!
         group.add(mesh)
       })
+    }
+
+    for (const [key, matrices] of studsPlaced) {
+      const [style, color] = key.split('|') as ['rivet' | 'snap', string]
+      let metal = studLooks.current.get(color)
+
+      if (!metal) {
+        // Black is a painted finish: less metal, more sheen of its own.
+        const black = new Color(color).getHSL({ h: 0, s: 0, l: 0 }).l < 0.15
+        metal = new MeshStandardMaterial({ color, roughness: black ? 0.42 : 0.28, metalness: black ? 0.55 : 0.9 })
+        studLooks.current.set(color, metal)
+      }
+
+      const mesh = new InstancedMesh(studs[style], metal, matrices.length)
+      matrices.forEach((matrix, k) => mesh.setMatrixAt(k, matrix))
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.computeBoundingSphere()
+      mesh.castShadow = true
+      mesh.name = style === 'rivet' ? 'trim-rivets' : 'trim-snaps'
+      group.add(mesh)
     }
 
     // Drawstrings, zips and belt loops, each rebuilt only when it changes.
@@ -533,15 +638,64 @@ export default function GarmentTrims({
       group.add(collar)
     }
 
+    // Ribbed cuffs and hem band, knitted onto the open edges found for them.
+    const bands: Mesh[] = []
+
+    for (const [kind, found] of [['cuffs', cuffEdges], ['hem', hemEdge]] as const) {
+      const band = trims?.[kind]
+
+      if (!band || !found?.ok) continue
+
+      found.edges.forEach((edge, k) => {
+        const mesh = new Mesh(bandGeometry({ loop: edge.loop, along: edge.along, heightMm: band.height, gather: kind === 'cuffs' ? 0.1 : 0.05 }), materials[kind])
+        mesh.name = kind === 'cuffs' ? `trim-cuff-${k + 1}` : 'trim-hem-band'
+        mesh.castShadow = true
+        group.add(mesh)
+        bands.push(mesh)
+      })
+    }
+
     // Trims aren't printed on, and the pickers pass through them.
     group.traverse((object) => {
       object.userData.printable = false
       object.raycast = () => {}
     })
 
-    return { group, patches, collar, view: { pockets: pocketCount, buttons: shown, fittings: fittingCount, stitches: stitchCount, collar: collar !== null, offCloth } }
+    return {
+      group,
+      patches,
+      collar,
+      bands: bands.length > 0,
+      view: {
+        pockets: pocketCount,
+        buttons: shown,
+        fittings: fittingCount,
+        stitches: stitchCount,
+        collar: collar !== null,
+        patches: patchCount,
+        rivets: rivetCount,
+        snaps: snapCount,
+        patchArt: artCount,
+        cuffs: bands.filter((mesh) => mesh.name.startsWith('trim-cuff')).length,
+        hem: bands.some((mesh) => mesh.name === 'trim-hem-band'),
+        offCloth,
+      },
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `scaleOf` reads `scales`
-  }, [dash, eyelet, materials, neckline, scales, shapes, surface, trims])
+  }, [cuffEdges, dash, eyelet, hemEdge, materials, neckline, scales, shapes, studs, surface, trims])
+
+  // A graphic on a patch lands a moment after its patch: draw again then.
+  useEffect(() => {
+    if (artReady) invalidate()
+  }, [artReady, invalidate])
+
+  useLayoutEffect(() => {
+    for (const band of [materials.cuffs, materials.hem]) {
+      band.normalMap = materials.ribs
+      band.normalScale.set(1.2, 1.2)
+      band.needsUpdate = true
+    }
+  }, [materials])
 
   // A shirt or polo collar is knitted or woven flat; only rib gets the ribs.
   useLayoutEffect(() => {
@@ -587,8 +741,8 @@ export default function GarmentTrims({
       return
     }
 
-    useGarmentTrimView.setState({ src: inkDocument.modelSrc ?? 'house', scales, collarRefusal, onCloth: surface.map.covers, ...built.view })
-  }, [built, collarRefusal, inkDocument.modelSrc, picking, scales, surface])
+    useGarmentTrimView.setState({ src: inkDocument.modelSrc ?? 'house', scales, collarRefusal, cuffsRefusal, hemRefusal, onCloth: surface.map.covers, ...built.view })
+  }, [built, collarRefusal, cuffsRefusal, hemRefusal, inkDocument.modelSrc, picking, scales, surface])
 
   useEffect(() => (picking ? () => useGarmentTrimView.setState({ ...EMPTY_GARMENT_TRIM_VIEW }) : undefined), [picking])
 
@@ -609,6 +763,12 @@ export default function GarmentTrims({
     if (built.collar) {
       const own = trims?.collar?.color
       materials.collar.color.copy(own ? new Color(own) : cloth)
+    }
+
+    if (built.bands) {
+      // Each band in its own colour, or the garment's as it eases in.
+      materials.cuffs.color.copy(trims?.cuffs?.color ? new Color(trims.cuffs.color) : cloth)
+      materials.hem.color.copy(trims?.hem?.color ? new Color(trims.hem.color) : cloth)
     }
 
     const threadColor = threadColorFor(cloth)

@@ -13,7 +13,7 @@ import type { ArtworkPlacement } from './artwork-placement.ts'
 import { allowanceText, formatMm, type ExportPiece } from './pattern-pieces.ts'
 import type { CanonicalPattern, PatternCollar } from '../pattern/pattern-document.ts'
 import { pocketPrintText, sewnEdgesText, trimName } from '../pattern/trims.ts'
-import { EYELET_MM, type GarmentFitting, type GarmentTrims, LOOP_WIDE_MM, type PanelScale, collarName, isLabel, sewnEdgesWords, trimName as garmentTrimName } from '../trims/garment-trims.ts'
+import { BAND_KINDS, BAND_NAMES, EYELET_MM, type GarmentFitting, type GarmentTrims, LOOP_WIDE_MM, PATCH_SHAPE_NAMES, type PanelScale, collarName, isLabel, isPatch, metalName, patchShapeOf, sewnEdgesWords, trimName as garmentTrimName } from '../trims/garment-trims.ts'
 import {
   APPROVAL_STAGES,
   SAMPLING_STATUS,
@@ -236,7 +236,13 @@ function placementText({ x, y, scale }: { x: number; y: number; scale: PanelScal
 export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: GarmentTrims; panelLabel: (panel: string) => string; scaleOf: (panel: string) => PanelScale }): SpecRow[] {
   return [
     ...(trims.pockets ?? []).map((pocket) =>
-      isLabel(pocket)
+      isPatch(pocket)
+        ? {
+            label: garmentTrimName({ trims, id: pocket.id }),
+            value: `${PATCH_SHAPE_NAMES[patchShapeOf(pocket)]} patch on ${panelLabel(pocket.panel)}, ${patchShapeOf(pocket) === 'circle' ? `${formatMm(pocket.w)} across` : `${formatMm(pocket.w)} × ${formatMm(pocket.h)}`}, ${placementText({ x: pocket.x, y: pocket.y, scale: scaleOf(pocket.panel) })}, stitched all round${pocket.text ? `, embroidered “${pocket.text}”` : pocket.graphic ? `, embroidered ${pocket.graphic.replace(/-/g, ' ')} graphic` : ''}`,
+            swatches: [pocket.color ?? '#ffffff', ...(pocket.ink && (pocket.text || pocket.graphic) ? [pocket.ink] : [])] as `#${string}`[],
+          }
+        : isLabel(pocket)
         ? {
             label: garmentTrimName({ trims, id: pocket.id }),
             value: `Woven label on ${panelLabel(pocket.panel)}, ${formatMm(pocket.w)} × ${formatMm(pocket.h)}, ${placementText({ x: pocket.x, y: pocket.y, scale: scaleOf(pocket.panel) })}, stitched all round`,
@@ -248,9 +254,9 @@ export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: Garment
             ...(pocket.color ? { swatches: [pocket.color] } : {}),
           },
     ),
-    ...(trims.buttons ?? []).map((button, index) => ({
-      label: `Button ${index + 1}`,
-      value: `${formatMm(button.size)} four-hole on ${panelLabel(button.panel)}, ${placementText({ x: button.x, y: button.y, scale: scaleOf(button.panel) })}`,
+    ...(trims.buttons ?? []).map((button) => ({
+      label: garmentTrimName({ trims, id: button.id }),
+      value: `${formatMm(button.size)} ${button.style === 'rivet' ? `${metalName(button.color).toLowerCase()} rivet, cap and burr` : button.style === 'snap' ? `${metalName(button.color).toLowerCase()} snap, cap, socket, stud and post` : 'four-hole'} on ${panelLabel(button.panel)}, ${placementText({ x: button.x, y: button.y, scale: scaleOf(button.panel) })}`,
       swatches: [button.color],
     })),
     ...(trims.fittings ?? []).map((fitting) => ({
@@ -267,6 +273,18 @@ export function garmentTrimRows({ trims, panelLabel, scaleOf }: { trims: Garment
           },
         ]
       : []),
+    ...BAND_KINDS.flatMap((kind) => {
+      const band = trims[kind]
+      return band
+        ? [
+            {
+              label: BAND_NAMES[kind],
+              value: `1×1 rib, ${formatMm(band.height)} deep, knitted on at the ${kind === 'cuffs' ? 'sleeve ends' : 'hem'}${band.color ? '' : ', in the garment’s colour'}`,
+              ...(band.color ? { swatches: [band.color] } : {}),
+            },
+          ]
+        : []
+    }),
   ]
 }
 
