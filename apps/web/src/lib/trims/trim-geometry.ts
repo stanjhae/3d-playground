@@ -17,7 +17,8 @@ import {
 import type { PatternPocket, PocketEdge } from '../pattern/pattern-document.ts'
 import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketOutline, pocketStitchRuns } from '../pattern/trims.ts'
 import type { Point2 } from '../pattern/triangulate.ts'
-import { type CollarStyle, type GarmentButton, type GarmentPocket, type PanelScale, isLabel } from './garment-trims.ts'
+import { type CollarStyle, type GarmentButton, type GarmentPocket, type PanelScale, isPatch, patchShapeOf, sewnAllRound } from './garment-trims.ts'
+import { patchOutline } from './patch-shape.ts'
 import { type SurfaceHit, type SurfaceMap, interpolate } from './surface-map.ts'
 
 /**
@@ -43,6 +44,15 @@ const POCKET_PUFF = 0.0016
 /** A woven label is thin and flat. */
 const LABEL_LIFT = 0.0009
 const LABEL_PUFF = 0.0002
+/** A patch is twill or felt on a backing: thicker than a label, with a slight dome. */
+const PATCH_LIFT = 0.0017
+const PATCH_PUFF = 0.0005
+/** A patch's border stitch, close to its edge and close-set. */
+const PATCH_STITCH_INSET_MM = 3
+const PATCH_STITCH_PITCH_MM = 2.6
+const PATCH_DASH_MM = 1.9
+/** The art sits on the patch's face, just proud of it, within this share of it. */
+const PATCH_ART_LIFT = 0.00022
 const STITCH_INSET_MM = 5
 const LABEL_STITCH_INSET_MM = 2.5
 const HEM_INSET_MM = 12
@@ -54,6 +64,9 @@ const THREAD_HIGH = 0.0009
 /** How far the contact shadow spreads out from the edge, and its depth there. */
 const SHADOW_MM = 9
 const SHADOW_ALPHA = 0.5
+/** A patch stands barely off the cloth: its shadow is a thin line at its edge, not a pocket's. */
+const PATCH_SHADOW_MM = 2.5
+const PATCH_SHADOW_ALPHA = 0.3
 /** How far the shadow inside an open mouth reaches down, and its depth at the edge. */
 const MOUTH_SHADOW_MM = 10
 const MOUTH_SHADOW_ALPHA = 0.32
@@ -108,6 +121,11 @@ function mmPocket(pocket: GarmentPocket): PatternPocket {
   return { id: pocket.id, piece: pocket.panel, x: 0, y: 0, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: pocket.sewn, ...(pocket.flap ? { flap: pocket.flap } : {}) }
 }
 
+/** A pocket's outline in its own frame: a patch's shape, or the pocket's. */
+function outlineOf(pocket: GarmentPocket): Point2[] {
+  return isPatch(pocket) ? patchOutline({ shape: patchShapeOf(pocket), w: pocket.w, h: pocket.h, r: pocket.r }) : pocketOutline(mmPocket(pocket))
+}
+
 /** Which edge a point on the pocket's ring lies on: the top is its mouth unless sewn. */
 function edgeOf({ pocket, p }: { pocket: GarmentPocket; p: Point2 }): PocketEdge {
   const dx = p[0] / (pocket.w / 2)
@@ -133,6 +151,11 @@ export type BuiltPocket = {
   flap: BuiltPocket | null
   /** Where the flap's button goes (a panel point), or null. */
   flapButton: { x: number; y: number; size: number } | null
+  /**
+   * A patch's face again, just proud of it, with UVs across its box
+   * (0 to 1, y up) for its words or graphic; null for anything else.
+   */
+  art: BufferGeometry | null
 }
 
 /**
@@ -159,12 +182,13 @@ export function buildPocket({
     return null
   }
 
-  const label = isLabel(pocket)
-  const edgeLift = base + (label ? LABEL_LIFT : POCKET_LIFT)
-  const puff = label ? LABEL_PUFF : POCKET_PUFF
+  const label = sewnAllRound(pocket)
+  const patchy = isPatch(pocket)
+  const edgeLift = base + (patchy ? PATCH_LIFT : label ? LABEL_LIFT : POCKET_LIFT)
+  const puff = patchy ? PATCH_PUFF : label ? LABEL_PUFF : POCKET_PUFF
 
   const host = hosts[middle.part]!
-  const ring = resampleRing(pocketOutline(mmPocket(pocket)), EDGE_POINTS)
+  const ring = resampleRing(outlineOf(pocket), EDGE_POINTS)
   const positions: number[] = []
   const normals: number[] = []
   const extras = host.extra.map(() => [] as number[])
@@ -229,6 +253,7 @@ export function buildPocket({
   patch.setIndex(facing ? indices : flipWinding(indices))
 
   const lip = label ? null : lipGeometry({ pocket, ring, rings, positions, normals })
+  const art = patchy && (pocket.text || pocket.graphic) ? artGeometry({ pocket, ring, positions, normals, rings, centre, facing }) : null
   const shadow = shadowGeometry({ pocket, ring, scale, map, part: middle.part, base, edgeLift, puff })
   const flapAt = !label && pocket.flap ? flapShape(mmPocket(pocket)) : null
   // The flap: a patch of its own over the mouth, standing on the pocket, sewn along its top.
@@ -243,7 +268,45 @@ export function buildPocket({
     : null
   const buttonMm = flapAt ? flapButtonAt(mmPocket(pocket)) : null
   const flapButton = buttonMm ? { ...onPanelPoint({ pocket, scale, mm: buttonMm }), size: FLAP_BUTTON_MM + 3 } : null
-  return { patch, lip, shadow, part: middle.part, dashes: pocketStitches({ pocket, scale, map, part: middle.part, lift: edgeLift }), flap, flapButton }
+  return { patch, lip, shadow, part: middle.part, dashes: pocketStitches({ pocket, scale, map, part: middle.part, lift: edgeLift }), flap, flapButton, art }
+}
+
+/**
+ * A patch's face as its own surface for its art: the face's vertices again,
+ * each lifted a hair, its UV the point's place across the patch's box.
+ */
+function artGeometry({ pocket, ring, positions, normals, rings, centre, facing }: { pocket: GarmentPocket; ring: Point2[]; positions: number[]; normals: number[]; rings: number[][]; centre: number; facing: boolean }) {
+  const out: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  const vertex = (i: number, mm: Point2) => {
+    for (let d = 0; d < 3; d += 1) out.push(positions[i * 3 + d]! + normals[i * 3 + d]! * PATCH_ART_LIFT)
+    uvs.push(mm[0] / pocket.w + 0.5, mm[1] / pocket.h + 0.5)
+    return out.length / 3 - 1
+  }
+  const at = rings.map((row, k) => {
+    const s = 1 - k / RINGS
+    return row.map((i, n) => vertex(i, [ring[n]![0] * s, ring[n]![1] * s]))
+  })
+  const middle = vertex(centre, [0, 0])
+
+  for (let k = 0; k < RINGS - 1; k += 1) {
+    for (let n = 0; n < EDGE_POINTS; n += 1) {
+      const m = (n + 1) % EDGE_POINTS
+      indices.push(at[k]![n]!, at[k]![m]!, at[k + 1]![m]!, at[k]![n]!, at[k + 1]![m]!, at[k + 1]![n]!)
+    }
+  }
+
+  for (let n = 0; n < EDGE_POINTS; n += 1) {
+    indices.push(at[RINGS - 1]![n]!, at[RINGS - 1]![(n + 1) % EDGE_POINTS]!, middle)
+  }
+
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(out, 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(facing ? indices : flipWinding(indices))
+  geometry.computeVertexNormals()
+  return geometry
 }
 
 function onPanelPoint({ pocket, scale, mm }: { pocket: Pick<GarmentPocket, 'x' | 'y'>; scale: PanelScale; mm: Point2 }) {
@@ -287,8 +350,9 @@ function shadowGeometry({ pocket, ring, scale, map, part, base, edgeLift, puff }
     const out: Point2 = [ty / length, -tx / length]
     return out[0] * p[0] + out[1] * p[1] >= 0 ? out : ([-out[0], -out[1]] as Point2)
   })
-  const edge = ring.map((p) => at(p, base + 0.00035, SHADOW_ALPHA))
-  const far = ring.map((p, n) => at([p[0] + outward[n]![0] * SHADOW_MM, p[1] + outward[n]![1] * SHADOW_MM], base + 0.00025, 0))
+  const [spread, dark] = isPatch(pocket) ? [PATCH_SHADOW_MM, PATCH_SHADOW_ALPHA] : [SHADOW_MM, SHADOW_ALPHA]
+  const edge = ring.map((p) => at(p, base + 0.00035, dark))
+  const far = ring.map((p, n) => at([p[0] + outward[n]![0] * spread, p[1] + outward[n]![1] * spread], base + 0.00025, 0))
 
   for (let n = 0; n < ring.length; n += 1) {
     const m = (n + 1) % ring.length
@@ -296,7 +360,7 @@ function shadowGeometry({ pocket, ring, scale, map, part, base, edgeLift, puff }
   }
 
   // Inside the mouth: a band on the pocket's top just below each open edge.
-  if (!isLabel(pocket)) {
+  if (!sewnAllRound(pocket)) {
     const open = ring.map((p) => !pocket.sewn.includes(edgeOf({ pocket, p })))
     const depth = Math.min(MOUTH_SHADOW_MM, Math.min(pocket.w, pocket.h) / 3)
     const rim = ring.map((p, n) => (open[n] ? at(p, edgeLift + 0.00015, MOUTH_SHADOW_ALPHA) : -1))
@@ -458,7 +522,8 @@ function hemLines(pocket: PatternPocket): Point2[][] {
 /** Thread dashes along a pocket's sewn edges and its hem, on its top surface. */
 function pocketStitches({ pocket, scale, map, part, lift }: { pocket: GarmentPocket; scale: PanelScale; map: SurfaceMap; part: number; lift: number }) {
   const flat = mmPocket(pocket)
-  const label = isLabel(pocket)
+  const label = sewnAllRound(pocket)
+  const patchy = isPatch(pocket)
   const pleat = pocket.pleat
     ? [-1, 1].map((side): Point2[] => [
         [side * pocket.w * PLEAT_SHARE, pocket.h / 2 - 2],
@@ -467,7 +532,16 @@ function pocketStitches({ pocket, scale, map, part, lift }: { pocket: GarmentPoc
     : []
   // A flap sewn along its top only: its free edges are topstitched too, as a flap's are.
   const flapEdges = pocket.sewn.length === 1 && pocket.sewn[0] === 'top' ? pocketStitchRuns({ ...flat, sewn: ['right', 'bottom', 'left'] }, STITCH_INSET_MM) : []
-  const lines = label ? pocketStitchRuns(flat, LABEL_STITCH_INSET_MM) : [...pocketStitchRuns(flat, STITCH_INSET_MM), ...hemLines(flat), ...pleat, ...flapEdges]
+  // A patch: one closed line all round, just inside its edge, whatever its shape.
+  const border = patchy
+    ? (() => {
+        const inset = patchOutline({ shape: patchShapeOf(pocket), w: pocket.w - PATCH_STITCH_INSET_MM * 2, h: pocket.h - PATCH_STITCH_INSET_MM * 2, r: Math.max(0, (pocket.r ?? 0) - PATCH_STITCH_INSET_MM) })
+        return [[...inset, inset[0]!]]
+      })()
+    : null
+  const lines = border ?? (label ? pocketStitchRuns(flat, LABEL_STITCH_INSET_MM) : [...pocketStitchRuns(flat, STITCH_INSET_MM), ...hemLines(flat), ...pleat, ...flapEdges])
+  const pitch = patchy ? PATCH_STITCH_PITCH_MM : STITCH_PITCH_MM
+  const dash = patchy ? PATCH_DASH_MM : DASH_MM
   const dashes: Matrix4[] = []
   const surface = (mm: Point2) => {
     const [x, y] = onPanel({ pocket, scale, mm })
@@ -484,9 +558,9 @@ function pocketStitches({ pocket, scale, map, part, lift }: { pocket: GarmentPoc
 
     const total = cumulative[cumulative.length - 1]!
 
-    for (let d = 0; d + DASH_MM <= total; d += STITCH_PITCH_MM) {
+    for (let d = 0; d + dash <= total; d += pitch) {
       const a = surface(pointAlong(line, cumulative, d))
-      const b = surface(pointAlong(line, cumulative, d + DASH_MM))
+      const b = surface(pointAlong(line, cumulative, d + dash))
 
       if (a && b) {
         dashes.push(dashMatrix({ a, b, lift: lift + 0.0004 }))
@@ -694,6 +768,98 @@ export function collarGeometry({ loop, axis, style, heightMm }: { loop: readonly
 }
 
 const RIB_POINTS = 9
+
+/**
+ * A ribbed band knitted onto an open edge (`neckline.ts`'s `findCuffs` or
+ * `findHem`): the rib's cross-section swept round the loop, running `along`
+ * off it for `heightMm`, drawn in a little at its far edge (`gather`, a
+ * share of its radius) as a cuff's or a hem band's rib pulls in. UVs: u
+ * round the loop in rib repeats (as the collar's), v across the band.
+ */
+export function bandGeometry({ loop, along, heightMm, gather = 0.06 }: { loop: readonly [number, number, number][]; along: readonly [number, number, number]; heightMm: number; gather?: number }) {
+  const points = loop.map(([x, y, z]) => new Vector3(x, y, z))
+  const curve = new CatmullRomCurve3(points, true, 'centripetal')
+  const centre = points.reduce((sum, p) => sum.add(p), new Vector3()).multiplyScalar(1 / Math.max(1, points.length))
+  const run = new Vector3(...along).normalize()
+  const h = heightMm / 1000
+  const samples = Math.max(48, Math.min(200, Math.round(curve.getLength() / 0.004)))
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  // The rib's cross-section as the collar's: (out, along) metres, from inside over the far edge to outside.
+  const profile = ribProfile(h).map(([o, u]) => [o, Math.max(-0.003, u)] as const)
+  let walked = 0
+  let previous: Vector3 | null = null
+
+  for (let s = 0; s <= samples; s += 1) {
+    const p = curve.getPointAt((s / samples) % 1)
+    const radial = p.clone().sub(centre)
+    radial.addScaledVector(run, -radial.dot(run))
+    const out = radial.clone().normalize()
+    if (previous) walked += p.distanceTo(previous)
+    previous = p
+
+    for (let k = 0; k < profile.length; k += 1) {
+      const [o, u] = profile[k]!
+      const pull = 1 - gather * Math.max(0, u / h)
+      const v = centre.clone().addScaledVector(radial, pull).add(p.clone().sub(centre).sub(radial)).addScaledVector(out, o).addScaledVector(run, u)
+      positions.push(v.x, v.y, v.z)
+      uvs.push(walked / 0.0035, k / (profile.length - 1))
+    }
+  }
+
+  for (let s = 0; s < samples; s += 1) {
+    for (let k = 0; k < RIB_POINTS - 1; k += 1) {
+      const a = s * RIB_POINTS + k
+      const b = (s + 1) * RIB_POINTS + k
+      indices.push(a, b, a + 1, b, b + 1, a + 1)
+    }
+  }
+
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/**
+ * A rivet's and a snap's metal, 15 mm across as a button is (so
+ * `buttonMatrix` sizes them alike), face up +y. A rivet: a low dome on a
+ * thin flange, a dimple at its crown. A snap: a flat cap with a rolled rim
+ * and a ring pressed into its face.
+ */
+export const RIVET_PROFILE: readonly (readonly [number, number])[] = [
+  [0, 0.0029],
+  [0.0007, 0.0028],
+  [0.0011, 0.0031],
+  [0.0024, 0.0033],
+  [0.0045, 0.0029],
+  [0.0058, 0.0022],
+  [0.0064, 0.0013],
+  [0.0074, 0.0009],
+  [0.0076, 0.0004],
+  [0.0072, 0],
+]
+export const SNAP_PROFILE: readonly (readonly [number, number])[] = [
+  [0, 0.0026],
+  [0.0036, 0.0026],
+  [0.0039, 0.0023],
+  [0.0043, 0.0026],
+  [0.0063, 0.0027],
+  [0.0072, 0.0024],
+  [0.0076, 0.0015],
+  [0.0075, 0.0005],
+  [0.007, 0],
+]
+
+export function studShapes() {
+  // Turned from the cloth up to the middle of the cap, so its faces (and normals) point out:
+  // drawn the other way a stud is inside out, and its face shows the far wall, dark (15 Dec).
+  const lathe = (profile: readonly (readonly [number, number])[]) => new LatheGeometry([...profile].reverse().map(([r, h]) => new Vector2(r, h)), 40)
+  return { rivet: lathe(RIVET_PROFILE), snap: lathe(SNAP_PROFILE) }
+}
 
 /** A rib's cross-section, (out, up) metres: from inside the neck, over the top, to outside. */
 function ribProfile(h: number): [number, number][] {
