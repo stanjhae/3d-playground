@@ -5,6 +5,7 @@ import { type CanonicalPattern, PATTERN_TRIM_LIMITS, POCKET_PRINTS, type PocketP
 import { useTrimView } from '../../lib/pattern/trim-view'
 import { DEFAULT_COLLAR, DEFAULT_FLAP, DRESS_POCKET_REFUSAL, describeTrim, pocketPrintText, resizePocket, setButtonSize, setCollar, setPocketFlap, setPocketPrint, setPocketSewn, takesPockets } from '../../lib/pattern/trims'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { PatternBandFields } from './PatternBandFields'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass as buttonClass, trimFieldClass as fieldClass } from '../trims/trim-fields'
 
 const PRINT_LABELS: Record<PocketPrint, string> = { matched: 'Matched', own: 'Its own', plain: 'Plain' }
@@ -118,6 +119,7 @@ export function TrimTools({
           />
         </label>
       ) : null}
+      <PatternBandFields pattern={pattern} onCommit={onCommit} />
       <p
         className={chromeMutedClass()}
         data-testid="pattern-trims-state"
@@ -126,6 +128,8 @@ export function TrimTools({
         data-buttons={view.buttons}
         data-collar={view.collar}
         data-stitches={view.stitches}
+        data-cuffs={view.cuffs}
+        data-hem={view.hem}
       >
         {pockets + buttons === 0 && !collar ? 'No trims yet.' : `In 3D: ${count(view.pockets, 'pocket')}${view.flaps ? `, ${count(view.flaps, 'flap')}` : ''}, ${count(view.buttons, 'button')}${view.collar ? ', rib collar' : ''}.`}
       </p>

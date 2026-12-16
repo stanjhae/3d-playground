@@ -23,7 +23,8 @@ export function carryTrims({ from, to }: { from: CanonicalPattern | null; to: Ca
       if (!kept) dropped.push(noun)
       return kept
     })
-  let trims: PatternTrims = { pockets: onPiece(old.pockets, 'a pocket'), buttons: onPiece(old.buttons, 'a button'), collar: old.collar }
+  // Ribbed cuffs and hem band go with the garment, not a piece: they're knitted on wherever its sleeve ends and hem now are.
+  let trims: PatternTrims = { pockets: onPiece(old.pockets, 'a pocket'), buttons: onPiece(old.buttons, 'a button'), collar: old.collar, ...(old.cuffs ? { cuffs: old.cuffs } : {}), ...(old.hem ? { hem: old.hem } : {}) }
 
   // Drop whatever the new outline doesn't hold, one round at a time: taking one trim away can't make another stop fitting.
   for (let round = 0; round < 20; round += 1) {

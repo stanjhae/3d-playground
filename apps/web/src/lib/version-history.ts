@@ -13,7 +13,7 @@ import { getFabricById } from './fabrics.ts'
 import { shapeSpecFor, shapeValueLabel, type GarmentShape, type ShapeField } from './garment-shape-params.ts'
 import { garmentPanels, getGarment, type StructuralFieldId } from './garments.ts'
 import { garmentOfTemplate } from './template-manifest.ts'
-import { FITTING_KINDS, collarName } from './trims/garment-trims.ts'
+import { BAND_KINDS, BAND_NAMES, FITTING_KINDS, collarName } from './trims/garment-trims.ts'
 import type { FlpResult } from './flp-api/client.ts'
 import {
   type VersionPage,
@@ -555,9 +555,26 @@ function compareStructure({ older, newer }: { older: CanonicalDocument; newer: C
     changes.push({ group: 'structure', label: `Changed ${collarName(toCollar.style).toLowerCase()}` })
   }
 
+  for (const kind of BAND_KINDS) {
+    const before = older.trims?.[kind]
+    const after = newer.trims?.[kind]
+    const name = BAND_NAMES[kind].toLowerCase()
+
+    if (!before && after) changes.push({ group: 'structure', label: `Added ${name}` })
+    else if (before && !after) changes.push({ group: 'structure', label: `Removed ${name}` })
+    else if (before && after && !sameJson(before, after)) changes.push({ group: 'structure', label: `Changed ${name}` })
+  }
+
+  // Patches, rivets and snaps are counted apart from pockets and buttons, as they're named.
+  const pocketsOf = (trims: CanonicalDocument['trims'], style: 'patch' | undefined) => trims?.pockets?.filter((entry) => (entry.style === 'patch') === (style === 'patch'))
+  const buttonsOf = (trims: CanonicalDocument['trims'], style: 'rivet' | 'snap' | undefined) => trims?.buttons?.filter((entry) => entry.style === style)
+
   changes.push(
-    ...compareTrimList({ before: older.trims?.pockets, after: newer.trims?.pockets, noun: 'pocket', documents }),
-    ...compareTrimList({ before: older.trims?.buttons, after: newer.trims?.buttons, noun: 'button', documents }),
+    ...compareTrimList({ before: pocketsOf(older.trims, undefined), after: pocketsOf(newer.trims, undefined), noun: 'pocket', documents }),
+    ...compareTrimList({ before: pocketsOf(older.trims, 'patch'), after: pocketsOf(newer.trims, 'patch'), noun: 'patch', documents }),
+    ...compareTrimList({ before: buttonsOf(older.trims, undefined), after: buttonsOf(newer.trims, undefined), noun: 'button', documents }),
+    ...compareTrimList({ before: buttonsOf(older.trims, 'rivet'), after: buttonsOf(newer.trims, 'rivet'), noun: 'rivet', documents }),
+    ...compareTrimList({ before: buttonsOf(older.trims, 'snap'), after: buttonsOf(newer.trims, 'snap'), noun: 'snap', documents }),
     ...FITTING_KINDS.flatMap((kind) =>
       compareTrimList({
         before: older.trims?.fittings?.filter((entry) => entry.kind === kind),

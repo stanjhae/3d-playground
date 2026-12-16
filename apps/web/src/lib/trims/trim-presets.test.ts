@@ -103,7 +103,8 @@ describe('a pocket’s look', () => {
     expect(bad({ pockets: [{ ...pocket, color: 'navy' }] })).toEqual(['$.trims.pockets[0].color'])
     expect(bad({ pockets: [{ ...pocket, flap: { h: 5 } }] })).toEqual(['$.trims.pockets[0].flap.h'])
     expect(bad({ pockets: [{ ...pocket, pleat: false }] })).toEqual(['$.trims.pockets[0].pleat'])
-    expect(bad({ pockets: [{ ...pocket, style: 'patch' }] })).toEqual(['$.trims.pockets[0].style'])
+    // (A patch is a style now, 15 Dec: an unknown one is still refused.)
+    expect(bad({ pockets: [{ ...pocket, style: 'sticker' }] })).toEqual(['$.trims.pockets[0].style'])
     const label = place(undefined, 'pocket-1', 'woven-label')!.pockets![0]!
     expect(bad({ pockets: [{ ...label, sewn: ['right', 'bottom', 'left'] }] })).toEqual(['$.trims.pockets[0].sewn'])
     // A label is small: its own range, which a pocket's doesn't allow.
