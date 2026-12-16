@@ -601,11 +601,12 @@ test('the baked garments (D1) are on offer in the picker, and each one creates, 
   await signIn({ page, email })
   const site = page.getByRole('navigation', { name: 'Site' })
 
-  for (const { id, label, button } of [
+  for (const { id, label, button, model: file = id, version = 1 } of [
     { id: 'vest', label: 'Vest', button: 'Create a vest' },
     { id: 'crop', label: 'Crop top', button: 'Create a crop top' },
     { id: 'dress', label: 'Dress', button: 'Create a dress' },
-    { id: 'trousers', label: 'Trousers', button: 'Create a pair of trousers' },
+    // A new pair gets the newest Trousers, @2, baked with depth at the seat and thighs.
+    { id: 'trousers', label: 'Trousers', button: 'Create a pair of trousers', model: 'trousers-v2', version: 2 },
     { id: 'bomber', label: 'Bomber jacket', button: 'Create a bomber jacket' },
   ]) {
     // The studio has no site header: after the first garment, leave it first.
@@ -617,14 +618,14 @@ test('the baked garments (D1) are on offer in the picker, and each one creates, 
     await expect(page.getByRole('heading', { name: 'Start a new design' })).toBeVisible()
     await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: new RegExp(`^${label}`) }).click()
     // The studio loads the garment's own baked model.
-    const model = page.waitForResponse((response) => new URL(response.url()).pathname === `/models/${id}.glb`)
+    const model = page.waitForResponse((response) => new URL(response.url()).pathname === `/models/${file}.glb`)
     await page.getByRole('button', { name: button }).click()
     await expect(page).toHaveURL(/\/create\?cloud=/)
     await expectSaved({ page })
     expect((await model).status(), id).toBe(200)
     await expect(page.getByRole('img', { name: '3D preview' })).toBeAttached({ timeout: 30_000 })
     await expect(page.getByRole('alert').filter({ hasText: /cannot open|went wrong/i })).toHaveCount(0)
-    expect((await savedHead({ page })).content.template, id).toEqual({ id, version: 1 })
+    expect((await savedHead({ page })).content.template, id).toEqual({ id, version })
   }
 })
 
