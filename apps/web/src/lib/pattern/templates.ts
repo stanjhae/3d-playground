@@ -473,6 +473,16 @@ const RECIPES: Record<string, Recipe> = {
       shorts: { label: 'Shorts', build: () => trousers({ spec: SHORTS_SPEC, fabric: 'woven' }) },
     },
   },
+
+  // The same pattern baked again on the deep dress form (15 Dec): @1 was
+  // baked on the shallow one and stood 13 cm deep, a flat tube from the side.
+  'trousers@2': {
+    patternVersion: 1,
+    build: () => trousers({ spec: TROUSER_SPEC, fabric: 'woven' }),
+    presets: {
+      shorts: { label: 'Shorts', build: () => trousers({ spec: SHORTS_SPEC, fabric: 'woven' }) },
+    },
+  },
 }
 
 /**

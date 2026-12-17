@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed (rough edges in 3D, 15 Dec: Trousers @2)
+- **Trousers have a seat and thighs:** the ready-made Trousers were a flat sheet from the side (13 cm deep at the seat) and their waistband stood off the figure at the back. New designs get Trousers @2: the same pattern, draped on a form with a seat and thighs that taper to the knee, about 23 cm deep at the seat and 20 cm at the thigh, with a waist as round as the figure's, so the waistband sits on both figures.
+- **Prints land where they did:** @2 keeps @1's pattern, print layout and flat sides; only the 3D shape changes. Belt loops sit on its waistband as on @1.
+- **Saved designs keep their Trousers** until moved: the studio offers "Use the new Trousers", naming the trousers rather than the T-shirt, with marks keeping their size and place; Undo takes it back.
+- The Trouser suit and the Shorts suit already have depth at the seat (about 20 and 28 cm) and are unchanged. Before and after pictures: `docs/evidence/trousers-depth-2026-12-15/`.
+
 ### Added (client feedback, 15 Dec: the trims "next in line")
 - **Patches:** Pockets & buttons has a Sewn-on patches group (apart from the pocket picker’s Patch, which is a patch pocket). A sewn-on patch is closed all round in its own cloth, with a stitched border and a little thickness, as a rectangle, a circle or a shield, 2.5 to 16 cm. It carries a few words (up to 24 characters) or a graphic from the library, in a thread colour. Add it with a tap on the garment or a side, or from the keyboard; drag it, resize it by its corners on the side or in 3D, duplicate or mirror it, as a pocket.
 - **Rivets and snaps:** a Rivets & snaps group. Both are small metal studs in nickel, brass, antique brass, gunmetal, copper or black. A rivet is 6 to 14 mm, a snap (a press stud, in place of a button) 9 to 22 mm. They're placed, dragged and resized as buttons are.

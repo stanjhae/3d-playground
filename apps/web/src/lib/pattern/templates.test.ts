@@ -41,11 +41,13 @@ const PINNED: Record<string, [string, string]> = {
   'bomber@1': ['sha256:2fec1c64cd0214776a47f84a3cab4f40645386fb1c9b6d790a3f42c329eca9e8', 'b6d60b4ac23aac74'],
   'trucker@1': ['sha256:5046461f0a6752db523d2221cf1b76f8870e758499eefc9d48d3f5e7318cd118', 'dcb23616bfaa328d'],
   'trousers@1': ['sha256:99a74606456912d1a2db48379b61c9aec94618f868a5c94a6e714cbc1ee5352e', '2231faa5dc56e885'],
+  'trousers@2': ['sha256:8283fb8aed2453b11d99ab86f1404fbba78d4ef9e57b774f77c3b51f3f77cfb0', '2231faa5dc56e885'],
 }
 
 /** Presets (another starting pattern on the same template), pinned the same way. */
 const PINNED_PRESETS: Record<string, [string, string]> = {
   'trousers@1#shorts': ['sha256:6c515e7ca6cccb0af7a566c7a4c73b61235c205c9e97513342f1b8c826154d9b', '2231faa5dc56e885'],
+  'trousers@2#shorts': ['sha256:b3b4c8fbbf4fd769d675b75ee5d999edc6e0d94fdbb40b1a163c88eb8da070be', '2231faa5dc56e885'],
 }
 
 function load(key: string) {
@@ -61,7 +63,7 @@ describe('pattern templates', () => {
     })
     // Every current version, plus older ones designs already started on.
     expect(current.filter((key) => !PATTERN_TEMPLATE_KEYS.includes(key))).toEqual([])
-    expect(PATTERN_TEMPLATE_KEYS.filter((key) => !current.includes(key))).toEqual(['tee-crew-short@4', 'tee-crew-short@5', 'tee-crew-short@6', 'slip@1', 'overall@1', 'gown@1'])
+    expect(PATTERN_TEMPLATE_KEYS.filter((key) => !current.includes(key))).toEqual(['tee-crew-short@4', 'tee-crew-short@5', 'tee-crew-short@6', 'slip@1', 'overall@1', 'gown@1', 'trousers@1'])
     // The switch's light list says the same.
     expect([...PATTERN_TEMPLATE_VERSIONS].sort()).toEqual([...PATTERN_TEMPLATE_KEYS].sort())
     expect(templateHasPattern({ templateId: 'tee-crew-short', templateVersion: 3 })).toBe(false)
@@ -222,15 +224,15 @@ describe('pattern templates', () => {
     }
   }, 60_000)
 
-  test('trousers offer shorts: the same pieces, seams and frames, cut above the knee and hung at the same waist', async () => {
-    expect(patternPresetsFor({ templateId: 'trousers', templateVersion: 1 })).toEqual([{ id: 'shorts', label: 'Shorts' }])
+  test.each([1, 2])('trousers @%i offer shorts: the same pieces, seams and frames, cut above the knee and hung at the same waist', async (version) => {
+    expect(patternPresetsFor({ templateId: 'trousers', templateVersion: version })).toEqual([{ id: 'shorts', label: 'Shorts' }])
     expect(patternPresetsFor({ templateId: 'tee-crew-short', templateVersion: 5 })).toEqual([])
-    expect(patternPresetFor({ templateId: 'trousers', templateVersion: 1, preset: 'capri' })).toBeNull()
+    expect(patternPresetFor({ templateId: 'trousers', templateVersion: version, preset: 'capri' })).toBeNull()
     expect(patternPresetFor({ templateId: 'vest', templateVersion: 1, preset: 'shorts' })).toBeNull()
 
-    const full = load('trousers@1').template
-    const shorts = patternPresetFor({ templateId: 'trousers', templateVersion: 1, preset: 'shorts' })!
-    const [patternHash, framesHash] = PINNED_PRESETS['trousers@1#shorts']!
+    const full = load(`trousers@${version}`).template
+    const shorts = patternPresetFor({ templateId: 'trousers', templateVersion: version, preset: 'shorts' })!
+    const [patternHash, framesHash] = PINNED_PRESETS[`trousers@${version}#shorts`]!
     expect(await hashPattern({ pattern: shorts.pattern })).toBe(patternHash)
     expect((await sha256Hex({ text: serializeCanonicalValue({ value: shorts.frames }) })).slice(0, 16)).toBe(framesHash)
 
@@ -238,7 +240,7 @@ describe('pattern templates', () => {
     expect(shorts.pattern.basis).toEqual(full.pattern.basis)
     expect(shorts.pattern.pieces.map((piece) => piece.id)).toEqual(full.pattern.pieces.map((piece) => piece.id))
     expect(shorts.pattern.seams).toEqual(full.pattern.seams)
-    const document = { ...createEmptyCanonicalDocument({ templateId: 'trousers' as never, version: 1 }), pattern: shorts.pattern }
+    const document = { ...createEmptyCanonicalDocument({ templateId: 'trousers' as never, version }), pattern: shorts.pattern }
     const valid = validateCanonicalDocument({ value: document })
     expect(valid.ok ? [] : valid.issues).toEqual([])
     expect(validateGeometry({ pattern: shorts.pattern, frames: shorts.frames })).toEqual([])

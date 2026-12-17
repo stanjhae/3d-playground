@@ -47,6 +47,7 @@ export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
   'trucker@1': 'matches',
   'dress@1': 'matches',
   'trousers@1': 'matches',
+  'trousers@2': 'matches',
 }
 
 export const PATTERN_TEMPLATE_VERSIONS: readonly string[] = Object.keys(PATTERN_TEMPLATE_FIT)

@@ -39,7 +39,7 @@ import { OVERALL_V2 } from './templates/overall-v2'
 import { SLIP_V2 } from './templates/slip-v2'
 import { SUIT_V1 } from './templates/suit'
 import { TAILORED_V1 } from './templates/tailored'
-import { TROUSERS_V1 } from './templates/trousers'
+import { TROUSERS_V2 } from './templates/trousers-v2'
 import { VEST_V1 } from './templates/vest'
 import type { TemplateManifest } from './template-manifest'
 
@@ -110,7 +110,7 @@ const GARMENTS: Record<string, TemplateManifest> = {
   vest: VEST_V1,
   crop: CROP_V1,
   dress: DRESS_V1,
-  trousers: TROUSERS_V1,
+  trousers: TROUSERS_V2,
   slip: SLIP_V2,
   overall: OVERALL_V2,
   gown: GOWN_V2,

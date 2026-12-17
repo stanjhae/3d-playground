@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createEmptyCanonicalDocument } from './canonical-document'
 import { currentTemplateFor, resolveTemplate } from './template-manifest'
-import { canUpgradeTemplate, upgradeKeepsSize, upgradeToCurrentTemplate } from './template-upgrade'
+import { canUpgradeTemplate, upgradeCopy, upgradeKeepsSize, upgradeToCurrentTemplate } from './template-upgrade'
 
 function teeOn({ version }: { version: number }) {
   const document = createEmptyCanonicalDocument({ version })
@@ -167,5 +167,36 @@ describe('upgradeToCurrentTemplate', () => {
 
     expect(upgradeToCurrentTemplate({ document })).toEqual({ ok: true, document, changed: false })
     expect(canUpgradeTemplate({ document })).toBe(false)
+  })
+})
+
+describe('trousers @1 to @2 (15 Dec: depth at the seat and thighs, a waistband on the figure)', () => {
+  function trousersOn({ version }: { version: number }) {
+    const document = createEmptyCanonicalDocument({ templateId: 'trousers', version })
+    document.panels.front!.layers.push({ id: 'word-front', kind: 'text', content: 'HIP', face: 'display', color: '#111111', visible: true, opacity: 1, x: 0.3, y: 0.8, scale: 0.15, rotation: 0.2 })
+    return document
+  }
+
+  it('a design saved on @1 stays on it until moved, and is offered @2 with every mark where it was', () => {
+    expect(currentTemplateFor({ templateId: 'trousers' }).version).toBe(2)
+    const saved = trousersOn({ version: 1 })
+    expect(saved.template).toEqual({ id: 'trousers', version: 1 })
+    expect(canUpgradeTemplate({ document: saved })).toBe(true)
+    // The same print layout on both: marks keep their size and place.
+    expect(upgradeKeepsSize({ document: saved })).toBe(true)
+    const moved = upgradeToCurrentTemplate({ document: saved })
+    expect(moved.ok && moved.changed).toBe(true)
+    if (!moved.ok) return
+    expect(moved.document.template).toEqual({ id: 'trousers', version: 2 })
+    expect(moved.document.panels.front!.layers[0]).toMatchObject({ x: 0.3, y: 0.8, scale: 0.15, rotation: 0.2 })
+    expect(canUpgradeTemplate({ document: moved.document })).toBe(false)
+  })
+
+  it('the offer names the trousers, not a T-shirt, and says what is new', () => {
+    const copy = upgradeCopy({ templateId: 'trousers', keepsSize: true })
+    expect(copy.offer).toBe('This design is on our earlier Trousers. The new ones have depth at the seat and thighs, and the waistband sits on the figure; your marks keep their size and place. Undo takes it back.')
+    expect(copy.button).toBe('Use the new Trousers')
+    expect(copy.done).not.toMatch(/T-shirt/)
+    expect(upgradeCopy({ templateId: 'tee-crew-short', keepsSize: true }).button).toBe('Use the new 3D T-shirt')
   })
 })

@@ -1,4 +1,5 @@
 import { CANONICAL_LIMITS, type CanonicalDocument, type CanonicalLayer } from './canonical-document.ts'
+import { GARMENTS } from './garments.ts'
 import { type TemplateManifest, currentTemplateFor, resolveTemplate } from './template-manifest.ts'
 
 export type TemplateUpgrade =
@@ -282,4 +283,37 @@ export function upgradeKeepsSize({ document }: { document: Pick<CanonicalDocumen
       (from.manifest.regions[panel]?.surface !== undefined &&
         JSON.stringify(from.manifest.regions[panel]?.uv) === JSON.stringify(to.regions[panel]?.uv)),
   )
+}
+
+/** What a newer version of each garment brings, said in the upgrade offer. The tee has its own words. */
+const UPGRADE_NEWS: Readonly<Record<string, string>> = {
+  // trousers@2 (15 Dec): the same pattern, draped with a seat and thighs.
+  trousers: 'The new ones have depth at the seat and thighs, and the waistband sits on the figure',
+}
+
+/**
+ * The upgrade offer's words for this design's garment (`TemplateUpgradeBanner`):
+ * the offer, its button, and what is announced once it's taken. The tee's are
+ * as they always were; any other garment is named, so trousers aren't offered
+ * a T-shirt.
+ */
+export function upgradeCopy({ templateId, keepsSize }: { templateId: string; keepsSize: boolean }) {
+  if (templateId === 'tee-crew-short') {
+    return {
+      offer: keepsSize
+        ? 'This design is on our earlier 3D T-shirt. The new one prints right round the body and both sleeves, and sleeve marks show the right way up; your marks keep their size and place. Undo takes it back.'
+        : 'This design is on our earlier, simpler T-shirt. On the new 3D one your marks keep their places, but sizes can shift a little, so check each side. Undo takes it back.',
+      button: 'Use the new 3D T-shirt',
+      done: 'Moved onto the new 3D T-shirt. Check each side; Undo takes it back.',
+    }
+  }
+
+  const name = GARMENTS.find((garment) => garment.id === templateId)?.label ?? 'garment'
+  const news = UPGRADE_NEWS[templateId]
+  const marks = keepsSize ? 'your marks keep their size and place' : 'your marks keep their places, but sizes can shift a little, so check each side'
+  return {
+    offer: `This design is on our earlier ${name}. ${news ? `${news}; ${marks}` : `The new version is ready; ${marks}`}. Undo takes it back.`,
+    button: `Use the new ${name}`,
+    done: `Moved onto the new ${name}. Check each side; Undo takes it back.`,
+  }
 }

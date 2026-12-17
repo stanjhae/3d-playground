@@ -133,6 +133,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `slip@2`, `gown@2` | front, back, wrapped round the body | `public/models/slip-v2.glb`, `garment-print-v2.glb` (`templates/slip-v2.pieces.json`, `gown-v2.pieces.json`); see below |
 | `vest@1`, `dress@1`, `trousers@1` | front, back | `public/models/vest.glb`, `dress.glb`, `trousers.glb`, baked from their pattern recipes (see "Baked from a pattern") |
 | `crop@1` | front, back, left/right sleeve | `public/models/crop.glb`, baked from its pattern recipe |
+| `trousers@2` | front, back | `public/models/trousers-v2.glb`, the `@1` recipe baked on a form with a seat and thighs (see below); new trousers designs pin it |
 | `bomber@1` | front, back, left/right sleeve | `public/models/bomber.glb` (`templates/bomber.prepare.json`, `templates/bomber.pieces.json`): "Bomber Jacket" by cahendricks, CC BY 4.0 |
 | `trucker@1` | front, back, left/right sleeve | `public/models/trucker.glb`, baked from its pattern recipe (see "The jackets") |
 
@@ -286,6 +287,7 @@ pnpm bake:pattern --template vest --version 1 --garment vest --glb public/models
 | `crop@1` | hem at 1.07 to 1.08, about 80 mm above the dress form's waist (1.0) | front, back 65.0 × 58.5 cm; sleeves 54.9 × 32.7 cm | 9.4 KiB |
 | `dress@1` | bodice and skirt meet at 0.98 to 0.99; hem at 0.31 | front, back 121.6 × 162.4 cm (bodice above skirt) | 16.6 KiB |
 | `trousers@1` | waist at 0.975, hem at 0.04 | front, back 71.0 × 117.0 cm | 12.3 KiB |
+| `trousers@2` (15 Dec) | waist at 0.985, hem at 0.058; seat ±115 mm deep, thighs ±100 | front, back, as `@1` | 35.4 KiB |
 
 Drapes, front, side and back on the drape body (grey; lines at the waist, 1.0 m, and the hip, 0.92 m): [vest](evidence/d1-drape-vest.jpg), [crop top](evidence/d1-drape-crop.jpg), [dress](evidence/d1-drape-dress.jpg), [trousers](evidence/d1-drape-trousers.jpg), [shorts](evidence/d1-drape-trousers-shorts.jpg).
 

@@ -306,11 +306,14 @@ export type TrousersFrame = {
   hipFade: number
 }
 
-/** `trousers@1`. */
+/**
+ * `trousers@2` (15 Dec): the seat drapes the crotch 2.5 cm lower than
+ * `@1`'s 0.6805, and the seat and thighs take up the hem 1.9 cm (`@1`: 0.039).
+ */
 export const TROUSERS_FRAME: TrousersFrame = {
   centerX: 0,
-  crotchY: 0.6805,
-  hemY: 0.039,
+  crotchY: 0.6553,
+  hemY: 0.0577,
   hipFade: 0.2,
 }
 

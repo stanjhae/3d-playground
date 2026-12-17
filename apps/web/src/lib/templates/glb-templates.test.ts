@@ -29,6 +29,7 @@ import { CROP_V1 } from './crop'
 import { TRUCKER_V1 } from './trucker'
 import { DRESS_V1 } from './dress'
 import { TROUSERS_V1 } from './trousers'
+import { TROUSERS_V2 } from './trousers-v2'
 
 /** Node's file reader; tests run in Vitest, not the browser bundle. */
 async function readBytes({ path }: { path: string }) {
@@ -63,7 +64,7 @@ const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: VEST_V1, panels: ['front', 'back'] },
   { manifest: CROP_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: DRESS_V1, panels: ['front', 'back'] },
-  { manifest: TROUSERS_V1, panels: ['front', 'back'] },
+  { manifest: TROUSERS_V2, panels: ['front', 'back'] },
 ]
 
 describe.each(TEMPLATES)('$manifest.id@$manifest.version (real model)', ({ manifest, panels }) => {
@@ -474,13 +475,14 @@ const BAKED: Array<{ manifest: TemplateManifest; sha256: string }> = [
   { manifest: CROP_V1, sha256: '32c9078500b44501a30f31b5f5bd69865d2d7611d723a59745d2c620d8f32bb1' },
   { manifest: DRESS_V1, sha256: 'd79a0da1c02e547455b25d8db4cb55770722ed38c0aef3c18bbf9730f9f6e406' },
   { manifest: TROUSERS_V1, sha256: 'ec4c131101aca87f8485baee929a8c4988f0eaca1cb635af49a9af657c5378e1' },
+  { manifest: TROUSERS_V2, sha256: 'b96b1e328602053ac2556f227f8b031504a3e2db10088e0c2a9d218e1e7fd12b' },
   { manifest: TRUCKER_V1, sha256: '1fa554b6253f9625ccae90900ca4ee43b9605de1d0d3df6591564075d60bab0c' },
 ]
 
 describe.each(BAKED)('$manifest.id@$manifest.version (baked from its recipe)', ({ manifest, sha256 }) => {
   test('is pinned, baked by the pattern baker from its own recipe, and named after its garment', () => {
     expect(manifest.geometry.sha256).toBe(sha256)
-    expect(manifest.geometry.file).toBe(`/models/${manifest.id}.glb`)
+    expect(manifest.geometry.file).toBe(`/models/${manifest.id}${manifest.version > 1 ? `-v${manifest.version}` : ''}.glb`)
     expect(manifest.geometry.generator).toBe(`scripts/bake-pattern-glb.mjs (${manifest.id}@${manifest.version})`)
     expect(manifest.garmentId).toBe(manifest.id)
   })

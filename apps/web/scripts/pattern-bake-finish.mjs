@@ -955,7 +955,34 @@ export const BAKE_WAIST = {
  * chest to a 71 cm waist at the seam's height and flares to the hips
  * below it, as a dress form does.
  */
-export function bakeColliders({ colliders }) {
+/**
+ * Trousers' form (15 Dec): the hips as the live drape's round body has them
+ * (`ROUND_SEAT`, src/lib/cloth/colliders.ts, kept in step by hand), ending
+ * where the legs part, and thighs with a thigh's girth. On the dress
+ * form's hips, which hang a 22 cm ball between the thighs, the trousers
+ * were pulled round it into a bulge under the waistband; on bare 11 cm
+ * legs they hung as tubes as flat from the side as the shallow form's.
+ *
+ * `width`: the seat's width against the house hips' (`hipX`), narrower and
+ * as deep, so the seat is about as wide as the thighs under it rather than
+ * standing out over them (the styled figures' seats measure 17–21 cm either
+ * side of the middle and 19–22 cm deep, in the garment's frame). `thighs`:
+ * short capsules round each leg from the crotch to the knee, each a
+ * millimetre thinner and shallower than the one above, so the leg tapers
+ * from the thigh (deeper than wide, as a thigh is) into the house leg
+ * (5.6 cm) with no step: three capsules a centimetre apart in radius showed
+ * as rings down the leg.
+ */
+export const BAKE_SEAT = {
+  from: 0.84,
+  to: 0.905,
+  stretch: 0.85,
+  width: 1.02,
+  // Capsules have one radius, so the taper is a run of short ones, each 1 mm thinner than the last.
+  thighs: Array.from({ length: 19 }, (_, k) => ({ from: 0.82 - k * 0.02, to: 0.84 - k * 0.02, r: 0.079 - k * 0.0012, depth: 1.1 - k * 0.006 })),
+}
+
+export function bakeColliders({ colliders, legs = false }) {
   const depth = { torso: 0.6, hips: 0.74 }
   const out = []
 
@@ -970,8 +997,20 @@ export function bakeColliders({ colliders }) {
       continue
     }
 
+    if (capsule.name === 'hips' && legs) {
+      const [x, , z] = capsule.a
+      out.push({ ...capsule, a: [x, BAKE_SEAT.from, z], b: [x, BAKE_SEAT.to, z], s: [BAKE_SEAT.width, BAKE_SEAT.stretch, depth.hips] })
+      continue
+    }
+
     if (capsule.name === 'hips') {
       out.push({ ...capsule, b: [capsule.b[0], Math.min(capsule.b[1], BAKE_WAIST.hipsTo), capsule.b[2]], s: [capsule.s[0], capsule.s[1], depth.hips] })
+      continue
+    }
+
+    if (capsule.name.startsWith('leg-') && legs) {
+      const [x, , z] = capsule.a
+      out.push(capsule, ...BAKE_SEAT.thighs.map((thigh, k) => ({ name: `${capsule.name.replace('leg-', 'thigh-')}-${k}`, a: [x, thigh.from, z], b: [x, thigh.to, z], r: thigh.r, s: [1, 1, thigh.depth] })))
       continue
     }
 
