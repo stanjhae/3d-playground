@@ -1,5 +1,5 @@
 import { resolveTemplate } from '../template-manifest.ts'
-import { type BandSpec, type BodiceSpec, type PatternFrame, type SleeveSpec, type TrouserSpec, bodice, cuffs, hemBand, hood, layoutFrames, skirt, sleeves, trousers } from './families.ts'
+import { type BandSpec, type BodiceSpec, type PatternFrame, type SleeveSpec, type TrouserSpec, bodice, cuffs, cutPiece, hemBand, hood, layoutFrames, skirt, sleeves, trousers } from './families.ts'
 import type { CanonicalPattern, PatternFabric, PatternPiece, PatternSeam } from './pattern-document.ts'
 
 /**
@@ -76,6 +76,10 @@ type Recipe = {
   finish?: PatternFinish
   /** Millimetres between a panel's stacked pieces in its frame (`layoutFrames`' `gap`); left out, the usual margin. */
   stackGap?: number
+  /** Groups of pieces cut from one, each laid in its frame as cut (`layoutFrames`' `assemble`). */
+  assemble?: readonly (readonly string[])[]
+  /** Print panels named otherwise than their first piece (the trucker's front, cut into panels, is "Front"). */
+  panelLabels?: Readonly<Record<string, string>>
 }
 
 export type PatternFinish = {
@@ -83,6 +87,8 @@ export type PatternFinish = {
   ribs?: readonly string[]
   /** Pairs of piece ids whose seams show as sewn lines. */
   creases?: readonly (readonly [string, string])[]
+  /** How deep a creased seam line sinks, mm; left out, 1.2 (a rib's seam). Denim's topstitched seams show deeper. */
+  creaseDepthMm?: number
 }
 
 const SHIRT_NECK = { neck: 'round', armholeIn: 18 } as const
@@ -276,6 +282,57 @@ const bomberRecipe: Recipe = {
   },
 }
 
+/** The trucker's body: boxy, to the waistband at the hip bone, with a set-in shoulder. */
+const TRUCKER_SPEC: BodiceSpec = { hemHalf: 290, armpitHalf: 290, armpitY: 250, shoulderHalf: 210, shoulderY: 460, neckHalf: 80, neckY: 495, frontNeckDip: 70, backNeckDip: 20, ...SHIRT_NECK, armholeIn: 12 }
+/** Where the chest yoke is cut: through the armhole's middle points, so the cut crosses no curve. */
+const TRUCKER_YOKE_Y = (TRUCKER_SPEC.armpitY + TRUCKER_SPEC.shoulderY) / 2
+/** The front's two seams down from the yoke, each this far off the centre front. */
+const TRUCKER_PANEL_X = 95
+
+/**
+ * The trucker (11 Dec mockups): a denim jacket with a pointed collar, a
+ * button front, a chest yoke over three front panels (its two vertical
+ * seams), a straight waistband and buttoned cuffs. The collar, buttons,
+ * flap pockets and the waistband's side tabs are start trims
+ * (`garment-start-trims.ts`); the cloth's seams are cut here.
+ */
+const truckerRecipe: Recipe = {
+  patternVersion: 1,
+  stackGap: 0,
+  assemble: [['frontYoke', 'frontSideR', 'frontCentre', 'frontSideL']],
+  panelLabels: { front: 'Front' },
+  build: () => {
+    const cut = banded({
+      spec: TRUCKER_SPEC,
+      sleeve: { length: 560, cuffHalf: 130, capHeight: 75 },
+      // Eased onto the body by 6 mm a side, as a waistband is.
+      band: { half: 284, height: 55 },
+      cuff: { half: 115, height: 60 },
+      fabric: 'denim',
+      ribFabric: 'denim',
+    })
+    const yoke = cutPiece({ ...cut, cut: { piece: 'front', axis: 'y', at: TRUCKER_YOKE_Y, ids: ['yokeR', 'yokeL'], low: { id: 'frontLower', label: 'Front' }, high: { id: 'frontYoke', label: 'Front chest yoke' } } })
+    const right = cutPiece({ ...yoke, cut: { piece: 'frontLower', axis: 'x', at: -TRUCKER_PANEL_X, ids: ['panelRB', 'panelRT'], low: { id: 'frontSideR', label: 'Front side panel, right' }, high: { id: 'frontRest', label: 'Front' } } })
+    return cutPiece({ ...right, cut: { piece: 'frontRest', axis: 'x', at: TRUCKER_PANEL_X, ids: ['panelLB', 'panelLT'], low: { id: 'frontCentre', label: 'Front centre panel' }, high: { id: 'frontSideL', label: 'Front side panel, left' } } })
+  },
+  finish: {
+    creases: [
+      ['frontYoke', 'frontSideR'],
+      ['frontYoke', 'frontCentre'],
+      ['frontYoke', 'frontSideL'],
+      ['frontSideR', 'frontCentre'],
+      ['frontCentre', 'frontSideL'],
+      ['frontSideR', 'bandFront'],
+      ['frontCentre', 'bandFront'],
+      ['frontSideL', 'bandFront'],
+      ['back', 'bandBack'],
+      ['sleeveR', 'cuffBandR'],
+      ['sleeveL', 'cuffBandL'],
+    ],
+    creaseDepthMm: 3,
+  },
+}
+
 const RECIPES: Record<string, Recipe> = {
   'tee-crew-short@4': teeRecipe,
   // The same tee, its sleeve panels wrapped all round: wider sleeve frames.
@@ -406,6 +463,7 @@ const RECIPES: Record<string, Recipe> = {
 
   // Outerwear baked from its recipe (11 Dec mockups).
   'bomber@1': bomberRecipe,
+  'trucker@1': truckerRecipe,
 
   // Full length; shorts are a length preset (`PATTERN_PRESETS`).
   'trousers@1': {
@@ -468,7 +526,7 @@ export function patternTemplateFor({ templateId, templateVersion }: { templateId
   }
 
   const earlier = recipe.framesFrom?.build().pieces
-  const frames = layoutFrames({ pieces: earlier ?? pieces, aspects, ...(recipe.stackGap === undefined ? {} : { gap: recipe.stackGap }) })
+  const frames = layoutFrames({ pieces: earlier ?? pieces, aspects, ...(recipe.stackGap === undefined ? {} : { gap: recipe.stackGap }), ...(recipe.assemble ? { assemble: recipe.assemble } : {}) })
 
   if (earlier) {
     // `layoutFrames` placed the earlier pieces; these go top-aligned where those went.
@@ -486,6 +544,11 @@ export function patternTemplateFor({ templateId, templateVersion }: { templateId
 }
 
 /** How the bake finishes a template version's drape (`Recipe.finish`); empty for most. */
+/** A print panel's name where its first piece's would be wrong: a front cut into panels is still "Front". */
+export function patternPanelLabelsFor({ templateId, templateVersion }: { templateId: string; templateVersion: number }): Readonly<Record<string, string>> {
+  return RECIPES[`${templateId}@${templateVersion}`]?.panelLabels ?? {}
+}
+
 export function patternFinishFor({ templateId, templateVersion }: { templateId: string; templateVersion: number }): PatternFinish {
   return RECIPES[`${templateId}@${templateVersion}`]?.finish ?? {}
 }

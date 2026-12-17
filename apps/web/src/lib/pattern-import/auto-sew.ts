@@ -288,7 +288,16 @@ function hintsAgree(a: Run, b: Run, assembled: Assembled) {
   const hintsOf = (run: Run) => (assembled.pieces[run.piece.id]?.seamHints ?? []).filter((hint) => hint.lengthMm !== null && Math.abs(hint.lengthMm - run.lengthMm) <= 0.6)
   const aHints = hintsOf(a)
   const bHints = hintsOf(b)
-  return aHints.some((ha) => bHints.some((hb) => ha.label === hb.label && (!ha.joins || ha.joins === b.piece.label || ha.joins === assembled.pieces[b.piece.id]?.name)))
+  const names = (run: Run) => [run.piece.label, assembled.pieces[run.piece.id]?.name]
+  // A label on more than two pieces is a seam chained over several: without the pieces named, it can't say which two meet.
+  const carriers = (label: string) => Object.values(assembled.pieces).filter((piece) => piece?.seamHints.some((hint) => hint.label === label)).length
+  // Each side names the other (a run over several pieces, a chained seam, names them all, so no one piece agrees).
+  return aHints.some((ha) => bHints.some((hb) => ha.label === hb.label && (Boolean(ha.joins && hb.joins) || carriers(ha.label) <= 2) && (!ha.joins || names(b).includes(ha.joins)) && (!hb.joins || names(a).includes(hb.joins))))
+}
+
+/** Whether the run carries a seam label of our own export at its length (it is that seam's, so pairs only as it says). */
+function labelledElsewhere(run: Run, assembled: Assembled) {
+  return (assembled.pieces[run.piece.id]?.seamHints ?? []).some((hint) => hint.lengthMm !== null && Math.abs(hint.lengthMm - run.lengthMm) <= 0.6)
 }
 
 /**
@@ -343,6 +352,8 @@ export function suggestSeams({ assembled }: { assembled: Assembled }): SeamSugge
       const limit = kind === 'ease' ? longer * GEOMETRY_LIMITS.easeFraction : tolerance
 
       if (difference > limit && !hinted) continue
+      // Our own export labels every seam it sews: an edge labelled for another seam is not this one.
+      if (!hinted && labelledElsewhere(a, assembled) && labelledElsewhere(b, assembled)) continue
 
       // `a.from` meets `b.to`: how far apart those ends start on the body.
       const apart = gap(a.ends[0], b.ends[1]) + gap(a.ends[1], b.ends[0])
