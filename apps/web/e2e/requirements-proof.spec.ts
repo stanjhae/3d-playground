@@ -608,6 +608,7 @@ test('the baked garments (D1) are on offer in the picker, and each one creates, 
     // A new pair gets the newest Trousers, @2, baked with depth at the seat and thighs.
     { id: 'trousers', label: 'Trousers', button: 'Create a pair of trousers', model: 'trousers-v2', version: 2 },
     { id: 'bomber', label: 'Bomber jacket', button: 'Create a bomber jacket' },
+    { id: 'trucker', label: 'Trucker jacket', button: 'Create a trucker jacket' },
   ]) {
     // The studio has no site header: after the first garment, leave it first.
     if (new URL(page.url()).pathname === '/create') {

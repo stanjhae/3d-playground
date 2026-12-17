@@ -1,7 +1,7 @@
 import type { CanonicalPattern, PatternButton, PatternPocket } from '../pattern/pattern-document.ts'
 import { expandPieces } from '../pattern/mirror.ts'
 import type { PatternTemplate } from '../pattern/templates.ts'
-import { EYELET_MM, type GarmentTrims, isLabel } from './garment-trims.ts'
+import { EYELET_MM, type GarmentTrims, sewnAllRound } from './garment-trims.ts'
 
 /**
  * Trims anywhere on a garment's own pattern, for the pattern download
@@ -48,13 +48,14 @@ export function patternWithGarmentTrims({ template, pattern, trims }: { template
     return best
   }
 
-  // A woven label is bought in, not cut from the pattern: the spec sheet lists it. A pleat is a sewing note there too.
+  // A woven label or a patch is bought in, not cut from the pattern: the spec sheet lists it. A pleat is a sewing note there too.
   const pockets: PatternPocket[] = (trims.pockets ?? []).flatMap((pocket) => {
-    const spot = isLabel(pocket) ? null : onPiece(pocket.panel, pocket.x, pocket.y)
+    const spot = sewnAllRound(pocket) ? null : onPiece(pocket.panel, pocket.x, pocket.y)
     return spot ? [{ id: pocket.id, piece: spot.id, x: spot.x, y: spot.y, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: [...pocket.sewn], ...(pocket.flap ? { flap: { ...pocket.flap } } : {}) }] : []
   })
+  // Rivets and snaps are hardware, set after sewing: the spec sheet lists them, not the pattern.
   const buttons: PatternButton[] = (trims.buttons ?? []).flatMap((button) => {
-    const spot = onPiece(button.panel, button.x, button.y)
+    const spot = button.style ? null : onPiece(button.panel, button.x, button.y)
     return spot ? [{ id: button.id, piece: spot.id, x: spot.x, y: spot.y, size: button.size }] : []
   })
   const frameWidth = (panel: string) => template.printFrames?.[panel]?.width ?? template.frames[panel]?.width ?? 1

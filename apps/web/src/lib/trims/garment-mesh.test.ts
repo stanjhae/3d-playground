@@ -3,11 +3,11 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { describe, expect, test } from 'vitest'
 
 import { resolveTemplate, templateForGarment } from '../template-manifest'
-import { findNeckline } from './neckline'
-import { type GarmentFitting, type GarmentPocket, type PocketLook, TRIM_PRESETS, type TrimPresetId, beltLoopOffsets, fittingDefaults, fittingSpot } from './garment-trims'
+import { findCuffs, findHem, findNeckline } from './neckline'
+import { ALL_EDGES, type GarmentFitting, type GarmentPocket, type PocketLook, TRIM_PRESETS, type TrimPresetId, beltLoopOffsets, fittingDefaults, fittingSpot } from './garment-trims'
 import { buildFitting } from './fitting-geometry'
 import { createSurfaceMap, type SurfacePart } from './surface-map'
-import { BUTTON_PROFILE, buildPocket, buttonShapes } from './trim-geometry'
+import { BUTTON_PROFILE, RIVET_PROFILE, SNAP_PROFILE, bandGeometry, buildPocket, buttonShapes, studShapes } from './trim-geometry'
 
 /**
  * Trims on the real models: the neckline a collar follows and where a panel
@@ -61,8 +61,8 @@ async function loadGarment({ garmentId, version }: { garmentId: string; version?
 const cloth = (parts: Loaded[]) => parts.filter((entry) => !/collar|hardware/.test(entry.name)).map((entry) => entry.part)
 
 describe('the neckline a collar is sewn to', () => {
-  test('the tee, dress, crop top and vest have one: round the neck, at the top, the right length', async () => {
-    for (const garmentId of ['tee', 'dress', 'crop', 'vest']) {
+  test('the tee, dress, crop top, vest and trucker have one: round the neck, at the top, the right length', async () => {
+    for (const garmentId of ['tee', 'dress', 'crop', 'vest', 'trucker']) {
       const { manifest, parts } = await loadGarment({ garmentId })
       const neck = findNeckline({ parts: cloth(parts) })
       expect(neck.ok, garmentId).toBe(true)
@@ -288,4 +288,114 @@ describe('drawstrings, zips and belt loops on the models (12 Dec)', () => {
     expect(bare).toBeDefined()
     expect(buildFitting({ fitting: fitting('zip', bare), scale, map, hosts })).toBeNull()
   }, 60_000)
+})
+
+describe('more trims on the real models (15 Dec)', () => {
+  async function onModel({ garmentId }: { garmentId: string }) {
+    const { manifest, parts } = await loadGarment({ garmentId })
+    const rects = Object.fromEntries(Object.values(manifest.regions).map((region) => [region.renderPanel, region.uv]))
+    const used = cloth(parts)
+    const map = createSurfaceMap({ parts: used, rects })
+    return { used, map, hosts: used.map(() => ({ extra: [] })), scale: map.scale('front')! }
+  }
+
+  test('the tee’s sleeve ends take cuffs running on out along each sleeve, and its hem a band running down', async () => {
+    const { used } = await onModel({ garmentId: 'tee' })
+    const cuffs = findCuffs({ parts: used })
+    expect(cuffs.ok).toBe(true)
+    if (!cuffs.ok) return
+    expect(cuffs.edges).toHaveLength(2)
+    const sides = cuffs.edges.map((edge) => Math.sign(edge.loop.reduce((sum, p) => sum + p[0], 0)))
+    expect(sides.sort()).toEqual([-1, 1])
+
+    for (const edge of cuffs.edges) {
+      // A short sleeve's end: 25 to 50 cm round, and the band runs away from the body, outward and down.
+      expect(edge.length).toBeGreaterThan(0.25)
+      expect(edge.length).toBeLessThan(0.5)
+      const centre = edge.loop.reduce((sum, p) => sum + p[0] / edge.loop.length, 0)
+      expect(Math.sign(edge.along[0])).toBe(Math.sign(centre))
+      expect(edge.along[1]).toBeLessThan(0)
+      // The band: every vertex past the sleeve's end, at most its depth (and the rib's roll) along.
+      const band = bandGeometry({ loop: edge.loop, along: edge.along, heightMm: 60 }).getAttribute('position')
+      const plane = edge.loop.reduce((sum, p) => sum + (p[0] * edge.along[0] + p[1] * edge.along[1] + p[2] * edge.along[2]) / edge.loop.length, 0)
+      let furthest = -Infinity
+      for (let k = 0; k < band.count; k += 1) furthest = Math.max(furthest, band.getX(k) * edge.along[0] + band.getY(k) * edge.along[1] + band.getZ(k) * edge.along[2] - plane)
+      expect(furthest).toBeGreaterThan(0.05)
+      expect(furthest).toBeLessThan(0.075)
+    }
+
+    const hem = findHem({ parts: used })
+    expect(hem.ok && hem.edges[0]!.length).toBeGreaterThan(0.8)
+    expect(hem.ok && hem.edges[0]!.along).toEqual([0, -1, 0])
+  }, 60_000)
+
+  test('garments whose ends are finished all round (with thickness) have no edge to knit a band to', async () => {
+    for (const garmentId of ['hoodie', 'coat']) {
+      const { used } = await onModel({ garmentId })
+      expect(findCuffs({ parts: used }).ok, garmentId).toBe(false)
+      expect(findHem({ parts: used }).ok, garmentId).toBe(false)
+    }
+  }, 60_000)
+
+  test('a patch stands off the cloth thicker than a label, stitched round close to its edge, its words on a face of their own', async () => {
+    const { map, hosts, scale } = await onModel({ garmentId: 'tee' })
+    const base = { id: 'patch-1', panel: 'front', x: 0.5, y: 0.6, w: 80, h: 80, sewn: [...ALL_EDGES], color: '#6e2028', style: 'patch', ink: '#efe8d8' } as GarmentPocket
+
+    for (const shape of [undefined, 'circle', 'shield'] as const) {
+      const patch = buildPocket({ pocket: { ...base, ...(shape ? { shape } : {}), text: 'FLV' }, scale, map, hosts })!
+      expect(patch, shape).not.toBeNull()
+      // No mouth: no lip; a contact shadow round it; a border of close-set stitches all the way round.
+      expect(patch.lip).toBeNull()
+      expect(patch.shadow).not.toBeNull()
+      expect(patch.dashes.length, shape).toBeGreaterThan(70)
+      // Its art: a face with UVs across the patch's box.
+      const uv = patch.art!.getAttribute('uv')
+      let [lo, hi] = [Infinity, -Infinity]
+      for (let k = 0; k < uv.count; k += 1) [lo, hi] = [Math.min(lo, uv.getX(k)), Math.max(hi, uv.getX(k))]
+      expect(lo).toBeGreaterThanOrEqual(-0.01)
+      expect(hi).toBeLessThanOrEqual(1.01)
+    }
+
+    // Without words or a graphic, no art face.
+    expect(buildPocket({ pocket: base, scale, map, hosts })!.art).toBeNull()
+    // Thicker than a woven label: its top stands further off the cloth.
+    const height = (pocket: GarmentPocket) => {
+      const built = buildPocket({ pocket, scale, map, hosts })!
+      const hit = map.locate('front', pocket.x, pocket.y)!
+      const position = built.patch.getAttribute('position')
+      let most = 0
+      for (let k = 0; k < position.count; k += 1) most = Math.max(most, (position.getX(k) - hit.point[0]) * hit.normal[0] + (position.getY(k) - hit.point[1]) * hit.normal[1] + (position.getZ(k) - hit.point[2]) * hit.normal[2])
+      return most
+    }
+    expect(height(base)).toBeGreaterThan(height({ ...base, style: 'label', w: 60, h: 30, color: undefined, ink: undefined } as GarmentPocket) + 0.0005)
+  }, 60_000)
+
+  test('rivets and snaps are metal 15 mm across as a button is, so they size alike; a rivet domes, a snap is flat with a ring', () => {
+    const studs = studShapes()
+    const radius = (profile: readonly (readonly [number, number])[]) => Math.max(...profile.map(([r]) => r))
+    expect(radius(RIVET_PROFILE)).toBeCloseTo(radius(BUTTON_PROFILE), 3)
+    expect(radius(SNAP_PROFILE)).toBeCloseTo(radius(BUTTON_PROFILE), 3)
+    // The rivet's crown rises well above its flange; the snap's face is level, with one pressed ring.
+    expect(Math.max(...RIVET_PROFILE.map(([, h]) => h))).toBeGreaterThan(RIVET_PROFILE.at(-3)![1] * 2)
+    const dips = SNAP_PROFILE.slice(1, -1).filter(([, h], k) => h < SNAP_PROFILE[k]![1] && h < SNAP_PROFILE[k + 2]![1])
+    expect(dips.length).toBe(1)
+    expect(studs.rivet.getAttribute('position').count).toBeGreaterThan(100)
+    expect(studs.snap.getAttribute('position').count).toBeGreaterThan(100)
+
+    // Faces out: the cap's normals point up and the rim's away from the middle. Turned the
+    // other way a stud is inside out and its face shows the far wall, dark (evidence, 15 Dec).
+    for (const geometry of [studs.rivet, studs.snap]) {
+      const position = geometry.getAttribute('position')
+      const normal = geometry.getAttribute('normal')
+      let wrong = 0
+
+      for (let k = 0; k < position.count; k += 1) {
+        const r = Math.hypot(position.getX(k), position.getZ(k))
+        if (r < 0.002 && normal.getY(k) <= 0) wrong += 1
+        if (r > 0.007 && position.getX(k) * normal.getX(k) + position.getZ(k) * normal.getZ(k) <= 0) wrong += 1
+      }
+
+      expect(wrong).toBe(0)
+    }
+  })
 })

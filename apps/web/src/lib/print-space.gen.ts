@@ -174,4 +174,13 @@ export const PRINT_SPACES: Readonly<Record<string, PrintSpaceTable>> = {
       'left': { pieces: [[0.0576,0.4802,-0.3976]] },
     },
   },
+  '/models/trucker.glb': {
+    metresPerUv: 1.55587,
+    panels: {
+      'front': { pieces: [[0.0721,0.4229,-0.1122]], seamLeft: [null,null,null,-0.282,-0.283,-0.288,-0.288,-0.288,-0.288,-0.288,-0.288,-0.288,-0.288,null,null,null,null,null,null,null,null,null,null,null] },
+      'back': { mirror: true, pieces: [[0.0721,0.4229,-0.1122]], seamLeft: [null,null,null,-0.282,-0.283,-0.288,-0.288,-0.288,-0.288,-0.288,-0.288,-0.288,-0.288,null,null,null,null,null,null,null,null,null,null,null] },
+      'right': { pieces: [[0.5416,0.9368,-1.1501]] },
+      'left': { pieces: [[0.5416,0.9368,-1.1501]] },
+    },
+  },
 }

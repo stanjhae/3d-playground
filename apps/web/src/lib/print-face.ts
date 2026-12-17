@@ -101,6 +101,13 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
     back: { y: 0.714, top: 0.941, bottom: 0.053 },
     ...SLEEVES,
   },
+  // Its waistband and cuffs, likewise.
+  'trucker@1': {
+    front: { y: 0.577, top: 0.729, bottom: 0.177 },
+    back: { y: 0.627, top: 0.792, bottom: 0.177 },
+    right: { y: 0.5, top: 0.855, bottom: 0.145 },
+    left: { y: 0.5, top: 0.855, bottom: 0.145 },
+  },
   'dress@1': { front: { y: 0.75, top: 0.81, bottom: 0.13 }, back: { y: 0.78, top: 0.85, bottom: 0.13 } },
 })
 

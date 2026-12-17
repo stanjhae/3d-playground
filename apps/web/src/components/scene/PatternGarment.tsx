@@ -12,7 +12,7 @@ import type { MaterialOverride } from '../../lib/design-schema'
 import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
 import { shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
 import { buildPatternScene, disposePatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
-import { withoutTrims } from '../../lib/pattern/trims'
+import { withoutBands, withoutTrims } from '../../lib/pattern/trims'
 import { TRIMS } from '../../lib/studio-flags'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
 import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from '../../lib/cloth/solver'
@@ -54,7 +54,8 @@ export default function PatternGarment({
 }) {
   const render = inkDocument.pattern
   // Without the trims flag a pattern drapes as if it had none (they stay stored).
-  const draped = useMemo(() => (TRIMS ? render.pattern : withoutTrims(render.pattern)), [render.pattern])
+  // Ribbed cuffs and hem band are swept onto the drape afterwards: they never drape again.
+  const draped = useMemo(() => (TRIMS ? withoutBands(render.pattern) : withoutTrims(render.pattern)), [render.pattern])
   // The render document is rebuilt on every edit; only a pattern change re-drapes.
   const patternKey = useMemo(() => JSON.stringify(draped), [draped])
   const [shown, setShown] = useState<{ mesh: DrapedMesh; pattern: CanonicalPattern } | null>(null)
@@ -175,7 +176,10 @@ export default function PatternGarment({
   }, [panelUv, patternKey, picking, scene])
 
   // Trims dress the drape they were draped with: a newer pattern's wait for its own drape.
-  const trimmed = TRIMS && shown?.pattern.trims ? shown : null
+  const bandsKey = JSON.stringify({ cuffs: render.pattern.trims?.cuffs, hem: render.pattern.trims?.hem })
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- by value: the render document is new at every edit
+  const bands = useMemo(() => (render.pattern.trims?.cuffs || render.pattern.trims?.hem ? { cuffs: render.pattern.trims.cuffs, hem: render.pattern.trims.hem } : null), [bandsKey])
+  const trimmed = TRIMS && shown && (shown.pattern.trims || bands) ? shown : null
   const seat = useMemo(() => patternSeat({ pattern: render.pattern }), [render.pattern])
   // Trims are cut from the garment's cloth: its base colour, as `SeatedForm` paints the body.
   const trimColor = useMemo(() => {
@@ -217,7 +221,7 @@ export default function PatternGarment({
         <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
       </group>
       {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain linked={editing} /> : null}
-      {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} /> : null}
+      {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} bands={bands} /> : null}
       {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
       {TRIMS && trimmed && editing && trimPicked ? (
         <ToolSuspense quiet>

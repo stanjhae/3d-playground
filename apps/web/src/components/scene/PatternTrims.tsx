@@ -26,7 +26,9 @@ import {
 
 import type { DrapedMesh } from '../../lib/cloth/drape-job'
 import { clearStudioTrims, setStudioTrims } from '../../lib/export/studio-garment'
-import type { CanonicalPattern, PatternPocket, PocketEdge } from '../../lib/pattern/pattern-document'
+import type { CanonicalPattern, PatternPocket, PatternTrims as PatternTrimsBlock, PocketEdge } from '../../lib/pattern/pattern-document'
+import { bandGeometry } from '../../lib/trims/trim-geometry'
+import { findCuffs, findHem } from '../../lib/trims/neckline'
 import { type Bary, baryPoint, flapPieceId, locate, locateButton, trimLayout } from '../../lib/pattern/trim-cloth'
 import { FLAP_BUTTON_MM, flapButtonAt, flapShape, pocketStitchRuns } from '../../lib/pattern/trims'
 import { EMPTY_TRIM_VIEW, useTrimView } from '../../lib/pattern/trim-view'
@@ -118,8 +120,13 @@ function ribTexture() {
 
 type Surface = { point: Vector3; normal: Vector3 }
 
-export function PatternTrims({ mesh, pattern, seat, color, studio }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string; studio: boolean }) {
-  const group = useMemo(() => dressTrims({ mesh, pattern, seat, color }), [color, mesh, pattern, seat])
+export function PatternTrims({ mesh, pattern, seat, color, studio, bands }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string; studio: boolean; bands?: Pick<PatternTrimsBlock, 'cuffs' | 'hem'> | null }) {
+  const group = useMemo(() => {
+    const dressed = dressTrims({ mesh, pattern, seat, color })
+    const banded = dressBands({ mesh, pattern, seat, color, bands: bands ?? {} })
+    banded.meshes.forEach((band) => dressed.root.add(band))
+    return { root: dressed.root, view: { ...dressed.view, cuffs: banded.cuffs, hem: banded.hem, cuffsRefusal: banded.cuffsRefusal, hemRefusal: banded.hemRefusal } }
+  }, [bands, color, mesh, pattern, seat])
 
   // The studio's trims go into "3D model (GLB)" beside its garment (`export/garment-glb.ts`).
   useEffect(() => {
@@ -239,6 +246,68 @@ function trimMaterials(color: string) {
       return made
     }),
   }
+}
+
+/**
+ * Ribbed cuffs and a ribbed hem band on a drape (client feedback, 15 Dec):
+ * swept onto the draped cloth's own open edges (`findCuffs`, `findHem`), in
+ * the scene's frame. A pattern takes cuffs when a piece has a cuff edge
+ * (its sleeves), and a hem band when one has a hem.
+ */
+export function dressBands({ mesh, pattern, seat, color, bands }: { mesh: DrapedMesh; pattern: CanonicalPattern; seat: Seat; color: string; bands: Pick<PatternTrimsBlock, 'cuffs' | 'hem'> }) {
+  const meshes: Mesh[] = []
+  const hasRole = (role: 'cuff' | 'hem') => pattern.pieces.some((piece) => (piece.roles?.[role]?.length ?? 0) > 0)
+  const out = { meshes, cuffs: 0, hem: false, cuffsRefusal: hasRole('cuff') ? null : 'This pattern has no sleeves for cuffs.', hemRefusal: hasRole('hem') ? null : 'This pattern has no hem for a hem band.' } as {
+    meshes: Mesh[]
+    cuffs: number
+    hem: boolean
+    cuffsRefusal: string | null
+    hemRefusal: string | null
+  }
+
+  if (!bands.cuffs && !bands.hem) {
+    return out
+  }
+
+  // The drape in the scene's frame, as one part for the open-edge finder.
+  const positions = new Float32Array(mesh.positions.length)
+
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] = mesh.positions[i]! + seat[0]
+    positions[i + 1] = mesh.positions[i + 1]! + seat[1]
+    positions[i + 2] = mesh.positions[i + 2]! + seat[2]
+  }
+
+  const parts = [{ positions, index: mesh.indices }]
+
+  for (const kind of ['cuffs', 'hem'] as const) {
+    const band = bands[kind]
+
+    if (!band || (kind === 'cuffs' ? out.cuffsRefusal : out.hemRefusal)) continue
+
+    const found = kind === 'cuffs' ? findCuffs({ parts }) : findHem({ parts })
+
+    if (!found.ok) {
+      if (kind === 'cuffs') out.cuffsRefusal = 'The draped sleeve ends aren’t open edges here, so the cuffs can’t be knitted on.'
+      else out.hemRefusal = 'The draped hem isn’t one open edge here, so the hem band can’t be knitted on.'
+      continue
+    }
+
+    const { rib } = trimMaterials(band.color ?? color)
+    found.edges.forEach((edge, k) => {
+      const made = new Mesh(bandGeometry({ loop: edge.loop, along: edge.along, heightMm: band.height, gather: kind === 'cuffs' ? 0.1 : 0.05 }), rib)
+      made.name = kind === 'cuffs' ? `trim-cuff-${k + 1}` : 'trim-hem-band'
+      made.castShadow = true
+      made.userData.printable = false
+      made.raycast = () => {}
+      meshes.push(made)
+    })
+
+    if (kind === 'cuffs') out.cuffs = found.edges.length
+    else out.hem = true
+  }
+
+  return out
 }
 
 /** The trims' meshes on a drape, in the scene's frame (`seat` is where the drape sits). */

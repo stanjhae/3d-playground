@@ -4,6 +4,7 @@ import {
   type CanonicalPattern,
   PATTERN_TRIM_LIMITS,
   POCKET_EDGES,
+  type PatternBand,
   type PatternButton,
   type PatternCollar,
   type PatternPocket,
@@ -419,10 +420,32 @@ export function withTrims({ pattern, trims }: { pattern: CanonicalPattern; trims
   if (trims.pockets?.length) tidy.pockets = trims.pockets
   if (trims.buttons?.length) tidy.buttons = trims.buttons
   if (trims.collar) tidy.collar = trims.collar
+  if (trims.cuffs) tidy.cuffs = trims.cuffs
+  if (trims.hem) tidy.hem = trims.hem
 
   const { trims: _old, ...rest } = pattern
   void _old
   return Object.keys(tidy).length > 0 ? { ...rest, trims: tidy } : rest
+}
+
+/**
+ * The pattern as the cloth drapes it: ribbed cuffs and hem band are swept
+ * onto the drape's open edges afterwards, so turning one on, or changing
+ * it, never drapes again.
+ */
+export function withoutBands(pattern: CanonicalPattern): CanonicalPattern {
+  if (!pattern.trims?.cuffs && !pattern.trims?.hem) return pattern
+  const { cuffs: _cuffs, hem: _hem, ...rest } = pattern.trims
+  void _cuffs
+  void _hem
+  return withTrims({ pattern, trims: rest })
+}
+
+/** Ribbed cuffs or a ribbed hem band on, changed, or (`null`) off; its depth kept in range. */
+export function setBand({ pattern, band, value }: { pattern: CanonicalPattern; band: 'cuffs' | 'hem'; value: PatternBand | null }): CanonicalPattern {
+  const { [band]: _old, ...rest } = pattern.trims ?? {}
+  void _old
+  return withTrims({ pattern, trims: value ? { ...rest, [band]: { height: clampInt(value.height, PATTERN_TRIM_LIMITS.bandMm), ...(value.color ? { color: value.color } : {}) } } : rest })
 }
 
 /** The pattern as a release without trims drapes it. */

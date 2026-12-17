@@ -553,7 +553,7 @@ export function SeatedForm({
       picking &&
       state.mode === 'design' &&
       state.createStep === 'design' &&
-      (state.designTool === 'trims' ? Boolean(GarmentTrims && state.selectedTrimId && state.selectedTrimId !== 'collar') : Boolean(state.selectedLayerId)),
+      (state.designTool === 'trims' ? Boolean(GarmentTrims && state.selectedTrimId && !['collar', 'cuffs', 'hem'].includes(state.selectedTrimId)) : Boolean(state.selectedLayerId)),
   )
 
   // Parametric shape: the studio's slider preview while dragging, else the document's.

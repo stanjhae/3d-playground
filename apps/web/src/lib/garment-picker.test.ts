@@ -45,7 +45,7 @@ describe('garment picker', () => {
     expect(listGarmentsByCategory({ category: 'tops' }).map((garment) => garment.id)).toEqual(['tee', 'crop', 'vest', 'hoodie'])
     expect(listGarmentsByCategory({ category: 'dresses' }).map((garment) => garment.id)).toEqual(['dress', 'slip', 'overall', 'gown'])
     expect(listGarmentsByCategory({ category: 'suits' }).map((garment) => garment.id)).toEqual(['tailored', 'suit', 'mixed'])
-    expect(listGarmentsByCategory({ category: 'outerwear' }).map((garment) => garment.id)).toEqual(['coat', 'bomber'])
+    expect(listGarmentsByCategory({ category: 'outerwear' }).map((garment) => garment.id)).toEqual(['coat', 'bomber', 'trucker'])
   })
 
   test('every garment is placed on purpose: none falls back to Tops unlisted', () => {

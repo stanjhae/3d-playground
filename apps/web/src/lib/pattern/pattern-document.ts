@@ -98,6 +98,8 @@ export const PATTERN_TRIM_LIMITS = {
   buttonMm: { min: 10, max: 30 },
   /** How tall the rib collar stands. */
   collarMm: { min: 10, max: 40 },
+  /** How deep ribbed cuffs or a ribbed hem band run, from the seam to the edge. */
+  bandMm: { min: 20, max: 120 },
 } as const
 
 export const POCKET_EDGES = ['top', 'right', 'bottom', 'left'] as const
@@ -136,8 +138,15 @@ export type PatternButton = { id: string; piece: string; x: number; y: number; s
 
 export type PatternCollar = { style: (typeof COLLAR_STYLES)[number]; height: number }
 
+/**
+ * Ribbed cuffs or a ribbed hem band, knitted onto the draped sleeve ends or
+ * hem: `height` millimetres deep, in its own colour or (left out) the
+ * garment's. Swept onto the drape's open edges, not draped with it.
+ */
+export type PatternBand = { height: number; color?: `#${string}` }
+
 /** Each list is left out when empty, and the block when it has nothing. */
-export type PatternTrims = { pockets?: PatternPocket[]; buttons?: PatternButton[]; collar?: PatternCollar }
+export type PatternTrims = { pockets?: PatternPocket[]; buttons?: PatternButton[]; collar?: PatternCollar; cuffs?: PatternBand; hem?: PatternBand }
 
 export type PatternRole = (typeof PATTERN_ROLES)[number]
 export type PatternAnchor = (typeof PATTERN_ANCHORS)[number]
@@ -599,7 +608,7 @@ export function checkPattern({
  * piece is `validate-geometry.ts`.
  */
 function checkTrims({ report, value, path, pieces }: { report: Report; value: unknown; path: string; pieces: ReadonlySet<string> }) {
-  const trims = record(report, value, path, [], ['pockets', 'buttons', 'collar'])
+  const trims = record(report, value, path, [], ['pockets', 'buttons', 'collar', 'cuffs', 'hem'])
 
   if (!trims) {
     return
@@ -703,6 +712,19 @@ function checkTrims({ report, value, path, pieces }: { report: Report; value: un
     if (collar) {
       oneOf(report, collar.style, `${path}.collar.style`, COLLAR_STYLES)
       size(collar.height, `${path}.collar.height`, PATTERN_TRIM_LIMITS.collarMm)
+    }
+  }
+
+  for (const kind of ['cuffs', 'hem'] as const) {
+    if (!(kind in trims)) continue
+    const band = record(report, trims[kind], `${path}.${kind}`, ['height'], ['color'])
+
+    if (band) {
+      size(band.height, `${path}.${kind}.height`, PATTERN_TRIM_LIMITS.bandMm)
+
+      if ('color' in band && (typeof band.color !== 'string' || !/^#[0-9a-f]{6}$/.test(band.color))) {
+        report(`${path}.${kind}.color`, 'expected #rrggbb')
+      }
     }
   }
 }

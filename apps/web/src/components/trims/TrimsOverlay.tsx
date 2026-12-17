@@ -8,6 +8,7 @@ import {
   EYELET_MM,
   type GarmentButton,
   type GarmentFitting,
+  type GarmentPocket,
   LOOP_WIDE_MM,
   type PanelScale,
   type PlacedTrim,
@@ -20,7 +21,9 @@ import {
   fittingWords,
   isFitting,
   isLabel,
+  isPatch,
   isPocket,
+  patchShapeOf,
   newTrimId,
   placedName,
   placedTrims,
@@ -30,6 +33,7 @@ import {
   trimCornerPoints,
   trimName,
 } from '../../lib/trims/garment-trims'
+import { patchOutline } from '../../lib/trims/patch-shape'
 import { useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
 import { panelLabelOf, placeTrim, usePanelScale } from './trim-scale'
 
@@ -318,7 +322,9 @@ function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: 
   const resize = (event: ReactPointerEvent<HTMLElement>) => handlers.onPointerDown(event, 'resize')
   let art = fitting ? <FittingArt fitting={fitting} selected={selected} /> : null
 
-  if (pocket) {
+  if (pocket && isPatch(pocket)) {
+    art = <PatchArt pocket={pocket} selected={selected} />
+  } else if (pocket) {
     // Drawn in the pocket's own millimetres, as the pattern's pockets are.
     const flat = { id: pocket.id, piece: pocket.panel, x: 0, y: 0, w: pocket.w, h: pocket.h, ...(pocket.r ? { r: pocket.r } : {}), sewn: pocket.sewn, ...(pocket.flap ? { flap: pocket.flap } : {}) }
     const path = (ring: readonly (readonly [number, number])[]) => `M ${ring.map(([x, y]) => `${x + pocket.w / 2} ${pocket.h / 2 - y}`).join(' L ')}`
@@ -352,7 +358,7 @@ function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: 
       aria-label={label}
       aria-pressed={selected}
       data-garment-trim={entry.id}
-      data-trim-kind={pocket ? 'pocket' : fitting ? fitting.kind : 'button'}
+      data-trim-kind={pocket ? (isPatch(pocket) ? 'patch' : 'pocket') : fitting ? fitting.kind : ((entry as GarmentButton).style ?? 'button')}
       onPointerDown={(event) => handlers.onPointerDown(event, 'move')}
       onPointerMove={handlers.onPointerMove}
       onPointerUp={handlers.onPointerUp}
@@ -373,7 +379,7 @@ function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: 
         top: `${(1 - box.top) * 100}%`,
         width: `${(box.right - box.left) * 100}%`,
         height: `${(box.top - box.bottom) * 100}%`,
-        ...(pocket || fitting ? {} : { background: `radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.35) 0 12%, ${(entry as GarmentButton).color} 13%)`, boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.35)' }),
+        ...(pocket || fitting ? {} : { background: buttonFace(entry as GarmentButton), boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.35)' }),
       }}
     >
       {art}
@@ -390,6 +396,52 @@ function TrimShape({ entry, scale, selected, interactive, label, ...handlers }: 
         />
       ) : null}
     </div>
+  )
+}
+
+/**
+ * A button's face seen flat: a sewn button's dark holes in its colour; a
+ * rivet's domed metal catching the light at its crown; a snap's flat cap
+ * with the ring pressed into it.
+ */
+function buttonFace(button: GarmentButton) {
+  if (button.style === 'rivet') {
+    return `radial-gradient(circle at 40% 35%, rgb(255 255 255 / 0.75) 0 8%, ${button.color} 30%, rgb(0 0 0 / 0.45) 100%)`
+  }
+
+  if (button.style === 'snap') {
+    return `radial-gradient(circle at 50% 50%, ${button.color} 0 44%, rgb(0 0 0 / 0.4) 46% 52%, ${button.color} 54% 80%, rgb(0 0 0 / 0.35) 100%)`
+  }
+
+  return `radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.35) 0 12%, ${button.color} 13%)`
+}
+
+/** A patch drawn flat in its own millimetres: its shape in its cloth, the border stitch, and its words or graphic in its thread. */
+function PatchArt({ pocket, selected }: { pocket: GarmentPocket; selected: boolean }) {
+  const shape = patchShapeOf(pocket)
+  const path = (ring: readonly (readonly [number, number])[]) => `M ${ring.map(([x, y]) => `${x + pocket.w / 2} ${pocket.h / 2 - y}`).join(' L ')} Z`
+  const border = patchOutline({ shape, w: pocket.w - 6, h: pocket.h - 6, r: Math.max(0, (pocket.r ?? 0) - 3) })
+  const ink = pocket.ink ?? '#efe8d8'
+  const box = { x: pocket.w * 0.2, y: pocket.h * (shape === 'shield' ? 0.16 : 0.2), w: pocket.w * 0.6, h: pocket.h * 0.6 * (shape === 'shield' ? 0.8 : 1) }
+
+  return (
+    <svg viewBox={`0 0 ${pocket.w} ${pocket.h}`} preserveAspectRatio="none" className="block size-full overflow-visible" aria-hidden data-patch-shape={shape}>
+      <path d={path(patchOutline({ shape, w: pocket.w, h: pocket.h, r: pocket.r }))} fill={pocket.color ?? '#ffffff'} stroke={selected ? 'var(--color-flv-accent)' : 'rgb(40 34 30 / 0.7)'} strokeWidth={selected ? 2 : 1.2} vectorEffect="non-scaling-stroke" />
+      <path d={path(border)} fill="none" stroke={ink} strokeWidth={1} strokeDasharray="2 1.5" vectorEffect="non-scaling-stroke" data-garment-trim-stitch={pocket.id} />
+      {pocket.text ? (
+        <text x={pocket.w / 2} y={box.y + box.h / 2} textAnchor="middle" dominantBaseline="central" fill={ink} fontWeight={800} fontSize={Math.min(box.h, (box.w / Math.max(1, [...pocket.text].length)) * 1.7)} fontFamily="system-ui, sans-serif">
+          {pocket.text}
+        </text>
+      ) : null}
+      {pocket.graphic ? (
+        <>
+          <mask id={`patch-art-${pocket.id}`} style={{ maskType: 'alpha' }}>
+            <image href={`/graphics/${pocket.graphic}.svg`} x={box.x} y={box.y} width={box.w} height={box.h} preserveAspectRatio="xMidYMid meet" />
+          </mask>
+          <rect x={box.x} y={box.y} width={box.w} height={box.h} fill={ink} mask={`url(#patch-art-${pocket.id})`} />
+        </>
+      ) : null}
+    </svg>
   )
 }
 

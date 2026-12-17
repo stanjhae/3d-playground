@@ -15,8 +15,14 @@ export type TrimView = {
   collar: boolean
   /** Thread dashes in the one instanced topstitch mesh. */
   stitches: number
+  /** Ribbed cuffs (two) and a ribbed hem band dressed on the drape. */
+  cuffs: number
+  hem: boolean
+  /** Why this pattern takes no cuffs or hem band here; null when it does. */
+  cuffsRefusal: string | null
+  hemRefusal: string | null
 }
 
-export const EMPTY_TRIM_VIEW: TrimView = { pockets: 0, flaps: 0, buttons: 0, collar: false, stitches: 0 }
+export const EMPTY_TRIM_VIEW: TrimView = { pockets: 0, flaps: 0, buttons: 0, collar: false, stitches: 0, cuffs: 0, hem: false, cuffsRefusal: null, hemRefusal: null }
 
 export const useTrimView = create<TrimView>(() => EMPTY_TRIM_VIEW)

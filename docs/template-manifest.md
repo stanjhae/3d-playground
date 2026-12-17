@@ -135,6 +135,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `crop@1` | front, back, left/right sleeve | `public/models/crop.glb`, baked from its pattern recipe |
 | `trousers@2` | front, back | `public/models/trousers-v2.glb`, the `@1` recipe baked on a form with a seat and thighs (see below); new trousers designs pin it |
 | `bomber@1` | front, back, left/right sleeve | `public/models/bomber.glb` (`templates/bomber.prepare.json`, `templates/bomber.pieces.json`): "Bomber Jacket" by cahendricks, CC BY 4.0 |
+| `trucker@1` | front, back, left/right sleeve | `public/models/trucker.glb`, baked from its pattern recipe (see "The jackets") |
 
 Every garment but the hidden house jacket now has a template (the four D1 garments are our own baked models, with no credit line); front and back take all of a garment's cloth pieces (the facing test keeps them apart), and sleeves their own nodes. A board look on one of these garments opens in the studio with its cloth colour; its marks and art stay on the original.
 
@@ -218,6 +219,7 @@ Each garment's current template version has a **pattern template**: the sewing p
 | `vest@1` | A sleeveless front and back, cut deep under the arm, with a V front (woven) |
 | `crop@1` | Front, back, two short sleeves; the hem about 80 mm above the waist (jersey) |
 | `bomber@1` | Front, back, two long sleeves (woven), a rib hem band front and back, gathered onto the body's hem, and two rib cuffs (jersey). The band is laid in the body's frame right under it, each cuff in its sleeve's |
+| `trucker@1` | Front cut into a chest yoke and centre and side panels, back, two long sleeves, a waistband front and back and two cuffs (denim). The yoke, panels and band are laid as one front, each cuff under its sleeve |
 | `dress@1` | A bodice to the waist (woven), sewn there to a flared two-piece skirt (satin). The bodice's hem is the waist seam (role `waist`), so hem edits act on the skirt |
 | `trousers@1` | A front and a back across both legs, full length, at the waist (woven). **Shorts** are a length preset of the same pattern (below) |
 
@@ -345,3 +347,21 @@ Import recipe (what the bomber went through):
 7. Look at it on the tall female and male figures from front, side, back and three-quarter; if skin shows under the hem, lengthen the back or bring the arms in.
 
 **Arms:** downloads come with arms held out. The sleeves are bent down at import, not the figure's arms put out: every garment already in the app is a fixed mesh with sleeves hanging down, and an arms-out figure would come out through all of them (see `docs/evidence/sourced-jackets-2026-12-15/arm-pose-out-vs-down.jpg`).
+
+## The jackets (15 Dec): trucker, baked from its recipe
+
+```bash
+pnpm bake:pattern --template trucker --version 1 --garment trucker --color '#3f5f86' --glb public/models/trucker.glb --manifest src/lib/templates/trucker.ts
+```
+
+| Template | Pieces | Print frames | GLB |
+| --- | --- | --- | --- |
+| `trucker@1` | Front cut into a chest yoke (across, halfway from armpit to shoulder) and centre and two side panels (down, 95 mm either side of centre front); back; two sleeves; a waistband front and back (eased onto the body by 6 mm a side) and two cuffs, all denim | front, back 77.5 × 72.4 cm (yoke, panels and band in one frame); sleeves 61.4 × 80.6 cm (sleeve over cuff) | 48.6 KiB |
+
+New for the trucker, all additive:
+
+- **`cutPiece`** (`families.ts`): cuts a piece along a straight line, makes the crossing points, re-routes seams and sews the two halves along the cut. A cut over a curved edge is refused. **`joinCutPieces`** joins them back into the outline they were cut from.
+- **`assemble`** on a recipe (`layoutFrames`): pieces cut from one are laid as one block, in their shared coordinates, so the front frame is the whole front.
+- **`creaseDepthMm`** in a recipe's `finish`: how far a seam line sinks; the trucker's 3 mm makes its yoke and panel seams read on denim.
+
+Start trims: a pointed (shirt) collar, six buttons down the centre front (the last on the waistband), two pleated chest pockets hanging from the yoke seam with buttoned flaps, and a label-style tab with a button on the waistband near each side seam (`garment-start-trims.test.ts` checks each against the pattern).

@@ -21,6 +21,7 @@ import { DRESS_V1 } from './templates/dress.ts'
 import { TROUSERS_V1 } from './templates/trousers.ts'
 import { TROUSERS_V2 } from './templates/trousers-v2.ts'
 import { BOMBER_V1 } from './templates/bomber.ts'
+import { TRUCKER_V1 } from './templates/trucker.ts'
 
 /**
  * Pinned garment templates (FLP F07 #142). A canonical document names
@@ -302,6 +303,7 @@ const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   trousers: { 1: TROUSERS_V1, 2: TROUSERS_V2 },
   // Outerwear baked from its recipe (11 Dec mockups).
   bomber: { 1: BOMBER_V1 },
+  trucker: { 1: TRUCKER_V1 },
 }
 
 /** The version new designs pin, per template: its highest. */

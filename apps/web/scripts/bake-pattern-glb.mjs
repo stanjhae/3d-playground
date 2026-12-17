@@ -44,7 +44,7 @@ import { DRAPE_ENGINE_VERSION, SOLVER_VERSION, simulateCloth } from '../src/lib/
 import { FABRICS, clothFromPattern } from '../src/lib/pattern/build-cloth.ts'
 import { expandPieces } from '../src/lib/pattern/mirror.ts'
 import { buildPatternScene } from '../src/lib/pattern/pattern-scene.ts'
-import { patternFinishFor, patternTemplateFor } from '../src/lib/pattern/templates.ts'
+import { patternFinishFor, patternPanelLabelsFor, patternTemplateFor } from '../src/lib/pattern/templates.ts'
 import { resolveTemplate } from '../src/lib/template-manifest.ts'
 import { atlasRects, packPanels } from './atlas-pack.mjs'
 import { WRAP_ANCHORS, bakeColliders, closeSeams, clothNormals, creasedNormals, hemLevel, mirrorPartners, orientOutward, ribRidges, seamBendLinks, smoothCloth, smoothFreeEdges, subdividePieces, symmetrize, trimBelow, wrapAroundBody, zipSeams } from './pattern-bake-finish.mjs'
@@ -205,7 +205,7 @@ function finishDetail({ trimmed, pieceIds, finish }) {
   const creases = new Set(pairs.map(([a, b]) => `${a}|${b}`))
   // A gathered or finer side leaves hairline cracks at the seam: close them with cloth.
   const zipped = zipSeams({ positions: mesh.positions, indices: mesh.indices, pieceOf: mesh.pieceOf, pairs })
-  const { positions, normals } = creasedNormals({ positions: mesh.positions, indices: zipped.indices, pieceOf: mesh.pieceOf, creases, onSeam: zipped.onSeam })
+  const { positions, normals } = creasedNormals({ positions: mesh.positions, indices: zipped.indices, pieceOf: mesh.pieceOf, creases, onSeam: zipped.onSeam, ...(finish.creaseDepthMm === undefined ? {} : { depthMm: finish.creaseDepthMm }) })
   return { ...mesh, indices: zipped.indices, positions, normals }
 }
 
@@ -213,14 +213,14 @@ const PANEL_ORDER = ['front', 'back', 'left', 'right']
 const panelRank = (id) => (PANEL_ORDER.includes(id) ? PANEL_ORDER.indexOf(id) : PANEL_ORDER.length)
 
 /** Print panels from the pattern frames, packed into the atlas at one shared scale. */
-export function framePanels({ pattern, frames, atlas }) {
+export function framePanels({ pattern, frames, atlas, labels = {} }) {
   // The tee's order (front, back, then the sleeves), then any other panels as the recipe lists them.
   const ids = Object.keys(frames).sort((a, b) => panelRank(a) - panelRank(b))
   const { placed } = packPanels({ boxes: ids.map((id) => frames[id]), size: atlas })
   const rects = atlasRects({ placed, size: atlas })
   return ids.map((id, index) => ({
     id,
-    label: pattern.pieces.find((piece) => piece.panel === id)?.label ?? id,
+    label: labels[id] ?? pattern.pieces.find((piece) => piece.panel === id)?.label ?? id,
     renderPanel: RENDER_SIDE[id] ?? id,
     mesh: 'body-pattern',
     uv: rects[index],
@@ -235,7 +235,7 @@ export async function bakeRawGlb({ templateId, version, atlas = 2048, spacing, c
 
   const { pattern, frames } = template
   const mesh = drapeRecipe({ pattern, spacing, finish: patternFinishFor({ templateId, templateVersion: version }) })
-  const panels = framePanels({ pattern, frames, atlas })
+  const panels = framePanels({ pattern, frames, atlas, labels: patternPanelLabelsFor({ templateId, templateVersion: version }) })
   const render = { pattern, renderPanels: Object.fromEntries(panels.map((panel) => [panel.id, panel.renderPanel])) }
   const panelUv = Object.fromEntries(panels.map((panel) => [panel.renderPanel, panel.uv]))
   const scene = buildPatternScene({ mesh, render, panelUv, color, seat: [0, 0, 0] })
