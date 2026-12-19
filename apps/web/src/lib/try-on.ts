@@ -23,8 +23,23 @@ export function isTryOn({
   garmentId: string
   document: { modelFrame?: unknown; pattern?: unknown }
 }) {
-  return createStep === 'share' && Boolean(avatarId) && !avatarHidden && !document.pattern && (garmentId === 'tee' || Boolean(document.modelFrame))
+  return createStep === 'share' && Boolean(avatarId) && !avatarHidden && isTryOnAvailable({ garmentId, document })
+}
+
+/**
+ * Whether this design can be worn on a figure at all, whatever is picked:
+ * the tee, or a garment with a real model, and not a Pattern design. Where
+ * it can't, the Avatar panel says so and offers no figure or size to pick
+ * (client on a 392 px phone, 19 Dec: picks that changed nothing); a figure
+ * already saved with the design is kept.
+ */
+export function isTryOnAvailable({ garmentId, document }: { garmentId: string; document: { modelFrame?: unknown; pattern?: unknown } }) {
+  return !document.pattern && (garmentId === 'tee' || Boolean(document.modelFrame))
 }
 
 /** What the Avatar panel and the virtual shoot say for a Pattern design (`isTryOn`). */
 export const PATTERN_FIGURE_NOTE = 'Pattern designs are shown on their own for now: their drape is simulated on one standard body, not on each figure.'
+
+/** The Avatar panel's first line where `isTryOnAvailable` is false: why there's no figure, and what still works. */
+export const TRY_ON_UNAVAILABLE_NOTE =
+  "Figures and sizes aren't ready for this design yet, so it's shown on a standard form; you can still publish it as it is."
