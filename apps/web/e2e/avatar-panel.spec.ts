@@ -22,7 +22,9 @@ const EVIDENCE = process.env.AVATAR_EVIDENCE
 const EVIDENCE_DIR = '../../docs/evidence/2026-12-19-avatar-panel'
 const emails: string[] = []
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, browserName, hasTouch }) => {
+  // A phone's taps: the touch projects only (the desktop `chromium` one matches every spec).
+  test.skip(browserName !== 'chromium' || !hasTouch, 'CDP touch emulation: Chromium with hasTouch')
   await page.setViewportSize(PHONE)
 })
 
