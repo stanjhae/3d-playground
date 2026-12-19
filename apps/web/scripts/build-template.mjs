@@ -28,6 +28,14 @@
 //   outline before measuring arc length round it: a gathered skirt needs
 //   12. `"torsoLift"` (default 0.5) is how far "outward" tilts up above the
 //   garment's middle height; a floor-length gown needs 0.1.
+// - `"bothFaces": true` (coat @2) prints both faces of wrapped cloth. Its
+//   Style3D mesh gives the cloth thickness: every piece is a closed shell,
+//   its outer face's normals pointing out on some pieces and in on others
+//   (the hem band, the cuffs, the collar), so "facing out" printed the
+//   hidden face there and left the seen one bare. A wrapped panel maps a
+//   point by where it is, so both faces take the print of the cloth there
+//   without stretching it, and the inside of the collar, hem and cuffs reads
+//   as the same fabric.
 // - `"sleeveAxis": "normals"` (tee @7) finds each sleeve's axis from its
 //   surface normals instead of the spread of its vertices, and
 //   `"sleeveFolds": true` prints a one-layer sleeve's fold flanks too (see
@@ -257,12 +265,35 @@ function seatModel({ document, seat }) {
   seatNode.setTranslation([-(min[0] + max[0]) / 2, 0, -(min[2] + max[2]) / 2])
 }
 
-/** Which connected piece a pick keeps: all, the largest, or the one furthest to ±x. */
+/**
+ * Which connected pieces a pick keeps, as a test of a piece: all of them
+ * (null), the largest, the one furthest to ±x, or (`"where"`, coat @2)
+ * every piece whose centre lies in the given world ranges, such as
+ * `{ "x": [0.18, 1] }`: a node may hold a cuff and a zip strip at once.
+ */
 function keptPiece({ pick, pieces, indices, world }) {
+  if (pick.where) {
+    const sums = new Map()
+    for (let triangle = 0; triangle < pieces.length; triangle += 1) {
+      const entry = sums.get(pieces[triangle]) ?? [0, 0, 0, 0]
+      for (let corner = 0; corner < 3; corner += 1) for (let k = 0; k < 3; k += 1) entry[k] += world[indices[triangle * 3 + corner] * 3 + k]
+      entry[3] += 3
+      sums.set(pieces[triangle], entry)
+    }
+    const kept = new Set()
+    for (const [piece, [x, y, z, count]] of sums) {
+      const centre = { x: x / count, y: y / count, z: z / count }
+      if (Object.entries(pick.where).every(([axis, [low, high]]) => centre[axis] >= low && centre[axis] <= high)) kept.add(piece)
+    }
+    if (!kept.size) throw new Error(`No piece of ${pick.node} lies where ${JSON.stringify(pick.where)}`)
+    return (piece) => kept.has(piece)
+  }
+
   if (pick.piece === 'largest') {
     const counts = new Map()
     for (const piece of pieces) counts.set(piece, (counts.get(piece) ?? 0) + 1)
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+    const largest = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+    return (piece) => piece === largest
   }
 
   if (pick.piece === '+x' || pick.piece === '-x') {
@@ -274,7 +305,8 @@ function keptPiece({ pick, pieces, indices, world }) {
       sums.set(pieces[triangle], entry)
     }
     const sign = pick.piece === '+x' ? 1 : -1
-    return [...sums.entries()].sort((a, b) => sign * (b[1].x / b[1].count - a[1].x / a[1].count))[0][0]
+    const furthest = [...sums.entries()].sort((a, b) => sign * (b[1].x / b[1].count - a[1].x / a[1].count))[0][0]
+    return (piece) => piece === furthest
   }
 
   return null
@@ -694,7 +726,7 @@ async function build({ piecesFile }) {
         const pieces = pieceOfTriangle({ primitive })
         const keep = keptPiece({ pick, pieces, indices, world })
         for (let triangle = 0; triangle < pieces.length; triangle += 1) {
-          if (keep !== null && pieces[triangle] !== keep) continue
+          if (keep !== null && !keep(pieces[triangle])) continue
           yield { world, vertices: indices.slice(triangle * 3, triangle * 3 + 3) }
         }
       }
@@ -751,7 +783,7 @@ async function build({ piecesFile }) {
           const pieces = pieceOfTriangle({ primitive })
           const keep = keptPiece({ pick, pieces, indices, world })
           for (let triangle = 0; triangle < pieces.length; triangle += 1) {
-            if (keep !== null && pieces[triangle] !== keep) continue
+            if (keep !== null && !keep(pieces[triangle])) continue
             const [a, b, c] = indices.slice(triangle * 3, triangle * 3 + 3)
             for (const vertex of [a, b, c]) points.push(point(world, vertex))
             if (spec.sleeveAxis === 'normals') normals.push({ normal: faceNormal({ world, a, b, c }), area: triangleArea({ world, a, b, c }) })
@@ -794,14 +826,15 @@ async function build({ piecesFile }) {
         const printed = new Uint8Array(pieces.length)
         const shifted = new Uint8Array(pieces.length)
         for (let triangle = 0; triangle < pieces.length; triangle += 1) {
-          if (keep !== null && pieces[triangle] !== keep) continue
+          if (keep !== null && !keep(pieces[triangle])) continue
           const [a, b, c] = indices.slice(triangle * 3, triangle * 3 + 3)
           const normal = faceNormal({ world, a, b, c })
           const mid = [0, 1, 2].map((k) => (world[a * 3 + k] + world[b * 3 + k] + world[c * 3 + k]) / 3)
 
           if (panel.wrap === 'torso') {
-            // The outer layer only: sides, shoulder tops and underarms print.
-            if (dot(normal, torso.outward(mid)) < facingMin) continue
+            // The outer layer only: sides, shoulder tops and underarms print
+            // (both faces of a closed-shell cloth with `"bothFaces"`).
+            if (!spec.bothFaces && dot(normal, torso.outward(mid)) < facingMin) continue
             // Shared pieces: each side takes its own half, split at the side seams.
             if (spec.torsoSplit && Math.abs(torso.angle(mid, view)) > Math.PI / 2) continue
             const angles = [a, b, c].map((vertex) => torso.angle(point(world, vertex), view))
@@ -812,7 +845,7 @@ async function build({ piecesFile }) {
             // A sleeve that is one layer of cloth (`"sleeveFolds": true`,
             // checked by `assertOneLayer`) prints all of it: a triangle facing
             // in is the flank of a fold, still the outside of the cloth.
-            if (!spec.sleeveFolds && dot(normal, frame.radial(mid)) < facingMin) continue
+            if (!spec.sleeveFolds && !spec.bothFaces && dot(normal, frame.radial(mid)) < facingMin) continue
             const angles = [a, b, c].map((vertex) => frame.angle(point(world, vertex)))
             if (Math.max(...angles) - Math.min(...angles) > Math.PI) {
               if (!spec.closeSleeveSeam) continue

@@ -372,13 +372,17 @@ function proportionalMap(piece: Drawn, grade: Grade): Map2 {
 
 /**
  * Pieces cut from one (`cutPiece`): two or more drawn pieces on one panel
- * with the same placement, none of them a body piece the rules know alone.
+ * with the same placement. A front cut down its middle (the zip jacket's)
+ * leaves two halves that each read as a bodice alone, measured from a hem
+ * point on the centre line; they grade together, as the whole front.
  */
 function cutGroups({ drawn, kinds }: { drawn: readonly Drawn[]; kinds: ReadonlyMap<string, Kind> }): Drawn[][] {
   const groups = new Map<string, Drawn[]>()
 
   for (const piece of drawn) {
-    if (kinds.get(piece.id) !== 'other') {
+    const kind = kinds.get(piece.id)
+
+    if (kind !== 'other' && kind !== 'bodice' && kind !== 'skirt') {
       continue
     }
 
@@ -662,7 +666,11 @@ function bandMap({
         }
       }
 
-      stretches[index] = (low + high) / 2
+      // Points land on whole millimetres, so the bisection ends at a rounding step: keep whichever side of it misses least.
+      stretches[index] = low
+      const under = Math.abs(miss(index))
+      stretches[index] = high
+      if (Math.abs(miss(index)) > under) stretches[index] = low
     })
   }
 

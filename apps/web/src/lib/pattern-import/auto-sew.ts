@@ -40,6 +40,10 @@ type Run = {
   curved: boolean
   /** Runs across (or up to) the piece's middle line: a neckline does, a shoulder doesn't. */
   spansMiddle: boolean
+  /** One end on the piece's middle line, as a V neckline's half is. */
+  endsAtMiddle: boolean
+  /** Its highest point is well below the piece's top, as a square neckline's foot is. */
+  belowTop: boolean
   /** Its lowest point is down by the piece's bottom, as a side seam's is (an armhole's isn't). */
   reachesBottom: boolean
   /** How high on the piece its middle is, 0 at the bottom to 1 at the top. */
@@ -141,6 +145,8 @@ function runsOf({ piece, role, notched }: { piece: DrawnPiece; role: PieceRole; 
         centred: Math.abs(mid[0] - (box.minX + box.maxX) / 2) < (box.maxX - box.minX) * 0.2,
         curved: sag > chord * 0.06,
         spansMiddle: Math.min(...run.map(([x]) => x)) <= centreX + 1 && Math.max(...run.map(([x]) => x)) >= centreX - 1,
+        endsAtMiddle: [a, b].some(([x]) => Math.abs(x - centreX) <= Math.max(1, (box.maxX - box.minX) * 0.01)),
+        belowTop: box.maxY - Math.max(...run.map(([, y]) => y)) > (box.maxY - box.minY) * 0.1,
         reachesBottom: Math.min(...run.map(([, y]) => y)) - box.minY < (box.maxY - box.minY) * 0.15,
         height: ((middle[1] + mid[1]) / 2 - box.minY) / (box.maxY - box.minY || 1),
         across: (middle[0] + mid[0]) / 2 < (box.minX + box.maxX) / 2 ? -1 : 1,
@@ -202,8 +208,14 @@ function edgeWords(run: Run) {
 }
 
 const isBody = (role: PieceRole) => BODY_ROLES.includes(role)
-/** A body's neckline or waist (or half of one): along its top, up to or across the middle. */
-const isNeck = (run: Run) => isBody(run.role) && run.rise > 0.3 && run.centred && run.spansMiddle && run.height > 0.7
+/**
+ * A body's neckline or waist (or half of one): along its top, up to or
+ * across the middle. A front's or back's neckline also curves, reaches the
+ * middle line (a V) or dips below the top (a square neck): a front cut down
+ * its middle (the zip jacket's) has a straight shoulder across its own middle.
+ */
+const isNeck = (run: Run) =>
+  isBody(run.role) && run.rise > 0.3 && run.centred && run.spansMiddle && run.height > 0.7 && (!isUpper(run.role) || run.curved || run.endsAtMiddle || run.belowTop)
 const isUpper = (role: PieceRole) => role === 'front' || role === 'back'
 const isHem = (run: Run) => run.facing === 'down' && run.role !== 'hood'
 

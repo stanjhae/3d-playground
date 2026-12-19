@@ -289,6 +289,8 @@ export function upgradeKeepsSize({ document }: { document: Pick<CanonicalDocumen
 const UPGRADE_NEWS: Readonly<Record<string, string>> = {
   // trousers@2 (15 Dec): the same pattern, draped with a seat and thighs.
   trousers: 'The new ones have depth at the seat and thighs, and the waistband sits on the figure',
+  // coat@2 (19 Dec, client): printed all round, the sleeves' patterns phased from the body's.
+  coat: 'The new one prints right round the body and both sleeves, and a pattern on the sleeves meets the body’s at the shoulder',
 }
 
 /**

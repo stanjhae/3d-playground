@@ -26,6 +26,8 @@ const PINNED: Record<string, [string, string]> = {
   'tee-crew-short@7': ['sha256:fa01168b1c45f4286320abb7a069f9f0ff08ea549655b70416b575391266ac98', 'f586272249a94451'],
   'hoodie@1': ['sha256:1f8de4e04d3425414556de1267298f837cb79720645e1f078f772f70f3e51a2a', '5fac893bb7f38b00'],
   'coat@1': ['sha256:26fd930d043100a2fd8930718cbdd7cdeea5444bbbe22b839a948b945115c5fb', '474342b408af5cd3'],
+  // The zip jacket's own pattern (19 Dec).
+  'coat@2': ['sha256:92e8c3fb9eecd38b842b7c84d57210e40cf963943b2eb867e051908079e024a1', '6917d33fded9af18'],
   'suit@1': ['sha256:ac4972c87e8e61d3e275ef500eb422cbeb9b0555e16a8da15cc4bc999102bc98', 'd663ffcb98f91ac0'],
   'tailored@1': ['sha256:eb9d9ffa9224cfa654c434689e8668ae54a97cd103761be28ea3a0efb2fc957f', 'a12384d62bd77ea8'],
   'mixed@1': ['sha256:b7be4ce41ffc33be6684ab113287cce0e81847902c1cb5b41110160ae7dd918e', 'b8671d60eaa69cce'],
@@ -63,7 +65,7 @@ describe('pattern templates', () => {
     })
     // Every current version, plus older ones designs already started on.
     expect(current.filter((key) => !PATTERN_TEMPLATE_KEYS.includes(key))).toEqual([])
-    expect(PATTERN_TEMPLATE_KEYS.filter((key) => !current.includes(key))).toEqual(['tee-crew-short@4', 'tee-crew-short@5', 'tee-crew-short@6', 'slip@1', 'overall@1', 'gown@1', 'trousers@1'])
+    expect(PATTERN_TEMPLATE_KEYS.filter((key) => !current.includes(key))).toEqual(['tee-crew-short@4', 'tee-crew-short@5', 'tee-crew-short@6', 'coat@1', 'slip@1', 'overall@1', 'gown@1', 'trousers@1'])
     // The switch's light list says the same.
     expect([...PATTERN_TEMPLATE_VERSIONS].sort()).toEqual([...PATTERN_TEMPLATE_KEYS].sort())
     expect(templateHasPattern({ templateId: 'tee-crew-short', templateVersion: 3 })).toBe(false)
@@ -207,6 +209,22 @@ describe('pattern templates', () => {
         expect(extent.get('bandFront')!.minY).toBeLessThan(waist)
         for (const id of ['cuffBandR', 'cuffBandL']) {
           expect(extent.get(id)!.maxY, id).toBeLessThan(extent.get('frontCentre')!.minY + 0.1)
+        }
+      },
+      // The zip jacket (19 Dec): to the hip on its band, the funnel collar standing over the neck, cuffs at the wrists.
+      'coat@2': (extent) => {
+        // Within 4 cm, not the bomber's 3: the firm band keeps its line where the front rides up over the chest.
+        for (const [body, band] of [['frontR', 'bandFront'], ['frontL', 'bandFront'], ['back', 'bandBack']] as const) {
+          expect(Math.abs(extent.get(body)!.minY - extent.get(band)!.maxY), body).toBeLessThan(0.04)
+          expect(extent.get(band)!.minY, band).toBeGreaterThan(0.85)
+          expect(extent.get(band)!.minY, band).toBeLessThan(waist)
+        }
+        expect(Math.abs(extent.get('frontR')!.maxY - extent.get('frontL')!.maxY)).toBeLessThan(0.02)
+        // The collar's foot is on the neckline and it stands above it.
+        expect(Math.abs(extent.get('collar')!.minY - extent.get('frontR')!.minY - 0.425)).toBeLessThan(0.04)
+        expect(extent.get('collar')!.maxY).toBeGreaterThan(extent.get('back')!.maxY + 0.04)
+        for (const id of ['cuffBandR', 'cuffBandL']) {
+          expect(extent.get(id)!.maxY, id).toBeLessThan(extent.get('frontR')!.minY + 0.1)
         }
       },
       // At the waist, down to the ankle.

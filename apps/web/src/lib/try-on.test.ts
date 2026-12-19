@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { isTryOn } from './try-on'
+import { isTryOn, isTryOnAvailable } from './try-on'
 
 const tee = { createStep: 'share', avatarId: 'atelier-tall', avatarHidden: false, garmentId: 'tee', document: {} }
 
@@ -18,5 +18,30 @@ describe('isTryOn', () => {
   test('a Pattern design is shown on its own, whatever figure is picked', () => {
     expect(isTryOn({ ...tee, document: { pattern: {} } })).toBe(false)
     expect(isTryOn({ ...tee, garmentId: 'coat', document: { modelFrame: {}, pattern: {} } })).toBe(false)
+  })
+})
+
+describe('isTryOnAvailable', () => {
+  test('the tee and a real model can be worn, picked or not', () => {
+    expect(isTryOnAvailable({ garmentId: 'tee', document: {} })).toBe(true)
+    expect(isTryOnAvailable({ garmentId: 'crop', document: { modelFrame: {} } })).toBe(true)
+  })
+
+  test('a garment with no real model, or any Pattern design, cannot', () => {
+    expect(isTryOnAvailable({ garmentId: 'gown', document: {} })).toBe(false)
+    expect(isTryOnAvailable({ garmentId: 'tee', document: { pattern: {} } })).toBe(false)
+    expect(isTryOnAvailable({ garmentId: 'crop', document: { modelFrame: {}, pattern: {} } })).toBe(false)
+  })
+
+  test('isTryOn is never on where it is not available', () => {
+    const documents = [{}, { modelFrame: {} }, { pattern: {} }, { modelFrame: {}, pattern: {} }]
+
+    for (const garmentId of ['tee', 'coat']) {
+      for (const document of documents) {
+        if (!isTryOnAvailable({ garmentId, document })) {
+          expect(isTryOn({ ...tee, garmentId, document })).toBe(false)
+        }
+      }
+    }
   })
 })
