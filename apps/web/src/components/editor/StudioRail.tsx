@@ -4,11 +4,13 @@ import {
   ChevronRight,
   Disc3,
   Ellipsis,
+  Grid2x2,
   ImageUp,
   MessageSquare,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  PenLine,
   Search,
   Send,
   Shapes,
@@ -24,11 +26,19 @@ import { cn } from '../../lib/cn'
 import type { CreateStepId } from '../../lib/create-steps'
 import { type DesignTool, useEditorStore } from '../../lib/editor-store'
 import { useMoodBoard } from '../../lib/mood-board-shared'
-import { useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
-import { MOOD_BOARD, STUDIO_LAYOUT, TRIMS } from '../../lib/studio-flags'
+import {
+  type StudioEntry,
+  type StudioEntryFlags,
+  type StudioEntryId,
+  activeEntry,
+  entryAccessibleName,
+  isStudioEntryId,
+  studioEntry,
+} from '../../lib/studio-entries'
+import { MOOD_BOARD, STUDIO_LAYOUT } from '../../lib/studio-flags'
 import { FEEDBACK_COPY } from '../feedback/app-feedback'
 import { feedbackAvailable, openFeedback } from '../feedback/feedback-entry'
-import { designOrder, type StudioToolId } from '../../lib/studio-hints'
+import { designOrder } from '../../lib/studio-hints'
 import { useStudioMode } from '../../lib/studio-mode'
 import { RadioGroup } from '../ui/RadioGroup'
 import { useCommandPalette } from './CommandPalette'
@@ -38,80 +48,64 @@ import { useCommandPalette } from './CommandPalette'
  * garment, its cloth, each design tool and publishing. Each entry opens its
  * panel beside the garment; nothing has to be done in order. The old steps
  * still name the panel in the address (`?step=`), so links and bookmarks
- * keep working. The four design tools stay one radio group ("Tools"), so
- * the arrow keys move between them as before. At lg, Hide panel folds the
- * panel away and gives the garment the room. Below lg it is a bar along the
- * bottom (studio workspace, 2 Dec): Colour, four tools and More, which holds
- * the rest, so all six fit on a phone with nothing scrolled out of sight.
- * With the 11 Dec layout (`STUDIO_LAYOUT`) the bar holds every entry in
- * design order and scrolls sideways instead (`PhoneToolBar`), and "lg" for
- * the studio starts at 768 px (`studioWideQuery`).
+ * keep working. The design tools stay one radio group ("Tools"), so the
+ * arrow keys move between them as before. At lg, Hide panel folds the panel
+ * away and gives the garment the room. Below lg, with the 11 Dec layout
+ * (`STUDIO_LAYOUT`), the bar holds every entry in the same order and
+ * scrolls sideways (`PhoneToolBar`); "lg" for the studio starts at 768 px
+ * (`studioWideQuery`).
+ *
+ * The entries and their order are the step bar's one list
+ * (`studio-entries.ts`, client review 17 Dec): this file adds icons and
+ * draws it. Advanced entries are drawn in the soft orange with an asterisk.
  */
-type RailEntry = {
-  id: string
-  label: string
-  /** A shorter label for the phone's bottom bar, where six share the width. */
-  barLabel?: string
-  /** The tooltip, when it says more than the label. */
-  tip?: string
-  icon: LucideIcon
-  step: CreateStepId
-  tool?: DesignTool
+export type RailEntry = StudioEntry & { icon: LucideIcon }
+
+const ICONS: Readonly<Record<StudioEntryId, LucideIcon>> = {
+  garment: Shirt,
+  cloth: Palette,
+  patterns: Grid2x2,
+  draw: Brush,
+  text: Type,
+  graphics: Shapes,
+  upload: ImageUp,
+  sketch: PenLine,
+  sewing: Disc3,
+  publish: Send,
 }
 
-const GARMENT: RailEntry = { id: 'garment', label: 'Garment', icon: Shirt, step: 'select' }
-// Colour, fabric and surface in one panel (collaborator, 5 Dec, point 15).
-// Named for what a beginner comes for (beginner audit, 10 Dec): it was "Materials".
-const CLOTH: RailEntry = { id: 'cloth', label: 'Colour & fabric', barLabel: 'Colour', tip: 'Colour & fabric', icon: Palette, step: 'color' }
-// Trims anywhere: pockets, buttons and a collar on any garment (behind VITE_FLP_TRIMS).
-// Said plainly: "Trims" is trade jargon (beginner audit, 10 Dec, P2-1).
-const TRIMS_ENTRY: RailEntry = { id: 'trims', label: 'Pockets & buttons', barLabel: 'Pockets', tip: 'Pockets, buttons & collars', icon: Disc3, step: 'design', tool: 'trims' }
-const DRAW: RailEntry = { id: 'draw', label: 'Draw', icon: Brush, step: 'design', tool: 'draw' }
-const TEXT: RailEntry = { id: 'text', label: 'Text', icon: Type, step: 'design', tool: 'text' }
-const GRAPHICS: RailEntry = { id: 'graphics', label: 'Graphics', icon: Shapes, step: 'design', tool: 'graphics' }
-const UPLOAD: RailEntry = { id: 'upload', label: 'Upload', icon: ImageUp, step: 'design', tool: 'upload' }
-/**
- * The phone's bar: colour first, the first thing a beginner wants (beginner
- * audit, 10 Dec, P1-7), then the four design tools. Pockets & buttons and
- * Garment go under More with Publish.
- */
-const BAR_TOOLS: readonly RailEntry[] = [DRAW, TEXT, GRAPHICS, UPLOAD]
-const PUBLISH: RailEntry = { id: 'publish', label: 'Publish', icon: Send, step: 'share' }
-const BAR_MORE: readonly RailEntry[] = [GARMENT, ...(TRIMS ? [TRIMS_ENTRY] : []), PUBLISH]
+const withIcon = (entry: StudioEntry): RailEntry => ({ ...entry, icon: ICONS[entry.id] })
 
-const ENTRY_BY_ID: Readonly<Record<StudioToolId, RailEntry>> = {
-  garment: GARMENT,
-  cloth: CLOTH,
-  draw: DRAW,
-  text: TEXT,
-  graphics: GRAPHICS,
-  upload: UPLOAD,
-  trims: TRIMS_ENTRY,
-  publish: PUBLISH,
+/**
+ * The shown entries in the order a design is made (`designOrder`, which reads
+ * `STUDIO_ENTRIES`): the one list the side rail, the phone bar and Next all
+ * follow, so Next never appears to go back or skip one (client, 19 Dec).
+ */
+function orderedEntries({ flags }: { flags?: StudioEntryFlags } = {}): readonly RailEntry[] {
+  return designOrder({ flags }).map((id) => withIcon(studioEntry({ id })))
 }
 
-/**
- * Every entry in the order a design is made (`designOrder`), the one list
- * the side rail, the phone bar and Next all read, so Next never appears to
- * go back or skip one (client, 19 Dec: the rail had Pockets before Upload).
- */
-function orderedEntries({ trims }: { trims: boolean }): readonly RailEntry[] {
-  return designOrder({ trims }).map((id) => ENTRY_BY_ID[id])
-}
+/** Every entry this build shows. The desktop rail draws them all. */
+export const RAIL_ENTRIES: readonly RailEntry[] = orderedEntries()
 
-export const RAIL_ENTRIES: readonly RailEntry[] = orderedEntries({ trims: TRIMS })
-/** The design tools in the side rail, between Colour & fabric and Publish. */
-const TOOLS: readonly RailEntry[] = RAIL_ENTRIES.filter((entry) => entry.tool !== undefined)
+const GARMENT = RAIL_ENTRIES.find((entry) => entry.id === 'garment')!
+const PUBLISH = RAIL_ENTRIES.find((entry) => entry.id === 'publish')!
+const TOOLS = RAIL_ENTRIES.filter((entry) => entry.tool)
 
 /**
- * The portrait phone's bar with the 11 Dec layout (`STUDIO_LAYOUT`, client
- * feedback Phase 3): every tool, in the order a design is made, scrolling
- * sideways. Garment, then its colour, then what goes on it, then publishing.
- * Pockets & buttons comes after Upload, as in the side rail and on Next, so
- * the four everyday tools sit together. More keeps only Search and Feedback.
+ * With the 11 Dec layout off only: the old phone bar (Colour, four tools
+ * and More, which holds the rest).
  */
-export function phoneBarEntries({ trims = TRIMS }: { trims?: boolean } = {}): readonly RailEntry[] {
-  return orderedEntries({ trims })
+const BAR_TOOLS: readonly RailEntry[] = TOOLS.filter((entry) => !entry.advanced && entry.id !== 'patterns')
+const BAR_MORE: readonly RailEntry[] = [GARMENT, ...TOOLS.filter((entry) => !BAR_TOOLS.includes(entry)), PUBLISH]
+
+/**
+ * The portrait phone's bar (`STUDIO_LAYOUT`): every entry, in the same order
+ * as the rail and Next, scrolling sideways. More keeps only Search and
+ * Feedback. `flags` are for tests; the studio passes none.
+ */
+export function phoneBarEntries({ flags }: { flags?: StudioEntryFlags } = {}): readonly RailEntry[] {
+  return orderedEntries({ flags })
 }
 
 /**
@@ -119,7 +113,7 @@ export function phoneBarEntries({ trims = TRIMS }: { trims?: boolean } = {}): re
  * guided first run's Next (`NextToolButton`) opens the next one the same way.
  */
 export function openRailEntry({ id }: { id: string }) {
-  const entry = RAIL_ENTRIES.find((each) => each.id === id)
+  const entry = isStudioEntryId(id) ? studioEntry({ id }) : undefined
   const editor = useEditorStore.getState()
 
   if (!entry) {
@@ -137,11 +131,11 @@ export function openRailEntry({ id }: { id: string }) {
   useStudioMode.getState().setPanelOpen({ panelOpen: true })
 }
 
-export function activeRailEntry({ step, tool }: { step: CreateStepId; tool: DesignTool }) {
-  return RAIL_ENTRIES.find((entry) => entry.step === step && (entry.tool === undefined || entry.tool === tool)) ?? GARMENT
+export function activeRailEntry({ step, tool }: { step: CreateStepId; tool: DesignTool }): RailEntry {
+  return withIcon(activeEntry({ step, tool }))
 }
 
-const entryClass = ({ current, side, flare = false, scroll = false }: { current: boolean; side: boolean; flare?: boolean; scroll?: boolean }) =>
+const entryClass = ({ current, side, advanced = false, scroll = false }: { current: boolean; side: boolean; advanced?: boolean; scroll?: boolean }) =>
   cn(
     'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl font-body text-[11px] leading-none transition-colors',
     // Two-word labels ("Colour & fabric") wrap onto two centred lines in the side rail.
@@ -155,25 +149,33 @@ const entryClass = ({ current, side, flare = false, scroll = false }: { current:
     side && STUDIO_LAYOUT
       ? {
           'bg-flv-accent/10 font-semibold text-flv-ink before:absolute before:inset-y-2 before:-left-1.5 before:w-1 before:rounded-r-full before:bg-flv-accent': current,
-          'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !flare,
-          'font-medium text-flv-flare-ink hover:bg-flv-soft': !current && flare,
+          'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !advanced,
+          'text-flv-flare-ink hover:bg-flv-soft': !current && advanced,
         }
       : {
           'bg-flv-soft font-medium text-flv-ink': current,
-          'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !flare,
-          // The flare's own orange is 3.1:1 on paper: fine for the icon, too
-          // light for 11px words, so the label takes the darker flare ink (5:1).
-          'font-medium text-flv-flare-ink hover:bg-flv-soft': !current && flare,
+          'text-flv-muted hover:bg-flv-soft hover:text-flv-ink': !current && !advanced,
+          // The soft orange is 3.1:1 on paper: fine for the icon, too light
+          // for 11px words, so an advanced label takes the darker flare ink (5:1).
+          'text-flv-flare-ink hover:bg-flv-soft': !current && advanced,
         },
   )
 
-/**
- * Graphics stands out in the flare orange until it is current (collaborator,
- * 5 Dec, point 7): the library is the quickest way to a good-looking design
- * and was being missed. A "new" dot shows until it is first opened.
- */
-export function railEntryFlare({ id, current }: { id: string; current: boolean }) {
-  return id === 'graphics' && !current
+/** An entry's words: an advanced one ends in an asterisk, and says "advanced" to a screen reader. */
+function EntryLabel({ entry, short }: { entry: RailEntry; short: boolean }) {
+  const words = short ? (entry.barLabel ?? entry.label) : entry.label
+
+  if (!entry.advanced) {
+    return <>{words}</>
+  }
+
+  return (
+    <span data-advanced-entry>
+      {words}
+      <span aria-hidden>*</span>
+      <span className="sr-only">, advanced</span>
+    </span>
+  )
 }
 
 export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
@@ -194,15 +196,16 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
 
     return (
       <button
+        key={entry.id}
         type="button"
         aria-current={current ? 'true' : undefined}
         data-tip={entry.tip ?? entry.label}
         data-rail-entry={entry.id}
         onClick={() => open(entry)}
-        className={entryClass({ current, side })}
+        className={entryClass({ current, side, advanced: entry.advanced })}
       >
-        <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': current })} />
-        {side ? entry.label : (entry.barLabel ?? entry.label)}
+        <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': current, 'text-flv-flare': !current && entry.advanced })} />
+        <EntryLabel entry={entry} short={!side} />
       </button>
     )
   }
@@ -223,7 +226,7 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
       )}
     >
       {side ? plain(GARMENT) : null}
-      {plain(CLOTH)}
+      {RAIL_ENTRIES.filter((entry) => !entry.tool && entry.step === 'color').map(plain)}
       <RadioGroup
         aria-label="Tools"
         className={cn('flex gap-1', side ? 'flex-col border-y border-flv-line py-1' : 'min-w-0 flex-[4] flex-row')}
@@ -250,36 +253,28 @@ export function StudioRail({ variant }: { variant: 'side' | 'bar' }) {
   )
 }
 
-/** One design tool in the rail or the bar: the four (or five) share one radio group. */
+/** One design tool in the rail or the bar: the tools share one radio group. */
 function ToolRadio({ tool, side, scroll = false, onOpen }: { tool: RailEntry; side: boolean; scroll?: boolean; onOpen: (entry: RailEntry) => void }) {
   const createStep = useEditorStore((state) => state.createStep)
   const designTool = useEditorStore((state) => state.designTool)
-  const graphicsSeen = useStudioChromePrefs((state) => state.graphicsSeen)
   const checked = createStep === 'design' && designTool === tool.tool
   const Icon = tool.icon
-  const flare = railEntryFlare({ id: tool.id, current: checked })
 
   return (
     <button
       type="button"
       role="radio"
       aria-checked={checked}
-      // The bar's short word starts the full name ("Pockets" of "Pockets & buttons"), so speech still finds it.
-      aria-label={scroll && tool.barLabel ? tool.label : undefined}
+      // The bar's short word starts the full name ("Sewing" of "Sewing pattern & pockets"), so speech still finds it.
+      aria-label={tool.advanced || (scroll && tool.barLabel) ? entryAccessibleName({ entry: tool }) : undefined}
       data-tip={tool.tip ?? tool.label}
       data-rail-entry={tool.id}
+      data-advanced={tool.advanced ? 'true' : undefined}
       onClick={() => onOpen(tool)}
-      className={entryClass({ current: checked, side, flare, scroll })}
+      className={entryClass({ current: checked, side, advanced: tool.advanced, scroll })}
     >
-      <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': checked, 'text-flv-flare': flare })} />
-      {scroll ? (tool.barLabel ?? tool.label) : tool.label}
-      {tool.id === 'graphics' && !graphicsSeen ? (
-        <span
-          aria-hidden
-          data-new-dot
-          className={cn('absolute size-2 rounded-full bg-flv-flare ring-2 ring-flv-paper', side ? 'top-2 right-3' : 'top-1.5 right-[calc(50%-1rem)]')}
-        />
-      ) : null}
+      <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': checked, 'text-flv-flare': !checked && tool.advanced })} />
+      <EntryLabel entry={tool} short={scroll || !side} />
     </button>
   )
 }
@@ -385,10 +380,10 @@ function PhoneToolBar({ active, onOpen }: { active: RailEntry; onOpen: (entry: R
         aria-current={current ? 'true' : undefined}
         data-rail-entry={entry.id}
         onClick={() => onOpen(entry)}
-        className={entryClass({ current, side: false, scroll: true })}
+        className={entryClass({ current, side: false, scroll: true, advanced: entry.advanced })}
       >
-        <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': current })} />
-        {entry.barLabel ?? entry.label}
+        <Icon aria-hidden className={cn('size-5', { 'text-flv-accent': current, 'text-flv-flare': !current && entry.advanced })} />
+        <EntryLabel entry={entry} short />
       </button>
     )
   }
@@ -532,8 +527,8 @@ function MoreEntries({
               }}
               className={rowClass(on)}
             >
-              <Icon aria-hidden className={cn('size-5', on ? 'text-flv-accent' : 'text-flv-muted')} />
-              {entry.label}
+              <Icon aria-hidden className={cn('size-5', on ? 'text-flv-accent' : entry.advanced ? 'text-flv-flare' : 'text-flv-muted')} />
+              <EntryLabel entry={entry} short={false} />
             </button>
           )
         })}

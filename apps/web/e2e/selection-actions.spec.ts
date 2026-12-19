@@ -42,20 +42,21 @@ test('Remove and Duplicate stay in one corner in every tool, and the pointer sho
   await expectSaved({ page })
   await expect(bar(page).getByRole('button', { name: HOUSE_COPY.removeItem })).toBeEnabled()
 
-  // The same spot in every tool.
-  const places: { x: number; y: number }[] = []
+  // One bar in every tool: beside the picked word while its frame shows on the
+  // garment (client review, 19 Dec), else in the stage's corner, where it never jumps.
+  const riding = page.getByTestId('riding-selection-actions').getByTestId('selection-actions')
 
   for (const tool of ['Text', 'Draw', 'Graphics', 'Upload'] as const) {
     await chooseTool({ page, tool })
+    await expect(bar(page)).toHaveCount(1)
+
+    if (await riding.isVisible()) {
+      continue
+    }
+
     const box = (await bar(page).boundingBox())!
-    places.push({ x: Math.round(box.x + box.width), y: Math.round(box.y) })
+    expect({ x: Math.round(box.x + box.width), y: Math.round(box.y) }).toEqual({ x: Math.round(empty.x + empty.width), y: Math.round(empty.y) })
   }
-
-  for (const place of places) {
-    expect(place).toEqual(places[0])
-  }
-
-  expect(Math.round(empty.x + empty.width)).toBe(places[0]!.x)
 
   // Duplicate, then Remove the copy: one item left on the cloth.
   // A tool change can drop what was picked: pick the word again from Layers.

@@ -9,6 +9,7 @@ import type { GarmentId } from '../../lib/design-schema'
 import { useEditorStore } from '../../lib/editor-store'
 import { type PlaceableLayer, canvasLayerFrame, layerVoice, rotateHandleBelow } from '../../lib/layer-hit'
 import { INK_COLORS } from '../../lib/paint-colors'
+import { FRAME_STALK_PX, FRAME_TARGET_PX } from '../../lib/selection-frame'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
@@ -251,10 +252,13 @@ export function SelectionToolbar({
   const top = (frame.y - frame.height / 2 - frame.rotateGap) / canvasHeight
   const below = top < 0.14
   const left = Math.min(1, Math.max(0, frame.x / canvasWidth))
-  // Clear of the rotate handle when it has moved below the box.
-  const bottom = (frame.y + frame.height / 2 + (rotateHandleBelow({ layer }) ? frame.rotateGap + 6 : 0)) / canvasHeight
-  const spanTop = Math.min(1, Math.max(0, top))
+  const bottom = (frame.y + frame.height / 2) / canvasHeight
+  const spanTop = Math.min(1, Math.max(0, (frame.y - frame.height / 2) / canvasHeight))
   const spanBottom = Math.min(1, Math.max(spanTop, bottom))
+  // Clear of the rotate handle's whole touch target on its stalk (screen px), above the box or below it near the top.
+  const handleReach = FRAME_STALK_PX + FRAME_TARGET_PX / 2
+  // Below, clear of the corner and side handles' targets too, whichever way the toolbar falls.
+  const reachBelow = below || rotateHandleBelow({ layer }) ? handleReach : FRAME_TARGET_PX / 2
   const name = layerVoice({ layer })
   const colour = selectionColour({ layer, garmentId })
 
@@ -299,7 +303,11 @@ export function SelectionToolbar({
         aria-hidden
         data-below={below}
         className="pointer-events-none absolute w-0"
-        style={{ left: `${left * 100}%`, top: `${spanTop * 100}%`, height: `${(spanBottom - spanTop) * 100}%` }}
+        style={{
+          left: `${left * 100}%`,
+          top: `calc(${spanTop * 100}% - ${handleReach}px)`,
+          height: `calc(${(spanBottom - spanTop) * 100}% + ${handleReach + reachBelow}px)`,
+        }}
       />
       {createPortal(
     <div

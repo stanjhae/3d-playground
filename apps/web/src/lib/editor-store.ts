@@ -138,6 +138,7 @@ import {
 } from './text-style'
 import { normalizeRecolor } from './svg-recolor'
 import type { DrawView } from './studio-camera'
+import type { DesignTool } from './studio-entries'
 
 export type EditorMode = 'design' | 'atelier'
 
@@ -154,15 +155,23 @@ export type CloudContext = {
    * by a server from before licences).
    */
   remix?: { from: RemixLink | null; licenceCap?: PublicationLicence }
+  /**
+   * The store revision the server holds as this head, when it is older than
+   * the open document: a design made from a draft on its first change
+   * (`attachCloud`) while later edits were still coming in. Autosave saves
+   * from there; left out, the open document is what the head holds.
+   */
+  savedRevision?: number
 }
 export type StudioView = 'draw' | 'cloth'
 export type EditorPaintTool = StrokeTool | 'type'
 export type CreateStep = CreateStepId
-/** The Design step's tools. Each shows its own panel; none changes the design. */
-/** `trims` is offered only with `VITE_FLP_TRIMS` (`studio-flags.ts`). */
-export const DESIGN_TOOLS = ['draw', 'text', 'graphics', 'upload', 'trims'] as const
-
-export type DesignTool = (typeof DESIGN_TOOLS)[number]
+/**
+ * The Design step's tools. Each shows its own panel; none changes the design.
+ * Kept with the step bar's entries (`studio-entries.ts`): `trims` is the
+ * "Sewing pattern & pockets" entry's tool, `sketch` and `patterns` their own.
+ */
+export { DESIGN_TOOLS, type DesignTool } from './studio-entries'
 export type CameraPreset = 'front' | 'threeQuarter' | 'back' | 'left' | 'right' | 'orbit'
 export type AngleCameraPreset = Exclude<CameraPreset, 'orbit'>
 export type BasePatternId = 'solid' | 'stripe' | 'check' | 'gradient' | MotifId
@@ -672,6 +681,12 @@ type EditorState = {
    * (CI, 14 Dec: Pockets & buttons pressed while opening came back as Draw).
    */
   beginCloudOpen: ({ designId }: { designId: string }) => void
+  /**
+   * The open draft has just been made a cloud design (`design-start.ts`):
+   * the studio carries on with the same document, undo history and tool,
+   * now saved to `cloud`. Autosave starts afresh for it.
+   */
+  attachCloud: ({ cloud }: { cloud: CloudContext }) => void
   /** Record a cloud acknowledgement (autosave, S04 #173). */
   setCloudHead: ({ headSeq }: { headSeq: number }) => void
   /** The server time of the head, after a load or an acknowledgement. */
@@ -3541,8 +3556,12 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
     set({ openingDesignId: designId, designTool: 'draw', paintTool: 'brush', rotateView: false })
   },
+  attachCloud: ({ cloud }) => {
+    set((state) => ({ cloud, cloudLoad: state.cloudLoad + 1, openingDesignId: null, title: cloud.title }))
+  },
   setCloudHead: ({ headSeq }) => {
-    set((state) => (state.cloud ? { cloud: { ...state.cloud, headSeq } } : state))
+    // Once a save lands the head is the saved revision: a draft's `savedRevision` has done its job.
+    set((state) => (state.cloud ? { cloud: { ...state.cloud, headSeq, savedRevision: undefined } } : state))
   },
   setCloudSavedAt: ({ savedAt }) => {
     set((state) => (state.cloud ? { cloud: { ...state.cloud, savedAt } } : state))

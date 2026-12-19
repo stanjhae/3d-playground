@@ -24,7 +24,19 @@ import { OFF_GARMENT, panelOutline, panelShapeMask, usePanelShapes } from '../..
 import { PanelShapeLoader, PanelShapePending } from './PanelShapeLoader'
 import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, carriesUpload, droppedGraphic, droppedUpload } from '../../lib/graphic-drag'
 import { type PanelGuides, panelGuides } from '../../lib/panel-guides'
-import { SNAP_PIXELS, type SnapGuide, snapMove, snapRotation, snapTargets } from '../../lib/panel-snap'
+import { SNAP_PIXELS, type SnapGuide, snapMove, snapTargets } from '../../lib/panel-snap'
+import {
+  FRAME_CORNERS,
+  FRAME_CORNER_DOT_PX,
+  FRAME_EDGE_DOT_PX,
+  FRAME_ROTATE_DOT_PX,
+  FRAME_STALK_PX,
+  type FrameHandle,
+  type FramePoints,
+  framePoints,
+  hitFrame,
+  snapTurn,
+} from '../../lib/selection-frame'
 import { acceptsPointer } from '../../lib/palm-rejection'
 import { claimDrawingPointer, isOtherPointer } from '../../lib/pointer-owner'
 import { type Point, pinchedPlacement, twoFingerChange } from '../../lib/two-finger'
@@ -35,23 +47,21 @@ import {
   applyLayerEdit,
   canvasLayerFrame,
   panelTrueAspect,
-  hitLayerHandle,
   hitPlaceableLayer,
   isBaseFill,
   movableOnSurface,
   isEdgeHandle,
+  ROTATE_CURSOR,
   dragReadout,
-  layerCursor,
+  layerCornerPoints,
   layerStretches,
   scaleCorner,
   stretchEdge,
   placedType,
-  rotateHandleBelow,
   wordEditShouldCommit,
   wordEditorWidth,
   type LayerHandle,
   type PlaceableLayer,
-  TOUCH_HANDLE_REACH_PX,
 } from '../../lib/layer-hit'
 import { paintSurfacePanels } from '../../lib/paint-layout'
 import { createLiveAtlas } from '../../lib/paint-atlas'
@@ -124,6 +134,8 @@ type PinchState =
 
 type DragState = {
   handle: LayerHandle
+  /** The frame handle pressed (a corner tells which of the four), for the readout and the hover. */
+  frameHandle?: FrameHandle
   originX: number
   originY: number
   startX: number
@@ -298,6 +310,122 @@ function drawStrokeGhost({
   context.restore()
 }
 
+/**
+ * The selection frame of a mark on a flat side, in the canvas's own
+ * pixels (`scale` 1) or on screen (`scale` CSS px per canvas px): the same
+ * frame the 3D garment draws (`selection-frame.ts`), four corners, four
+ * sides where it stretches, and the rotate handle on its stalk, hung below
+ * near the panel's top.
+ */
+function flatFramePoints({ layer, width, height, stalkPx = FRAME_STALK_PX }: { layer: PlaceableLayer; width: number; height: number; stalkPx?: number }): FramePoints {
+  const corners = layerCornerPoints({ layer }).map((corner) => ({ x: corner.x * width, y: (1 - corner.y) * height })) as [Point, Point, Point, Point]
+  return framePoints({ corners, stretches: layerStretches({ layer }), stalkPx, bounds: { left: 0, top: 0, right: width, bottom: height } })
+}
+
+/** What a pointer at a screen point takes on a mark's frame, with the frame on screen (CSS px from the canvas's corner). */
+function frameHitAt({ layer, node, clientX, clientY }: { layer: PlaceableLayer; node: HTMLCanvasElement; clientX: number; clientY: number }) {
+  const rect = node.getBoundingClientRect()
+  const points = flatFramePoints({ layer, width: rect.width, height: rect.height })
+  return { handle: hitFrame({ points, at: { x: clientX - rect.left, y: clientY - rect.top } }), points }
+}
+
+/** A frame handle as the drag knows it: any corner scales about the centre (`scaleCorner`). */
+function dragHandleOf(handle: FrameHandle | 'move'): LayerHandle {
+  return handle === 'move' || handle === 'rotate' ? handle : FRAME_CORNERS.includes(handle as (typeof FRAME_CORNERS)[number]) ? 'scale' : (handle as LayerHandle)
+}
+
+const RESIZE_CURSORS = ['ew-resize', 'nesw-resize', 'ns-resize', 'nwse-resize'] as const
+
+/** The pointer over a frame handle, as in Word: a two-way arrow along the line from the middle out to it, a turning arrow on the rotate handle. */
+function frameCursor({ points, handle }: { points: FramePoints; handle: FrameHandle | 'move' }) {
+  if (handle === 'move') {
+    return 'move'
+  }
+
+  if (handle === 'rotate') {
+    return ROTATE_CURSOR
+  }
+
+  const index = FRAME_CORNERS.indexOf(handle as (typeof FRAME_CORNERS)[number])
+  const at = index >= 0 ? points.corners[index]! : points.edges?.[['top', 'right', 'bottom', 'left'].indexOf(handle)]
+
+  if (!at) {
+    return 'move'
+  }
+
+  const angle = (Math.atan2(-(at.y - points.centre.y), at.x - points.centre.x) * 180) / Math.PI
+  return RESIZE_CURSORS[Math.round((((angle % 180) + 180) % 180) / 45) % 4]!
+}
+
+/** The turning arrow inside the rotate handle (lucide's rotate-cw, in its 24-unit box). */
+const ROTATE_ICON_PATHS = typeof Path2D === 'undefined' ? [] : [new Path2D('M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'), new Path2D('M21 3v5h-5')]
+
+/**
+ * The frame's handles drawn on a flat side, the same as on the 3D garment:
+ * white round corners and square sides ringed in the accent, and a round
+ * rotate button with a turning arrow on a stalk. `k` is canvas pixels per
+ * CSS pixel, so handles keep their size on screen at any zoom. The handle
+ * under the pointer fills with the accent.
+ */
+function drawFrameHandles({ context, points, k, hover }: { context: CanvasRenderingContext2D; points: FramePoints; k: number; hover: FrameHandle | null }) {
+  context.save()
+  context.strokeStyle = SELECTION_COLOR
+  context.lineWidth = 1.5 * k
+  context.beginPath()
+  context.moveTo(points.stalk.from.x, points.stalk.from.y)
+  context.lineTo(points.stalk.to.x, points.stalk.to.y)
+  context.stroke()
+
+  const ring = (lit: boolean) => {
+    context.fillStyle = lit ? SELECTION_COLOR : '#ffffff'
+    context.fill()
+    context.lineWidth = 2 * k
+    context.strokeStyle = SELECTION_COLOR
+    context.stroke()
+  }
+
+  // Sides first, squares turned with the frame, so a corner sits over a short side's.
+  if (points.edges) {
+    const [tl, tr] = points.corners
+    const turn = Math.atan2(tr.y - tl.y, tr.x - tl.x)
+    points.edges.forEach((at, index) => {
+      const edge = (['top', 'right', 'bottom', 'left'] as const)[index]!
+      const half = ((hover === edge ? FRAME_EDGE_DOT_PX + 3 : FRAME_EDGE_DOT_PX) * k) / 2
+      context.save()
+      context.translate(at.x, at.y)
+      context.rotate(turn)
+      context.beginPath()
+      context.roundRect(-half, -half, half * 2, half * 2, 2.5 * k)
+      ring(hover === edge)
+      context.restore()
+    })
+  }
+
+  points.corners.forEach((at, index) => {
+    const lit = hover === FRAME_CORNERS[index]
+    context.beginPath()
+    context.arc(at.x, at.y, ((lit ? FRAME_CORNER_DOT_PX + 4 : FRAME_CORNER_DOT_PX) * k) / 2, 0, Math.PI * 2)
+    ring(lit)
+  })
+
+  const rotateLit = hover === 'rotate'
+  const radius = (FRAME_ROTATE_DOT_PX * k) / 2
+  context.beginPath()
+  context.arc(points.stalk.to.x, points.stalk.to.y, rotateLit ? radius + 2 * k : radius, 0, Math.PI * 2)
+  ring(rotateLit)
+  const icon = 14 * k
+  context.save()
+  context.translate(points.stalk.to.x - icon / 2, points.stalk.to.y - icon / 2)
+  context.scale(icon / 24, icon / 24)
+  context.strokeStyle = rotateLit ? '#ffffff' : SELECTION_COLOR
+  context.lineWidth = 2.5
+  context.lineCap = 'round'
+  context.lineJoin = 'round'
+  ROTATE_ICON_PATHS.forEach((path) => context.stroke(path))
+  context.restore()
+  context.restore()
+}
+
 function paintPanelSurface({
   canvas,
   atlas,
@@ -340,7 +468,7 @@ function paintPanelSurface({
   /** The document's panel rectangles (absent: the tee's). */
   rects?: DesignDocument['panelUv']
   /** The handle under the pointer: drawn larger, so it reads as grabbable. */
-  hover?: LayerHandle | null
+  hover?: FrameHandle | null
 }) {
   const context = canvas.getContext('2d')
 
@@ -475,43 +603,12 @@ function paintPanelSurface({
       return
     }
 
-    // A round handle under the pointer grows, with a white rim, so it reads
-    // as the thing about to be dragged (collaborator, 5 Dec).
-    const dot = ({ x, y, lit }: { x: number; y: number; lit: boolean }) => {
-      context.fillStyle = SELECTION_COLOR
-      context.beginPath()
-      context.arc(x, y, lit ? 7 : 5, 0, Math.PI * 2)
-      context.fill()
-
-      if (lit) {
-        context.save()
-        context.strokeStyle = '#ffffff'
-        context.lineWidth = 2
-        context.stroke()
-        context.restore()
-      }
-    }
-
-    dot({ x: frame.width / 2, y: frame.height / 2, lit: hover === 'scale' })
-    // Below the box when above it would be off the panel's top.
-    const rotateY = frame.height / 2 + frame.rotateGap
-    dot({ x: 0, y: rotateHandleBelow({ layer: selected }) ? rotateY : -rotateY, lit: hover === 'rotate' })
-
-    // Mid-edge handles stretch one side (W): squares, told apart from the round corner.
-    if (layerStretches({ layer: selected })) {
-      for (const [edge, x, y] of [
-        ['left', -frame.width / 2, 0],
-        ['right', frame.width / 2, 0],
-        ['top', 0, -frame.height / 2],
-        ['bottom', 0, frame.height / 2],
-      ] as const) {
-        const half = hover === edge ? 6 : 4
-        context.fillStyle = hover === edge ? SELECTION_COLOR : '#ffffff'
-        context.fillRect(x - half, y - half, half * 2, half * 2)
-        context.strokeRect(x - half, y - half, half * 2, half * 2)
-      }
-    }
     context.restore()
+
+    // The handles, Word-style, the same as on the 3D garment (`drawFrameHandles`).
+    const shown = canvas.getBoundingClientRect()
+    const k = shown.width > 0 ? canvas.width / shown.width : 1
+    drawFrameHandles({ context, points: flatFramePoints({ layer: selected, width: canvas.width, height: canvas.height, stalkPx: FRAME_STALK_PX * k }), k, hover })
   }
 }
 
@@ -805,9 +902,11 @@ function PaintSurface({
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([])
   // The handle under a resting pointer (lit on the panel) and, while a
   // handle is dragged, where the size or angle readout sits in the frame.
-  const [hoverHandle, setHoverHandle] = useState<LayerHandle | null>(null)
-  const hoverHandleRef = useRef<LayerHandle | null>(null)
+  const [hoverHandle, setHoverHandle] = useState<FrameHandle | null>(null)
+  const hoverHandleRef = useRef<FrameHandle | null>(null)
   const [readoutAt, setReadoutAt] = useState<{ x: number; y: number } | null>(null)
+  // A turn by the rotate handle holds a snap (0, 45, 90…): the readout fills, as the guide.
+  const [turnSnapped, setTurnSnapped] = useState(false)
   const shapes = usePanelShapes((state) => state.shapes)
   const shapeSrc = usePanelShapes((state) => state.src)
   const pendingShapeSrc = usePanelShapes((state) => state.pending)
@@ -959,7 +1058,20 @@ function PaintSurface({
       outlineColor,
       hover: hoverHandle,
     })
-  }, [atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, hoverHandle, liveStroke, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapeState, shapes])
+
+    // Where the frame's handles are on screen, from the canvas's corner (CSS px): drawn on the
+    // canvas they have no element of their own, so specs and tools read them here.
+    const framed = !multiHere && selected && selected.panel === panel && selected.visible && !isBaseFill({ layer: selected }) && !(selected.kind !== 'pattern' && selected.locked)
+
+    if (framed) {
+      const shown = canvas.getBoundingClientRect()
+      const points = flatFramePoints({ layer: selected, width: shown.width, height: shown.height })
+      const round = (p: Point) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]
+      canvas.dataset.selectionFrame = JSON.stringify({ centre: round(points.centre), corners: points.corners.map(round), edges: points.edges?.map(round) ?? null, rotate: round(points.stalk.to) })
+    } else {
+      delete canvas.dataset.selectionFrame
+    }
+  }, [multiHere, atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, hoverHandle, liveStroke, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapeState, shapes])
 
   // Two fingers on a selected mark resize and turn it, as on the cloth
   // (`ClothTwoFinger`). Whatever the first finger began (a stroke, a drag)
@@ -1133,7 +1245,7 @@ function PaintSurface({
     setHoverHandle(null)
   }, [canvasRef, designTool, selected?.id, spaceHeld])
 
-  function showHoverHandle({ handle }: { handle: LayerHandle | null }) {
+  function showHoverHandle({ handle }: { handle: FrameHandle | null }) {
     if (hoverHandleRef.current !== handle) {
       hoverHandleRef.current = handle
       setHoverHandle(handle)
@@ -1165,15 +1277,15 @@ function PaintSurface({
 
     const point = panelFromEvent({ event: event.nativeEvent, node })
     let cursor: string | null = null
-    let handle: LayerHandle | null = null
+    let handle: FrameHandle | null = null
 
     if (!multiHere && selected && selected.panel === panel && selected.visible && !isBaseFill({ layer: selected })) {
       const locked = selected.kind !== 'pattern' && selected.locked === true
-      const reached = hitLayerHandle({ layer: selected, x: point.x, y: point.y, zoom: view.zoom })
+      const { handle: reached, points } = frameHitAt({ layer: selected, node, clientX: event.clientX, clientY: event.clientY })
       // With Draw on, a press on the item's body draws (`surface-gesture.ts`); its handles still work.
       const hit = designTool === 'draw' && reached === 'move' ? null : reached
-      cursor = layerCursor({ layer: selected, handle: hit, locked })
-      handle = !locked && hit !== 'move' ? hit : null
+      cursor = hit ? (locked ? 'not-allowed' : frameCursor({ points, handle: hit })) : null
+      handle = !locked && hit && hit !== 'move' ? hit : null
     }
 
     if (!cursor) {
@@ -1260,20 +1372,15 @@ function PaintSurface({
     }
 
     if (!multiHere && selected && selected.panel === panel && movableOnSurface({ layer: selected })) {
-      const handle = hitLayerHandle({
-        layer: selected,
-        x: point.x,
-        y: point.y,
-        zoom: view.zoom,
-        // A finger needs more than a cursor: the handles drawn a few pixels
-        // wide on a phone's panel were all but impossible to press (8 Dec).
-        ...(event.pointerType === 'touch' ? { minReach: TOUCH_HANDLE_REACH_PX / Math.max(1, node.getBoundingClientRect().height) } : {}),
-      })
+      // Every handle takes a 44 px finger or pointer, however small it is drawn (WCAG 2.5.8).
+      const { handle: frameHandle } = frameHitAt({ layer: selected, node, clientX: event.clientX, clientY: event.clientY })
+      const handle = frameHandle ? dragHandleOf(frameHandle) : null
 
       // With Draw on, the body of the picked item takes ink; only its handles move it.
       if (handle && !(handle === 'move' && designTool === 'draw')) {
         dragRef.current = {
           handle,
+          frameHandle: frameHandle && frameHandle !== 'move' ? frameHandle : undefined,
           originX: point.x,
           originY: point.y,
           startX: selected.x,
@@ -1577,7 +1684,10 @@ function PaintSurface({
               drag.startRotation +
               Math.atan2(point.y - drag.startY, (point.x - drag.startX) * trueAspect) -
               Math.atan2(drag.originY - drag.startY, (drag.originX - drag.startX) * trueAspect)
-            return event.altKey ? rotation : snapRotation({ rotation })
+            // Gently at every 45° (0, 45, 90…), as on the 3D garment; Alt turns freely.
+            const turned = event.altKey ? { rotation, snapped: null } : snapTurn({ rotation })
+            setTurnSnapped(turned.snapped !== null)
+            return turned.rotation
           })(),
         },
       })
@@ -1608,6 +1718,7 @@ function PaintSurface({
     }
 
     setReadoutAt(null)
+    setTurnSnapped(false)
 
     const group = groupDragRef.current
 
@@ -1990,14 +2101,14 @@ function PaintSurface({
         ) : null}
       </div>
       {readoutAt && selected && dragRef.current?.panel === panel ? (
-        <DragReadout at={readoutAt} text={dragReadout({ layer: selected, handle: dragRef.current.handle })} />
+        <DragReadout at={readoutAt} snapped={turnSnapped && dragRef.current.handle === 'rotate'} text={dragReadout({ layer: selected, handle: dragRef.current.handle })} />
       ) : null}
     </div>
   )
 }
 
 /** The size or angle of the mark being dragged, beside the pointer. */
-function DragReadout({ at, text }: { at: { x: number; y: number }; text: string | null }) {
+function DragReadout({ at, text, snapped = false }: { at: { x: number; y: number }; text: string | null; snapped?: boolean }) {
   if (!text) {
     return null
   }
@@ -2006,7 +2117,11 @@ function DragReadout({ at, text }: { at: { x: number; y: number }; text: string 
     <span
       aria-hidden
       data-testid="drag-readout"
-      className="pointer-events-none absolute z-10 rounded-full bg-flv-ink/85 px-2 py-0.5 font-body text-[11px] whitespace-nowrap text-white tabular-nums"
+      data-snapped={snapped}
+      className={cn(
+        'pointer-events-none absolute z-10 rounded-full px-2 py-0.5 font-body text-[11px] whitespace-nowrap text-white tabular-nums',
+        snapped ? 'bg-flv-accent' : 'bg-flv-ink/85',
+      )}
       style={{ left: at.x + 14, top: at.y + 14 }}
     >
       {text}
