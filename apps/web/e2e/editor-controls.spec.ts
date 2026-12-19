@@ -223,8 +223,8 @@ test('a word takes any font, any colour, and bends along an arc', async ({ page 
   await fonts.getByRole('button', { name: 'Script', exact: true }).click()
   await saved({ read: async () => (await word())?.face }).toBe('script')
 
-  // Any colour, not only the swatches: the hex code waits behind its toggle (client photos 7, 8).
-  await page.getByRole('button', { name: 'Word colour: hex code' }).click()
+  // Any colour, not only the swatches: the hex code waits behind More colours.
+  await page.getByRole('button', { name: 'Word colour: more colours' }).click()
   const hex = page.getByRole('textbox', { name: 'Word colour: hex' })
   await hex.fill('#2a7f62')
   await hex.press('Enter')

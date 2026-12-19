@@ -103,14 +103,14 @@ describe('colour entry (A5)', () => {
   test('recents put the newest first, without repeats, up to the limit', () => {
     let recents: string[] = []
     for (let index = 0; index < RECENT_LIMIT + 2; index += 1) {
-      recents = withRecent({ recents, color: `#00000${index}` })
+      recents = withRecent({ recents, color: `#0000${String(index).padStart(2, '0')}` })
     }
     expect(recents).toHaveLength(RECENT_LIMIT)
-    expect(recents[0]).toBe(`#00000${RECENT_LIMIT + 1}`)
+    expect(recents[0]).toBe(`#0000${RECENT_LIMIT + 1}`)
 
-    recents = withRecent({ recents, color: '#000003' })
-    expect(recents[0]).toBe('#000003')
-    expect(recents.filter((color) => color === '#000003')).toHaveLength(1)
+    recents = withRecent({ recents, color: '#000005' })
+    expect(recents[0]).toBe('#000005')
+    expect(recents.filter((color) => color === '#000005')).toHaveLength(1)
     expect(withRecent({ recents, color: 'nope' })).toBe(recents)
   })
 })
