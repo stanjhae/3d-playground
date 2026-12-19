@@ -489,8 +489,9 @@ describe('layer cursor', () => {
     expect(layerCursor({ layer: quarter, handle: 'top' })).toBe('ew-resize')
 
     const eighth = graphic({ rotation: Math.PI / 4 })
-    expect(layerCursor({ layer: eighth, handle: 'right' })).toBe('nesw-resize')
-    expect(layerCursor({ layer: eighth, handle: 'top' })).toBe('nwse-resize')
+    // Clockwise: the right side's handle is now down and to the right.
+    expect(layerCursor({ layer: eighth, handle: 'right' })).toBe('nwse-resize')
+    expect(layerCursor({ layer: eighth, handle: 'top' })).toBe('nesw-resize')
 
     const half = graphic({ rotation: Math.PI })
     expect(layerCursor({ layer: half, handle: 'left' })).toBe('ew-resize')
