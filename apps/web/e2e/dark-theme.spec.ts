@@ -24,8 +24,8 @@ import { chooseTool, createTee, deleteAccounts, drawStroke, expectSaved, materia
  */
 
 const SIZES = [
-  { name: 'phone-392', use: { viewport: { width: 392, height: 851 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
-  { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+  { name: 'phone-392', project: 'chromium-touch', use: { viewport: { width: 392, height: 851 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
+  { name: 'desktop', project: 'chromium', use: { viewport: { width: 1280, height: 800 } } },
 ] as const
 
 /** Our page colour in each theme (styles.css). */
@@ -134,6 +134,11 @@ async function check({ page, size, name, found }: { page: Page; size: string; na
 for (const size of SIZES) {
   test.describe(size.name, () => {
     test.use({ ...size.use, colorScheme: 'dark' })
+
+    // Each size once, on the project it belongs to: the phone on `chromium-touch`, the desktop on `chromium`.
+    test.beforeEach(() => {
+      test.skip(test.info().project.name !== size.project, `Runs on ${size.project}`)
+    })
 
     test(`the landing page is dark, passes axe, and ink shows on the pad @${size.name}`, async ({ page }) => {
       const found: string[] = []
@@ -246,6 +251,10 @@ for (const size of SIZES) {
 
 test.describe('forced dark', () => {
   test.use({ colorScheme: 'dark' })
+
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== 'chromium', 'One browser is enough')
+  })
 
   test("Chromium's forced dark leaves our colours alone", async ({ page }) => {
     const cdp = await page.context().newCDPSession(page)

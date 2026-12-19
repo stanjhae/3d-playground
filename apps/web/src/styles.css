@@ -101,6 +101,10 @@
   --background-color-white: #fff;
   --background-color-flv-ink: #0b0d12;
   --background-color-flv-accent: #e0141f;
+  --background-color-flv-accent-hot: #d4450c;
+  --background-color-flv-muted: #5b6270;
+  /* Words on an ink fill. Declared here, or `text-flv-paper` never reads its dark value. */
+  --text-color-flv-paper: #fcfcfd;
 }
 
 .flv {
@@ -152,6 +156,8 @@
     --background-color-flv-ink: #464c58;
     /* Under white words the accent keeps its own red (4.9:1). */
     --background-color-flv-accent: #e0141f;
+    --background-color-flv-accent-hot: #d4450c;
+    --background-color-flv-muted: #5b6270;
     /* `text-flv-paper` only ever sits on an ink fill: there it is white. */
     --text-color-flv-paper: #ffffff;
   }
@@ -162,7 +168,7 @@
  * true and black ink shows: the 3D stage, swatches and anything painted in
  * a chosen colour (an inline background), fabric and graphic tiles, garment
  * pictures, the flat drawing canvas, the sketch surface, the landing pad
- * and a mood board's paper note (cream, `bg-[#fbf3d5]` in MoodBoard.tsx).
+ * and whatever a component marks `data-light-surface` (a mood board's note).
  * `only light` tells a browser's forced dark to leave them alone; inside,
  * the tokens go back to their light values (keep in step with @theme:
  * styles-dark.test.ts checks).
@@ -178,7 +184,6 @@
     [data-graphic-tile],
     [data-garment-picture],
     [data-colour-choice] > ul,
-    .bg-\[\#fbf3d5\],
     [data-light-surface]
   ) {
   color-scheme: only light;
@@ -191,7 +196,6 @@
       [data-testid="sketch-surface"],
       [data-graphic-tile],
       [data-colour-choice] > ul,
-      .bg-\[\#fbf3d5\],
       [data-light-surface]
     ) {
     --color-flv-paper: #fcfcfd;
@@ -207,6 +211,8 @@
     --background-color-white: #fff;
     --background-color-flv-ink: #0b0d12;
     --background-color-flv-accent: #e0141f;
+    --background-color-flv-accent-hot: #d4450c;
+    --background-color-flv-muted: #5b6270;
     --text-color-flv-paper: #fcfcfd;
     color: var(--color-flv-ink);
   }

@@ -824,6 +824,7 @@ function BoardItem({
         ) : null}
         {item.kind === 'note' ? (
           <span
+            data-light-surface
             className="block size-full bg-[#fbf3d5] font-body whitespace-pre-wrap text-flv-ink"
             style={{ fontSize: Math.max(9, 18 * scale), padding: 12 * scale, lineHeight: 1.4 }}
           >
