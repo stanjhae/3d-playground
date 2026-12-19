@@ -11,8 +11,10 @@
       name="description"
       content="Design tees, gowns, hoodies and suits in 3D in your browser, then publish a link and let people vote."
     />
-    <meta name="theme-color" content="#fcfcfd" />
-    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)" />
+    <!-- Both schemes, so a browser in dark mode uses our dark theme (styles.css) instead of forcing its own. -->
+    <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
