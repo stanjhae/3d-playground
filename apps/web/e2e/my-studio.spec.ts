@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { createGarment, createTee } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn } from './helpers'
+import { createGarment } from './blank-design'
+import { createTee, deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn } from './helpers'
 
 /** My Studio cards: pictures, search, sort and copies (P3). */
 

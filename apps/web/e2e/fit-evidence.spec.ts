@@ -2,8 +2,8 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { PATTERN_FIGURE_NOTE } from '../src/lib/try-on'
 
-import { createTee, openPatternPieces } from './garment-step'
-import { deleteAccounts, newEmail, signIn } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
  * The tee on each figure.

@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, fingers, newEmail, panelCanvas, showPanels, signIn, stageStill } from './helpers'
+import { chooseTool, createTee, deleteAccounts, expectSaved, fingers, newEmail, panelCanvas, showPanels, signIn, stageStill } from './helpers'
 
 /**
  * The selection frame, Word-style, on a flat side and on the 3D garment

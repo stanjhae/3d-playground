@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, signIn, stageStill } from './helpers'
+import { chooseTool, clothPoint, createTee, deleteAccounts, expectSaved, fingers, newEmail, signIn, stageStill } from './helpers'
 
 /**
  * Pockets and buttons on the 3D garment (client review, 19 Dec: "they can

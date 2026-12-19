@@ -1,7 +1,6 @@
 import { type Browser, type BrowserContextOptions, type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, publishWithPlaceholders, signIn, watchCsp } from './helpers'
+import { deleteAccounts, expectNoCspViolations, expectSaved, newEmail, publishWithPlaceholders, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * The share page's 3D view: the published version turns in 3D over its

@@ -7,9 +7,9 @@ import { loadEnv } from 'vite'
 
 import { TERMS_VERSION } from '../src/lib/terms'
 import { listFilesUnder } from '../src/lib/flp-api/storage-tree.mjs'
-import { createTee } from './garment-step'
 import {
   createExistingAccount,
+  createTee,
   deleteAccounts,
   expectSaved,
   newEmail,

@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createGarment, createTee } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { createGarment } from './blank-design'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Parametric shape v1: a slider on the select step deforms the real tee,

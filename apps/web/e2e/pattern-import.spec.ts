@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee, openPatternPieces } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Pattern import (2D-to-3D Phase C): in Pattern build, import a skirt from

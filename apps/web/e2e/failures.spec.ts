@@ -1,7 +1,6 @@
 import { type BrowserContext, type Page, type Route, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Failure injection and save/recovery races (Q05 #190, S06 #175). Each

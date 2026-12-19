@@ -1,7 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * Trims anywhere (the studio's Trims tool): pockets and buttons added,

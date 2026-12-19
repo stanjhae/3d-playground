@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee, openPatternPieces, saveDraft, tapTile } from './garment-step'
-import { chooseTool, cloudDesignCount, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { openPatternPieces, saveDraft, tapTile } from './garment-step'
+import { chooseTool, cloudDesignCount, createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * The client review of 17 Dec, at desktop size: the Garment step is the

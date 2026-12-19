@@ -1,7 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, graphicTile, watchCsp } from './helpers'
+import { chooseTool, createTee, deleteAccounts, expectNoCspViolations, expectSaved, graphicTile, newEmail, openPanel, signIn, watchCsp } from './helpers'
 
 /** The description field, off-panel warning, tool hints and example design. */
 

@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { createGarment } from './garment-step'
+import { createGarment } from './blank-design'
 import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**

@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { createGarment } from './garment-step'
+import { createGarment } from './blank-design'
 import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**

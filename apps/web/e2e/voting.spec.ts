@@ -2,8 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { createTee } from './garment-step'
-import { deleteAccounts, expectNoCspViolations, expectSaved, localSql, newEmail, signIn, watchCsp } from './helpers'
+import { deleteAccounts, expectNoCspViolations, expectSaved, localSql, newEmail, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * Account votes on a shared design (V1): signed out the page offers

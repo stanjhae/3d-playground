@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee, openPatternPieces } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Pocket flaps: in the Pattern editor, give a pocket on the tee a flap and

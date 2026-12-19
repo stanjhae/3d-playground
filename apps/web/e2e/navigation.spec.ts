@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { createTee, saveDraft } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, signIn, startDesign } from './helpers'
+import { saveDraft } from './garment-step'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn, startDesign } from './helpers'
 
 /** The main tabs say where you are, and Create is not My Studio (tester feedback, Phase 2). */
 

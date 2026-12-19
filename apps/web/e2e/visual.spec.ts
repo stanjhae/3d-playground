@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, expectSaved, materialsTab, newEmail, publishWithPlaceholders, signIn, visualMasks } from './helpers'
+import { deleteAccounts, expectSaved, materialsTab, newEmail, publishWithPlaceholders, signIn, visualMasks, createTee } from './helpers'
 
 /**
  * Visual baselines (Q2) for the studio chrome and the public share page.

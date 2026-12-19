@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
-import { createGarment, createTee, openPatternPieces } from './garment-step'
-import { chooseTool, clothPoint, deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, stageStill, STUDIO_STAGE } from './helpers'
+import { createGarment } from './blank-design'
+import { openPatternPieces } from './garment-step'
+import { chooseTool, clothPoint, createTee, deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, stageStill, STUDIO_STAGE } from './helpers'
 
 /**
  * More trims (client feedback, 15 Dec: "next in line") in the studio's

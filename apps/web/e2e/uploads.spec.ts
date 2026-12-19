@@ -1,7 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, watchCsp } from './helpers'
+import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * Uploads at Printful and Canva level: a warning when an image is placed

@@ -1,7 +1,8 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createGarment, createTee, openPatternPieces } from './garment-step'
-import { chooseTool, confirmBlankPublish, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp } from './helpers'
+import { createGarment } from './blank-design'
+import { openPatternPieces } from './garment-step'
+import { chooseTool, confirmBlankPublish, createTee, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp } from './helpers'
 
 /**
  * Pattern, Workflow 1: turn it on, reshape a piece, open a slit, cut a hole, see it drape and save, publish it

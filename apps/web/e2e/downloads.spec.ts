@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises'
 
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee, openPatternPieces } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { createTee, deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * The design downloads (M5) beside Download image: the 3D model (GLB)

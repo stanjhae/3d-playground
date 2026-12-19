@@ -1,8 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * Remove and Duplicate in one fixed place (collaborator, 5 Dec): the bar

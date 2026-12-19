@@ -1,6 +1,6 @@
 import { type Browser, type Page, expect, test } from '@playwright/test'
 
-import { createGarment } from './garment-step'
+import { createGarment } from './blank-design'
 import { chooseTool, confirmBlankPublish, deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**

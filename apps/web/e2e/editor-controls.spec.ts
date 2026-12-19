@@ -4,8 +4,7 @@ import { type PlaceableLayer, canvasLayerFrame } from '../src/lib/layer-hit'
 import { INK_COLORS } from '../src/lib/paint-colors'
 import { SELECTION_COLOR } from '../src/lib/selection-chrome'
 import { currentTemplateFor } from '../src/lib/template-manifest'
-import { createTee } from './garment-step'
-import { deleteAccounts, drawStroke, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, showPanels, signIn, chooseTool, graphicTile, openLayerMenu } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, showPanels, signIn, chooseTool, graphicTile, openLayerMenu, createTee } from './helpers'
 
 /**
  * What the editor's controls do on screen, not only in the saved document

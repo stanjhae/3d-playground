@@ -1,8 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, openLayerMenu, panelCanvas, savedStrokes, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, openLayerMenu, panelCanvas, savedStrokes, signIn, createTee } from './helpers'
 
 /**
  * Locks (W3): an item locked from the layer list can't be dragged on the

@@ -1,7 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Per-panel Clear (E05 #159, #249): it asks first, Cancel changes

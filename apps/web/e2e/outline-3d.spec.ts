@@ -1,7 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * The side being edited is outlined on the 3D cloth (tester, 22 Nov), but a

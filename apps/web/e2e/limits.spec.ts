@@ -2,8 +2,8 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { IMAGE_LIMITS } from '../src/lib/image-validate'
 import { TINY_JPEG, ascii, concatBytes, pngChunk, rgbaPng } from '../src/lib/image-fixtures'
-import { createTee, tapTile } from './garment-step'
-import { chooseTool, cloudDesignCount, deleteAccounts, expectSaved, localSql, newEmail, signIn } from './helpers'
+import { tapTile } from './garment-step'
+import { chooseTool, cloudDesignCount, createTee, deleteAccounts, expectSaved, localSql, newEmail, signIn } from './helpers'
 
 /**
  * Upload and account limits as a person meets them: through the real file

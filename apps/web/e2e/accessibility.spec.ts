@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { expectWcag as expectAccessible, tabTo, walkFocus } from './a11y'
-import { createTee } from './garment-step'
-import { confirmBlankPublish, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn } from './helpers'
+import { confirmBlankPublish, createTee, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn } from './helpers'
 
 /**
  * Automated accessibility scan of the alpha's pages (Q06 #191). Fails on

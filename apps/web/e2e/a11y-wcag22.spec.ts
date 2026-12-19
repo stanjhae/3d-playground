@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 import { A11Y_VIEWPORTS, publishTee, walkFocus, wcagViolations } from './a11y'
-import { createTee, openPatternPieces } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { chooseTool, createTee, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * WCAG 2.2 AA across the product (workstream K, 6 Dec): every main page and

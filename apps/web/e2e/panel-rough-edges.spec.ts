@@ -1,7 +1,6 @@
 import { devices, expect, type Page, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { barEntryIds, deleteAccounts, expectSaved, newEmail, openPanel, signIn, STUDIO_STAGE } from './helpers'
+import { barEntryIds, createTee, deleteAccounts, expectSaved, newEmail, openPanel, signIn, STUDIO_STAGE } from './helpers'
 
 /**
  * The rough edges left after the client's 11 Dec review (15 Dec): the

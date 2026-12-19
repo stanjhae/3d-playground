@@ -1,7 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { confirmBlankPublish, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { confirmBlankPublish, deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * A design worn on the figure, on its share page at 1366×768 (beta audit,

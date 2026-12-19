@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, expectNoCspViolations, focusSide, newEmail, signIn, watchCsp, chooseTool } from './helpers'
+import { deleteAccounts, expectNoCspViolations, focusSide, newEmail, signIn, watchCsp, chooseTool, createTee } from './helpers'
 
 /**
  * Browser security controls (Q02 #187): the headers every page gets, the

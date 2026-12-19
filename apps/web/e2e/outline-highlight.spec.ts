@@ -1,7 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, drawStroke, expectSaved, newEmail, panelCanvas, showAllSides, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, panelCanvas, showAllSides, signIn, createTee } from './helpers'
 
 /**
  * Tester, 22 Nov: on a patterned garment the shape was hard to see while

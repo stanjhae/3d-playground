@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { createTee, openPatternPieces } from './garment-step'
-import { chooseTool, clothPoint, expectSaved, materialsTab, newEmail, openPanel, signIn, stageStill, STUDIO_STAGE } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { chooseTool, clothPoint, createTee, expectSaved, materialsTab, newEmail, openPanel, signIn, stageStill, STUDIO_STAGE } from './helpers'
 
 /**
  * The print stays on the 3D garment through every change of its cloth

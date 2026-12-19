@@ -1,7 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, latestCode, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, latestCode, newEmail, openPanel, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /**
  * Remixing: from a published design's page a signed-in visitor opens a copy

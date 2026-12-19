@@ -1,7 +1,6 @@
 import { type CDPSession, type Page, expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, panelCanvas, signIn, createTee } from './helpers'
 
 /**
  * How long the 3D view takes to show a graphic being dragged on its 2D

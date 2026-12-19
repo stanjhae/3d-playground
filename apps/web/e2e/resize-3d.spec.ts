@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { createTee, openPatternPieces } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, STUDIO_STAGE as STAGE } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { chooseTool, createTee, deleteAccounts, expectSaved, newEmail, signIn, STUDIO_STAGE as STAGE } from './helpers'
 
 /**
  * Free resize on the 3D garment, and handles on a drawn garment (rough

@@ -4,8 +4,7 @@ import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { loadEnv } from 'vite'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, newEmail, signIn } from './helpers'
+import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
  * The Feedback tab (MVP validation, collaborator 5 Dec): on every page, by

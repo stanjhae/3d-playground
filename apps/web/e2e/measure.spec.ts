@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * Release-gate measurements (S04 #173, P04 #182). Not part of the everyday

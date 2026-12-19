@@ -3,8 +3,7 @@ import { type Page, expect, test } from '@playwright/test'
 import { FORBIDDEN_CLAIMS } from '../src/lib/claims-patterns'
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { createTee } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * What the public pages and the studio say, read as a visitor reads them

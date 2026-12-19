@@ -2,8 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, openPanel, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * The virtual shoot (FLV2-09 pilot): on Preview, take shots of the design on

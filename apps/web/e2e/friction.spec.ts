@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { createTee, tapTile } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { tapTile } from './garment-step'
+import { chooseTool, createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /** The paths around the studio: share page failures, navigation, focus, sign-in. */
 

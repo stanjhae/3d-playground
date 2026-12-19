@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { createTee, openPatternPieces, saveDraft } from './garment-step'
-import { chooseTool, cloudDesignCount, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, STUDIO_STAGE, touchStroke } from './helpers'
+import { openPatternPieces, saveDraft } from './garment-step'
+import { chooseTool, clothPoint, cloudDesignCount, createTee, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, STUDIO_STAGE, touchStroke } from './helpers'
 import { printSurvivesEveryChange } from './print-survives'
 
 /**

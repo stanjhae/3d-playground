@@ -2,8 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { createTee } from './garment-step'
-import { deleteAccounts, expectSaved, latestCode, newEmail, openPanel, signIn } from './helpers'
+import { deleteAccounts, expectSaved, latestCode, newEmail, openPanel, signIn, createTee } from './helpers'
 
 /**
  * Collaborator feedback, 5 Dec (points 9–12): the ⓘ beside each download,

@@ -2,8 +2,8 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { createTee, saveDraft } from './garment-step'
-import { chooseTool, createExistingAccount, deleteAccounts, drawStroke, expectSaved, expireSentCode, latestCode, newEmail, openLayerMenu, panelCanvas, passTermsGate, signIn, startDesign } from './helpers'
+import { saveDraft } from './garment-step'
+import { chooseTool, createExistingAccount, createTee, deleteAccounts, drawStroke, expectSaved, expireSentCode, latestCode, newEmail, openLayerMenu, panelCanvas, passTermsGate, signIn, startDesign } from './helpers'
 
 /**
  * What docs/evidence/requirements-rc.md found proven only below the UI:

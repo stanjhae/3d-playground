@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 const emails: string[] = []
 

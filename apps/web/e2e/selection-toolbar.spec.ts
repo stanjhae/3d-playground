@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
  * The toolbar beside a selected word (1 Dec): its words, font and colour

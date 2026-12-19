@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createTee } from './garment-step'
-import { deleteAccounts, expectSaved, newEmail, signIn, chooseTool, graphicTile } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, chooseTool, graphicTile, createTee } from './helpers'
 
 /**
  * R04: an image that can't load stops publishing, instead of a placeholder

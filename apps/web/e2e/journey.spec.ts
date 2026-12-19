@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { publicImageEdgeHeaders } from '../src/lib/flp-api/edge-cache'
-import { createTee } from './garment-step'
-import { chooseTool, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, panelCanvas, signIn, watchCsp } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, panelCanvas, signIn, watchCsp, createTee } from './helpers'
 
 /**
  * The alpha journey end to end (Q04 #189): sign in, create, edit, save,
