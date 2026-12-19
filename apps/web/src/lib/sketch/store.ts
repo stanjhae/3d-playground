@@ -10,6 +10,8 @@ import { type Sketch, readSketch } from './sketch.ts'
  */
 const PREFIX = 'flv.sketch.v1.'
 export const DRAFT_SKETCH = 'draft'
+/** My Studio's unfinished sketch, before it is any design: apart from the open design's draft. */
+export const STUDIO_SKETCH = 'my-studio'
 
 function storage() {
   try {
@@ -33,5 +35,13 @@ export function saveSketch({ designId, sketch }: { designId: string; sketch: Ske
     storage()?.setItem(`${PREFIX}${designId}`, JSON.stringify(sketch))
   } catch {
     // Full or blocked storage: the pattern is saved; only the drawing is lost.
+  }
+}
+
+export function removeSketch({ designId }: { designId: string }) {
+  try {
+    storage()?.removeItem(`${PREFIX}${designId}`)
+  } catch {
+    // Blocked storage held nothing.
   }
 }

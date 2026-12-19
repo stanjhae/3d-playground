@@ -15,3 +15,15 @@ From the e2e run (`e2e/sketch-editor.spec.ts`, `SKETCH_SHOTS`), at 412 px (`chro
 `after/edit-sketch-choose-first-*`, `after/edit-sketch-draw-chosen-*`, `after/edit-sketch-after-stroke-*` (highlight moved to
 Points, said once), `after/edit-sketch-long-tee-*` (hem 20 cm lower, still "A top with sleeves", no new design) and
 `after/edit-sketch-late-edit-guard-*` (a skirt over a printed T-shirt asks before leaving).
+
+## In the step bar (19 Dec, later)
+
+"Edit sketch" in the step bar is the editor itself (`SketchStepPanel`, `layout="panel"`), no dialog. Signed in, at 392 px
+(touch) and 1280 px, from the two step tests in `e2e/sketch-editor.spec.ts`:
+
+| `after/edit-sketch-step-…` | Shows |
+| --- | --- |
+| `open-392`, `open-1280` | the methods on screen at once; the tee's own outline, so Points is highlighted |
+| `after-stroke-392`, `after-stroke-1280` | a stroke on Draw has become points, and Points is highlighted |
+| `guard-392`, `guard-1280` | a skirt drawn over a printed tee asks before leaving |
+| `made-392`, `made-1280` | a new tee re-cut in place and saved as a design; the step stays open |

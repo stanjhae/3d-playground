@@ -6,7 +6,7 @@ import { cn } from '../../lib/cn'
 import { reportCaught } from '../../lib/error-reporter'
 import { SKETCH_EXAMPLES, type SketchExample } from '../../lib/sketch/examples'
 import { FIGURE, FIGURE_BUILDS, type FigureBuild } from '../../lib/sketch/figure'
-import { type HistoryAction, sketchHistory, startHistory } from '../../lib/sketch/history'
+import { type HistoryAction, type SketchHistory, sketchHistory, startHistory } from '../../lib/sketch/history'
 import { FAMILY_LABELS, type Interpretation, interpretSketch } from '../../lib/sketch/interpret'
 import { type Pt, pathData } from '../../lib/sketch/path'
 import { STROKE_NOTE, type MethodEvent, type SketchMethod, availableMethods, methodAfter, methodInfo } from '../../lib/sketch/methods'
@@ -97,6 +97,8 @@ export type SketchCurrent = { id: string; version: number; garment: string }
 
 export type SketchEditorProps = {
   initial: Sketch
+  /** The undo steps that led to `initial`, from an earlier visit (`onDraft`). */
+  history?: SketchHistory
   current?: SketchCurrent
   /**
    * The design's own document, when redrawing one: how many prints, text
@@ -106,7 +108,10 @@ export type SketchEditorProps = {
   design?: CanonicalDocument | null
   /** Makes the garment; resolves to a message when it couldn't, null when it did. */
   onMake: (made: MadeSketch) => Promise<string | null>
-  onDraft?: (sketch: Sketch) => void
+  /** Each change, once settled, with its undo steps; never the drawing as it opened. */
+  onDraft?: (sketch: Sketch, history: SketchHistory) => void
+  /** What the host has to say about the last "Make it 3D". */
+  notice?: string | null
   /**
    * `dialog`: the full-screen modal (`SketchStudio`), canvas beside the
    * panel on a wide screen. `panel`: inside a step or panel, always one
@@ -151,9 +156,9 @@ function ExampleThumb({ example }: { example: SketchExample }) {
  * reads as and "Make it 3D". Rendered by the full-screen dialog
  * (`SketchStudio`) and, as is, inside a step or panel (`layout="panel"`).
  */
-export function SketchEditor({ initial, current, design, onMake, onDraft, layout = 'dialog', labelledBy }: SketchEditorProps) {
+export function SketchEditor({ initial, history: earlier, current, design, onMake, onDraft, notice, layout = 'dialog', labelledBy }: SketchEditorProps) {
   const ids = useId()
-  const [history, dispatch] = useReducer(sketchHistory, initial, startHistory)
+  const [history, dispatch] = useReducer(sketchHistory, earlier ?? startHistory(initial))
   const methods = useMemo(() => availableMethods({ capture: PAPER_CAPTURE }), [])
   // Opening a drawing that has points is editing them: Points. A blank one waits for a choice.
   const [method, setMethod] = useState<SketchMethod | null>(() => methodAfter({ method: null, event: { type: 'open', points: initial.points.length } }))
@@ -200,9 +205,20 @@ export function SketchEditor({ initial, current, design, onMake, onDraft, layout
 
   const after = (event: MethodEvent) => setMethod((now) => methodAfter({ method: now, event }))
 
+  // Opening a drawing isn't a change to it: told from the first edit on, and
+  // of each drawing once, whatever else renders the host again.
+  const drafted = useRef(history)
+  const draft = useRef(onDraft)
+
   useEffect(() => {
-    onDraft?.(settled)
-  }, [onDraft, settled])
+    draft.current = onDraft
+  }, [onDraft])
+  useEffect(() => {
+    if (!dragging && history !== drafted.current) {
+      drafted.current = history
+      draft.current?.(history.present, history)
+    }
+  }, [dragging, history])
 
   // `sketch_refused` (docs/analytics.md): a refusal the person stopped to read, by its code only.
   const [refusals] = useState(() => createSketchRefusalReporter({ track: (event) => void track(event) }))
@@ -485,7 +501,7 @@ export function SketchEditor({ initial, current, design, onMake, onDraft, layout
               aria-selected={method === entry.id}
               aria-controls={`${ids}-method-panel`}
               tabIndex={method === entry.id || (!method && index === 0) ? 0 : -1}
-              className={choiceClass({ selected: method === entry.id })}
+              className={cn(choiceClass({ selected: method === entry.id, padded: false }), 'px-1')}
               data-testid={`sketch-method-${entry.id}`}
               onClick={() => chooseMethod(entry.id)}
             >
@@ -559,7 +575,7 @@ export function SketchEditor({ initial, current, design, onMake, onDraft, layout
       className={cn(
         'relative min-h-0 bg-white',
         // Side gutters on a phone: the page scrolls past the drawing when a thumb lands beside it.
-        wide ? 'h-[62svh] px-6 lg:h-auto lg:border-r lg:border-flv-line lg:px-0' : 'h-[62svh] max-h-[44rem] px-6',
+        wide ? 'h-[62svh] px-6 lg:h-auto lg:border-r lg:border-flv-line lg:px-0' : 'h-[clamp(18rem,calc(100svh-27rem),62svh)] px-6 lg:h-[26rem] lg:px-3',
       )}
       aria-label="Drawing"
     >
@@ -760,6 +776,11 @@ export function SketchEditor({ initial, current, design, onMake, onDraft, layout
           {busy ? 'Making it 3D…' : 'Make it 3D'}
         </button>
       )}
+      {notice && !failure && !guard ? (
+        <p role="status" className={chromeTextClass()} data-testid="sketch-made">
+          {notice}
+        </p>
+      ) : null}
       {failure ? (
         <p role="alert" className="font-body text-sm text-flv-accent">
           {failure}
@@ -771,10 +792,13 @@ export function SketchEditor({ initial, current, design, onMake, onDraft, layout
   return (
     <div
       className={cn(
-        'flex flex-col',
+        'flex flex-col outline-none',
         wide && 'lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_auto_minmax(0,1fr)]',
       )}
+      role="group"
       aria-labelledby={labelledBy}
+      // Takes the focus of a touch on the drawing, so ⌘Z after it undoes the drawing.
+      tabIndex={-1}
       data-testid="sketch-editor"
       data-layout={layout}
       data-method={method ?? ''}
@@ -784,10 +808,15 @@ export function SketchEditor({ initial, current, design, onMake, onDraft, layout
           event.preventDefault()
           act({ type: event.shiftKey ? 'redo' : 'undo' })
         }
+
+        // A key the drawing used (undo, an arrow, Delete) isn't the studio's too: it would change the design behind it.
+        if (event.defaultPrevented) {
+          event.stopPropagation()
+        }
       }}
     >
       {/* The buttons stay in reach while the page scrolls on a phone; the sentence and its picture scroll away. */}
-      <div className={cn(wide && 'sticky top-0 z-10 lg:static lg:col-span-2')}>{methodButtons}</div>
+      <div className={cn('sticky top-0 z-10', wide && 'lg:static lg:col-span-2')}>{methodButtons}</div>
       <div className={cn(wide && 'lg:col-span-2')}>{methodInfoPanel}</div>
       {canvas}
       <aside className={cn('flex flex-col gap-4 p-4', wide && 'lg:min-h-0 lg:overflow-y-auto')} aria-label="Your sketch">
