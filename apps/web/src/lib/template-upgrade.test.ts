@@ -200,3 +200,55 @@ describe('trousers @1 to @2 (15 Dec: depth at the seat and thighs, a waistband o
     expect(upgradeCopy({ templateId: 'tee-crew-short', keepsSize: true }).button).toBe('Use the new 3D T-shirt')
   })
 })
+
+describe('the zip jacket @1 to @2 (19 Dec, client: printed all round, sleeves phased from the body)', () => {
+  function jacketOn({ version }: { version: number }) {
+    const document = createEmptyCanonicalDocument({ templateId: 'coat', version })
+    document.panels.front!.layers.push({ id: 'word-front', kind: 'text', content: 'ZIP', face: 'display', color: '#111111', visible: true, opacity: 1, x: 0.3, y: 0.6, scale: 0.2, rotation: 0.2 })
+    document.panels.left!.layers.push({ id: 'word-sleeve', kind: 'text', content: 'L', face: 'sans', color: '#111111', visible: true, opacity: 1, x: 0.5, y: 0.5, scale: 0.05, rotation: 0 })
+    return document
+  }
+
+  it('a design saved on @1 stays on it until moved, and is offered @2', () => {
+    expect(currentTemplateFor({ templateId: 'coat' }).version).toBe(2)
+    expect(createEmptyCanonicalDocument({ templateId: 'coat' }).template).toEqual({ id: 'coat', version: 2 })
+    const saved = jacketOn({ version: 1 })
+    expect(resolveTemplate(saved.template).ok).toBe(true)
+    expect(canUpgradeTemplate({ document: saved })).toBe(true)
+    // The same model, so each mark keeps its real size and place.
+    expect(upgradeKeepsSize({ document: saved })).toBe(true)
+  })
+
+  /**
+   * @1 has no print-space frames, so a mark moves by each panel's true
+   * proportions (`physicalMapping`'s other path): its height share stays,
+   * its distance from the panel's middle in centimetres stays (the wrapped
+   * panels are wider, so it moves toward the middle in shares), and its size
+   * follows the panel's pixels per centimetre.
+   */
+  it('each mark keeps its height, its distance from the middle and its size on the cloth', () => {
+    const v1 = resolveTemplate({ id: 'coat', version: 1 })
+    const v2 = resolveTemplate({ id: 'coat', version: 2 })
+    if (!v1.ok || !v2.ok) throw new Error('coat versions')
+    const moved = upgradeToCurrentTemplate({ document: jacketOn({ version: 1 }) })
+    expect(moved.ok && moved.changed).toBe(true)
+    if (!moved.ok) return
+    expect(moved.document.template).toEqual({ id: 'coat', version: 2 })
+
+    for (const [panel, id, x, scale] of [['front', 'word-front', 0.3, 0.2], ['left', 'word-sleeve', 0.5, 0.05]] as const) {
+      const [a, b] = [v1.manifest.regions[panel]!, v2.manifest.regions[panel]!]
+      const layer = moved.document.panels[panel]!.layers.find((entry) => entry.id === id) as { x: number; y: number; scale: number; rotation: number }
+      expect(layer.y, panel).toBeCloseTo(panel === 'front' ? 0.6 : 0.5, 6)
+      expect((layer.x - 0.5) * b.surface!.panelAspect, panel).toBeCloseTo((x - 0.5) * a.surface!.panelAspect, 6)
+      const perHeight = (manifest: typeof v1.manifest, region: typeof a) => (region.uv.v1 - region.uv.v0) * manifest.atlas.height
+      expect(layer.scale / perHeight(v2.manifest, b), panel).toBeCloseTo(scale / perHeight(v1.manifest, a), 8)
+    }
+    expect(canUpgradeTemplate({ document: moved.document })).toBe(false)
+  })
+
+  it('the offer names the zip jacket and says what is new', () => {
+    const copy = upgradeCopy({ templateId: 'coat', keepsSize: true })
+    expect(copy.offer).toBe('This design is on our earlier Zip jacket. The new one prints right round the body and both sleeves, and a pattern on the sleeves meets the body’s at the shoulder; your marks keep their size and place. Undo takes it back.')
+    expect(copy.button).toBe('Use the new Zip jacket')
+  })
+})

@@ -350,11 +350,11 @@ test('a tablet takes the wide layout: the rail and panel at the left, the garmen
   // Flat sides start folded away below xl, with a clear way to show them.
   // A new design opens on Garment (Phase 2); the sides belong to Design.
   await chooseTool({ page, tool: 'Draw' })
-  const show = page.getByRole('button', { name: 'Show flat sides', exact: true })
-  await expect(show).toBeVisible()
+  const show = page.getByRole('button', { name: 'Flat 2D sides', exact: true })
+  await expect(show).toHaveAttribute('aria-pressed', 'false')
   await show.tap()
   await expect(panelCanvas({ page, panel: 'Front' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Hide flat sides', exact: true })).toBeVisible()
+  await expect(show).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('two fingers on the 3D garment resize the selected graphic', async ({ page }) => {

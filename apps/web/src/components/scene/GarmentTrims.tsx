@@ -25,7 +25,7 @@ import { useEditorStore } from '../../lib/editor-store'
 import { clearStudioTrims, setStudioTrims } from '../../lib/export/studio-garment'
 import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { announce } from '../../lib/studio-announcer'
-import { DEFAULT_BUTTON, type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, fallbackPanelScale, newTrimId, placedTrims, trimCornerPoints, trimName } from '../../lib/trims/garment-trims'
+import { DEFAULT_BUTTON, type GarmentButton, type GarmentPocket, type GarmentTrims as Trims, type PanelScale, type PlacedTrim, type TrimEdit, editTrims, fallbackPanelScale, newTrimId, placedTrims, trimCornerPoints, trimName } from '../../lib/trims/garment-trims'
 import { type BuiltFitting, buildFitting, disposeFitting, eyeletShapes } from '../../lib/trims/fitting-geometry'
 import { placeTrim } from '../trims/trim-scale'
 import { findCuffs, findHem, findNeckline } from '../../lib/trims/neckline'
@@ -33,7 +33,9 @@ import { patchArtKey, patchArtTexture } from '../../lib/trims/patch-art'
 import { garmentHasSleeves } from '../../lib/garments'
 import { type BuiltPocket, FLAP_BUTTON_LIFT, bandGeometry, buildPocket, buttonMatrix, buttonShapes, collarGeometry, onPocket, studShapes, threadColorFor } from '../../lib/trims/trim-geometry'
 import { reachOnSurface, type SurfaceMap } from '../../lib/trims/surface-map'
-import { type TrimOnScreen, isTap, pickTrimOnScreen } from '../../lib/trims/trim-tap-pick'
+import { TAP_SLOP_PX, type TrimOnScreen, isTap, pickTrimOnScreen } from '../../lib/trims/trim-tap-pick'
+import { clearSurfaceGuides, showSurfaceGuides } from '../../lib/selection-frame-store'
+import { moveWithTwin, snapTrim, trimAnchors } from '../trims/trim-placement'
 import { EMPTY_GARMENT_TRIM_VIEW, useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
 import { buildSurface } from './garment-surface'
 import { createPanelPointAt } from './panel-point-at'
@@ -793,16 +795,23 @@ const PICK_FACING_SLACK = 0.2
 const PICK_OCCLUSION_SLACK = 0.03
 
 /**
- * With Pockets & buttons open, a tap on a pocket, label, button or
- * fitting on the 3D garment picks it, as a tap on its flat side does, so
- * its corner handles and the panel's controls for it show; a tap on bare
- * cloth or off the garment lets go of the picked one. A tap is a press
- * that lifts within 6 px and 700 ms (`isTap`), so a drag still turns the
- * garment, a pinch still zooms, and neither picks or moves anything. A
- * small trim answers to a finger's width round it (`pickTrimOnScreen`).
- * With any other tool a tap on a trim does nothing: trims are picked only
- * in their own tool, which the panel's list and the flat side's keys also
- * reach without a pointer.
+ * With Pockets & buttons open, a press on a pocket, label, button or
+ * fitting on the 3D garment picks it, and a drag moves it across the
+ * garment's surface (client review, 19 Dec: "they can be resized but not
+ * moved", the graphic underneath was grabbed instead). The press is taken
+ * before the canvas hears it, so the orbit, a print beneath and the cloth
+ * never do; print layers are not pickable in this tool anyway
+ * (`surfaceGesture`). The trim follows the cloth under the pointer on its
+ * own panel, keeping where it was held, and pulls to the chest, hip and
+ * placket anchors (`snapTrim`; Alt places freely), with the anchor's line
+ * drawn while it holds. A pocket with a mirrored twin moves with it
+ * (`moveWithTwin`). It shows live and lands as one undo step on release.
+ *
+ * A press on bare cloth still turns the garment, a pinch still zooms, and
+ * a tap there lets go of the picked trim. A second finger landing mid-drag
+ * puts the trim back and leaves the fingers to the pinch. A small trim
+ * answers to a finger's width round it (`pickTrimOnScreen`). With any
+ * other tool a press on a trim does nothing.
  */
 function PickOnGarment({ root, map, trims, scales }: { root: Object3D; map: SurfaceMap; trims: Trims | undefined; scales: Record<string, PanelScale> }) {
   const gl = useThree((state) => state.gl)
@@ -825,15 +834,20 @@ function PickOnGarment({ root, map, trims, scales }: { root: Object3D; map: Surf
     // Every finger down: a second one makes it a pinch, not a tap.
     const fingers = new Set<number>()
     let down: { id: number; x: number; y: number; at: number } | null = null
-
-    const onDown = (event: PointerEvent) => {
-      fingers.add(event.pointerId)
-      down = fingers.size === 1 && event.button <= 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp } : null
-    }
-
-    const onCancel = (event: PointerEvent) => {
-      fingers.delete(event.pointerId)
-      down = null
+    // A trim held: where it was, where the cloth under the press was, and its last move.
+    let held: {
+      pointerId: number
+      entry: PlacedTrim
+      trims: Trims | undefined
+      grab: { x: number; y: number }
+      from: { x: number; y: number }
+      moved: boolean
+      last: TrimEdit | null
+      anchor: string | null
+    } | null = null
+    const pointAt = () => {
+      const { camera, scene } = getThree()
+      return createPanelPointAt({ element, camera, scene, panelUv: () => useEditorStore.getState().document.panelUv })
     }
 
     // Each trim's box on screen, where its middle can be seen.
@@ -859,7 +873,7 @@ function PickOnGarment({ root, map, trims, scales }: { root: Object3D; map: Surf
         normal.set(...middle.normal).transformDirection(root.matrixWorld)
         const depth = toCamera.copy(camera.position).sub(world).length()
 
-        // Round the back, or behind an arm or the other sleeve: not this tap's.
+        // Round the back, or behind an arm or the other sleeve: not this press's.
         if (normal.dot(toCamera.normalize()) < -PICK_FACING_SLACK) {
           continue
         }
@@ -890,38 +904,158 @@ function PickOnGarment({ root, map, trims, scales }: { root: Object3D; map: Surf
       return out
     }
 
-    const onUp = (event: PointerEvent) => {
-      const start = down
-      fingers.delete(event.pointerId)
-      down = null
+    const letGo = ({ commit }: { commit: boolean }) => {
+      const drag = held
+      held = null
+      useTrimPreview.setState({ trims: null })
+      clearSurfaceGuides()
 
-      if (!start || start.id !== event.pointerId || !isTap({ from: start, to: { x: event.clientX, y: event.clientY }, ms: event.timeStamp - start.at })) {
+      if (!drag || !drag.moved || !drag.last || !commit) {
+        return
+      }
+
+      const store = useEditorStore.getState()
+      const result = store.editGarmentTrims({ edit: drag.last })
+      const name = trimName({ trims: store.document.trims, id: drag.entry.id })
+      announce({ message: result.ok ? `${name} moved${drag.anchor ? ` to ${drag.anchor.toLowerCase()}` : ''}.` : result.reason })
+    }
+
+    // Seen first (window, capture), so a press on a trim never reaches the canvas: no orbit, no print grabbed.
+    const onDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || !element.contains(event.target)) {
+        return
+      }
+
+      fingers.add(event.pointerId)
+
+      // A second finger: the trim goes back, and the fingers are the pinch's.
+      if (held && held.pointerId !== event.pointerId) {
+        letGo({ commit: false })
+        down = null
+        return
+      }
+
+      down = fingers.size === 1 && event.button <= 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp } : null
+
+      if (!down) {
         return
       }
 
       const rect = element.getBoundingClientRect()
       const id = pickTrimOnScreen({ tap: { x: event.clientX - rect.left, y: event.clientY - rect.top }, trims: onScreen(), touch: event.pointerType === 'touch' })
+
+      if (!id) {
+        return
+      }
+
+      const store = useEditorStore.getState()
+      const entry = placedTrims(store.document.trims).find((each) => each.id === id)
+      const under = pointAt()(event.clientX, event.clientY)
+
+      if (!entry) {
+        return
+      }
+
+      event.stopPropagation()
+      event.preventDefault()
+
+      if (store.selectedTrimId !== id) {
+        store.selectTrim({ trimId: id })
+        announce({ message: `${trimName({ trims: store.document.trims, id })} selected.` })
+      }
+
+      // Pressed just off the cloth (a finger's reach round a small trim): it is held by its middle.
+      const grab = under && under.panel === entry.panel ? { x: under.x - entry.x, y: under.y - entry.y } : { x: 0, y: 0 }
+      held = { pointerId: event.pointerId, entry, trims: store.document.trims, grab, from: { x: event.clientX, y: event.clientY }, moved: false, last: null, anchor: null }
+    }
+
+    const onMove = (event: PointerEvent) => {
+      const drag = held
+
+      if (!drag || drag.pointerId !== event.pointerId) {
+        return
+      }
+
+      event.stopPropagation()
+      event.preventDefault()
+
+      if (!drag.moved && Math.hypot(event.clientX - drag.from.x, event.clientY - drag.from.y) <= TAP_SLOP_PX) {
+        return
+      }
+
+      drag.moved = true
+      const under = pointAt()(event.clientX, event.clientY)
+
+      // Off the cloth, or over another panel: it waits at its last place.
+      if (!under || under.panel !== drag.entry.panel) {
+        return
+      }
+
+      const { scales: measured } = latest.current
+      const scale = measured[drag.entry.panel] ?? fallbackPanelScale({ aspect: 6 / 7 })
+      const loose = { x: under.x - drag.grab.x, y: under.y - drag.grab.y }
+      const anchors = trimAnchors({ panel: drag.entry.panel, entry: drag.entry })
+      const snapped = event.altKey ? { ...loose, anchors: [] } : snapTrim({ ...loose, anchors, scale })
+      const edit = moveWithTwin({ trims: drag.trims, entry: drag.entry, x: snapped.x, y: snapped.y, scale })
+      const result = editTrims({ trims: drag.trims, edit })
+
+      if (!result.ok) {
+        return
+      }
+
+      drag.last = edit
+      drag.anchor = snapped.anchors[0]?.name ?? null
+      useTrimPreview.setState({ trims: result.trims ?? null })
+      showSurfaceGuides({
+        panel: drag.entry.panel,
+        xs: snapped.anchors.flatMap((anchor) => (anchor.x !== undefined ? [anchor.x] : [])),
+        ys: snapped.anchors.flatMap((anchor) => (anchor.y !== undefined ? [anchor.y] : [])),
+      })
+      invalidate()
+    }
+
+    const onUp = (event: PointerEvent) => {
+      const start = down
+      fingers.delete(event.pointerId)
+      down = null
+
+      if (held && held.pointerId === event.pointerId) {
+        event.stopPropagation()
+        letGo({ commit: event.type === 'pointerup' })
+        return
+      }
+
+      if (event.type !== 'pointerup' || !start || start.id !== event.pointerId || !isTap({ from: start, to: { x: event.clientX, y: event.clientY }, ms: event.timeStamp - start.at })) {
+        return
+      }
+
+      if (!(event.target instanceof Node) || !element.contains(event.target)) {
+        return
+      }
+
       const store = useEditorStore.getState()
 
-      if (id) {
-        if (store.selectedTrimId !== id) {
-          store.selectTrim({ trimId: id })
-          announce({ message: `${trimName({ trims: store.document.trims, id })} selected.` })
-        }
-      } else if (store.selectedTrimId) {
-        // Bare cloth, or off the garment: let go, as on the flat side.
+      // Bare cloth, or off the garment: let go, as on the flat side.
+      if (store.selectedTrimId) {
         store.selectTrim({ trimId: null })
       }
     }
 
-    element.addEventListener('pointerdown', onDown)
-    element.addEventListener('pointerup', onUp)
-    element.addEventListener('pointercancel', onCancel)
+    const invalidate = () => getThree().invalidate()
+    window.addEventListener('pointerdown', onDown, { capture: true })
+    window.addEventListener('pointermove', onMove, { capture: true })
+    window.addEventListener('pointerup', onUp, { capture: true })
+    window.addEventListener('pointercancel', onUp, { capture: true })
 
     return () => {
-      element.removeEventListener('pointerdown', onDown)
-      element.removeEventListener('pointerup', onUp)
-      element.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('pointerdown', onDown, { capture: true })
+      window.removeEventListener('pointermove', onMove, { capture: true })
+      window.removeEventListener('pointerup', onUp, { capture: true })
+      window.removeEventListener('pointercancel', onUp, { capture: true })
+
+      if (held) {
+        letGo({ commit: false })
+      }
     }
   }, [getThree, gl, on, placing, root])
 
