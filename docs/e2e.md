@@ -38,6 +38,7 @@ Tests that import `/src/...` inside the page only work on the dev server. Tag th
 | `chromium-touch` | `touch.spec.ts`, `smoke.spec.ts` | Pixel 7: touch, coarse pointer, phone width |
 | `ipad` | `touch.spec.ts`, `smoke.spec.ts` | Chromium at iPad Pro 11 size with touch |
 | `dev-modules` | `@dev-server` tests (preview runs only) | Desktop Chrome |
+| `dev-modules-touch` | `@dev-server` tests in the touch specs (preview runs only) | Pixel 7 |
 | `webkit-smoke` | `smoke.spec.ts` (only with `E2E_WEBKIT=1`) | Desktop Safari engine |
 
 Touch input goes through CDP (`touchStroke` in `e2e/helpers.ts`), so the browser makes real touch and pointer events. It needs Chromium.

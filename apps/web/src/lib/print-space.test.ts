@@ -200,7 +200,8 @@ describe('prints match at the side seams', () => {
 
     expect(total).toBeGreaterThan(20)
     expect(same / total).toBeGreaterThanOrEqual(least)
-  })
+    // The zip jacket @2's mesh is dense (both faces print): it reads for longer than the default 5 s under a full run.
+  }, 20_000)
 
   test.each(MATCHED)('%s: a base check meets itself across the front-to-back seams', async (templateId, least) => {
     const { same, total } = await sideSeamAgreement({ templateId, variant: 'base' })
@@ -208,7 +209,7 @@ describe('prints match at the side seams', () => {
     expect(total).toBeGreaterThan(20)
     // The tee's shoulder seams run along the rows, where a stretch across can't follow them; its sides match.
     expect(same / total).toBeGreaterThanOrEqual(templateId === 'tee-crew-short' ? 0.88 : least)
-  })
+  }, 20_000)
 
   test.each([6, 7])('tee @%i: turned stripes meet across the front-to-back seams', async (version) => {
     const { same, total } = await sideSeamAgreement({ templateId: 'tee-crew-short', variant: 'turned', version })

@@ -14,6 +14,15 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **The views point at each other:** pointing at a side, its thumbnail or its tab outlines it on the 3D garment; a tap on the 3D garment makes the tapped side the one being worked on. The camera doesn't move, and a drag, stroke or two-finger turn never counts as a tap.
 - **Known limit:** a piece wider than its print area (the tee's and a boxy sketch's front and back) is cut off at the print area's edge, because no artwork reaches past it.
 
+## 19 Dec 2026: Zip jacket @2; sleeves phased from the body on new versions only
+
+**Decided by:** owner (client review, 17 Dec, item EH).
+
+- **A new template version, not a rebuilt one:** the jacket's print UVs and print space change, so saved and published designs on `coat@1` would move. They keep `coat.glb`, its print-space table and its pattern; only new designs, and designs whose author takes the upgrade, get `@2`.
+- **Phasing the sleeves from the body is a rule of the print space by template version** (`scripts/print-space-rules.mjs`, `SLEEVES_FROM_BODY_SINCE`), starting with `coat@2`. Tables already shipped are never re-phased; `print-space-sleeves.test.ts` pins every one. The hoodie, mixed, suit and tailored get it with their own `@2` (H2).
+- **Both faces of the cloth print** on `coat@2` (`bothFaces`): the model's thick cloth has its outer normals pointing in on the band, cuffs and collar, and printing the unseen inner face costs only atlas.
+- **The pattern's zip is sewn shut and its hem band is whole**, as the model is worn: an open front would hang apart in the drape, and a band cut at the zip can't be imported back unambiguously from our own DXF or SVG (its ends are all the same length).
+
 ## 19 Dec 2026: one Playwright run at a time, through the shared lock
 
 **Decided by:** the owner (19 Dec): with eight sessions on one laptop, concurrent e2e runs froze it.

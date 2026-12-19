@@ -8,6 +8,14 @@
 - **No rectangle while loading:** a side shows a plain neutral until its shape is known, which is now almost at once, and keeps its shape if the 3D model fails to load.
 - **The flat and 3D views point at each other:** pointing at a side or its small picture outlines it on the garment, and a tap on the garment brings that side forward. Before and after pictures: `docs/evidence/flat-shapes-2026-12-19/`.
 
+### Fixed (client, 19 Dec: the zip jacket)
+- **Stripes and fills cover the whole zip jacket:** a stripe or fill left uncoloured patches on the sleeves, under the arms, at the sides and on the hem band, cuffs and collar, because the jacket printed flat views from the front, back and sides. New zip jacket designs get Zip jacket @2, printed right round the body and each sleeve: every piece of its cloth prints, against about half of each sleeve before (measured by `scripts/print-coverage.mjs`).
+- **The sleeves' pattern meets the body's:** a stripe or check on the sleeves is now the body's, in the same scale, and meets it at the top of the shoulder, where each sleeve is sewn on. Before, each sleeve's pattern was measured from its own middle.
+- **Pattern mode sews a zip jacket:** the zip jacket's sewing pattern was a long-sleeved V-neck shirt, and the back's inside showed through the V. It is now two fronts on a centre-front zip, a back, a funnel collar round the whole neck, sleeves with cuffs and a hem band, cut to the jacket's length and width, so the neck is closed. Grading, the pattern downloads and importing them back all handle the two fronts and the collar.
+- **Saved zip jackets keep their look** until moved: the studio offers "Use the new Zip jacket"; each mark keeps its height, its distance from the middle and its size on the cloth, and a base stripe or check then wraps round and meets at the shoulders. Undo takes it back. Every other garment, and designs on the first zip jacket, draw exactly as before. Before and after pictures: `docs/evidence/zip-jacket-2026-12-19/`.
+- **The offer of a newer garment fits the page:** on a desktop it ran on one line past the right edge, pushed Publish off screen and hid the save status. It wraps now.
+- **The Pattern switch still warns on the zip jacket:** Pattern mode drapes cloth alone, so the model's zip, drawcords and pockets go, and it asks first.
+
 ### Changed (rough edges in 3D, 15 Dec: Trousers @2)
 - **Trousers have a seat and thighs:** the ready-made Trousers were a flat sheet from the side (13 cm deep at the seat) and their waistband stood off the figure at the back. New designs get Trousers @2: the same pattern, draped on a form with a seat and thighs that taper to the knee, about 23 cm deep at the seat and 20 cm at the thigh, with a waist as round as the figure's, so the waistband sits on both figures.
 - **Prints land where they did:** @2 keeps @1's pattern, print layout and flat sides; only the 3D shape changes. Belt loops sit on its waistband as on @1.
