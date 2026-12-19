@@ -1,7 +1,7 @@
 import { type Mesh, MeshStandardMaterial, Texture } from 'three'
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import { bindInkMap } from './apply-ink'
+import { bindInkMap, inkMapOf } from './apply-ink'
 import { listMeshes } from './apply-overrides'
 import { type CanonicalDocument, createEmptyCanonicalDocument } from './canonical-document'
 import { loadCloudDesign } from './cloud-design-load'
@@ -218,8 +218,8 @@ describe.each([
     // The collar's UVs really do sit under the front mark…
     expect(inkedUnder({ mesh: collar, atlas })).toBeGreaterThan(0)
     // …but it takes no ink map, so the mark shows on the body alone.
-    expect((collar.material as MeshStandardMaterial).userData.inkMap).toBeNull()
-    expect((body.material as MeshStandardMaterial).userData.inkMap).toBeInstanceOf(Texture)
+    expect(inkMapOf({ material: collar.material as MeshStandardMaterial })).toBeNull()
+    expect(inkMapOf({ material: body.material as MeshStandardMaterial })).toBeInstanceOf(Texture)
     expect(inkedUnder({ mesh: body, atlas })).toBeGreaterThan(0)
   })
 })
