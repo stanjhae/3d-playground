@@ -87,6 +87,15 @@ function measureFace({ triangles, rect, view }: { triangles: PrintTriangles; rec
   const b = new Vector3()
   const c = new Vector3()
   const normal = new Vector3()
+  // The body's axis: the middle of the printing cloth's depth.
+  let [zMin, zMax] = [Infinity, -Infinity]
+
+  for (let at = 2; at < triangles.positions.length; at += 3) {
+    zMin = Math.min(zMin, triangles.positions[at]!)
+    zMax = Math.max(zMax, triangles.positions[at]!)
+  }
+
+  const AXIS_Z = (zMin + zMax) / 2
 
   for (let at = 0; at < triangles.uv.length; at += 6) {
     const u = (triangles.uv[at]! + triangles.uv[at + 2]! + triangles.uv[at + 4]!) / 3
@@ -102,6 +111,12 @@ function measureFace({ triangles, rect, view }: { triangles: PrintTriangles; rec
     b.fromArray(triangles.positions, (at / 2) * 3 + 3)
     c.fromArray(triangles.positions, (at / 2) * 3 + 6)
     normal.crossVectors(b.clone().sub(a), c.clone().sub(a))
+
+    // The inner face of cloth printed on both faces (the zip jacket @2's thick shell) faces in, toward the body's axis.
+    if (normal.x * (a.x + b.x + c.x) + normal.z * (a.z + b.z + c.z - 3 * AXIS_Z) < 0) {
+      continue
+    }
+
     const area = normal.length() / 2
     const strip = strips[Math.min(BINS - 1, Math.floor(across * BINS))]!
     strip.nx += normal.x

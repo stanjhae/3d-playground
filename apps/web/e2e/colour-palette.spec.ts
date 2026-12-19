@@ -163,6 +163,10 @@ test('the palette and the custom picker pass WCAG in light and dark', async ({ p
 
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
+    // The theme really changed, and the swatches keep their light tray in both.
+    const ground = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-flv-paper').trim())
+    expect(ground).toBe(colorScheme === 'dark' ? '#111318' : '#fcfcfd')
+    await expect(palette.getByRole('grid')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     await expectWcag({ page, name: `palette, ${colorScheme}` })
     await palette.getByRole('button', { name: /more colours$/ }).click()
     await expectWcag({ page, name: `custom picker, ${colorScheme}` })

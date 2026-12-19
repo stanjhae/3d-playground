@@ -1,6 +1,6 @@
 # Colour palette (K1), 19 Dec 2026
 
-The shared colour control at 392 px and 1366 px, light and dark. The dark pictures were taken with the dark theme of #583 applied locally; this branch does not contain it.
+The shared colour control at 392 px and 1366 px, light and dark. The dark pictures were taken with #583's stylesheet, before it merged.
 
 | | 392 px | 1366 px |
 | --- | --- | --- |

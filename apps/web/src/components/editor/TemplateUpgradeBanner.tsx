@@ -38,7 +38,9 @@ export function TemplateUpgradeBanner() {
   const copy = upgradeCopy({ templateId, keepsSize })
 
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-sm text-flv-ink">
+    // `w-0 min-w-full`: the offer fills its row and wraps in it, but adds nothing to the header grid's column
+    // widths. Spanning them, its one long line pushed Publish off screen and squeezed the save status to nothing.
+    <div role="status" className="flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1 font-body text-sm text-flv-ink">
       <span>{copy.offer}</span>
       <button
         type="button"
