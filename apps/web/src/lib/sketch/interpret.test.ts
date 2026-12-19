@@ -256,3 +256,63 @@ describe('trousers and shorts', () => {
     expect(interpretSketch({ sketch: { v: 1, mirror: false, points: outline } })).toMatchObject({ ok: false, code: 'side-unclear' })
   })
 })
+
+describe('a top stays a top (client, 18 Dec: a long T-shirt opened as a new dress)', () => {
+  /** The boxy tee with its hem dropped to `hemY`, mm up from the floor. */
+  function longTee(hemY: number): Sketch {
+    const sketch = example('boxy-tee')
+    sketch.points[8] = { ...sketch.points[8]!, x: 300, y: hemY }
+    sketch.points[9] = { ...sketch.points[9]!, y: hemY }
+    return sketch
+  }
+
+  const tee = { id: 'tee-crew-short', version: 7 }
+
+  test('with no garment yet, the hem decides: past mid-thigh is a dress', () => {
+    const result = ok(interpretSketch({ sketch: longTee(520) }))
+    expect(result.family).toBe('dress-sleeved')
+    expect(result.template.id).toBe('dress')
+  })
+
+  test.each([800, 650, 520, 400])('redrawn on a T-shirt with the hem at %i mm, it stays a T-shirt, in place, and sews', (hemY) => {
+    const result = ok(interpretSketch({ sketch: longTee(hemY), current: tee }))
+    expect(result.family).toBe('top-sleeved')
+    expect(result.template).toEqual(tee)
+    expect(validateGeometry({ pattern: result.pattern })).toEqual([])
+    expect(documentChecks(result).ok).toBe(true)
+  })
+
+  test('a long tee is as long as drawn: its front is taller the lower the hem', () => {
+    const height = (hemY: number) => {
+      const front = ok(interpretSketch({ sketch: longTee(hemY), current: tee })).pattern.pieces.find((piece) => piece.id === 'front')!
+      const ys = front.outline!.map((point) => point.y)
+      return Math.max(...ys) - Math.min(...ys)
+    }
+    expect(height(520)).toBeGreaterThan(height(790) + 200)
+  })
+
+  test('a crop top or a vest drawn long stays a top too', () => {
+    const crop = ok(interpretSketch({ sketch: longTee(560), current: { id: 'crop', version: 1 } }))
+    expect(crop.family).toBe('top-sleeved')
+    expect(crop.template.id).toBe('crop')
+
+    const sleeveless = example('sleeveless-top')
+    sleeveless.points[7] = { ...sleeveless.points[7]!, x: 280, y: 520 }
+    sleeveless.points[8] = { ...sleeveless.points[8]!, y: 520 }
+    const vest = ok(interpretSketch({ sketch: sleeveless, current: { id: 'vest', version: 1 } }))
+    expect(vest.family).toBe('top-sleeveless')
+    expect(vest.template.id).toBe('vest')
+  })
+
+  test('a dress drawn short stays a dress', () => {
+    const result = ok(interpretSketch({ sketch: example('boxy-tee'), current: { id: 'dress', version: 1 } }))
+    expect(result.family).toBe('dress-sleeved')
+    expect(result.template.id).toBe('dress')
+  })
+
+  test('a garment the outline can’t be (a skirt drawn over a T-shirt) still reads as what it is', () => {
+    const result = ok(interpretSketch({ sketch: example('flared-skirt'), current: tee }))
+    expect(result.family).toBe('skirt')
+    expect(result.template.id).not.toBe('tee-crew-short')
+  })
+})

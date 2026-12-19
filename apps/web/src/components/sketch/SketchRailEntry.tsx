@@ -108,7 +108,7 @@ export default function SketchRailEntry() {
           {notice}
         </p>
       ) : null}
-      {open ? <SketchStudio initial={open.initial} current={open.current} onMake={make} onDraft={keepDraft} onClose={() => setOpen(null)} /> : null}
+      {open ? <SketchStudio initial={open.initial} current={open.current} design={getCanonicalDocument()} onMake={make} onDraft={keepDraft} onClose={() => setOpen(null)} /> : null}
     </section>
   )
 }
