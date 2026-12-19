@@ -940,7 +940,8 @@ function cm(mm: number) {
  * drawn short is a short dress. Only a sketch with no garment yet is told
  * apart by where its hem falls (`DRESS_HEM_MM`).
  */
-const TOP_TEMPLATES: ReadonlySet<string> = new Set(['tee-crew-short', 'crop', 'vest', 'hoodie', 'mixed', 'bomber', 'trucker', 'suit', 'tailored'])
+/** `coat` is the zip jacket. */
+const TOP_TEMPLATES: ReadonlySet<string> = new Set(['tee-crew-short', 'crop', 'vest', 'hoodie', 'mixed', 'bomber', 'trucker', 'coat', 'suit', 'tailored'])
 const DRESS_TEMPLATES: ReadonlySet<string> = new Set(['dress', 'slip', 'gown'])
 
 /** What the design being redrawn is, for the family: a top, a dress, or neither (none, or a garment the hem doesn't decide). */

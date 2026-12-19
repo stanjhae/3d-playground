@@ -43,12 +43,15 @@ function design({
   layers = {},
   base,
   version = 3,
+  templateId,
 }: {
   layers?: Partial<Record<CanonicalPanelId, CanonicalLayer[]>>
   base?: GarmentBase
   version?: number
+  /** Another garment than the tee, pinned to `version`. */
+  templateId?: 'coat'
 }): CanonicalDocument {
-  const document = createEmptyCanonicalDocument()
+  const document = templateId ? createEmptyCanonicalDocument({ templateId, version }) : createEmptyCanonicalDocument()
   document.template = { ...document.template, version }
 
   if (base) {
@@ -138,6 +141,23 @@ const FIXTURES: Record<string, () => CanonicalDocument> = {
         front: [{ id: 'img', kind: 'image', visible: true, opacity: 1, assetId: ASSET, aspect: 1.6, x: 0.5, y: 0.5, scale: 0.4, rotation: 0 }],
       },
     }),
+  // The zip jacket's first model (client, zip jacket): saved and published
+  // designs on it must draw exactly as they did when @2 came.
+  'coat@1 stripes base': () =>
+    design({ templateId: 'coat', version: 1, base: { kind: 'stripes', colors: ['#f3efe6', '#1a1c22'], period: 0.08, angle: 0 } }),
+  'coat@1 check base': () => design({ templateId: 'coat', version: 1, base: { kind: 'check', colors: ['#f3efe6', '#2e7d32'], period: 0.1 } }),
+  'coat@1 stripe fill on every side': () =>
+    design({
+      templateId: 'coat',
+      version: 1,
+      layers: Object.fromEntries(
+        PANELS.map((panel) => [panel, [{ id: `fill-${panel}`, kind: 'fill', visible: true, opacity: 1, source: { pattern: 'stripes', colors: ['#c0392b', '#1f3a8a'] }, tile: 0.2, rotation: 0 }]]),
+      ),
+    }),
+  // The zip jacket @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
+  'coat@2 stripes base': () =>
+    design({ templateId: 'coat', version: 2, base: { kind: 'stripes', colors: ['#f3efe6', '#1a1c22'], period: 0.08, angle: 0 } }),
+  'coat@2 check base': () => design({ templateId: 'coat', version: 2, base: { kind: 'check', colors: ['#f3efe6', '#2e7d32'], period: 0.1 } }),
   'current template with the same image': () =>
     design({
       layers: {

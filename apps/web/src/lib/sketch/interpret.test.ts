@@ -304,6 +304,10 @@ describe('a top stays a top (client, 18 Dec: a long T-shirt opened as a new dres
     expect(vest.template.id).toBe('vest')
   })
 
+  test.each([1, 2])('a zip jacket (coat@%i) drawn long is a top, never a dress', (version) => {
+    expect(ok(interpretSketch({ sketch: longTee(560), current: { id: 'coat', version } })).family).toBe('top-sleeved')
+  })
+
   test('a dress drawn short stays a dress', () => {
     const result = ok(interpretSketch({ sketch: example('boxy-tee'), current: { id: 'dress', version: 1 } }))
     expect(result.family).toBe('dress-sleeved')
