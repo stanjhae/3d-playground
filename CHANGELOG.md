@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed (client review, 19 Dec: flat sides shown as rectangles)
+- **Pattern mode and sketched garments** show each flat side in the shape of its own pieces, cut-outs included. Every side was a plain rectangle once the garment had draped. Downloaded sheets use the same shapes.
+- **The small pictures of the sides** under the side being worked on are the garment's shape too; they were always rectangles.
+- **No rectangle while loading:** a side shows a plain neutral until its shape is known, which is now almost at once, and keeps its shape if the 3D model fails to load.
+- **The flat and 3D views point at each other:** pointing at a side or its small picture outlines it on the garment, and a tap on the garment brings that side forward. Before and after pictures: `docs/evidence/flat-shapes-2026-12-19/`.
+
 ### Changed (rough edges in 3D, 15 Dec: Trousers @2)
 - **Trousers have a seat and thighs:** the ready-made Trousers were a flat sheet from the side (13 cm deep at the seat) and their waistband stood off the figure at the back. New designs get Trousers @2: the same pattern, draped on a form with a seat and thighs that taper to the knee, about 23 cm deep at the seat and 20 cm at the thigh, with a waist as round as the figure's, so the waistband sits on both figures.
 - **Prints land where they did:** @2 keeps @1's pattern, print layout and flat sides; only the 3D shape changes. Belt loops sit on its waistband as on @1.

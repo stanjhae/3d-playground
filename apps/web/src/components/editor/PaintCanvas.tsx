@@ -20,8 +20,9 @@ import { type DesignTool, groupMemberIds, liveStrokeLayerId, useEditorStore, use
 import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
 import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { pickTappedLayer } from '../../lib/tap-pick'
-import { OFF_GARMENT, panelOutline, panelShapeMask, usePanelShapes } from '../../lib/panel-shape'
-import { PanelShapeLoader, PanelShapePending } from './PanelShapeLoader'
+import { OFF_GARMENT, panelOutline, panelShapeMask } from '../../lib/panel-shape'
+import { type SideShapeState, useLoadSideShapes, useSideShape } from '../../lib/side-shapes'
+import { PanelShapeLoader } from './PanelShapeLoader'
 import { GRAPHIC_DROP_EVENT, type GraphicDropDetail, carriesGraphic, carriesUpload, droppedGraphic, droppedUpload } from '../../lib/graphic-drag'
 import { type PanelGuides, panelGuides } from '../../lib/panel-guides'
 import { SNAP_PIXELS, type SnapGuide, snapMove, snapTargets } from '../../lib/panel-snap'
@@ -79,7 +80,7 @@ import { LOCKED_NOTICE, announce, flashNotice } from '../../lib/studio-announcer
 import { PanelShapeIcon } from './PanelShapeIcon'
 import { SelectionToolbar } from './SelectionToolbar'
 import { MultiSelectionToolbar } from './MultiSelectionToolbar'
-import { chromeKickerClass, chromeTextClass } from '../../lib/studio-chrome'
+import { chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
 import { useStudioWide } from '../../lib/viewport'
 import { useStudioMode } from '../../lib/studio-mode'
 import { RadioGroup } from '../ui/RadioGroup'
@@ -435,10 +436,8 @@ function paintPanelSurface({
   rects,
   ground,
   mask = null,
-  shapePending = false,
   stroke = null,
   outline = null,
-  outlineColor,
   hover = null,
 }: {
   canvas: HTMLCanvasElement
@@ -451,20 +450,15 @@ function paintPanelSurface({
   ground: string
   /**
    * The garment's shape (`panelShapeMask`): cloth colour, pattern and prints
-   * are clipped to it, with a plain neutral off the garment.
+   * are clipped to it, with a plain neutral off the garment. Without one
+   * (still loading, or it could not be loaded) the side is all neutral, with
+   * no edge: never a rectangle that reads as cloth to design on.
    */
   mask?: HTMLCanvasElement | null
-  /**
-   * The garment's shape is still loading: the side shows the plain neutral
-   * and no cloth yet, so colour never fills the whole box first (CI trace,
-   * 12 Dec: a striped hoodie's front painted edge to edge until its model loaded).
-   */
-  shapePending?: boolean
   /** The stroke being drawn on this side: where it runs off the garment it shows faintly, as not printed. */
   stroke?: Stroke | null
-  /** The garment's silhouette line (`panelOutline`); absent, the panel's edge is outlined. */
+  /** The garment's silhouette line (`panelOutline`). */
   outline?: HTMLCanvasElement | null
-  outlineColor: string
   /** The document's panel rectangles (absent: the tee's). */
   rects?: DesignDocument['panelUv']
   /** The handle under the pointer: drawn larger, so it reads as grabbable. */
@@ -485,14 +479,12 @@ function paintPanelSurface({
     rects,
   })
 
-  if (shapePending && !mask) {
-    context.fillStyle = OFF_GARMENT
-    context.fillRect(0, 0, canvas.width, canvas.height)
-  } else if (mask) {
-    // Off the garment, a plain neutral; on it, the cloth and its prints,
-    // clipped to the shape, so no colour lies outside it (client, red dress).
-    context.fillStyle = OFF_GARMENT
-    context.fillRect(0, 0, canvas.width, canvas.height)
+  // Off the garment, a plain neutral; on it, the cloth and its prints,
+  // clipped to the shape, so no colour lies outside it (client, red dress).
+  context.fillStyle = OFF_GARMENT
+  context.fillRect(0, 0, canvas.width, canvas.height)
+
+  if (mask) {
     const piece = scratchCanvas({ index: 0, width: canvas.width, height: canvas.height })
     const pieceContext = piece?.getContext('2d')
 
@@ -511,31 +503,11 @@ function paintPanelSurface({
     if (stroke && stroke.panel === panel && stroke.tool === 'brush' && stroke.points.length > 0) {
       drawStrokeGhost({ context, stroke, mask, scale: (canvas.width / Math.max(1, source.sourceWidth)) * atlas.width })
     }
-  } else {
-    context.fillStyle = ground
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    context.drawImage(
-      atlas,
-      source.sourceX,
-      source.sourceY,
-      source.sourceWidth,
-      source.sourceHeight,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    )
   }
 
   // The garment's shape stays readable over any print (tester, 22 Nov).
   if (outline) {
     context.drawImage(outline, 0, 0, canvas.width, canvas.height)
-  } else {
-    context.save()
-    context.strokeStyle = outlineColor
-    context.lineWidth = OUTLINE_WIDTH
-    context.strokeRect(OUTLINE_WIDTH / 2, OUTLINE_WIDTH / 2, canvas.width - OUTLINE_WIDTH, canvas.height - OUTLINE_WIDTH)
-    context.restore()
   }
 
   const together = multi.filter((layer) => layer.panel === panel && layer.visible)
@@ -907,12 +879,8 @@ function PaintSurface({
   const [readoutAt, setReadoutAt] = useState<{ x: number; y: number } | null>(null)
   // A turn by the rotate handle holds a snap (0, 45, 90…): the readout fills, as the guide.
   const [turnSnapped, setTurnSnapped] = useState(false)
-  const shapes = usePanelShapes((state) => state.shapes)
-  const shapeSrc = usePanelShapes((state) => state.src)
-  const pendingShapeSrc = usePanelShapes((state) => state.pending)
-  const modelShape = documentState.modelSrc && shapeSrc === documentState.modelSrc ? shapes[panel] : undefined
-  // The garment's shape: clipped to it, still loading it (no cloth shown yet), or none (the panel's box).
-  const shapeState = modelShape ? 'shaped' : documentState.modelSrc && pendingShapeSrc === documentState.modelSrc ? 'pending' : 'box'
+  // The garment's shape (`side-shapes.ts`): cloth and prints are clipped to it.
+  const { state: shapeState, triangles, key: shapeKey } = useSideShape({ document: documentState, panel })
   const liveStroke = useEditorStore((state) => (state.activeStroke?.panel === panel ? state.activeStroke : null))
   const outlineOnly = useEditorStore((state) => state.outlineOnly)
   const ground = outlineOnly ? OUTLINE_GROUND : clothColorOf({ document: documentState })
@@ -1026,9 +994,6 @@ function PaintSurface({
       return
     }
 
-    const modelSrc = documentState.modelSrc
-    const triangles = modelSrc && shapeSrc === modelSrc ? shapes[panel] : undefined
-
     paintPanelSurface({
       canvas,
       atlas,
@@ -1037,16 +1002,15 @@ function PaintSurface({
       multi: multiLayers,
       rects: documentState.panelUv,
       ground,
-      shapePending: !triangles && shapeState === 'pending',
       mask:
-        modelSrc && triangles
-          ? panelShapeMask({ src: modelSrc, panel, triangles, width: canvas.width, height: canvas.height })
+        triangles
+          ? panelShapeMask({ src: shapeKey, panel, triangles, width: canvas.width, height: canvas.height })
           : null,
       stroke: liveStroke,
       outline:
-        modelSrc && triangles
+        triangles
           ? panelOutline({
-              src: modelSrc,
+              src: shapeKey,
               panel,
               triangles,
               width: canvas.width,
@@ -1055,7 +1019,6 @@ function PaintSurface({
               lineWidth: OUTLINE_WIDTH,
             })
           : null,
-      outlineColor,
       hover: hoverHandle,
     })
 
@@ -1071,7 +1034,7 @@ function PaintSurface({
     } else {
       delete canvas.dataset.selectionFrame
     }
-  }, [multiHere, atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.modelSrc, documentState.panelUv, ground, hoverHandle, liveStroke, multiLayers, outlineColor, panel, resolution, selected, shapeSrc, shapeState, shapes])
+  }, [multiHere, atlas, canvasRef, canvasSize.height, canvasSize.width, documentState.panelUv, ground, hoverHandle, liveStroke, multiLayers, outlineColor, panel, resolution, selected, shapeKey, triangles])
 
   // Two fingers on a selected mark resize and turn it, as on the cloth
   // (`ClothTwoFinger`). Whatever the first finger began (a stroke, a drag)
@@ -1898,9 +1861,9 @@ function PaintSurface({
     <div
       ref={frameRef}
       data-panel-frame={panel}
-      className={cn('relative touch-none overflow-hidden border bg-flv-soft', {
-        'border-flv-accent': active,
-        'border-flv-line': !active,
+      // The side being edited is marked by its own outline, in the accent; a red
+      // box round it read as the area to design on (client, zip jacket).
+      className={cn('relative touch-none overflow-hidden border border-flv-line bg-flv-soft', {
         'cursor-grab': spaceHeld,
       })}
       style={{ aspectRatio: panelAspect, width: `min(100cqw, calc(100cqh * ${panelAspect}))` }}
@@ -2100,10 +2063,48 @@ function PaintSurface({
           />
         ) : null}
       </div>
+      <SideShapeNote state={shapeState} />
       {readoutAt && selected && dragRef.current?.panel === panel ? (
         <DragReadout at={readoutAt} snapped={turnSnapped && dragRef.current.handle === 'rotate'} text={dragReadout({ layer: selected, handle: dragRef.current.handle })} />
       ) : null}
     </div>
+  )
+}
+
+/** How long a side's shape may take before its placeholder says so: most land well inside it. */
+const SHAPE_NOTE_AFTER_MS = 500
+
+const SHAPE_NOTES: Record<Exclude<SideShapeState, 'shaped'>, string> = {
+  pending: 'Loading this side…',
+  empty: 'No part of this garment prints on this side.',
+  missing: 'This side’s shape didn’t load. Check your connection.',
+}
+
+/** What a side with no shape to draw says in its place; it never takes a press. */
+function SideShapeNote({ state }: { state: SideShapeState }) {
+  const [waited, setWaited] = useState(false)
+  const pending = state === 'pending'
+
+  useEffect(() => {
+    if (!pending) {
+      return
+    }
+
+    const timer = setTimeout(() => setWaited(true), SHAPE_NOTE_AFTER_MS)
+    return () => {
+      clearTimeout(timer)
+      setWaited(false)
+    }
+  }, [pending])
+
+  if (state === 'shaped' || (pending && !waited)) {
+    return null
+  }
+
+  return (
+    <p data-testid="side-shape-note" className={cn('pointer-events-none absolute inset-0 grid place-items-center p-4 text-center', chromeMutedClass())}>
+      {SHAPE_NOTES[state]}
+    </p>
   )
 }
 
@@ -2143,6 +2144,7 @@ export function PaintCanvas({
   const activeStroke = useEditorStore((state) => state.activeStroke)
   const activeLayerEdit = useEditorStore((state) => state.activeLayerEdit)
   const selectedLayerId = useEditorStore((state) => state.selectedLayerId)
+  useLoadSideShapes({ document: documentState })
   const garmentId = useEditorStore((state) => state.garmentId)
   const paintPanel = useEditorStore((state) => state.paintPanel)
   const panels = garmentPanels({ garmentId })
@@ -2320,9 +2322,9 @@ export function PaintCanvas({
   return (
     // The selection toolbars stay inside this box (`useFollowAnchor`), off the tools beside it.
     <aside className="flv-panel flex h-full min-h-80 flex-col gap-3 p-3" data-toolbar-bounds>
-      {/* The sides' true shapes, even when no 3D view is mounted to read them from. */}
-      {documentState.modelSrc && documentState.panelUv ? (
-        <ToolSuspense quiet onRetry={forgetFailedModel} fallback={<PanelShapePending modelSrc={documentState.modelSrc} />}>
+      {/* The sides' shapes as traced from the model, even when no 3D view is mounted to read them from. */}
+      {documentState.modelSrc && documentState.panelUv && !documentState.pattern ? (
+        <ToolSuspense quiet onRetry={forgetFailedModel}>
           <PanelShapeLoader modelSrc={documentState.modelSrc} panelUv={documentState.panelUv} />
         </ToolSuspense>
       ) : null}
@@ -2511,31 +2513,39 @@ function SideStrip({
   )
 }
 
-/** One side's print on its cloth, small; a picture only, so the button is named by its label. */
+/** One side's print on its cloth, small, in the garment's shape; a picture only, so the button is named by its label. */
 function SideThumb({ panel, atlas, document: designDocument }: { panel: PanelId; atlas: HTMLCanvasElement | null; document: DesignDocument }) {
   const ref = useRef<HTMLCanvasElement | null>(null)
   const aspect = designDocument.panelAspects?.[panel] ?? DEFAULT_PANEL_ASPECT
   const height = THUMB_HEIGHT * 2
   const width = Math.round(height * aspect)
   const ground = clothColorOf({ document: designDocument })
+  const { state: shapeState, triangles, key: shapeKey } = useSideShape({ document: designDocument, panel })
 
   useEffect(() => {
-    const context = ref.current?.getContext('2d')
+    const canvas = ref.current
 
-    if (!context || !atlas) {
+    if (!canvas || !atlas) {
       return
     }
 
-    context.fillStyle = ground
-    context.fillRect(0, 0, width, height)
-    const source = atlasSourceRect({ panel, width: atlas.width, height: atlas.height, rects: designDocument.panelUv })
-    context.drawImage(atlas, source.sourceX, source.sourceY, source.sourceWidth, source.sourceHeight, 0, 0, width, height)
-  }, [atlas, designDocument.panelUv, ground, height, panel, width])
+    paintPanelSurface({
+      canvas,
+      atlas,
+      panel,
+      selected: null,
+      rects: designDocument.panelUv,
+      ground,
+      mask: triangles ? panelShapeMask({ src: shapeKey, panel, triangles, width, height }) : null,
+      outline: triangles ? panelOutline({ src: shapeKey, panel, triangles, width, height, color: OUTLINE_COLOR, lineWidth: 1 }) : null,
+    })
+  }, [atlas, designDocument.panelUv, ground, height, panel, shapeKey, triangles, width])
 
   return (
     <canvas
       ref={ref}
       aria-hidden
+      data-garment-shape={shapeState}
       width={width}
       height={height}
       className="block rounded-sm bg-ivory"
