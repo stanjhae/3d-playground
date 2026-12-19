@@ -188,7 +188,7 @@ for (const size of SIZES) {
     })
 
     test(`My Studio, the new design and every studio step pass axe in dark @${size.name}`, async ({ page }) => {
-      // Eleven states, each scanned and (for evidence) saved twice.
+      // Sixteen states, each scanned and (for evidence) saved twice.
       test.setTimeout(360_000)
       const found: string[] = []
       const email = newEmail({ label: `dark-${size.name}` })
@@ -225,9 +225,29 @@ for (const size of SIZES) {
       expect(luminance(surface), 'the flat canvas stays light').toBeGreaterThan(0.6)
       expect(contrast(surface, ink), 'ink on the flat canvas').toBeGreaterThanOrEqual(4.5)
 
+      // Text: empty, a word selected, its Repeat controls, and what a repeat says.
+      await chooseTool({ page, tool: 'Text' })
+      await check({ page, size: size.name, name: 'step-design-text-empty', found })
+      await page.getByPlaceholder('Your text').fill('HELLO')
+      await expect(page.getByRole('button', { name: 'Another word' })).toBeEnabled()
+      await check({ page, size: size.name, name: 'step-design-text-selected', found })
+      const repeat = page.getByRole('button', { name: 'Repeat over this side' })
+      await repeat.scrollIntoViewIfNeeded()
+      await check({ page, size: size.name, name: 'step-design-text-repeat', found })
+      await repeat.click()
+      await page.locator('[data-text-repeated]').scrollIntoViewIfNeeded()
+      await expect(page.locator('[data-text-repeated]')).toContainText('Repeated over')
+      await check({ page, size: size.name, name: 'step-design-text-repeated', found })
+
       await chooseTool({ page, tool: 'Graphics' })
       await expect(page.locator('[data-graphic-tile]').first()).toBeVisible()
       await check({ page, size: size.name, name: 'step-design-graphics', found })
+      // A graphic picked: the fill controls come up under the library.
+      await page.locator('[data-graphic-tile]').first().click()
+      const fill = page.getByRole('button', { name: 'Fill this side' })
+      await fill.scrollIntoViewIfNeeded()
+      await expect(fill).toBeVisible()
+      await check({ page, size: size.name, name: 'step-design-graphics-fill', found })
 
       // A dialog over the studio.
       await page.locator('body').press('?')

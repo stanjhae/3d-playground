@@ -84,7 +84,7 @@ test('one tip per tool, out of the way, and it stays dismissed', async ({ page, 
 
   // Each tool has its own tip (12 Dec): Text's shows with Text.
   await chooseTool({ page, tool: 'Text' })
-  await expect(hint).toContainText('Move a word')
+  await expect(hint).toContainText('Size a word')
   await expect(hint).not.toContainText('Draw on a flat side')
 
   // By keyboard: Got it retires Text's tip; Draw's is still there for Draw.
