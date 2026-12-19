@@ -63,17 +63,18 @@ test('while the garment model downloads, the stage says what is loading and is m
   await expect(page.locator(`${STAGE}[aria-busy="true"]`)).toHaveCount(0)
 })
 
-test('the landing’s feature cards take keyboard focus only where they scroll sideways (P2-10)', async ({ page }) => {
-  const rail = page.locator('ul.flv-rail')
+test('the landing’s rails (the studio strip, the feature cards) take keyboard focus only where they scroll sideways (P2-10)', async ({ page }) => {
+  const rails = page.locator('ul.flv-rail')
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible(FIRST_LOAD)
   // A grid taller than the screen: a focus stop there sat half under the header.
-  await expect(rail).not.toHaveAttribute('tabindex')
+  await expect(rails).toHaveCount(2)
+  for (const rail of await rails.all()) await expect(rail).not.toHaveAttribute('tabindex')
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(rail).toHaveAttribute('tabindex', '0')
+  for (const rail of await rails.all()) await expect(rail).toHaveAttribute('tabindex', '0')
 })
 
 test('the studio has one page heading, naming the garment', async ({ page }) => {

@@ -15,7 +15,7 @@ export const LANDING_DEMO_ACTIONS = ['drew', 'graphic_added', 'logo_moved', 'log
 export type LandingDemoAction = (typeof LANDING_DEMO_ACTIONS)[number]
 
 /** Where a Start creating on the landing sits. */
-export type LandingCtaSource = 'hero' | 'strip' | 'final' | 'header' | 'footer'
+export type LandingCtaSource = 'hero' | 'strip' | 'final' | 'header' | 'footer' | 'showcase'
 
 function strokeCount(document: DesignDocument) {
   return document.layers.reduce((sum, layer) => sum + (layer.kind === 'paint' ? layer.strokes.length : 0), 0)
