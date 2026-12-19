@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { chooseTool, deleteAccounts, drawStroke, newEmail, panelCanvas, showAllSides, sideButton, signIn, startDesign } from './helpers'
-import { backInView, expectEverySideShaped, expectShaped, offGarment, redOnStage, turnOnPattern } from './flat-shapes'
+import { backInView, expectEverySideShaped, expectFirstZipJacketShaped, expectShaped, offGarment, redOnStage, turnOnPattern } from './flat-shapes'
 
 /** The Flat view on the desktop; the phone's and tablet's are in `touch.spec.ts`. */
 const EVIDENCE = process.env.FLAT_SHAPES_EVIDENCE
@@ -14,7 +14,7 @@ test.afterAll(async () => {
 for (const { garment, pattern } of [
   { garment: 'tee', pattern: false },
   { garment: 'tee', pattern: true },
-  // The zip jacket, from the client's screenshot.
+  // The zip jacket, from the client's screenshot: the version new designs get (@2).
   { garment: 'coat', pattern: false },
   { garment: 'coat', pattern: true },
 ]) {
@@ -51,6 +51,16 @@ for (const { garment, pattern } of [
     if (EVIDENCE) {
       await page.screenshot({ path: `${EVIDENCE}/${garment}${pattern ? '-pattern' : ''}-all-1280.png` })
     }
+  })
+}
+
+for (const pattern of [false, true]) {
+  test(`a saved zip jacket on its first version keeps its shapes${pattern ? ' in Pattern mode' : ', and takes the new one\'s when moved'}`, { tag: '@dev-server' }, async ({ page }) => {
+    test.setTimeout(240_000)
+    const email = newEmail({ label: 'flat-shapes-v1' })
+    emails.push(email)
+    await signIn({ page, email })
+    await expectFirstZipJacketShaped({ page, pattern })
   })
 }
 

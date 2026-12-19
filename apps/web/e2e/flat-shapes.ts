@@ -105,3 +105,56 @@ export async function redOnStage({ page }: { page: Page }) {
     return count
   }, shot)
 }
+
+/** Opens a saved design on the first zip jacket (`coat@1`), as those made before 19 Dec are. Signed in, on the dev server (it imports the app's modules). */
+export async function openFirstZipJacket({ page, pattern }: { page: Page; pattern: boolean }) {
+  const designId = await page.evaluate(async (pattern) => {
+    const { createOwnedDesign } = await import('/src/lib/flp-api/client.ts')
+    const { createEmptyCanonicalDocument } = await import('/src/lib/canonical-document.ts')
+    const { startPattern } = await import('/src/lib/pattern/start-pattern.ts')
+    const content = createEmptyCanonicalDocument({ templateId: 'coat', version: 1 })
+
+    if (pattern) {
+      content.pattern = startPattern({ document: content })!
+    }
+
+    const created = await createOwnedDesign({ request: { mutationKey: crypto.randomUUID(), title: 'First zip jacket', content: content as never } })
+
+    if (!created.ok) {
+      throw new Error(`create failed: ${created.message}`)
+    }
+
+    return created.data.designId
+  }, pattern)
+  await page.goto(`/create?cloud=${designId}&step=${pattern ? 'select' : 'design'}`)
+  await expect(page.getByRole('status').filter({ hasText: 'Saved at' })).toBeVisible({ timeout: 120_000 })
+
+  if (pattern) {
+    await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
+  }
+
+  expect(await jacketVersion({ page })).toBe(1)
+}
+
+/** The open design's template version (dev server only). */
+export async function jacketVersion({ page }: { page: Page }) {
+  return page.evaluate(async () => (await import('/src/lib/editor-store.ts')).getCanonicalDocument().template.version)
+}
+
+/** A saved first zip jacket shows its shapes, and shows the new jacket's once moved on to it. */
+export async function expectFirstZipJacketShaped({ page, pattern }: { page: Page; pattern: boolean }) {
+  await openFirstZipJacket({ page, pattern })
+  await chooseTool({ page, tool: 'Draw' })
+  await expectEverySideShaped({ page, garment: `zip jacket @1${pattern ? ' in Pattern mode' : ''}` })
+
+  if (!pattern) {
+    const before = await offGarment(panelCanvas({ page, panel: 'Left sleeve' }))
+    await page.getByRole('button', { name: 'Use the new Zip jacket' }).click()
+    await expect.poll(() => jacketVersion({ page })).toBe(2)
+    // `showPanels` looks for the front, and the pass above ended on a sleeve.
+    await focusSide({ page, panel: 'Front' })
+    await expectEverySideShaped({ page, garment: 'zip jacket moved to @2' })
+    // The new jacket's print areas differ, so a side still in the old shape would measure the same.
+    await expect.poll(async () => Math.abs((await offGarment(panelCanvas({ page, panel: 'Left sleeve' }))) - before)).toBeGreaterThan(0.005)
+  }
+}

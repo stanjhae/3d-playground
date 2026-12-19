@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, startDesign, STUDIO_STAGE, touchStroke } from './helpers'
-import { backInView, expectEverySideShaped, turnOnPattern } from './flat-shapes'
+import { backInView, expectEverySideShaped, expectFirstZipJacketShaped, turnOnPattern } from './flat-shapes'
 import { printSurvivesEveryChange } from './print-survives'
 
 /**
@@ -1441,6 +1441,16 @@ for (const { garment, pattern } of [
     if (process.env.FLAT_SHAPES_EVIDENCE) {
       await page.screenshot({ path: `${process.env.FLAT_SHAPES_EVIDENCE}/${garment}${pattern ? '-pattern' : ''}-touch-${page.viewportSize()!.width}.png` })
     }
+  })
+}
+
+for (const pattern of [false, true]) {
+  test(`flat sides are the garment's shape: a saved zip jacket on its first version${pattern ? ' in Pattern mode' : ''}`, { tag: '@dev-server' }, async ({ page }) => {
+    test.setTimeout(240_000)
+    const email = newEmail({ label: 'flat-shapes-v1' })
+    emails.push(email)
+    await signIn({ page, email })
+    await expectFirstZipJacketShaped({ page, pattern })
   })
 }
 
