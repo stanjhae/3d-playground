@@ -54,7 +54,7 @@ export function SignUpButton({ mode, className }: { mode: LandingMode; className
       href={SIGN_UP_HREF}
       data-cta="sign-up"
       className={cn(
-        'inline-flex min-h-11 items-center justify-center rounded-full border border-flv-ink bg-flv-ink px-4 font-body text-sm font-medium text-flv-paper transition-[filter,transform] duration-150 select-none hover:brightness-125 active:translate-y-px sm:px-5',
+        'inline-flex min-h-11 items-center justify-center rounded-full border border-flv-ink bg-flv-ink px-4 font-body text-sm font-medium text-white transition-[filter,transform] duration-150 select-none hover:brightness-125 active:translate-y-px sm:px-5',
         className,
       )}
       onClick={() => void track({ name: 'sign_in_prompted', properties: { source: 'landing-sign-up' } })}

@@ -243,7 +243,7 @@ export function HeroTrailer({ mode }: { mode: LandingMode }) {
         </div>
         <p
           aria-hidden
-          className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-7.5rem)] rounded-full bg-flv-ink/85 px-3.5 py-2 font-display text-sm leading-tight text-flv-paper shadow-md backdrop-blur-sm sm:text-base"
+          className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-7.5rem)] rounded-full bg-flv-ink/85 px-3.5 py-2 font-display text-sm leading-tight text-white shadow-md backdrop-blur-sm sm:text-base"
           data-trailer-caption
         >
           {caption}
