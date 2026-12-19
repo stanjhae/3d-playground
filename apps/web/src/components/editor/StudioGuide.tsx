@@ -4,7 +4,7 @@ import { trackNextPressed } from '../../lib/assumption-events'
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { chromeMutedClass } from '../../lib/studio-chrome'
-import { TRIMS } from '../../lib/studio-flags'
+import { advancedStepsEntry } from '../../lib/studio-entries'
 import {
   STUDIO_TOOL_INTROS,
   STUDIO_TOOL_NAMES,
@@ -27,8 +27,17 @@ import { activeRailEntry, openRailEntry } from './StudioRail'
  * design is made (`designOrder`).
  */
 
+/**
+ * `trims` is the Sewing pattern & pockets entry's old id, which its panel
+ * (`TrimsPanel`) still names: read as `sewing`.
+ */
+type GuideTool = StudioToolId | 'trims'
+
+const entryOf = (tool: GuideTool): StudioToolId => (tool === 'trims' ? 'sewing' : tool)
+
 /** One line under a panel's title: what the tool does. */
-export function ToolIntro({ tool }: { tool: StudioToolId }) {
+export function ToolIntro({ tool: named }: { tool: GuideTool }) {
+  const tool = entryOf(named)
   return (
     <p className={chromeMutedClass()} data-tool-intro={tool}>
       {STUDIO_TOOL_INTROS[tool]}
@@ -37,7 +46,8 @@ export function ToolIntro({ tool }: { tool: StudioToolId }) {
 }
 
 /** While the garment has nothing of this tool's kind: the first action, said plainly. */
-export function ToolEmptyState({ tool }: { tool: StudioToolId }) {
+export function ToolEmptyState({ tool: named }: { tool: GuideTool }) {
+  const tool = entryOf(named)
   const touch = useTouchFirst()
   const empty = useEditorStore((state) => toolIsEmpty({ tool, layers: state.document.layers, trims: state.document.trims }))
   const text = toolEmptyState({ tool, touch })
@@ -56,33 +66,56 @@ export function ToolEmptyState({ tool }: { tool: StudioToolId }) {
 /**
  * Next, at the foot of the open panel: opens the next tool as the rail
  * would (and the phone's bar scrolls to it), says the new panel aloud, and
- * brings its title into view. None on Publish, the last; the header's
- * Publish stays where it is.
+ * brings its title into view. Next walks the basic entries only
+ * (`nextEntry`): from Upload it goes to Publish, with "Advanced steps"
+ * beside it as a quieter link to the first advanced entry. None on Publish,
+ * the last; the header's Publish stays where it is.
  */
 export function NextToolButton({ className }: { className?: string }) {
   const from = useEditorStore((state) => activeRailEntry({ step: state.createStep, tool: state.designTool }).id as StudioToolId)
-  const to = nextStudioTool({ from, trims: TRIMS })
+  const to = nextStudioTool({ from })
+  const advanced = advancedStepsEntry({ from })
 
   if (!to) {
     return null
   }
 
-  return (
+  const go = (target: StudioToolId, button: HTMLElement) => {
+    void trackNextPressed({ from, to: target })
+    openRailEntry({ id: target })
+    announce({ message: `${STUDIO_TOOL_NAMES[target]}. ${STUDIO_TOOL_INTROS[target]}` })
+    // The new panel starts at its title, not wherever the last one was scrolled to.
+    const tools = button.closest('[data-studio-part="tools"]')
+    requestAnimationFrame(() => tools?.scrollTo({ top: 0 }))
+  }
+
+  const next = (
     <button
       type="button"
       data-next-tool={to}
-      className={cn(buttonClass({ variant: 'secondary', wide: true }), 'shrink-0', className)}
-      onClick={(event) => {
-        void trackNextPressed({ from, to })
-        openRailEntry({ id: to })
-        announce({ message: `${STUDIO_TOOL_NAMES[to]}. ${STUDIO_TOOL_INTROS[to]}` })
-        // The new panel starts at its title, not wherever the last one was scrolled to.
-        const tools = event.currentTarget.closest('[data-studio-part="tools"]')
-        requestAnimationFrame(() => tools?.scrollTo({ top: 0 }))
-      }}
+      className={cn(buttonClass({ variant: 'secondary', wide: true }), 'shrink-0', advanced ? null : className)}
+      onClick={(event) => go(to, event.currentTarget)}
     >
       {nextToolLabel({ to })}
       <ArrowRight aria-hidden className="size-4" />
     </button>
+  )
+
+  if (!advanced) {
+    return next
+  }
+
+  return (
+    <div className={cn('flex shrink-0 flex-col items-stretch gap-1', className)}>
+      {next}
+      <button
+        type="button"
+        data-advanced-steps={advanced}
+        className="inline-flex min-h-11 items-center justify-center self-center px-3 font-body text-sm text-flv-flare-ink underline underline-offset-4 hover:text-flv-ink"
+        onClick={(event) => go(advanced, event.currentTarget)}
+      >
+        Advanced steps
+      </button>
+    </div>
   )
 }

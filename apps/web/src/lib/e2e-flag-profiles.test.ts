@@ -47,10 +47,10 @@ describe('e2e flag profiles', () => {
     expect(config).toMatch(/off: flagsOn\(\[\]\)/)
   })
 
-  test('the default run leaves the held-back flags off, as beta does', () => {
+  test('the default run leaves the held-back flags off, as beta does (17 Dec)', () => {
     const held = [...(config.match(/const HELD_BACK: readonly FlagKey\[\] = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([A-Z0-9_]+)'/g)].map((m) => m[1]!)
     const beta = config.match(/const BETA_FLAGS_ON: readonly FlagKey\[\] = \[([^\]]*)\]/)?.[1] ?? ''
-    expect(held).toEqual(['VITE_FLP_LANDING_DEMO'])
+    expect(held).toEqual(['VITE_FLP_LANDING_DEMO', 'VITE_FLP_STRAIN_MAP'])
 
     for (const name of held) {
       expect(keys.has(name), name).toBe(true)

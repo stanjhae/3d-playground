@@ -2,7 +2,7 @@ import { gunzipSync } from 'node:zlib'
 
 import { type Page, type Request, expect, test } from '@playwright/test'
 
-import { deleteAccounts, newEmail, signIn } from './helpers'
+import { LANDING_DEMO_SKIP, deleteAccounts, landingDemoOn, newEmail, signIn } from './helpers'
 
 /**
  * What a production build actually sends to PostHog (14 Dec): the landing
@@ -67,7 +67,7 @@ async function capturePosthog(page: Page) {
 }
 
 test('the landing demo and Start creating reach PostHog', async ({ page }) => {
-  test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
+  test.skip(!landingDemoOn(), LANDING_DEMO_SKIP)
   const posthog = await capturePosthog(page)
   await page.goto('/')
   const dock = page.locator('[data-hero-dock]')
@@ -89,7 +89,7 @@ test('the landing demo and Start creating reach PostHog', async ({ page }) => {
 })
 
 test('the landing and its Start creating reach PostHog without the demo', async ({ page }) => {
-  test.skip(process.env.VITE_FLP_LANDING_DEMO === 'true', 'The trailer shows only with the landing demo off')
+  test.skip(landingDemoOn(), 'The trailer shows only with the landing demo off')
   const posthog = await capturePosthog(page)
   await page.goto('/')
   await expect(page.locator('[data-hero-trailer]')).toBeVisible()

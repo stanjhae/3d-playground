@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 
 import { HERO_POSTER as DEMO_POSTER, heroPosterSrcSet as demoPosterSrcSet } from '../components/landing/HeroPoster'
 import { HERO_TRAILER, trailerPosterSrcSet } from '../components/landing/HeroTrailer'
-import { LANDING_DEMO } from '../components/landing/landing-flags'
+import { LANDING_DEMO } from '../lib/studio-flags'
 import { LandingFooter } from '../components/landing/LandingFooter'
 import { LandingBody, LandingHeroSection } from '../components/landing/LandingSections'
 import { BrandMark, LandingHeader, MENU_LINK_CLASS } from '../components/site/LandingHeader'

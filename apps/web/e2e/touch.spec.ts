@@ -246,7 +246,8 @@ test('a phone studio has a one-row header and a bottom bar of every tool in desi
     rail.getByRole('radio', { name: 'Text', exact: true }),
     rail.getByRole('radio', { name: 'Graphics', exact: true }),
     rail.getByRole('radio', { name: 'Upload', exact: true }),
-    ...(process.env.VITE_FLP_TRIMS === 'false' ? [] : [rail.getByRole('radio', { name: 'Pockets & buttons', exact: true })]),
+    ...(process.env.VITE_FLP_SKETCH === 'false' ? [] : [rail.getByRole('radio', { name: 'Edit sketch, advanced', exact: true })]),
+    ...(process.env.VITE_FLP_TRIMS === 'false' ? [] : [rail.getByRole('radio', { name: 'Sewing pattern & pockets, advanced', exact: true })]),
     rail.getByRole('button', { name: 'Publish', exact: true }),
   ]
   const scroller = page.locator('[data-bar-scroller]')
@@ -1138,7 +1139,7 @@ const TOOL_IDS: Record<string, string> = {
   Text: 'text',
   Graphics: 'graphics',
   Upload: 'upload',
-  'Pockets & buttons': 'trims',
+  'Sewing pattern & pockets': 'sewing',
   Publish: 'publish',
 }
 
@@ -1192,9 +1193,9 @@ test.describe('the guided first run (12 Dec)', () => {
       // Said aloud, and the panel opens at its title and its one line.
       await expect(page.getByRole('status').filter({ hasText: new RegExp(`^${name}\\. `) })).toHaveCount(1)
 
-      if (id === 'trims') {
+      if (id === 'sewing') {
         await expect(page.getByTestId('garment-trims')).toBeVisible()
-        await expect(page.locator('[data-tool-empty="trims"]')).toHaveText('Nothing sewn on yet. Press Add pocket to start.')
+        await expect(page.locator('[data-tool-empty="sewing"]')).toHaveText('Nothing sewn on yet. Press Add pocket to start.')
       } else {
         await expect(page.locator(`[data-tool-intro="${id}"]`).filter({ visible: true })).toHaveCount(1)
       }
@@ -1221,8 +1222,8 @@ test.describe('the guided first run (12 Dec)', () => {
       }
     }
 
-    // The phone bar's order, Upload included (15 Dec), Pockets & buttons only where trims are on.
-    expect(walked.filter((name) => name !== 'Pockets & buttons')).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
+    // The basic entries in the bar's order, Upload included (15 Dec); the advanced ones are skipped (17 Dec).
+    expect(walked).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
     expect(walked.at(-1)).toBe('Publish')
     await expect(page).toHaveURL(/step=share/)
     // Publish is the last: no Next, and the publish panel is there.
@@ -1306,7 +1307,7 @@ test.describe('a short phone (13 Dec)', () => {
     await expectSaved({ page })
 
     const tools = page.getByRole('radiogroup', { name: 'Tools' })
-    const names = ['Draw', 'Text', 'Graphics', 'Upload', 'Pockets & buttons']
+    const names = ['Draw', 'Text', 'Graphics', 'Upload', 'Sewing pattern & pockets, advanced']
     const shares: Record<string, { width: number; height: number }> = {}
 
     for (const name of names) {

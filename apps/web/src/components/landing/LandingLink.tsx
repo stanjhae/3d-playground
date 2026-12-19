@@ -8,7 +8,7 @@ import { cn } from '../../lib/cn'
 import type { LandingCtaSource } from '../../lib/landing-analytics'
 import { handOffLandingDesign } from '../../lib/landing-demo-store'
 import { buttonClass } from '../ui/Button'
-import { LANDING_DEMO } from './landing-flags'
+import { LANDING_DEMO } from '../../lib/studio-flags'
 
 export type LandingMode = 'static' | 'live'
 

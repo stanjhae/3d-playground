@@ -4,6 +4,7 @@ import { createCrossFlameDemoDocument } from '../src/lib/cross-flame-demo'
 import { LANDING_COPY, LANDING_NAV } from '../src/lib/landing-copy'
 import { expectWcag } from './a11y'
 import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
+import { LANDING_DEMO_SKIP, landingDemoOn } from './helpers'
 
 /**
  * The landing demo after the founder's feedback (17 Nov): ink reaches the
@@ -22,7 +23,7 @@ import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
  * first, only with it off. Both on the desktop and touch projects.
  */
 
-const DEMO = process.env.VITE_FLP_LANDING_DEMO === 'true'
+const DEMO = landingDemoOn()
 
 type HandoffLayer = {
   id: string
@@ -311,7 +312,7 @@ test.describe('the hero without the demo: trailer, strip and header (client revi
 })
 
 test.describe('typing a word and the studio strip (client feedback, 11 Dec)', () => {
-  test.skip(!DEMO, 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
+  test.skip(!DEMO, LANDING_DEMO_SKIP)
 
   test('a word typed in the dock goes on the side in view, one a side, and into the studio', async ({ page }) => {
     const { dock } = await openHero(page)
@@ -362,7 +363,7 @@ test.describe('typing a word and the studio strip (client feedback, 11 Dec)', ()
 })
 
 test.describe('with a mouse', () => {
-  test.skip(!DEMO, 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
+  test.skip(!DEMO, LANDING_DEMO_SKIP)
 
   test.skip(({ hasTouch }) => hasTouch, 'Mouse journeys; the touch ones are below.')
 
@@ -663,7 +664,7 @@ const turnedBy = async (canvas: Locator, before: number) => {
 }
 
 test.describe('by touch', () => {
-  test.skip(!DEMO, 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
+  test.skip(!DEMO, LANDING_DEMO_SKIP)
 
   test.skip(({ hasTouch }) => !hasTouch, 'Touch journeys; the mouse ones are above.')
 

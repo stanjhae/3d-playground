@@ -74,6 +74,7 @@ const FLAG_KEYS = [
   'VITE_FLP_ROUND_DRAPE',
   // Taken away on beta (client review, 17 Dec): see HELD_BACK below.
   'VITE_FLP_LANDING_DEMO',
+  'VITE_FLP_STRAIN_MAP',
 ] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
 
@@ -114,11 +115,13 @@ const BETA_FLAGS_ON: readonly FlagKey[] = [
  */
 /**
  * Features the owner turned off on beta to take them away, not features
- * still to switch on (the landing's Live Demo). The default run leaves them
- * off, as beta does; their own specs skip, saying so. `E2E_FLAGS=every`
- * turns them on too, to run those specs.
+ * still to switch on (client review, 17 Dec: the landing's Live Demo, the
+ * strain map). The default run leaves them off, as beta does, so the suite
+ * by default proves what beta shows rather than passing with them on; their
+ * own specs skip, saying so. `E2E_FLAGS=every` turns them on too, to run
+ * those specs.
  */
-const HELD_BACK: readonly FlagKey[] = ['VITE_FLP_LANDING_DEMO']
+const HELD_BACK: readonly FlagKey[] = ['VITE_FLP_LANDING_DEMO', 'VITE_FLP_STRAIN_MAP']
 
 const FLAG_PROFILES: Record<string, Record<FlagKey, string>> = {
   all: flagsOn(FLAG_KEYS.filter((key) => !HELD_BACK.includes(key))),

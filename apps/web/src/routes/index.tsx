@@ -2,7 +2,7 @@ import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 
 import { HeroStage } from '../components/landing/HeroStage'
-import { LANDING_DEMO } from '../components/landing/landing-flags'
+import { LANDING_DEMO } from '../lib/studio-flags'
 import { LandingFooter } from '../components/landing/LandingFooter'
 import { LandingBody, LandingHeroSection } from '../components/landing/LandingSections'
 import { track, trackAssumption } from '../lib/assumption-events'

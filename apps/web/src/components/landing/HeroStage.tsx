@@ -10,7 +10,7 @@ import { LANDING_TEE_COLOR, landingDemoDocument, useLandingDemoStore } from '../
 import { buttonClass } from '../ui/Button'
 import { HeroPoster } from './HeroPoster'
 import { addLandingGraphic } from './HeroToolDock'
-import { LANDING_DEMO } from './landing-flags'
+import { LANDING_DEMO } from '../../lib/studio-flags'
 
 // Built only with the Live Demo on (`VITE_FLP_LANDING_DEMO`): without it
 // nothing renders this stage, and the 3D tee's chunk isn't built at all.

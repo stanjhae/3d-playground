@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, latestCode, newEmail } from './helpers'
+import { LANDING_DEMO_SKIP, deleteAccounts, landingDemoOn, latestCode, newEmail } from './helpers'
 
 /**
  * A signed-out visitor's studio, after the beginner and tech audits of 10 Dec:
@@ -61,8 +61,7 @@ test.describe('as a guest', () => {
   test.skip(({ hasTouch }) => hasTouch, 'Desktop journeys.')
 
   test('the landing sketch opens on the real tee with only what the visitor added', { tag: '@dev-server' }, async ({ page }) => {
-    // The landing's Live Demo is off unless VITE_FLP_LANDING_DEMO=true (`landing-flags.ts`).
-    test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
+    test.skip(!landingDemoOn(), LANDING_DEMO_SKIP)
     test.setTimeout(120_000)
     await page.goto('/')
     const dock = page.locator('[data-hero-dock]')
