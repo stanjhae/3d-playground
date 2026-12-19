@@ -182,16 +182,16 @@ export const INK_OVER = 'diffuseColor.rgb = diffuseColor.rgb * (1.0 - inkTexel.a
  * and every drape winds its cloth so the outside is the front face
  * (`print-side.test.ts`). Sheer cloth does show its print from behind,
  * fainter, as dyed chiffon does. The texel is premultiplied, so scaling all
- * of it fades the ink.
+ * of it fades the ink. three.js draws sheer cloth's insides in a pass of
+ * their own with the winding flipped, so `gl_FrontFacing` is true there:
+ * `FLIP_SIDED` is what marks that pass.
  */
 export const INK_INSIDE_SHEER = 0.4
-export const INK_SIDE = `if (!gl_FrontFacing) {
-  #ifdef OPAQUE
-    inkTexel = vec4(0.0);
-  #else
-    inkTexel *= ${INK_INSIDE_SHEER.toFixed(2)};
-  #endif
-}`
+export const INK_SIDE = `#ifdef OPAQUE
+  if (!gl_FrontFacing) inkTexel = vec4(0.0);
+#elif defined(FLIP_SIDED)
+  inkTexel *= ${INK_INSIDE_SHEER.toFixed(2)};
+#endif`
 
 /** On sheer cloth, ink closes part of what it covers, so a print stays readable. No effect on opaque cloth (its alpha is 1). */
 export const INK_BODY = 'diffuseColor.a += (1.0 - diffuseColor.a) * inkTexel.a * 0.45;'
@@ -220,7 +220,9 @@ function edgeCloth(shader: { fragmentShader: string }) {
     diffuseColor.rgb *= 1.0 - ${CLOTH_EDGE_DEFINE} * turned * turned * turned;
   #else
     diffuseColor.a += (1.0 - diffuseColor.a) * ${CLOTH_EDGE_DEFINE} * turned * turned * turned;
-    if (!gl_FrontFacing) diffuseColor.a *= ${SHEER_INSIDE.toFixed(2)};
+    #ifdef FLIP_SIDED
+      diffuseColor.a *= ${SHEER_INSIDE.toFixed(2)};
+    #endif
   #endif
 }
 #endif`)

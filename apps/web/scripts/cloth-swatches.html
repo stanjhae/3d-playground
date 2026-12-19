@@ -27,6 +27,12 @@
 
       const GLOSSY = new Set(['silk', 'satin', 'vinyl', 'leather', 'surface-satin'])
 
+      const SILKY = new Set(['silk', 'satin', 'surface-satin'])
+      const SHINE_LIFT = 3
+      const LAMPS = [['#ffffff', 2.6, [3, 2.2, 1.6]], ['#ffffff', 1.5, [-2.4, 0.6, 2]]]
+      // Near the camera, so the shine runs down the crest of the fold, as on the garment.
+      const GLOSSY_LAMPS = [['#ffffff', 1.1, [3, 2.2, 1.6]], ['#ffffff', 3.4, [0.9, 1.2, 3]]]
+
       const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
       renderer.setPixelRatio(1)
       renderer.setSize(SIZE * 2, SIZE * 2, false)
@@ -77,7 +83,7 @@
         scene.environmentIntensity = 0.55
         scene.add(new THREE.HemisphereLight('#f4ead4', '#cfccc6', 0.32))
 
-        for (const [light, strength, at] of [['#ffffff', 2.6, [3, 2.2, 1.6]], ['#ffffff', 0.35, [-2.4, 1.2, 1.2]]]) {
+        for (const [light, strength, at] of GLOSSY.has(id) ? GLOSSY_LAMPS : LAMPS) {
           const lamp = new THREE.DirectionalLight(light, strength)
           lamp.position.set(...at)
           scene.add(lamp)
@@ -122,12 +128,12 @@
 
         for (const [at, color] of [['0', '#ffffff'], ['1', '#000000']]) {
           await render({ id, color })
-          context.filter = 'grayscale(1)'
+          context.filter = at === '1' && SILKY.has(id) ? 'grayscale(1) blur(2px)' : 'grayscale(1)'
           context.drawImage(renderer.domElement, Number(at) * SIZE, 0, SIZE, SIZE)
         }
 
         // The lit cloth is paper white in the shading half, so the swatch is the colour picked, not a darker one. A
-        // glossy cloth is levelled on its highlight, which then stands out from the rest even on white.
+        // glossy cloth's sits a step below, and its shine is lifted, so it gleams on a pale colour too.
         const shade = context.getImageData(0, 0, SIZE, SIZE)
         const levels = []
 
@@ -135,12 +141,24 @@
           levels.push(shade.data[at])
         }
 
-        const white = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * (GLOSSY.has(id) ? 0.985 : 0.9))]
+        const white = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.9)]
         const picture = context.getImageData(0, 0, SIZE * 2, SIZE)
+        // Silk and satin gleam all over, which greys a swatch: only what stands above that haze is kept as their shine.
+        const gleam = context.getImageData(SIZE, 0, SIZE, SIZE).data.filter((_, at) => at % 4 === 0).sort((a, b) => a - b)
+        const haze = gleam[Math.floor(gleam.length * 0.3)]
+        const peak = Math.max(haze + 1, gleam[Math.floor(gleam.length * 0.98)])
 
         for (let at = 0; at < picture.data.length; at += 1) {
           if (at % 4 !== 3) {
-            picture.data[at] = Math.min(255, (picture.data[at] * 250) / white)
+            const shine = Math.floor(at / 4) % (SIZE * 2) >= SIZE
+
+            if (shine && SILKY.has(id)) {
+              picture.data[at] = Math.max(0, Math.min(1, (picture.data[at] - haze) / (peak - haze))) * 170
+              continue
+            }
+
+            const level = GLOSSY.has(id) ? (shine ? 250 * SHINE_LIFT : 205) : 250
+            picture.data[at] = Math.min(255, (picture.data[at] * level) / white)
           }
         }
 

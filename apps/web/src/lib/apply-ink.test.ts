@@ -123,7 +123,8 @@ describe('the inside of the cloth (client, 17 Dec)', () => {
   })
 
   test('opaque cloth takes none there; sheer cloth shows it fainter', () => {
-    expect(INK_SIDE).toMatch(/!gl_FrontFacing[\s\S]*#ifdef OPAQUE\s+inkTexel = vec4\(0\.0\);\s+#else\s+inkTexel \*= 0\.40;/)
+    // three.js flips the winding for a sheer cloth's inside pass, so `gl_FrontFacing` can't tell there.
+    expect(INK_SIDE).toMatch(/#ifdef OPAQUE\s+if \(!gl_FrontFacing\) inkTexel = vec4\(0\.0\);\s+#elif defined\(FLIP_SIDED\)\s+inkTexel \*= 0\.40;/)
   })
 })
 
