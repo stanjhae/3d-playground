@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Texture, type WebGLProgramParametersWithUniforms } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { ALBEDO_CEILING, ALBEDO_HOLD, ALBEDO_KNEE, CLOTH_AO_ATTRIBUTE, INK_OVER, bindInkMap, fillUnprintedUv, heldAlbedo, inkMapOf } from './apply-ink'
+import { ALBEDO_CEILING, ALBEDO_HOLD, ALBEDO_KNEE, CLOTH_AO_ATTRIBUTE, INK_BODY, INK_OVER, INK_SIDE, bindInkMap, fillUnprintedUv, heldAlbedo, inkMapOf } from './apply-ink'
 import { applyLiveOverrides, captureMeshMaterials } from './apply-overrides'
 
 /** What three hands `onBeforeCompile` when it builds the material's program. */
@@ -106,6 +106,24 @@ describe('the print over the cloth', () => {
     const cloth = 1
     const [ink, alpha] = [0 * 0.5, 0.5]
     expect(cloth * (1 - alpha) + ink).toBe(0.5)
+  })
+})
+
+describe('the inside of the cloth (client, 17 Dec)', () => {
+  test.each([true, false])('the print is taken off back faces before it is laid on (print UVs: %s)', (printUv) => {
+    const material = new MeshStandardMaterial()
+    const mesh = new Mesh(new BoxGeometry(), material)
+    mesh.geometry.setAttribute('uv1', mesh.geometry.getAttribute('uv'))
+    bindInkMap({ meshes: [mesh], inkMap: new Texture(), printUv })
+    const fragment = fragmentOf({ material })
+
+    expect(fragment.indexOf(INK_SIDE)).toBeGreaterThan(fragment.indexOf('texture2D(inkMap, vInkUv)'))
+    expect(fragment.indexOf(INK_OVER)).toBeGreaterThan(fragment.indexOf(INK_SIDE))
+    expect(fragment).toContain(INK_BODY)
+  })
+
+  test('opaque cloth takes none there; sheer cloth shows it fainter', () => {
+    expect(INK_SIDE).toMatch(/!gl_FrontFacing[\s\S]*#ifdef OPAQUE\s+inkTexel = vec4\(0\.0\);\s+#else\s+inkTexel \*= 0\.30;/)
   })
 })
 

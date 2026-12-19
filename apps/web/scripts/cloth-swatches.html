@@ -1,0 +1,150 @@
+<!doctype html>
+<!--
+  A dev-only page (never built): a small draped cloth in each Fabric and
+  Surface, drawn by the studio's own material code (`apply-overrides.ts`,
+  `apply-ink.ts`, `fabric-detail.ts`) under its own light. Driven by
+  scripts/bake-cloth-swatches.mjs, which calls `window.swatch(id)`.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cloth swatches</title>
+  </head>
+  <body>
+    <script type="module">
+      import * as THREE from 'three'
+      import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+      import { bindInkMap } from '/src/lib/apply-ink.ts'
+      import { applyDesignOverrides } from '/src/lib/apply-overrides.ts'
+      import { DETAIL_IDS } from '/src/lib/fabric-detail.ts'
+      import { fabricMapFiles, surfaceMapKey } from '/src/lib/fabric-maps.ts'
+      import { BASE_FABRIC_IDS, getFabricById } from '/src/lib/fabrics.ts'
+
+      const SIZE = 192
+      // Millimetres of cloth across the picture: near enough to see the yarns,
+      // wide enough for the relief that is centimetres across.
+      const COVER = { default: 34, wool: 60, leather: 46, corduroy: 60, tweed: 70, velvet: 90, jersey: 44, linen: 46, crepe: 40, denim: 36, 'surface-quilting': 130, 'surface-rib': 60, 'surface-satin': 60, satin: 80, silk: 80, chiffon: 70, organza: 70, vinyl: 80 }
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+      renderer.setPixelRatio(1)
+      renderer.setSize(SIZE * 2, SIZE * 2, false)
+      renderer.toneMapping = THREE.NeutralToneMapping
+      renderer.toneMappingExposure = 0.8
+      const pmrem = new THREE.PMREMGenerator(renderer)
+      const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+      const loader = new THREE.TextureLoader()
+
+      /** A cloth hung in soft folds, `cover` metres across the picture and a margin past it. */
+      function drape(cover) {
+        const span = cover * 1.5
+        const geometry = new THREE.PlaneGeometry(span, span, 220, 220)
+        const position = geometry.getAttribute('position')
+
+        for (let at = 0; at < position.count; at += 1) {
+          const x = position.getX(at) / cover
+          const y = position.getY(at) / cover
+          const across = x * 0.9 + y * 0.42
+          const fold = Math.sin(across * 6.4 + Math.sin(y * 2.2) * 0.5) * 0.15 + Math.sin(across * 12.1 + y * 1.4 + 1) * 0.04
+          position.setZ(at, (fold + Math.sin(y * 2.6 + x) * 0.04) * cover)
+        }
+
+        geometry.computeVertexNormals()
+        return geometry
+      }
+
+      async function load(url, color) {
+        const texture = await loader.loadAsync(url)
+        texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace
+        return texture
+      }
+
+      async function render({ id, color }) {
+        const surface = id.startsWith('surface-') ? id.slice('surface-'.length) : 'preset'
+        const fabric = getFabricById({ id: surface === 'preset' ? id : 'cotton' })
+        const files = fabricMapFiles({ mapId: fabric.mapId })
+        const maps = { [fabric.mapId]: await load(files.map, true), [surfaceMapKey({ mapId: fabric.mapId, kind: 'rough' })]: await load(files.rough, false) }
+
+        if (files.normal) {
+          maps[surfaceMapKey({ mapId: fabric.mapId, kind: 'normal' })] = await load(files.normal, false)
+        }
+
+        const cover = (COVER[id] ?? COVER.default) / 1000
+        const scene = new THREE.Scene()
+        scene.environment = environment
+        scene.environmentIntensity = 0.55
+        scene.add(new THREE.HemisphereLight('#f4ead4', '#cfccc6', 0.32))
+
+        for (const [light, strength, at] of [['#ffffff', 2.6, [3, 2.2, 1.6]], ['#ffffff', 0.35, [-2.4, 1.2, 1.2]]]) {
+          const lamp = new THREE.DirectionalLight(light, strength)
+          lamp.position.set(...at)
+          scene.add(lamp)
+        }
+
+        const mesh = new THREE.Mesh(drape(cover), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }))
+        mesh.name = 'body'
+        // The plane's UVs run 0–1 across it.
+        mesh.userData.fabricUvMm = cover * 1.5 * 1000
+        scene.add(mesh)
+        applyDesignOverrides({ root: mesh, overrides: [{ meshName: 'body', mapId: fabric.mapId, color }], maps, surface })
+        bindInkMap({ meshes: [mesh], inkMap: null })
+
+        // Something to see through sheer cloth: two bars behind it. In the shine's picture they stay black.
+        if (mesh.material.transparent) {
+          scene.background = new THREE.Color(color === '#000000' ? '#000000' : '#ffffff')
+
+          for (const at of [-0.3, 0.22]) {
+            const bar = new THREE.Mesh(new THREE.PlaneGeometry(cover * 0.16, cover * 3), new THREE.MeshBasicMaterial({ color: color === '#000000' ? '#000000' : '#5d5d5d', toneMapped: false }))
+            bar.position.set(at * cover, 0, -cover * 0.4)
+            bar.rotation.z = -0.5
+            scene.add(bar)
+          }
+        }
+
+        const half = cover / 2
+        const camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.001, cover * 10)
+        camera.position.set(0, cover * 0.4, cover * 4)
+        camera.lookAt(0, 0, 0)
+        renderer.render(scene, camera)
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
+
+      /** The white cloth's shading beside the black cloth's shine, as `ClothSwatch.tsx` lays them. */
+      window.swatch = async (id) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = SIZE * 2
+        canvas.height = SIZE
+        const context = canvas.getContext('2d')
+        context.imageSmoothingQuality = 'high'
+
+        for (const [at, color] of [['0', '#ffffff'], ['1', '#000000']]) {
+          await render({ id, color })
+          context.filter = 'grayscale(1)'
+          context.drawImage(renderer.domElement, Number(at) * SIZE, 0, SIZE, SIZE)
+        }
+
+        // The lit cloth is paper white in the shading half, so the swatch is the colour picked, not a darker one.
+        const shade = context.getImageData(0, 0, SIZE, SIZE)
+        const levels = []
+
+        for (let at = 0; at < shade.data.length; at += 4) {
+          levels.push(shade.data[at])
+        }
+
+        const white = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.9)]
+
+        for (let at = 0; at < shade.data.length; at += 1) {
+          if (at % 4 !== 3) {
+            shade.data[at] = Math.min(255, (shade.data[at] * 250) / white)
+          }
+        }
+
+        context.putImageData(shade, 0, 0)
+
+        return canvas.toDataURL('image/webp', 0.82).split(',')[1]
+      }
+
+      window.swatchIds = [...BASE_FABRIC_IDS, ...DETAIL_IDS.map((id) => `surface-${id}`), 'surface-none']
+    </script>
+  </body>
+</html>

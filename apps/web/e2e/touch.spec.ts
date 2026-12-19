@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
+import { chiffonIsSeeThrough, printShowsOnSheerCloth, surfacesDiffer } from './cloth-look'
 import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, STUDIO_STAGE, touchStroke } from './helpers'
 import { printSurvivesEveryChange } from './print-survives'
 
@@ -1342,6 +1343,22 @@ test('the print stays on the 3D garment through colour, fabric, every Surface an
 test('the print stays on the 3D garment of a Pattern-mode design through the same changes', async ({ page }) => {
   test.setTimeout(300_000)
   await printSurvivesEveryChange({ page, emails, pattern: true })
+})
+
+// Client, 17 Dec, on a phone: fabrics looked alike, and chiffon wasn't see-through (`cloth-look.ts`).
+test('chiffon lets the background through and cotton does not', async ({ page }) => {
+  test.setTimeout(240_000)
+  await chiffonIsSeeThrough({ page, emails })
+})
+
+test('Surfaces differ with the whole garment in view, and no button puts the fabric’s own colour back', async ({ page }) => {
+  test.setTimeout(180_000)
+  await surfacesDiffer({ page, emails })
+})
+
+test('a print still shows on sheer and glossy cloth, and under another Surface', async ({ page }) => {
+  test.setTimeout(240_000)
+  await printShowsOnSheerCloth({ page, emails })
 })
 
 /** Where the middle of the stage lands on the garment: which side, and where on it. */
