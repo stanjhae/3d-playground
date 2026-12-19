@@ -1,6 +1,6 @@
 import { devices, expect, type Page, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, signIn, STUDIO_STAGE } from './helpers'
+import { barEntryIds, deleteAccounts, expectSaved, newEmail, openPanel, signIn, STUDIO_STAGE } from './helpers'
 
 /**
  * The rough edges left after the client's 11 Dec review (15 Dec): the
@@ -111,7 +111,11 @@ function overlaps(a: Box, b: Box) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
 
-const barTool = (page: Page, name: string) => page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name, exact: true })
+// "Pockets & buttons" is the Sewing pattern & pockets entry now (17 Dec), an advanced one.
+const barTool = (page: Page, name: string) =>
+  page
+    .getByRole('radiogroup', { name: 'Tools' })
+    .getByRole('radio', name === 'Pockets & buttons' ? { name: 'Sewing pattern & pockets, advanced', exact: true } : { name, exact: true })
 
 async function newTee({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
@@ -218,8 +222,9 @@ test.describe('on the client’s phone', () => {
 
     // The phone bar's order.
     const bar = await page.locator('[data-bar-scroller] [data-rail-entry]').evaluateAll((entries) => entries.map((entry) => entry.getAttribute('data-rail-entry')))
-    expect(bar).toEqual(['garment', 'cloth', 'draw', 'text', 'graphics', 'upload', 'trims', 'publish'])
-    expect(walked).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Pockets & buttons', 'Publish'])
+    expect(bar).toEqual(barEntryIds())
+    // Next walks the basic entries only (17 Dec): Upload goes to Publish.
+    expect(walked).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
   })
 
   test('the Publish panel has the panels’ bold title', async ({ page }) => {

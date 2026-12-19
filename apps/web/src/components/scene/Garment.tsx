@@ -518,7 +518,7 @@ export function SeatedForm({
   // What each print canvas last showed: the live frame's pixels and the tint and outline drawn over them.
   const lastPaint = useRef(new WeakMap<CanvasTexture, PaintedFrame>())
   // What the cloth was last given to print, so a drag's frames don't rebind it.
-  const boundInk = useRef<{ texture: CanvasTexture | null; meshes: Mesh[] } | null>(null)
+  const boundInk = useRef<{ texture: CanvasTexture | null; meshes: Mesh[]; printUv: boolean } | null>(null)
 
   // The model's shape map (`garment-shape-maps.ts`), by its garment and version.
   const shapeMap = shapeMapFor({ garmentId: inkDocument.garmentId, garmentVersion: inkDocument.garmentVersion })
@@ -682,6 +682,17 @@ export function SeatedForm({
       }
     }
 
+    // The overrides made new materials (a colour, fabric or Surface change,
+    // or the cloth detail), which carry no print shader: the print goes back
+    // on them now, in the same commit, so no frame shows the cloth bare. It
+    // was bound only when the print itself changed, so the design vanished
+    // from the 3D garment until the next stroke or a reload (client, 19 Dec).
+    const bound = boundInk.current
+
+    if (bound && bound.meshes === meshes) {
+      bindInkMap({ meshes, inkMap: bound.texture, printUv: bound.printUv })
+    }
+
     // Sheer cloth shows the body behind it, not its own inside (`sheer-depth.ts`).
     syncSheerDepth({ meshes, scene: stage })
 
@@ -843,13 +854,15 @@ export function SeatedForm({
 
       // A drag's frames keep the same texture: binding it again only makes
       // every cloth material check its program each frame.
-      if (!draft || boundInk.current?.texture !== inkMap || boundInk.current.meshes !== meshes) {
+      const printUv = Boolean(inkDocument.panelUv)
+
+      if (!draft || boundInk.current?.texture !== inkMap || boundInk.current.meshes !== meshes || boundInk.current.printUv !== printUv) {
         bindInkMap({
           meshes,
           inkMap,
-          printUv: Boolean(inkDocument.panelUv),
+          printUv,
         })
-        boundInk.current = { texture: inkMap, meshes }
+        boundInk.current = { texture: inkMap, meshes, printUv }
       }
 
       if (!inFrame) {
@@ -916,7 +929,13 @@ export function SeatedForm({
       atlasRef.current = null
       draftRef.current?.dispose()
       draftRef.current = null
-      boundInk.current = null
+
+      // Only what was bound to these meshes: a new drape's meshes (Pattern
+      // mode) are bound before this runs, and forgetting theirs left the
+      // next Surface or colour change nothing to print again (19 Dec).
+      if (boundInk.current?.meshes === meshes) {
+        boundInk.current = null
+      }
 
       const disposed = new Set<Material>()
 

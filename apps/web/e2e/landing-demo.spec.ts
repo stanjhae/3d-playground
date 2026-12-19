@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { createCrossFlameDemoDocument } from '../src/lib/cross-flame-demo'
 import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
+import { LANDING_DEMO_SKIP, landingDemoOn } from './helpers'
 
 /**
  * The landing demo after the founder's feedback (17 Nov): ink reaches the
@@ -13,6 +14,9 @@ import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
  * hand turn shows. The mouse tests skip the touch projects, and the touch
  * tests the desktop one.
  */
+
+// The Live Demo is off on beta and in the default run (client review, 17 Dec).
+test.skip(!landingDemoOn(), LANDING_DEMO_SKIP)
 
 type HandoffLayer = {
   id: string

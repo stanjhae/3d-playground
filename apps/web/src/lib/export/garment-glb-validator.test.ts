@@ -5,7 +5,8 @@ import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshStandardMate
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { dressTrims } from '../../components/scene/PatternTrims'
-import { applyDesignOverrides } from '../apply-overrides'
+import { bindInkMap } from '../apply-ink'
+import { applyDesignOverrides, applyLiveOverrides, captureMeshMaterials } from '../apply-overrides'
 import { type DrapeMessage, type DrapedMesh, runDrapeJob } from '../cloth/drape-job'
 import type { PanelId } from '../design-document'
 import type { CanonicalPattern, PatternTrims } from '../pattern/pattern-document'
@@ -135,9 +136,7 @@ function print(root: Group) {
 
     object.geometry.setAttribute('inkUv', uv1)
 
-    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-      material.userData.inkMap = new Texture()
-    }
+    bindInkMap({ meshes: [object], inkMap: new Texture(), printUv: true })
   })
 }
 
@@ -348,5 +347,35 @@ describe('GLB export, checked by the Khronos glTF Validator', () => {
     expect(report.issues.messages.filter((message) => message.severity === 0)).toEqual([])
     const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + new DataView(glb.buffer).getUint32(12, true))))
     expect(Object.keys(json.meshes[0].primitives[0].attributes).sort()).toEqual(['POSITION', 'TEXCOORD_0', 'TEXCOORD_1'])
+  })
+
+  test('a print bound again after a colour change rebuilt the cloth is baked into the 3D model', async () => {
+    // Client, 19 Dec: the print's binding now lives beside the material
+    // (`inkMapOf`), not in its `userData`; the export reads it from there.
+    const glbOf = async ({ rebind }: { rebind: boolean }) => {
+      const geometry = new BufferGeometry()
+      geometry.setAttribute('position', new BufferAttribute(Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3))
+      geometry.setAttribute('uv', new BufferAttribute(Float32Array.from([0, 0, 1, 0, 0, 1]), 2))
+      geometry.setAttribute('uv1', new BufferAttribute(Float32Array.from([0, 0, 1, 0, 0, 1]), 2))
+      const mesh = new Mesh(geometry, new MeshStandardMaterial({ color: '#ffffff' }))
+      mesh.name = 'body'
+      const baseMaterials = captureMeshMaterials({ root: mesh })
+      bindInkMap({ meshes: [mesh], inkMap: new Texture(), printUv: true })
+      applyLiveOverrides({ meshes: [mesh], baseMaterials, overrides: [{ meshName: 'body', color: '#1f2a44' }], animate: false })
+
+      if (rebind) {
+        bindInkMap({ meshes: [mesh], inkMap: new Texture(), printUv: true })
+      }
+
+      const glb = new Uint8Array(await garmentGlb({ meshes: [mesh], atlas: new FakeCanvas() as unknown as HTMLCanvasElement }))
+      return JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + new DataView(glb.buffer).getUint32(12, true))))
+    }
+
+    const printed = await glbOf({ rebind: true })
+    expect(printed.materials[0].pbrMetallicRoughness.baseColorTexture).toBeDefined()
+    expect(Object.keys(printed.meshes[0].primitives[0].attributes)).toContain('TEXCOORD_1')
+    // Not bound again, the rebuilt cloth has no print, and none is baked.
+    const plain = await glbOf({ rebind: false })
+    expect(plain.materials[0].pbrMetallicRoughness.baseColorTexture).toBeUndefined()
   })
 })

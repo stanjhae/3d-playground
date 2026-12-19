@@ -122,3 +122,12 @@ describe('placeTextPrompt (client clip 3, 11 Dec)', () => {
     expect(placeTextPrompt({ touch: false, hasWord: true, miss: 'held' })).toBe('That was held, so the text was not placed. Click and let go to place it.')
   })
 })
+
+describe('Pockets & buttons', () => {
+  it('a press on a print never takes it: the trim tool owns the press, or the garment turns', () => {
+    for (const pointerType of ['mouse', 'touch']) {
+      expect(surfaceGesture({ designTool: 'trims', wordArmed: false, hitsLayer: true, rotatingView: false, pointerType })).toBe('none')
+      expect(surfaceGesture({ designTool: 'trims', wordArmed: true, hitsLayer: false, rotatingView: false, pointerType })).toBe('none')
+    }
+  })
+})

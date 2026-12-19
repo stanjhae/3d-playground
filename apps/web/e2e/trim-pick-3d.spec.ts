@@ -1,15 +1,17 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, type TestInfo, test } from '@playwright/test'
 
-import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, signIn, stageStill, STUDIO_STAGE } from './helpers'
+import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, signIn, stageStill } from './helpers'
 
 /**
- * Picking a pocket, button or zip by a tap on the 3D garment (beta check,
- * 13 Dec: they could be picked only on the flat side, though the hint
- * says "Pick a pocket, button or zip on the garment"). A tap picks it, so
- * its corner handles and the panel's controls show; a tap on bare cloth
- * lets go; a drag that starts on one turns the garment and neither picks
- * nor moves it. By finger on a 392 px phone (`chromium-touch`) and by
- * mouse at laptop width (`chromium`).
+ * Pockets and buttons on the 3D garment (client review, 19 Dec: "they can
+ * be resized but not moved", the graphic underneath was grabbed instead).
+ * With Pockets & buttons open, a press on a trim picks it and a drag moves
+ * it across the garment; a print beneath is never picked, and the garment
+ * doesn't turn. A tap on bare cloth lets go; a drag there, or two fingers,
+ * still turn the garment. "Mirror as a pair" makes a twin across the
+ * centre front that moves with it; a button's row control lays out evenly
+ * spaced buttons down the placket. By finger on a 392 px phone
+ * (`chromium-touch`) and by mouse at laptop width (`chromium`).
  */
 
 test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
@@ -20,16 +22,21 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
-type Saved = { id: string; panel: string; x: number; y: number }
+type Saved = { id: string; panel: string; x: number; y: number; w?: number; h?: number }
+type Point = { x: number; y: number }
 
-async function savedTrims({ page }: { page: Page }): Promise<Saved[]> {
+const touch = (testInfo: TestInfo) => testInfo.project.name === 'chromium-touch'
+
+async function saved({ page }: { page: Page }): Promise<{ pockets: Saved[]; buttons: Saved[]; image: { x: number; y: number; scale: number } | null }> {
   await expectSaved({ page })
   const designId = new URL(page.url()).searchParams.get('cloud')!
   return page.evaluate(async (id) => {
     const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
     const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
-    const trims = (await response.json()).head?.content?.trims ?? {}
-    return [...(trims.pockets ?? []), ...(trims.buttons ?? []), ...(trims.fittings ?? [])]
+    const content = (await response.json()).head?.content ?? {}
+    const trims = content.trims ?? {}
+    const image = (content.panels?.front?.layers ?? []).find((layer: { kind: string }) => layer.kind === 'image') ?? null
+    return { pockets: trims.pockets ?? [], buttons: trims.buttons ?? [], image: image && { x: image.x, y: image.y, scale: image.scale } }
   }, designId)
 }
 
@@ -37,167 +44,174 @@ const settings = (page: Page) => page.getByTestId('garment-trim-tools')
 const handles = (page: Page) => page.locator('[data-resize-handle]:visible')
 const said = (page: Page) => page.locator('p.sr-only[role="status"]')
 
-/** Where a trim's middle is on the 3D garment, on screen. */
-async function onScreen({ page, trim }: { page: Page; trim: Saved }) {
-  const at = await clothPoint({ page, panel: trim.panel, x: trim.x, y: trim.y })
-  expect(at, `${trim.id} is in view`).not.toBeNull()
-  return { x: at!.x, y: at!.y }
+async function press({ testInfo, locator }: { testInfo: TestInfo; locator: Locator }) {
+  if (touch(testInfo)) {
+    await locator.tap()
+  } else {
+    await locator.click()
+  }
 }
 
-/** A spot on the front's bare cloth as far as can be from these points and from any corner handle. */
-async function bareCloth({ page, avoid }: { page: Page; avoid: { x: number; y: number }[] }) {
-  const corners = await handles(page).evaluateAll((each) =>
-    each.map((element) => {
-      const rect = element.getBoundingClientRect()
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
-    }),
-  )
-  const away = [...avoid, ...corners]
-  let best: { x: number; y: number; clear: number } | null = null
-
-  // The upper chest's far side too: the button goes down and the pocket sits low, so it stays
-  // 55 px or more clear. Without it the best spot was 37-40 px off, as the 3D framing
-  // settled a few pixels either way (CI, 14 Dec).
-  for (const [x, y] of [[0.2, 0.25], [0.8, 0.25], [0.5, 0.15], [0.2, 0.5], [0.8, 0.5], [0.5, 0.35], [0.2, 0.75], [0.3, 0.85]] as const) {
-    const at = await clothPoint({ page, panel: 'front', x, y })
-
-    if (!at) continue
-    const clear = Math.min(...away.map((point) => Math.hypot(point.x - at.x, point.y - at.y)))
-    if (!best || clear > best.clear) best = { x: at.x, y: at.y, clear }
+async function tapAt({ page, testInfo, at }: { page: Page; testInfo: TestInfo; at: Point }) {
+  if (touch(testInfo)) {
+    await (await fingers({ page })).tap(at)
+  } else {
+    await page.mouse.click(at.x, at.y)
   }
-
-  expect(best!.clear, 'a bare spot clear of the trims').toBeGreaterThan(40)
-  return { x: best!.x, y: best!.y }
 }
 
-/** Adds a trim by Enter on its Add button (it goes on the chest, picked), and returns it as saved. */
-async function addByKey({ page, name }: { page: Page; name: string }) {
-  const before = new Set((await savedTrims({ page })).map((each) => each.id))
-  await page.getByTestId('garment-trims').getByRole('button', { name }).focus()
-  await page.keyboard.press('Enter')
-  await expect.poll(async () => (await savedTrims({ page })).length, { timeout: 30_000 }).toBe(before.size + 1)
-  return (await savedTrims({ page })).find((each) => !before.has(each.id))!
-}
-
-test('a finger tap on a pocket or button on the 3D garment picks it; bare cloth lets go; a drag turns the garment', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium-touch', 'The phone')
-  test.setTimeout(240_000)
-  await page.setViewportSize({ width: 392, height: 850 })
-  const email = newEmail({ label: 'touch-trim-pick' })
-  emails.push(email)
-  await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
-  await expect(page).toHaveURL(/\/create\?cloud=/)
-  await chooseTool({ page, tool: 'Pockets & buttons' })
-
-  // A button, taken down off the chest on the flat side, then a pocket on the chest.
-  const flat = page.getByRole('radio', { name: 'Flat view' })
-
-  if (await flat.isVisible()) {
-    await flat.tap()
+async function drag({ page, testInfo, from, to }: { page: Page; testInfo: TestInfo; from: Point; to: Point }) {
+  if (touch(testInfo)) {
+    await (await fingers({ page })).swipe([{ from, to }], 14)
+    return
   }
 
-  const placed = await addByKey({ page, name: 'Add button' })
-  await expect(page.locator(`[data-garment-trim="${placed.id}"]`)).toBeFocused()
-
-  for (let step = 0; step < 12; step += 1) {
-    await page.keyboard.press('Shift+ArrowDown')
-  }
-
-  await expect.poll(async () => (await savedTrims({ page })).find((each) => each.id === placed.id)!.y, { timeout: 30_000 }).toBeLessThan(placed.y - 0.1)
-  const pocket = await addByKey({ page, name: 'Add pocket' })
-  const button = (await savedTrims({ page })).find((each) => each.id === placed.id)!
-  await page.keyboard.press('Escape')
-  await expect(settings(page)).toHaveCount(0)
-
-  // The 3D garment, from the front.
-  const garment = page.getByRole('radio', { name: '3D view' })
-
-  if (await garment.isVisible()) {
-    await garment.tap()
-  }
-
-  await page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Front' }).tap()
-  await stageStill({ page })
-  await expect(handles(page)).toHaveCount(0)
-  const touch = await fingers({ page })
-
-  // A finger a little off the button's middle still picks it: a small trim is a finger's width.
-  const buttonAt = await onScreen({ page, trim: button })
-  await touch.tap({ x: buttonAt.x + 12, y: buttonAt.y - 6 })
-  await expect(settings(page)).toHaveAttribute('aria-label', 'Button 1 settings')
-  await expect(said(page)).toHaveText('Button 1 selected.')
-  await expect.poll(() => handles(page).count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
-
-  // Bare cloth on the front, clear of both trims and of the button's handles: let go.
-  const pocketAt = await onScreen({ page, trim: pocket })
-  const bare = await bareCloth({ page, avoid: [buttonAt, pocketAt] })
-  await touch.tap(bare)
-  await expect(settings(page)).toHaveCount(0)
-  await expect(handles(page)).toHaveCount(0)
-
-  // The pocket.
-  await touch.tap(pocketAt)
-  await expect(settings(page)).toHaveAttribute('aria-label', 'Pocket 1 settings')
-  await expect(said(page)).toHaveText('Pocket 1 selected.')
-  await expect.poll(() => handles(page).count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
-  await page.getByRole('button', { name: 'Deselect' }).first().tap()
-  await expect(settings(page)).toHaveCount(0)
-
-  // A drag that starts on the pocket turns the garment: nothing picked, nothing moved.
-  const middleBefore = (await clothPoint({ page, panel: 'front', x: 0.5, y: 0.5 }))!
-  await touch.swipe([{ from: pocketAt, to: { x: pocketAt.x + 90, y: pocketAt.y } }], 12)
-  await stageStill({ page })
-  await expect(settings(page)).toHaveCount(0)
-  await expect(handles(page)).toHaveCount(0)
-  const middleAfter = await clothPoint({ page, panel: 'front', x: 0.5, y: 0.5 })
-  expect(middleAfter === null || Math.abs(middleAfter.x - middleBefore.x) > 8, 'the garment turned').toBe(true)
-  const after = (await savedTrims({ page })).find((each) => each.id === pocket.id)!
-  expect({ x: after.x, y: after.y }).toEqual({ x: pocket.x, y: pocket.y })
-})
-
-test('a click on a zip on the 3D garment picks it and shows its handles; a drag from it turns the garment', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium', 'Laptop width, by mouse')
-  test.setTimeout(180_000)
-  await page.setViewportSize({ width: 1366, height: 768 })
-  const email = newEmail({ label: 'trim-pick-3d' })
-  emails.push(email)
-  await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=/)
-  await chooseTool({ page, tool: 'Pockets & buttons' })
-  const zip = await addByKey({ page, name: 'Add zip' })
-  await page.getByRole('button', { name: 'Deselect' }).first().click()
-  await expect(settings(page)).toHaveCount(0)
-  await page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Front' }).click()
-  await stageStill({ page })
-  await expect(handles(page)).toHaveCount(0)
-
-  const at = await onScreen({ page, trim: zip })
-  await page.mouse.click(at.x, at.y)
-  await expect(settings(page)).toHaveAttribute('aria-label', 'Zip 1 settings')
-  await expect(said(page)).toHaveText('Zip 1 selected.')
-  await expect.poll(() => handles(page).count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
-
-  // Off the garment: let go.
-  const stage = (await page.locator(STUDIO_STAGE).boundingBox())!
-  await page.mouse.click(stage.x + 12, stage.y + stage.height - 12)
-  await expect(settings(page)).toHaveCount(0)
-
-  // A drag from the zip turns the garment and leaves it unpicked, where it was.
-  const middleBefore = (await clothPoint({ page, panel: 'front', x: 0.5, y: 0.5 }))!
-  await page.mouse.move(at.x, at.y)
+  await page.mouse.move(from.x, from.y)
   await page.mouse.down()
 
-  for (let step = 1; step <= 10; step += 1) {
-    await page.mouse.move(at.x + step * 12, at.y)
+  for (let step = 1; step <= 14; step += 1) {
+    await page.mouse.move(from.x + ((to.x - from.x) * step) / 14, from.y + ((to.y - from.y) * step) / 14)
   }
 
   await page.mouse.up()
+}
+
+/** Where a panel point is on the 3D garment, on screen. */
+async function onScreen({ page, at }: { page: Page; at: { panel: string; x: number; y: number } }) {
+  const point = await clothPoint({ page, panel: at.panel, x: at.x, y: at.y })
+  expect(point, `${at.panel} ${at.x.toFixed(2)}, ${at.y.toFixed(2)} is in view`).not.toBeNull()
+  return { x: point!.x, y: point!.y }
+}
+
+/** A point of bare front cloth that the stage itself gets (not the action bar riding beside the selection). */
+async function bareCloth({ page }: { page: Page }) {
+  for (const at of [{ x: 0.8, y: 0.85 }, { x: 0.2, y: 0.85 }, { x: 0.8, y: 0.3 }, { x: 0.2, y: 0.3 }]) {
+    const point = await clothPoint({ page, panel: 'front', ...at })
+
+    if (point && (await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', point))) {
+      return point
+    }
+  }
+
+  throw new Error('No bare front cloth in view')
+}
+
+async function start({ page, testInfo, label }: { page: Page; testInfo: TestInfo; label: string }) {
+  if (touch(testInfo)) {
+    await page.setViewportSize({ width: 392, height: 850 })
+  }
+
+  const email = newEmail({ label })
+  emails.push(email)
+  await signIn({ page, email })
+  await press({ testInfo, locator: page.getByRole('button', { name: 'Create a T-shirt' }) })
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+}
+
+async function garmentFront({ page, testInfo }: { page: Page; testInfo: TestInfo }) {
+  const garment = page.getByRole('radio', { name: '3D view' })
+
+  if (await garment.isVisible()) {
+    await press({ testInfo, locator: garment })
+  }
+
+  await press({ testInfo, locator: page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Front' }) })
   await stageStill({ page })
+}
+
+test('a pocket placed over a graphic is moved by dragging it on the 3D garment; the graphic stays and the garment does not turn', async ({ page }, testInfo) => {
+  test.skip(!['chromium', 'chromium-touch'].includes(testInfo.project.name), 'Phone and laptop')
+  test.setTimeout(300_000)
+  await start({ page, testInfo, label: 'trim-move-3d' })
+
+  // A graphic on the front, then a pocket put right on top of it.
+  await chooseTool({ page, tool: 'Graphics' })
+  await press({ testInfo, locator: page.locator('button[draggable="true"]').first() })
+  await expect.poll(async () => (await saved({ page })).image, { timeout: 30_000 }).not.toBeNull()
+  const image = (await saved({ page })).image!
+  await chooseTool({ page, tool: 'Pockets & buttons' })
+  await garmentFront({ page, testInfo })
+  await press({ testInfo, locator: page.getByTestId('garment-trims').getByRole('button', { name: /Add pocket|Add patch pocket/ }).first() })
+  const graphicAt = await onScreen({ page, at: { panel: 'front', x: image.x, y: image.y } })
+  await tapAt({ page, testInfo, at: graphicAt })
+  await expect.poll(async () => (await saved({ page })).pockets.length, { timeout: 30_000 }).toBe(1)
+  const pocket = (await saved({ page })).pockets[0]!
+  await stageStill({ page })
+
+  // Pressed and dragged down 60 px: the pocket moves, picked; the graphic stays; the garment holds still.
+  const middleBefore = (await clothPoint({ page, panel: 'front', x: 0.5, y: 0.9 }))!
+  const from = await onScreen({ page, at: pocket })
+  await drag({ page, testInfo, from, to: { x: from.x, y: from.y + 60 } })
+  await expect.poll(async () => (await saved({ page })).pockets[0]!.y, { timeout: 30_000 }).toBeLessThan(pocket.y - 0.04)
+  await expect(settings(page)).toHaveAttribute('aria-label', 'Pocket 1 settings')
+  await expect(said(page)).toHaveText(/Pocket 1 moved/)
+  const after = await saved({ page })
+  expect(after.image).toEqual(image)
+  const middleAfter = (await clothPoint({ page, panel: 'front', x: 0.5, y: 0.9 }))!
+  expect(Math.hypot(middleAfter.x - middleBefore.x, middleAfter.y - middleBefore.y), 'the garment held still').toBeLessThan(3)
+  // Its corner handles still resize it.
+  await expect.poll(() => handles(page).count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+
+  // A tap on bare cloth lets go; a drag there turns the garment.
+  const bare = await bareCloth({ page })
+  await tapAt({ page, testInfo, at: bare })
   await expect(settings(page)).toHaveCount(0)
-  const middleAfter = await clothPoint({ page, panel: 'front', x: 0.5, y: 0.5 })
-  expect(middleAfter === null || Math.abs(middleAfter.x - middleBefore.x) > 8, 'the garment turned').toBe(true)
-  const after = (await savedTrims({ page })).find((each) => each.id === zip.id)!
-  expect({ x: after.x, y: after.y }).toEqual({ x: zip.x, y: zip.y })
+  await drag({ page, testInfo, from: bare, to: { x: bare.x + 90, y: bare.y } })
+  await stageStill({ page })
+  const turned = await clothPoint({ page, panel: 'front', x: 0.5, y: 0.9 })
+  expect(turned === null || Math.abs(turned.x - middleAfter.x) > 8, 'the garment turned').toBe(true)
+  expect((await saved({ page })).pockets[0]!.y).toBe(after.pockets[0]!.y)
+})
+
+test('Mirror as a pair makes a twin across the centre front that moves with it; a button row is spaced evenly down the placket', async ({ page }, testInfo) => {
+  test.skip(!['chromium', 'chromium-touch'].includes(testInfo.project.name), 'Phone and laptop')
+  test.setTimeout(300_000)
+  await start({ page, testInfo, label: 'trim-pair-row' })
+  await chooseTool({ page, tool: 'Pockets & buttons' })
+  await garmentFront({ page, testInfo })
+
+  // A pocket on the left chest, then its twin.
+  await press({ testInfo, locator: page.getByTestId('garment-trims').getByRole('button', { name: /Add pocket|Add patch pocket/ }).first() })
+  await tapAt({ page, testInfo, at: await onScreen({ page, at: { panel: 'front', x: 0.32, y: 0.62 } }) })
+  await expect.poll(async () => (await saved({ page })).pockets.length, { timeout: 30_000 }).toBe(1)
+  await press({ testInfo, locator: page.getByRole('button', { name: 'Mirror Pocket 1 as a pair' }).first() })
+  await expect.poll(async () => (await saved({ page })).pockets.length, { timeout: 30_000 }).toBe(2)
+  const [one, two] = (await saved({ page })).pockets
+  expect(two!.x).toBeCloseTo(1 - one!.x, 3)
+  expect(two!.y).toBeCloseTo(one!.y, 3)
+
+  // Dragging one down moves both, still mirrored.
+  await stageStill({ page })
+  const from = await onScreen({ page, at: one! })
+  await drag({ page, testInfo, from, to: { x: from.x, y: from.y + 50 } })
+  await expect.poll(async () => (await saved({ page })).pockets[0]!.y, { timeout: 30_000 }).toBeLessThan(one!.y - 0.03)
+  const pair = (await saved({ page })).pockets
+  expect(pair[1]!.y).toBeCloseTo(pair[0]!.y, 3)
+  expect(pair[1]!.x).toBeCloseTo(1 - pair[0]!.x, 3)
+
+  // A button, and a row of three down the placket, evenly spaced; then four.
+  await press({ testInfo, locator: page.getByRole('button', { name: 'Deselect' }).first() })
+  const buttonsGroup = page.getByTestId('garment-trims').getByRole('button', { name: /^Buttons/ })
+
+  if ((await buttonsGroup.getAttribute('aria-expanded')) === 'false') {
+    await press({ testInfo, locator: buttonsGroup })
+  }
+
+  await press({ testInfo, locator: page.getByTestId('garment-trims').getByRole('button', { name: 'Add button' }) })
+  await tapAt({ page, testInfo, at: await onScreen({ page, at: { panel: 'front', x: 0.5, y: 0.5 } }) })
+  await expect.poll(async () => (await saved({ page })).buttons.length, { timeout: 30_000 }).toBe(1)
+  const more = page.getByRole('button', { name: 'More buttons in the row' })
+  await press({ testInfo, locator: more })
+  await expect.poll(async () => (await saved({ page })).buttons.length, { timeout: 30_000 }).toBe(2)
+  await press({ testInfo, locator: more })
+  await expect.poll(async () => (await saved({ page })).buttons.length, { timeout: 30_000 }).toBe(3)
+  await press({ testInfo, locator: more })
+  await expect.poll(async () => (await saved({ page })).buttons.length, { timeout: 30_000 }).toBe(4)
+  const row = (await saved({ page })).buttons
+  const xs = new Set(row.map((each) => each.x.toFixed(3)))
+  expect(xs.size, 'all on one placket line').toBe(1)
+  const ys = row.map((each) => each.y).sort((a, b) => b - a)
+  const gaps = ys.slice(1).map((y, index) => ys[index]! - y)
+  expect(Math.max(...gaps) - Math.min(...gaps), 'evenly spaced').toBeLessThan(0.005)
+  await expect(page.locator('output[aria-label="Buttons in the row"]')).toHaveText('4')
 })

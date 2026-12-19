@@ -13,6 +13,8 @@ import {
   startClothPaint,
 } from '../../lib/cloth-pointer'
 import { followClothDrag } from '../../lib/cloth-drag-follow'
+import { snapToCentreLine } from '../../lib/selection-frame'
+import { clearSurfaceGuides, showSurfaceGuides } from '../../lib/selection-frame-store'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
 import { isTapStroke, placementMiss, surfaceGesture } from '../../lib/surface-gesture'
@@ -23,6 +25,7 @@ import { claimDrawingPointer, isOtherPointer } from '../../lib/pointer-owner'
 import { showsPaintPane } from '../../lib/create-steps'
 import { garmentCanPaint, partLabel } from '../../lib/garment-parts'
 import {
+  type LayerEdit,
   applyLayerEdit,
   hitPlaceableLayer,
   placedType,
@@ -64,6 +67,22 @@ let strokeTapPick: string | null = null
 let pendingPlace: { pointerId: number; x: number; y: number; /** The press's `timeStamp`. */ at: number; panel: PanelId; px: number; py: number } | null = null
 
 /** Places the waiting word if this release was a tap on the spot it was pressed. */
+/** Alt (Option) held on the last pointer move: a mark dragged on the cloth places freely, unsnapped. */
+let altHeld = false
+
+/**
+ * A mark dragged on the cloth, its centre pulled onto the centre front (or
+ * centre back) line when near it, with the line drawn on the garment while
+ * it holds (`CornerHandles`), as its flat side's drag snaps.
+ */
+function snapClothEdit(edit: LayerEdit): LayerEdit {
+  const layer = useEditorStore.getState().document.layers.find((entry) => entry.id === edit.layerId)
+  const panel = edit.panel ?? (layer && 'panel' in layer ? (layer.panel as string) : null)
+  const centred = !altHeld && (panel === 'front' || panel === 'back') ? snapToCentreLine({ x: edit.x }) : { x: edit.x, snapped: false }
+  showSurfaceGuides(centred.snapped ? { panel, xs: [0.5] } : {})
+  return centred.snapped ? { ...edit, x: centred.x } : edit
+}
+
 function finishPlacement(event: PointerEvent) {
   const pending = pendingPlace
 
@@ -199,6 +218,7 @@ export function SelectableMesh({
       }
 
       if (endClothDrag()) {
+        clearSurfaceGuides()
         endLayerEdit()
       }
 
@@ -212,6 +232,8 @@ export function SelectableMesh({
     // still ("Unable to preventDefault inside passive event listener"):
     // this listener does, while the cloth is being drawn on or a mark dragged.
     function holdPage(event: PointerEvent) {
+      altHeld = event.altKey
+
       if (!isOtherPointer({ pointerId: event.pointerId }) && (clothPaintActive() || clothDrag())) {
         event.preventDefault()
       }
@@ -372,7 +394,7 @@ export function SelectableMesh({
             start: event,
             // An undo or redo mid-drag ended the edit: the drag ends with it.
             alive: (drag) => useEditorStore.getState().activeLayerEdit?.layerId === drag.layerId,
-            onEdit: (edit) => useEditorStore.getState().moveLayerEdit({ edit }),
+            onEdit: (edit) => useEditorStore.getState().moveLayerEdit({ edit: snapClothEdit(edit) }),
           })
           return
         }
@@ -445,6 +467,7 @@ export function SelectableMesh({
         }
 
         if (endClothDrag()) {
+          clearSurfaceGuides()
           endLayerEdit()
           return
         }
@@ -459,6 +482,7 @@ export function SelectableMesh({
         }
 
         if (endClothDrag()) {
+          clearSurfaceGuides()
           endLayerEdit()
         }
 

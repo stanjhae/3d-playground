@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, STUDIO_STAGE, touchStroke } from './helpers'
+import { printSurvivesEveryChange } from './print-survives'
 
 /**
  * Touch input on a phone-sized and an iPad-sized Chromium (Q2): a finger
@@ -245,7 +246,8 @@ test('a phone studio has a one-row header and a bottom bar of every tool in desi
     rail.getByRole('radio', { name: 'Text', exact: true }),
     rail.getByRole('radio', { name: 'Graphics', exact: true }),
     rail.getByRole('radio', { name: 'Upload', exact: true }),
-    ...(process.env.VITE_FLP_TRIMS === 'false' ? [] : [rail.getByRole('radio', { name: 'Pockets & buttons', exact: true })]),
+    ...(process.env.VITE_FLP_SKETCH === 'false' ? [] : [rail.getByRole('radio', { name: 'Edit sketch, advanced', exact: true })]),
+    ...(process.env.VITE_FLP_TRIMS === 'false' ? [] : [rail.getByRole('radio', { name: 'Sewing pattern & pockets, advanced', exact: true })]),
     rail.getByRole('button', { name: 'Publish', exact: true }),
   ]
   const scroller = page.locator('[data-bar-scroller]')
@@ -347,11 +349,11 @@ test('a tablet takes the wide layout: the rail and panel at the left, the garmen
   // Flat sides start folded away below xl, with a clear way to show them.
   // A new design opens on Garment (Phase 2); the sides belong to Design.
   await chooseTool({ page, tool: 'Draw' })
-  const show = page.getByRole('button', { name: 'Show flat sides', exact: true })
-  await expect(show).toBeVisible()
+  const show = page.getByRole('button', { name: 'Flat 2D sides', exact: true })
+  await expect(show).toHaveAttribute('aria-pressed', 'false')
   await show.tap()
   await expect(panelCanvas({ page, panel: 'Front' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Hide flat sides', exact: true })).toBeVisible()
+  await expect(show).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('two fingers on the 3D garment resize the selected graphic', async ({ page }) => {
@@ -1137,7 +1139,7 @@ const TOOL_IDS: Record<string, string> = {
   Text: 'text',
   Graphics: 'graphics',
   Upload: 'upload',
-  'Pockets & buttons': 'trims',
+  'Sewing pattern & pockets': 'sewing',
   Publish: 'publish',
 }
 
@@ -1191,9 +1193,9 @@ test.describe('the guided first run (12 Dec)', () => {
       // Said aloud, and the panel opens at its title and its one line.
       await expect(page.getByRole('status').filter({ hasText: new RegExp(`^${name}\\. `) })).toHaveCount(1)
 
-      if (id === 'trims') {
+      if (id === 'sewing') {
         await expect(page.getByTestId('garment-trims')).toBeVisible()
-        await expect(page.locator('[data-tool-empty="trims"]')).toHaveText('Nothing sewn on yet. Press Add pocket to start.')
+        await expect(page.locator('[data-tool-empty="sewing"]')).toHaveText('Nothing sewn on yet. Press Add pocket to start.')
       } else {
         await expect(page.locator(`[data-tool-intro="${id}"]`).filter({ visible: true })).toHaveCount(1)
       }
@@ -1220,8 +1222,8 @@ test.describe('the guided first run (12 Dec)', () => {
       }
     }
 
-    // The phone bar's order, Upload included (15 Dec), Pockets & buttons only where trims are on.
-    expect(walked.filter((name) => name !== 'Pockets & buttons')).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
+    // The basic entries in the bar's order, Upload included (15 Dec); the advanced ones are skipped (17 Dec).
+    expect(walked).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
     expect(walked.at(-1)).toBe('Publish')
     await expect(page).toHaveURL(/step=share/)
     // Publish is the last: no Next, and the publish panel is there.
@@ -1305,7 +1307,7 @@ test.describe('a short phone (13 Dec)', () => {
     await expectSaved({ page })
 
     const tools = page.getByRole('radiogroup', { name: 'Tools' })
-    const names = ['Draw', 'Text', 'Graphics', 'Upload', 'Pockets & buttons']
+    const names = ['Draw', 'Text', 'Graphics', 'Upload', 'Sewing pattern & pockets, advanced']
     const shares: Record<string, { width: number; height: number }> = {}
 
     for (const name of names) {
@@ -1329,4 +1331,81 @@ test.describe('a short phone (13 Dec)', () => {
       expect(Math.abs(share.width - draw.width), `${name}: the same size as on Draw`).toBeLessThan(0.02)
     }
   })
+})
+
+// Client, 19 Dec, on a 392 px phone: the print vanished from the 3D garment
+// after a colour, fabric or Surface change (`print-survives.ts`).
+test('the print stays on the 3D garment through colour, fabric, every Surface and the Draw step', async ({ page }) => {
+  test.setTimeout(240_000)
+  await printSurvivesEveryChange({ page, emails, pattern: false })
+})
+
+test('the print stays on the 3D garment of a Pattern-mode design through the same changes', async ({ page }) => {
+  test.setTimeout(300_000)
+  await printSurvivesEveryChange({ page, emails, pattern: true })
+})
+
+/** Where the middle of the stage lands on the garment: which side, and where on it. */
+async function stageCentrePoint({ page }: { page: Page }) {
+  return page.locator(STUDIO_STAGE).evaluate((node) => {
+    type Probe = (clientX: number, clientY: number) => { panel: string; x: number; y: number } | null
+    const probe = (node as HTMLCanvasElement & { flvPanelPointAt?: Probe }).flvPanelPointAt
+    const rect = node.getBoundingClientRect()
+    return probe?.(rect.left + rect.width / 2, rect.top + rect.height * 0.45) ?? null
+  })
+}
+
+/** One finger dragged across the middle of the 3D stage, and whether the garment turned. */
+async function oneFingerTurns({ page }: { page: Page }) {
+  await stageStill({ page })
+  const before = await stageCentrePoint({ page })
+  expect(before, 'the garment is under the middle of the stage').not.toBeNull()
+  const stage = (await page.locator(STUDIO_STAGE).boundingBox())!
+  const y = stage.y + stage.height * 0.45
+  await (await fingers({ page })).swipe([{ from: { x: stage.x + stage.width * 0.3, y }, to: { x: stage.x + stage.width * 0.7, y } }], 16)
+  // The turn eases out for a while on a slow machine: wait for it to have moved, not to stop.
+  const moved = async () => {
+    const after = await stageCentrePoint({ page })
+    return before!.panel !== after?.panel || Math.abs(before!.x - after.x) > 0.05
+  }
+  return expect
+    .poll(moved, { timeout: 10_000, intervals: [250, 500] })
+    .toBe(true)
+    .then(() => true, () => false)
+}
+
+// Client, 19 Dec: with Draw remembered from an earlier visit, one finger never
+// turned the garment on the Garment step, nor in Draw with Rotate view on.
+// In Draw itself one finger still draws and two fingers turn (11 Dec).
+test('one finger turns the garment on the Garment step with Draw remembered, and in Draw with Rotate view on', async ({ page }) => {
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'touch-one-finger-turn' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await expectSaved({ page })
+  await chooseTool({ page, tool: 'Draw' })
+  await expect(page).toHaveURL(/step=design/)
+
+  // To Garment: Draw is still the remembered tool.
+  await openPanel({ page, name: 'Garment', tap: true })
+  await expect(page).toHaveURL(/step=select/)
+  await expect(page.locator(STUDIO_STAGE)).toBeVisible()
+  expect(await oneFingerTurns({ page }), 'one finger turns the garment on Garment').toBe(true)
+  await page.screenshot({ path: test.info().outputPath('garment-step-turned.png') })
+
+  // Back in Draw on the 3D garment, Rotate view on: one finger turns, and draws nothing.
+  await chooseTool({ page, tool: 'Draw' })
+  const garment = page.getByRole('radio', { name: '3D view' })
+
+  if (await garment.isVisible()) {
+    await garment.tap()
+  }
+
+  await page.getByRole('button', { name: 'Rotate view' }).tap()
+  await expect(page.getByRole('button', { name: 'Rotate view' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await oneFingerTurns({ page }), 'one finger turns the garment with Rotate view on').toBe(true)
+  await page.screenshot({ path: test.info().outputPath('rotate-view-turned.png') })
+  expect(await savedStrokes({ page })).toHaveLength(0)
 })

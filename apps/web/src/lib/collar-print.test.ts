@@ -1,7 +1,7 @@
 import { type Mesh, MeshStandardMaterial, Texture } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { bindInkMap } from './apply-ink'
+import { bindInkMap, inkMapOf } from './apply-ink'
 import { listMeshes } from './apply-overrides'
 import { createEmptyCanonicalDocument } from './canonical-document'
 import { type AtlasBuffer, rasterizeLayers } from './paint-atlas'
@@ -72,7 +72,7 @@ function inkUnder({ atlas, u, v }: { atlas: AtlasBuffer; u: number; v: number })
 
 /** How many surface samples show ink: only meshes bound to the ink map can. */
 function inkedSamples({ mesh, atlas }: { mesh: Mesh; atlas: AtlasBuffer }) {
-  if (!(mesh.material as MeshStandardMaterial).userData.inkMap) {
+  if (!inkMapOf({ material: mesh.material as MeshStandardMaterial })) {
     return 0
   }
 
@@ -95,19 +95,19 @@ describe('collar band and the front print (#165)', () => {
   test('a mark at the top of the front shows on the body, not on the collar', () => {
     expect(inkedSamples({ mesh: body, atlas })).toBeGreaterThan(0)
     expect(inkedSamples({ mesh: collar, atlas })).toBe(0)
-    expect((collar.material as MeshStandardMaterial).userData.inkMap).toBeNull()
+    expect(inkMapOf({ material: collar.material as MeshStandardMaterial })).toBeNull()
   })
 
   test('every other mesh keeps the print', () => {
     for (const mesh of meshes.filter((entry) => entry !== collar)) {
-      expect((mesh.material as MeshStandardMaterial).userData.inkMap).toBeInstanceOf(Texture)
+      expect(inkMapOf({ material: mesh.material as MeshStandardMaterial })).toBeInstanceOf(Texture)
     }
   })
 
   test('clearing the ink leaves the collar unprinted too', () => {
     bindInkMap({ meshes, inkMap: null })
-    expect((collar.material as MeshStandardMaterial).userData.inkMap).toBeNull()
+    expect(inkMapOf({ material: collar.material as MeshStandardMaterial })).toBeNull()
     bindInkMap({ meshes, inkMap: new Texture() })
-    expect((collar.material as MeshStandardMaterial).userData.inkMap).toBeNull()
+    expect(inkMapOf({ material: collar.material as MeshStandardMaterial })).toBeNull()
   })
 })
