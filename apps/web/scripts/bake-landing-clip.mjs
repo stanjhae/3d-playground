@@ -30,7 +30,7 @@ const { width, height, fps } = cut
 const MAX_SPEED = 4
 // Quality: tuned by eye on a 392 px phone and a laptop (screen content: flat
 // colour, sharp type, one moving garment). At these, AV1 and H.264 are each
-// about 1.2 MiB for 29 s and look alike (19 Dec); AV1 wins on size only at a
+// about 1.25 MiB for 29 s and look alike (19 Dec); AV1 wins on size only at a
 // lower quality, so raise TRAILER_AV1_CRF if the budget ever bites.
 const AV1_CRF = Number(process.env.TRAILER_AV1_CRF ?? 48)
 const H264_CRF = Number(process.env.TRAILER_H264_CRF ?? 30)

@@ -16,24 +16,36 @@
    "front": {
     "layers": [
      {
-      "id": "mark-b01ebdbf-413c-47cf-bdfe-3df991b05deb",
+      "id": "mark-2ee58f8c-e8aa-4652-af9b-acf0c7aae5a5",
       "kind": "image",
       "visible": true,
       "opacity": 1,
       "x": 0.35,
-      "y": 0.35,
+      "y": 0.2,
       "scale": 0.28,
       "rotation": 0,
       "assetId": "asset_lib_paisley",
       "aspect": 1
      },
      {
-      "id": "mark-5740bca6-56ab-4cc6-8e39-f5d8248f4bec",
+      "id": "mark-dabd97ec-9207-487b-a5a2-c5314c5b5f04",
       "kind": "image",
       "visible": true,
       "opacity": 1,
       "x": 0.65,
-      "y": 0.6,
+      "y": 0.2,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_paisley",
+      "aspect": 1
+     },
+     {
+      "id": "mark-edbe2ee2-a93b-4ee4-b660-8c7f37845847",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.36,
       "scale": 0.28,
       "rotation": 0,
       "assetId": "asset_lib_paisley",

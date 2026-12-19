@@ -1,6 +1,6 @@
 {
  "title": "Harbour Check",
- "garment": "Zip jacket",
+ "garment": "Bomber jacket",
  "document": {
   "base": {
    "kind": "check",
@@ -10,17 +10,30 @@
    ],
    "period": 0.08
   },
+  "trims": {
+   "fittings": [
+    {
+     "w": 602,
+     "x": 0.5028,
+     "y": 0.4356,
+     "id": "zip-1",
+     "kind": "zip",
+     "color": "#5b6340",
+     "panel": "front"
+    }
+   ]
+  },
   "panels": {
    "back": {
     "layers": [
      {
-      "id": "word-05abba11-0ab2-455c-a219-a4d0f89e24ed",
+      "id": "word-906f9006-b4ad-4a6b-bd14-56608d942c3b",
       "kind": "text",
       "visible": true,
       "opacity": 1,
       "x": 0.5,
       "y": 0.35,
-      "scale": 0.06756581439444519,
+      "scale": 0.07,
       "rotation": 0,
       "content": "HARBOUR",
       "face": "slab",
@@ -34,7 +47,7 @@
    "front": {
     "layers": [
      {
-      "id": "mark-83b85279-0f5c-4a79-96f2-339a554165eb",
+      "id": "mark-ba5c0558-e6a5-4f88-aaff-c29aede31c9c",
       "kind": "image",
       "visible": true,
       "opacity": 1,
@@ -52,7 +65,7 @@
    }
   },
   "template": {
-   "id": "coat",
+   "id": "bomber",
    "version": 1
   },
   "schemaVersion": 2

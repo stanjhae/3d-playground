@@ -67,6 +67,13 @@ describe('the hero without the demo', () => {
     expect(html).not.toContain(LANDING_COPY.hero.tryIt)
   })
 
+  it('draws the poster in its place, with no entrance, so its first paint is the page’s largest (LCP)', () => {
+    const column = /<div class="([^"]*)" data-hero-trailer-column/.exec(html)
+
+    expect(column).not.toBeNull()
+    expect(column![1]).not.toContain('flv-rise')
+  })
+
   it('has the studio strip, one picture per capability', () => {
     const items = studioStripItems({ trims: true, sketch: false })
 

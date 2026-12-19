@@ -168,7 +168,13 @@ function TrailerHero({ mode }: { mode: LandingMode }) {
         <HeroTitle />
         <p className="flv-rise flv-d4 max-w-xl font-body text-lg text-pretty text-flv-muted sm:text-xl">{hero.lead}</p>
       </div>
-      <div className="flv-rise flv-d3 relative lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:self-start">
+      {/*
+        No entrance here: the poster is the page's largest paint, so it is
+        drawn once, in its place. Rising, it was cut short by the fold when
+        first painted, and the live page's poster then counted as a new,
+        larger one (LCP 3.3 s at 392 px rather than 1.2 s; 19 Dec).
+      */}
+      <div className="relative lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:self-start" data-hero-trailer-column>
         <div aria-hidden className="flv-halo pointer-events-none absolute inset-[8%] -z-10 rounded-full" />
         <HeroTrailer mode={mode} />
       </div>

@@ -31,11 +31,17 @@ const scene = (page: Page) => page.getByRole('img', { name: /^3D preview: / })
 
 type Fixture = { title: string; garment: string; document: unknown }
 
-/** One editor store action (dev server only). */
+/** One editor store action (dev server only); `resizeSelected` sets the picked item's size. */
 function store({ page, action, args }: { page: Page; action: string; args: Record<string, unknown> }) {
   return page.evaluate(
     async ({ action, args }) => {
       const { useEditorStore } = await import('/src/lib/editor-store.ts')
+      const { selectedLayerId, updateLayer } = useEditorStore.getState()
+
+      if (action === 'resizeSelected') {
+        return updateLayer({ layerId: selectedLayerId!, patch: args })
+      }
+
       const state = useEditorStore.getState() as unknown as Record<string, (input: unknown) => unknown>
       return state[action]!(args)
     },
@@ -44,9 +50,11 @@ function store({ page, action, args }: { page: Page; action: string; args: Recor
 }
 
 type Step = { action: string; args: Record<string, unknown> }
-const text = (content: string, panel: string, x: number, y: number, face: string, color: string, scale = 1): Step[] => [
+/** Words as the Text tool adds them; `size` then sets their scale, as the Size slider does (they're fitted to the print area when added). */
+const text = (content: string, panel: string, x: number, y: number, face: string, color: string, size?: number): Step[] => [
   { action: 'setTextColor', args: { textColor: color } },
-  { action: 'addText', args: { content, panel, x, y, face, scale } },
+  { action: 'addText', args: { content, panel, x, y, face } },
+  ...(size ? [{ action: 'resizeSelected', args: { scale: size } }] : []),
 ]
 const graphic = (id: string, panel: string, x: number, y: number): Step => ({ action: 'addGraphic', args: { src: `/graphics/${id}.svg`, panel, x, y } })
 
@@ -59,7 +67,7 @@ const RECIPES: Record<string, { garment: string; steps: Step[] }> = {
       { action: 'setBasePattern', args: { patternId: 'stripe' } },
       { action: 'setBaseStyle', args: { colors: ['#1f2a44', '#f3efe6'] } },
       graphic('laurel', 'front', 0.5, 0.4),
-      ...text('SUNDAY CLUB', 'front', 0.5, 0.68, 'condensed', '#e0141f', 0.45),
+      ...text('SUNDAY CLUB', 'front', 0.53, 0.68, 'condensed', '#e0141f', 0.04),
       ...text('EST. 2026', 'back', 0.5, 0.3, 'slab', '#e0141f'),
     ],
   },
@@ -70,11 +78,11 @@ const RECIPES: Record<string, { garment: string; steps: Step[] }> = {
       graphic('rose', 'front', 0.38, 0.4),
       graphic('leaf-sprig', 'front', 0.62, 0.34),
       graphic('rose', 'back', 0.5, 0.4),
-      ...text('Night Garden', 'front', 0.5, 0.66, 'script', '#e8c4b8', 0.62),
+      ...text('Night Garden', 'front', 0.5, 0.66, 'script', '#e8c4b8', 0.045),
     ],
   },
   'harbour-check': {
-    garment: 'Zip jacket',
+    garment: 'Bomber jacket',
     steps: [
       { action: 'applyBaseColor', args: { color: '#2f4a6d' } },
       { action: 'setBasePattern', args: { patternId: 'check' } },
@@ -107,8 +115,8 @@ const RECIPES: Record<string, { garment: string; steps: Step[] }> = {
     steps: [
       { action: 'applyBaseColor', args: { color: '#6b1d2a' } },
       graphic('star-five', 'front', 0.5, 0.3),
-      ...text('26', 'front', 0.5, 0.66, 'display', '#f3efe6', 1.1),
-      ...text('26', 'back', 0.5, 0.5, 'display', '#f3efe6', 1.8),
+      ...text('26', 'front', 0.5, 0.66, 'display', '#f3efe6', 0.24),
+      ...text('26', 'back', 0.5, 0.5, 'display', '#f3efe6'),
     ],
   },
 }

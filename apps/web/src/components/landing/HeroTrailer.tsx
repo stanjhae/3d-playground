@@ -207,7 +207,10 @@ export function HeroTrailer({ mode }: { mode: LandingMode }) {
         {mode === 'live' ? (
           <video
             ref={video}
-            className={cn('absolute inset-0 size-full object-cover transition-opacity duration-300', { 'opacity-0': !shown })}
+            // A pixel inside the poster, whose first frame it is: at the same
+            // size it could measure a hair larger, and the page's largest
+            // paint would be the video's start, seconds later (LCP).
+            className={cn('absolute inset-x-0 top-px h-[calc(100%-1px)] w-full object-cover transition-opacity duration-300', { 'opacity-0': !shown })}
             width={HERO_TRAILER.width}
             height={HERO_TRAILER.height}
             muted

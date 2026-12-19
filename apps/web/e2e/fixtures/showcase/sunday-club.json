@@ -15,13 +15,13 @@
    "back": {
     "layers": [
      {
-      "id": "word-d95e7c68-037d-4c00-9c73-9668995c67a4",
+      "id": "word-281f1f5b-bf87-441e-bb2b-18378fc91bd1",
       "kind": "text",
       "visible": true,
       "opacity": 1,
       "x": 0.5,
       "y": 0.3,
-      "scale": 0.07030929133858269,
+      "scale": 0.07,
       "rotation": 0,
       "content": "EST. 2026",
       "face": "slab",
@@ -35,7 +35,7 @@
    "front": {
     "layers": [
      {
-      "id": "mark-c2df5e98-2de5-45a2-b92d-cd9650490a4f",
+      "id": "mark-3659f241-e064-49e0-9116-84e0394a8fc1",
       "kind": "image",
       "visible": true,
       "opacity": 1,
@@ -43,17 +43,17 @@
       "y": 0.4,
       "scale": 0.28,
       "rotation": 0,
-      "assetId": "asset_lib_mark-crest-laurel",
+      "assetId": "asset_lib_laurel",
       "aspect": 1
      },
      {
-      "id": "word-41f751ca-0992-4441-b8d3-238cd27c0091",
+      "id": "word-dec8a94f-45d1-4a47-98f4-9d874e3bc792",
       "kind": "text",
       "visible": true,
       "opacity": 1,
-      "x": 0.5,
+      "x": 0.53,
       "y": 0.68,
-      "scale": 0.06478965137962044,
+      "scale": 0.04,
       "rotation": 0,
       "content": "SUNDAY CLUB",
       "face": "condensed",

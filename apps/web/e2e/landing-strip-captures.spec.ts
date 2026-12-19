@@ -22,8 +22,6 @@ test.use({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 })
 
 const OUT = (id: string) => fileURLToPath(new URL(`../public/landing/studio-${id}.webp`, import.meta.url))
 const SIZE = { width: 320, height: 240 }
-/** The page's own Feedback tab, over the stage's edge: not part of the studio. */
-const HIDE = 'button[aria-haspopup="dialog"].rotate-180 { visibility: hidden !important; }'
 const scene = (page: Page) => page.getByRole('img', { name: /^3D preview: / })
 
 /** One editor store action (dev server only). */
@@ -46,6 +44,8 @@ async function letGo({ page }: { page: Page }) {
 
 /** A 4:3 picture of `target`, centred on it, `zoom` times tighter than its own box, as WebP. */
 async function bake({ page, id, target, zoom = 1, settle = 2_500 }: { page: Page; id: string; target: Locator; zoom?: number; settle?: number }) {
+  // The page's own Feedback tab sits over the stage's edge: not part of the studio.
+  await page.evaluate(() => document.querySelector<HTMLElement>('[data-feedback-button]')?.style.setProperty('display', 'none'))
   await target.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center' }))
   await page.waitForTimeout(settle)
   const box = (await target.boundingBox())!
@@ -56,7 +56,7 @@ async function bake({ page, id, target, zoom = 1, settle = 2_500 }: { page: Page
   // Playwright trims a clip to the window, which would then be stretched to 4:3.
   const view = page.viewportSize()!
   expect(clip.x >= 0 && clip.y >= 0 && clip.x + width <= view.width && clip.y + height <= view.height, `the ${id} picture is inside the window`).toBe(true)
-  const png = await page.screenshot({ clip, style: HIDE })
+  const png = await page.screenshot({ clip })
   const webp = await page.evaluate(
     async ({ data, size }) => {
       const raw = atob(data)

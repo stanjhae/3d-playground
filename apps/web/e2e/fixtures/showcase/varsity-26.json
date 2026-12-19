@@ -10,13 +10,13 @@
    "back": {
     "layers": [
      {
-      "id": "word-5c661934-f268-4792-8315-f6bd91862626",
+      "id": "word-fc1dc55a-b010-4906-87db-be1c5118fe92",
       "kind": "text",
       "visible": true,
       "opacity": 1,
       "x": 0.5,
       "y": 0.5,
-      "scale": 0.325785784012162,
+      "scale": 0.07,
       "rotation": 0,
       "content": "26",
       "face": "display",
@@ -30,37 +30,25 @@
    "front": {
     "layers": [
      {
-      "id": "mark-4f13bf39-24df-4e78-bc5c-059548c20b5f",
-      "kind": "image",
-      "visible": true,
-      "opacity": 1,
-      "x": 0.68,
-      "y": 0.74,
-      "scale": 0.28,
-      "rotation": 0,
-      "assetId": "asset_lib_mark-varsity-patch",
-      "aspect": 1
-     },
-     {
-      "id": "mark-370577ee-2737-448e-95b1-386c2fa5530e",
+      "id": "mark-2cc5c007-0607-40e4-8b8c-4248dab8d9d7",
       "kind": "image",
       "visible": true,
       "opacity": 1,
       "x": 0.5,
-      "y": 0.26,
+      "y": 0.3,
       "scale": 0.28,
       "rotation": 0,
       "assetId": "asset_lib_star-five",
       "aspect": 1
      },
      {
-      "id": "word-17123258-8e89-4590-b924-0fa815310125",
+      "id": "word-854f9178-d15e-4a62-a741-4dde60f453ee",
       "kind": "text",
       "visible": true,
       "opacity": 1,
       "x": 0.5,
-      "y": 0.52,
-      "scale": 0.3085052307692308,
+      "y": 0.66,
+      "scale": 0.24,
       "rotation": 0,
       "content": "26",
       "face": "display",

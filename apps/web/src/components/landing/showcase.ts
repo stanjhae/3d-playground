@@ -35,8 +35,8 @@ export const SHOWCASE_DESIGNS: readonly ShowcaseDesign[] = [
   {
     id: 'harbour-check',
     title: 'Harbour Check',
-    garment: 'Zip jacket',
-    alt: 'A blue and white check zip jacket with a navy anchor on the front',
+    garment: 'Bomber jacket',
+    alt: 'A blue and white check bomber jacket with a navy anchor on the front',
   },
   {
     id: 'ember-slip',

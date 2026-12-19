@@ -10,16 +10,16 @@
    "back": {
     "layers": [
      {
+      "id": "mark-8f822434-6ee6-4307-b05b-a915334c149c",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
       "x": 0.5,
       "y": 0.4,
-      "id": "mark-6558162a-4e98-484c-b7eb-b9f25961a9d3",
-      "kind": "image",
       "scale": 0.28,
-      "aspect": 1,
+      "rotation": 0,
       "assetId": "asset_lib_rose",
-      "opacity": 1,
-      "visible": true,
-      "rotation": 0
+      "aspect": 1
      }
     ]
    },
@@ -29,41 +29,41 @@
    "front": {
     "layers": [
      {
+      "id": "mark-0fc5c530-9157-4df1-8096-22da39023979",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
       "x": 0.38,
       "y": 0.4,
-      "id": "mark-05c86915-dff0-4f18-9193-09ef8a014ddc",
-      "kind": "image",
       "scale": 0.28,
-      "aspect": 1,
+      "rotation": 0,
       "assetId": "asset_lib_rose",
-      "opacity": 1,
-      "visible": true,
-      "rotation": 0
+      "aspect": 1
      },
      {
+      "id": "mark-479f2f1a-c845-4690-8e6b-dec3c069ce7c",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
       "x": 0.62,
       "y": 0.34,
-      "id": "mark-7739e56e-d296-4acc-a801-7196b691aeb2",
-      "kind": "image",
       "scale": 0.28,
-      "aspect": 1,
+      "rotation": 0,
       "assetId": "asset_lib_leaf-sprig",
-      "opacity": 1,
-      "visible": true,
-      "rotation": 0
+      "aspect": 1
      },
      {
+      "id": "word-5e075de8-e122-41c1-8e89-b3c8b1fa3f8d",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
       "x": 0.5,
       "y": 0.66,
-      "id": "word-a6e8f54d-29aa-4025-a3bb-b3e27856b7f2",
-      "face": "script",
-      "kind": "text",
-      "color": "#e8c4b8",
-      "scale": 0.076398,
+      "scale": 0.045,
+      "rotation": 0,
       "content": "Night Garden",
-      "opacity": 1,
-      "visible": true,
-      "rotation": 0
+      "face": "script",
+      "color": "#e8c4b8"
      }
     ]
    },
