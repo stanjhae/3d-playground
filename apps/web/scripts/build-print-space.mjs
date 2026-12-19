@@ -32,6 +32,7 @@ import draco3d from 'draco3dgltf'
 import { Matrix4, Vector3 } from 'three'
 
 import { TEMPLATE_IDS, resolveTemplate } from '../src/lib/template-manifest.ts'
+import { capTop, fitLine, sleeveFromBody, sleevesFollowBody } from './print-space-rules.mjs'
 
 const OUT = 'src/lib/print-space.gen.ts'
 // The models' hashes, for the test that each table is current; kept out of
@@ -349,6 +350,57 @@ function buildSpace({ manifest, triangles }) {
       ...(wraps && !sides.every(([left, right]) => (left === null) === (right === null) && (left === null || Math.abs(left + right) <= 0.0015))
         ? { seamRight: sides.map(([, right]) => right) }
         : {}),
+    }
+  }
+
+  // From coat @2 on (`print-space-rules.mjs`), each sleeve is phased from
+  // the body: its heights share the body's zero and its across meets the
+  // body's at the top of the shoulder. Older tables keep their own-middle
+  // sleeves, so designs on them draw exactly as before.
+  if (sleevesFollowBody({ templateId: manifest.id, version: manifest.version })) {
+    const inRegion = (region, { uvs }) => panelOf({ regions, u: (uvs[0][0] + uvs[1][0] + uvs[2][0]) / 3, v: (uvs[0][1] + uvs[1][1] + uvs[2][1]) / 3 }) === region
+    const front = regions.find((region) => region.id === 'front')
+    const torsoRegions = regions.filter(torso)
+    // The body's height in print space along the model's height, from the front's pieces.
+    const heights = []
+    for (const triangle of triangles) {
+      if (!inRegion(front, triangle)) continue
+      const island = islands.get(islandOf(triangle.uvs[0]))
+      triangle.positions.forEach((position, corner) => heights.push([position[1], triangle.uvs[corner][1] * metresPerUv + island.offset]))
+    }
+    const height = fitLine(heights)
+    const across = (region, u, v) => {
+      const { k, c } = panels[region.id]
+      const t = (v - region.uv.v0) / (region.uv.v1 - region.uv.v0)
+      const at = (values) => {
+        if (!values) return null
+        const index = Math.min(values.length - 1, Math.max(0, t * values.length - 0.5))
+        const below = Math.floor(index)
+        const above = Math.min(values.length - 1, below + 1)
+        return values[below] + (values[above] - values[below]) * (index - below)
+      }
+      return (at(k) ?? 1) * acrossRaw(region, u) + (at(c) ?? 0)
+    }
+    const bodyAcrossAt = (point) => {
+      let best = null
+      for (const triangle of triangles) {
+        const region = torsoRegions.find((candidate) => inRegion(candidate, triangle))
+        if (!region) continue
+        triangle.positions.forEach((position, corner) => {
+          const distance = Math.hypot(position[0] - point[0], position[1] - point[1], position[2] - point[2])
+          if (!best || distance < best.distance) best = { distance, region, uv: triangle.uvs[corner] }
+        })
+      }
+      return across(best.region, best.uv[0], best.uv[1])
+    }
+    for (const region of regions.filter((candidate) => !torso(candidate))) {
+      const cap = capTop({ triangles: triangles.filter((triangle) => inRegion(region, triangle)), metresPerUv })
+      const { offset, shift } = sleeveFromBody({ cap, metresPerUv, rawAcross: (u) => acrossRaw(region, u), bodyHeightAt: height.at, bodyAcrossAt })
+      const entry = panels[region.id]
+      entry.pieces = entry.pieces.map(([vMin, vMax]) => [vMin, vMax, round(offset, 4)])
+      entry.k = Array.from({ length: BANDS }, () => 1)
+      entry.c = Array.from({ length: BANDS }, () => round(shift, 4))
+      console.log(`  ${region.id}: cap top at ${(cap.point[1] * 100).toFixed(1)} cm on the model, ${(height.at(cap.point[1]) * 100).toFixed(1)} cm in print space; across shifted ${(shift * 100).toFixed(1)} cm`)
     }
   }
 
