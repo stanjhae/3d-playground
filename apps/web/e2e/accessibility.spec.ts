@@ -124,13 +124,9 @@ test('save, history, publishing and sharing work from the keyboard alone', async
   const email = newEmail({ label: 'keyboard' })
   emails.push(email)
   await signIn({ page, email })
-  await tabTo({ page, target: page.getByRole('link', { name: 'Create a design' }) })
-  await page.keyboard.press('Enter')
-  await tabTo({ page, target: page.locator('[data-garment-tile="tee"]') })
-  await page.keyboard.press('Enter')
-  // A draft: the first change below makes it a design in the account.
-  await expect(page).toHaveURL(/\/create\?.*garment=tee/)
-  await expect(page.locator('[data-studio-part="tools"]')).toBeVisible({ timeout: 30_000 })
+  // A saved blank tee, so version 1 is blank; `a11y-keyboard.spec.ts` starts a design by keyboard.
+  await createTee({ page, tool: null })
+  await expectSaved({ page })
 
   // An edit, saved with no pointer involved.
   // A radio group is one Tab stop; the arrow keys choose within it.

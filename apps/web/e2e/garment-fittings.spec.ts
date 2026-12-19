@@ -37,6 +37,10 @@ async function openGarment({ page, label, garment }: { page: Page; label: string
   emails.push(email)
   await signIn({ page, email })
   await createGarment({ page, garment })
+  // Opened straight on Design, so the flat side is measured where it stays.
+  const url = new URL(page.url())
+  url.searchParams.set('step', 'design')
+  await page.goto(url.toString())
   await chooseTool({ page, tool: 'Pockets & buttons' })
   const panel = page.getByTestId('garment-trims')
   await expect(panel).toBeVisible()
