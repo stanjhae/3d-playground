@@ -1,0 +1,62 @@
+{
+ "title": "Ember",
+ "garment": "Slip",
+ "document": {
+  "base": {
+   "kind": "solid",
+   "color": "#6b1d2a",
+   "fabric": "silk"
+  },
+  "panels": {
+   "back": {
+    "layers": [
+     {
+      "id": "mark-2a429ebb-4536-4566-ae8f-d6e189da9898",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.25,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_flame-burst",
+      "aspect": 1
+     }
+    ]
+   },
+   "front": {
+    "layers": [
+     {
+      "id": "mark-547f9a1a-5fda-4a3f-8249-0615ce92a02d",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.35,
+      "y": 0.2,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_flame-rise",
+      "aspect": 1
+     },
+     {
+      "id": "mark-5704012d-b35f-4f35-8c65-a4f2fde16469",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.65,
+      "y": 0.2,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_flame-rise",
+      "aspect": 1
+     }
+    ]
+   }
+  },
+  "template": {
+   "id": "slip",
+   "version": 2
+  },
+  "schemaVersion": 2
+ }
+}

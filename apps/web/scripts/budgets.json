@@ -6,5 +6,6 @@
   "editorFirstLoadKiB": 2048,
   "landingPictureKiB": 40,
   "landingClipKiB": 400,
-  "ciFrameCostP95Ms": 8
+  "ciFrameCostP95Ms": 8,
+  "landingTrailerKiB": 1400
 }

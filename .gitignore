@@ -39,6 +39,7 @@ backups/
 apps/web/.venv-dxf/
 /apps/web/landing-clip.webm
 /apps/web/landing-clip.json
+/apps/web/trailer-frames/
 
 # Sourced garment downloads and their prepared intermediates (docs/template-manifest.md)
 /.sourced-models/

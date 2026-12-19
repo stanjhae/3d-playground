@@ -1,0 +1,74 @@
+{
+ "title": "Sunday Club",
+ "garment": "Tee",
+ "document": {
+  "base": {
+   "kind": "stripes",
+   "colors": [
+    "#1f2a44",
+    "#f3efe6"
+   ],
+   "period": 0.08,
+   "angle": 0
+  },
+  "panels": {
+   "back": {
+    "layers": [
+     {
+      "id": "word-d95e7c68-037d-4c00-9c73-9668995c67a4",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.3,
+      "scale": 0.07030929133858269,
+      "rotation": 0,
+      "content": "EST. 2026",
+      "face": "slab",
+      "color": "#e0141f"
+     }
+    ]
+   },
+   "left": {
+    "layers": []
+   },
+   "front": {
+    "layers": [
+     {
+      "id": "mark-c2df5e98-2de5-45a2-b92d-cd9650490a4f",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.4,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_mark-crest-laurel",
+      "aspect": 1
+     },
+     {
+      "id": "word-41f751ca-0992-4441-b8d3-238cd27c0091",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.68,
+      "scale": 0.06478965137962044,
+      "rotation": 0,
+      "content": "SUNDAY CLUB",
+      "face": "condensed",
+      "color": "#e0141f"
+     }
+    ]
+   },
+   "right": {
+    "layers": []
+   }
+  },
+  "template": {
+   "id": "tee-crew-short",
+   "version": 7
+  },
+  "schemaVersion": 2
+ }
+}

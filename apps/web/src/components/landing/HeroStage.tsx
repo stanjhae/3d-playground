@@ -10,8 +10,11 @@ import { LANDING_TEE_COLOR, landingDemoDocument, useLandingDemoStore } from '../
 import { buttonClass } from '../ui/Button'
 import { HeroPoster } from './HeroPoster'
 import { addLandingGraphic } from './HeroToolDock'
+import { LANDING_DEMO } from './landing-flags'
 
-const LandingCloth = lazy(() => import('./LandingCloth'))
+// Built only with the Live Demo on (`VITE_FLP_LANDING_DEMO`): without it
+// nothing renders this stage, and the 3D tee's chunk isn't built at all.
+const LandingCloth = LANDING_DEMO ? lazy(() => import('./LandingCloth')) : () => null
 const COPY = LANDING_COPY.hero
 /** How long "Loading 3D…" may show before the still picture stays, with a note. */
 export const HERO_SCENE_TIMEOUT_MS = 15_000

@@ -67,6 +67,7 @@ async function capturePosthog(page: Page) {
 }
 
 test('the landing demo and Start creating reach PostHog', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
   const posthog = await capturePosthog(page)
   await page.goto('/')
   const dock = page.locator('[data-hero-dock]')
@@ -85,6 +86,19 @@ test('the landing demo and Start creating reach PostHog', async ({ page }) => {
   expect(posthog.named('viewed_demo')).toHaveLength(1)
   // Never the word typed.
   expect(JSON.stringify(posthog.sent)).not.toContain('Hello')
+})
+
+test('the landing and its Start creating reach PostHog without the demo', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_LANDING_DEMO === 'true', 'The trailer shows only with the landing demo off')
+  const posthog = await capturePosthog(page)
+  await page.goto('/')
+  await expect(page.locator('[data-hero-trailer]')).toBeVisible()
+  await page.locator('main').getByRole('link', { name: 'Start creating' }).first().click()
+  await expect(page).toHaveURL(/\/create/)
+
+  await expect.poll(() => posthog.named('landing_cta_clicked'), { timeout: 30_000 }).toEqual([expect.objectContaining({ source: 'hero' })])
+  expect(posthog.named('viewed_demo')).toHaveLength(1)
+  expect(posthog.named('landing_demo_used')).toEqual([])
 })
 
 test('Draw on the Orbit view reaches PostHog as draw_on_orbit', async ({ page }) => {

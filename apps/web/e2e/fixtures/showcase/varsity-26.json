@@ -1,0 +1,81 @@
+{
+ "title": "Varsity 26",
+ "garment": "Tee",
+ "document": {
+  "base": {
+   "kind": "solid",
+   "color": "#6b1d2a"
+  },
+  "panels": {
+   "back": {
+    "layers": [
+     {
+      "id": "word-5c661934-f268-4792-8315-f6bd91862626",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.5,
+      "scale": 0.325785784012162,
+      "rotation": 0,
+      "content": "26",
+      "face": "display",
+      "color": "#f3efe6"
+     }
+    ]
+   },
+   "left": {
+    "layers": []
+   },
+   "front": {
+    "layers": [
+     {
+      "id": "mark-4f13bf39-24df-4e78-bc5c-059548c20b5f",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.68,
+      "y": 0.74,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_mark-varsity-patch",
+      "aspect": 1
+     },
+     {
+      "id": "mark-370577ee-2737-448e-95b1-386c2fa5530e",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.26,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_star-five",
+      "aspect": 1
+     },
+     {
+      "id": "word-17123258-8e89-4590-b924-0fa815310125",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.52,
+      "scale": 0.3085052307692308,
+      "rotation": 0,
+      "content": "26",
+      "face": "display",
+      "color": "#f3efe6"
+     }
+    ]
+   },
+   "right": {
+    "layers": []
+   }
+  },
+  "template": {
+   "id": "tee-crew-short",
+   "version": 7
+  },
+  "schemaVersion": 2
+ }
+}

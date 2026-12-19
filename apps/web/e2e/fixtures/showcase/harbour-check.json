@@ -1,0 +1,60 @@
+{
+ "title": "Harbour Check",
+ "garment": "Zip jacket",
+ "document": {
+  "base": {
+   "kind": "check",
+   "colors": [
+    "#2f4a6d",
+    "#f3efe6"
+   ],
+   "period": 0.08
+  },
+  "panels": {
+   "back": {
+    "layers": [
+     {
+      "id": "word-05abba11-0ab2-455c-a219-a4d0f89e24ed",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.35,
+      "scale": 0.06756581439444519,
+      "rotation": 0,
+      "content": "HARBOUR",
+      "face": "slab",
+      "color": "#f3efe6"
+     }
+    ]
+   },
+   "left": {
+    "layers": []
+   },
+   "front": {
+    "layers": [
+     {
+      "id": "mark-83b85279-0f5c-4a79-96f2-339a554165eb",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.66,
+      "y": 0.34,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_anchor",
+      "aspect": 1
+     }
+    ]
+   },
+   "right": {
+    "layers": []
+   }
+  },
+  "template": {
+   "id": "coat",
+   "version": 1
+  },
+  "schemaVersion": 2
+ }
+}

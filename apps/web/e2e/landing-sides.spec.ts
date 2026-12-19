@@ -6,7 +6,10 @@ import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
  * The landing demo draws on the side it shows (founder review, 16 Nov):
  * pick Back and the ink lands on the back; pick Left and a graphic lands
  * on the wearer's left sleeve (render panel `right`); the caption follows.
+ * Only with the demo on (`VITE_FLP_LANDING_DEMO=true`).
  */
+
+test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
 
 test('the hero draws and drops on the side it shows', async ({ page }) => {
   await page.goto('/')

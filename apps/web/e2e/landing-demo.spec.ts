@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { createCrossFlameDemoDocument } from '../src/lib/cross-flame-demo'
+import { LANDING_COPY, LANDING_NAV } from '../src/lib/landing-copy'
+import { expectWcag } from './a11y'
 import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
 
 /**
@@ -12,7 +14,15 @@ import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
  * it), a graphic lands where it's dropped, and the pad follows the side a
  * hand turn shows. The mouse tests skip the touch projects, and the touch
  * tests the desktop one.
+ *
+ * The demo is off unless `VITE_FLP_LANDING_DEMO=true` (the trailer took its
+ * place, 19 Dec): its tests run only with it on, as
+ *   VITE_FLP_LANDING_DEMO=true pnpm e2e landing-demo landing-sides
+ * and the hero without it (the trailer, the strip, the header) is tested
+ * first, only with it off. Both on the desktop and touch projects.
  */
+
+const DEMO = process.env.VITE_FLP_LANDING_DEMO === 'true'
 
 type HandoffLayer = {
   id: string
@@ -97,7 +107,212 @@ async function handoffLayers(page: Page, link?: Locator) {
 
 const crowns = (layers: HandoffLayer[]) => layers.filter((layer) => layer.kind === 'graphic' && layer.src?.endsWith('logo-crown.svg'))
 
+test.describe('the hero without the demo: trailer, strip and header (client review, 19 Dec)', () => {
+  test.skip(DEMO, 'The trailer shows only with the landing demo off')
+
+  /** Every request the page makes for the trailer's video files. */
+  function watchVideo(page: Page) {
+    const asked: string[] = []
+    page.on('request', (request) => {
+      if (/\/landing\/trailer-.*\.mp4/.test(request.url())) asked.push(request.url())
+    })
+    return asked
+  }
+
+  test('the trailer replaces the demo: its poster first, then a muted, inline, looping video that plays by itself', async ({ page }) => {
+    const asked = watchVideo(page)
+    // The demo's heavy parts: its 3D tee and the tee's pictures. (Its small
+    // components are tree-shaken out of the production build with the flag
+    // off; the dev server serves every imported module, so they aren't counted.)
+    const demoFiles: string[] = []
+    page.on('request', (request) => {
+      if (/hero-tee-|LandingCloth/.test(request.url())) demoFiles.push(request.url())
+    })
+    await page.goto('/')
+    const trailer = page.locator('[data-hero-trailer]')
+    const poster = trailer.locator('[data-trailer-poster]')
+    const video = trailer.locator('video')
+
+    // The poster is the first paint: in the page from the start, high priority, never lazy.
+    await expect(poster).toBeVisible()
+    await expect(poster).toHaveAttribute('fetchpriority', 'high')
+    await expect.poll(() => poster.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+    await expect(trailer.locator('[data-trailer-caption]')).toHaveText(LANDING_COPY.trailer.captions.finished!)
+
+    // No demo: not drawn, not downloaded.
+    await expect(page.locator('[data-hero-dock]')).toHaveCount(0)
+    await expect(page.getByText(LANDING_COPY.hero.tryIt)).toHaveCount(0)
+    await expect(page.getByText('Drop a graphic')).toHaveCount(0)
+    expect(demoFiles).toEqual([])
+
+    // The video's bytes come once the page has loaded; it plays muted, inline and on a loop.
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.paused && element.currentTime > 0.3), { timeout: 30_000 }).toBe(true)
+    expect(asked.length).toBeGreaterThan(0)
+    expect(await video.evaluate((element: HTMLVideoElement) => ({ muted: element.muted, inline: element.playsInline, loop: element.loop, controls: element.controls }))).toEqual({
+      muted: true,
+      inline: true,
+      loop: true,
+      controls: false,
+    })
+    // The browser picked one of the two encodings.
+    expect(await video.evaluate((element: HTMLVideoElement) => element.currentSrc)).toMatch(/\/landing\/trailer-(av1|h264)\.mp4$/)
+  })
+
+  test('Pause is always on screen and holds the trailer until Play (WCAG 2.2.2)', async ({ page }) => {
+    await page.goto('/')
+    const trailer = page.locator('[data-hero-trailer]')
+    const video = trailer.locator('video')
+    const toggle = trailer.getByRole('button', { name: LANDING_COPY.trailer.pause })
+    await expect(toggle).toBeVisible({ timeout: 30_000 })
+
+    await toggle.click()
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true)
+    const at = await video.evaluate((element: HTMLVideoElement) => element.currentTime)
+    // Scrolled away and back, it stays paused.
+    await page.locator('#faq').scrollIntoViewIfNeeded()
+    await page.locator('#product').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(800)
+    expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true)
+    expect(await video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeCloseTo(at, 1)
+
+    await trailer.getByRole('button', { name: LANDING_COPY.trailer.play }).click()
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.paused)).toBe(true)
+    await expect(trailer.getByRole('button', { name: LANDING_COPY.trailer.pause })).toBeVisible()
+  })
+
+  test('under reduced motion it waits on its poster, and loads nothing until Play', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const asked = watchVideo(page)
+    await page.goto('/')
+    const trailer = page.locator('[data-hero-trailer]')
+    const video = trailer.locator('video')
+    const play = trailer.getByRole('button', { name: LANDING_COPY.trailer.play })
+    await expect(play).toBeVisible()
+    await page.waitForLoadState('load')
+    await page.waitForTimeout(2_500)
+
+    expect(asked).toEqual([])
+    expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true)
+
+    await play.click()
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.paused && element.currentTime > 0), { timeout: 30_000 }).toBe(true)
+    expect(asked.length).toBeGreaterThan(0)
+  })
+
+  test('the header: sections, FAQ, Sign in, then Sign up and Start creating', async ({ page, hasTouch }) => {
+    test.skip(hasTouch, 'The phone header is below')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+    const header = page.locator('header')
+    const order = await header.locator('a').evaluateAll((links) => links.map((link) => link.textContent?.trim() ?? '').filter(Boolean))
+    expect(order.slice(1)).toEqual([...LANDING_NAV.map((link) => link.label), 'Sign in', 'Sign up', 'Start creating'])
+    expect(LANDING_NAV.at(-1)!.label).toBe('FAQ')
+
+    // Sign up is as prominent as Start creating: the same height, a filled button.
+    const signUp = header.getByRole('link', { name: 'Sign up' })
+    const create = header.getByRole('link', { name: 'Start creating' })
+    const [up, go] = [(await signUp.boundingBox())!, (await create.boundingBox())!]
+    expect(Math.round(up.height)).toBe(Math.round(go.height))
+    expect(await signUp.evaluate((link) => getComputedStyle(link).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+
+    // The strip uses the space under the words at the left; the trailer is at the right.
+    const strip = (await page.locator('[data-studio-strip]').boundingBox())!
+    const trailer = (await page.locator('[data-hero-trailer]').boundingBox())!
+    expect(strip.x + strip.width).toBeLessThanOrEqual(trailer.x)
+
+    await signUp.click()
+    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fstudio$/)
+    await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible()
+  })
+
+  test('at 392 px: Sign up and Start creating in the bar, the rest in the menu, nothing wider than the screen', async ({ page }) => {
+    await page.setViewportSize({ width: 392, height: 851 })
+    await page.goto('/')
+    const header = page.locator('header')
+    await expect(header.getByRole('link', { name: 'Sign up' })).toBeVisible()
+    await expect(header.getByRole('link', { name: 'Start creating' })).toBeVisible()
+
+    for (const control of await header.locator('a:visible, button:visible').all()) {
+      const box = (await control.boundingBox())!
+      const home = (await control.getAttribute('href')) === '/'
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(392)
+      // The buttons are full-size targets; the logo home link at least WCAG 2.5.8's 24 px.
+      expect(box.height, (await control.textContent()) ?? '').toBeGreaterThanOrEqual(home ? 24 : 44)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392)
+
+    await header.getByRole('button', { name: 'Menu' }).click()
+    const menu = header.getByRole('navigation', { name: 'Site' }).last()
+    for (const link of LANDING_NAV) {
+      await expect(menu.getByRole('link', { name: link.label })).toBeVisible()
+    }
+    await expect(menu.getByRole('link', { name: 'Sign in' })).toBeVisible()
+
+    // The trailer sits under the headline, its pause button a full-size target.
+    const trailer = page.locator('[data-hero-trailer]')
+    await page.keyboard.press('Escape')
+    await trailer.scrollIntoViewIfNeeded()
+    const box = (await trailer.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(392)
+    expect(((await trailer.getByRole('button').boundingBox())!).height).toBeGreaterThanOrEqual(44)
+
+    // The hero's words wrap to the screen: a wide strip rail can't widen the column.
+    const lead = (await page.getByText(LANDING_COPY.hero.lead).boundingBox())!
+    expect(lead.x + lead.width).toBeLessThanOrEqual(392)
+  })
+
+  test('the strip shows one real capture per capability, lazily', async ({ page }) => {
+    await page.goto('/')
+    const strip = page.locator('[data-studio-strip]')
+    await expect(strip.getByRole('heading', { name: LANDING_COPY.strip.title })).toBeVisible()
+    await strip.scrollIntoViewIfNeeded()
+    const items = strip.locator('[data-strip-item]')
+    expect(await items.evaluateAll((list) => list.map((item) => item.getAttribute('data-strip-item')))).toEqual(
+      LANDING_COPY.strip.items.filter((item) => item.flag !== 'sketch' && (item.flag !== 'trims' || process.env.VITE_FLP_TRIMS === 'true')).map((item) => item.id),
+    )
+
+    for (const picture of await strip.locator('img').all()) {
+      await expect(picture).toHaveAttribute('loading', 'lazy')
+      await picture.scrollIntoViewIfNeeded()
+      await expect.poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(320)
+    }
+
+    await strip.getByRole('link', { name: 'Start creating' }).click()
+    await expect(page).toHaveURL(/\/create\?step=design/)
+  })
+
+  test('the showcase shows finished designs from the studio', async ({ page }) => {
+    await page.goto('/')
+    const showcase = page.locator('[data-showcase]')
+    await showcase.scrollIntoViewIfNeeded()
+    await expect(showcase.getByRole('heading', { name: LANDING_COPY.showcase.title })).toBeVisible()
+    const cards = showcase.locator('[data-showcase-design]')
+    expect(await cards.count()).toBeGreaterThanOrEqual(6)
+
+    // Cards turn into links once the showcase account's designs arrive: find each picture afresh.
+    for (let index = 0; index < (await showcase.locator('img').count()); index += 1) {
+      const picture = showcase.locator('img').nth(index)
+      await picture.scrollIntoViewIfNeeded()
+      await expect.poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(480)
+      expect(await picture.getAttribute('alt')).toBeTruthy()
+    }
+  })
+
+  test('the landing meets WCAG 2.2 AA with the trailer, playing and paused', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('[data-hero-trailer] video')).toBeAttached()
+    await page.locator('#faq details').evaluateAll((items) => items.forEach((item) => item.setAttribute('open', '')))
+    await expectWcag({ page, name: 'landing with the trailer' })
+    await page.locator('[data-trailer-toggle]').click()
+    await expectWcag({ page, name: 'landing, trailer paused' })
+  })
+})
+
 test.describe('typing a word and the studio strip (client feedback, 11 Dec)', () => {
+  test.skip(!DEMO, 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
+
   test('a word typed in the dock goes on the side in view, one a side, and into the studio', async ({ page }) => {
     const { dock } = await openHero(page)
     const field = dock.getByRole('textbox', { name: 'Type a word' })
@@ -125,7 +340,7 @@ test.describe('typing a word and the studio strip (client feedback, 11 Dec)', ()
     const strip = page.locator('[data-studio-strip]')
 
     await expect(strip.getByRole('heading', { name: 'This is a taste. In the studio:' })).toBeVisible()
-    for (const label of ['Brush, eraser and fill', 'Fabrics, stripes and check', 'Your own images']) {
+    for (const label of ['Brush, eraser and fill', 'Stripes, check and prints', 'Graphics, or your own images']) {
       await expect(strip.getByText(label)).toBeVisible()
     }
     await expect(strip.getByText(/^\d+ garments to start from$/)).toBeVisible()
@@ -144,24 +359,11 @@ test.describe('typing a word and the studio strip (client feedback, 11 Dec)', ()
     await expect(page).toHaveURL(/\/create\?step=design/)
     expect(crowns(layers)).toHaveLength(1)
   })
-
-  test('the How it works clip has no sound and stays still under reduced motion until Play', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/')
-    const clip = page.locator('[data-how-it-works-clip]')
-    const video = clip.locator('video')
-    await clip.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(1_500)
-
-    expect(await video.evaluate((element: HTMLVideoElement) => ({ muted: element.muted, paused: element.paused }))).toEqual({ muted: true, paused: true })
-    await clip.getByRole('button', { name: 'Play' }).click()
-    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.paused && element.currentTime > 0)).toBe(true)
-    await clip.getByRole('button', { name: 'Pause' }).click()
-    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true)
-  })
 })
 
 test.describe('with a mouse', () => {
+  test.skip(!DEMO, 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
+
   test.skip(({ hasTouch }) => hasTouch, 'Mouse journeys; the touch ones are below.')
 
   test('ink reaches the hem on the tee and the whole sleeve on the pad', async ({ page }) => {
@@ -461,6 +663,8 @@ const turnedBy = async (canvas: Locator, before: number) => {
 }
 
 test.describe('by touch', () => {
+  test.skip(!DEMO, 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
+
   test.skip(({ hasTouch }) => !hasTouch, 'Touch journeys; the mouse ones are above.')
 
   test('one finger turns the tee, a tap picks a logo and a long press moves it', async ({ page }) => {
