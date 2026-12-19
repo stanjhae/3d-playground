@@ -183,7 +183,10 @@ test('draw a piece, sew it to the front with ease, drape it, place it on the bod
   await expect(place.locator('select[name="place-piece"]')).toHaveValue('piece1')
   const chip = page.getByTestId('pattern-place-chip')
   const arm = place.locator('[data-zone="arm-left"]')
-  await chip.scrollIntoViewIfNeeded()
+  // Both ends of the drag on screen before either is measured.
+  await arm.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await expect(chip).toBeInViewport({ ratio: 1 })
+  await expect(arm).toBeInViewport({ ratio: 1 })
   const from = (await chip.boundingBox())!
   const to = (await arm.boundingBox())!
   before = await runs(page)

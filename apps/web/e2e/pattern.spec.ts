@@ -141,6 +141,7 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   // A reload loads the stored drape: nothing is simulated.
   await page.goto(`/create?cloud=${designId}&step=select`)
   await expectSaved({ page })
+  await openPatternPieces({ page })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await expect(drapeState(page)).toHaveAttribute('data-runs', '0')
 })
@@ -235,8 +236,7 @@ test('picking a fabric re-drapes the pattern in it and saves it on the pieces', 
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
+  await openPatternPieces({ page })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await expectSaved({ page })
   const runs = Number(await drapeState(page).getAttribute('data-runs'))

@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { drawSheet, encodePng, photograph, sketchOnPaper, tiltedView } from '../src/lib/capture/capture-fixtures'
 import { SKETCH_EXAMPLES } from '../src/lib/sketch/examples'
-import { openSketchStudio } from './garment-step'
+import { openPatternPieces, openSketchStudio } from './garment-step'
 import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
@@ -86,6 +86,7 @@ test('a photo of a tee drawn on the sketch sheet traces, reads as a tee and drap
 
   await studio.getByRole('button', { name: 'Make it 3D' }).click()
   await expect(page).toHaveURL(/\/create\?.*cloud=/, { timeout: 30_000 })
+  await openPatternPieces({ page })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
   await expectSaved({ page })
 

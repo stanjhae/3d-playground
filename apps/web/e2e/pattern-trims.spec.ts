@@ -162,6 +162,7 @@ test('add a pocket and a button to the tee, see them in 3D, and reload to find t
   // A reload brings them back, on the sheet and in 3D.
   await page.reload()
   await expectSaved({ page })
+  await openPatternPieces({ page })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await expect(page.getByTestId('pattern-editor').locator('[data-trim="pocket1"]')).toBeVisible()
   await expect(page.getByTestId('pattern-editor').locator('[data-trim="button1"]')).toBeVisible()

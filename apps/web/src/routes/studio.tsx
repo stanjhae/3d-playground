@@ -576,7 +576,7 @@ function NewDesign({ limitNote }: { limitNote: string | null }) {
                 clearLandingHandoff()
                 void loadDesignStart().then(({ startDesignFromGarment }) => startDesignFromGarment({ garmentId: garment.id, navigate }))
               }}
-              className="flv-panel flex min-h-24 w-full flex-col items-start justify-between gap-2 p-4 text-left transition-colors hover:border-flv-ink"
+              className="flv-panel flex min-h-24 w-full flex-col items-start gap-2 p-4 text-left transition-colors hover:border-flv-ink"
             >
               <span className="flex w-full justify-center rounded-xl bg-flv-soft py-3 text-flv-ink">
                 <GarmentPicture garmentId={garment.id} />
