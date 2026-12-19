@@ -76,7 +76,8 @@ describe('redrawing a design in place', () => {
     expect(interpretSketch({ sketch: tee, current: { id: 'vest', version: 1 } })).toMatchObject({ ok: true, template: { id: 'tee-crew-short' } })
   })
 
-  test('a top drawn over a dress opens as a top', () => {
-    expect(interpretSketch({ sketch: tee, current: { id: 'dress', version: 1 } })).toMatchObject({ ok: true, garmentId: 'tee' })
+  // Client, 18 Dec: once there is a garment, its kind holds whatever the length (`interpret.test.ts`, "a top stays a top").
+  test('a top-length outline drawn over a dress is a short dress, in place', () => {
+    expect(interpretSketch({ sketch: tee, current: { id: 'dress', version: 1 } })).toMatchObject({ ok: true, family: 'dress-sleeved', template: { id: 'dress' } })
   })
 })
