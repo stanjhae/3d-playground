@@ -513,7 +513,7 @@ type PanelName = 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve'
 export async function showPanels({ page }: { page: Page }) {
   const toggle = page.getByRole('radiogroup', { name: 'View', exact: true })
   // A tablet's wide layout starts with the flat sides folded away (11 Dec layout, below xl).
-  const showSides = page.getByRole('button', { name: 'Show flat sides', exact: true })
+  const showSides = page.getByRole('button', { name: 'Flat 2D sides', exact: true, pressed: false })
   // Whichever the layout shows first: the toggle, the button, or the panels themselves.
   await expect(toggle.or(showSides).or(panelCanvas({ page, panel: 'Front' })).first()).toBeVisible()
 
