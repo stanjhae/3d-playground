@@ -569,8 +569,6 @@ function NewDesign({ limitNote }: { limitNote: string | null }) {
             <button
               type="button"
               data-garment-tile={garment.id}
-              aria-label={garment.label}
-              aria-describedby={`garment-prints-${garment.id}`}
               onClick={() => {
                 // A tile is a blank garment: a home-page sketch still waiting would otherwise open on it.
                 clearLandingHandoff()
@@ -582,7 +580,7 @@ function NewDesign({ limitNote }: { limitNote: string | null }) {
                 <GarmentPicture garmentId={garment.id} />
               </span>
               <span className="font-display text-lg text-flv-ink">{garment.label}</span>
-              <span id={`garment-prints-${garment.id}`} className="font-body text-xs text-flv-muted">
+              <span className="font-body text-xs text-flv-muted">
                 Prints on: {printAreas({ garmentId: garment.id })}
               </span>
             </button>

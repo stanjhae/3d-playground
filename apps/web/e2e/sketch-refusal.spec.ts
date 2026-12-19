@@ -98,6 +98,8 @@ test('nothing is read while a point is held; a loop too big to take out by itsel
       [x, y],
     )
   const drag = async (index: number, to: [number, number]) => {
+    // The panel scrolls: the drawing on screen before either end is measured.
+    await surface.evaluate((node) => node.scrollIntoView({ block: 'end' }))
     const from = centre((await studio.locator(`[data-sketch-point="${index}"] > :last-child`).boundingBox())!)
     const target = await screen(...to)
     await page.mouse.move(from.x, from.y)

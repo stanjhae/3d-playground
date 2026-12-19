@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { openPatternPieces, saveDraft, tapTile } from './garment-step'
-import { chooseTool, cloudDesignCount, createTee, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
+import { chooseTool, cloudDesignCount, createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * The client review of 17 Dec, at desktop size: the Garment step is the
@@ -109,11 +109,13 @@ test('a pocket as a draft’s first change makes the design, and is still there 
   await expect(page.getByTestId('garment-trims-state')).toHaveText('No trims yet.')
   expect(await cloudDesignCount({ page })).toBe(0)
 
-  const front = panelCanvas({ page, panel: 'Front' })
-  await expect(front).toBeVisible()
+  const trims = page.getByTestId('garment-trims')
+  await trims.getByRole('button', { name: 'Add pocket' }).click()
+  await expect(trims.getByRole('button', { name: 'Click where it goes…' })).toHaveAttribute('aria-pressed', 'true')
+  // The layer over the front that takes the click, measured now that it waits for one: a draft's layout can still be settling.
+  const front = page.locator('[data-trims-layer="front"]')
   const box = (await front.boundingBox())!
-  await page.getByTestId('garment-trims').getByRole('button', { name: 'Add pocket' }).click()
-  await page.mouse.click(box.x + box.width * 0.65, box.y + box.height * 0.35)
+  await front.click({ position: { x: box.width * 0.65, y: box.height * 0.35 } })
   const pocket = page.locator('[data-garment-trim="pocket-1"]').first()
   await expect(pocket).toBeVisible()
 
