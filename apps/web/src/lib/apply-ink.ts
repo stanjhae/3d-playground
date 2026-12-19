@@ -177,6 +177,58 @@ export function inkMapOf({ material }: { material: Material }): Texture | null {
 export const INK_OVER = 'diffuseColor.rgb = diffuseColor.rgb * (1.0 - inkTexel.a) + inkTexel.rgb;'
 
 /**
+ * Only the outside of the cloth is printed (client, 17 Dec: through an open
+ * neck the back's print showed on its inside, mirrored). Every shipped model
+ * and every drape winds its cloth so the outside is the front face
+ * (`print-side.test.ts`). Sheer cloth does show its print from behind,
+ * fainter, as dyed chiffon does. The texel is premultiplied, so scaling all
+ * of it fades the ink. three.js draws sheer cloth's insides in a pass of
+ * their own with the winding flipped, so `gl_FrontFacing` is true there:
+ * `FLIP_SIDED` is what marks that pass.
+ */
+export const INK_INSIDE_SHEER = 0.4
+export const INK_SIDE = `#ifdef OPAQUE
+  if (!gl_FrontFacing) inkTexel = vec4(0.0);
+#elif defined(FLIP_SIDED)
+  inkTexel *= ${INK_INSIDE_SHEER.toFixed(2)};
+#endif`
+
+/** On sheer cloth, ink closes part of what it covers, so a print stays readable. No effect on opaque cloth (its alpha is 1). */
+export const INK_BODY = 'diffuseColor.a += (1.0 - diffuseColor.a) * inkTexel.a * 0.45;'
+
+/**
+ * The material define holding a cloth's thickness cue (`FabricLook.edge`):
+ * three.js makes it part of the program's key, so cloths without one keep
+ * the plain shader.
+ */
+export const CLOTH_EDGE_DEFINE = 'CLOTH_EDGE'
+
+/**
+ * How much of a sheer cloth's far side shows through its near one: less than
+ * the near side itself, so the garment is see-through without the crumple of
+ * its armholes, or the back's print, competing with the front.
+ */
+export const SHEER_INSIDE = 0.6
+
+/** The cloth as it turns out of view: a heavy one rolls into shade, a sheer one closes up. */
+function edgeCloth(shader: { fragmentShader: string }) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+#ifdef ${CLOTH_EDGE_DEFINE}
+{
+  float turned = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  #ifdef OPAQUE
+    diffuseColor.rgb *= 1.0 - ${CLOTH_EDGE_DEFINE} * turned * turned * turned;
+  #else
+    diffuseColor.a += (1.0 - diffuseColor.a) * ${CLOTH_EDGE_DEFINE} * turned * turned * turned;
+    #ifdef FLIP_SIDED
+      diffuseColor.a *= ${SHEER_INSIDE.toFixed(2)};
+    #endif
+  #endif
+}
+#endif`)
+}
+
+/**
  * White cloth, softly held below paper white (collaborator point 8, 6 Dec:
  * a white dress looked washed out, almost see-through). A colour at full
  * white sent every lit side of the cloth into the tone curve's shoulder,
@@ -210,6 +262,7 @@ export const ALBEDO_HOLD = `{
 
 /** The plain cloth shader: no print, its white still held. */
 function holdAlbedo(shader: { fragmentShader: string }) {
+  edgeCloth(shader)
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 ${ALBEDO_HOLD}`)
 }
@@ -341,14 +394,20 @@ varying vec2 vInkUv;`,
             ? `#include <map_fragment>
 if (vInkUv.x >= 0.0 && vInkUv.y >= 0.0) {
   vec4 inkTexel = texture2D(inkMap, vInkUv);
+  ${INK_SIDE}
   ${INK_OVER}
+  ${INK_BODY}
 }
 ${ALBEDO_HOLD}`
             : `#include <map_fragment>
 vec4 inkTexel = texture2D(inkMap, vInkUv);
+${INK_SIDE}
 ${INK_OVER}
+${INK_BODY}
 ${ALBEDO_HOLD}`,
         )
+
+        edgeCloth(shader)
 
         if (ao) {
           shadeClothAo(shader)

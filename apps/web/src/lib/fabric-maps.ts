@@ -33,27 +33,29 @@ export type FabricMapId = keyof typeof FABRIC_MAP_SRC
 
 /**
  * How many millimetres of cloth one tile of each map covers
- * (`fabric-scale.ts`), from the yarn, stitch or grain it draws
- * (scripts/build-fabric-maps.mjs, 128 texels a tile): denim's 3/1 wale is
- * 4 texels, so 32 wales of about 1.25 mm; canvas's and linen's yarn 4
- * texels, about 1 mm; corduroy's wale 8 texels, about 11 to the inch.
+ * (`fabric-scale.ts`), from what it draws (scripts/build-fabric-maps.mjs,
+ * 128 texels a tile). Each is a size the cloth is really made at, taken from
+ * the bold end where there is a choice, so it shows with the whole garment
+ * in view (client, 17 Dec): corduroy's wale is 6 mm (a four-wale cord),
+ * tweed's herringbone bands 12 mm, leather a pebbled grain of 2.5 mm, denim's
+ * and linen's slubs 1.5 mm wide and centimetres long.
  */
 export const FABRIC_MAP_TILE_MM: Record<FabricMapId, number> = {
   'cotton-weave': 16,
   'silk-shine': 64,
-  'wool-nap': 64,
-  'denim-twill': 40,
-  'leather-grain': 48,
-  'linen-slub': 32,
+  'wool-nap': 96,
+  'denim-twill': 80,
+  'leather-grain': 80,
+  'linen-slub': 96,
   'satin-sheen': 12,
-  'jersey-knit': 26,
+  'jersey-knit': 96,
   'chiffon-gauze': 8,
-  'canvas-duck': 32,
-  'velvet-pile': 120,
-  'corduroy-wale': 37,
-  'tweed-herringbone': 64,
+  'canvas-duck': 64,
+  'velvet-pile': 160,
+  'corduroy-wale': 96,
+  'tweed-herringbone': 96,
   'organza-net': 6,
-  'crepe-pebble': 16,
+  'crepe-pebble': 64,
   'vinyl-gloss': 48,
 }
 
