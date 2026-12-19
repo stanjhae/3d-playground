@@ -1,4 +1,4 @@
-import { BufferAttribute, DataTexture, MeshStandardMaterial, type Mesh, type Texture } from 'three'
+import { BufferAttribute, DataTexture, MeshStandardMaterial, type Material, type Mesh, type Texture } from 'three'
 
 function meshMaterials({ mesh }: { mesh: Mesh }) {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material]
@@ -149,6 +149,24 @@ function noInk() {
 type InkUniform = { value: Texture }
 
 /**
+ * What `bindInkMap` last installed on each material: its shader's key, the
+ * print's uniform, and the print itself. Kept here, not in `userData`: a
+ * material rebuilt from another (`toPhysicalMaterial`, `Material.clone`)
+ * copies `userData` through JSON but never the shader hook, so a rebuilt
+ * cloth believed itself printed and drew no print (client, 19 Dec: a
+ * fabric or Surface change wiped the design until a reload). A rebuilt
+ * material is a new key here, so it is bound afresh.
+ */
+type InkBinding = { key: string; uniform: InkUniform | null; map: Texture | null }
+
+const inkBindings = new WeakMap<Material, InkBinding>()
+
+/** The print `bindInkMap` last bound to this material, or null (read by the GLB export). */
+export function inkMapOf({ material }: { material: Material }): Texture | null {
+  return inkBindings.get(material)?.map ?? null
+}
+
+/**
  * The print over the cloth colour. The print's texture is premultiplied
  * (`Garment.tsx`): filtering and mip levels then average colour and
  * coverage together, so an edge fades toward the cloth, not toward black
@@ -256,9 +274,9 @@ export function bindInkMap({
         continue
       }
 
-      material.userData.inkMap = meshInk
       const key = `${printUv ? 'cloth-ink-print' : 'cloth-ink'}${ao ? '-ao' : ''}`
-      const uniform = material.userData.inkUniform as InkUniform | undefined
+      const bound = inkBindings.get(material)
+      const uniform = bound?.uniform
 
       // A material that has had a print keeps its ink shader, and the print
       // is cleared or swapped through its uniform. Going back to the plain
@@ -266,13 +284,22 @@ export function bindInkMap({
       // the plain shader's uniforms, leaving `inkMap` unbound: it sampled
       // the model's own map instead (the hoodie's baked camouflage, after a
       // publish or a card still took the side outline off a blank garment).
-      if (uniform && material.userData.inkKey === key) {
+      if (uniform && bound.key === key) {
         uniform.value = meshInk ?? noInk()
+        bound.map = meshInk
         continue
       }
 
       if (!meshInk) {
-        material.customProgramCacheKey = () => (ao ? 'cloth-ao' : 'cloth')
+        const plainKey = ao ? 'cloth-ao' : 'cloth'
+
+        // Already plain: nothing to compile again.
+        if (bound?.key === plainKey) {
+          continue
+        }
+
+        inkBindings.set(material, { key: plainKey, uniform: null, map: null })
+        material.customProgramCacheKey = () => plainKey
         material.onBeforeCompile = ao
           ? (shader) => {
               holdAlbedo(shader)
@@ -284,8 +311,7 @@ export function bindInkMap({
       }
 
       const inkUniform: InkUniform = { value: meshInk }
-      material.userData.inkUniform = inkUniform
-      material.userData.inkKey = key
+      inkBindings.set(material, { key, uniform: inkUniform, map: meshInk })
       material.customProgramCacheKey = () => key
       material.onBeforeCompile = (shader) => {
         shader.uniforms.inkMap = inkUniform
