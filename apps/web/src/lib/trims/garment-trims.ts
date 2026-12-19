@@ -909,6 +909,8 @@ export type TrimEdit =
   | { type: 'collar'; collar: GarmentCollar | null }
   /** Ribbed cuffs or a ribbed hem band on, changed, or (`null`) off. */
   | { type: 'band'; band: BandKind; value: GarmentBand | null }
+  /** Several edits as one (a mirrored pair moved together, a row of buttons): all land, or none. */
+  | { type: 'batch'; edits: readonly TrimEdit[] }
 
 /** A fitting kept in its ranges and on its panel, as a drag keeps a pocket. */
 function fittingFits(fitting: GarmentFitting, scale: PanelScale): GarmentFitting {
@@ -950,6 +952,24 @@ export type TrimEditResult = { ok: true; trims: GarmentTrims | undefined; id: st
  * new trim past the cap is refused with the reason.
  */
 export function editTrims({ trims, edit }: { trims: GarmentTrims | undefined; edit: TrimEdit }): TrimEditResult {
+  if (edit.type === 'batch') {
+    let current = trims
+    let id: string | null = null
+
+    for (const each of edit.edits) {
+      const result = editTrims({ trims: current, edit: each })
+
+      if (!result.ok) {
+        return result
+      }
+
+      current = result.trims
+      id = id ?? result.id
+    }
+
+    return { ok: true, trims: current, id }
+  }
+
   const pockets = [...(trims?.pockets ?? [])]
   const buttons = [...(trims?.buttons ?? [])]
   const fittings = [...(trims?.fittings ?? [])]

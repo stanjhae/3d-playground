@@ -123,10 +123,17 @@ async function handles({ page, layer, panel = 'Front' }: { page: Page; layer: La
   const region = Object.values(currentTemplateFor({ templateId: 'tee-crew-short' }).regions).find((entry) => entry.renderPanel === PANEL_KEY[panel])!
   const surface = { ...region.surface, uv: { ...region.uv } }
   const frame = canvasLayerFrame({ layer: { ...layer, kind, surface, panel: PANEL_KEY[panel] } as unknown as PlaceableLayer, ...size })
+  // The rotate handle and corners as drawn (`data-selection-frame`, CSS px from the canvas's corner), when the layer is picked.
+  const drawn = await locator.getAttribute('data-selection-frame')
+  const css = drawn ? (JSON.parse(drawn) as { corners: number[][]; rotate: number[] }) : null
+  const toPixels = ([x, y]: number[]) => ({ x: (x! / box.width) * size.width, y: (y! / box.height) * size.height })
+  const bottomRight = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }
+  const nearest = (points: { x: number; y: number }[], to: { x: number; y: number }) =>
+    points.reduce((a, b) => (Math.hypot(b.x - to.x, b.y - to.y) < Math.hypot(a.x - to.x, a.y - to.y) ? b : a))
   const pixels = {
     body: { x: frame.x, y: frame.y },
-    scale: { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 },
-    rotate: { x: frame.x, y: frame.y - frame.height / 2 - frame.rotateGap },
+    scale: css ? nearest(css.corners.map(toPixels), bottomRight) : bottomRight,
+    rotate: css ? toPixels(css.rotate) : { x: frame.x, y: frame.y - frame.height / 2 - frame.rotateGap },
     // Mid-edge handles (stretch one side); unturned layers only.
     right: { x: frame.x + frame.width / 2, y: frame.y },
     top: { x: frame.x, y: frame.y - frame.height / 2 },
@@ -145,10 +152,20 @@ async function handles({ page, layer, panel = 'Front' }: { page: Page; layer: La
   }
 }
 
-async function pixelAt({ page, panel = 'Front', point }: { page: Page; panel?: Panel; point: { x: number; y: number } }) {
+/** Whether the selection colour is drawn within `reach` canvas px of `point` (a handle's ring). */
+async function selectionNear({ page, panel = 'Front', point, reach = 8 }: { page: Page; panel?: Panel; point: { x: number; y: number }; reach?: number }) {
+  const selection = [1, 3, 5].map((index) => Number.parseInt(SELECTION_COLOR.slice(index, index + 2), 16))
   return panelCanvas({ page, panel }).evaluate(
-    (node, at) => Array.from((node as HTMLCanvasElement).getContext('2d')!.getImageData(Math.round(at.x), Math.round(at.y), 1, 1).data).slice(0, 3),
-    point,
+    (node, { at, reach, selection }) => {
+      const data = (node as HTMLCanvasElement).getContext('2d')!.getImageData(Math.round(at.x - reach), Math.round(at.y - reach), reach * 2 + 1, reach * 2 + 1).data
+      for (let index = 0; index < data.length; index += 4) {
+        if ([0, 1, 2].every((channel) => Math.abs(data[index + channel]! - selection[channel]!) < 12)) {
+          return true
+        }
+      }
+      return false
+    },
+    { at: point, reach, selection },
   )
 }
 
@@ -268,11 +285,10 @@ test('the move, resize and rotate handles show on the selected layer and do thei
   await saved({ read: async () => (await layers({ page, kind: 'image' })).length }).toBe(1)
   const start = (await layers({ page, kind: 'image' }))[0]!
   const at = await handles({ page, layer: start })
-  const selection = [1, 3, 5].map((index) => Number.parseInt(SELECTION_COLOR.slice(index, index + 2), 16))
 
+  // Each handle is drawn in the selection colour (a white dot in a selection-coloured ring).
   for (const point of [at.pixels.scale, at.pixels.rotate]) {
-    const pixel = await pixelAt({ page, point })
-    pixel.forEach((value, index) => expect(Math.abs(value - selection[index]!)).toBeLessThan(12))
+    expect(await selectionNear({ page, point })).toBe(true)
   }
 
   await drag({ page, from: at.scale, to: { x: at.scale.x + 30, y: at.scale.y + 30 } })

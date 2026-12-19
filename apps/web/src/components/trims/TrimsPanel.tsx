@@ -14,6 +14,9 @@ import {
   FITTING_NAMES,
   TRIM_LIMITS,
   TRIM_PRESETS,
+  type GarmentButton,
+  type GarmentTrims,
+  type PanelScale,
   type TrimEdit,
   type TrimKind,
   collarName,
@@ -34,6 +37,7 @@ import { CollarGlyph } from './CollarGlyph'
 import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass } from './trim-fields'
 import { type PocketType, PocketLookFields, PocketTypePicker, addPocketLabel, placePocketType, pocketTypePreset } from './TrimPresets'
 import { panelLabelOf, panelScaleOf, placeTrim } from './trim-scale'
+import { BUTTON_ROW_LIMITS, buttonRowEdit, placketButtons } from './trim-placement'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
 import { useTouchFirst } from '../../lib/viewport'
 import { ToolEmptyState } from '../editor/StudioGuide'
@@ -423,7 +427,48 @@ function SelectedTrim({ id, run }: { id: string; run: (edit: TrimEdit, done: str
           </fieldset>
         </div>
       ) : null}
+      {button ? <ButtonRowField button={button} trims={trims} run={run} scale={scale} /> : null}
       {fitting ? <FittingFields fitting={fitting} name={name} run={run} /> : null}
     </div>
+  )
+}
+
+/**
+ * A row of buttons down this one's placket, spaced evenly from below the
+ * collar to above the hem (`buttonRowEdit`): − and + change the count, and
+ * the row is laid out again each time, as one undo step.
+ */
+function ButtonRowField({ button, trims, run, scale }: { button: GarmentButton; trims: GarmentTrims | undefined; run: (edit: TrimEdit, done: string) => boolean; scale: () => PanelScale }) {
+  const inRow = placketButtons({ trims, entry: button }).length
+  const lay = (count: number) => {
+    const edit = buttonRowEdit({ trims, entry: button, count, scale: scale() })
+
+    if ('refused' in edit) {
+      announce({ message: edit.refused })
+      return
+    }
+
+    run(edit, `A row of ${count} buttons, evenly spaced.`)
+  }
+  const stepClass = 'inline-flex size-11 items-center justify-center border border-flv-line bg-white text-flv-ink hover:text-flv-accent disabled:opacity-40'
+
+  return (
+    <fieldset className="flex flex-col gap-1" data-testid="button-row">
+      <legend className={chromeMutedClass()}>Row of buttons, evenly spaced</legend>
+      <div className="flex items-center gap-2">
+        <button type="button" aria-label="Fewer buttons in the row" disabled={inRow <= BUTTON_ROW_LIMITS.min} className={stepClass} onClick={() => lay(inRow - 1)}>
+          −
+        </button>
+        <output aria-live="polite" aria-label="Buttons in the row" className={cn('min-w-8 text-center', chromeTextClass())}>
+          {inRow}
+        </output>
+        <button type="button" aria-label="More buttons in the row" disabled={inRow >= BUTTON_ROW_LIMITS.max} className={stepClass} onClick={() => lay(Math.max(BUTTON_ROW_LIMITS.min, inRow + 1))}>
+          +
+        </button>
+        <button type="button" className={cn(trimButtonClass, 'min-h-11')} onClick={() => lay(Math.max(BUTTON_ROW_LIMITS.min, inRow))}>
+          Space evenly
+        </button>
+      </div>
+    </fieldset>
   )
 }

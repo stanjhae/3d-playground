@@ -40,7 +40,7 @@ test('a new design from My Studio opens on Draw, and every tool is there without
     await expect(page.getByRole('slider', { name, exact: true })).toBeVisible()
   }
 
-  // A placed word: exact numbers, position and Mirror to other side.
+  // A placed word: exact numbers, position and Copy to other side.
   await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: 'Text' }).click()
   await page.getByPlaceholder('Your text').fill('HI')
   await page.getByPlaceholder('Your text').press('Enter')
@@ -48,7 +48,7 @@ test('a new design from My Studio opens on Draw, and every tool is there without
   const before = await savedSeq({ page })
   await expect(page.getByRole('textbox', { name: 'Rotate, degrees' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Position X, percent of panel' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Mirror to other side' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy to other side' })).toBeVisible()
 
   // Named checkpoints in History; the old browser-only Quick save is gone.
   const history = page.getByRole('complementary', { name: 'Version history' })
