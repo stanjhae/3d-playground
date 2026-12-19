@@ -2,7 +2,7 @@ import { gunzipSync } from 'node:zlib'
 
 import { type Page, type Request, expect, test } from '@playwright/test'
 
-import { deleteAccounts, newEmail, signIn } from './helpers'
+import { LANDING_DEMO_SKIP, deleteAccounts, landingDemoOn, newEmail, signIn } from './helpers'
 
 /**
  * What a production build actually sends to PostHog (14 Dec): the landing
@@ -67,6 +67,7 @@ async function capturePosthog(page: Page) {
 }
 
 test('the landing demo and Start creating reach PostHog', async ({ page }) => {
+  test.skip(!landingDemoOn(), LANDING_DEMO_SKIP)
   const posthog = await capturePosthog(page)
   await page.goto('/')
   const dock = page.locator('[data-hero-dock]')

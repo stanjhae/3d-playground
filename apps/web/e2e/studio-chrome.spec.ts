@@ -6,8 +6,8 @@ import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPa
  * Studio chrome from the collaborator's review (5 Dec), at their laptop's
  * 1366×768: the Layers & history dock folds the first time Graphics opens
  * (point 6) so the library shows at least three rows; a hand toggle wins
- * and is kept; Graphics wears the flare and a "new" dot until first opened
- * (point 7); the Materials panel has Colour, Fabric and Surface tabs
+ * and is kept; Graphics no longer wears the flare or a "new" dot (client
+ * review, 17 Dec: only the current step is highlighted); the Materials panel has Colour, Fabric and Surface tabs
  * (point 15).
  */
 
@@ -64,8 +64,11 @@ test('the Layers dock folds on the first Graphics visit, shows three rows of til
   await newTee({ page, label: 'chrome-dock' })
 
   const graphics = page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: 'Graphics', exact: true })
+  // Only the current step is highlighted (17 Dec): no orange flare, no "new" dot.
   const dot = graphics.locator('[data-new-dot]')
-  await expect(dot).toBeVisible()
+  await expect(graphics).toBeVisible()
+  await expect(dot).toHaveCount(0)
+  await expect(graphics).not.toHaveClass(/flare/)
 
   const header = page.locator('[data-studio-part="layers"]').getByRole('button', { name: 'Layers & history' })
   await expect(header).toHaveAttribute('aria-expanded', 'true')
