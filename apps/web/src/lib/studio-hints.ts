@@ -1,41 +1,41 @@
-/**
- * The studio's tools, by their rail ids (`StudioRail`): what the guided
- * first run walks and what each tip and intro is about (client feedback
- * Phase 3, 12 Dec: "it takes me a while to figure out what I can do").
- */
-export const STUDIO_TOOL_IDS = ['garment', 'cloth', 'draw', 'text', 'graphics', 'upload', 'trims', 'publish'] as const
+import {
+  STUDIO_ENTRIES,
+  STUDIO_ENTRY_IDS,
+  type StudioEntryFlags,
+  type StudioEntryId,
+  buildEntryFlags,
+  nextEntry,
+  studioEntries,
+} from './studio-entries'
 
-export type StudioToolId = (typeof STUDIO_TOOL_IDS)[number]
+/**
+ * The studio's tools, by their rail ids: the step bar's entries
+ * (`studio-entries.ts`), what the guided first run walks and what each tip
+ * and intro is about (client feedback Phase 3, 12 Dec: "it takes me a while
+ * to figure out what I can do").
+ */
+export const STUDIO_TOOL_IDS = STUDIO_ENTRY_IDS
+
+export type StudioToolId = StudioEntryId
 
 /** The names the rail shows, which Next repeats ("Next: Text"). */
-export const STUDIO_TOOL_NAMES: Readonly<Record<StudioToolId, string>> = {
-  garment: 'Garment',
-  cloth: 'Colour & fabric',
-  draw: 'Draw',
-  text: 'Text',
-  graphics: 'Graphics',
-  upload: 'Upload',
-  trims: 'Pockets & buttons',
-  publish: 'Publish',
-}
+export const STUDIO_TOOL_NAMES: Readonly<Record<StudioToolId, string>> = Object.fromEntries(
+  STUDIO_ENTRIES.map((entry) => [entry.id, entry.label]),
+) as Record<StudioToolId, string>
 
 /**
- * The order a design is made in, which Next walks: the phone bar's order
- * (`phoneBarEntries`), every tool in it. The garment, its colour, what goes
- * on it, what is sewn on, then publishing. Upload is on the walk (client,
- * 15 Dec: Next went from Graphics to Pockets and skipped it); its panel says
- * how to go on without a picture (`toolEmptyState`). Pockets & buttons only
- * where trims are on.
+ * The order a design is made in: the step bar's own order, every entry this
+ * build shows, the advanced ones included (Next walks past those:
+ * `nextStudioTool`). One list for the rail, the phone bar and Next (client,
+ * 15 Dec: Next went from Graphics to Pockets and skipped Upload).
  */
-export function designOrder({ trims }: { trims: boolean }): readonly StudioToolId[] {
-  return ['garment', 'cloth', 'draw', 'text', 'graphics', 'upload', ...(trims ? (['trims'] as const) : []), 'publish']
+export function designOrder({ flags = buildEntryFlags() }: { flags?: StudioEntryFlags } = {}): readonly StudioToolId[] {
+  return studioEntries({ flags }).map((entry) => entry.id)
 }
 
-/** The tool Next opens from `from`; null on the last (Publish). Pockets & buttons with trims off goes on as Upload does. */
-export function nextStudioTool({ from, trims }: { from: StudioToolId; trims: boolean }): StudioToolId | null {
-  const order = designOrder({ trims })
-  const at = order.indexOf(from === 'trims' && !trims ? 'upload' : from)
-  return at < 0 ? null : (order[at + 1] ?? null)
+/** The tool Next opens from `from`: the next basic entry (`nextEntry`); null on the last (Publish). */
+export function nextStudioTool({ from, flags = buildEntryFlags() }: { from: StudioToolId; flags?: StudioEntryFlags }): StudioToolId | null {
+  return nextEntry({ from, flags })
 }
 
 export function nextToolLabel({ to }: { to: StudioToolId }) {
@@ -50,7 +50,9 @@ export const STUDIO_TOOL_INTROS: Readonly<Record<StudioToolId, string>> = {
   text: 'Put words on the garment: a name, a slogan, a date.',
   graphics: 'Add ready-made graphics from the library.',
   upload: 'Put your own picture or logo on the garment.',
-  trims: 'Sew on pockets, buttons, a collar, zips and drawstrings.',
+  patterns: 'Put a pattern or a ready-made print on the cloth.',
+  sketch: 'Change the drawing the garment is cut from, and it drapes again.',
+  sewing: 'Sew on pockets, buttons, a collar, zips and drawstrings.',
   publish: 'Share your design by link, or enter it in the Vote.',
 }
 
@@ -66,7 +68,7 @@ export function toolEmptyState({ tool, touch }: { tool: StudioToolId; touch: boo
     case 'upload':
       // On the guided walk (15 Dec): someone with no picture to hand is told how to go on.
       return 'No pictures yet. Press Upload image to choose one. No picture to hand? Press Next to go on.'
-    case 'trims':
+    case 'sewing':
       return 'Nothing sewn on yet. Press Add pocket to start.'
     default:
       return null
@@ -96,7 +98,7 @@ export function toolIsEmpty({
       return !layers.some(library)
     case 'upload':
       return !layers.some((layer) => layer.kind === 'graphic' && !library(layer))
-    case 'trims':
+    case 'sewing':
       return !(trims?.pockets?.length || trims?.buttons?.length || trims?.fittings?.length || trims?.collar)
     default:
       return false
@@ -145,7 +147,7 @@ export const STUDIO_HINTS = [
     text: 'A photo with a background? Pick it on the garment and press Remove background.',
   },
   {
-    id: 'trims',
+    id: 'sewing',
     title: 'Change one',
     text: 'Pick a pocket, button or zip on the garment to change its look or take it off.',
   },

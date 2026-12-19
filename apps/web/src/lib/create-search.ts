@@ -16,6 +16,11 @@ export type CreateSearch = {
   neck?: NeckId
   hem?: HemId
   sleeve?: SleeveId
+  /**
+   * A design started from a garment tile (`design-start.ts`): a local draft
+   * until its first real change, when the cloud design is made. `?fresh=1`.
+   */
+  fresh?: true
 }
 
 const NECK_IDS = ['crew', 'v'] as const
@@ -115,6 +120,7 @@ export function parseCreateSearch({
     neck: undefined,
     hem: undefined,
     sleeve: undefined,
+    fresh: undefined,
   }
 
   if (typeof search.design === 'string' && search.design.length > 0) {
@@ -158,6 +164,11 @@ export function parseCreateSearch({
     next.sleeve = sleeve
   }
 
+  // A fresh start is about a garment: alone, or beside a design, it means nothing.
+  if ((search.fresh === 1 || search.fresh === '1' || search.fresh === true || search.fresh === 'true') && next.garment && !next.cloud && !next.design) {
+    next.fresh = true
+  }
+
   return next
 }
 
@@ -169,6 +180,7 @@ export function createStudioSearch({
   neck,
   hem,
   sleeve,
+  fresh,
 }: CreateSearch = {}): CreateSearch {
   return {
     ...(design ? { design } : {}),
@@ -178,6 +190,7 @@ export function createStudioSearch({
     ...(neck ? { neck } : {}),
     ...(hem ? { hem } : {}),
     ...(sleeve ? { sleeve } : {}),
+    ...(fresh && garment ? { fresh } : {}),
   }
 }
 
@@ -189,6 +202,7 @@ export function createStudioHref({
   neck,
   hem,
   sleeve,
+  fresh,
 }: CreateSearch = {}) {
   const params = new URLSearchParams()
   const search = createStudioSearch({
@@ -199,6 +213,7 @@ export function createStudioHref({
     neck,
     hem,
     sleeve,
+    fresh,
   })
 
   if (search.step) {
@@ -227,6 +242,10 @@ export function createStudioHref({
 
   if (search.sleeve) {
     params.set('sleeve', search.sleeve)
+  }
+
+  if (search.fresh) {
+    params.set('fresh', '1')
   }
 
   const query = params.toString()
