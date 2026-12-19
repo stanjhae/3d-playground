@@ -51,6 +51,7 @@ import {
   READABLE_WORD_SCALE,
   fittedTextScale,
   layerBox,
+  panelTrueAspect,
   placeablePoseMatches,
   type LayerEdit,
   placementScale,
@@ -136,7 +137,9 @@ import {
   textStylePatchChanges,
   tidyTextContent,
 } from './text-style'
+import { letterHeightCm, panelPrintSize } from './print-resolution'
 import { normalizeRecolor } from './svg-recolor'
+import { type TextRepeatResult, repeatSpots } from './text-repeat'
 import type { DrawView } from './studio-camera'
 import type { DesignTool } from './studio-entries'
 
@@ -572,6 +575,22 @@ type EditorState = {
     layerId: string
     patch: LayerPatch
   }) => void
+  // Text and Graphics (19 Dec): `typeText` and `repeatText`, kept together.
+  /**
+   * A word as it is typed: put on the middle of the chest of `panel` at the
+   * first letter, on top of everything there, then kept to what the box
+   * says. All of one `session` is one undo step, unless something else
+   * changed the design in between. Emptying the box takes the word off.
+   * Returns the word's id; null when it is gone, locked or refused.
+   */
+  typeText: ({ layerId, content, session, panel, scale }: { layerId: string | null; content: string; session: string; panel?: PanelId; scale?: number }) => string | null
+  /**
+   * Repeats a word over its side, or every side, as one undo step: ordinary
+   * words, a group on each side, at the size the word prints. `spacing` is
+   * the gap in heights of the word; `angle` turns the words and their rows.
+   * A side holds so many layers: `placed` under `wanted` says it was cut short.
+   */
+  repeatText: ({ layerId, sides, spacing, angle }: { layerId: string; sides: 'this' | 'all'; spacing: number; angle: number }) => TextRepeatResult | null
   /** Show or hide several layers in one undo step; locked ones too. */
   setLayersVisible: ({ layerIds, visible }: { layerIds: string[]; visible: boolean }) => void
   setTextFace: ({ textFace }: { textFace: TextFace }) => void
@@ -1529,6 +1548,54 @@ function dropNewestStep() {
   } else {
     commandStack = { ...commandStack, past: commandStack.past.slice(0, -1) }
   }
+}
+
+/** The word being typed (`typeText`), so the next letter can merge into its step. */
+let lastTyped: {
+  session: string
+  marker: unknown
+  layer: TextLayer
+  /** The size asked for, and the size that fitted the side. */
+  wanted: number
+  fitted: number
+  /** Started by typing, not a word that was there before. */
+  created: boolean
+  /** Whether it has an undo step: none while a new word's box is empty again. */
+  stepped: boolean
+} | null = null
+
+/**
+ * A word at the size and place its letters fit: no wider than its side, nor
+ * than the part of it that faces you (`print-face.ts`), as reopening the
+ * design would fit it. One put out on a side stays there.
+ */
+function fittedWord({ layer }: { layer: TextLayer }): { x: number; scale: number } {
+  const sized = { ...layer, scaleY: undefined, scale: fittedTextScale({ layer }) }
+  const face = teeActive() ? printFace({ template: tee.stack.document.template, panel: layer.panel }) : undefined
+  const [fitted] = fitToPrintFace({ layers: [sized], face, measure: true })
+  return { x: fitted!.x, scale: fitted!.scale }
+}
+
+/** A new word at the chest of its side, clear of the other words there but over everything else. */
+function typedWord({ state, content, panel, scale }: { state: EditorState; content: string; panel: PanelId; scale: number }) {
+  const surface = teeActive() ? renderPanelSurface({ panel, template: tee.stack.document.template }) : undefined
+  const layer: TextLayer = {
+    id: createObjectId({ prefix: 'word' }),
+    kind: 'text',
+    panel,
+    content,
+    face: state.textFace,
+    ...textStyleOf(state.textStyle),
+    color: textInkFor({ textColor: state.textColor, document: state.document }),
+    x: 0.5,
+    y: 0.38,
+    scale,
+    rotation: 0,
+    opacity: 1,
+    visible: true,
+  }
+  const words = { ...state.document, layers: state.document.layers.filter((other) => other.kind === 'text') }
+  return placedForYou({ layer: { ...layer, surface, scale: fittedTextScale({ layer: { ...layer, surface } }) }, document: words })
 }
 
 /**
@@ -3264,6 +3331,157 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         extra: { selectedLayerId: layerId },
       })
     })
+  },
+  typeText: ({ layerId, content, session, panel, scale }) => {
+    const state = get()
+    const words = textLines(tidyTextContent(content)).join('\n')
+    const before = historyMarker()
+    const typing = lastTyped?.session === session && lastTyped.marker === before ? lastTyped : null
+    const found = state.document.layers.find((entry): entry is TextLayer => entry.id === layerId && entry.kind === 'text')
+
+    if (!words) {
+      if (!found || isLockedLayer({ layer: found })) {
+        return null
+      }
+    } else if (found && found.content === words) {
+      // A letter refused before was taken out again.
+      if (state.limitNotice) {
+        set(syncFromStack())
+      }
+
+      return found.id
+    }
+
+    // Emptied and typed again: the same word, where it was.
+    const base = found ?? (typing && typing.layer)
+    let next: TextLayer
+    let wanted: number
+
+    if (base) {
+      wanted = typing && base.scale === typing.fitted ? typing.wanted : base.scale
+      const fitted = fittedWord({ layer: { ...base, content: words || base.content, scale: wanted } })
+      // One already wider than that was made so by hand, and stays.
+      const byHand = wanted === base.scale && fittedWord({ layer: base }).scale < base.scale * 0.999
+      const size = words && !byHand ? fitted.scale : base.scale
+      next = {
+        ...base,
+        content: words || base.content,
+        x: words && !byHand ? fitted.x : base.x,
+        scale: size,
+        ...(base.scaleY === undefined ? {} : { scaleY: (base.scaleY * size) / base.scale }),
+      }
+    } else {
+      wanted = scale ?? state.textScale
+      next = typedWord({ state, content: words, panel: panel ?? state.paintPanel, scale: wanted })
+    }
+
+    const command: DesignCommand = !words
+      ? { type: 'removeLayer', layerId: next.id }
+      : found
+        ? {
+            type: 'updateLayer',
+            layerId: next.id,
+            patch: { content: next.content, ...(next.x === found.x ? {} : { x: next.x }), ...(next.scale === found.scale ? {} : { scale: next.scale, ...(next.scaleY === undefined ? {} : { scaleY: next.scaleY }) }) },
+          }
+        : { type: 'addText', layer: next }
+    const extra = { selectedLayerId: words ? next.id : null, multiSelection: [], activeLayerEdit: null }
+    const result = runCommand({ command, extra })
+
+    // Refused (a letter the face can't draw, a full side): the notice says why.
+    if (historyMarker() === before) {
+      set(result)
+      return null
+    }
+
+    if (typing?.stepped) {
+      dropNewestStep()
+    }
+
+    // A new word taken back letter by letter leaves nothing to undo.
+    const created = typing ? typing.created : !base
+    const stepped = Boolean(words) || !created
+
+    if (!stepped) {
+      dropNewestStep()
+    }
+
+    lastTyped = { session, marker: historyMarker(), layer: next, wanted, fitted: next.scale, created, stepped }
+    set(typing ? syncFromStack({ extra: { ...extra, paintPanel: next.panel } }) : { ...result, paintPanel: next.panel })
+    return words ? next.id : null
+  },
+  repeatText: ({ layerId, sides, spacing, angle }) => {
+    const state = get()
+    const word = state.document.layers.find((entry): entry is TextLayer => entry.id === layerId && entry.kind === 'text')
+
+    if (!word || !teeActive() || isLockedLayer({ layer: word })) {
+      return null
+    }
+
+    const document = tee.stack.document
+    const template = document.template
+    const tall = ({ panel, scale, surface }: { panel: PanelId; scale: number; surface?: TextLayer['surface'] }) =>
+      letterHeightCm({ layer: { ...word, panel, scale, scaleY: undefined, surface }, panelSize: panelPrintSize({ template, panel, panelAspect: surface?.panelAspect }) })
+    const rotation = wrapAngle({ value: angle })
+    const commands: DesignCommand[] = []
+    const own: string[] = [word.id]
+    let placed = 0
+    let wanted = 0
+
+    for (const canonical of sides === 'all' ? panelIdsOf({ document }) : [canonicalPanel({ renderPanel: word.panel, template })]) {
+      const panel = renderPanel({ panel: canonical, template })
+      const here = panel === word.panel
+      const surface = here ? word.surface : renderPanelSurface({ panel, template })
+      const ratio = here ? 1 : tall({ panel: word.panel, scale: 1, surface: word.surface }) / Math.max(0.001, tall({ panel, scale: 1, surface }))
+      const resized: TextLayer = {
+        ...word,
+        panel,
+        surface,
+        rotation,
+        scale: clampLayerScale(word.scale * ratio, { kind: 'text' }),
+        ...(word.scaleY === undefined ? {} : { scaleY: clampLayerScale(word.scaleY * ratio, { kind: 'text' }) }),
+        ...(here ? {} : { x: 0.5, y: 0.5 }),
+      }
+      // A narrow side (a sleeve) takes a long word smaller, rather than cut off.
+      const fit = here ? 1 : fittedTextScale({ layer: resized }) / resized.scale
+
+      if (fit < 1) {
+        resized.scale *= fit
+
+        if (resized.scaleY !== undefined) {
+          resized.scaleY *= fit
+        }
+      }
+
+      const spots = repeatSpots({ box: layerBox({ layer: resized }), aspect: panelTrueAspect({ layer: resized }), anchor: { x: resized.x, y: resized.y }, spacing, angle: rotation })
+      // The word itself already has its place on its side.
+      const room = Math.max(0, CANONICAL_LIMITS.layersPerPanel - document.panels[canonical].layers.length + (here ? 1 : 0))
+      const kept = spots.slice(0, room)
+      const group = kept.length > 1 ? createObjectId({ prefix: 'group' }) : null
+      wanted += spots.length
+      placed += kept.length
+
+      for (const [index, spot] of kept.entries()) {
+        if (here && index === 0) {
+          commands.push({ type: 'updateLayer', layerId: word.id, patch: { rotation, group } })
+          continue
+        }
+
+        const { command, id } = copyCommand({ layer: { ...resized, ...spot }, ...(group ? { group } : {}) })
+        commands.push(command)
+
+        if (here) {
+          own.push(id)
+        }
+      }
+    }
+
+    const before = historyMarker()
+    const result = runCommand({
+      command: { type: 'batch', commands },
+      extra: { selectedLayerId: word.id, multiSelection: own.length > 1 ? own : [], activeLayerEdit: null },
+    })
+    set(result)
+    return historyMarker() === before && placed > 1 ? null : { placed, wanted, sides }
   },
   setLayersVisible: ({ layerIds, visible }) => {
     set((state) => {

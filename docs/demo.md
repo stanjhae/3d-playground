@@ -100,9 +100,9 @@ share link.
    Right sleeve, Left sleeve) and the 3D tee on the right.
 4. **Edit all sides (1:15–2:15).**
    - Draw a stroke across the **Front** panel; the 3D tee updates live.
-   - Pick **Text** in the tool rail, type a word in **Your text**, press
-     **Tap to place**, then click the **Back** panel to place it. A small edit
-     box opens over the word; press **Esc** or click away to close it.
+   - Pick **Text** in the tool rail, type a word in **Your text**: it
+     shows on the chest at once. Click the **Back** panel to move it there.
+     Press **Esc** to let go of it.
    - Pick **Draw**, press **Brush** and draw a mark on **Right sleeve**.
    - Watch the status next to the title: "Unsaved changes" turns into
      **Saved privately** within a few seconds.

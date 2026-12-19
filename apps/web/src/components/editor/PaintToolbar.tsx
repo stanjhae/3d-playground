@@ -1,12 +1,12 @@
 import { useId, useRef, useState } from 'react'
 
 import { textInkFor } from '../../lib/cloth-color'
-import { Brush, Eraser, ImagePlus, PaintBucket, Pointer, Rotate3d, Trash2 } from 'lucide-react'
+import { Brush, Eraser, ImagePlus, PaintBucket, Rotate3d, Trash2 } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { isCanonicalGarment } from '../../lib/concept-flags'
-import { useEditorStore, type CameraPreset } from '../../lib/editor-store'
+import { useEditorStore } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { garmentPanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
@@ -17,7 +17,6 @@ import { TYPE_SIZES } from '../../lib/paint-colors'
 import {
   choiceClass,
   chromeMutedClass,
-  chromeTextClass,
   panelTitleClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
@@ -26,27 +25,21 @@ import {
   UPLOAD_ACCEPT,
 } from '../../lib/prepare-upload'
 import { UploadsTray } from './UploadsTray'
-import { cameraBarPresets } from './CameraPresetBar'
-import { placeTextPrompt } from '../../lib/surface-gesture'
 import { useTouchFirst } from '../../lib/viewport'
-import { usePlaceMiss } from '../../lib/place-miss'
 import { ImportNotice } from './ImportNotice'
 import { LimitMeter } from './LimitMeter'
 import { ColourChoice } from './ColourChoice'
 import { ColourSummary, OptionGroup } from '../ui/OptionGroup'
-import { Button, buttonClass } from '../ui/Button'
+import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { useSessionStore } from '../../lib/auth/session-store'
 import { ARTWORK_RIGHTS_COPY, artworkRightsConfirmed, confirmArtworkRights } from '../../lib/artwork-rights'
 import { track } from '../../lib/assumption-events'
 import { ToolEmptyState, ToolIntro } from './StudioGuide'
+import { TextRepeat } from './TextRepeat'
+import { TextSizes } from './TextSizes'
 import { TextStyleRow, textStyleSummary } from './TextStyleRow'
-import { TEXT_MAX_LINES, oneLineText, textStyleOf } from '../../lib/text-style'
-
-/** Typed text kept to the lines a word may have. */
-function limitLines(value: string) {
-  return value.split('\n').slice(0, TEXT_MAX_LINES).join('\n')
-}
+import { TextWordField } from './TextWordField'
 
 export function PaintToolbar({
   tools = 'all',
@@ -79,49 +72,15 @@ export function PaintToolbar({
   const setTextColor = useEditorStore((state) => state.setTextColor)
   // The ink the next word takes: picked, or one that reads on the cloth.
   const textInk = useEditorStore((state) => textInkFor({ textColor: state.textColor, document: state.document }))
-  const typeDraft = useEditorStore((state) => state.typeDraft)
   const selectedLayerId = useEditorStore((state) => state.selectedLayerId)
   const documentState = useEditorStore((state) => state.document)
   const setTextFace = useEditorStore((state) => state.setTextFace)
   const setTextScale = useEditorStore((state) => state.setTextScale)
   const textStyle = useEditorStore((state) => state.textStyle)
   const setTextStyle = useEditorStore((state) => state.setTextStyle)
-  const setTypeDraft = useEditorStore((state) => state.setTypeDraft)
-  const addText = useEditorStore((state) => state.addText)
   const updateLayer = useEditorStore((state) => state.updateLayer)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const touch = useTouchFirst()
-  const placeMiss = usePlaceMiss((state) => state.miss)
-  // What Add text just did, said as graphics say it (client clip 3: the box
-  // cleared and nothing said the word went on). Shown while it stays picked.
-  const [addedWord, setAddedWord] = useState<{ layerId: string; message: string } | null>(null)
-  const addedWordStillSelected = useEditorStore((state) => addedWord !== null && state.selectedLayerId === addedWord.layerId)
-
-  function addWord() {
-    const word = typeDraft.trim()
-
-    if (!word) {
-      return
-    }
-
-    addText({ content: typeDraft, face: textFace, scale: textScale })
-    const state = useEditorStore.getState()
-    const layer = state.document.layers.find((entry) => entry.id === state.selectedLayerId)
-    const panel = layer && 'panel' in layer ? layer.panel : state.paintPanel
-    const side = garmentPanels({ garmentId: state.garmentId }).find((entry) => entry.id === panel)?.label ?? HOUSE_COPY.front
-    setAddedWord(
-      state.selectedLayerId
-        ? { layerId: state.selectedLayerId, message: `${word} added to the ${side.toLowerCase()}. Drag it on the garment to move it.` }
-        : null,
-    )
-    // Turn the 3D garment to where the word went, so it is seen going on.
-    const views = cameraBarPresets({ garmentId: state.garmentId }).map((preset) => preset.id as string)
-    const facing = state.cameraPreset === panel || (panel === 'front' && state.cameraPreset === 'threeQuarter')
-
-    if (!facing && views.includes(panel)) {
-      state.setCameraPreset({ cameraPreset: panel as CameraPreset })
-    }
-  }
   const [artworkError, setArtworkError] = useState<string | null>(null)
   // First upload in this browser for this account: asked once whether the
   // artwork is theirs to use. A dropped file waits here for the answer.
@@ -159,8 +118,6 @@ export function PaintToolbar({
     selectedLayerId,
   })
   const shownFace = selectedWord?.face ?? textFace
-  // The picked word's style, or the one the next word takes.
-  const shownStyle = selectedWord ? textStyleOf(selectedWord) : textStyle
   const brushSummary =
     rotateView ? HOUSE_COPY.rotateView : paintTool === 'eraser' ? HOUSE_COPY.erase : paintTool === 'fill' ? FLV_COPY.fillTool : HOUSE_COPY.brush
   const showInk = tools === 'all' || tools === 'ink'
@@ -440,7 +397,7 @@ export function PaintToolbar({
             </Button>
             {/* What the upload takes, said before the picker opens rather than after a refusal. */}
             <p id={uploadHelpId} className="font-body text-xs text-flv-muted">
-              Or drop an image here. PNG, JPEG, WebP or SVG; a big photo is made smaller to fit. A PNG with a transparent background sits cleanest on the cloth.
+              {touch ? '' : 'Or drag an image here. '}PNG, JPEG, WebP or SVG; a big photo is made smaller to fit. A PNG with a transparent background sits cleanest on the cloth.
             </p>
           </div>
           <ConfirmDialog
@@ -502,80 +459,13 @@ export function PaintToolbar({
         <>
           <h2 className={panelTitleClass()}>Text</h2>
           <ToolIntro tool="text" />
-          <ToolEmptyState tool="text" />
+          <p className="rounded-lg bg-flv-soft px-3 py-2 font-body text-sm text-flv-ink" data-place-text>
+            {HOUSE_COPY.placeText}
+          </p>
           <OptionGroup id="text.word" title="Your text" defaultOpen divider={false}>
-          <div className="flex flex-wrap gap-2">
-            {/* The box gets a row of its own; Add and Tap to place share the next. */}
-            <label className="flex min-w-0 basis-full items-center gap-2">
-              <span className="sr-only">{HOUSE_COPY.type}</span>
-              <textarea
-                value={typeDraft}
-                // One row until Shift + Enter breaks a line; grows to four.
-                rows={Math.min(TEXT_MAX_LINES, typeDraft.split('\n').length)}
-                onChange={(event) => {
-                  setTypeDraft({ typeDraft: limitLines(event.target.value) })
-                }}
-                onKeyDown={(event) => {
-                  // Shift + Enter starts a new line (client mockups, 11 Dec: aligned lines);
-                  // on a phone, whose keyboard has no Shift + Enter, Return does and Add places it.
-                  if (event.key !== 'Enter' || event.shiftKey || touch || event.nativeEvent.isComposing) {
-                    return
-                  }
-
-                  // Keyboard placement (#163): the word lands on the active panel.
-                  event.preventDefault()
-
-                  if (typeDraft.trim()) {
-                    addWord()
-                  }
-                }}
-                placeholder={HOUSE_COPY.type}
-                aria-description={touch ? 'Return starts a new line' : 'Shift + Enter starts a new line'}
-                // Esc here lets go of the word just placed (studio keys); other fields keep their Esc.
-                data-type-field
-                className="min-h-11 min-w-0 flex-1 resize-none border border-flv-line bg-flv-paper px-3 py-2.5 font-body text-sm leading-5 text-flv-ink"
-              />
-            </label>
-            {/* A plain Add, so placing a word never depends on knowing Enter: the main action (client photo 9). */}
-            <button
-              type="button"
-              disabled={!typeDraft.trim()}
-              onClick={addWord}
-              className={cn(buttonClass({ variant: 'primary' }), 'flex-1 rounded-lg')}
-            >
-              {HOUSE_COPY.addText}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPaintTool({ paintTool: paintTool === 'type' ? 'brush' : 'type' })
-              }}
-              aria-pressed={paintTool === 'type'}
-              className={cn(
-                'inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border-2 px-3 font-body text-sm font-medium',
-                paintTool === 'type' ? 'border-flv-accent bg-flv-soft text-flv-accent' : 'border-flv-ink bg-white text-flv-ink hover:border-flv-accent hover:text-flv-accent',
-              )}
-            >
-              <Pointer aria-hidden className="size-4" />
-              {HOUSE_COPY.tapToPlace}
-            </button>
-          </div>
+            <TextWordField />
           </OptionGroup>
-          {paintTool === 'type' ? (
-            // While armed, say plainly what to do next, on the page and to a reader.
-            <p
-              role="status"
-              data-place-prompt
-              className="border-l-4 border-flv-accent bg-flv-soft px-3 py-2 font-body text-sm font-medium text-flv-ink"
-            >
-              {placeTextPrompt({ touch, hasWord: Boolean(typeDraft.trim()), miss: placeMiss })}
-            </p>
-          ) : null}
-          {addedWord && addedWordStillSelected ? (
-            <p role="status" data-text-added className={cn(chromeTextClass(), 'text-flv-ink')}>
-              {addedWord.message}
-            </p>
-          ) : null}
+          <TextRepeat />
           {/* Each font named in itself (tester, 22 Nov: more fonts to choose from), not a plain dropdown. */}
           <OptionGroup id="text.font" title="Font" summary={<FontSummary face={shownFace} />}>
           <div role="group" aria-label="Font" className="grid grid-cols-2 gap-2">
@@ -586,7 +476,7 @@ export function PaintToolbar({
                 <button
                   key={face}
                   type="button"
-                  aria-pressed={textFace === face}
+                  aria-pressed={shownFace === face}
                   onClick={() => {
                     setTextFace({ textFace: face })
                     if (selectedWord) {
@@ -597,7 +487,7 @@ export function PaintToolbar({
                     }
                   }}
                   style={{ fontFamily: `"${info.family}", ${info.fallback}`, fontWeight: info.weight }}
-                  className={cn(choiceClass({ selected: textFace === face, padded: false }), 'px-2 text-base')}
+                  className={cn(choiceClass({ selected: shownFace === face, padded: false }), 'px-2 text-base')}
                 >
                   {info.label}
                 </button>
@@ -605,58 +495,26 @@ export function PaintToolbar({
             })}
           </div>
           </OptionGroup>
-          <OptionGroup id="text.style" title="Style" summary={textStyleSummary({ style: shownStyle, face: shownFace })} defaultOpen>
-            <TextStyleRow
-              name={selectedWord ? oneLineText(selectedWord.content) : 'the next word'}
-              style={shownStyle}
-              face={shownFace}
-              multiLine={(selectedWord?.content ?? typeDraft).includes('\n')}
-              disabled={Boolean(selectedWord?.locked)}
-              onChange={({ patch }) => {
-                setTextStyle({ patch })
-                if (selectedWord) {
-                  updateLayer({ layerId: selectedWord.id, patch })
-                }
-              }}
-            />
-          </OptionGroup>
-          <OptionGroup id="text.size" title="Size" summary={TYPE_SIZES.find((size) => size.scale === textScale)?.label ?? 'Your own'}>
-          <div role="group" aria-label="Text size" className="flex flex-wrap gap-2">
-            {TYPE_SIZES.map((size) => (
-              <button
-                key={size.id}
-                type="button"
-                aria-pressed={textScale === size.scale}
-                onClick={() => {
-                  setTextScale({ textScale: size.scale })
-                  if (selectedWord) {
-                    updateLayer({
-                      layerId: selectedWord.id,
-                      patch: { scale: size.scale },
-                    })
-                  }
-                }}
-                className={cn(choiceClass({ selected: textScale === size.scale, padded: false }), 'flex-1 px-1')}
-              >
-                {size.label}
-              </button>
-            ))}
-          </div>
-          </OptionGroup>
-          <OptionGroup id="text.colour" title="Colour" summary={<ColourSummary color={selectedWord?.color ?? textInk} />}>
-          <ColourChoice
-            label={HOUSE_COPY.textColour}
-            value={selectedWord?.color ?? textInk}
-            presetName={({ preset }) => `${HOUSE_COPY.textColour}: ${preset.name}`}
-            presetTestId={({ preset }) => `text-colour-${preset.id}`}
-            onChange={({ color }) => {
-              setTextColor({ textColor: color })
-              if (selectedWord) {
-                updateLayer({ layerId: selectedWord.id, patch: { color } })
-              }
-            }}
-          />
-          </OptionGroup>
+          {/* For the next word, only while nothing is picked: what is picked has the one set, under Selected item (19 Dec). */}
+          {selectedLayerId === null ? (
+            <>
+              <OptionGroup id="text.style" title="Style" summary={textStyleSummary({ style: textStyle, face: textFace })} defaultOpen>
+                <TextStyleRow name="the next word" style={textStyle} face={textFace} multiLine={false} onChange={({ patch }) => setTextStyle({ patch })} />
+              </OptionGroup>
+              <OptionGroup id="text.size" title="Size" summary={TYPE_SIZES.find((size) => size.scale === textScale)?.label ?? 'Your own'}>
+                <TextSizes scale={textScale} onPick={({ scale }) => setTextScale({ textScale: scale })} />
+              </OptionGroup>
+              <OptionGroup id="text.colour" title="Colour" summary={<ColourSummary color={textInk} />}>
+                <ColourChoice
+                  label={HOUSE_COPY.textColour}
+                  value={textInk}
+                  presetName={({ preset }) => `${HOUSE_COPY.textColour}: ${preset.name}`}
+                  presetTestId={({ preset }) => `text-colour-${preset.id}`}
+                  onChange={({ color }) => setTextColor({ textColor: color })}
+                />
+              </OptionGroup>
+            </>
+          ) : null}
           {selectedWord ? (
             <p className={chromeMutedClass()}>Arc, letter spacing and outline are under Text shape, with the word picked.</p>
           ) : null}
