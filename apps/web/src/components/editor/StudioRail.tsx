@@ -28,6 +28,7 @@ import { useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
 import { MOOD_BOARD, STUDIO_LAYOUT, TRIMS } from '../../lib/studio-flags'
 import { FEEDBACK_COPY } from '../feedback/app-feedback'
 import { feedbackAvailable, openFeedback } from '../feedback/feedback-entry'
+import { designOrder, type StudioToolId } from '../../lib/studio-hints'
 import { useStudioMode } from '../../lib/studio-mode'
 import { RadioGroup } from '../ui/RadioGroup'
 import { useCommandPalette } from './CommandPalette'
@@ -69,7 +70,6 @@ const DRAW: RailEntry = { id: 'draw', label: 'Draw', icon: Brush, step: 'design'
 const TEXT: RailEntry = { id: 'text', label: 'Text', icon: Type, step: 'design', tool: 'text' }
 const GRAPHICS: RailEntry = { id: 'graphics', label: 'Graphics', icon: Shapes, step: 'design', tool: 'graphics' }
 const UPLOAD: RailEntry = { id: 'upload', label: 'Upload', icon: ImageUp, step: 'design', tool: 'upload' }
-const TOOLS: readonly RailEntry[] = [DRAW, TEXT, GRAPHICS, ...(TRIMS ? [TRIMS_ENTRY] : []), UPLOAD]
 /**
  * The phone's bar: colour first, the first thing a beginner wants (beginner
  * audit, 10 Dec, P1-7), then the four design tools. Pockets & buttons and
@@ -79,18 +79,39 @@ const BAR_TOOLS: readonly RailEntry[] = [DRAW, TEXT, GRAPHICS, UPLOAD]
 const PUBLISH: RailEntry = { id: 'publish', label: 'Publish', icon: Send, step: 'share' }
 const BAR_MORE: readonly RailEntry[] = [GARMENT, ...(TRIMS ? [TRIMS_ENTRY] : []), PUBLISH]
 
-export const RAIL_ENTRIES: readonly RailEntry[] = [GARMENT, CLOTH, ...TOOLS, PUBLISH]
+const ENTRY_BY_ID: Readonly<Record<StudioToolId, RailEntry>> = {
+  garment: GARMENT,
+  cloth: CLOTH,
+  draw: DRAW,
+  text: TEXT,
+  graphics: GRAPHICS,
+  upload: UPLOAD,
+  trims: TRIMS_ENTRY,
+  publish: PUBLISH,
+}
+
+/**
+ * Every entry in the order a design is made (`designOrder`), the one list
+ * the side rail, the phone bar and Next all read, so Next never appears to
+ * go back or skip one (client, 19 Dec: the rail had Pockets before Upload).
+ */
+function orderedEntries({ trims }: { trims: boolean }): readonly RailEntry[] {
+  return designOrder({ trims }).map((id) => ENTRY_BY_ID[id])
+}
+
+export const RAIL_ENTRIES: readonly RailEntry[] = orderedEntries({ trims: TRIMS })
+/** The design tools in the side rail, between Colour & fabric and Publish. */
+const TOOLS: readonly RailEntry[] = RAIL_ENTRIES.filter((entry) => entry.tool !== undefined)
 
 /**
  * The portrait phone's bar with the 11 Dec layout (`STUDIO_LAYOUT`, client
  * feedback Phase 3): every tool, in the order a design is made, scrolling
  * sideways. Garment, then its colour, then what goes on it, then publishing.
- * Pockets & buttons comes after Upload here (the side rail keeps it with the
- * tools), so the four everyday tools sit together. More keeps only Search
- * and Feedback.
+ * Pockets & buttons comes after Upload, as in the side rail and on Next, so
+ * the four everyday tools sit together. More keeps only Search and Feedback.
  */
 export function phoneBarEntries({ trims = TRIMS }: { trims?: boolean } = {}): readonly RailEntry[] {
-  return [GARMENT, CLOTH, DRAW, TEXT, GRAPHICS, UPLOAD, ...(trims ? [TRIMS_ENTRY] : []), PUBLISH]
+  return orderedEntries({ trims })
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   type Texture,
 } from 'three'
 
+import { inkMapOf } from '../apply-ink.ts'
 import type { ExportCredit } from '../licence-credit.ts'
 
 /**
@@ -190,7 +191,7 @@ function glTFNormalMap({ texture, cache }: { texture: Texture; cache: ExportCach
 /** A material GLTFExporter writes as the studio shows it, print baked in where it has one. */
 function exportMaterial({ material, atlas, channel, cache }: { material: Material; atlas: HTMLCanvasElement; channel: number; cache: ExportCache }) {
   const out = material.clone()
-  // The studio's notes (the live ink texture among them) would go out as glTF extras.
+  // The studio's notes would go out as glTF extras (the live print is `inkMapOf`'s, not among them).
   out.userData = {}
   out.onBeforeCompile = () => {}
   const slots = out as unknown as Record<string, Texture | null | undefined>
@@ -209,7 +210,7 @@ function exportMaterial({ material, atlas, channel, cache }: { material: Materia
     out.normalScale.y = -out.normalScale.y
   }
 
-  if (material instanceof MeshStandardMaterial && out instanceof MeshStandardMaterial && material.userData.inkMap) {
+  if (material instanceof MeshStandardMaterial && out instanceof MeshStandardMaterial && inkMapOf({ material })) {
     // An imported fabric's colour is its map, dyed by a near-white tint; the
     // bake is flat, so it takes the garment colour the map averages to.
     const clothColor = typeof material.userData.clothColor === 'string' ? material.userData.clothColor : `#${material.color.getHexString()}`
@@ -339,7 +340,7 @@ export function garmentExportScene({ meshes, trims, atlas }: { meshes: readonly 
     // The print UVs, under three's name for TEXCOORD_1 (the studio also keeps a copy as `inkUv`).
     const printUv = source.getAttribute('inkUv') ? 1 : 0
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-    const inked = materials.some((material) => material.userData.inkMap)
+    const inked = materials.some((material) => inkMapOf({ material }) !== null)
 
     for (const name of ['position', 'normal', 'uv', 'uv1'] as const) {
       // glTF numbers UV sets from 0 with no gap: a mesh with print UVs and no
