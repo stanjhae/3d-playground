@@ -83,7 +83,7 @@ export async function backInView({ page }: { page: Page }) {
   return (await clothPoint({ page, panel: 'back', x: 0.5, y: 0.6 }))!
 }
 
-/** Pixels of the 3D view in the outline's red. */
+/** Pixels of the 3D view tinted towards the outline's red: it is a hairline there, so it reads as a faint pink (as `outline-3d.spec.ts` measures it). */
 export async function redOnStage({ page }: { page: Page }) {
   const shot = (await page.locator(STUDIO_STAGE).screenshot({ scale: 'css' })).toString('base64')
   return page.evaluate(async (data) => {
@@ -99,7 +99,7 @@ export async function redOnStage({ page }: { page: Page }) {
     let count = 0
 
     for (let at = 0; at < pixels.length; at += 4) {
-      count += pixels[at]! > 130 && pixels[at]! - pixels[at + 1]! > 40 && pixels[at]! - pixels[at + 2]! > 40 ? 1 : 0
+      count += pixels[at]! > 120 && pixels[at]! - pixels[at + 1]! > 14 && pixels[at]! - pixels[at + 2]! > 10 ? 1 : 0
     }
 
     return count

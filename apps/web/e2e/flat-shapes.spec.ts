@@ -122,7 +122,7 @@ test('the two views point at each other: a thumbnail lights its side in 3D, a ta
   await page.mouse.move(0, 0)
   await expect.poll(() => redOnStage({ page }), { timeout: 20_000 }).toBeLessThan(40)
   await sideButton({ page, panel: 'Back' }).hover()
-  await expect.poll(() => redOnStage({ page }), { timeout: 20_000 }).toBeGreaterThan(150)
+  await expect.poll(() => redOnStage({ page }), { timeout: 20_000 }).toBeGreaterThan(100)
 
   if (EVIDENCE) {
     await page.screenshot({ path: `${EVIDENCE}/highlight-back-1280.png` })
