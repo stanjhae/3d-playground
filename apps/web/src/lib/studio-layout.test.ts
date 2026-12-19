@@ -30,43 +30,59 @@ describe('the 11 Dec layout flag', () => {
 })
 
 describe('the phone bar', () => {
-  test('holds every tool in design order: garment, colour, what goes on it, then publishing', () => {
-    expect(phoneBarEntries({ trims: true }).map((entry) => entry.label)).toEqual([
+  const ALL = { patterns: true, sketch: true, trims: true }
+
+  test('holds every entry in the step bar’s order (17 Dec), the same on phone and desktop', () => {
+    expect(phoneBarEntries({ flags: ALL }).map((entry) => entry.label)).toEqual([
       'Garment',
       'Colour & fabric',
+      'Patterns',
       'Draw',
       'Text',
       'Graphics',
       'Upload',
-      'Pockets & buttons',
+      'Edit sketch',
+      'Sewing pattern & pockets',
       'Publish',
     ])
     // Its own short words under the icons.
-    expect(phoneBarEntries({ trims: true }).map((entry) => entry.barLabel ?? entry.label)).toEqual([
+    expect(phoneBarEntries({ flags: ALL }).map((entry) => entry.barLabel ?? entry.label)).toEqual([
       'Garment',
       'Colour',
+      'Patterns',
       'Draw',
       'Text',
       'Graphics',
       'Upload',
-      'Pockets',
+      'Sketch',
+      'Sewing',
       'Publish',
+    ])
+    // The same list as the desktop rail.
+    expect(phoneBarEntries().map((entry) => entry.id)).toEqual(RAIL_ENTRIES.map((entry) => entry.id))
+  })
+
+  test('leaves out what the build has off', () => {
+    expect(phoneBarEntries({ flags: { patterns: false, sketch: false, trims: false } }).map((entry) => entry.id)).toEqual([
+      'garment',
+      'cloth',
+      'draw',
+      'text',
+      'graphics',
+      'upload',
+      'publish',
     ])
   })
 
-  test('leaves Pockets out when trims are off', () => {
-    expect(phoneBarEntries({ trims: false }).map((entry) => entry.id)).toEqual(['garment', 'cloth', 'draw', 'text', 'graphics', 'upload', 'publish'])
-  })
-
   test('has every entry the side rail has, so nothing is left under More', () => {
-    const bar = phoneBarEntries({ trims: true }).map((entry) => entry.id)
+    const bar = phoneBarEntries({ flags: ALL }).map((entry) => entry.id)
     for (const entry of RAIL_ENTRIES) {
       expect(bar).toContain(entry.id)
     }
   })
 
   test('the design tools sit together, so they stay one radio group', () => {
-    const tools = phoneBarEntries({ trims: true }).map((entry) => Boolean(entry.tool))
+    const tools = phoneBarEntries({ flags: ALL }).map((entry) => Boolean(entry.tool))
     const first = tools.indexOf(true)
     const last = tools.lastIndexOf(true)
     expect(tools.slice(first, last + 1).every(Boolean)).toBe(true)

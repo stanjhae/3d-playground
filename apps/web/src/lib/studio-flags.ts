@@ -69,3 +69,19 @@ export const STUDIO_LAYOUT = import.meta.env.VITE_FLP_STUDIO_LAYOUT !== 'false'
  * build without it drops the chunk.
  */
 export const SKETCH = import.meta.env.VITE_FLP_SKETCH === 'true'
+
+/**
+ * The landing's Live Demo (the hero you can draw on, client review 17 Dec):
+ * off unless `VITE_FLP_LANDING_DEMO=true`, and off on beta. Without it the
+ * landing leads with the trailer, the best garments and "In the studio".
+ * Only the demo's entry point is gated; its code stays for when it returns.
+ * The demo specs run only with it on (`e2e/helpers.ts`, `LANDING_DEMO`).
+ */
+export const LANDING_DEMO = import.meta.env.VITE_FLP_LANDING_DEMO === 'true'
+
+/**
+ * The pattern editor's strain map (fit colours on the garment): a pro
+ * tool, off unless `VITE_FLP_STRAIN_MAP=true`, and off on beta (client
+ * review 17 Dec). Only its controls are gated; the fit data stays.
+ */
+export const STRAIN_MAP = import.meta.env.VITE_FLP_STRAIN_MAP === 'true'
