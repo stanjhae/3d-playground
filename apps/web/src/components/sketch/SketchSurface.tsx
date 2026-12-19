@@ -71,12 +71,14 @@ function FigureShapeView({ shape, grow = 0 }: { shape: FigureShape; grow?: numbe
 /** The silhouette's outline, mm: drawn as each shape grown by this, under the shapes themselves, so only the body's edge shows. */
 const SILHOUETTE_EDGE = 5
 
-const PROBLEM = '#e0141f'
+/** Red for an outline that can't be sewn; slate for guidance, a next step rather than a mistake (`readingTone`). */
+const TONE_COLOURS = { refuse: '#e0141f', guide: '#4b5563' } as const
+export type ProblemTone = keyof typeof TONE_COLOURS
 
 /** A label on the canvas with a white halo, so it reads over lines and the figure. */
-function HaloText({ x, y, children, size = 30, anchor = 'start' }: { x: number; y: number; children: string; size?: number; anchor?: 'start' | 'end' }) {
+function HaloText({ x, y, children, size = 30, anchor = 'start', colour }: { x: number; y: number; children: string; size?: number; anchor?: 'start' | 'end'; colour: string }) {
   return (
-    <text x={x} y={y} fontSize={size} fontWeight={600} textAnchor={anchor} className="font-body" fill={PROBLEM} stroke="#ffffff" strokeWidth={9} paintOrder="stroke">
+    <text x={x} y={y} fontSize={size} fontWeight={600} textAnchor={anchor} className="font-body" fill={colour} stroke="#ffffff" strokeWidth={9} paintOrder="stroke">
       {children}
     </text>
   )
@@ -87,14 +89,15 @@ function HaloText({ x, y, children, size = 30, anchor = 'start' }: { x: number; 
  * of outline at fault highlighted and named, every crossing numbered, and a
  * dashed line to reach where there is one (the hem's least width, the waist).
  */
-function ProblemMark({ at, mark }: { at: Pt; mark?: RefusalMark }) {
+function ProblemMark({ at, mark, tone }: { at: Pt; mark?: RefusalMark; tone: ProblemTone }) {
+  const PROBLEM = TONE_COLOURS[tone]
   const [x, y] = map(...at)
   // Labels go to the outside of the figure, away from the centre line.
   const outward = at[0] < 0 ? -1 : 1
   const crossings = mark?.crossings ?? []
 
   return (
-    <g aria-hidden="true" data-testid="sketch-problem" data-label={mark?.label ?? ''}>
+    <g aria-hidden="true" data-testid="sketch-problem" data-label={mark?.label ?? ''} data-tone={tone}>
       {mark?.ghost ? (
         <g data-testid="sketch-problem-ghost">
           <line
@@ -108,7 +111,7 @@ function ProblemMark({ at, mark }: { at: Pt; mark?: RefusalMark }) {
             strokeDasharray="16 12"
           />
           <circle cx={mark.ghost[1][0]} cy={H - mark.ghost[1][1]} r={10} fill="none" stroke={PROBLEM} strokeWidth={4} />
-          <HaloText x={mark.ghost[1][0] + (mark.ghost[1][0] < 0 ? -20 : 20)} y={H - mark.ghost[1][1] + 44} size={26} anchor={mark.ghost[1][0] < 0 ? 'end' : 'start'}>
+          <HaloText x={mark.ghost[1][0] + (mark.ghost[1][0] < 0 ? -20 : 20)} y={H - mark.ghost[1][1] + 44} size={26} anchor={mark.ghost[1][0] < 0 ? 'end' : 'start'} colour={PROBLEM}>
             Reach here
           </HaloText>
         </g>
@@ -142,7 +145,7 @@ function ProblemMark({ at, mark }: { at: Pt; mark?: RefusalMark }) {
       )}
       {mark?.label ? (
         <g data-testid="sketch-problem-label">
-          <HaloText x={x + outward * 44} y={y - 34} anchor={outward < 0 ? 'end' : 'start'}>
+          <HaloText x={x + outward * 44} y={y - 34} anchor={outward < 0 ? 'end' : 'start'} colour={PROBLEM}>
             {mark.label}
           </HaloText>
         </g>
@@ -180,16 +183,19 @@ export function SketchSurface({
   labels: PartLabel[]
   /** The whole outline, when it reads as one, to shade. */
   outline: Pt[] | null
-  /** Where a refusal points, and what it marks there. */
-  problem: { at: Pt; mark?: RefusalMark } | null
+  /** Where a refusal (or guidance) points, what it marks there, and in which tone. */
+  problem: { at: Pt; mark?: RefusalMark; tone?: ProblemTone } | null
   selected: number | null
   onSelect: (index: number | null) => void
   /** Before a drag: the sketch as it was, for undo. */
   onBegin: () => void
   /** During a drag: the sketch now, not yet its own undo step. */
   onLive: (sketch: Sketch) => void
-  /** One whole change, its own undo step. */
-  onReplace: (sketch: Sketch) => void
+  /**
+   * One whole change, its own undo step: a freehand stroke lifted
+   * (`stroke`), a point placed (`point`), or a point edited (`edit`).
+   */
+  onReplace: (sketch: Sketch, cause: 'stroke' | 'point' | 'edit') => void
   /** A drag ended. */
   onSettle: () => void
   underlay?: SurfaceUnderlay | null
@@ -271,7 +277,7 @@ export function SketchSurface({
       // A second tap on the same point: smooth it, or make it a corner.
       if (tap && tap.index === index && now - tap.at < 350) {
         lastTap.current = null
-        onReplace({ ...sketch, points: toggleSmooth(index) })
+        onReplace({ ...sketch, points: toggleSmooth(index) }, 'edit')
         return
       }
 
@@ -294,7 +300,7 @@ export function SketchSurface({
         return
       }
 
-      onReplace({ ...sketch, points: [...points, clampPoint({ point: at, mirror })] })
+      onReplace({ ...sketch, points: [...points, clampPoint({ point: at, mirror })] }, 'point')
       onSelect(points.length)
       return
     }
@@ -325,7 +331,7 @@ export function SketchSurface({
 
     if (stroke && stroke.length > 2) {
       const drawn = strokeToPoints({ samples: stroke, closed: !mirror, maxPoints: maxPoints({ mirror }) })
-      onReplace({ ...sketch, points: drawn.map((point) => clampPoint({ point, mirror })) })
+      onReplace({ ...sketch, points: drawn.map((point) => clampPoint({ point, mirror })) }, 'stroke')
     }
 
     if (dragging !== null) {
@@ -344,14 +350,14 @@ export function SketchSurface({
 
     if (move) {
       event.preventDefault()
-      onReplace({ ...sketch, points: movePoint(index, { x: point.x + move[0], y: point.y + move[1] }) })
+      onReplace({ ...sketch, points: movePoint(index, { x: point.x + move[0], y: point.y + move[1] }) }, 'edit')
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault()
-      onReplace({ ...sketch, points: points.filter((_, at) => at !== index) })
+      onReplace({ ...sketch, points: points.filter((_, at) => at !== index) }, 'edit')
       onSelect(points.length > 1 ? Math.max(0, index - 1) : null)
     } else if (event.key === 's' || event.key === 'S') {
       event.preventDefault()
-      onReplace({ ...sketch, points: toggleSmooth(index) })
+      onReplace({ ...sketch, points: toggleSmooth(index) }, 'edit')
     }
   }
 
@@ -471,7 +477,7 @@ export function SketchSurface({
           {label.part}
         </text>
       ))}
-      {problem ? <ProblemMark at={problem.at} mark={problem.mark} /> : null}
+      {problem ? <ProblemMark at={problem.at} mark={problem.mark} tone={problem.tone ?? 'refuse'} /> : null}
       {points.map((point, index) => {
         const [x, y] = map(point.x, point.y)
         const active = selected === index

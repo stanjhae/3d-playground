@@ -29,6 +29,7 @@ const TOUCH_SPECS = [
   'avatar-panel.spec.ts',
   'landing-demo.spec.ts',
   'selection-frame.spec.ts',
+  'sketch-editor.spec.ts',
   'smoke.spec.ts',
   'touch.spec.ts',
   'trim-pick-3d.spec.ts',
