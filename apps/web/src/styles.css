@@ -92,6 +92,15 @@
   --color-flv-field-line: #8a909c;
   --radius-flv: 1rem;
   --shadow-flv: 0 10px 34px rgb(11 13 18 / 0.07);
+  /*
+   * Fills that part from their text colour in the dark theme (Tailwind reads
+   * `bg-*` from `--background-color-*` first). In light they are the same
+   * colours as before. `bg-white` is a card or panel's surface; `bg-flv-ink`
+   * a selected chip or an ink band, under white words.
+   */
+  --background-color-white: #fff;
+  --background-color-flv-ink: #0b0d12;
+  --background-color-flv-accent: #e0141f;
 }
 
 .flv {
@@ -103,6 +112,122 @@
   --flv-accent-hot: var(--color-flv-accent-hot);
   background-color: var(--flv-paper);
   color: var(--flv-ink);
+}
+
+/*
+ * ------------------------------------------------------------- dark theme
+ *
+ * Both schemes are declared (here and in index.html), so a browser in dark
+ * mode uses these colours instead of inventing its own: Samsung Internet and
+ * Chrome's forced dark recoloured our CSS but not our canvases, so black ink
+ * vanished on a darkened drawing pad (client, Samsung phone, Dec 2026).
+ *
+ * The dark set is the same tokens with new values, so every `text-flv-*`,
+ * `border-flv-*` and `bg-*` utility follows. Contrast, checked by
+ * src/styles-dark.test.ts, on the page, a panel and soft: ink 14:1 and up,
+ * muted 7.3:1, accent words 6:1, field lines 4.3:1; white on the accent 4.9:1.
+ */
+:root {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-flv-paper: #111318;
+    --color-flv-ink: #eceef2;
+    --color-flv-muted: #a6adb9;
+    --color-flv-line: #2e323b;
+    /* Words, rings and outlines in the accent: the brand red, lifted for a dark ground. */
+    --color-flv-accent: #ff6b6f;
+    --color-flv-accent-hot: #ff7a45;
+    --color-flv-flare: #ff8a3d;
+    --color-flv-flare-ink: #ff9a5c;
+    --color-flv-soft: #2a1b1c;
+    --color-flv-field-line: #7c8390;
+    --color-atelier-line: oklch(0.42 0.02 70);
+    --shadow-flv: 0 10px 34px rgb(0 0 0 / 0.45);
+    /* A card or panel, one step up from the page. */
+    --background-color-white: #1b1e24;
+    /* A selected chip or a tooltip under white words: lifted off the panel. */
+    --background-color-flv-ink: #464c58;
+    /* Under white words the accent keeps its own red (4.9:1). */
+    --background-color-flv-accent: #e0141f;
+    /* `text-flv-paper` only ever sits on an ink fill: there it is white. */
+    --text-color-flv-paper: #ffffff;
+  }
+}
+
+/*
+ * Colour-critical surfaces stay light in both themes, so a colour reads
+ * true and black ink shows: the 3D stage, swatches and anything painted in
+ * a chosen colour (an inline background), fabric and graphic tiles, garment
+ * pictures, the flat drawing canvas, the sketch surface, the landing pad
+ * and a mood board's paper note (cream, `bg-[#fbf3d5]` in MoodBoard.tsx).
+ * `only light` tells a browser's forced dark to leave them alone; inside,
+ * the tokens go back to their light values (keep in step with @theme:
+ * styles-dark.test.ts checks).
+ */
+:where(
+    canvas,
+    [style*="background"],
+    [data-pad-panel],
+    [data-testid="panel-stage"],
+    [data-testid="sketch-surface"],
+    [data-fabric-id],
+    [data-fabric],
+    [data-graphic-tile],
+    [data-garment-picture],
+    [data-colour-choice] > ul,
+    .bg-\[\#fbf3d5\],
+    [data-light-surface]
+  ) {
+  color-scheme: only light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(
+      [data-pad-panel],
+      [data-testid="panel-stage"],
+      [data-testid="sketch-surface"],
+      [data-graphic-tile],
+      [data-colour-choice] > ul,
+      .bg-\[\#fbf3d5\],
+      [data-light-surface]
+    ) {
+    --color-flv-paper: #fcfcfd;
+    --color-flv-ink: #0b0d12;
+    --color-flv-muted: #5b6270;
+    --color-flv-line: #e8eaee;
+    --color-flv-accent: #e0141f;
+    --color-flv-accent-hot: #d4450c;
+    --color-flv-flare: #f0650e;
+    --color-flv-flare-ink: #b5470a;
+    --color-flv-soft: #fef6f4;
+    --color-flv-field-line: #8a909c;
+    --background-color-white: #fff;
+    --background-color-flv-ink: #0b0d12;
+    --background-color-flv-accent: #e0141f;
+    --text-color-flv-paper: #fcfcfd;
+    color: var(--color-flv-ink);
+  }
+
+  /* The colour grid sits on a light tray, so a black or navy swatch reads as itself. */
+  [data-colour-choice] > ul {
+    width: fit-content;
+    padding: 0.25rem;
+    border-radius: 1.5rem;
+    background-color: #fff;
+  }
+
+  /* Any other swatch gets a light rim, so a dark colour keeps its edge on a dark panel. */
+  [style*="background-color"]:is(.border-black\/10, .border-black\/15) {
+    border-color: rgb(255 255 255 / 0.6);
+  }
+
+  /* The sketch surface draws on whatever is behind it: give it paper. */
+  [data-testid="sketch-surface"] {
+    background-color: var(--color-flv-paper);
+  }
 }
 
 /*
@@ -135,7 +260,7 @@
   }
 
   .flv-panel {
-    background-color: white;
+    background-color: var(--background-color-white);
     border: 1px solid var(--color-flv-line);
     border-radius: var(--radius-flv);
     box-shadow: var(--shadow-flv);
@@ -146,7 +271,7 @@
     align-items: center;
     border-radius: 999px;
     border: 1px solid var(--color-flv-line);
-    background: white;
+    background: var(--background-color-white);
     color: var(--color-flv-muted);
     font-size: 0.6rem;
     letter-spacing: 0.14em;
@@ -373,7 +498,8 @@ html {
 
 /* Over the hero the header is clear; it settles onto paper as you scroll. */
 .flv-landing-header {
-  background-color: rgb(252 252 253 / 0.92);
+  --flv-header-paper: rgb(252 252 253 / 0.92);
+  background-color: var(--flv-header-paper);
   border-bottom: 1px solid var(--color-flv-line);
   backdrop-filter: blur(12px);
 }
@@ -595,9 +721,41 @@ html {
     backdrop-filter: blur(0);
   }
   to {
-    background-color: rgb(252 252 253 / 0.92);
+    background-color: var(--flv-header-paper);
     border-bottom-color: var(--color-flv-line);
     backdrop-filter: blur(12px);
+  }
+}
+
+/* The landing in the dark theme: after the rules above, so it wins. */
+@media (prefers-color-scheme: dark) {
+  /* The landing's ink bands stay deep, a step under the page. */
+  .flv-section.bg-flv-ink,
+  .flv-final.bg-flv-ink {
+    background-color: #07080b;
+  }
+
+  .flv-landing-header {
+    --flv-header-paper: rgb(17 19 24 / 0.92);
+  }
+
+  /* White words on the accent: the brand red itself, not the lifted one. */
+  .flv-cta,
+  .flv-live-badge {
+    background-image: linear-gradient(105deg, #e0141f, #d4450c);
+  }
+
+  .flv-hero-glow {
+    background:
+      radial-gradient(48rem 32rem at 82% 30%, rgb(240 101 14 / 0.14), transparent 70%),
+      radial-gradient(40rem 28rem at 8% 0%, rgb(224 20 31 / 0.12), transparent 70%),
+      linear-gradient(180deg, #0c0d11 0%, var(--color-flv-paper) 100%);
+  }
+
+  .flv-hero-grid {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
   }
 }
 
