@@ -1,7 +1,8 @@
-import { BoxGeometry, BufferAttribute, Mesh, MeshStandardMaterial, Texture, type WebGLProgramParametersWithUniforms } from 'three'
+import { BoxGeometry, BufferAttribute, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Texture, type WebGLProgramParametersWithUniforms } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { ALBEDO_CEILING, ALBEDO_HOLD, ALBEDO_KNEE, CLOTH_AO_ATTRIBUTE, INK_OVER, bindInkMap, fillUnprintedUv, heldAlbedo } from './apply-ink'
+import { ALBEDO_CEILING, ALBEDO_HOLD, ALBEDO_KNEE, CLOTH_AO_ATTRIBUTE, INK_OVER, bindInkMap, fillUnprintedUv, heldAlbedo, inkMapOf } from './apply-ink'
+import { applyLiveOverrides, captureMeshMaterials } from './apply-overrides'
 
 /** What three hands `onBeforeCompile` when it builds the material's program. */
 function compile({ material }: { material: MeshStandardMaterial }) {
@@ -12,6 +13,17 @@ function compile({ material }: { material: MeshStandardMaterial }) {
   } as unknown as WebGLProgramParametersWithUniforms
   material.onBeforeCompile(shader, undefined as never)
   return { key: material.customProgramCacheKey(), uniforms: shader.uniforms as { inkMap?: { value: Texture } } }
+}
+
+/** The fragment shader `onBeforeCompile` makes of three's template. */
+function fragmentOf({ material }: { material: MeshStandardMaterial }) {
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <uv_vertex>',
+    fragmentShader: '#include <common>\n#include <map_fragment>',
+  } as unknown as WebGLProgramParametersWithUniforms
+  material.onBeforeCompile(shader, undefined as never)
+  return shader.fragmentShader
 }
 
 describe('binding the print to the cloth', () => {
@@ -28,16 +40,47 @@ describe('binding the print to the cloth', () => {
     // Off (a still with the side outline hidden, on a blank garment): the
     // shader stays, three reuses its program, and it prints nothing.
     bindInkMap({ meshes, inkMap: null })
-    expect(material.userData.inkMap).toBeNull()
+    expect(inkMapOf({ material })).toBeNull()
     expect(material.customProgramCacheKey()).toBe(built.key)
     expect(built.uniforms.inkMap?.value).not.toBe(first)
     expect(built.uniforms.inkMap?.value.image).toMatchObject({ width: 1, height: 1 })
 
     // Back on: the uniform three still holds is the one that changes.
     bindInkMap({ meshes, inkMap: second })
-    expect(material.userData.inkMap).toBe(second)
+    expect(inkMapOf({ material })).toBe(second)
     expect(built.uniforms.inkMap?.value).toBe(second)
   })
+
+  // Client, 19 Dec: a colour, fabric or Surface change rebuilt the cloth's
+  // material from its base, `userData` and all but without the print shader,
+  // and the rebuilt material, believing itself printed, never drew the print.
+  for (const Base of [MeshStandardMaterial, MeshPhysicalMaterial]) {
+    test(`a cloth rebuilt by the overrides takes the print again (${Base.name} base)`, () => {
+      const mesh = new Mesh(new BoxGeometry(), new Base())
+      mesh.name = 'body'
+      const meshes = [mesh]
+      const baseMaterials = captureMeshMaterials({ root: mesh })
+      const print = new Texture()
+
+      bindInkMap({ meshes, inkMap: print })
+      expect(fragmentOf({ material: mesh.material as MeshStandardMaterial })).toContain('uniform sampler2D inkMap')
+
+      for (const overrides of [[{ meshName: 'body', color: '#c03030' }], [{ meshName: 'body', color: '#3030c0', mapId: 'denim' }]]) {
+        applyLiveOverrides({ meshes, baseMaterials, overrides, animate: false, surface: 'knit' })
+        const rebuilt = mesh.material as MeshStandardMaterial
+        expect(rebuilt).not.toBe(baseMaterials.get(mesh.uuid))
+        // Nothing of the print's binding travels with the copied `userData`.
+        expect(inkMapOf({ material: rebuilt })).toBeNull()
+
+        bindInkMap({ meshes, inkMap: print })
+        const built = compile({ material: rebuilt })
+        expect(fragmentOf({ material: rebuilt })).toContain('uniform sampler2D inkMap')
+        expect(fragmentOf({ material: rebuilt })).toContain(INK_OVER)
+        expect(built.uniforms.inkMap?.value).toBe(print)
+        expect(inkMapOf({ material: rebuilt })).toBe(print)
+      }
+    })
+  }
 
   test('a material that never had a print keeps the plain shader', () => {
     const material = new MeshStandardMaterial()
