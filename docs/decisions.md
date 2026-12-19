@@ -3,6 +3,14 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 19 Dec 2026: one Playwright run at a time, through the shared lock
+
+**Decided by:** the owner (19 Dec): with eight sessions on one laptop, concurrent e2e runs froze it.
+
+- Every Playwright command runs through the shared lock script, which waits until no other session is running e2e: `/Users/rollo/Desktop/Code/3d-playground/.claude/e2e-lock.sh <playwright command>`.
+- At most two workers (`--workers=2`). While iterating, run only the specs you touched; run the full suite once, at the end.
+- The wait can be long: start the command in the background and carry on with other work. If the lock can't be taken (a permission error), stop and report it rather than run e2e unlocked. Unit tests (`pnpm test`) are not affected.
+
 ## 19 Dec 2026: the step bar, advanced steps and lazy design creation (Foundation)
 
 **Decided by:** the owner, from the client's review of 17 Dec (phone and laptop), as the shared model the round's sessions build on.
