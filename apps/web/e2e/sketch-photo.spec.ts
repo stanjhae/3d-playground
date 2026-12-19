@@ -1,4 +1,4 @@
-import { type Page, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 import { drawSheet, encodePng, photograph, sketchOnPaper, tiltedView } from '../src/lib/capture/capture-fixtures'
 import { SKETCH_EXAMPLES } from '../src/lib/sketch/examples'
@@ -46,22 +46,15 @@ async function teePhoto({ markers = true }: { markers?: boolean } = {}) {
   return Buffer.from(await encodePng(photo))
 }
 
-async function openStudio(page: Page) {
-  await openSketchStudio({ page })
-  const studio = page.getByTestId('sketch-studio')
-  await expect(studio).toBeVisible()
-  return studio
-}
-
 test('a photo of a tee drawn on the sketch sheet traces, reads as a tee and drapes', async ({ page }) => {
   test.setTimeout(240_000)
   const email = newEmail({ label: 'sketch-photo' })
   emails.push(email)
   await signIn({ page, email })
-  const studio = await openStudio(page)
+  const studio = await openSketchStudio({ page })
 
-  // Methods open one at a time: the upload is under "Draw on paper", below the sheet sizes.
-  await studio.getByRole('button', { name: 'Draw on paper' }).click()
+  // Methods are chosen first, one at a time: the upload is under Paper, below the sheet sizes.
+  await studio.getByRole('tab', { name: 'Paper', exact: true }).click()
   await expect(studio.getByRole('button', { name: 'Sheet (A4)' })).toBeVisible()
   await studio.getByTestId('sketch-photo-input').setInputFiles({ name: 'tee-on-paper.png', mimeType: 'image/png', buffer: await teePhoto() })
 
@@ -105,9 +98,9 @@ test('a photo without the sheet’s markers asks for the page’s corners', asyn
   const email = newEmail({ label: 'sketch-corners' })
   emails.push(email)
   await signIn({ page, email })
-  const studio = await openStudio(page)
+  const studio = await openSketchStudio({ page })
 
-  await studio.getByRole('button', { name: 'Upload a photo' }).click()
+  await studio.getByRole('tab', { name: 'Photo', exact: true }).click()
   await studio.getByTestId('sketch-photo-input').setInputFiles({ name: 'plain-paper.png', mimeType: 'image/png', buffer: await teePhoto({ markers: false }) })
   const capture = studio.getByTestId('photo-capture')
   await expect(capture.getByTestId('photo-corners')).toBeVisible({ timeout: 30_000 })

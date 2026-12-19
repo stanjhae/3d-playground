@@ -14,6 +14,7 @@ import { TEE_CREW_SHORT_V5 } from './tee-v5'
 import { TEE_CREW_SHORT_V6 } from './tee-v6'
 import { TEE_CREW_SHORT_V7 } from './tee-v7'
 import { COAT_V1 } from './coat'
+import { COAT_V2 } from './coat-v2'
 import { GOWN_V1 } from './gown'
 import { GOWN_V2 } from './gown-v2'
 import { MIXED_V1 } from './mixed'
@@ -52,7 +53,7 @@ const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: HOODIE_V1, panels: ['front', 'back', 'left', 'right', 'hood-left', 'hood-right'] },
   { manifest: TEE_CREW_SHORT_V7, panels: ['front', 'back', 'left', 'right'] },
   { manifest: MIXED_V1, panels: ['front', 'back', 'left', 'right'] },
-  { manifest: COAT_V1, panels: ['front', 'back', 'left', 'right'] },
+  { manifest: COAT_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SUIT_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: TAILORED_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SLIP_V2, panels: ['front', 'back'] },
@@ -604,5 +605,76 @@ describe.each(WRAPPED)('$id@2: the sides print (client, overall dress photo)', (
     const digest = await crypto.subtle.digest('SHA-256', await readBytes({ path: `public${V1.geometry.file}` }))
     const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
     expect(sha256).toBe(V1.geometry.sha256)
+  })
+})
+
+/** The share of each `body*` node's triangles that print (TEXCOORD_1 set), every face counted. */
+async function printedByNode({ file }: { file: string }) {
+  // @ts-expect-error untyped CommonJS module
+  const draco3d = (await import('draco3dgltf')) as { default: { createDecoderModule: () => Promise<unknown> } }
+  const io = new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'draco3d.decoder': await draco3d.default.createDecoderModule() })
+  const document = await io.readBinary(await readBytes({ path: `public${file}` }))
+  const share: Record<string, number> = {}
+
+  for (const node of document.getRoot().listNodes()) {
+    if (!node.getName().startsWith('body') || !node.getMesh()) continue
+    let all = 0
+    let printed = 0
+    for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
+      const uv = primitive.getAttribute('TEXCOORD_1')!
+      const indices = primitive.getIndices()!.getArray()!
+      for (let corner = 0; corner < indices.length; corner += 3) {
+        all += 1
+        if (uv.getElement(indices[corner]!, [0, 0])[0]! >= 0) printed += 1
+      }
+    }
+    share[node.getName()] = printed / all
+  }
+
+  return share
+}
+
+/**
+ * The zip jacket @2 (client, 19 Dec): stripes left unprinted patches on the
+ * sleeves and under the arms, because @1 printed flat views. @2 wraps the
+ * body and each sleeve round, and prints both faces of its thick cloth (the
+ * model's hem band, cuffs and collar face in). `scripts/print-coverage.mjs`
+ * measures the same by what a camera sees.
+ */
+describe('coat@2: the zip jacket prints all round', () => {
+  test('every cloth node prints at least 99% of its triangles, where @1 left the sleeves more than half bare', async () => {
+    const v1 = await printedByNode({ file: COAT_V1.geometry.file })
+    const v2 = await printedByNode({ file: COAT_V2.geometry.file })
+
+    expect(Object.keys(v2).sort()).toEqual(Object.keys(v1).sort())
+    for (const [node, share] of Object.entries(v2)) expect(share, node).toBeGreaterThanOrEqual(0.99)
+    // @1's sleeves (body-6 and body-9) printed under half their cloth.
+    for (const sleeve of ['body-6', 'body-9']) expect(v1[sleeve]!, sleeve).toBeLessThan(0.5)
+  }, 30_000)
+
+  test('the front and back wrap round to the side seams, where @1 left part of each side bare', async () => {
+    const v1 = await printedRoundBody({ file: COAT_V1.geometry.file })
+    const v2 = await printedRoundBody({ file: COAT_V2.geometry.file })
+    expect(v1.sides).toBeLessThan(0.99)
+    for (const band of ['middle', 'flanks', 'sides'] as const) expect(v2[band], band).toBeGreaterThan(0.99)
+  }, 30_000)
+
+  test('the panels keep @1\'s names and render panels; the sleeves are mirror images of one size', () => {
+    for (const panel of ['front', 'back', 'left', 'right'] as const) {
+      expect(COAT_V2.regions[panel]!.renderPanel).toBe(COAT_V1.regions[panel]!.renderPanel)
+      expect(COAT_V2.regions[panel]!.renderMirrorX).toBe(COAT_V1.regions[panel]!.renderMirrorX)
+    }
+    const { left, right } = COAT_V2.regions
+    expect(right!.uv.u1 - right!.uv.u0).toBeCloseTo(left!.uv.u1 - left!.uv.u0, 5)
+    expect(right!.uv.v1 - right!.uv.v0).toBeCloseTo(left!.uv.v1 - left!.uv.v0, 5)
+  })
+
+  test('coat@1, kept for the designs pinned to it, still resolves and its GLB is unchanged', async () => {
+    expect(resolveTemplate({ id: 'coat', version: 1 })).toEqual({ ok: true, manifest: COAT_V1 })
+    const digest = await crypto.subtle.digest('SHA-256', await readBytes({ path: `public${COAT_V1.geometry.file}` }))
+    const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    expect(sha256).toBe(COAT_V1.geometry.sha256)
   })
 })

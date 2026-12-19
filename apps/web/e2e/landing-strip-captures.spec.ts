@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
+import { openSketchStep } from './garment-step'
 import { chooseTool, focusSide, openPanel, panelCanvas } from './helpers'
 
 /**
@@ -148,9 +149,7 @@ test('bake the studio strip', async ({ page }) => {
 
   // Draw your own garment: a starter sketch read as a garment.
   await freshTee({ page })
-  await chooseTool({ page, tool: 'Edit sketch' })
-  await page.getByTestId('sketch-entry').getByRole('button', { name: 'Draw it as a sketch' }).click()
-  const studio = page.getByTestId('sketch-studio')
+  const studio = await openSketchStep({ page })
   await studio.getByRole('button', { name: 'Boxy tee' }).click()
   await expect(studio.getByTestId('sketch-family')).toBeVisible()
   await bake({ page, id: 'sketch', target: studio.getByTestId('sketch-surface') })

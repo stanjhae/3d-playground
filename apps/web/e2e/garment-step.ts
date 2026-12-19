@@ -1,6 +1,6 @@
 import { type Page, expect } from '@playwright/test'
 
-import { chooseTool, createTee, expectSaved, startDesign } from './helpers'
+import { chooseTool, createTee, expectSaved, openEntry, startDesign } from './helpers'
 
 /**
  * Ways into a design since the client review of 17 Dec, when My Studio lost
@@ -45,8 +45,20 @@ export async function openPatternPieces({ page }: { page: Page }) {
   return editor
 }
 
-/** The sketch editor, from a blank tee's Edit sketch step (the only way in since 17 Dec). */
+/**
+ * The sketch editor, in a blank tee's Edit sketch step (the only way in
+ * since 17 Dec: My Studio's link and the Garment step's button, which opened
+ * it as a dialog, are gone). It opens on the tee's own outline. Returns the step.
+ */
 export async function openSketchStudio({ page }: { page: Page }) {
-  await createTee({ page, tool: 'Edit sketch' })
-  await page.getByTestId('sketch-entry').getByRole('button', { name: /sketch$/ }).click()
+  await createTee({ page, tool: null })
+  return openSketchStep({ page })
+}
+
+/** The open design's Edit sketch step, with the editor in it. */
+export async function openSketchStep({ page }: { page: Page }) {
+  await openEntry({ page, id: 'sketch' })
+  const step = page.locator('[data-step-slot="sketch"]')
+  await expect(step.getByTestId('sketch-editor')).toHaveAttribute('data-layout', 'panel', { timeout: 30_000 })
+  return step
 }

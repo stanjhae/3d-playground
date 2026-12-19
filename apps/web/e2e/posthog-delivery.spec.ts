@@ -117,8 +117,7 @@ test('a refused sketch reaches PostHog as sketch_refused, by its code', async ({
   const email = newEmail({ label: 'posthog-delivery' })
   emails.push(email)
   await signIn({ page, email })
-  await openSketchStudio({ page })
-  const studio = page.getByTestId('sketch-studio')
+  const studio = await openSketchStudio({ page })
   await studio.getByRole('button', { name: 'Boxy tee' }).click()
   // The hem's outer corner pulled in until the hem is too narrow.
   await studio.locator('[data-sketch-point="8"]').focus()

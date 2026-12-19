@@ -5,6 +5,7 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
 import jpeg from 'jpeg-js'
 
 import { wcagViolations } from './a11y'
+import { openPatternPieces } from './garment-step'
 import { chooseTool, createTee, deleteAccounts, drawStroke, expectSaved, materialsTab, newEmail, showPanels, signIn } from './helpers'
 
 /**
@@ -197,6 +198,10 @@ for (const size of SIZES) {
       await expect(page.getByRole('link', { name: 'Create a design' })).toBeVisible()
       await check({ page, size: size.name, name: 'my-studio', found })
 
+      await page.goto('/studio?new=true')
+      await expect(page.locator('[data-garment-tile="tee"]')).toBeVisible()
+      await check({ page, size: size.name, name: 'new-design-page', found })
+
       await createTee({ page, tool: null })
       await expectSaved({ page })
       const designId = new URL(page.url()).searchParams.get('cloud')!
@@ -234,6 +239,15 @@ for (const size of SIZES) {
       await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
       await check({ page, size: size.name, name: 'dialog-shortcuts', found })
       await page.keyboard.press('Escape')
+
+      await chooseTool({ page, tool: 'Sewing pattern & pockets' })
+      await expect(page.getByTestId('edit-pattern-pieces')).toBeVisible()
+      await check({ page, size: size.name, name: 'step-sewing', found })
+      await openPatternPieces({ page })
+      await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
+      await page.getByTestId('pattern-editor').scrollIntoViewIfNeeded()
+      await check({ page, size: size.name, name: 'step-sewing-pieces', found })
+      await expectSaved({ page })
 
       await page.goto(`/create?cloud=${designId}&step=share`)
       await expectSaved({ page })

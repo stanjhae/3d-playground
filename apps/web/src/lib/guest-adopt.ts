@@ -36,6 +36,8 @@ export function canonicalSketchHasWork({ document }: { document: CanonicalDocume
     !sameJson({ left: document.base, right: empty.base }) ||
     !sameJson({ left: document.panels, right: empty.panels }) ||
     !sameJson({ left: document.shape ?? null, right: empty.shape ?? null }) ||
+    // Re-cut from a sketch (or in Pattern): the cut is the work, with nothing on the cloth yet.
+    !sameJson({ left: document.pattern ?? null, right: empty.pattern ?? null }) ||
     // A pocket, button or collar added, or one a jacket starts with changed or taken off.
     !sameJson({ left: document.trims ?? null, right: empty.trims ?? null })
   )

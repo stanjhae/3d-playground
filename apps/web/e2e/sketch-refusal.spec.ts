@@ -28,9 +28,7 @@ async function openWithTee(page: Page) {
   const email = newEmail({ label: 'sketch-refusal' })
   emails.push(email)
   await signIn({ page, email })
-  await openSketchStudio({ page })
-  const studio = page.getByTestId('sketch-studio')
-  await expect(studio).toBeVisible()
+  const studio = await openSketchStudio({ page })
   await studio.getByRole('button', { name: 'Boxy tee' }).click()
   await expect(studio.getByTestId('sketch-family')).toHaveText('A top with sleeves')
   return studio
@@ -87,15 +85,39 @@ test('a hem pulled in too far: the message names the hem and the fix, the hem is
   await expect(studio.getByTestId('sketch-problem')).toHaveCount(0)
 })
 
-test('a loop in the outline is reported where it is, and Remove the loop removes it', async ({ page }) => {
+test('nothing is read while a point is held; a loop too big to take out by itself is reported where it is, and Remove the loop removes it', async ({ page }) => {
   test.setTimeout(120_000)
   const studio = await openWithTee(page)
-  // The cuff's outer corner pulled down and in, across the body: the outline crosses itself.
-  await nudge(studio, 4, 'ArrowLeft', 15)
-  await nudge(studio, 4, 'ArrowDown', 15)
+  const surface = studio.getByTestId('sketch-surface')
+  const screen = (x: number, y: number) =>
+    surface.evaluate(
+      (node, [px, py]) => {
+        const at = new DOMPoint(px!, 1900 - py!).matrixTransform((node as SVGSVGElement).getScreenCTM()!)
+        return { x: at.x, y: at.y }
+      },
+      [x, y],
+    )
+  const drag = async (index: number, to: [number, number]) => {
+    const from = centre((await studio.locator(`[data-sketch-point="${index}"] > :last-child`).boundingBox())!)
+    const target = await screen(...to)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
 
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(from.x + ((target.x - from.x) * step) / 8, from.y + ((target.y - from.y) * step) / 8)
+    }
+
+    // Still held: nothing is read, nothing red, until the finger lifts.
+    await expect(studio.getByTestId('sketch-editor')).toHaveAttribute('data-dragging', 'true')
+    await expect(studio.getByTestId('sketch-problem')).toHaveCount(0)
+    await page.mouse.up()
+  }
+
+  // The cuff's inner corner up over the shoulder: the sleeve's line crosses itself, too big a loop to guess at.
+  await drag(5, [380, 1400])
   const refusal = studio.getByTestId('sketch-refusal')
   await expect(refusal).toContainText('crosses over itself')
+  await expect(studio.getByTestId('sketch-problem')).toHaveAttribute('data-tone', 'refuse')
   await expect(studio.getByTestId('sketch-problem-crossing').first()).toBeVisible()
   const loops = studio.getByTestId('sketch-loops').getByRole('button', { name: /Remove the loop/ })
   await expect(loops.first()).toBeVisible()

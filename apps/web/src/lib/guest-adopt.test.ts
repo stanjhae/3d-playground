@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { createEmptyCanonicalDocument, type CanonicalDocument } from './canonical-document'
 import { canonicalSketchHasWork, guestSketchSource } from './guest-adopt'
+import { patternTemplateFor } from './pattern/templates'
 
 describe('guest sketch adoption', () => {
   test('a blank garment is not a sketch, and a changed colour is', () => {
@@ -41,6 +42,12 @@ describe('guest sketch adoption', () => {
     ],
   ])('a %s alone is how the garment is shown, not work', (_, shown) => {
     expect(canonicalSketchHasWork({ document: { ...createEmptyCanonicalDocument(), ...shown } })).toBe(false)
+  })
+
+  test('a garment re-cut from a sketch is one too, with nothing on it', () => {
+    const cut = createEmptyCanonicalDocument()
+    cut.pattern = patternTemplateFor({ templateId: cut.template.id, templateVersion: cut.template.version })!.pattern
+    expect(canonicalSketchHasWork({ document: cut })).toBe(true)
   })
 
   test('the open sketch wins over the draft, and a blank visit saves nothing', () => {

@@ -933,7 +933,23 @@ function cm(mm: number) {
 
 // --- Putting it together -----------------------------------------------------
 
-function familyOf({ top, hemY, sleeved }: { top: number; hemY: number; sleeved: boolean }): SketchFamily | Fail {
+/**
+ * Garments a redrawn outline keeps the kind of, whatever its length: a top
+ * drawn long is a long top, not a dress (client, 18 Dec: a T-shirt drawn
+ * to mid-thigh opened as a new dress design and lost its prints); a dress
+ * drawn short is a short dress. Only a sketch with no garment yet is told
+ * apart by where its hem falls (`DRESS_HEM_MM`).
+ */
+/** `coat` is the zip jacket. */
+const TOP_TEMPLATES: ReadonlySet<string> = new Set(['tee-crew-short', 'crop', 'vest', 'hoodie', 'mixed', 'bomber', 'trucker', 'coat', 'suit', 'tailored'])
+const DRESS_TEMPLATES: ReadonlySet<string> = new Set(['dress', 'slip', 'gown'])
+
+/** What the design being redrawn is, for the family: a top, a dress, or neither (none, or a garment the hem doesn't decide). */
+export function currentKind(current?: { id: string }): 'top' | 'dress' | null {
+  return !current ? null : TOP_TEMPLATES.has(current.id) ? 'top' : DRESS_TEMPLATES.has(current.id) ? 'dress' : null
+}
+
+function familyOf({ top, hemY, sleeved, kind = null }: { top: number; hemY: number; sleeved: boolean; kind?: 'top' | 'dress' | null }): SketchFamily | Fail {
   if (top < LOWER_TOP_MM + 1) {
     return top < 820
       ? refuse('too-low', 'This outline starts below the hips (marked). A skirt starts at the waist: draw its waistband up at the dashed waist line.')
@@ -947,7 +963,7 @@ function familyOf({ top, hemY, sleeved }: { top: number; hemY: number; sleeved: 
     )
   }
 
-  const dress = hemY < DRESS_HEM_MM
+  const dress = kind ? kind === 'dress' : hemY < DRESS_HEM_MM
   return dress ? (sleeved ? 'dress-sleeved' : 'dress-sleeveless') : sleeved ? 'top-sleeved' : 'top-sleeveless'
 }
 
@@ -1111,7 +1127,7 @@ function upperPattern({ right, left, top, mirrored, current }: Read): Interpreta
   const marksR = lifted(readRight)
   const marksL = mirrored ? marksR : lifted(readLeft)
   const hemY = Math.min(...[...marksR.points, ...marksL.points].map((point) => point.y))
-  const family = familyOf({ top: top + lift, hemY, sleeved: Boolean(marksR.sleeve || marksL.sleeve) })
+  const family = familyOf({ top: top + lift, hemY, sleeved: Boolean(marksR.sleeve || marksL.sleeve), kind: currentKind(current) })
 
   if (typeof family !== 'string') {
     return markTop(family.fail, right)
