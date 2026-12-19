@@ -1,12 +1,16 @@
 import { expect, test } from '@playwright/test'
 
 import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
+import { LANDING_DEMO_SKIP, landingDemoOn } from './helpers'
 
 /**
  * The landing demo draws on the side it shows (founder review, 16 Nov):
  * pick Back and the ink lands on the back; pick Left and a graphic lands
  * on the wearer's left sleeve (render panel `right`); the caption follows.
  */
+
+// The Live Demo is off on beta and in the default run (client review, 17 Dec).
+test.skip(!landingDemoOn(), LANDING_DEMO_SKIP)
 
 test('the hero draws and drops on the side it shows', async ({ page }) => {
   await page.goto('/')

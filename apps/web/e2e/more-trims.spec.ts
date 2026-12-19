@@ -68,7 +68,7 @@ async function frontSide({ page }: { page: Page }) {
   const canvas = page.locator('canvas[aria-label^="Design panel "][aria-label*="ront"]').first()
 
   if (!(await canvas.isVisible())) {
-    const show = page.getByRole('button', { name: 'Show flat sides' })
+    const show = page.getByRole('button', { name: 'Flat 2D sides', pressed: false })
     if (await show.isVisible()) await show.click()
   }
 
@@ -128,7 +128,7 @@ test('a patch: tapped onto the 3D garment, made round with words, moved on its s
   await expect.poll(async () => (await savedTrims({ page })).pockets![0]!.y, { timeout: 30_000 }).toBeLessThan(placed.y - 0.02)
 
   // Its corner handle on the 3D garment, from the front with the sides put away, dragged out from its middle: larger, and still round.
-  const hide = page.getByRole('button', { name: 'Hide flat sides' })
+  const hide = page.getByRole('button', { name: 'Flat 2D sides', pressed: true })
   if (await hide.isVisible()) await hide.click()
   await page.getByRole('radiogroup', { name: 'Camera' }).getByRole('radio', { name: 'Front' }).click()
   await stageStill({ page })

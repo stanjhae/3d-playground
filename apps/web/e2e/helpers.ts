@@ -8,6 +8,7 @@ import { loadEnv } from 'vite'
 import { listFilesUnder, removeFiles } from '../src/lib/flp-api/storage-tree.mjs'
 import { TERMS_VERSION } from '../src/lib/terms.ts'
 import { currentTemplateFor } from '../src/lib/template-manifest.ts'
+import { STUDIO_ENTRIES, type StudioEntryFlags, type StudioEntryId, studioEntries } from '../src/lib/studio-entries.ts'
 
 /** Shared steps for the journey suites (Q04 #189). */
 
@@ -230,18 +231,33 @@ export async function materialsTab({ page, name }: { page: Page; name: 'Colour' 
   await expect(tab).toHaveAttribute('aria-selected', 'true')
 }
 
+/** A design tool's name, as the rail says it. "Pockets & buttons" is the Sewing pattern & pockets entry's old name. */
+export type ToolName = 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Patterns' | 'Edit sketch' | 'Sewing pattern & pockets' | 'Pockets & buttons'
+
+const TOOL_ENTRY: Record<ToolName, StudioEntryId> = {
+  Draw: 'draw',
+  Text: 'text',
+  Graphics: 'graphics',
+  Upload: 'upload',
+  Patterns: 'patterns',
+  'Edit sketch': 'sketch',
+  'Sewing pattern & pockets': 'sewing',
+  'Pockets & buttons': 'sewing',
+}
+
 /**
  * "Create a T-shirt" in My Studio. A new design opens on Garment with no
  * tool picked (client photo 3, 11 Dec); most specs go on to design, so this
  * picks `tool` (Draw by default) as a designer would. `tool: null` stays on
- * Garment.
+ * Garment. My Studio's button still makes the cloud design at once; a
+ * garment tile's start is `startDesign`.
  */
 export async function createTee({
   page,
   tool = 'Draw',
 }: {
   page: Page
-  tool?: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Pockets & buttons' | null
+  tool?: ToolName | null
 }) {
   await page.getByRole('button', { name: 'Create a T-shirt' }).click()
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
@@ -252,10 +268,97 @@ export async function createTee({
   }
 }
 
-/** Picks a design tool from the rail. Picking the current one changes nothing. */
-export async function chooseTool({ page, tool }: { page: Page; tool: 'Draw' | 'Text' | 'Graphics' | 'Upload' | 'Pockets & buttons' }) {
-  await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: tool, exact: true }).click()
+/**
+ * Picks a design tool from the rail (or the phone's bar). Picking the
+ * current one changes nothing. Found by its rail id, so an advanced entry's
+ * longer accessible name ("Sewing pattern & pockets, advanced") is no matter.
+ */
+export async function chooseTool({ page, tool }: { page: Page; tool: ToolName }) {
+  await page
+    .getByRole('radiogroup', { name: 'Tools' })
+    .locator(`[role="radio"][data-rail-entry="${TOOL_ENTRY[tool]}"]`)
+    .filter({ visible: true })
+    .first()
+    .click()
 }
+
+/**
+ * Opens any step bar entry by its id (`studio-entries.ts`): `garment`,
+ * `cloth`, `patterns`, `draw`, `text`, `graphics`, `upload`, `sketch`,
+ * `sewing`, `publish`. On the old phone bar (`VITE_FLP_STUDIO_LAYOUT=false`)
+ * More opens first when the entry is under it. Waits until it is current.
+ */
+export async function openEntry({ page, id, tap = false }: { page: Page; id: StudioEntryId; tap?: boolean }) {
+  const rail = page.getByRole('navigation', { name: 'Studio' })
+  const entry = rail.locator(`[data-rail-entry="${id}"]`).filter({ visible: true }).first()
+  const more = rail.getByRole('button', { name: 'More', exact: true })
+  await expect(entry.or(more).first()).toBeVisible()
+
+  if (!(await entry.isVisible())) {
+    await (tap ? more.tap() : more.click())
+  }
+
+  await (tap ? entry.tap() : entry.click())
+  const current = rail.locator(`[data-rail-entry="${id}"][aria-current="true"], [data-rail-entry="${id}"][aria-checked="true"]`)
+  await expect(current.first()).toBeAttached()
+}
+
+/** What the e2e build has on (the flag profile in playwright.config.ts). */
+export function e2eEntryFlags(): StudioEntryFlags {
+  return {
+    // Patterns stays hidden (`PATTERNS_STEP`); `E2E_PATTERNS_STEP=true` for a local build with it shown.
+    patterns: process.env.E2E_PATTERNS_STEP === 'true',
+    sketch: process.env.VITE_FLP_SKETCH === 'true',
+    trims: process.env.VITE_FLP_TRIMS === 'true',
+  }
+}
+
+/** The step bar's ids in order, as this e2e build shows them (Patterns stays hidden until its panel exists). */
+export function barEntryIds(flags: StudioEntryFlags = e2eEntryFlags()) {
+  return studioEntries({ flags }).map((entry) => entry.id)
+}
+
+/** An entry's label as the rail shows it. */
+export function entryLabel({ id }: { id: StudioEntryId }) {
+  return STUDIO_ENTRIES.find((entry) => entry.id === id)!.label
+}
+
+/**
+ * Starts a design as a garment tile does (`startDesignFromGarment`): the
+ * studio opens on a fresh draft of `garment`, and no design is made in the
+ * account until the first real change. Signed in or not. Until the new-design
+ * tiles call it, this opens the tile's address; the tiles session switches
+ * it to press the tile (`[data-garment-tile]`) once they exist.
+ */
+export async function startDesign({ page, garment }: { page: Page; garment: string }) {
+  const tile = page.locator(`[data-garment-tile="${garment}"]`).filter({ visible: true })
+
+  if ((await tile.count()) > 0) {
+    await tile.first().click()
+  } else {
+    await page.goto(`/create?step=select&garment=${garment}&fresh=1`)
+  }
+
+  await expect(page).toHaveURL(new RegExp(`/create\\?.*garment=${garment}`))
+  await expect(page.locator('[data-studio-part="tools"]')).toBeVisible({ timeout: 30_000 })
+}
+
+/** How many designs the signed-in account has, read from the API (the 20-design cap counts these). */
+export async function cloudDesignCount({ page }: { page: Page }) {
+  return page.evaluate(async () => {
+    const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
+    const response = await fetch('/api/flp/designs', { headers: { Authorization: `Bearer ${token}` } })
+    const body = (await response.json()) as { designs?: unknown[]; items?: unknown[] } | unknown[]
+    return Array.isArray(body) ? body.length : (body.designs ?? body.items ?? []).length
+  })
+}
+
+/** Whether the e2e build has the landing's Live Demo on (off on beta and in the default run). */
+export function landingDemoOn() {
+  return process.env.VITE_FLP_LANDING_DEMO === 'true'
+}
+
+export const LANDING_DEMO_SKIP = 'The Live Demo is off (VITE_FLP_LANDING_DEMO); run with E2E_FLAGS=every'
 
 /**
  * A tile in the Graphics library. Placed graphics are named for their
@@ -410,7 +513,7 @@ type PanelName = 'Front' | 'Back' | 'Right sleeve' | 'Left sleeve'
 export async function showPanels({ page }: { page: Page }) {
   const toggle = page.getByRole('radiogroup', { name: 'View', exact: true })
   // A tablet's wide layout starts with the flat sides folded away (11 Dec layout, below xl).
-  const showSides = page.getByRole('button', { name: 'Show flat sides', exact: true })
+  const showSides = page.getByRole('button', { name: 'Flat 2D sides', exact: true, pressed: false })
   // Whichever the layout shows first: the toggle, the button, or the panels themselves.
   await expect(toggle.or(showSides).or(panelCanvas({ page, panel: 'Front' })).first()).toBeVisible()
 

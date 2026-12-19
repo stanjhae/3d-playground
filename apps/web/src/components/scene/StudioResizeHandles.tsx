@@ -12,7 +12,9 @@ import { scaleLayerFree, stretchLayerByRatio } from '../../lib/resize-3d'
 import { announce } from '../../lib/studio-announcer'
 import { type GarmentTrims, type PlacedTrim, editTrims, fallbackPanelScale, fittingWords, isFitting, isPocket, placedTrims, resizeTrimFromCorner, trimCornerPoints, trimName, type TrimEdit } from '../../lib/trims/garment-trims'
 import { useGarmentTrimView, useTrimPlacing, useTrimPreview } from '../../lib/trims/trim-view'
-import { CornerHandles, type CornerDrag, type HandleTarget } from './CornerHandles'
+import { snapTurn, turnDegrees } from '../../lib/selection-frame'
+import { clearSurfaceGuides, showSurfaceGuides } from '../../lib/selection-frame-store'
+import { CornerHandles, type CornerDrag, type HandleTarget, ROTATE_HANDLE } from './CornerHandles'
 import { buildSurface } from './garment-surface'
 
 /** The selected image, word or upload a corner can resize, if any. */
@@ -97,7 +99,8 @@ export default function StudioResizeHandles({
   } else if (layer) {
     // A word or an image stretches: side handles and Shift on a corner, as on its flat side (`PaintCanvas`).
     const stretches = layerStretches({ layer })
-    target = { key: `layer:${layer.id}`, panel: layer.panel, centre: { x: layer.x, y: layer.y }, corners: layerCornerPoints({ layer }), pivot: 'centre', edges: stretches, free: stretches }
+    // …and turns by the handle on its stalk, as on its flat side.
+    target = { key: `layer:${layer.id}`, panel: layer.panel, centre: { x: layer.x, y: layer.y }, corners: layerCornerPoints({ layer }), pivot: 'centre', edges: stretches, free: stretches, rotates: true }
   }
 
   // What the drag started from, and its last edit.
@@ -131,8 +134,20 @@ export default function StudioResizeHandles({
     state.startLayerEdit({ edit: { layerId: stored.id, x: stored.x, y: stored.y, scale: stored.scale, rotation: stored.rotation, ...(stored.kind !== 'pattern' && stored.scaleY !== undefined ? { scaleY: stored.scaleY } : {}) } })
   }
 
-  function onDrag({ ratio, free, edge }: CornerDrag) {
+  function onDrag({ corner, ratio, free, edge, turn, snap = true }: CornerDrag) {
     const drag = held.current
+
+    // The rotate handle: the flat side's turn, snapping gently at every 45° unless Alt is held.
+    if (drag?.kind === 'layer' && corner === ROTATE_HANDLE && turn !== undefined) {
+      const loose = drag.layer.rotation + turn
+      const snapped = snap ? snapTurn({ rotation: loose }) : { rotation: loose, snapped: null }
+      showSurfaceGuides({ panel: drag.layer.panel, turn: turnDegrees(snapped.rotation), turnSnapped: snapped.snapped !== null })
+      const { layer: start } = drag
+      useEditorStore.getState().moveLayerEdit({
+        edit: { layerId: start.id, x: start.x, y: start.y, scale: start.scale, rotation: snapped.rotation, ...(start.kind !== 'pattern' && start.scaleY !== undefined ? { scaleY: start.scaleY } : {}) },
+      })
+      return
+    }
 
     if (drag?.kind === 'layer') {
       const edit = edge
@@ -155,6 +170,7 @@ export default function StudioResizeHandles({
   function onEnd({ cancelled }: { cancelled: boolean }) {
     const drag = held.current
     held.current = null
+    clearSurfaceGuides()
     const state = useEditorStore.getState()
 
     if (drag?.kind === 'layer') {

@@ -337,13 +337,27 @@ test('near the top of a panel the rotate handle sits below the mark and turns it
   const layer = { ...top, kind: 'graphic', panel: 'front', surface: { ...region.surface, uv: { ...region.uv } } } as unknown as PlaceableLayer
   expect(rotateHandleBelow({ layer })).toBe(true)
   const frame = canvasLayerFrame({ layer, ...size })
-  const pixel = { x: frame.x, y: frame.y + frame.height / 2 + frame.rotateGap }
-  const drawn = await front.evaluate(
-    (node, at) => Array.from((node as HTMLCanvasElement).getContext('2d')!.getImageData(Math.round(at.x), Math.round(at.y), 1, 1).data).slice(0, 3),
-    pixel,
-  )
+  // As drawn: `data-selection-frame` holds the frame in CSS px from the canvas's corner.
+  await expect(front).toHaveAttribute('data-selection-frame', /rotate/)
+  const drawnFrame = JSON.parse((await front.getAttribute('data-selection-frame'))!) as { rotate: number[] }
+  const cssBox = (await front.boundingBox())!
+  const pixel = { x: (drawnFrame.rotate[0]! / cssBox.width) * size.width, y: (drawnFrame.rotate[1]! / cssBox.height) * size.height }
+  expect(pixel.y, 'below the mark').toBeGreaterThan(frame.y + frame.height / 2)
   const selection = [1, 3, 5].map((index) => Number.parseInt(SELECTION_COLOR.slice(index, index + 2), 16))
-  drawn.forEach((value, index) => expect(Math.abs(value - selection[index]!)).toBeLessThan(12))
+  const ringed = await front.evaluate(
+    (node, { at, selection }) => {
+      const reach = 10
+      const data = (node as HTMLCanvasElement).getContext('2d')!.getImageData(Math.round(at.x - reach), Math.round(at.y - reach), reach * 2 + 1, reach * 2 + 1).data
+      for (let index = 0; index < data.length; index += 4) {
+        if ([0, 1, 2].every((channel) => Math.abs(data[index + channel]! - selection[channel]!) < 12)) {
+          return true
+        }
+      }
+      return false
+    },
+    { at: pixel, selection },
+  )
+  expect(ringed, 'drawn in the selection colour').toBe(true)
   const box = (await front.boundingBox())!
   const grab = { x: box.x + (pixel.x / size.width) * box.width, y: box.y + (pixel.y / size.height) * box.height }
 
