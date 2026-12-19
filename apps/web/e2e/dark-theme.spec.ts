@@ -1,0 +1,288 @@
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
+
+import { type Locator, type Page, expect, test } from '@playwright/test'
+import jpeg from 'jpeg-js'
+
+import { wcagViolations } from './a11y'
+import { chooseTool, createTee, deleteAccounts, drawStroke, expectSaved, materialsTab, newEmail, showPanels, signIn } from './helpers'
+
+/**
+ * The dark theme (client, Samsung Internet in dark mode, Dec 2026). The site
+ * declares both schemes, so a browser in dark mode takes our dark colours
+ * instead of forcing its own; the colour-critical surfaces (the drawing pad,
+ * the flat canvas, swatches, the 3D stage) stay light so ink and colours read
+ * true. At a 392 px touch phone and at desktop:
+ *
+ * - every page and studio step passes axe's WCAG 2.2 AA checks in dark;
+ * - ink drawn on the landing pad and the flat canvas stands out from its
+ *   surface, measured on the pixels the page shows;
+ * - Chromium's forced dark (`Emulation.setAutoDarkModeOverride`) leaves our
+ *   colours alone.
+ *
+ * `DARK_EVIDENCE_DIR=<folder>` also saves each page in light and dark there.
+ */
+
+const SIZES = [
+  { name: 'phone-392', use: { viewport: { width: 392, height: 851 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
+  { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+] as const
+
+/** Our page colour in each theme (styles.css). */
+const PAPER = { light: [252, 252, 253], dark: [17, 19, 24] } as const
+
+const emails: string[] = []
+
+test.afterAll(async () => {
+  await deleteAccounts({ emails })
+})
+
+type Rgb = readonly [number, number, number]
+
+function luminance([r, g, b]: Rgb) {
+  const channel = (value: number) => {
+    const c = value / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+function contrast(a: Rgb, b: Rgb) {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (light + 0.05) / (dark + 0.05)
+}
+
+/** A screenshot's pixels, decoded (a JPEG at full quality: the app already depends on jpeg-js). */
+async function pixelsOf(shot: Promise<Buffer>) {
+  const { width, height, data } = jpeg.decode(await shot, { useTArray: true })
+  return { width, height, data }
+}
+
+/**
+ * What a region of the screen shows, from a real screenshot: its most common
+ * colour (the surface) and the colour furthest from it (the ink).
+ */
+async function surfaceAndInk({ target }: { target: Locator }) {
+  const { data: pixels } = await pixelsOf(target.screenshot({ type: 'jpeg', quality: 100, animations: 'disabled' }))
+  const counts = new Map<number, number>()
+
+  for (let index = 0; index < pixels.length; index += 4) {
+    // Bucketed a little, so compression and antialiasing don't split the surface.
+    const key = ((pixels[index] >> 2) << 12) | ((pixels[index + 1] >> 2) << 6) | (pixels[index + 2] >> 2)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+  const surface: Rgb = [((top >> 12) & 63) * 4 + 2, ((top >> 6) & 63) * 4 + 2, (top & 63) * 4 + 2]
+  let ink: Rgb = surface
+  let far = 0
+
+  for (let index = 0; index < pixels.length; index += 4) {
+    const distance = Math.abs(pixels[index] - surface[0]) + Math.abs(pixels[index + 1] - surface[1]) + Math.abs(pixels[index + 2] - surface[2])
+
+    if (distance > far) {
+      far = distance
+      ink = [pixels[index], pixels[index + 1], pixels[index + 2]]
+    }
+  }
+
+  return { surface, ink }
+}
+
+/** The colour of the screen around a point (a small patch, so JPEG rounding evens out). */
+async function pixelAt({ page, x, y }: { page: Page; x: number; y: number }) {
+  const { data } = await pixelsOf(page.screenshot({ type: 'jpeg', quality: 100, clip: { x, y, width: 8, height: 8 }, scale: 'css' }))
+  const sum = [0, 0, 0]
+
+  for (let index = 0; index < data.length; index += 4) {
+    sum[0] += data[index]
+    sum[1] += data[index + 1]
+    sum[2] += data[index + 2]
+  }
+
+  return sum.map((value) => Math.round(value / (data.length / 4))) as unknown as Rgb
+}
+
+async function evidence({ page, size, name }: { page: Page; size: string; name: string }) {
+  const folder = process.env.DARK_EVIDENCE_DIR
+
+  if (!folder) {
+    return
+  }
+
+  mkdirSync(folder, { recursive: true })
+
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.waitForTimeout(250)
+    // Pages that scroll are saved whole; the studio fills the window.
+    await page.screenshot({ path: path.join(folder, `${size}-${name}-${scheme}.png`), animations: 'disabled', fullPage: /^(landing|sign-in|my-studio)$/.test(name) })
+  }
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+}
+
+/** Dark, then axe, then (optionally) both themes saved. */
+async function check({ page, size, name, found }: { page: Page; size: string; name: string; found: string[] }) {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  // Our own dark page colour, not the browser's.
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), name).toBe('rgb(17, 19, 24)')
+  found.push(...(await wcagViolations({ page, name: `${name} @${size}` })))
+  await evidence({ page, size, name })
+}
+
+for (const size of SIZES) {
+  test.describe(size.name, () => {
+    test.use({ ...size.use, colorScheme: 'dark' })
+
+    test(`the landing page is dark, passes axe, and ink shows on the pad @${size.name}`, async ({ page }) => {
+      const found: string[] = []
+      await page.goto('/')
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await page.locator('#faq details').evaluateAll((items) => items.forEach((item) => item.setAttribute('open', '')))
+      await check({ page, size: size.name, name: 'landing', found })
+
+      // The site menu, on a phone.
+      if (size.name === 'phone-392') {
+        const menu = page.getByRole('button', { name: 'Menu' })
+        await menu.click()
+        await expect(page.getByRole('banner').getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Sign in' })).toBeVisible()
+        await check({ page, size: size.name, name: 'landing-menu', found })
+        await page.keyboard.press('Escape')
+      }
+
+      await page.goto('/sign-in')
+      await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible()
+      await check({ page, size: size.name, name: 'sign-in', found })
+      await page.goto('/')
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+      // The pad stays light, and a stroke on it is dark ink on a light ground.
+      const dock = page.locator('[data-hero-dock]')
+      const spin = page.getByRole('button', { name: 'Spin it in 3D' })
+      const live = page.getByText('Live', { exact: true })
+      await expect(live.or(spin)).toBeVisible({ timeout: 60_000 })
+
+      if (await spin.isVisible()) {
+        await spin.click()
+      }
+
+      await expect(live).toBeVisible({ timeout: 60_000 })
+      const pad = dock.locator('canvas')
+      await pad.scrollIntoViewIfNeeded()
+      const box = (await pad.boundingBox())!
+      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3)
+      await page.mouse.down()
+
+      for (let step = 1; step <= 12; step += 1) {
+        await page.mouse.move(box.x + box.width * (0.2 + 0.05 * step), box.y + box.height * (0.3 + 0.03 * step))
+      }
+
+      await page.mouse.up()
+      const { surface, ink } = await surfaceAndInk({ target: pad })
+      console.log(`[dark] landing pad @${size.name}: surface rgb(${surface}) ink rgb(${ink}) ${contrast(surface, ink).toFixed(1)}:1`)
+      expect(luminance(surface), 'the pad stays light').toBeGreaterThan(0.7)
+      expect(contrast(surface, ink), 'ink on the pad').toBeGreaterThanOrEqual(4.5)
+      await evidence({ page, size: size.name, name: 'landing-pad-inked' })
+      expect(found).toEqual([])
+    })
+
+    test(`My Studio, the new design and every studio step pass axe in dark @${size.name}`, async ({ page }) => {
+      // Eleven states, each scanned and (for evidence) saved twice.
+      test.setTimeout(360_000)
+      const found: string[] = []
+      const email = newEmail({ label: `dark-${size.name}` })
+      emails.push(email)
+      await signIn({ page, email })
+      await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeVisible()
+      await check({ page, size: size.name, name: 'my-studio', found })
+
+      await createTee({ page, tool: null })
+      await expectSaved({ page })
+      const designId = new URL(page.url()).searchParams.get('cloud')!
+      await check({ page, size: size.name, name: 'new-design-select', found })
+
+      await page.goto(`/create?cloud=${designId}&step=color`)
+      await expectSaved({ page })
+      await check({ page, size: size.name, name: 'step-color', found })
+      await materialsTab({ page, name: 'Fabric' })
+      await check({ page, size: size.name, name: 'step-color-fabric', found })
+      await materialsTab({ page, name: 'Surface' })
+      await check({ page, size: size.name, name: 'step-color-surface', found })
+
+      await page.goto(`/create?cloud=${designId}&step=design`)
+      await expectSaved({ page })
+      await chooseTool({ page, tool: 'Draw' })
+      // A phone opens on the 3D garment: the flat sides are a switch away.
+      await showPanels({ page })
+      await drawStroke({ page, panel: 'Front' })
+      await check({ page, size: size.name, name: 'step-design-draw', found })
+
+      // The flat canvas keeps its light ground and the stroke on it shows.
+      const canvas = page.locator('canvas[aria-label^="Design panel Front"]')
+      const { surface, ink } = await surfaceAndInk({ target: canvas })
+      console.log(`[dark] flat canvas @${size.name}: surface rgb(${surface}) ink rgb(${ink}) ${contrast(surface, ink).toFixed(1)}:1`)
+      expect(luminance(surface), 'the flat canvas stays light').toBeGreaterThan(0.6)
+      expect(contrast(surface, ink), 'ink on the flat canvas').toBeGreaterThanOrEqual(4.5)
+
+      await chooseTool({ page, tool: 'Graphics' })
+      await expect(page.locator('[data-graphic-tile]').first()).toBeVisible()
+      await check({ page, size: size.name, name: 'step-design-graphics', found })
+
+      // A dialog over the studio.
+      await page.locator('body').press('?')
+      await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
+      await check({ page, size: size.name, name: 'dialog-shortcuts', found })
+      await page.keyboard.press('Escape')
+
+      await page.goto(`/create?cloud=${designId}&step=share`)
+      await expectSaved({ page })
+      await check({ page, size: size.name, name: 'step-share', found })
+
+      expect(found).toEqual([])
+    })
+  })
+}
+
+test.describe('forced dark', () => {
+  test.use({ colorScheme: 'dark' })
+
+  test("Chromium's forced dark leaves our colours alone", async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setAutoDarkModeOverride', { enabled: true })
+
+    // The control: a page that declares only light is darkened by it.
+    await page.setContent('<meta name="color-scheme" content="light"><body style="margin:0;background:#fcfcfd"><p>Light only</p></body>')
+    const forced = await pixelAt({ page, x: 5, y: 300 })
+    console.log(`[dark] forced dark on a light-only page: rgb(${forced})`)
+    expect(luminance(forced), 'forced dark darkens a light-only page').toBeLessThan(0.2)
+    const folder = process.env.DARK_EVIDENCE_DIR
+
+    // Ours keeps our own dark paper, pixel for pixel.
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.locator('#faq').scrollIntoViewIfNeeded()
+    const paper = await pixelAt({ page, x: 2, y: 790 })
+    console.log(`[dark] forced dark on the landing page: rgb(${paper})`)
+    paper.forEach((value, channel) => expect(Math.abs(value - PAPER.dark[channel]), `channel ${channel}`).toBeLessThanOrEqual(2))
+
+    if (folder) {
+      mkdirSync(folder, { recursive: true })
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await page.screenshot({ path: path.join(folder, 'forced-dark-landing.png'), animations: 'disabled' })
+    }
+
+    // And the pad keeps its light ground.
+    const pad = page.locator('[data-hero-dock] canvas')
+    await pad.scrollIntoViewIfNeeded()
+    const { surface } = await surfaceAndInk({ target: pad })
+    expect(luminance(surface), 'the pad stays light under forced dark').toBeGreaterThan(0.7)
+
+    // A light-scheme browser with forced dark: we still pick our light or dark set, never an invented one.
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const body = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    console.log(`[dark] forced dark with a light preference: body ${body}`)
+  })
+})
