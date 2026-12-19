@@ -18,11 +18,12 @@ Set `E2E_PORT` if another checkout already uses 5199.
 | `E2E_SERVER=preview` | `pnpm build`, then `pnpm preview` | What CI runs: the production bundle under the production CSP. A dev server also starts on `E2E_PORT + 1` for the tests tagged `@dev-server` |
 | `E2E_BASE_URL=…` | none | A deployed environment (see [deploy.md](deploy.md)) |
 
-**Feature flags.** By default the app under test is built with every flag on (shape sliders beyond the tee, the AI suggestion, community, the mood board), so the suite can drive each feature. `E2E_FLAGS` picks another set:
+**Feature flags.** By default the app under test is built with every flag on but the ones held back (`HELD_BACK` in `playwright.config.ts`: the landing's Live Demo, which is off on every site) (shape sliders beyond the tee, the AI suggestion, community, the mood board), so the suite can drive each feature. `E2E_FLAGS` picks another set:
 
 | `E2E_FLAGS` | Flags | Use |
 | --- | --- | --- |
-| `all` (default) | All on | The full suite |
+| `all` (default) | All on, but the held-back ones | The full suite |
+| `every` | All on, the held-back ones too | The landing demo's specs: `landing-demo landing-sides guest-studio posthog-delivery` |
 | `beta` | Shape sliders and community on, AI off | What beta runs (`docs/decisions.md`). CI's "Beta flags journey" job runs the core journeys this way: `smoke claims navigation journey guided landing-nav` |
 | `off` | All off | A fresh deployment with nothing turned on |
 

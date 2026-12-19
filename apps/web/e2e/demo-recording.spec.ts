@@ -337,9 +337,11 @@ test('landing trailer', async ({ browser }) => {
           await press({ page, target: garments.getByRole('radio', { name: garment, exact: true }) })
           await page.waitForTimeout(250)
         }
-        await press({ page, target: page.getByRole('button', { name: 'Create a T-shirt' }) })
+        await glideTo({ page, target: page.getByRole('button', { name: 'Create a T-shirt' }) })
       },
     })
+    // Pressed off camera: the page that opens the design is blank for a moment.
+    await page.getByRole('button', { name: 'Create a T-shirt' }).click()
     await expect(scene).toBeVisible({ timeout: 60_000 })
     await page.waitForTimeout(2_000)
     const name = page.getByRole('textbox', { name: 'Design name' })
@@ -535,7 +537,8 @@ test('landing trailer', async ({ browser }) => {
       id: 'vote',
       page: other,
       reel: 'voter',
-      hold: 1_400,
+      // Long, since this cut is sped up: the cast vote is what the trailer ends on.
+      hold: 5_000,
       run: async () => {
         // The Vote button breathes, so it is never "stable": press it as it is.
         await press({ page: other, target: other.getByRole('button', { name: 'Vote', exact: true }).first(), force: true })

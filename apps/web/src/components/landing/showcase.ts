@@ -36,7 +36,7 @@ export const SHOWCASE_DESIGNS: readonly ShowcaseDesign[] = [
     id: 'harbour-check',
     title: 'Harbour Check',
     garment: 'Zip jacket',
-    alt: 'A blue and white check zip jacket with an anchor and the word HARBOUR on the chest',
+    alt: 'A blue and white check zip jacket with a navy anchor on the front',
   },
   {
     id: 'ember-slip',
@@ -54,7 +54,7 @@ export const SHOWCASE_DESIGNS: readonly ShowcaseDesign[] = [
     id: 'varsity-26',
     title: 'Varsity 26',
     garment: 'Tee',
-    alt: 'A burgundy T-shirt with a varsity patch, a gold star and the number 26 in white',
+    alt: 'A burgundy T-shirt with the number 26 in white above a gold star',
   },
 ]
 

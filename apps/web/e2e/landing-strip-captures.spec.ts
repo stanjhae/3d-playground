@@ -22,6 +22,8 @@ test.use({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 })
 
 const OUT = (id: string) => fileURLToPath(new URL(`../public/landing/studio-${id}.webp`, import.meta.url))
 const SIZE = { width: 320, height: 240 }
+/** The page's own Feedback tab, over the stage's edge: not part of the studio. */
+const HIDE = 'button[aria-haspopup="dialog"].rotate-180 { visibility: hidden !important; }'
 const scene = (page: Page) => page.getByRole('img', { name: /^3D preview: / })
 
 /** One editor store action (dev server only). */
@@ -44,12 +46,17 @@ async function letGo({ page }: { page: Page }) {
 
 /** A 4:3 picture of `target`, centred on it, `zoom` times tighter than its own box, as WebP. */
 async function bake({ page, id, target, zoom = 1, settle = 2_500 }: { page: Page; id: string; target: Locator; zoom?: number; settle?: number }) {
+  await target.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center' }))
   await page.waitForTimeout(settle)
   const box = (await target.boundingBox())!
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   const height = Math.round(Math.min(box.height, (box.width * 3) / 4) / zoom)
   const width = Math.round((height * 4) / 3)
-  const png = await page.screenshot({ clip: { x: centre.x - width / 2, y: centre.y - height / 2, width, height } })
+  const clip = { x: centre.x - width / 2, y: centre.y - height / 2, width, height }
+  // Playwright trims a clip to the window, which would then be stretched to 4:3.
+  const view = page.viewportSize()!
+  expect(clip.x >= 0 && clip.y >= 0 && clip.x + width <= view.width && clip.y + height <= view.height, `the ${id} picture is inside the window`).toBe(true)
+  const png = await page.screenshot({ clip, style: HIDE })
   const webp = await page.evaluate(
     async ({ data, size }) => {
       const raw = atob(data)
@@ -158,11 +165,11 @@ test('bake the studio strip', async ({ page }) => {
     await focusSide({ page, panel: 'Front' })
     const front = (await panelCanvas({ page, panel: 'Front' }).boundingBox())!
     await trims.getByRole('button', { name: 'Add pocket' }).click()
-    await page.mouse.click(front.x + front.width * 0.68, front.y + front.height * 0.32)
+    await page.mouse.click(front.x + front.width * 0.68, front.y + front.height * 0.46)
     await trims.getByRole('button', { name: 'Add button' }).click()
-    await page.mouse.click(front.x + front.width * 0.5, front.y + front.height * 0.2)
+    await page.mouse.click(front.x + front.width * 0.68, front.y + front.height * 0.4)
     await letGo({ page })
-    await bake({ page, id: 'trims', target: scene(page), zoom: 1.7, settle: 5_000 })
+    await bake({ page, id: 'trims', target: scene(page), zoom: 1.5, settle: 5_000 })
 
     // Shaping by points: the pattern editor's pieces and their points.
     await expectSaved({ page })
