@@ -431,6 +431,7 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
   const SHOWING_AT_MOST: Readonly<Record<string, number>> = {
     '/models/tailored.glb': 0,
     '/models/coat.glb': 0.01,
+    '/models/coat-v2.glb': 0.01,
     '/models/hoodie.glb': 0.03,
     // Cut slim in the sleeve: what shows is the top of the arm, under the shoulder's head.
     '/models/bomber.glb': 0.09,

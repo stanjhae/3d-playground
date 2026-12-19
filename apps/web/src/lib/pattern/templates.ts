@@ -1,5 +1,6 @@
+import { BODY_LANDMARKS } from '../cloth/colliders.ts'
 import { resolveTemplate } from '../template-manifest.ts'
-import { type BandSpec, type BodiceSpec, type PatternFrame, type SleeveSpec, type TrouserSpec, bodice, cuffs, cutPiece, hemBand, hood, layoutFrames, skirt, sleeves, trousers } from './families.ts'
+import { type BandSpec, type BodiceSpec, type PatternFrame, type SleeveSpec, type TrouserSpec, bodice, cuffs, cutPiece, hemBand, hood, layoutFrames, runLength, skirt, sleeves, trousers } from './families.ts'
 import type { CanonicalPattern, PatternFabric, PatternPiece, PatternSeam } from './pattern-document.ts'
 
 /**
@@ -333,6 +334,97 @@ const truckerRecipe: Recipe = {
   },
 }
 
+/**
+ * The zip jacket's body (coat model @2, measured on `public/models/coat.glb`):
+ * shoulder to hem 540 mm with its band (the model's hem sits at 0.90 m, the
+ * shoulder at 1.44 m), 600 mm across, a high round neck for the collar.
+ */
+const ZIP_JACKET_SPEC: BodiceSpec = { hemHalf: 300, armpitHalf: 300, armpitY: 230, shoulderHalf: 225, shoulderY: 460, neckHalf: 85, neckY: 495, frontNeckDip: 70, backNeckDip: 22, ...SHIRT_NECK, armholeIn: 12 }
+/** The funnel collar: how high it stands, and how far each top corner leans in so it hugs the neck. */
+const ZIP_JACKET_COLLAR = { heightMm: 80, leanMm: 8 } as const
+
+/**
+ * A funnel collar sewn round the whole neckline in one chained seam, from
+ * the centre front on the wearer's right, round the back, to the centre
+ * front on the left: the zip runs on up it. Placed as a cloth collar is
+ * (`collar-cloth.ts`): its foot level with the neckline's sides, its middle
+ * turned to the centre back.
+ */
+function funnelCollar({ pieces, seams }: Built): Built {
+  const outlineOf = (id: string) => pieces.find((piece) => piece.id === id)!.outline!
+  const chain = [
+    { piece: 'frontR', from: 'neckC', to: 'neckL' },
+    { piece: 'back', from: 'neckR', to: 'neckL' },
+    { piece: 'frontL', from: 'neckR', to: 'neckC' },
+  ]
+  const neckMm = chain.reduce((sum, run) => sum + runLength(outlineOf(run.piece), run.from, run.to), 0)
+  const half = Math.round(neckMm / 2)
+  const { heightMm, leanMm } = ZIP_JACKET_COLLAR
+  const side = outlineOf('frontL').find((point) => point.id === 'neckR')!
+  const footY = BODY_LANDMARKS.shoulderY * 1000 - ZIP_JACKET_SPEC.shoulderY + side.y
+  const collar: PatternPiece = {
+    id: 'collar',
+    panel: 'front',
+    label: 'Funnel collar',
+    panelOrigin: [0, 0],
+    outline: [
+      { id: 'footL', x: -half, y: 0 },
+      { id: 'footR', x: half, y: 0 },
+      { id: 'topR', x: half - leanMm, y: heightMm },
+      { id: 'topL', x: -half + leanMm, y: heightMm },
+    ],
+    // Its free edge is its hem, as a band's is (`hemBand`): grading fits it as a band, to the neckline it is sewn to.
+    roles: { hem: ['topR', 'topL'] },
+    place: { anchor: 'neck', wrap: 'cylinder', offset: [half, Math.round(footY - BODY_LANDMARKS.neckY * 1000), 12], rot: 0 },
+    fabric: 'firm',
+  }
+  const [first, ...rest] = chain
+  const neck: PatternSeam = { id: 'collarNeck', kind: 'sew', a: { piece: 'collar', from: 'footL', to: 'footR' }, b: first!, chain: rest }
+  // Its two ends meet at the centre front, the zip's top.
+  const zip: PatternSeam = { id: 'collarZip', kind: 'sew', a: { piece: 'collar', from: 'footR', to: 'topR' }, b: { piece: 'collar', from: 'topL', to: 'footL' } }
+  return { pieces: [collar, ...pieces], seams: [...seams, neck, zip] }
+}
+
+/**
+ * The zip jacket (client, 19 Dec): the coat model is a zip-front jacket, so
+ * its pattern is one, not the long-sleeve V-neck shirt `coat@1` cut. Two
+ * fronts on a centre-front zip (sewn shut, as the model is worn), a back, a
+ * funnel collar round the whole neck, set-in sleeves into cuffs, and a hem
+ * band. All in the jacket's firm shell fabric; the zip and
+ * pockets are the model's trims.
+ */
+const zipJacketRecipe: Recipe = {
+  patternVersion: 1,
+  stackGap: 0,
+  assemble: [['frontR', 'frontL']],
+  panelLabels: { front: 'Front' },
+  build: () => {
+    const body = banded({
+      spec: ZIP_JACKET_SPEC,
+      sleeve: { length: 520, cuffHalf: 140, capHeight: 60 },
+      band: { half: 300, height: 80 },
+      cuff: { half: 110, height: 70 },
+      fabric: 'firm',
+      ribFabric: 'firm',
+    })
+    // The fronts' +x is the wearer's left. The band stays whole under both, as the trucker's waistband does.
+    return funnelCollar(cutPiece({ ...body, cut: { piece: 'front', axis: 'x', at: 0, ids: ['hemC', 'neckC'], low: { id: 'frontR', label: 'Front, right' }, high: { id: 'frontL', label: 'Front, left' } } }))
+  },
+  finish: {
+    creases: [
+      ['frontR', 'frontL'],
+      ['collar', 'frontR'],
+      ['collar', 'frontL'],
+      ['collar', 'back'],
+      ['frontR', 'bandFront'],
+      ['frontL', 'bandFront'],
+      ['back', 'bandBack'],
+      ['sleeveR', 'cuffBandR'],
+      ['sleeveL', 'cuffBandL'],
+    ],
+  },
+}
+
 const RECIPES: Record<string, Recipe> = {
   'tee-crew-short@4': teeRecipe,
   // The same tee, its sleeve panels wrapped all round: wider sleeve frames.
@@ -365,6 +457,8 @@ const RECIPES: Record<string, Recipe> = {
         fabric: 'firm',
       }),
   },
+  // A zip jacket's own pattern (client, 19 Dec): @1's was a V-neck shirt.
+  'coat@2': zipJacketRecipe,
 
   'suit@1': {
     patternVersion: 1,

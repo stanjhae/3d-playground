@@ -29,7 +29,7 @@ import {
 } from './garment-shape-params'
 import { writableShapeSpec } from './shape-beta'
 import { toRenderDocument } from './render-projection'
-import { COAT_V1 } from './templates/coat'
+import { COAT_V2 } from './templates/coat-v2'
 import { CROP_V1 } from './templates/crop'
 import { DRESS_V1 } from './templates/dress'
 import { GOWN_V2 } from './templates/gown-v2'
@@ -114,7 +114,7 @@ const GARMENTS: Record<string, TemplateManifest> = {
   slip: SLIP_V2,
   overall: OVERALL_V2,
   gown: GOWN_V2,
-  coat: COAT_V1,
+  coat: COAT_V2,
   suit: SUIT_V1,
   tailored: TAILORED_V1,
   mixed: MIXED_V1,
