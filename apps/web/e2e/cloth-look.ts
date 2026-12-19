@@ -27,6 +27,11 @@ async function frontSpots({ page }: { page: Page }): Promise<Spot[]> {
 
     for (let dy = -reach; dy <= reach; dy += 2) {
       for (let dx = -reach; dx <= reach; dx += 2) {
+        // Near the cloth (`studio-camera-glide.ts`), the front runs on past the stage's edge, where nothing is drawn.
+        if (at.x + dx < rect.left || at.x + dx >= rect.right - 1 || at.y + dy < rect.top || at.y + dy >= rect.bottom - 1) {
+          continue
+        }
+
         const point = probe(at.x + dx, at.y + dy)
 
         if (point?.panel === 'front' && point.x > 0.15 && point.x < 0.85 && point.y > 0.15 && point.y < 0.85) {
@@ -68,6 +73,12 @@ async function lightAt({ page, spots, name }: { page: Page; spots: Spot[]; name:
     },
     { data: shot.toString('base64'), spots },
   )
+}
+
+/** A reading, in the report and the run's log. */
+function note(description: string) {
+  console.log(description)
+  test.info().annotations.push({ type: 'cloth-look', description })
 }
 
 /** The mean difference between two readings of the same spots. */
@@ -118,7 +129,7 @@ export async function chiffonIsSeeThrough({ page, emails }: { page: Page; emails
   const cotton = await backgroundThrough({ page, name: 'Cotton' })
   await pickFabric({ page, name: 'Chiffon', mapId: 'chiffon-gauze' })
   const chiffon = await backgroundThrough({ page, name: 'Chiffon' })
-  test.info().annotations.push({ type: 'cloth-look', description: `background through cotton ${cotton.toFixed(1)}, chiffon ${chiffon.toFixed(1)} of 255` })
+  note(`background through cotton ${cotton.toFixed(1)}, chiffon ${chiffon.toFixed(1)} of 255`)
 
   expect(cotton, 'cotton hides the stage behind it').toBeLessThan(3)
   expect(chiffon, 'chiffon lets the stage behind it through').toBeGreaterThan(20)
@@ -134,7 +145,7 @@ export async function surfacesDiffer({ page, emails }: { page: Page; emails: str
   const readings: Record<string, number[]> = {}
   let spots: Spot[] | undefined
 
-  for (const name of ['None', 'Twill', 'Quilting']) {
+  for (const name of ['None', 'Twill', 'Quilted']) {
     const choice = surface.getByRole('button', { name, exact: true })
     await choice.click()
     await expect(choice).toHaveAttribute('aria-pressed', 'true')
@@ -146,13 +157,13 @@ export async function surfacesDiffer({ page, emails }: { page: Page; emails: str
 
   const pairs = [
     ['None', 'Twill'],
-    ['None', 'Quilting'],
-    ['Twill', 'Quilting'],
+    ['None', 'Quilted'],
+    ['Twill', 'Quilted'],
   ] as const
 
   for (const [a, b] of pairs) {
     const difference = apart({ a: readings[a]!, b: readings[b]! })
-    test.info().annotations.push({ type: 'cloth-look', description: `${a} to ${b}: ${difference.toFixed(2)} of 255` })
+    note(`${a} to ${b}: ${difference.toFixed(2)} of 255`)
     expect.soft(difference, `${a} and ${b} differ with the whole garment in view`).toBeGreaterThan(2)
   }
 }
@@ -172,6 +183,6 @@ export async function printShowsOnSheerCloth({ page, emails }: { page: Page; ema
   }
 
   await materialsTab({ page, name: 'Surface' })
-  await page.getByRole('group', { name: 'Surface' }).getByRole('button', { name: 'Quilting', exact: true }).click()
+  await page.getByRole('group', { name: 'Surface' }).getByRole('button', { name: 'Quilted', exact: true }).click()
   expect.soft(await frontBusyness({ page }), 'the Chevron shows under another Surface').toBeGreaterThan(PRINTED)
 }

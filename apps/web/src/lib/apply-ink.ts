@@ -184,7 +184,7 @@ export const INK_OVER = 'diffuseColor.rgb = diffuseColor.rgb * (1.0 - inkTexel.a
  * fainter, as dyed chiffon does. The texel is premultiplied, so scaling all
  * of it fades the ink.
  */
-export const INK_INSIDE_SHEER = 0.3
+export const INK_INSIDE_SHEER = 0.4
 export const INK_SIDE = `if (!gl_FrontFacing) {
   #ifdef OPAQUE
     inkTexel = vec4(0.0);
@@ -203,6 +203,13 @@ export const INK_BODY = 'diffuseColor.a += (1.0 - diffuseColor.a) * inkTexel.a *
  */
 export const CLOTH_EDGE_DEFINE = 'CLOTH_EDGE'
 
+/**
+ * How much of a sheer cloth's far side shows through its near one: less than
+ * the near side itself, so the garment is see-through without the crumple of
+ * its armholes, or the back's print, competing with the front.
+ */
+export const SHEER_INSIDE = 0.6
+
 /** The cloth as it turns out of view: a heavy one rolls into shade, a sheer one closes up. */
 function edgeCloth(shader: { fragmentShader: string }) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -213,6 +220,7 @@ function edgeCloth(shader: { fragmentShader: string }) {
     diffuseColor.rgb *= 1.0 - ${CLOTH_EDGE_DEFINE} * turned * turned * turned;
   #else
     diffuseColor.a += (1.0 - diffuseColor.a) * ${CLOTH_EDGE_DEFINE} * turned * turned * turned;
+    if (!gl_FrontFacing) diffuseColor.a *= ${SHEER_INSIDE.toFixed(2)};
   #endif
 }
 #endif`)

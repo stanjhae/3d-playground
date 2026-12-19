@@ -25,11 +25,14 @@
       // wide enough for the relief that is centimetres across.
       const COVER = { default: 34, wool: 60, leather: 46, corduroy: 60, tweed: 70, velvet: 90, jersey: 44, linen: 46, crepe: 40, denim: 36, 'surface-quilting': 130, 'surface-rib': 60, 'surface-satin': 60, satin: 80, silk: 80, chiffon: 70, organza: 70, vinyl: 80 }
 
+      const GLOSSY = new Set(['silk', 'satin', 'vinyl', 'leather', 'surface-satin'])
+
       const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
       renderer.setPixelRatio(1)
       renderer.setSize(SIZE * 2, SIZE * 2, false)
       renderer.toneMapping = THREE.NeutralToneMapping
-      renderer.toneMappingExposure = 0.8
+      // Low, so nothing clips: the pictures are levelled afterwards.
+      renderer.toneMappingExposure = 0.4
       const pmrem = new THREE.PMREMGenerator(renderer)
       const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
       const loader = new THREE.TextureLoader()
@@ -123,7 +126,8 @@
           context.drawImage(renderer.domElement, Number(at) * SIZE, 0, SIZE, SIZE)
         }
 
-        // The lit cloth is paper white in the shading half, so the swatch is the colour picked, not a darker one.
+        // The lit cloth is paper white in the shading half, so the swatch is the colour picked, not a darker one. A
+        // glossy cloth is levelled on its highlight, which then stands out from the rest even on white.
         const shade = context.getImageData(0, 0, SIZE, SIZE)
         const levels = []
 
@@ -131,15 +135,16 @@
           levels.push(shade.data[at])
         }
 
-        const white = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.9)]
+        const white = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * (GLOSSY.has(id) ? 0.985 : 0.9))]
+        const picture = context.getImageData(0, 0, SIZE * 2, SIZE)
 
-        for (let at = 0; at < shade.data.length; at += 1) {
+        for (let at = 0; at < picture.data.length; at += 1) {
           if (at % 4 !== 3) {
-            shade.data[at] = Math.min(255, (shade.data[at] * 250) / white)
+            picture.data[at] = Math.min(255, (picture.data[at] * 250) / white)
           }
         }
 
-        context.putImageData(shade, 0, 0)
+        context.putImageData(picture, 0, 0)
 
         return canvas.toDataURL('image/webp', 0.82).split(',')[1]
       }

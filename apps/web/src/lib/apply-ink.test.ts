@@ -123,7 +123,7 @@ describe('the inside of the cloth (client, 17 Dec)', () => {
   })
 
   test('opaque cloth takes none there; sheer cloth shows it fainter', () => {
-    expect(INK_SIDE).toMatch(/!gl_FrontFacing[\s\S]*#ifdef OPAQUE\s+inkTexel = vec4\(0\.0\);\s+#else\s+inkTexel \*= 0\.30;/)
+    expect(INK_SIDE).toMatch(/!gl_FrontFacing[\s\S]*#ifdef OPAQUE\s+inkTexel = vec4\(0\.0\);\s+#else\s+inkTexel \*= 0\.40;/)
   })
 })
 
