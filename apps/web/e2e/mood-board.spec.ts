@@ -176,7 +176,7 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
 
   // A swatch from the picker.
   await board({ page }).getByText('Add a colour').click()
-  await board({ page }).getByRole('button', { name: 'Board colour: hex code' }).click()
+  await board({ page }).getByRole('button', { name: 'Board colour: more colours' }).click()
   const hex = board({ page }).getByRole('textbox', { name: 'Board colour: hex' })
   await hex.fill('#2b6e4f')
   await hex.press('Enter')
@@ -214,11 +214,11 @@ test('a designer collects notes, colours and images, arranges them, undoes, and 
 
   // Every colour picker offers the board's colours.
   await openPanel({ page, name: 'Colour & fabric' })
-  // In the one colour grid, as swatches of their own (client photos 7 and 8, 11 Dec). A colour shows
-  // once: the green typed on the board is a recent colour now, the board's others are its own.
-  const cloth = page.locator('[data-colour-choice]').filter({ has: page.getByRole('button', { name: 'Colour in use #f3efe6' }) })
-  await expect(cloth.getByRole('button', { name: 'Recent colour #2b6e4f' })).toBeVisible()
-  await expect(cloth.getByRole('button', { name: 'Mood board colour #d01020' })).toBeVisible()
+  // In the palette, as swatches of their own. A colour shows once: the green typed on the board is a
+  // recent colour now, the board's others are its own.
+  const cloth = page.locator('[data-colour-choice]').filter({ has: page.getByRole('button', { name: 'Off-white, in use' }) })
+  await expect(cloth.locator('[data-swatch="recent-#2b6e4f"]')).toBeVisible()
+  await expect(cloth.locator('[data-swatch="board-#d01020"]')).toBeVisible()
 
   // Placed on the garment in one action.
   await board({ page }).getByRole('button', { name: 'Image on the mood board' }).click()
