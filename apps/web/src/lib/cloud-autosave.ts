@@ -51,7 +51,8 @@ export function startCloudAutosave({
   const controller = createSaveController({
     designId,
     headSeq: editor.cloud?.headSeq ?? 1,
-    revision: editor.revision,
+    // A design made from a draft holds the revision it was made at; edits since are saved at once (below).
+    revision: editor.cloud?.savedRevision ?? editor.revision,
     // Request to acknowledgement (Q08 #193): acknowledged saves only.
     save: async (request) => {
       const sentAt = performance.now()
@@ -83,6 +84,11 @@ export function startCloudAutosave({
   })
 
   onState?.(controller.getState(), controller)
+
+  if (editor.cloud?.savedRevision !== undefined && editor.revision > editor.cloud.savedRevision) {
+    controller.notify({ revision: editor.revision, document: getCanonicalDocument() })
+  }
+
   const stopState = controller.subscribe((state) => onState?.(state, controller))
   const stopEditor = useEditorStore.subscribe((state, previous) => {
     // A reload (e.g. after a restore) is not an edit; the hook starts a

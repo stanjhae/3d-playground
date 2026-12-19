@@ -21,6 +21,11 @@ import { pageTitle } from '../lib/page-title'
 import { StudioFileDrop } from '../components/editor/StudioFileDrop'
 import { StudioHint } from '../components/editor/StudioHint'
 import { NextToolButton, ToolIntro } from '../components/editor/StudioGuide'
+import { AdvancedStepHeader } from '../components/editor/steps/AdvancedStepHeader'
+import PatternsStepPanel from '../components/editor/steps/PatternsStepPanel'
+import SewingStepPanel from '../components/editor/steps/SewingStepPanel'
+import SketchStepPanel from '../components/editor/steps/SketchStepPanel'
+import { type DesignTool, activeEntry, entryAccessibleName } from '../lib/studio-entries'
 import { AdvancedShape, GuestFirstRun, isGuestFirstRun, nothingOnGarment } from '../components/editor/GuestFirstRun'
 import { GraphicLibrary } from '../components/editor/GraphicLibrary'
 import { LayerRail } from '../components/editor/LayerRail'
@@ -83,6 +88,8 @@ import {
   showsStructureRail,
 } from '../lib/create-steps'
 import { parseCreateSearch, parseCreateStep } from '../lib/create-search'
+import { takeMadeInPlace } from '../lib/design-start'
+import { DesignStart, DraftPublish } from '../components/editor/DesignStart'
 import { takeGuestAdoptFailure } from '../lib/guest-adopt'
 import { currentGuestDraft, openLandingHandoff, restoreGuestDraft } from '../lib/guest-draft'
 import { loadPublicationStatus, resetPublicationStatus } from '../lib/publication-status'
@@ -142,10 +149,37 @@ import { cn } from '../lib/cn'
 // Only in a build with it on: `MOOD_BOARD` (studio-flags.ts) written out, since
 // only the literal env read is folded early enough to leave the chunk out.
 const MoodBoard = import.meta.env.VITE_FLP_MOOD_BOARD === 'true' ? toolPanel(() => import('../components/editor/MoodBoard')) : null
-// Trims anywhere's panel, the same way: only in a build with `VITE_FLP_TRIMS`, and only once the tool is opened.
-const TrimsPanel = import.meta.env.VITE_FLP_TRIMS === 'true' ? toolPanel(() => import('../components/trims/TrimsPanel')) : null
 // The virtual shoot (FLV2-09 pilot), the same way: only in a build with `VITE_FLP_SHOOT`, loaded on Preview.
 const VirtualShoot = import.meta.env.VITE_FLP_SHOOT === 'true' ? toolPanel(() => import('../components/editor/VirtualShoot')) : null
+
+/** The design tools whose panel is a step slot (`StepSlot`). */
+const SLOT_TOOLS: ReadonlySet<DesignTool> = new Set(['patterns', 'sketch', 'trims'])
+
+/**
+ * The panel slot of a step bar entry that has one (Foundation, 19 Dec). The
+ * slot components live in their own files so a later session replaces the
+ * file, not this switch; an advanced entry's slot is wrapped in a section
+ * named for it ("Edit sketch, advanced") under its "Advanced" header.
+ */
+function StepSlot({ tool }: { tool: DesignTool }) {
+  if (!SLOT_TOOLS.has(tool)) {
+    return null
+  }
+
+  const entry = activeEntry({ step: 'design', tool })
+  const slot = tool === 'patterns' ? <PatternsStepPanel /> : tool === 'sketch' ? <SketchStepPanel /> : <SewingStepPanel />
+
+  if (!entry.advanced) {
+    return slot
+  }
+
+  return (
+    <section aria-label={entryAccessibleName({ entry })} data-advanced-step={entry.id} className="flex flex-col gap-3">
+      <AdvancedStepHeader id={entry.id} />
+      <Suspense fallback={null}>{slot}</Suspense>
+    </section>
+  )
+}
 
 export const Route = createFileRoute('/create')({
   validateSearch: (
@@ -167,6 +201,20 @@ export const Route = createFileRoute('/create')({
     // No cloud design yet. A sketch made while signed out is saved to the
     // account. A blank visit starts a new design in My Studio.
     const search = location.search as { cloud?: string; design?: string; step?: unknown }
+
+    // A garment tile's fresh start (`design-start.ts`): a draft, not a
+    // design, until its first change. A create that was in flight when the
+    // page reloaded is sent again and opens; otherwise the draft opens.
+    if (!search.cloud && !search.design && parseCreateSearch({ search: location.search as Record<string, unknown> }).fresh) {
+      const { resumeDesignStart } = await import('../lib/design-start')
+      const resumed = await resumeDesignStart()
+
+      if (resumed) {
+        throw redirect({ to: '/create', search: { cloud: resumed.designId, step: parseCreateStep({ value: search.step }) ?? 'select' } })
+      }
+
+      return
+    }
 
     if (!search.cloud && !search.design) {
       // Loaded here, not imported above: this check runs in the app's entry
@@ -325,6 +373,15 @@ function AtelierHome() {
   useEffect(() => {
     if (!cloudId) {
       setCloudStatus('idle')
+      return
+    }
+
+    // Made from the open draft on its first change (`design-start.ts`): the
+    // studio already holds it, with the edits since, so it isn't loaded over them.
+    if (takeMadeInPlace({ designId: cloudId })) {
+      resetPublicationStatus()
+      useRecoveryStore.setState({ designId: cloudId, offer: null, warning: null })
+      setCloudStatus('loaded')
       return
     }
 
@@ -1011,6 +1068,8 @@ function AtelierHome() {
               data-hint-keep-clear
               data-studio-part="tools"
             >
+              {/* A garment tile's draft says so if its first save fails. */}
+              <DesignStart fresh={Boolean(search.fresh)} />
               {/* A guest's blank first run has its own one line; the hints follow once something is on. */}
               {guestFirstRun ? <GuestFirstRun /> : null}
               {showsSilhouetteRail({ step: createStep }) ? (
@@ -1036,13 +1095,14 @@ function AtelierHome() {
                   {designTool === 'text' ? <PaintToolbar tools="text" /> : null}
                   {designTool === 'upload' ? <PaintToolbar tools="upload" /> : null}
                   {designTool === 'graphics' ? <GraphicLibrary /> : null}
-                  {designTool === 'trims' && TrimsPanel ? (
-                    <Suspense fallback={null}>
-                      <TrimsPanel />
-                    </Suspense>
-                  ) : null}
-                  {/* With Draw on, a mark tapped on the cloth still shows its controls; Trims has its own. */}
-                  {(designTool === 'draw' && !selectedLayerId) || designTool === 'trims' ? null : <TechInspector />}
+                  {/*
+                    The step bar's own panel slots (`studio-entries.ts`): each
+                    file in components/editor/steps is its owner's to replace.
+                    An advanced entry's panel opens with its "Advanced" tag.
+                  */}
+                  <StepSlot tool={designTool} />
+                  {/* With Draw on, a mark tapped on the cloth still shows its controls; the slots have their own. */}
+                  {(designTool === 'draw' && !selectedLayerId) || SLOT_TOOLS.has(designTool) ? null : <TechInspector />}
                 </>
               ) : null}
               {/* The open tool's one tip, after its panel (12 Dec), so the panel's title and what it does come first. */}
@@ -1144,6 +1204,8 @@ function AtelierHome() {
               ) : null}
               {showsShareRail({ step: createStep }) && cloudStatus === 'loaded' ? (
                 <CloudPublish />
+              ) : showsShareRail({ step: createStep }) && signedIn && search.fresh && !cloudId ? (
+                <DraftPublish />
               ) : showsShareRail({ step: createStep }) && AUTH_REQUIRED && !signedIn ? (
                 // A real call to action: on beta every guest ends up here, and a
                 // trailing text link was easy to miss (MVP pass, 8 Dec).
