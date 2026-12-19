@@ -251,9 +251,23 @@ export const BAR_GAP_PX = 8
  * right or the left. `frame` is everything a press could take (the
  * handles' reach included), so the bar never covers a handle; it is kept
  * inside `stage`. With no room on any side (a selection filling the
- * stage), it takes the side that overlaps the frame least.
+ * stage), it takes the side that overlaps the frame least. A side whose
+ * bar would cover one of `avoid` (the stage's own notes and switches)
+ * does not fit either.
  */
-export function placeActionBar({ frame, stage, bar, gap = BAR_GAP_PX }: { frame: Rect; stage: Rect; bar: { width: number; height: number }; gap?: number }): { left: number; top: number; side: BarSide } {
+export function placeActionBar({
+  frame,
+  stage,
+  bar,
+  avoid = [],
+  gap = BAR_GAP_PX,
+}: {
+  frame: Rect
+  stage: Rect
+  bar: { width: number; height: number }
+  avoid?: readonly Rect[]
+  gap?: number
+}): { left: number; top: number; side: BarSide } {
   const clampX = (left: number) => Math.min(Math.max(left, stage.left + gap), Math.max(stage.left + gap, stage.right - gap - bar.width))
   const clampY = (top: number) => Math.min(Math.max(top, stage.top + gap), Math.max(stage.top + gap, stage.bottom - gap - bar.height))
   const midX = (frame.left + frame.right) / 2 - bar.width / 2
@@ -264,7 +278,9 @@ export function placeActionBar({ frame, stage, bar, gap = BAR_GAP_PX }: { frame:
     { side: 'right', left: frame.right + gap, top: clampY(midY), fits: frame.right + gap + bar.width <= stage.right - gap },
     { side: 'left', left: frame.left - gap - bar.width, top: clampY(midY), fits: frame.left - gap - bar.width >= stage.left + gap },
   ]
-  const fitting = options.find((option) => option.fits)
+  const clear = (left: number, top: number) =>
+    avoid.every((box) => left + bar.width <= box.left || box.right <= left || top + bar.height <= box.top || box.bottom <= top)
+  const fitting = options.find((option) => option.fits && clear(option.left, option.top))
 
   if (fitting) {
     return { left: fitting.left, top: fitting.top, side: fitting.side }

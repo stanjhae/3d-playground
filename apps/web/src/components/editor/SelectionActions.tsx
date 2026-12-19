@@ -274,10 +274,18 @@ export function SelectionActions({ className, riding = false }: { className?: st
  * a handle's reach. It follows the 3D garment's frame (`CornerHandles`);
  * a flat side has its own riding toolbar (`SelectionToolbar`), so two bars
  * never stack there. Drawn over the page so no panel clips it.
- * Placed each frame without a render; while a handle is held it fades, as
+ * Placed without a render whenever the frame, the layout or the view
+ * changes (never in a loop); while a handle is held it fades, as
  * the frame changes under it. With no frame on screen it hides, and the
  * fixed bar (`SelectionActions`) stands in.
  */
+/** The stage's own switches and notes along its top, which the riding bar never covers. */
+function stageChrome() {
+  return [...document.querySelectorAll('[data-stage-overlay] > *, [data-atlas-note]')]
+    .map((element) => element.getBoundingClientRect())
+    .filter((box) => box.width > 0 && box.height > 0)
+}
+
 export function RidingSelectionActions() {
   const holder = useRef<HTMLDivElement | null>(null)
   const shown = useSelectionFrame((state) => state.riding)
@@ -285,33 +293,67 @@ export function RidingSelectionActions() {
 
   useEffect(() => {
     let raf = 0
+    let watched: Element[] = []
+    // Placed when something moves it, never in a loop: an idle studio requests no frames (render-idle).
+    const resized = new ResizeObserver(() => schedule())
 
-    const place = () => {
-      raf = requestAnimationFrame(place)
+    function schedule() {
+      if (!raf) {
+        raf = requestAnimationFrame(place)
+      }
+    }
+
+    function watch(elements: Element[]) {
+      if (elements.length === watched.length && elements.every((each, index) => each === watched[index])) {
+        return
+      }
+
+      resized.disconnect()
+      elements.forEach((each) => resized.observe(each))
+      watched = elements
+    }
+
+    function place() {
+      raf = 0
       const element = holder.current
       const { riding } = useSelectionFrame.getState()
       const frame = ridingFrame()
       const seen = frame !== null
+      // Every reported surface and its stage, shown or hidden: one coming back into view (Flat / 3D) places the bar again.
+      const reported = Object.values(useSelectionFrame.getState().frames).flatMap((each) => (each ? [each.element, each.stage] : []))
+      watch([...new Set([...reported, ...(element ? [element] : [])])])
 
       if (seen !== riding) {
         useSelectionFrame.setState({ riding: seen })
       }
 
-      if (!element || !frame || !seen) {
+      if (!element || !frame) {
         return
       }
 
       const bar = { width: element.offsetWidth, height: element.offsetHeight }
-      const at = placeActionBar({ frame: frame.reach, stage: frame.stage, bar })
+      const at = placeActionBar({ frame: frame.reach, stage: frame.stage, bar, avoid: stageChrome() })
       // A pane narrower than the bar: it may spill past the pane, never past the window.
       const left = Math.min(Math.max(8, at.left), Math.max(8, window.innerWidth - bar.width - 8))
       element.style.transform = `translate(${Math.round(left)}px, ${Math.round(at.top)}px)`
       element.dataset.side = at.side
     }
 
-    raf = requestAnimationFrame(place)
+    // A new frame report (the garment drew), a switch of surface, the bar shown; a scroll, a resize, or a press that changed the view.
+    const unsubscribe = useSelectionFrame.subscribe((state, before) => {
+      if (state.frames !== before.frames || state.active !== before.active || state.riding !== before.riding) {
+        schedule()
+      }
+    })
+    const events = ['scroll', 'resize', 'pointerup', 'keyup'] as const
+    events.forEach((name) => window.addEventListener(name, schedule, { capture: true, passive: true }))
+    schedule()
+
     return () => {
       cancelAnimationFrame(raf)
+      unsubscribe()
+      resized.disconnect()
+      events.forEach((name) => window.removeEventListener(name, schedule, { capture: true }))
       useSelectionFrame.setState({ riding: false })
     }
   }, [])

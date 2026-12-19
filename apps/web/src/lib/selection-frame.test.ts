@@ -187,6 +187,13 @@ describe('placeActionBar', () => {
     expect(at.left).toBe(90)
   })
 
+  test('clear of the stage\'s own notes: below when a note sits where it would go above', () => {
+    const note = { left: 60, top: 120, right: 330, bottom: 160 }
+    const at = placeActionBar({ frame: { left: 100, top: 200, right: 300, bottom: 320 }, stage, bar, avoid: [note] })
+    expect(at.side).toBe('below')
+    expect(at.top).toBeGreaterThanOrEqual(320)
+  })
+
   test('below it near the stage top', () => {
     const at = placeActionBar({ frame: { left: 100, top: 20, right: 300, bottom: 200 }, stage, bar })
     expect(at.side).toBe('below')
