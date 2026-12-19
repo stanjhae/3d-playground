@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { openPatternPieces, saveDraft, tapTile } from './garment-step'
-import { chooseTool, cloudDesignCount, createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { chooseTool, cloudDesignCount, createTee, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
 
 /**
  * The client review of 17 Dec, at desktop size: the Garment step is the
@@ -96,4 +96,32 @@ test('pockets and buttons go on a Pattern-mode design from Sewing pattern & pock
   await chooseTool({ page, tool: 'Sewing pattern & pockets' })
   await expect(open).toHaveAttribute('aria-expanded', 'false')
   await expect(trims.locator('[data-pattern-trim]')).toHaveCount(2)
+})
+
+test('a pocket as a draft’s first change makes the design, and is still there after a reload', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'pocket-first' })
+  emails.push(email)
+  await signIn({ page, email })
+  await tapTile({ page, garment: 'tee' })
+  await chooseTool({ page, tool: 'Sewing pattern & pockets' })
+  await expect(page.getByTestId('garment-trims-state')).toHaveText('No trims yet.')
+  expect(await cloudDesignCount({ page })).toBe(0)
+
+  const front = panelCanvas({ page, panel: 'Front' })
+  await expect(front).toBeVisible()
+  const box = (await front.boundingBox())!
+  await page.getByTestId('garment-trims').getByRole('button', { name: 'Add pocket' }).click()
+  await page.mouse.click(box.x + box.width * 0.65, box.y + box.height * 0.35)
+  const pocket = page.locator('[data-garment-trim="pocket-1"]').first()
+  await expect(pocket).toBeVisible()
+
+  await expect(page).toHaveURL(/\/create\?.*cloud=[0-9a-f-]+/, { timeout: 30_000 })
+  await expectSaved({ page })
+  expect(await cloudDesignCount({ page })).toBe(1)
+  await page.reload()
+  await chooseTool({ page, tool: 'Sewing pattern & pockets' })
+  await expect(pocket).toBeVisible({ timeout: 30_000 })
+  expect(await cloudDesignCount({ page })).toBe(1)
 })
