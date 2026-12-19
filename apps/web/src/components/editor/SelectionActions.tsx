@@ -9,7 +9,7 @@ import { cn } from '../../lib/cn'
 import { type DesignLayer, isLockedLayer } from '../../lib/design-document'
 import { useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
-import { COPY_TO_OTHER_SIDE, placeActionBar } from '../../lib/selection-frame'
+import { BAR_GAP_PX, COPY_TO_OTHER_SIDE, placeActionBar } from '../../lib/selection-frame'
 import { ridingFrame, useSelectionFrame } from '../../lib/selection-frame-store'
 import { layerVoice } from '../../lib/layer-hit'
 import { layerLockMessage } from '../../lib/layer-list'
@@ -28,6 +28,13 @@ function actionClass({ on = false }: { on?: boolean } = {}) {
     on && 'bg-flv-soft text-flv-accent',
   )
 }
+
+/**
+ * In the stage's corner the flips need a pane wide enough for one row with
+ * the flat sides button: a second row would cover the artwork note. The bar
+ * riding beside the selection always has them.
+ */
+const FLIP_WHEN_ROOM = '@max-[24rem]:hidden'
 
 /** Items that take the bar's actions: marks, words, prints and whole-side fills. */
 function isActionable(layer: DesignLayer | undefined): layer is Extract<DesignLayer, { kind: 'graphic' | 'text' | 'pattern' | 'fill' }> {
@@ -204,7 +211,7 @@ export function SelectionActions({ className, riding = false }: { className?: st
         aria-label="Flip horizontal"
         aria-pressed={Boolean(flips?.flipX)}
         data-tip={tip(flips ? 'Flip horizontal' : 'This item doesn’t flip')}
-        className={actionClass({ on: Boolean(flips?.flipX) })}
+        className={cn(actionClass({ on: Boolean(flips?.flipX) }), FLIP_WHEN_ROOM)}
         onClick={() => {
           if (flips && !locked) {
             store().updateLayer({ layerId: flips.id, patch: { flipX: !flips.flipX } })
@@ -220,7 +227,7 @@ export function SelectionActions({ className, riding = false }: { className?: st
         aria-label="Flip vertical"
         aria-pressed={Boolean(flips?.flipY)}
         data-tip={tip(flips ? 'Flip vertical' : 'This item doesn’t flip')}
-        className={actionClass({ on: Boolean(flips?.flipY) })}
+        className={cn(actionClass({ on: Boolean(flips?.flipY) }), FLIP_WHEN_ROOM)}
         onClick={() => {
           if (flips && !locked) {
             store().updateLayer({ layerId: flips.id, patch: { flipY: !flips.flipY } })
@@ -267,6 +274,11 @@ export function SelectionActions({ className, riding = false }: { className?: st
   )
 }
 
+/** The stage's own switches and notes along its top, which the riding bar never covers. */
+function stageChrome() {
+  return [...document.querySelectorAll('[data-stage-overlay] > *, [data-atlas-note]')]
+}
+
 /**
  * The action bar riding beside the selection frame, as Word's mini toolbar
  * (client review, 19 Dec): above the frame by default, below it near the
@@ -279,13 +291,6 @@ export function SelectionActions({ className, riding = false }: { className?: st
  * the frame changes under it. With no frame on screen it hides, and the
  * fixed bar (`SelectionActions`) stands in.
  */
-/** The stage's own switches and notes along its top, which the riding bar never covers. */
-function stageChrome() {
-  return [...document.querySelectorAll('[data-stage-overlay] > *, [data-atlas-note]')]
-    .map((element) => element.getBoundingClientRect())
-    .filter((box) => box.width > 0 && box.height > 0)
-}
-
 export function RidingSelectionActions() {
   const holder = useRef<HTMLDivElement | null>(null)
   const shown = useSelectionFrame((state) => state.riding)
@@ -296,6 +301,8 @@ export function RidingSelectionActions() {
     let watched: Element[] = []
     // Placed when something moves it, never in a loop: an idle studio requests no frames (render-idle).
     const resized = new ResizeObserver(() => schedule())
+    // The artwork note comes and goes on its own: the bar makes way when it does.
+    const changed = new MutationObserver(() => schedule())
 
     function schedule() {
       if (!raf) {
@@ -303,13 +310,20 @@ export function RidingSelectionActions() {
       }
     }
 
-    function watch(elements: Element[]) {
+    function watch({ elements, framed }: { elements: Element[]; framed: boolean }) {
       if (elements.length === watched.length && elements.every((each, index) => each === watched[index])) {
         return
       }
 
       resized.disconnect()
+      changed.disconnect()
       elements.forEach((each) => resized.observe(each))
+
+      // The note is mounted beside the canvas, not in it. Nothing to make way for with no frame about.
+      if (framed) {
+        changed.observe(document.body, { childList: true, subtree: true })
+      }
+
       watched = elements
     }
 
@@ -320,8 +334,9 @@ export function RidingSelectionActions() {
       const frame = ridingFrame()
       const seen = frame !== null
       // Every reported surface and its stage, shown or hidden: one coming back into view (Flat / 3D) places the bar again.
-      const reported = Object.values(useSelectionFrame.getState().frames).flatMap((each) => (each ? [each.element, each.stage] : []))
-      watch([...new Set([...reported, ...(element ? [element] : [])])])
+      const reported = Object.values(useSelectionFrame.getState().frames).flatMap((each) => (each ? [each] : []))
+      const chrome = stageChrome()
+      watch({ elements: [...new Set([...reported.flatMap((each) => [each.element, each.stage]), ...chrome, ...(element ? [element] : [])])], framed: reported.length > 0 })
 
       if (seen !== riding) {
         useSelectionFrame.setState({ riding: seen })
@@ -332,10 +347,13 @@ export function RidingSelectionActions() {
       }
 
       const bar = { width: element.offsetWidth, height: element.offsetHeight }
-      const at = placeActionBar({ frame: frame.reach, stage: frame.stage, bar, avoid: stageChrome() })
+      const avoid = chrome.map((each) => each.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0)
       // A pane narrower than the bar: it may spill past the pane, never past the window.
-      const left = Math.min(Math.max(8, at.left), Math.max(8, window.innerWidth - bar.width - 8))
-      element.style.transform = `translate(${Math.round(left)}px, ${Math.round(at.top)}px)`
+      const room = bar.width + BAR_GAP_PX * 2
+      const from = Math.max(0, Math.min(frame.stage.left, window.innerWidth - room))
+      const stage = { ...frame.stage, left: from, right: Math.max(Math.min(frame.stage.right, window.innerWidth), from + room) }
+      const at = placeActionBar({ frame: frame.reach, stage, bar, avoid })
+      element.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`
       element.dataset.side = at.side
     }
 
@@ -353,6 +371,7 @@ export function RidingSelectionActions() {
       cancelAnimationFrame(raf)
       unsubscribe()
       resized.disconnect()
+      changed.disconnect()
       events.forEach((name) => window.removeEventListener(name, schedule, { capture: true }))
       useSelectionFrame.setState({ riding: false })
     }

@@ -194,6 +194,23 @@ describe('placeActionBar', () => {
     expect(at.top).toBeGreaterThanOrEqual(320)
   })
 
+  test('never on a note, even when the selection fills the stage and no side fits', () => {
+    const note = { left: 12, top: 64, right: 200, bottom: 98 }
+    const apart = (at: { left: number; top: number }) =>
+      at.left + bar.width <= note.left || note.right <= at.left || at.top + bar.height <= note.top || note.bottom <= at.top
+
+    for (const frame of [
+      { left: 10, top: 10, right: 382, bottom: 590 },
+      { left: 10, top: 100, right: 382, bottom: 590 },
+      { left: 100, top: -40, right: 380, bottom: 560 },
+    ]) {
+      const at = placeActionBar({ frame, stage, bar, avoid: [note] })
+      expect(apart(at), JSON.stringify(at)).toBe(true)
+      expect(at.top).toBeGreaterThanOrEqual(stage.top)
+      expect(at.top + bar.height).toBeLessThanOrEqual(stage.bottom)
+    }
+  })
+
   test('below it near the stage top', () => {
     const at = placeActionBar({ frame: { left: 100, top: 20, right: 300, bottom: 200 }, stage, bar })
     expect(at.side).toBe('below')

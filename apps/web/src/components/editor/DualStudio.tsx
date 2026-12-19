@@ -166,7 +166,7 @@ export function DualStudio({
           a narrow 3D pane instead of laying one over the other.
         */}
         {dual && lgUp ? (
-          <div data-stage-overlay className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
+          <div data-stage-overlay className="@container pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
             {/* A toggle: the flat sides fold away, so the garment can take the whole stage (one name, client review 19 Dec). */}
             {moodBoardOpen ? null : (
               <button

@@ -251,9 +251,9 @@ export const BAR_GAP_PX = 8
  * right or the left. `frame` is everything a press could take (the
  * handles' reach included), so the bar never covers a handle; it is kept
  * inside `stage`. With no room on any side (a selection filling the
- * stage), it takes the side that overlaps the frame least. A side whose
- * bar would cover one of `avoid` (the stage's own notes and switches)
- * does not fit either.
+ * stage), it takes the place that overlaps the frame least. `avoid` is
+ * the stage's own notes and switches: the bar never covers one, in the
+ * fallback too, unless the stage has no clear place at all.
  */
 export function placeActionBar({
   frame,
@@ -278,19 +278,26 @@ export function placeActionBar({
     { side: 'right', left: frame.right + gap, top: clampY(midY), fits: frame.right + gap + bar.width <= stage.right - gap },
     { side: 'left', left: frame.left - gap - bar.width, top: clampY(midY), fits: frame.left - gap - bar.width >= stage.left + gap },
   ]
-  const clear = (left: number, top: number) =>
-    avoid.every((box) => left + bar.width <= box.left || box.right <= left || top + bar.height <= box.top || box.bottom <= top)
-  const fitting = options.find((option) => option.fits && clear(option.left, option.top))
+  const covered = ({ box, left, top }: { box: Rect; left: number; top: number }) =>
+    Math.max(0, Math.min(box.right, left + bar.width) - Math.max(box.left, left)) * Math.max(0, Math.min(box.bottom, top + bar.height) - Math.max(box.top, top))
+  const onChrome = ({ left, top }: { left: number; top: number }) => avoid.reduce((sum, box) => sum + covered({ box, left, top }), 0)
+  const fitting = options.find((option) => option.fits && onChrome(option) === 0)
 
   if (fitting) {
     return { left: fitting.left, top: fitting.top, side: fitting.side }
   }
 
-  // Nowhere clear: kept in the stage, on the side that covers least of the frame.
-  const overlap = (left: number, top: number) =>
-    Math.max(0, Math.min(frame.right, left + bar.width) - Math.max(frame.left, left)) * Math.max(0, Math.min(frame.bottom, top + bar.height) - Math.max(frame.top, top))
-  const clamped = options.map((option) => ({ ...option, left: clampX(option.left), top: clampY(option.top) }))
-  const best = clamped.reduce((a, b) => (overlap(b.left, b.top) < overlap(a.left, a.top) ? b : a))
+  // No side is clear: each side kept in the stage, and the same side moved just past each obstacle.
+  const places = options.flatMap((option) => {
+    const lefts = [option.left, ...avoid.flatMap((box) => [box.left - gap - bar.width, box.right + gap])].map(clampX)
+    const tops = [option.top, ...avoid.flatMap((box) => [box.top - gap - bar.height, box.bottom + gap])].map(clampY)
+    return lefts.flatMap((left) => tops.map((top) => ({ side: option.side, left, top })))
+  })
+  // Off the obstacles first, then off the frame; a tie keeps the earlier side.
+  const best = places.reduce((a, b) => {
+    const chrome = onChrome(b) - onChrome(a)
+    return chrome < 0 || (chrome === 0 && covered({ box: frame, ...b }) < covered({ box: frame, ...a })) ? b : a
+  })
   return { left: best.left, top: best.top, side: best.side }
 }
 
