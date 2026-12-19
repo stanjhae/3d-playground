@@ -539,8 +539,11 @@ export function StudioCamera({
     const onDown = (event: PointerEvent) => {
       // With Draw on, one finger draws and never turns (two fingers do, in
       // `ClothTwoFinger`), so it never lets go of the view (client clip 2).
+      // Only on the Draw step itself, brush in hand: the remembered tool on
+      // another step, or Rotate view, leaves one finger to turn (19 Dec).
       const state = useEditorStore.getState()
-      press = event.pointerType === 'touch' && state.mode === 'design' && state.designTool === 'draw' ? null : { x: event.clientX, y: event.clientY }
+      const drawing = state.mode === 'design' && state.createStep === 'design' && state.designTool === 'draw' && !state.rotateView
+      press = event.pointerType === 'touch' && drawing ? null : { x: event.clientX, y: event.clientY }
     }
     const onMove = (event: PointerEvent) => {
       if (press && orbitOn() && Math.hypot(event.clientX - press.x, event.clientY - press.y) > HAND_TURN_PX) {
@@ -846,7 +849,11 @@ export function StudioOrbit({
   const capturingAngles = useEditorStore((state) => state.capturingAngles)
   // In the studio with Draw on, one finger draws and two fingers turn: the
   // orbit's own one-finger turn stands down (client clip 2, 11 Dec).
-  const drawByTouch = useEditorStore((state) => !onTurn && !cameraView && state.mode === 'design' && state.designTool === 'draw')
+  // Only on the Draw step with the brush: Draw remembered on another step, or
+  // Rotate view, leaves one finger to turn the garment (client, 19 Dec).
+  const drawByTouch = useEditorStore(
+    (state) => !onTurn && !cameraView && state.mode === 'design' && state.createStep === 'design' && state.designTool === 'draw' && !state.rotateView,
+  )
   // A graphic being dragged across the cloth holds the view as ink does.
   const draggingLayer = useEditorStore((state) => state.activeLayerEdit !== null)
   const controlsRef = useRef<{ enabled: boolean } | null>(null)
