@@ -175,12 +175,14 @@ const projects: PlaywrightTestConfig['projects'] = [
     // A touch phone-sized Chromium: CDP touch emulation, coarse pointer.
     name: 'chromium-touch',
     testMatch: TOUCH_SPECS,
+    grepInvert: PREVIEW ? DEV_ONLY : undefined,
     use: { ...devices['Pixel 7'] },
   },
   {
     // iPad Pro 11 size and touch in Chromium (WebKit's own run is the smoke below).
     name: 'ipad',
     testMatch: TOUCH_SPECS,
+    grepInvert: PREVIEW ? DEV_ONLY : undefined,
     use: {
       ...devices['Desktop Chrome'],
       viewport: devices['iPad Pro 11'].viewport,
@@ -198,6 +200,13 @@ if (PREVIEW) {
     grep: DEV_ONLY,
     testIgnore: ['touch.spec.ts'],
     use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: devURL, storageState: storageFor({ url: devURL }) },
+  })
+  projects.push({
+    // The touch specs' own `@dev-server` tests, on the phone.
+    name: 'dev-modules-touch',
+    grep: DEV_ONLY,
+    testMatch: TOUCH_SPECS,
+    use: { ...devices['Pixel 7'], baseURL: devURL, storageState: storageFor({ url: devURL }) },
   })
 }
 

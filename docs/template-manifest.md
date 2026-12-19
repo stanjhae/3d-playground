@@ -222,7 +222,7 @@ The client's zip jacket showed three faults: a stripe left unfinished patches, t
 - **Frames.** `assemble: [['frontR', 'frontL']]` lays the two fronts as cut, one block, so a print runs across the zip; the collar sits on the front panel above them and the band under them (`stackGap: 0`).
 - **Grading** treats pieces with one placement as cut from one (it did when none read as a body piece alone, the trucker's): both halves of a front cut down the middle read as bodices alone and graded from a hem point on the centre line. The band fit now keeps the stretch that lands nearest on whole millimetres (it ended a millimetre short at each end of a plain-sewn band).
 - **Importing our own files** (`auto-sew.ts`): a front's neckline must also curve, reach the middle line or dip below the top, since a half front's straight shoulder crosses its own middle.
-- The model's zip, pullers and pockets are its own hardware; Pattern mode drapes the cloth, and a cloth collar can't be added on top (the neckline is sewn).
+- The model’s zip, drawcords and pockets are its own hardware, and Pattern mode drapes cloth alone, so they go when it replaces the model: `pattern-fit.ts` calls `coat@2` `simplified`, and the switch says so and asks first. A cloth collar can’t be added on top (the neckline is sewn).
 
 ### Repeating this for the hoodie, mixed, suit and tailored (H2)
 

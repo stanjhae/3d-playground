@@ -95,6 +95,18 @@ async function look({ page, preset }: { page: Page; preset: string }) {
   await stageStill({ page }).catch(() => undefined)
 }
 
+/**
+ * The stage with nothing laid over it: the studio's buttons sit on top of the
+ * canvas on a desktop and are white, so a count of pixels took them for bare
+ * cloth. Everything but the canvas and what holds it (the backdrop) is hidden.
+ */
+async function stageShot({ page }: { page: Page }) {
+  await page.locator(STUDIO_STAGE).evaluate((node) => {
+    for (let at: Element | null = node; at; at = at.parentElement) at.setAttribute('data-stage-path', '')
+  })
+  return page.locator(STUDIO_STAGE).screenshot({ style: 'body *:not([data-stage-path]) { visibility: hidden !important; }' })
+}
+
 type Census = {
   /** Lit cloth with no colour: bare, unprinted cloth. */
   bare: number
@@ -115,7 +127,7 @@ type Census = {
  * garment's own box) also counts blue and red there.
  */
 async function census({ page, region }: { page: Page; region?: { x0: number; x1: number; y0: number; y1: number } }): Promise<Census> {
-  const png = (await page.locator(STUDIO_STAGE).screenshot()).toString('base64')
+  const png = (await stageShot({ page })).toString('base64')
   return page.evaluate(
     async ({ data, region }) => {
       const image = new Image()
@@ -175,13 +187,13 @@ async function census({ page, region }: { page: Page; region?: { x0: number; x1:
 
 /**
  * Where a sleeve meets the body near the top of the shoulder, seen from the
- * side: screen points a few pixels apart, one on the sleeve and one on the
- * body (`flvPanelPointAt` names each point's print panel), and whether the
- * stripe there is the same colour on both. Only the topmost crossings: lower
+ * side: in every column of the screen the seam is found to a quarter of a
+ * pixel (`flvPanelPointAt` names each point's print panel), and the stripe's
+ * colour compared two pixels above and below it. Only the topmost crossings: lower
  * down the armhole curves away from the stripes' direction.
  */
 async function shoulderCrossings({ page, sleeve }: { page: Page; sleeve: string }) {
-  const png = (await page.locator(STUDIO_STAGE).screenshot()).toString('base64')
+  const png = (await stageShot({ page })).toString('base64')
   return page.locator(STUDIO_STAGE).evaluate(
     async (node, { data, sleeve }) => {
       type Probe = (clientX: number, clientY: number) => { panel: string; x: number; y: number } | null
@@ -206,14 +218,20 @@ async function shoulderCrossings({ page, sleeve }: { page: Page; sleeve: string 
       }
       const step = 3
       const crossings: Array<{ y: number; same: boolean }> = []
-      for (let clientX = rect.left; clientX < rect.right; clientX += step) {
+      for (let clientX = rect.left; clientX < rect.right; clientX += 1) {
         let above = probe(clientX, rect.top)
         for (let clientY = rect.top + step; clientY < rect.bottom; clientY += step) {
           const here = probe(clientX, clientY)
           // Body above, sleeve below: the shoulder seam, crossed going down.
           if (above && here && above.panel !== sleeve && here.panel === sleeve) {
-            const [one, two] = [colour(clientX, clientY - step - 2), colour(clientX, clientY + 2)]
-            if (one !== 'other' && two !== 'other') crossings.push({ y: clientY, same: one === two })
+            let [body, cap] = [clientY - step, clientY]
+            while (cap - body > 0.25) {
+              const middle = (body + cap) / 2
+              if (probe(clientX, middle)?.panel === sleeve) cap = middle
+              else body = middle
+            }
+            const [one, two] = [colour(clientX, cap - 2), colour(clientX, cap + 2)]
+            if (one !== 'other' && two !== 'other') crossings.push({ y: cap, same: one === two })
           }
           above = here
         }
@@ -226,7 +244,8 @@ async function shoulderCrossings({ page, sleeve }: { page: Page; sleeve: string 
   )
 }
 
-test('a new zip jacket: stripes leave no bare cloth, meet at the shoulder, and Pattern mode sews a jacket with a closed neck', async ({ page }) => {
+// These build their designs with the app's own modules, so they run on the dev server (docs/e2e.md).
+test('a new zip jacket: stripes leave no bare cloth, meet at the shoulder, and Pattern mode sews a jacket with a closed neck', { tag: '@dev-server' }, async ({ page }) => {
   test.setTimeout(10 * 60_000)
   const email = newEmail({ label: 'zip-jacket' })
   emails.push(email)
@@ -242,7 +261,7 @@ test('a new zip jacket: stripes leave no bare cloth, meet at the shoulder, and P
   for (const preset of ['front', 'back', 'left', 'right', 'threeQuarter']) {
     await look({ page, preset })
     const seen = await census({ page })
-    await test.info().attach(`fills ${preset}`, { body: await page.locator(STUDIO_STAGE).screenshot(), contentType: 'image/png' })
+    await test.info().attach(`fills ${preset}`, { body: await stageShot({ page }), contentType: 'image/png' })
     expect(seen.printed, preset).toBeGreaterThan(2_000)
     // A seam's shadow or a zip puller can read as grey: under 1.5%, where @1 left 5–20%.
     expect(seen.bareShare, preset).toBeLessThan(0.015)
@@ -253,7 +272,7 @@ test('a new zip jacket: stripes leave no bare cloth, meet at the shoulder, and P
   for (const preset of ['left', 'right']) {
     await look({ page, preset })
     const seam = await shoulderCrossings({ page, sleeve: preset })
-    await test.info().attach(`stripes ${preset}`, { body: await page.locator(STUDIO_STAGE).screenshot(), contentType: 'image/png' })
+    await test.info().attach(`stripes ${preset}`, { body: await stageShot({ page }), contentType: 'image/png' })
     await test.info().attach(`shoulder ${preset}`, { body: JSON.stringify(seam), contentType: 'application/json' })
     expect(seam, preset).not.toBeNull()
     expect(seam!.top, preset).toBeGreaterThanOrEqual(6)
@@ -265,7 +284,7 @@ test('a new zip jacket: stripes leave no bare cloth, meet at the shoulder, and P
   await look({ page, preset: 'front' })
   // The neck: the top fifth of the garment, its middle third across.
   const neck = await census({ page, region: { x0: 0.33, x1: 0.67, y0: 0, y1: 0.22 } })
-  await test.info().attach('pattern front', { body: await page.locator(STUDIO_STAGE).screenshot(), contentType: 'image/png' })
+  await test.info().attach('pattern front', { body: await stageShot({ page }), contentType: 'image/png' })
   expect(neck.redIn!).toBeGreaterThan(200)
   expect(neck.blueIn!).toBeLessThan(40)
   // Long sleeves, to below the hip: about as tall as wide, as the model is (a shirt's sleeves stop short of its hem).
@@ -273,7 +292,7 @@ test('a new zip jacket: stripes leave no bare cloth, meet at the shoulder, and P
   expect((box.y1 - box.y0) / (box.x1 - box.x0)).toBeGreaterThan(0.6)
 })
 
-test('a saved zip jacket on @1 keeps its model and look, and is offered the new one', async ({ page }) => {
+test('a saved zip jacket on @1 keeps its model and look, and is offered the new one', { tag: '@dev-server' }, async ({ page }) => {
   test.setTimeout(3 * 60_000)
   const email = newEmail({ label: 'zip-jacket-v1' })
   emails.push(email)
@@ -302,13 +321,17 @@ test('a saved zip jacket on @1 keeps its model and look, and is offered the new 
   // Offered the new jacket, which moves it on only when asked.
   const offer = page.getByRole('status').filter({ hasText: 'earlier Zip jacket' })
   await expect(offer).toBeVisible()
+  // The offer wraps in its row: it once ran on one line, wider than the page, with Publish off screen.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  const wide = (await offer.boundingBox())!
+  expect(wide.x + wide.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   await offer.getByRole('button', { name: 'Use the new Zip jacket' }).click()
   await expect
     .poll(() => page.evaluate(async () => (await import('/src/lib/editor-store.ts')).getCanonicalDocument().template))
     .toEqual({ id: 'coat', version: 2 })
 })
 
-test('evidence stills: stripes front, back and a sleeve, and Pattern mode, at 392 px and desktop', async ({ page }, testInfo) => {
+test('evidence stills: stripes front, back and a sleeve, and Pattern mode, at 392 px and desktop', { tag: '@dev-server' }, async ({ page }, testInfo) => {
   test.skip(!EVIDENCE, 'stills only (ZIP_JACKET_EVIDENCE=<dir>)')
   test.setTimeout(10 * 60_000)
   const email = newEmail({ label: 'zip-jacket-stills' })
