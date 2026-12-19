@@ -128,6 +128,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `hoodie@1` | front, back, left/right sleeve, hood left/right | `public/models/hoodie.glb` (`templates/hoodie.pieces.json`) |
 | `tee-crew-short@4` | front, back, left/right sleeve | `public/models/tee-real.glb` (`templates/tee.pieces.json`); new tee designs pin it, and `@1`–`@3` designs keep the procedural tee |
 | `mixed@1`, `coat@1`, `suit@1`, `tailored@1` | front, back, left/right sleeve | `public/models/<id>.glb` (`templates/<id>.pieces.json`) |
+| `coat@2` | front, back, left/right sleeve, all wrapped round | `public/models/coat-v2.glb` (`templates/coat-v2.pieces.json`); see below |
 | `slip@1`, `overall@1`, `gown@1` | front, back | `public/models/slip.glb`, `overall.glb`, `garment-print.glb` |
 | `overall@2` | front, back, wrapped round the body | `public/models/overall-v2.glb` (`templates/overall-v2.pieces.json`); see below |
 | `slip@2`, `gown@2` | front, back, wrapped round the body | `public/models/slip-v2.glb`, `garment-print-v2.glb` (`templates/slip-v2.pieces.json`, `gown-v2.pieces.json`); see below |
@@ -191,6 +192,47 @@ Wrapped as `overall@2` is (`"wrap": "torso"`, `"facingMin": 0.05`, `"padding": 1
 - **"Outward" for a long garment** (`"torsoLift": 0.1`, new; gown only). A triangle prints when it faces out from the body's axis, with "out" tilted up above the garment's middle height so shoulder tops count (0.5 on the tee). On a floor-length gown the middle height is the hip, and that tilt read the bodice under the bust as facing in: 1.5% of the front's cloth there went bare. At 0.1 every band prints.
 - **Print face and spots** are measured as for the overall. The gown's back is open at chest height, so its spot is measured at the first cloth below the opening (`print-face.test.ts`).
 - **Versions.** New slip and gown designs pin `@2`; designs on `@1` keep their look until their author takes the upgrade. `@1`'s GLBs are untouched. The pattern templates and shape maps have `@2` entries with `@1`'s recipes.
+
+## `coat@2`: the zip jacket prints all round, and its sleeves meet the body (19 Dec)
+
+The client's zip jacket showed three faults: a stripe left unfinished patches, the sleeves' stripes didn't meet the body's in scale or place, and Pattern mode turned it into a long-sleeved V-neck shirt with the back showing through the neck. `@2` is the same Style3D model (`public/models/coat-v2.glb`, built from `@1`'s GLB by `templates/coat-v2.pieces.json`), its print UVs and print space made again; the pattern template has its own recipe.
+
+- **Measured first** (`scripts/print-coverage.mjs coat@1 coat@2`): the share of the cloth someone outside the jacket can see that takes print, by area.
+
+  | Part | `coat@1` | `coat@2` |
+  | --- | --- | --- |
+  | Front and back (one set of nodes) | 90.8% (all cloth 89.2%) | 100% (100%) |
+  | Left sleeve | 62.8% (48.5%) | 100% (100%) |
+  | Right sleeve | 57.3% (46.6%) | 100% (100%) |
+- **Wrapped as the overall @2 is** (`"wrap": "torso"`, `"torsoSplit": true`, `"facingMin": 0.05`, `"padding": 16`, `"frames": true`; sleeves `"wrap": true`, `"sleeveAxis": "normals"`, `"closeSleeveSeam": true`, `"mirrorSleeves": true`).
+- **The model's cloth is thick** (each piece a closed shell), and on the hem band, cuffs and collar the outer face's normals point in, so a facing test printed the hidden face and left the one you see bare. **`"bothFaces": true`** (new in `build-template.mjs`) prints every face of the panel's cloth; the inner face is never seen, so it costs nothing but atlas. `glb-templates.test.ts` asks for 99% of every cloth node's triangles; all are 100%.
+- **The body node spans the shoulders.** The model's `body` and `body-7` nodes run from the front over each shoulder into the sleeve cap. **`"where": {"x": [lo, hi]}`** (new) picks a node's pieces by their centroid, so the middle goes to front and back and each side to its sleeve.
+- **Sleeves phased from the body** (`scripts/print-space-rules.mjs`, from `coat@2` on only). `build-print-space.mjs` measured each sleeve's print height and across from the sleeve's own middle, so a stripe on the sleeve landed anywhere against the body's. For a version listed in `SLEEVES_FROM_BODY_SINCE` a sleeve shares the body's zero height and scale, shifted so that at the top of the shoulder, where the sleeve is sewn on, it reads the print-space point the body reads there (within 1.5 cm, `print-space-sleeves.test.ts`). Every table already shipped is unchanged, `coat.glb`'s included (the test pins each table's hash), so saved and published designs draw exactly as they did; the atlas goldens pin `coat@1`'s stripes, check and fills.
+- **Print face and spots** (`print-face.ts`) are measured as for the other wrapped garments; the face is measured on the outer face only (the test now skips cloth facing the body's axis).
+- **Versions.** New zip jacket designs pin `@2`. Designs on `@1` keep `coat.glb` and their look until their author takes the upgrade (`TemplateUpgradeBanner`: "This design is on our earlier Zip jacket. The new one prints right round the body and both sleeves, …"). `@1` has no print-space frames, so `physicalMapping` moves each mark by the panels' true proportions: it keeps its height up the panel, keeps its distance from the panel's middle in centimetres (the wrapped panels are wider, so in panel shares it moves toward the middle: × 0.876 on the front, 0.780 on the back, 0.58 and 0.55 on the sleeves), and keeps its size on the cloth (its scale × 0.82 on the front and back, 0.95 and 0.99 on the sleeves, for the panels' pixels per centimetre). A fill's tile scales with the panel's width. A base stripe or check is drawn in the new print space, so after the upgrade it also wraps round and meets at the shoulders. Undo takes it back (`template-upgrade.test.ts`).
+
+### The zip jacket's pattern (`coat@2`, pattern version 1)
+
+`coat@1`'s recipe was the shared V-neck upper with long sleeves, a shirt; nothing closed the 26 cm V, so the drape showed the back's inside through it. `@2` is a zip jacket cut to the model (shoulder to hem 54 cm with its band, the model's hem at 0.90 m, 60 cm across, sleeves 52 cm to a 7 cm cuff):
+
+| Pieces | Seams |
+| --- | --- |
+| Front cut down the centre front (`cutPiece`) into `frontR` and `frontL`, sewn at the zip; back; funnel collar 8 cm high, its top 8 mm in at each end; sleeves; a hem band 8 cm deep, front and back; cuffs. All in the jacket's firm shell. | The collar's foot in one chained seam from the centre front, round the back, to the centre front (as a cloth collar is); its ends sewn at the zip's top; bands and cuffs sewn plain (no gathering); creases along the zip, collar, band and cuff seams |
+
+- **Frames.** `assemble: [['frontR', 'frontL']]` lays the two fronts as cut, one block, so a print runs across the zip; the collar sits on the front panel above them and the band under them (`stackGap: 0`).
+- **Grading** treats pieces with one placement as cut from one (it did when none read as a body piece alone, the trucker's): both halves of a front cut down the middle read as bodices alone and graded from a hem point on the centre line. The band fit now keeps the stretch that lands nearest on whole millimetres (it ended a millimetre short at each end of a plain-sewn band).
+- **Importing our own files** (`auto-sew.ts`): a front's neckline must also curve, reach the middle line or dip below the top, since a half front's straight shoulder crosses its own middle.
+- The model's zip, pullers and pockets are its own hardware; Pattern mode drapes the cloth, and a cloth collar can't be added on top (the neckline is sewn).
+
+### Repeating this for the hoodie, mixed, suit and tailored (H2)
+
+1. Measure: `node apps/web/scripts/print-coverage.mjs <id>@1` (per part, visible cloth printed). Keep the numbers.
+2. Inspect the model (`node scripts/build-template.mjs --inspect public/models/<id>.glb`) and write `templates/<id>-v2.pieces.json` from `@1`'s: front and back `"wrap": "torso"` with `"torsoSplit": true`, sleeves `"wrap": true`, `"sleeveAxis": "normals"`, `"closeSleeveSeam": true`, `"mirrorSleeves": true`, `"frames": true`, `"padding": 16`, `"facingMin": 0.05`. Use `"where"` where a node crosses from body to sleeve, and `"bothFaces"` only where the cloth is a closed shell whose outer normals point in (check the coverage per node).
+3. Build (`node scripts/build-template.mjs templates/<id>-v2.pieces.json`), register `<id>: { 1: …, 2: … }` in `template-manifest.ts`, and add the new model file wherever a model is listed (`avatar-geometry.ts` arm pose, `avatars.test.ts`, `garment-shape-params.ts`, `pattern-fit.ts`).
+4. Add the id to `SLEEVES_FROM_BODY_SINCE` with version 2, run `node scripts/build-print-space.mjs`, and check `git diff src/lib/print-space.gen.ts` only adds the new model's table (then add its hash to `print-space-sleeves.test.ts`' shipped list when the next one comes).
+5. Measure again, and add the garment to `glb-templates.test.ts` (99% of each cloth node) and `print-face.ts` (measure the face and spots with `print-face.test.ts`).
+6. Give the pattern template a `@2` entry: the same recipe if it already reads as that garment, or its own (pin its hash in `templates.test.ts`, add a drape check, and run the grading, sampling-draft and auto-sew tests).
+7. Regenerate `node scripts/build-front-outlines.mjs`, `pnpm garment-thumbs <id>`, and the atlas goldens (`vitest -u src/lib/atlas-goldens.test.ts`; only additions), add `UPGRADE_NEWS.<id>`, and take before and after stills.
 
 ### Seams of a second cloth layer (print space)
 

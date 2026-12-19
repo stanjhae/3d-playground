@@ -3,6 +3,15 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 19 Dec 2026: Zip jacket @2; sleeves phased from the body on new versions only
+
+**Decided by:** owner (client review, 17 Dec, item EH).
+
+- **A new template version, not a rebuilt one:** the jacket's print UVs and print space change, so saved and published designs on `coat@1` would move. They keep `coat.glb`, its print-space table and its pattern; only new designs, and designs whose author takes the upgrade, get `@2`.
+- **Phasing the sleeves from the body is a rule of the print space by template version** (`scripts/print-space-rules.mjs`, `SLEEVES_FROM_BODY_SINCE`), starting with `coat@2`. Tables already shipped are never re-phased; `print-space-sleeves.test.ts` pins every one. The hoodie, mixed, suit and tailored get it with their own `@2` (H2).
+- **Both faces of the cloth print** on `coat@2` (`bothFaces`): the model's thick cloth has its outer normals pointing in on the band, cuffs and collar, and printing the unseen inner face costs only atlas.
+- **The pattern's zip is sewn shut and its hem band is whole**, as the model is worn: an open front would hang apart in the drape, and a band cut at the zip can't be imported back unambiguously from our own DXF or SVG (its ends are all the same length).
+
 ## 15 Dec 2026: Trousers @2, draped on a form with a seat and thighs
 
 **Decided by:** rough-edges review of the 3D view (15 Dec), item 3.

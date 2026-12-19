@@ -9,6 +9,7 @@ import { MIXED_V1 } from './templates/mixed.ts'
 import { SLIP_V1 } from './templates/slip.ts'
 import { SLIP_V2 } from './templates/slip-v2.ts'
 import { COAT_V1 } from './templates/coat.ts'
+import { COAT_V2 } from './templates/coat-v2.ts'
 import { OVERALL_V1 } from './templates/overall.ts'
 import { OVERALL_V2 } from './templates/overall-v2.ts'
 import { GOWN_V1 } from './templates/gown.ts'
@@ -290,7 +291,8 @@ const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   hoodie: { 1: HOODIE_V1 },
   mixed: { 1: MIXED_V1 },
   slip: { 1: SLIP_V1, 2: SLIP_V2 },
-  coat: { 1: COAT_V1 },
+  // @2 (19 Dec, client): the print wraps round the body and each sleeve, and the sleeves are phased from the body.
+  coat: { 1: COAT_V1, 2: COAT_V2 },
   overall: { 1: OVERALL_V1, 2: OVERALL_V2 },
   gown: { 1: GOWN_V1, 2: GOWN_V2 },
   suit: { 1: SUIT_V1 },

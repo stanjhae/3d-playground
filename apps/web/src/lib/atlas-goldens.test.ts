@@ -154,6 +154,10 @@ const FIXTURES: Record<string, () => CanonicalDocument> = {
         PANELS.map((panel) => [panel, [{ id: `fill-${panel}`, kind: 'fill', visible: true, opacity: 1, source: { pattern: 'stripes', colors: ['#c0392b', '#1f3a8a'] }, tile: 0.2, rotation: 0 }]]),
       ),
     }),
+  // The zip jacket @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
+  'coat@2 stripes base': () =>
+    design({ templateId: 'coat', version: 2, base: { kind: 'stripes', colors: ['#f3efe6', '#1a1c22'], period: 0.08, angle: 0 } }),
+  'coat@2 check base': () => design({ templateId: 'coat', version: 2, base: { kind: 'check', colors: ['#f3efe6', '#2e7d32'], period: 0.1 } }),
   'current template with the same image': () =>
     design({
       layers: {

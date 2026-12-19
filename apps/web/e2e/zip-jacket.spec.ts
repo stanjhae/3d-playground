@@ -17,15 +17,14 @@ import { STUDIO_STAGE, deleteAccounts, newEmail, signIn, stageStill } from './he
 
 const EVIDENCE = process.env.ZIP_JACKET_EVIDENCE
 
-/** Yellow and navy: both clearly coloured, so bare cloth (white) and the black stage stand apart. */
-const STRIPES = { kind: 'stripes', colors: ['#f2c230', '#1f3a8a'], period: 0.06, angle: 0 } as const
-
 type Variant = {
   key: string
   /** Pinned version; left out, the one new designs get. */
   version?: number
   /** Each side's own fill colour (to see the back through the front). */
   sideFills?: boolean
+  /** White cloth and a yellow and navy stripe fill on every side ("fill a side"): bare cloth shows white. */
+  fills?: boolean
   /** In Pattern mode, from the template's own pattern. */
   pattern?: boolean
 }
@@ -45,8 +44,16 @@ async function createDesigns({ page, variants }: { page: Page; variants: Variant
 
     for (const variant of variants) {
       const content = createEmptyCanonicalDocument({ templateId: 'coat', ...(variant.version ? { version: variant.version } : {}) })
-      content.base = { kind: 'stripes', colors: ['#f2c230', '#1f3a8a'], period: 0.06, angle: 0 }
+      // Yellow and navy: both clearly coloured, so bare cloth (white) and the black stage stand apart.
+      content.base = variant.fills ? { kind: 'solid', color: '#ffffff' } : { kind: 'stripes', colors: ['#f2c230', '#1f3a8a'], period: 0.06, angle: 0 }
       content.background = { id: 'black' }
+      if (variant.fills) {
+        for (const panel of Object.keys(content.panels)) {
+          ;(content.panels as Record<string, { layers: unknown[] }>)[panel]!.layers = [
+            { id: `fill-${panel}`, kind: 'fill', visible: true, opacity: 1, source: { pattern: 'stripes', colors: ['#f2c230', '#1f3a8a'] }, tile: 0.15, rotation: 0 },
+          ]
+        }
+      }
       if (variant.sideFills) {
         const colours: Record<string, string> = { front: '#d62828', back: '#1d4ed8', left: '#d62828', right: '#d62828' }
         for (const panel of Object.keys(content.panels)) {
@@ -147,7 +154,7 @@ async function census({ page, region }: { page: Page; region?: { x0: number; x1:
         for (let y = Math.round(y0 + (y1 - y0) * region.y0); y < y0 + (y1 - y0) * region.y1; y += 1) {
           for (let x = Math.round(x0 + (x1 - x0) * region.x0); x < x0 + (x1 - x0) * region.x1; x += 1) {
             const at = (y * image.width + x) * 4
-            const [r, g, b] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!]
+            const [r, b] = [pixels[at]!, pixels[at + 2]!]
             if (b > r + 50 && b > g + 30) blueIn += 1
             if (r > b + 50 && r > g + 50) redIn += 1
           }
@@ -194,7 +201,7 @@ async function shoulderCrossings({ page, sleeve }: { page: Page; sleeve: string 
         const x = Math.round(((clientX - rect.left) / rect.width) * image.width)
         const y = Math.round(((clientY - rect.top) / rect.height) * image.height)
         const at = (y * image.width + x) * 4
-        const [r, g, b] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!]
+        const [r, b] = [pixels[at]!, pixels[at + 2]!]
         return b > r + 20 ? 'navy' : r > b + 40 ? 'yellow' : 'other'
       }
       const step = 3
@@ -224,34 +231,34 @@ test('a new zip jacket: stripes leave no bare cloth, meet at the shoulder, and P
   const email = newEmail({ label: 'zip-jacket' })
   emails.push(email)
   await signIn({ page, email })
-  const [stripes, sides, pattern] = await createDesigns({
+  const [stripes, fills, pattern] = await createDesigns({
     page,
-    variants: [{ key: 'stripes' }, { key: 'sides' }, { key: 'pattern', sideFills: true, pattern: true }],
+    variants: [{ key: 'stripes' }, { key: 'fills', fills: true }, { key: 'pattern', sideFills: true, pattern: true }],
   })
   expect(stripes!.version).toBe(2)
 
-  // 1. No bare cloth from any side.
-  await openDesign({ page, designId: stripes!.designId })
+  // 1. A stripe fill on every side of white cloth: no white left from any side.
+  await openDesign({ page, designId: fills!.designId })
   for (const preset of ['front', 'back', 'left', 'right', 'threeQuarter']) {
     await look({ page, preset })
     const seen = await census({ page })
-    await test.info().attach(`stripes ${preset}`, { body: await page.locator(STUDIO_STAGE).screenshot(), contentType: 'image/png' })
+    await test.info().attach(`fills ${preset}`, { body: await page.locator(STUDIO_STAGE).screenshot(), contentType: 'image/png' })
     expect(seen.printed, preset).toBeGreaterThan(2_000)
     // A seam's shadow or a zip puller can read as grey: under 1.5%, where @1 left 5–20%.
     expect(seen.bareShare, preset).toBeLessThan(0.015)
   }
 
-  // 2. Stripes meet at the top of each shoulder (render side `left` is the wearer's right sleeve).
+  // 2. Base stripes meet at the top of each shoulder (render side `left` is the wearer's right sleeve).
+  await openDesign({ page, designId: stripes!.designId })
   for (const preset of ['left', 'right']) {
     await look({ page, preset })
     const seam = await shoulderCrossings({ page, sleeve: preset })
+    await test.info().attach(`stripes ${preset}`, { body: await page.locator(STUDIO_STAGE).screenshot(), contentType: 'image/png' })
+    await test.info().attach(`shoulder ${preset}`, { body: JSON.stringify(seam), contentType: 'application/json' })
     expect(seam, preset).not.toBeNull()
     expect(seam!.top, preset).toBeGreaterThanOrEqual(6)
     expect(seam!.agree, preset).toBeGreaterThanOrEqual(0.8)
   }
-
-  // A fill on each side covers it all: front fill red, back blue.
-  void sides
 
   // 3. Pattern mode: a jacket's silhouette, and no back showing through the neck.
   await openDesign({ page, designId: pattern!.designId, pattern: true })
@@ -276,7 +283,7 @@ test('a saved zip jacket on @1 keeps its model and look, and is offered the new 
     const path = new URL(request.url()).pathname
     if (path.startsWith('/models/coat')) models.push(path)
   })
-  const [saved] = await createDesigns({ page, variants: [{ key: 'v1', version: 1 }] })
+  const [saved] = await createDesigns({ page, variants: [{ key: 'v1', version: 1, fills: true }] })
   await openDesign({ page, designId: saved!.designId })
   await look({ page, preset: 'front' })
 
