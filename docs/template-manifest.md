@@ -351,7 +351,7 @@ Import recipe (what the bomber went through):
 ## The jackets (15 Dec): trucker, baked from its recipe
 
 ```bash
-pnpm bake:pattern --template trucker --version 1 --garment trucker --color '#3f5f86' --glb public/models/trucker.glb --manifest src/lib/templates/trucker.ts
+pnpm bake:pattern --template trucker --version 1 --garment trucker --glb public/models/trucker.glb --manifest src/lib/templates/trucker.ts
 ```
 
 | Template | Pieces | Print frames | GLB |

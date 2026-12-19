@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { openSketchStudio } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Draw a garment (beta, VITE_FLP_SKETCH): pick a starter sketch, Make it
@@ -40,10 +41,10 @@ test('draw a boxy tee from the example, make it 3D, save, reload, then redraw it
   emails.push(email)
   await signIn({ page, email })
 
-  await page.getByTestId('draw-garment-open').first().click()
+  // From a blank tee's Edit sketch step: its own pieces are drawn back as the starting sketch.
+  await openSketchStudio({ page })
   const studio = page.getByTestId('sketch-studio')
   await expect(studio).toBeVisible()
-  await expect(studio.getByRole('button', { name: 'Make it 3D' })).toBeDisabled()
 
   await studio.getByRole('button', { name: 'Boxy tee' }).click()
   await expect(studio.getByTestId('sketch-family')).toHaveText('A top with sleeves')
@@ -80,6 +81,7 @@ test('draw a boxy tee from the example, make it 3D, save, reload, then redraw it
   // Reload: the saved pattern drapes again, and the sketch is still there to edit.
   await page.reload()
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
+  await chooseTool({ page, tool: 'Edit sketch' })
   const entry = page.getByTestId('sketch-entry')
   await entry.getByRole('button', { name: 'Edit the sketch' }).click()
   const again = page.getByTestId('sketch-studio')

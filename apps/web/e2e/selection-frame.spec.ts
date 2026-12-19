@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo, test } from '@playwright/test'
 
+import { createTee } from './garment-step'
 import { chooseTool, deleteAccounts, expectSaved, fingers, newEmail, panelCanvas, showPanels, signIn, stageStill } from './helpers'
 
 /**
@@ -105,7 +106,7 @@ async function start({ page, testInfo, label }: { page: Page; testInfo: TestInfo
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await press({ testInfo, locator: page.getByRole('button', { name: 'Create a T-shirt' }) })
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
 }
 

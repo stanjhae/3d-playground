@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
 
 /**
  * Colourways (2 Dec): a designer offers one design in more than one

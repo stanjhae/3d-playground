@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee, openPatternPieces } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Pattern build (2D-to-3D roadmap steps 2–4): in the Pattern editor, draw a
@@ -79,7 +80,7 @@ async function openPattern({ page, label }: { page: Page; label: string }) {
   await page.goto(url.toString())
   await expectSaved({ page })
 
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   const editor = page.getByTestId('pattern-editor')
   await expect(editor).toBeVisible({ timeout: 30_000 })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })

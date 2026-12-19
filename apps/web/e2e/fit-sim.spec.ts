@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Size & fit on the try-on: pick a size, read the estimate, and colour the

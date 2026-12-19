@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, openLayerMenu, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, openLayerMenu } from './helpers'
 
 /**
  * Tester pass 3, the Layers panel: a library graphic is named for itself,

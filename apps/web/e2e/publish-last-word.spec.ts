@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * A word added just before publishing is in the published pictures

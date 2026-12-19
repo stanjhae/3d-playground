@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee, openPatternPieces } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Pattern mode, Phase D: the 2D pattern and the 3D drape are linked (a piece
@@ -39,7 +40,7 @@ test('a piece picked in 2D lights the same island in 3D, and a tap on the cloth 
   await page.goto(url.toString())
   await expectSaved({ page })
 
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   const editor = page.getByTestId('pattern-editor')
   await expect(editor).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
@@ -78,6 +79,7 @@ test('a piece picked in 2D lights the same island in 3D, and a tap on the cloth 
 })
 
 test('the strain map colours the drape, on a Global or a Fabric scale', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_STRAIN_MAP !== 'true', 'The strain map is off (VITE_FLP_STRAIN_MAP); run with E2E_FLAGS=every')
   test.setTimeout(180_000)
   const email = newEmail({ label: 'pattern-strain' })
   emails.push(email)
@@ -89,7 +91,7 @@ test('the strain map colours the drape, on a Global or a Fabric scale', async ({
   await page.goto(url.toString())
   await expectSaved({ page })
 
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   const plain = await canvas(page).screenshot()
 

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, newEmail, panelCanvas, showPanels, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, newEmail, panelCanvas, showPanels, signIn } from './helpers'
 
 /**
  * A short pass through every browser project (Q2): sign in, create a tee,

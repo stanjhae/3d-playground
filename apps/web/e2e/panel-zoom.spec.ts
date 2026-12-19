@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises'
 
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * Zoom and pan on the flat sides, and Download image (UX review, 26 Nov):

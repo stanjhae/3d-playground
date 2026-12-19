@@ -1,7 +1,8 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, openPanel, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, openPanel, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their

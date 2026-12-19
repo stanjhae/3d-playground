@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * The studio draws only when something changes. An always-on render loop

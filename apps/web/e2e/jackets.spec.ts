@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
+import { saveDraft } from './garment-step'
+import { deleteAccounts, newEmail, openPanel, publishWithPlaceholders, signIn, startDesign } from './helpers'
 
 /**
  * The ready-made jackets (15 Dec): each is picked under Outerwear, starts
@@ -38,18 +39,16 @@ for (const jacket of JACKETS) {
     await signIn({ page, email })
 
     await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-    await expect(page.getByRole('heading', { name: 'Start a new design' })).toBeVisible()
-    const garments = page.getByRole('radiogroup', { name: 'Garment' })
-    const tile = garments.getByRole('radio', { name: new RegExp(`^${jacket.label}`) })
+    await expect(page.getByRole('heading', { name: 'Pick a garment' })).toBeVisible()
+    const tile = page.locator(`[data-garment-tile="${jacket.id}"]`)
+    await expect(tile).toContainText(jacket.label)
     // Its own baked picture, not the drawn glyph.
     await expect(tile.locator(`img[data-garment-picture="${jacket.id}"]`)).toBeAttached()
-    await tile.click()
     const model = page.waitForResponse((response) => new URL(response.url()).pathname === `/models/${jacket.id}.glb`)
-    await page.getByRole('button', { name: jacket.button }).click()
-    await expect(page).toHaveURL(/\/create\?cloud=/)
-    await expectSaved({ page })
+    await startDesign({ page, garment: jacket.id })
     expect((await model).status()).toBe(200)
     await expect(page.getByRole('img', { name: '3D preview' })).toBeAttached({ timeout: 30_000 })
+    await saveDraft({ page })
 
     const content = await savedContent({ page })
     expect(content.template).toEqual({ id: jacket.id, version: 1 })

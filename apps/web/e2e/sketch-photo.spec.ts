@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { drawSheet, encodePng, photograph, sketchOnPaper, tiltedView } from '../src/lib/capture/capture-fixtures'
 import { SKETCH_EXAMPLES } from '../src/lib/sketch/examples'
+import { openSketchStudio } from './garment-step'
 import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
@@ -46,7 +47,7 @@ async function teePhoto({ markers = true }: { markers?: boolean } = {}) {
 }
 
 async function openStudio(page: Page) {
-  await page.getByTestId('draw-garment-open').first().click()
+  await openSketchStudio({ page })
   const studio = page.getByTestId('sketch-studio')
   await expect(studio).toBeVisible()
   return studio

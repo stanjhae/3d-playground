@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, materialsTab, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, materialsTab } from './helpers'
 
 /**
  * Writers W: the garment's fabric, seen in 3D and kept on reload, and a

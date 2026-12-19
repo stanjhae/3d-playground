@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
-import { createTee, deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
 
 /**
  * One Background choice (client clip 14, 11 Dec): Black, White, Grey,

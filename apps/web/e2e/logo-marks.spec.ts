@@ -2,7 +2,8 @@ import { writeFileSync } from 'node:fs'
 
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /** The Logos category: its marks list, search finds them, and one lands on the 3D tee. */
 

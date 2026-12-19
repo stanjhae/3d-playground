@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee, openPatternPieces } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * 3D trims (collaborator, 5 Dec, point 4): in the Pattern editor, add a
@@ -93,7 +94,7 @@ test('add a pocket and a button to the tee, see them in 3D, and reload to find t
   await page.goto(url.toString())
   await expectSaved({ page })
 
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   const editor = page.getByTestId('pattern-editor')
   await expect(editor).toBeVisible({ timeout: 30_000 })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })

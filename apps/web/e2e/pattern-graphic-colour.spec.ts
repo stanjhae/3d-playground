@@ -1,7 +1,8 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, signIn } from './helpers'
 
 /**
  * Recolouring a library graphic, and the cloth pattern's colours, size and

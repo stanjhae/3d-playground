@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, panelCanvas, signIn } from './helpers'
 
 /**
  * What a screen reader hears in the studio (workstream K, 6 Dec): the 3D

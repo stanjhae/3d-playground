@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
 
 /**
  * Published looks: a design tried on a figure and offered in colourways is

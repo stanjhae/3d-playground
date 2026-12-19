@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from '@playwright/test'
 
+import { createGarment } from './garment-step'
 import { chooseTool, confirmBlankPublish, deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
@@ -109,11 +110,8 @@ async function shot({ page, name, target, hide }: { page: Page; name: string; ta
   return png
 }
 
-async function publishDesign({ page, label, button, word }: { page: Page; label: RegExp; button: string; word: string }) {
-  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: label }).click({ timeout: 20_000 })
-  await page.getByRole('button', { name: button }).click({ timeout: 20_000 })
-  await expect(page).toHaveURL(/\/create\?cloud=/)
+async function publishDesign({ page, name, word }: { page: Page; name: string; word: string }) {
+  await createGarment({ page, garment: name })
   await expectSaved({ page })
   const title = page.getByRole('textbox', { name: 'Design name' })
   await title.fill(`${word} presentation`)
@@ -216,8 +214,8 @@ function expectFramed({ extent, what, minHeight }: { extent: { top: number; bott
 }
 
 for (const garment of [
-  { name: 'tee', label: /^Tee/, button: 'Create a T-shirt', word: 'OLD' },
-  { name: 'dress', label: /^Dress/, button: 'Create a dress', word: 'AISO' },
+  { name: 'tee', word: 'OLD' },
+  { name: 'dress', word: 'AISO' },
 ]) {
   test(`a published ${garment.name} is framed whole and large on its share page, stills and Runway`, async ({ page, browser }) => {
     test.setTimeout(300_000)

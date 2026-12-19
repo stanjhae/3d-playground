@@ -7,10 +7,10 @@ import { loadEnv } from 'vite'
 
 import { TERMS_VERSION } from '../src/lib/terms'
 import { listFilesUnder } from '../src/lib/flp-api/storage-tree.mjs'
+import { createTee } from './garment-step'
 import {
   createExistingAccount,
   deleteAccounts,
-  createTee,
   expectSaved,
   newEmail,
   publishWithPlaceholders,
@@ -49,7 +49,7 @@ async function acceptedVersion({ email }: { email: string }) {
 }
 
 const termsGate = (page: Page) => page.getByRole('heading', { name: 'Terms of use', level: 1 })
-const myStudio = (page: Page) => page.getByRole('button', { name: 'Create a T-shirt' })
+const myStudio = (page: Page) => page.getByRole('link', { name: 'Create a design' })
 
 test('a new account accepts the terms once, after its first sign-in', async ({ page }) => {
   const email = newEmail({ label: 'terms-new' })

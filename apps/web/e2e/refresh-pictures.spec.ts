@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, publishWithPlaceholders, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, publishWithPlaceholders, signIn } from './helpers'
 
 /**
  * Refresh pictures: a design published before the studio's current look

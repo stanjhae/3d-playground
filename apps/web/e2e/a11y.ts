@@ -3,7 +3,8 @@ import { type APIRequestContext, type Locator, type Page, expect } from '@playwr
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { expectSaved, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { expectSaved } from './helpers'
 
 /**
  * Shared accessibility checks: an axe scan against WCAG 2.2 A and AA (which

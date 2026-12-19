@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
-import { chooseTool, clothPoint, createTee, deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, stageStill, STUDIO_STAGE } from './helpers'
+import { createGarment, createTee, openPatternPieces } from './garment-step'
+import { chooseTool, clothPoint, deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, stageStill, STUDIO_STAGE } from './helpers'
 
 /**
  * More trims (client feedback, 15 Dec: "next in line") in the studio's
@@ -338,7 +339,7 @@ test('a hoodie, finished all round, refuses ribbed bands with the reason; a draw
   await expectSaved({ page })
 
   // Into Pattern mode: the Pattern editor's own switches.
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
   const drape = page.getByTestId('pattern-drape-state')
   await expect(drape).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
@@ -360,9 +361,7 @@ test('a hoodie, finished all round, refuses ribbed bands with the reason; a draw
   expect(pattern).toEqual({ cuffs: { height: 60 }, hem: { height: 60 } })
 
   // A hoodie: its sleeve ends and hem are finished all round.
-  await page.goto('/create')
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: /Hoodie/ }).click({ timeout: 20_000 })
-  await page.getByRole('button', { name: /^Create a hoodie/ }).click({ timeout: 20_000 })
+  await createGarment({ page, garment: 'hoodie' })
   await expectSaved({ page })
   const url = new URL(page.url())
   url.searchParams.set('step', 'design')

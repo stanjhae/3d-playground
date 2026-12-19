@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
 
 /** Owner isolation in the browser (A04 #148, S05 #174, Q03 #188). */
 

@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, chooseTool, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, panelCanvas, signIn, chooseTool } from './helpers'
 
 /**
  * Numeric transform fields in the Tech inspector (#156): typing commits on

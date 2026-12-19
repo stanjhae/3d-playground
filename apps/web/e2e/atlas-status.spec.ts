@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, chooseTool, graphicTile, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, signIn, chooseTool, graphicTile } from './helpers'
 
 /**
  * The 3D preview says when it isn't the whole design, and publishing doesn't

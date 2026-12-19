@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * Studio chrome from the collaborator's review (5 Dec), at their laptop's

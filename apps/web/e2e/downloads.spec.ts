@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises'
 
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
+import { createTee, openPatternPieces } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * The design downloads (M5) beside Download image: the 3D model (GLB)
@@ -61,8 +62,7 @@ test('the 3D model, spec sheet and pattern pieces each download as their own fil
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).toBeChecked({ timeout: 30_000 })
+  await openPatternPieces({ page })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
   await expectSaved({ page })
   await openPanel({ page, name: 'Publish' })

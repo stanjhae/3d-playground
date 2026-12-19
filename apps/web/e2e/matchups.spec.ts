@@ -2,7 +2,8 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, latestCode, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, latestCode, newEmail, signIn } from './helpers'
 
 /**
  * This or that (collaborator feedback, 5 Dec, point 11; `VITE_FLP_MATCHUPS`,

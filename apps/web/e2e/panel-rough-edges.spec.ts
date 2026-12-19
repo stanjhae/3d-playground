@@ -1,12 +1,13 @@
 import { devices, expect, type Page, test } from '@playwright/test'
 
+import { createTee } from './garment-step'
 import { barEntryIds, deleteAccounts, expectSaved, newEmail, openPanel, signIn, STUDIO_STAGE } from './helpers'
 
 /**
  * The rough edges left after the client's 11 Dec review (15 Dec): the
  * garment's size on a short phone, the stage notes over the hem, Next
  * skipping Upload, the untitled Publish panel, the pocket type before Add
- * pocket, and Edit sketch / Pattern under the garment on the Garment step.
+ * pocket.
  *
  * `EVIDENCE_DIR` saves a screenshot of each at the size it is checked at
  * (docs/evidence), before and after.
@@ -121,8 +122,7 @@ async function newTee({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+  await createTee({ page, tool: null })
   await expectSaved({ page })
 }
 
@@ -276,13 +276,6 @@ test.describe('on the client’s phone', () => {
     await expect.poll(async () => (await saved()).length, { timeout: 30_000 }).toBe(1)
     expect((await saved())[0]).toMatchObject({ panel: 'front', w: 170, h: 190, flap: { h: 55, button: true }, pleat: true })
   })
-
-  test('Edit sketch and Pattern are two buttons under the garment on the Garment step, each where it applies', async ({ page }) => {
-    test.setTimeout(150_000)
-    await page.setViewportSize({ width: 392, height: 850 })
-    await newTee({ page, label: 'garment-actions' })
-    await expectGarmentActions({ page, name: '6-garment-actions-392' })
-  })
 })
 
 async function expectPanelTitle({ page, name }: { page: Page; name: string }) {
@@ -300,44 +293,6 @@ async function expectPanelTitle({ page, name }: { page: Page; name: string }) {
     return { weight: fontWeight, size: fontSize }
   })
   expect(style).toEqual(garment)
-}
-
-async function expectGarmentActions({ page, name }: { page: Page; name: string }) {
-  await expect(page.getByTestId('garment-chosen').filter({ visible: true })).toBeVisible()
-  await evidence({ page, name })
-  const actions = page.getByRole('group', { name: 'Garment actions' }).filter({ visible: true })
-  await expect(actions).toBeVisible()
-  // A tee with no sketch: Pattern applies, Edit sketch does not.
-  await expect(actions.getByRole('button', { name: 'Pattern' })).toBeVisible()
-  await expect(actions.getByRole('button', { name: 'Edit sketch' })).toHaveCount(0)
-  // Under the garment: right after the garment's own card, before the shape controls.
-  const chosen = page.getByTestId('garment-chosen').filter({ visible: true })
-  expect((await actions.boundingBox())!.y).toBeGreaterThan((await chosen.locator('p').first().boundingBox())!.y)
-  for (const button of await actions.getByRole('button').all()) {
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  }
-
-  // Pattern opens the pattern editor.
-  await actions.getByRole('button', { name: 'Pattern' }).click()
-  await expect(page.getByRole('switch', { name: 'Pattern' })).toBeChecked({ timeout: 30_000 })
-  await expect(page.getByTestId('pattern-switch')).toBeInViewport()
-  await evidence({ page, name: `${name}-pattern` })
-
-  // A drawn garment: its sketch is kept for the design, and Edit sketch opens it.
-  const designId = new URL(page.url()).searchParams.get('cloud')!
-  await page.evaluate((id) => {
-    localStorage.setItem(
-      `flv.sketch.v1.${id}`,
-      JSON.stringify({ v: 1, mirror: true, points: [{ x: 0, y: 300 }, { x: 180, y: 320 }, { x: 220, y: 900 }, { x: 0, y: 900 }] }),
-    )
-  }, designId)
-  await page.reload()
-  await expectSaved({ page })
-  const edit = actions.getByRole('button', { name: 'Edit sketch' })
-  await expect(edit).toBeVisible()
-  await evidence({ page, name: `${name}-sketch` })
-  await edit.click()
-  await expect(page.getByRole('dialog')).toBeVisible()
 }
 
 test.describe('on a laptop', () => {
@@ -364,7 +319,7 @@ test.describe('on a laptop', () => {
     expect(overlaps((await draw.boundingBox())!, drawn.garment), 'Draw note over the garment').toBe(false)
   })
 
-  test('the Publish panel’s title, the pocket type and the Garment actions at laptop width', async ({ page }) => {
+  test('the Publish panel’s title and the pocket type at laptop width', async ({ page }) => {
     test.setTimeout(180_000)
     await newTee({ page, label: 'laptop-panels' })
     await openPanel({ page, name: 'Publish' })
@@ -375,7 +330,5 @@ test.describe('on a laptop', () => {
     await expect(page.getByTestId('garment-trims')).toBeVisible()
     await evidence({ page, name: '5-pocket-type-1366' })
     await expect(page.getByTestId('garment-trims').getByRole('radiogroup', { name: 'Pocket type' })).toBeVisible()
-    await openPanel({ page, name: 'Garment' })
-    await expectGarmentActions({ page, name: '6-garment-actions-1366' })
   })
 })

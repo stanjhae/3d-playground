@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * "Publish…" opens the publish review every time. Twice on 1 Nov a click

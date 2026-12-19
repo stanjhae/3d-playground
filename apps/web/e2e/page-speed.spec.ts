@@ -1,6 +1,7 @@
 import { type Browser, type BrowserContextOptions, type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn } from './helpers'
 
 /**
  * Page speed on a phone (P4, 6 Dec): LCP, CLS, TBT, INP and bytes over the

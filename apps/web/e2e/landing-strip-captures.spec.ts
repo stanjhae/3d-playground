@@ -148,8 +148,7 @@ test('bake the studio strip', async ({ page }) => {
 
   // Draw your own garment: a starter sketch read as a garment.
   await freshTee({ page })
-  await openPanel({ page, name: 'Garment' })
-  await page.getByRole('button', { name: /^Change the shape/ }).click()
+  await chooseTool({ page, tool: 'Edit sketch' })
   await page.getByTestId('sketch-entry').getByRole('button', { name: 'Draw it as a sketch' }).click()
   const studio = page.getByTestId('sketch-studio')
   await studio.getByRole('button', { name: 'Boxy tee' }).click()

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee, saveDraft } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, signIn, startDesign } from './helpers'
 
 /** The main tabs say where you are, and Create is not My Studio (tester feedback, Phase 2). */
 
@@ -22,16 +23,14 @@ test('Create starts a new design, My Studio is the library, and the current tab 
 
   // Create lands on choosing a garment, not on the saved-designs list.
   await site.getByRole('link', { name: 'Create' }).click()
-  await expect(page.getByRole('heading', { name: 'Start a new design' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Pick a garment' })).toBeVisible()
   await expect(site.getByRole('link', { name: 'Create' })).toHaveAttribute('aria-current', 'page')
   // Only one tab is current: Create's page is under /studio, but it isn't My Studio.
   await expect(site.getByRole('link', { name: 'My Studio' })).not.toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { name: 'Your designs' })).toHaveCount(0)
 
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: /Hoodie/ }).click()
-  await page.getByRole('button', { name: 'Create a hoodie' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=/)
-  await expectSaved({ page })
+  await startDesign({ page, garment: 'hoodie' })
+  await saveDraft({ page })
   // The studio is a workspace: no site header, one way out, back to the library.
   await expect(site).toHaveCount(0)
   await page.getByRole('link', { name: 'Back to My Studio' }).click()

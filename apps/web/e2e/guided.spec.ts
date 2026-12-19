@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /** Every tool is on hand: there is no Guided or Pro mode (folded in, 1 Dec). */
 

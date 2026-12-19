@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
+import { createGarment } from './garment-step'
 import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
@@ -27,9 +28,7 @@ async function newHoodie({ page, label }: { page: Page; label: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: /Hoodie/ }).click({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'Create a hoodie' }).click({ timeout: 20_000 })
+  await createGarment({ page, garment: 'hoodie' })
   await expectSaved({ page })
 }
 

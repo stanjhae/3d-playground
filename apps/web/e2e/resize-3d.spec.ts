@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, createTee, deleteAccounts, expectSaved, newEmail, signIn, STUDIO_STAGE as STAGE } from './helpers'
+import { createTee, openPatternPieces } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, STUDIO_STAGE as STAGE } from './helpers'
 
 /**
  * Free resize on the 3D garment, and handles on a drawn garment (rough
@@ -128,7 +129,7 @@ test('a drawn tee: a picked image takes corner and side handles, and the Pattern
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   const editor = page.getByTestId('pattern-editor')
   await expect(editor).toBeVisible({ timeout: 30_000 })
   const drape = page.getByTestId('pattern-drape-state')

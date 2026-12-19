@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
+import { createTee } from './garment-step'
 import {
   chooseTool,
   deleteAccounts,
@@ -9,7 +10,6 @@ import {
   publishWithPlaceholders,
   savedStrokes,
   signIn,
-  createTee,
 } from './helpers'
 
 /** Findings from the third outside test pass (studio flow). */

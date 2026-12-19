@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee, tapTile } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /** The paths around the studio: share page failures, navigation, focus, sign-in. */
 
@@ -109,10 +110,15 @@ test('a session the server ended is explained; signing out is not', async ({ pag
     route.fulfill({ status: 400, contentType: 'application/json', body: '{"error_code":"session_not_found"}' }),
   )
   await page.route('**/api/flp/designs', (route) =>
-    route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated","message":"x"}}' }),
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated","message":"x"}}' })
+      : route.fallback(),
   )
-  // Creating is refused here (the session ended), so press the button rather than `createTee`, which expects a new design.
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+  // Creating is refused here (the session ended): a tile's draft, then its first change, which is when the design is made.
+  await tapTile({ page, garment: 'tee' })
+  await chooseTool({ page, tool: 'Text' })
+  await page.getByPlaceholder('Your text').fill('LOST')
+  await page.getByPlaceholder('Your text').press('Enter')
   await expect(page).toHaveURL(/\/sign-in/)
   await expect(page.getByText('Your session ended.')).toBeVisible()
   await page.unrouteAll()

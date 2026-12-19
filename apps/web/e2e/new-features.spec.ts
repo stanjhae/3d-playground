@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, graphicTile, watchCsp, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, openPanel, signIn, graphicTile, watchCsp } from './helpers'
 
 /** The description field, off-panel warning, tool hints and example design. */
 
@@ -121,16 +122,14 @@ test('on a phone the tip shows in full, with Got it', async ({ page }) => {
   await expect(hint).toHaveCount(0)
 })
 
-test('the example opens as a private copy, and changing one copy leaves another alone', async ({ page }) => {
+test('two designs of one garment are private, and changing one leaves the other alone', async ({ page }) => {
   test.setTimeout(120_000)
-  const email = newEmail({ label: 'example' })
+  const email = newEmail({ label: 'two-designs' })
   emails.push(email)
   await signIn({ page, email })
 
   const open = async () => {
-    await page.goto('/studio')
-    await page.getByRole('button', { name: 'Start from an example' }).click()
-    await expect(page).toHaveURL(/\/create\?/)
+    await createTee({ page, tool: null })
     await expectSaved({ page })
     return new URL(page.url()).searchParams.get('cloud')!
   }
@@ -145,7 +144,7 @@ test('the example opens as a private copy, and changing one copy leaves another 
   const second = await open()
   expect(first).not.toBe(second)
   const before = await details(first)
-  expect(before).toMatchObject({ title: 'Example design', visibility: 'private' })
+  expect(before).toMatchObject({ title: 'Untitled tee', visibility: 'private' })
 
   await chooseTool({ page, tool: 'Text' })
   await page.getByPlaceholder('Your text').fill('MINE')

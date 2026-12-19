@@ -11,7 +11,7 @@ import { EDGE_LABELS, MmField, SewnEdgesField, trimButtonClass as buttonClass, t
 const PRINT_LABELS: Record<PocketPrint, string> = { matched: 'Matched', own: 'Its own', plain: 'Plain' }
 
 /**
- * Trims in the Pattern editor (behind `VITE_FLP_TRIMS`): add a pocket to
+ * Trims on a design in Pattern mode (behind `VITE_FLP_TRIMS`): add a pocket to
  * the picked piece (the front by default), add a button (click where it
  * goes, or from the keyboard, down the middle), and turn the rib collar
  * on. Pockets and buttons are then dragged, or nudged with the arrow keys,
@@ -22,6 +22,7 @@ export function TrimTools({
   pattern,
   pieceLabel,
   pocketLabel = pieceLabel,
+  sheetOpen = true,
   placing,
   onAddPocket,
   onAddButton,
@@ -32,6 +33,8 @@ export function TrimTools({
   pieceLabel: string
   /** The piece a new pocket goes on, when that differs (trousers: the back). */
   pocketLabel?: string
+  /** The pieces sheet is open, so a piece can be picked and a button placed there. */
+  sheetOpen?: boolean
   /** A button is waiting for a click on the sheet. */
   placing: boolean
   onAddPocket: () => void
@@ -86,6 +89,10 @@ export function TrimTools({
               ? `${PATTERN_TRIM_LIMITS.pockets} pockets is the most a garment takes.`
               : fullButtons
                 ? `${PATTERN_TRIM_LIMITS.buttons} buttons is the most a garment takes.`
+                : !sheetOpen
+                  ? takesPockets({ pattern })
+                    ? `New pockets go on ${pocketLabel} and buttons on ${pieceLabel}, where there is room. Pick one below to move it.`
+                    : `${DRESS_POCKET_REFUSAL} New buttons go on ${pieceLabel}.`
                 : !takesPockets({ pattern })
                   ? `${DRESS_POCKET_REFUSAL} New buttons go on ${pieceLabel}; click another piece to change that.`
                   : pocketLabel === pieceLabel

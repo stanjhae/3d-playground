@@ -3,7 +3,8 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
 import { type PlaceableLayer, canvasLayerFrame, rotateHandleBelow } from '../src/lib/layer-hit'
 import { SELECTION_COLOR } from '../src/lib/selection-chrome'
 import { currentTemplateFor } from '../src/lib/template-manifest'
-import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, graphicTile, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, newEmail, panelCanvas, signIn, graphicTile } from './helpers'
 
 /**
  * Drag-and-drop in the studio (S-B): a mark dragged on the 3D cloth, across

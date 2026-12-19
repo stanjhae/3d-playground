@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Findings from the second outside test pass: drawing on a striped garment

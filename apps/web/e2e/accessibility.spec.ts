@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 import { expectWcag as expectAccessible, tabTo, walkFocus } from './a11y'
-import { confirmBlankPublish, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { confirmBlankPublish, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn } from './helpers'
 
 /**
  * Automated accessibility scan of the alpha's pages (Q06 #191). Fails on
@@ -123,9 +124,13 @@ test('save, history, publishing and sharing work from the keyboard alone', async
   const email = newEmail({ label: 'keyboard' })
   emails.push(email)
   await signIn({ page, email })
-  await tabTo({ page, target: page.getByRole('button', { name: 'Create a T-shirt' }) })
+  await tabTo({ page, target: page.getByRole('link', { name: 'Create a design' }) })
   await page.keyboard.press('Enter')
-  await expectSaved({ page })
+  await tabTo({ page, target: page.locator('[data-garment-tile="tee"]') })
+  await page.keyboard.press('Enter')
+  // A draft: the first change below makes it a design in the account.
+  await expect(page).toHaveURL(/\/create\?.*garment=tee/)
+  await expect(page.locator('[data-studio-part="tools"]')).toBeVisible({ timeout: 30_000 })
 
   // An edit, saved with no pointer involved.
   // A radio group is one Tab stop; the arrow keys choose within it.

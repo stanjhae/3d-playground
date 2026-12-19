@@ -1,7 +1,8 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
 import { publishTee, settle } from './a11y'
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Reduced motion (WCAG 2.3.3, workstream K, 6 Dec): with the setting on,

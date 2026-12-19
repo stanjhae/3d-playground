@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
+import { openSketchStudio } from './garment-step'
 import { deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
@@ -27,7 +28,7 @@ async function openWithTee(page: Page) {
   const email = newEmail({ label: 'sketch-refusal' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByTestId('draw-garment-open').first().click()
+  await openSketchStudio({ page })
   const studio = page.getByTestId('sketch-studio')
   await expect(studio).toBeVisible()
   await studio.getByRole('button', { name: 'Boxy tee' }).click()
