@@ -22,6 +22,7 @@ import { announce, flashNotice } from '../../lib/studio-announcer'
 import { readDismissedHints, resetDismissedHints } from '../../lib/studio-hints'
 import { type StudioCommand, matchCommands } from '../../lib/studio-commands'
 import { INK_COLORS } from '../../lib/paint-colors'
+import { COPY_TO_OTHER_SIDE } from '../../lib/selection-frame'
 import { STUDIO_SHORTCUT, commandsForInput, historyShortcuts } from '../../lib/studio-keys'
 import { studioWideSnapshot, useTouchFirst } from '../../lib/viewport'
 import { layersDockCollapsed, useStudioChromePrefs } from '../../lib/studio-chrome-prefs'
@@ -204,12 +205,12 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
     if (editable && item.kind !== 'pattern') {
       commands.push({
         id: 'mirror',
-        label: HOUSE_COPY.copyOpposite,
+        label: COPY_TO_OTHER_SIDE,
         group: 'Selected item',
-        keywords: ['other side', 'back', 'front', 'sleeve'],
+        keywords: ['mirror', 'other side', 'back', 'front', 'sleeve'],
         run: () => {
           state.copyLayerToOpposite({ layerId: item.id })
-          announce({ message: `${name} mirrored to the other side.` })
+          announce({ message: `${name} copied to the other side.` })
         },
       })
       commands.push({
@@ -477,9 +478,10 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
       },
       {
         id: 'flat-sides',
-        label: mode.flatSides ? 'Hide flat sides' : 'Show flat sides',
+        // One name for the toggle wherever it shows (client review, 19 Dec); the state says on or off.
+        label: `Flat 2D sides: ${mode.flatSides ? 'on' : 'off'}`,
         group: 'View',
-        keywords: ['panels', '2d', 'garment', '3d'],
+        keywords: ['panels', '2d', 'flat', 'show', 'hide', 'garment', '3d'],
         run: () => mode.setFlatSides({ flatSides: !mode.flatSides }),
       },
       {
