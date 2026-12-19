@@ -3453,7 +3453,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       }
 
       const spots = repeatSpots({ box: layerBox({ layer: resized }), aspect: panelTrueAspect({ layer: resized }), anchor: { x: resized.x, y: resized.y }, spacing, angle: rotation })
-      // The word itself already has its place on its side.
+      // The word itself is one of them: it moves to the nearest place in the pattern.
       const room = Math.max(0, CANONICAL_LIMITS.layersPerPanel - document.panels[canonical].layers.length + (here ? 1 : 0))
       const kept = spots.slice(0, room)
       const group = kept.length > 1 ? createObjectId({ prefix: 'group' }) : null
@@ -3462,7 +3462,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
 
       for (const [index, spot] of kept.entries()) {
         if (here && index === 0) {
-          commands.push({ type: 'updateLayer', layerId: word.id, patch: { rotation, group } })
+          commands.push({ type: 'updateLayer', layerId: word.id, patch: { ...spot, rotation, group } })
           continue
         }
 

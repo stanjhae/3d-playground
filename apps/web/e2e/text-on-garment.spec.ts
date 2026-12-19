@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { chooseTool, clothPoint, createTee, deleteAccounts, expectSaved, graphicTile, newEmail, signIn, stageStill } from './helpers'
+import { chooseTool, clothPoint, createTee, deleteAccounts, expectSaved, graphicTile, newEmail, panelCanvas, signIn, stageStill } from './helpers'
 
 /**
  * Words on the garment (client review, 19 Dec): what is typed shows on the
@@ -112,6 +112,50 @@ test('a word repeats over its side, then every side; each is one undo step, and 
   await expectSaved({ page })
   await expect(page.getByRole('button', { name: /^EST ?, grouped$/ }).first()).toBeVisible({ timeout: 30_000 })
   expect(await savedSides({ page })).toEqual(set)
+})
+
+test('HELLO at the starting spacing reaches both edges of the front, evenly', async ({ page }, testInfo) => {
+  await open({ page, label: 'word-edges' })
+  await chooseTool({ page, tool: 'Text' })
+  await field(page).fill('HELLO')
+  await expect.poll(() => names({ page }), { timeout: 30_000 }).toEqual(['HELLO'])
+  await expect(page.getByText('about 1×')).toBeVisible()
+  await page.getByRole('button', { name: 'Repeat over this side' }).click()
+  await expect(page.locator('[data-text-repeated]')).toContainText('Repeated over the front')
+
+  // Centred on the side: as far in on the left as on the right, and on the hem as at the neck.
+  await expect.poll(async () => (await names({ page })).length, { timeout: 30_000 }).toBeGreaterThan(5)
+  const layers = Object.values(await savedSides({ page })).find((side) => side.length > 1)!
+  for (const axis of ['x', 'y'] as const) {
+    const at = layers.map((layer) => layer[axis])
+    expect(Math.min(...at) + Math.max(...at)).toBeCloseTo(1)
+  }
+
+  // Letters drawn in the strip along each edge: the right one was bare (20 Dec). The shirt's outline starts about 5% in.
+  const canvas = panelCanvas({ page, panel: 'Front' })
+  const ink = () =>
+    canvas.evaluate((node) => {
+      const { width, height } = node as HTMLCanvasElement
+      const { data } = (node as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height)
+      const found = { left: 0, right: 0 }
+      for (let at = 0; at < data.length; at += 4) {
+        if (data[at]! + data[at + 1]! + data[at + 2]! < 200) {
+          const across = ((at / 4) % width) / width
+          found.left += across < 0.15 ? 1 : 0
+          found.right += across > 0.85 ? 1 : 0
+        }
+      }
+      return Math.min(found.left, found.right)
+    })
+  await expect.poll(ink, { timeout: 15_000 }).toBeGreaterThan(50)
+  await testInfo.attach('hello-repeated', { body: await page.screenshot(), contentType: 'image/png' })
+
+  if (process.env.REPEAT_EVIDENCE_DIR) {
+    await page.screenshot({ path: `${process.env.REPEAT_EVIDENCE_DIR}/hello-repeated-desktop.png` })
+  }
+
+  await page.getByRole('button', { name: 'Undo' }).first().click()
+  await expect.poll(() => names({ page }), { timeout: 30_000 }).toEqual(['HELLO'])
 })
 
 test('a set too close to fit its side says how many words went on', async ({ page }) => {

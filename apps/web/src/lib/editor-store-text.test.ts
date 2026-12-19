@@ -161,7 +161,7 @@ describe('repeatText: a word over a side, or all of them (client review, 19 Dec)
 
   const on = ({ panel }: { panel: PanelId }) => words().filter((layer) => layer.panel === panel)
 
-  test('covers its side with the same word, the first one staying put', () => {
+  test('covers its side with the same word, the first one at the nearest place in the pattern', () => {
     const id = type({ letters: ['HEY'] })!
     const before = word({ id })
     const result = store().repeatText({ layerId: id, sides: 'this', spacing: 2, angle: 0.4 })!
@@ -169,7 +169,10 @@ describe('repeatText: a word over a side, or all of them (client review, 19 Dec)
     expect(result.placed).toBeGreaterThan(4)
     expect(on({ panel: 'front' })).toHaveLength(result.placed)
     expect(words()).toHaveLength(result.placed)
-    expect(word({ id })).toMatchObject({ x: before.x, y: before.y, scale: before.scale })
+    expect(word({ id }).scale).toBe(before.scale)
+    const far = (layer: { x: number; y: number }) => Math.hypot(layer.x - before.x, layer.y - before.y)
+    expect(far(word({ id }))).toBeLessThan(0.25)
+    expect(words().every((layer) => Math.min(layer.x, layer.y) >= 0 && Math.max(layer.x, layer.y) <= 1)).toBe(true)
     expect(new Set(words().map((layer) => `${layer.content} ${layer.face} ${layer.color} ${layer.scale.toFixed(6)} ${layer.rotation.toFixed(3)}`)).size).toBe(1)
     expect(new Set(words().map((layer) => layer.group)).size).toBe(1)
     expect(store().multiSelection).toHaveLength(result.placed)

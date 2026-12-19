@@ -71,13 +71,13 @@ export function TextRepeat() {
   return (
     <OptionGroup id="text.repeat" title="Repeat" defaultOpen>
       <p id={helpId} className={chromeMutedClass()}>
-        Covers the {side}, or every side, with “{oneLineText(word.content)}”.
+        Covers the {side}, or every side, with “{oneLineText(word.content)}”. Spacing is approximate: it shifts so the words reach every edge.
       </p>
       <fieldset disabled={word.locked === true} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           <span className={cn('flex justify-between', chromeMutedClass())}>
             <span>Spacing</span>
-            <span aria-hidden className="tabular-nums">{spacing}×</span>
+            <span aria-hidden className="tabular-nums">about {spacing}×</span>
           </span>
           <input
             type="range"
@@ -86,7 +86,7 @@ export function TextRepeat() {
             step={REPEAT_SPACING.step}
             value={spacing}
             aria-label="Repeat spacing"
-            aria-valuetext={`${spacing} times the word’s height`}
+            aria-valuetext={`about ${spacing} times the word’s height`}
             onChange={(event) => setSpacing(Number(event.target.value))}
             className="min-h-9 w-full accent-flv-accent"
           />
