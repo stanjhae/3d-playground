@@ -131,6 +131,60 @@ const SHIPPED_TABLES: Record<string, string> = {
   '/models/trucker.glb': 'd4e2f87360f4b846',
 }
 
+/**
+ * Round the whole armhole: how far (metres, up the print) each sleeve point
+ * reads from the body cloth it is sewn to (within 6 mm), as the middle of
+ * each 2 cm of height, front and back apart.
+ */
+async function seamOffsets({ id, version }: { id: string; version: number }) {
+  const resolved = resolveTemplate({ id, version })
+  if (!resolved.ok) throw new Error(`${id}@${version}`)
+  const { manifest } = resolved
+  const table = PRINT_SPACES[manifest.geometry.file]!
+  const corners = (await trianglesOf({ file: manifest.geometry.file })).flat()
+  type Corner = (typeof corners)[number]
+  const { width, height } = manifest.atlas
+  const NEAR = 0.006
+  const cellOf = (position: readonly number[]) => position.map((value) => Math.floor(value / NEAR))
+  // One entry per place on the cloth, with the height its print reads there.
+  const pointsOf = (panel: PanelId) => {
+    const rect = Object.values(manifest.regions).find((region) => region.renderPanel === panel)!.uv
+    const space = panelPrintSpace({ table, panel, rect, width, height })!
+    const points = new Map<string, { position: Corner['position']; up: number }>()
+    for (const { uv, position } of corners) {
+      if (uv[0] < rect.u0 || uv[0] > rect.u1 || uv[1] < rect.v0 || uv[1] > rect.v1) continue
+      points.set(position.map((value) => value.toFixed(4)).join(), { position, up: space.row((1 - uv[1]) * height - 0.5).y })
+    }
+    return [...points.values()]
+  }
+  const grid = new Map<string, ReturnType<typeof pointsOf>>()
+  for (const point of [...pointsOf('front'), ...pointsOf('back')]) {
+    const key = cellOf(point.position).join()
+    grid.set(key, [...(grid.get(key) ?? []), point])
+  }
+  const out: Record<string, number[]> = {}
+
+  for (const sleeve of ['left', 'right'] as const) {
+    const bins = new Map<string, number[]>()
+    for (const point of pointsOf(sleeve)) {
+      const [x, y, z] = cellOf(point.position) as [number, number, number]
+      let best: { distance: number; up: number } | null = null
+      for (let at = 0; at < 27; at += 1) {
+        for (const body of grid.get([x + (at % 3) - 1, y + (Math.floor(at / 3) % 3) - 1, z + Math.floor(at / 9) - 1].join()) ?? []) {
+          const distance = Math.hypot(...point.position.map((value, axis) => value - body.position[axis]!))
+          if (distance < (best?.distance ?? NEAR)) best = { distance, up: body.up }
+        }
+      }
+      if (!best) continue
+      const key = `${Math.round(point.position[1]! * 50)} ${point.position[2]! > 0}`
+      bins.set(key, [...(bins.get(key) ?? []), Math.abs(point.up - best.up)])
+    }
+    out[sleeve] = [...bins.values()].filter((bin) => bin.length >= 5).map((bin) => bin.sort((one, two) => one - two)[bin.length >> 1]!)
+  }
+
+  return out
+}
+
 describe('sleeves phased from the body (zip jacket @2)', () => {
   test('every table shipped before is unchanged', async () => {
     for (const [file, pinned] of Object.entries(SHIPPED_TABLES)) {
@@ -177,6 +231,15 @@ describe('sleeves phased from the body (zip jacket @2)', () => {
     for (const [sleeve, { sleeve: at, body }] of Object.entries(match)) {
       expect(Math.abs(at[0] - body[0]), `${sleeve} across`).toBeLessThan(0.015)
       expect(Math.abs(at[1] - body[1]), `${sleeve} up`).toBeLessThan(0.015)
+    }
+  }, 30_000)
+
+  test('and stays within 2 cm of it all round the armhole, where @1 is over 8 cm out', async () => {
+    const [now, before] = [await seamOffsets({ id: 'coat', version: 2 }), await seamOffsets({ id: 'coat', version: 1 })]
+    for (const sleeve of ['left', 'right']) {
+      expect(now[sleeve]!.length, sleeve).toBeGreaterThan(20)
+      expect(Math.max(...now[sleeve]!), sleeve).toBeLessThan(0.02)
+      expect(Math.min(...before[sleeve]!), sleeve).toBeGreaterThan(0.08)
     }
   }, 30_000)
 

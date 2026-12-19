@@ -104,7 +104,17 @@ async function stageShot({ page }: { page: Page }) {
   await page.locator(STUDIO_STAGE).evaluate((node) => {
     for (let at: Element | null = node; at; at = at.parentElement) at.setAttribute('data-stage-path', '')
   })
-  return page.locator(STUDIO_STAGE).screenshot({ style: 'body *:not([data-stage-path]) { visibility: hidden !important; }' })
+  // An adopted sheet: the app's CSP blocks an injected <style> (Playwright's own `style` option).
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync('body *:not([data-stage-path]) { visibility: hidden !important; transition: none !important; }')
+    document.adoptedStyleSheets = [sheet]
+  })
+  const shot = await page.locator(STUDIO_STAGE).screenshot()
+  await page.evaluate(() => {
+    document.adoptedStyleSheets = []
+  })
+  return shot
 }
 
 type Census = {
@@ -166,7 +176,7 @@ async function census({ page, region }: { page: Page; region?: { x0: number; x1:
         for (let y = Math.round(y0 + (y1 - y0) * region.y0); y < y0 + (y1 - y0) * region.y1; y += 1) {
           for (let x = Math.round(x0 + (x1 - x0) * region.x0); x < x0 + (x1 - x0) * region.x1; x += 1) {
             const at = (y * image.width + x) * 4
-            const [r, b] = [pixels[at]!, pixels[at + 2]!]
+            const [r, g, b] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!]
             if (b > r + 50 && b > g + 30) blueIn += 1
             if (r > b + 50 && r > g + 50) redIn += 1
           }
@@ -186,11 +196,15 @@ async function census({ page, region }: { page: Page; region?: { x0: number; x1:
 }
 
 /**
- * Where a sleeve meets the body near the top of the shoulder, seen from the
- * side: in every column of the screen the seam is found to a quarter of a
- * pixel (`flvPanelPointAt` names each point's print panel), and the stripe's
- * colour compared two pixels above and below it. Only the topmost crossings: lower
- * down the armhole curves away from the stripes' direction.
+ * How far the sleeve's stripes are from the body's near the top of the
+ * shoulder, seen from the side. In every column of the screen the seam is
+ * found to a quarter of a pixel (`flvPanelPointAt` names each point's print
+ * panel); then, from it, the distance up the body to its stripe's edge and
+ * down the sleeve to its stripe's edge. Where the stripes run on unbroken the
+ * two add up to one band if the colours match at the seam, or two if an edge
+ * falls just there; `off` is what is left over, in bands (1 is the most two
+ * stripes can be out). Comparing colours alone called a hair's breadth a
+ * mismatch wherever the seam ran along an edge. Only the topmost crossings.
  */
 async function shoulderCrossings({ page, sleeve }: { page: Page; sleeve: string }) {
   const png = (await stageShot({ page })).toString('base64')
@@ -216,8 +230,18 @@ async function shoulderCrossings({ page, sleeve }: { page: Page; sleeve: string 
         const [r, b] = [pixels[at]!, pixels[at + 2]!]
         return b > r + 20 ? 'navy' : r > b + 40 ? 'yellow' : 'other'
       }
+      /** From a point, the first place along the column where the stripe's colour turns into the other. */
+      const edge = ({ clientX, from, step }: { clientX: number; from: number; step: number }) => {
+        const start = colour(clientX, from)
+        if (start === 'other') return null
+        for (let at = from; at > rect.top && at < rect.bottom; at += step) {
+          const here = colour(clientX, at)
+          if (here !== start && here !== 'other') return { at, colour: start }
+        }
+        return null
+      }
       const step = 3
-      const crossings: Array<{ y: number; same: boolean }> = []
+      const crossings: Array<{ y: number; off: number }> = []
       for (let clientX = rect.left; clientX < rect.right; clientX += 1) {
         let above = probe(clientX, rect.top)
         for (let clientY = rect.top + step; clientY < rect.bottom; clientY += step) {
@@ -230,15 +254,21 @@ async function shoulderCrossings({ page, sleeve }: { page: Page; sleeve: string 
               if (probe(clientX, middle)?.panel === sleeve) cap = middle
               else body = middle
             }
-            const [one, two] = [colour(clientX, cap - 2), colour(clientX, cap + 2)]
-            if (one !== 'other' && two !== 'other') crossings.push({ y: cap, same: one === two })
+            const up = edge({ clientX, from: cap - 2, step: -0.5 })
+            const beyond = up && edge({ clientX, from: up.at - 2, step: -0.5 })
+            const down = edge({ clientX, from: cap + 2, step: 0.5 })
+            if (up && beyond && down) {
+              const band = up.at - beyond.at
+              const run = (down.at - up.at) / band
+              crossings.push({ y: cap, off: Math.abs(run - (up.colour === down.colour ? 1 : 2)) })
+            }
           }
           above = here
         }
       }
       crossings.sort((a, b) => a.y - b.y)
       const top = crossings.slice(0, Math.max(6, Math.round(crossings.length * 0.25)))
-      return { count: crossings.length, top: top.length, agree: top.filter((crossing) => crossing.same).length / Math.max(1, top.length) }
+      return { count: crossings.length, top: top.length, off: top.map((crossing) => crossing.off).sort((a, b) => a - b)[top.length >> 1] ?? null }
     },
     { data: png, sleeve },
   )
@@ -276,7 +306,8 @@ test('a new zip jacket: stripes leave no bare cloth, meet at the shoulder, and P
     await test.info().attach(`shoulder ${preset}`, { body: JSON.stringify(seam), contentType: 'application/json' })
     expect(seam, preset).not.toBeNull()
     expect(seam!.top, preset).toBeGreaterThanOrEqual(6)
-    expect(seam!.agree, preset).toBeGreaterThanOrEqual(0.8)
+    // Two centimetres, the most the seam is out anywhere (`print-space-sleeves.test.ts`), is under half a band.
+    expect(seam!.off!, preset).toBeLessThan(0.45)
   }
 
   // 3. Pattern mode: a jacket's silhouette, and no back showing through the neck.
