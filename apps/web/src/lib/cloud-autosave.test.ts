@@ -72,6 +72,21 @@ describe('studio autosave binding', () => {
     h.autosave.stop()
   })
 
+  test('a design made from a draft saves the edits made while it was being made (17 Dec)', async () => {
+    const madeAt = store().revision
+    store().addText({ content: 'LATE', panel: 'front' })
+    store().attachCloud({ cloud: { designId: DESIGN, headSeq: 1, title: 'Tee', savedRevision: madeAt } })
+    const h = harness()
+
+    await h.elapse()
+
+    expect(h.sent).toHaveLength(1)
+    expect(h.sent[0]?.document.panels.front.layers[0]).toMatchObject({ kind: 'text', content: 'LATE' })
+    // Once saved, the head is the saved revision.
+    expect(store().cloud?.savedRevision).toBeUndefined()
+    h.autosave.stop()
+  })
+
   test('tool and view changes are not edits and never trigger a save', async () => {
     const h = harness()
 
