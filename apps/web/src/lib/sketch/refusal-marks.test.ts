@@ -4,6 +4,7 @@ import { SKETCH_EXAMPLES } from './examples'
 import { minHalfWidthAt } from './figure'
 import { sketchHistory, startHistory } from './history'
 import { type InterpretRefusal, WRAP, interpretSketch } from './interpret'
+import { readingTone, settleSketch } from './settle'
 import { type Sketch, removeLoop, toggleMirror } from './sketch'
 
 /**
@@ -217,5 +218,79 @@ describe('the part, named as drawn', () => {
     expect(result.code).toBe('crosses-centre')
     expect(result.at).toEqual([-30, 1000])
     expect(result.message).toMatch(/Drag it to the right/)
+  })
+})
+
+describe('calmer feedback: corrected on release where it is safe (client, 18 Dec)', () => {
+  /** The boxy tee with a small curl on its side seam, below its point at (246, 1000). */
+  function curled(): Sketch {
+    const sketch = example('boxy-tee')
+    sketch.points[7] = { x: 246, y: 1000 }
+    sketch.points.splice(8, 0, { x: 260, y: 880 }, { x: 300, y: 920 }, { x: 230, y: 950 })
+    return sketch
+  }
+
+  test('a small loop is taken out by itself, said once, and the outline reads as the tee', () => {
+    expect(refused(curled()).code).toBe('crosses-itself')
+    const settled = settleSketch({ sketch: curled() })
+    expect(settled.fixed).toEqual(['We took out a small loop where the line crossed itself.'])
+    expect(interpretSketch({ sketch: settled.sketch }).ok).toBe(true)
+  })
+
+  test('two small loops go together', () => {
+    const sketch = curled()
+    sketch.points.splice(sketch.points.length - 1, 0, { x: 130, y: 775 }, { x: 170, y: 740 }, { x: 200, y: 810 })
+    expect(refused(sketch).mark!.crossings!.length).toBe(2)
+    const settled = settleSketch({ sketch })
+    expect(settled.fixed).toEqual(['We took out 2 small loops where the line crossed itself.'])
+    const result = interpretSketch({ sketch: settled.sketch })
+    expect(result.ok || result.code !== 'crosses-itself').toBe(true)
+  })
+
+  test('a big loop (a sleeve pulled across the body) is left for the person: taking it out could lose the sleeve', () => {
+    const sketch = example('boxy-tee')
+    // The cuff's inner corner pulled up over the shoulder: the sleeve's line crosses itself near the cuff.
+    sketch.points[5] = { x: 380, y: 1400 }
+    const before = refused(sketch)
+    expect(before.code).toBe('crosses-itself')
+    const settled = settleSketch({ sketch })
+    expect(settled.sketch).toBe(sketch)
+    expect(settled.fixed).toEqual([])
+    expect(readingTone(before.code)).toBe('refuse')
+  })
+
+  test('an end just short of the centre line goes onto it', () => {
+    const sketch = example('boxy-tee')
+    sketch.points[0] = { ...sketch.points[0]!, x: 30 }
+    sketch.points[9] = { ...sketch.points[9]!, x: 12 }
+    const settled = settleSketch({ sketch })
+    expect(settled.sketch.points[0]!.x).toBe(0)
+    expect(settled.sketch.points[9]!.x).toBe(0)
+    expect(settled.fixed).toEqual(['We put the end of the line on the centre line.'])
+  })
+
+  test('a drawing that needs nothing is left exactly as it is', () => {
+    for (const { sketch } of SKETCH_EXAMPLES) {
+      const settled = settleSketch({ sketch })
+      expect(settled.sketch).toBe(sketch)
+      expect(settled.fixed).toEqual([])
+    }
+  })
+
+  test('guidance is neutral; red is kept for outlines that can’t be sewn', () => {
+    expect(readingTone('too-few-points')).toBe('guide')
+    expect(readingTone('strapless')).toBe('guide')
+    expect(readingTone('too-low')).toBe('guide')
+    expect(readingTone('one-sided')).toBe('guide')
+    expect(readingTone('touches-centre')).toBe('guide')
+    expect(readingTone('crosses-itself')).toBe('refuse')
+    expect(readingTone('too-narrow')).toBe('refuse')
+    expect(readingTone('unsewable')).toBe('refuse')
+  })
+
+  test('half-drawn is guidance, not a refusal', () => {
+    const sketch: Sketch = { v: 1, mirror: true, points: [{ x: 0, y: 1392 }, { x: 86, y: 1480 }] }
+    const result = refused(sketch)
+    expect(readingTone(result.code)).toBe('guide')
   })
 })
