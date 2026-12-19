@@ -24,7 +24,9 @@ const devURL = `http://localhost:${DEV_PORT}`
 const DEV_ONLY = /@dev-server/
 
 // Touch and iPad cover input and layout, not every journey (A6, A7).
+// One per line, in alphabetical order, so two branches adding a spec don't collide.
 const TOUCH_SPECS = [
+  'avatar-panel.spec.ts',
   'landing-demo.spec.ts',
   'selection-frame.spec.ts',
   'sketch-editor.spec.ts',
