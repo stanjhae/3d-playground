@@ -194,7 +194,7 @@ for (const size of SIZES) {
       const email = newEmail({ label: `dark-${size.name}` })
       emails.push(email)
       await signIn({ page, email })
-      await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Create a design' })).toBeVisible()
       await check({ page, size: size.name, name: 'my-studio', found })
 
       await createTee({ page, tool: null })
