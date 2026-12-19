@@ -104,8 +104,8 @@ test('bake the studio strip', async ({ page }) => {
     await page.goto('/studio?new=true')
     const gallery = page.getByRole('radiogroup', { name: 'Garment' })
     await gallery.getByRole('radio', { name: 'Hoodie', exact: true }).click()
-    // Centred on the Hoodie, with its neighbours round it.
-    await bake({ page, id: 'garments', target: gallery.getByRole('radio', { name: 'Hoodie', exact: true }), zoom: 0.45 })
+    // Centred on the coloured jackets, with their neighbours round them.
+    await bake({ page, id: 'garments', target: gallery.getByRole('radio', { name: 'Bomber jacket', exact: true }), zoom: 0.45 })
 
     // Colour, fabric, pattern: one tee, three looks, each seen up close.
     await newTee({ page })
@@ -149,7 +149,9 @@ test('bake the studio strip', async ({ page }) => {
     await letGo({ page })
     await bake({ page, id: 'graphics', target: scene(page), zoom: 1.25 })
 
-    // Pockets and buttons, sewn on in 3D.
+    // Pockets and buttons, sewn on in 3D, on cloth of their own.
+    await newTee({ page })
+    await store({ page, action: 'applyBaseColor', args: { color: '#6f8a5a' } })
     await chooseTool({ page, tool: 'Pockets & buttons' })
     const trims = page.getByTestId('garment-trims')
     await showPanels({ page })
@@ -186,7 +188,7 @@ test('bake the studio strip', async ({ page }) => {
     await openPanel({ page, name: 'Publish' })
     await page.getByRole('button', { name: 'Long line · Female', exact: true }).click()
     await page.getByRole('radiogroup', { name: 'Background' }).getByRole('radio', { name: 'Beach', exact: true }).click()
-    await bake({ page, id: 'shoot', target: scene(page), zoom: 1.15, settle: 6_000 })
+    await bake({ page, id: 'shoot', target: scene(page), zoom: 1, settle: 6_000 })
 
     expect(baked.sort()).toEqual(LANDING_COPY.strip.items.map((item) => item.id).sort())
   } finally {

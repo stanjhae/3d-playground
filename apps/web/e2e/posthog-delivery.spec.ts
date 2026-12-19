@@ -67,7 +67,7 @@ async function capturePosthog(page: Page) {
 }
 
 test('the landing demo and Start creating reach PostHog', async ({ page }) => {
-  test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
+  test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
   const posthog = await capturePosthog(page)
   await page.goto('/')
   const dock = page.locator('[data-hero-dock]')

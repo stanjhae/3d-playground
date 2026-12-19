@@ -72,6 +72,8 @@ const FLAG_KEYS = [
   // On unless set to false (round drape body, engine 3): `off` drapes on the
   // flat body (engine 2), so a flag-off run still covers it.
   'VITE_FLP_ROUND_DRAPE',
+  // Taken away on beta (client review, 17 Dec): see HELD_BACK below.
+  'VITE_FLP_LANDING_DEMO',
 ] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
 
@@ -105,12 +107,22 @@ const BETA_FLAGS_ON: readonly FlagKey[] = [
 
 /**
  * `E2E_FLAGS` picks the flags the app under test is built with: `all` (the
- * default, so the suite can drive every feature), `beta` (what beta ships),
- * or `off` (a fresh deployment). All three come from FLAG_KEYS, so a new
- * flag can't be left out of one.
+ * default, so the suite can drive every feature but those held back),
+ * `every` (those too), `beta` (what beta ships), or `off` (a fresh
+ * deployment). All come from FLAG_KEYS, so a new flag can't be left out of
+ * one.
  */
+/**
+ * Features the owner turned off on beta to take them away, not features
+ * still to switch on (the landing's Live Demo). The default run leaves them
+ * off, as beta does; their own specs skip, saying so. `E2E_FLAGS=every`
+ * turns them on too, to run those specs.
+ */
+const HELD_BACK: readonly FlagKey[] = ['VITE_FLP_LANDING_DEMO']
+
 const FLAG_PROFILES: Record<string, Record<FlagKey, string>> = {
-  all: flagsOn(FLAG_KEYS),
+  all: flagsOn(FLAG_KEYS.filter((key) => !HELD_BACK.includes(key))),
+  every: flagsOn(FLAG_KEYS),
   beta: flagsOn(BETA_FLAGS_ON),
   off: flagsOn([]),
 }

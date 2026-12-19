@@ -9,7 +9,7 @@ import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
  * Only with the demo on (`VITE_FLP_LANDING_DEMO=true`).
  */
 
-test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
+test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
 
 test('the hero draws and drops on the side it shows', async ({ page }) => {
   await page.goto('/')

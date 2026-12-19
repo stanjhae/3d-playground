@@ -388,13 +388,13 @@ test('landing trailer', async ({ browser }) => {
       reel: 'studio',
       run: async () => {
         await store({ page, action: 'setPaintColor', args: { paintColor: '#e0141f' } })
-        await store({ page, action: 'setPaintWidth', args: { paintWidth: 0.024 } })
+        await store({ page, action: 'setPaintWidth', args: { paintWidth: 0.008 } })
         const stage = (await page.locator(STUDIO_STAGE).boundingBox())!
         // Two waves across the hem, drawn as a hand would.
-        for (const row of [0.585, 0.615]) {
+        for (const row of [0.6, 0.62]) {
           const wave = Array.from({ length: 25 }, (_, step) => {
             const t = step / 24
-            return [stage.x + stage.width * (0.41 + 0.18 * t), stage.y + stage.height * (row + 0.008 * Math.sin(t * Math.PI * 4))] as const
+            return [stage.x + stage.width * (0.32 + 0.3 * t), stage.y + stage.height * (row + 0.006 * Math.sin(t * Math.PI * 4))] as const
           })
           await page.mouse.move(...wave[0]!, { steps: 6 })
           await page.mouse.down()
@@ -432,7 +432,7 @@ test('landing trailer', async ({ browser }) => {
       run: async () => {
         await chooseTool({ page, tool: 'Graphics' })
         await press({ page, target: graphicTile({ page, label: 'Laurel Wreath' }) })
-        await moveSelected({ page, x: 0.5, y: 0.4 })
+        await moveSelected({ page, x: 0.4, y: 0.42 })
         await hideFlatSides({ page })
       },
     })
@@ -446,13 +446,16 @@ test('landing trailer', async ({ browser }) => {
       run: async () => {
         await chooseTool({ page, tool: 'Pockets & buttons' })
         const trims = page.getByTestId('garment-trims')
-        // A click would wait for the spot; Enter sews each on the chest.
-        for (const name of ['Add pocket', 'Add button']) {
-          await glideTo({ page, target: trims.getByRole('button', { name }) })
-          await trims.getByRole('button', { name }).focus()
-          await page.keyboard.press('Enter')
-          await page.waitForTimeout(700)
+        const stage = (await page.locator(STUDIO_STAGE).boundingBox())!
+        // Pressed, then the spot on the cloth: beside the crest, clear of the words.
+        for (const [name, x, y] of [['Add pocket', 0.6, 0.52], ['Add button', 0.6, 0.49]] as const) {
+          await press({ page, target: trims.getByRole('button', { name }) })
+          await page.mouse.move(stage.x + stage.width * x, stage.y + stage.height * y, { steps: 10 })
+          await page.mouse.down()
+          await page.mouse.up()
+          await page.waitForTimeout(600)
         }
+        await expect(page.getByText('Nothing sewn on yet')).toHaveCount(0)
         await hideFlatSides({ page })
       },
     })
@@ -521,7 +524,10 @@ test('landing trailer', async ({ browser }) => {
     const other = await visitor.newPage()
     other.setDefaultTimeout(20_000)
     await showPointer({ page: other })
-    await signIn({ page: other, email: voter, returnTo: new URL(shareUrl).pathname })
+    // Through My Studio, which asks a new account to accept the terms: without
+    // that the first vote opens the terms card and isn't cast.
+    await signIn({ page: other, email: voter })
+    await other.goto(new URL(shareUrl).pathname)
     await expect(other.getByRole('heading', { name: 'Sunday Club' })).toBeVisible()
     await other.waitForTimeout(1_500)
     const stopVoter = await reel.film({ page: other, reel: 'voter' })
@@ -533,16 +539,14 @@ test('landing trailer', async ({ browser }) => {
       run: async () => {
         // The Vote button breathes, so it is never "stable": press it as it is.
         await press({ page: other, target: other.getByRole('button', { name: 'Vote', exact: true }).first(), force: true })
-        const accept = other.getByRole('button', { name: 'Accept and vote' })
-
-        if (await accept.isVisible({ timeout: 2_000 }).catch(() => false)) {
-          await press({ page: other, target: accept })
-        }
-
         await expect(other.getByRole('button', { name: 'Voted', exact: true }).first()).toBeVisible()
       },
     })
     await stopVoter()
+    // Kept by the server, not only shown for a moment while it was asked.
+    await expect(other.getByText('Before your first vote')).toHaveCount(0)
+    await other.reload()
+    await expect(other.getByRole('button', { name: 'Voted', exact: true }).first()).toBeVisible({ timeout: 30_000 })
 
     const missing = TRAILER.cuts.map((cut) => cut.id).filter((id) => !reel.cuts[id])
     expect(missing, 'every cut in trailer-cut.json is recorded').toEqual([])

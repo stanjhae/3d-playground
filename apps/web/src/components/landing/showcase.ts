@@ -24,7 +24,7 @@ export const SHOWCASE_DESIGNS: readonly ShowcaseDesign[] = [
     id: 'sunday-club',
     title: 'Sunday Club',
     garment: 'Tee',
-    alt: 'A navy and cream striped T-shirt with a laurel crest and the words SUNDAY CLUB on the chest',
+    alt: 'A navy and cream striped T-shirt with a gold laurel wreath and the words SUNDAY CLUB on the chest',
   },
   {
     id: 'night-garden',
@@ -48,7 +48,7 @@ export const SHOWCASE_DESIGNS: readonly ShowcaseDesign[] = [
     id: 'paisley-weekend',
     title: 'Paisley Weekend',
     garment: 'Shirt & skirt',
-    alt: 'A sage green shirt and skirt with red and blue paisley and a sun on the back',
+    alt: 'A sage green shirt and skirt with red and blue paisley across the front',
   },
   {
     id: 'varsity-26',

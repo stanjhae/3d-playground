@@ -42,7 +42,19 @@ describe('e2e flag profiles', () => {
 
   test('the profiles are built from FLAG_KEYS', () => {
     expect(keys.size).toBeGreaterThan(0)
-    expect(config).toMatch(/all: flagsOn\(FLAG_KEYS\)/)
+    expect(config).toMatch(/all: flagsOn\(FLAG_KEYS\.filter\(\(key\) => !HELD_BACK\.includes\(key\)\)\)/)
+    expect(config).toMatch(/every: flagsOn\(FLAG_KEYS\)/)
     expect(config).toMatch(/off: flagsOn\(\[\]\)/)
+  })
+
+  test('the default run leaves the held-back flags off, as beta does', () => {
+    const held = [...(config.match(/const HELD_BACK: readonly FlagKey\[\] = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([A-Z0-9_]+)'/g)].map((m) => m[1]!)
+    const beta = config.match(/const BETA_FLAGS_ON: readonly FlagKey\[\] = \[([^\]]*)\]/)?.[1] ?? ''
+    expect(held).toEqual(['VITE_FLP_LANDING_DEMO'])
+
+    for (const name of held) {
+      expect(keys.has(name), name).toBe(true)
+      expect(beta, `${name} is off on beta`).not.toContain(`'${name}'`)
+    }
   })
 })

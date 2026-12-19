@@ -17,7 +17,7 @@ import { LANDING_HANDOFF_KEY } from '../src/lib/landing-handoff'
  *
  * The demo is off unless `VITE_FLP_LANDING_DEMO=true` (the trailer took its
  * place, 19 Dec): its tests run only with it on, as
- *   VITE_FLP_LANDING_DEMO=true pnpm e2e landing-demo landing-sides
+ *   E2E_FLAGS=every pnpm e2e landing-demo landing-sides
  * and the hero without it (the trailer, the strip, the header) is tested
  * first, only with it off. Both on the desktop and touch projects.
  */
@@ -311,7 +311,7 @@ test.describe('the hero without the demo: trailer, strip and header (client revi
 })
 
 test.describe('typing a word and the studio strip (client feedback, 11 Dec)', () => {
-  test.skip(!DEMO, 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
+  test.skip(!DEMO, 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
 
   test('a word typed in the dock goes on the side in view, one a side, and into the studio', async ({ page }) => {
     const { dock } = await openHero(page)
@@ -362,7 +362,7 @@ test.describe('typing a word and the studio strip (client feedback, 11 Dec)', ()
 })
 
 test.describe('with a mouse', () => {
-  test.skip(!DEMO, 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
+  test.skip(!DEMO, 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
 
   test.skip(({ hasTouch }) => hasTouch, 'Mouse journeys; the touch ones are below.')
 
@@ -663,7 +663,7 @@ const turnedBy = async (canvas: Locator, before: number) => {
 }
 
 test.describe('by touch', () => {
-  test.skip(!DEMO, 'The landing demo is off: set VITE_FLP_LANDING_DEMO=true')
+  test.skip(!DEMO, 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
 
   test.skip(({ hasTouch }) => !hasTouch, 'Touch journeys; the mouse ones are above.')
 

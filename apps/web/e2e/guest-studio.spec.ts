@@ -62,7 +62,7 @@ test.describe('as a guest', () => {
 
   test('the landing sketch opens on the real tee with only what the visitor added', { tag: '@dev-server' }, async ({ page }) => {
     // The landing's Live Demo is off unless VITE_FLP_LANDING_DEMO=true (`landing-flags.ts`).
-    test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The Live Demo is off (VITE_FLP_LANDING_DEMO)')
+    test.skip(process.env.VITE_FLP_LANDING_DEMO !== 'true', 'The landing demo is off (VITE_FLP_LANDING_DEMO): run with E2E_FLAGS=every')
     test.setTimeout(120_000)
     await page.goto('/')
     const dock = page.locator('[data-hero-dock]')

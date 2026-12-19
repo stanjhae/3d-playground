@@ -58,7 +58,7 @@ const RECIPES: Record<string, { garment: string; steps: Step[] }> = {
       { action: 'applyBaseColor', args: { color: '#1f2a44' } },
       { action: 'setBasePattern', args: { patternId: 'stripe' } },
       { action: 'setBaseStyle', args: { colors: ['#1f2a44', '#f3efe6'] } },
-      graphic('mark-crest-laurel', 'front', 0.5, 0.4),
+      graphic('laurel', 'front', 0.5, 0.4),
       ...text('SUNDAY CLUB', 'front', 0.5, 0.68, 'condensed', '#e0141f', 0.7),
       ...text('EST. 2026', 'back', 0.5, 0.3, 'slab', '#e0141f'),
     ],
@@ -97,9 +97,9 @@ const RECIPES: Record<string, { garment: string; steps: Step[] }> = {
     garment: 'Shirt & skirt',
     steps: [
       { action: 'applyBaseColor', args: { color: '#8a9a6b' } },
-      graphic('paisley', 'front', 0.35, 0.35),
-      graphic('paisley', 'front', 0.65, 0.6),
-      graphic('sun', 'back', 0.5, 0.35),
+      graphic('paisley', 'front', 0.35, 0.2),
+      graphic('paisley', 'front', 0.65, 0.2),
+      graphic('paisley', 'front', 0.5, 0.36),
     ],
   },
   'varsity-26': {
@@ -126,9 +126,9 @@ async function newDesign({ page, garment, title }: { page: Page; garment: string
   await name.press('Enter')
 }
 
-/** The design's picture: the 3D view at three-quarters, 4:5, as WebP at 480 × 600. */
+/** The design's picture: the 3D view from the front, so its words read whole, 4:5, as WebP at 480 × 600. */
 async function picture({ page, id }: { page: Page; id: string }) {
-  await store({ page, action: 'setCameraPreset', args: { cameraPreset: 'threeQuarter' } })
+  await store({ page, action: 'setCameraPreset', args: { cameraPreset: 'front' } })
   await page.waitForTimeout(5_000)
   const box = (await scene(page).boundingBox())!
   const height = Math.min(box.height, (box.width * 5) / 4) * 0.92
