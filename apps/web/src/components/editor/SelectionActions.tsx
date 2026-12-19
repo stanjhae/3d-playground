@@ -1,10 +1,16 @@
-import type { ReactNode } from 'react'
-import { ArrowLeftRight, Copy, Group, Lock, LockOpen, Trash2, Ungroup, X } from 'lucide-react'
+import { type ReactNode, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+// Lucide 1.x names these by their centre line: a vertical one (triangles left and right) is the
+// standard Flip horizontal icon, as in Word; a horizontal one is Flip vertical.
+import { TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical } from 'lucide-react'
+import { Copy, Group, Lock, LockOpen, SquareSplitHorizontal, Trash2, Ungroup, X } from 'lucide-react'
 
 import { cn } from '../../lib/cn'
 import { type DesignLayer, isLockedLayer } from '../../lib/design-document'
 import { useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { HOUSE_COPY } from '../../lib/house-copy'
+import { COPY_TO_OTHER_SIDE, placeActionBar } from '../../lib/selection-frame'
+import { ridingFrame, useSelectionFrame } from '../../lib/selection-frame-store'
 import { layerVoice } from '../../lib/layer-hit'
 import { layerLockMessage } from '../../lib/layer-list'
 import { announce } from '../../lib/studio-announcer'
@@ -37,7 +43,8 @@ function isActionable(layer: DesignLayer | undefined): layer is Extract<DesignLa
  * instead: there it sits on the garment itself, four dead buttons over the
  * shoulder (MVP pass, 8 Dec), and its buttons take a 44px finger.
  */
-export function SelectionActions({ className }: { className?: string }) {
+export function SelectionActions({ className, riding = false }: { className?: string; /** The copy that rides beside the selection frame (`RidingSelectionActions`). */ riding?: boolean }) {
+  const ridingShown = useSelectionFrame((state) => state.riding)
   const layers = useEditorStore((state) => state.document.layers)
   const selection = useSelectionIds()
   const picked = selection.flatMap((id) => {
@@ -52,6 +59,11 @@ export function SelectionActions({ className }: { className?: string }) {
     const trims = state.document.trims
     return id && placedTrims(trims).some((entry) => entry.id === id) ? id : null
   })
+
+  // While the bar rides beside a selection, the fixed one stands aside: one bar, never two.
+  if (ridingShown && !riding) {
+    return null
+  }
 
   // A pocket or button picked in the Trims tool (marks and trims are never picked together).
   if (selectedTrimId && picked.length === 0) {
@@ -147,6 +159,8 @@ export function SelectionActions({ className }: { className?: string }) {
   // A print and a whole-side fill are one per side: nothing to duplicate or lock.
   const single = layer !== null && !fill && layer.kind !== 'pattern'
   const tip = (label: string) => (layer ? label : NOTHING_PICKED)
+  // Marks and words turn over (`flipX`, `flipY`); a print or a fill has nothing to flip.
+  const flips = layer !== null && (layer.kind === 'graphic' || layer.kind === 'text') ? layer : null
 
   return (
     <Bar className={className} label="Item actions">
@@ -183,20 +197,54 @@ export function SelectionActions({ className }: { className?: string }) {
       >
         <Copy aria-hidden className="size-4" />
       </button>
-      {/* The other side in one press: the back of a front print, the other sleeve. */}
+      {/* Turn it over where it is: the standard flip icons, as in Word and Figma. */}
+      <button
+        type="button"
+        disabled={!flips || locked}
+        aria-label="Flip horizontal"
+        aria-pressed={Boolean(flips?.flipX)}
+        data-tip={tip(flips ? 'Flip horizontal' : 'This item doesn’t flip')}
+        className={actionClass({ on: Boolean(flips?.flipX) })}
+        onClick={() => {
+          if (flips && !locked) {
+            store().updateLayer({ layerId: flips.id, patch: { flipX: !flips.flipX } })
+            announce({ message: `${layerVoice({ layer: flips })} flipped horizontally.` })
+          }
+        }}
+      >
+        <TrianglesCenterlineDashedVertical aria-hidden data-icon="flip-horizontal" className="size-4" />
+      </button>
+      <button
+        type="button"
+        disabled={!flips || locked}
+        aria-label="Flip vertical"
+        aria-pressed={Boolean(flips?.flipY)}
+        data-tip={tip(flips ? 'Flip vertical' : 'This item doesn’t flip')}
+        className={actionClass({ on: Boolean(flips?.flipY) })}
+        onClick={() => {
+          if (flips && !locked) {
+            store().updateLayer({ layerId: flips.id, patch: { flipY: !flips.flipY } })
+            announce({ message: `${layerVoice({ layer: flips })} flipped vertically.` })
+          }
+        }}
+      >
+        <TrianglesCenterlineDashedHorizontal aria-hidden data-icon="flip-vertical" className="size-4" />
+      </button>
+      {/* A copy on the other side in one press (the back of a front print, the other sleeve): not a flip, so its own name and icon. */}
       <button
         type="button"
         disabled={!layer || fill}
-        aria-label={HOUSE_COPY.copyOpposite}
-        data-tip={tip(HOUSE_COPY.copyOpposite)}
+        aria-label={COPY_TO_OTHER_SIDE}
+        data-tip={tip(`${COPY_TO_OTHER_SIDE}: a mirrored copy on the back or the other sleeve`)}
         className={actionClass()}
         onClick={() => {
           if (layer && !fill) {
             store().copyLayerToOpposite({ layerId: layer.id })
+            announce({ message: `${layerVoice({ layer })} copied to the other side.` })
           }
         }}
       >
-        <ArrowLeftRight aria-hidden className="size-4" />
+        <SquareSplitHorizontal aria-hidden className="size-4" />
       </button>
       <button
         type="button"
@@ -216,6 +264,71 @@ export function SelectionActions({ className }: { className?: string }) {
         {locked ? <Lock aria-hidden className="size-4" /> : <LockOpen aria-hidden className="size-4" />}
       </button>
     </Bar>
+  )
+}
+
+/**
+ * The action bar riding beside the selection frame, as Word's mini toolbar
+ * (client review, 19 Dec): above the frame by default, below it near the
+ * stage's top, then to its right or left (`placeActionBar`), and never over
+ * a handle's reach. It follows the 3D garment's frame (`CornerHandles`);
+ * a flat side has its own riding toolbar (`SelectionToolbar`), so two bars
+ * never stack there. Drawn over the page so no panel clips it.
+ * Placed each frame without a render; while a handle is held it fades, as
+ * the frame changes under it. With no frame on screen it hides, and the
+ * fixed bar (`SelectionActions`) stands in.
+ */
+export function RidingSelectionActions() {
+  const holder = useRef<HTMLDivElement | null>(null)
+  const shown = useSelectionFrame((state) => state.riding)
+  const dragging = useEditorStore((state) => state.activeLayerEdit !== null)
+
+  useEffect(() => {
+    let raf = 0
+
+    const place = () => {
+      raf = requestAnimationFrame(place)
+      const element = holder.current
+      const { riding } = useSelectionFrame.getState()
+      const frame = ridingFrame()
+      const seen = frame !== null
+
+      if (seen !== riding) {
+        useSelectionFrame.setState({ riding: seen })
+      }
+
+      if (!element || !frame || !seen) {
+        return
+      }
+
+      const bar = { width: element.offsetWidth, height: element.offsetHeight }
+      const at = placeActionBar({ frame: frame.reach, stage: frame.stage, bar })
+      // A pane narrower than the bar: it may spill past the pane, never past the window.
+      const left = Math.min(Math.max(8, at.left), Math.max(8, window.innerWidth - bar.width - 8))
+      element.style.transform = `translate(${Math.round(left)}px, ${Math.round(at.top)}px)`
+      element.dataset.side = at.side
+    }
+
+    raf = requestAnimationFrame(place)
+    return () => {
+      cancelAnimationFrame(raf)
+      useSelectionFrame.setState({ riding: false })
+    }
+  }, [])
+
+  if (typeof document === 'undefined') {
+    return null
+  }
+
+  return createPortal(
+    <div
+      ref={holder}
+      data-testid="riding-selection-actions"
+      className={cn('pointer-events-none fixed top-0 left-0 z-30 transition-opacity', shown ? 'opacity-100' : 'invisible opacity-0', dragging && 'opacity-0')}
+    >
+      {shown ? <SelectionActions riding className={dragging ? 'pointer-events-none' : undefined} /> : null}
+    </div>,
+    document.body,
   )
 }
 

@@ -20,7 +20,8 @@ export type SurfaceGesture = 'drag-layer' | 'place-text' | 'stroke' | 'none'
  * On the 3D cloth the camera's Orbit view is for turning, so there a drag
  * turns the garment even with Draw on ("I accidentally painted when
  * rotating"): drawing on the cloth needs a view such as Front or 3/4. The
- * flat panels never orbit, so they always draw. By touch the rule is one
+ * flat panels never orbit, so they always draw. With Pockets & buttons
+ * open no print is pickable: a press there is a trim's or turns the garment. By touch the rule is one
  * finger draws, two fingers turn (`ClothTwoFinger`), so there one finger
  * draws on Orbit too: a phone could not start drawing once a turn had put the
  * camera on Orbit (client clip 2, 11 Dec).
@@ -43,6 +44,13 @@ export function surfaceGesture({
   pointerType?: string
 }): SurfaceGesture {
   if (rotatingView) {
+    return 'none'
+  }
+
+  // Pockets & buttons: a press is a trim's (`GarmentTrims`) or turns the
+  // garment, never a print's, so the graphic beneath a pocket is never
+  // grabbed (client review, 19 Dec).
+  if (designTool === 'trims') {
     return 'none'
   }
 

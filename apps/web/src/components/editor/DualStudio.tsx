@@ -6,7 +6,9 @@ import { garmentCanPaint } from '../../lib/garments'
 import { useEditorStore } from '../../lib/editor-store'
 import { useMoodBoard } from '../../lib/mood-board-shared'
 import { isOtherPointer } from '../../lib/pointer-owner'
-import { studioKeyAction } from '../../lib/studio-keys'
+import { isTypingTarget, studioKeyAction } from '../../lib/studio-keys'
+import { turnDegrees, turnKeyStep } from '../../lib/selection-frame'
+import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SPLIT_VAR, dualStudioGridClass, studioSceneClass, studioSplitColumns } from '../../lib/studio-chrome'
 import { SIDES_SPLIT_MAX, SIDES_SPLIT_MIN, useStudioMode } from '../../lib/studio-mode'
 import { STUDIO_LAYOUT } from '../../lib/studio-flags'
@@ -14,7 +16,7 @@ import { useStudioWide } from '../../lib/viewport'
 import { Splitter } from '../ui/Splitter'
 import { CameraPresetBar } from './CameraPresetBar'
 import { PaintCanvas } from './PaintCanvas'
-import { SelectionActions } from './SelectionActions'
+import { RidingSelectionActions, SelectionActions } from './SelectionActions'
 import { runStudioAction, studioActionContext } from './studio-actions'
 
 export function DualStudio({
@@ -47,6 +49,19 @@ export function DualStudio({
       }
 
       const context = studioActionContext()
+      // Alt (Option) + ← or → turns the picked mark or word, a degree (fifteen with Shift),
+      // as its rotate handle does; plain arrows nudge and ⌘/Ctrl + arrows resize.
+      const turn = turnKeyStep({ key: event.key, altKey: event.altKey, shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey })
+      const turning = context.placeable
+
+      if (turn !== null && turning && turning.kind !== 'pattern' && !turning.locked && context.inDesign && !isTypingTarget({ target: event.target })) {
+        event.preventDefault()
+        const rotation = turning.rotation + turn
+        useEditorStore.getState().updateLayer({ layerId: turning.id, patch: { rotation } })
+        announce({ message: `Rotated to ${turnDegrees(rotation)}°.` })
+        return
+      }
+
       const action = studioKeyAction({
         key: event.key,
         shiftKey: event.shiftKey,
@@ -152,17 +167,17 @@ export function DualStudio({
         */}
         {dual && lgUp ? (
           <div data-stage-overlay className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
-            {/* The flat sides fold away, so the garment can take the whole stage. */}
+            {/* A toggle: the flat sides fold away, so the garment can take the whole stage (one name, client review 19 Dec). */}
             {moodBoardOpen ? null : (
               <button
                 type="button"
-                aria-pressed={!flatSides}
+                aria-pressed={flatSides}
                 onClick={() => {
                   setFlatSides({ flatSides: !flatSides })
                 }}
                 className="pointer-events-auto min-h-9 border border-flv-line bg-white/90 px-3 font-body text-sm font-medium whitespace-nowrap text-flv-ink hover:text-flv-accent"
               >
-                {flatSides ? 'Hide flat sides' : 'Show flat sides'}
+                Flat 2D sides
               </button>
             )}
             <SelectionActions className="ml-auto" />
@@ -172,6 +187,8 @@ export function DualStudio({
           // With the 11 Dec layout (`STUDIO_LAYOUT`) it heads the tool panel instead (create route).
           <SelectionActions className="absolute top-16 right-3 z-10" />
         ) : null}
+        {/* The same actions riding beside the selection frame, flat or 3D, while one shows (Word's mini toolbar). */}
+        {dual ? <RidingSelectionActions /> : null}
         {/* Turn the tee to check a side while designing, as on the publish step. */}
         {dual && lgUp ? (
           <div className="@container pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex justify-center">
