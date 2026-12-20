@@ -1,3 +1,4 @@
+import { FABRIC_LOOKS } from '../fabric-look'
 import { BoxGeometry, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, Texture } from 'three'
 import { describe, expect, test } from 'vitest'
 
@@ -249,7 +250,7 @@ describe('render-material selection', () => {
   test('until its maps are known, the closest preset draws alone, never sheer or coated', () => {
     const [override] = toRenderDocument({ document: withFabric() }).document.overrides
 
-    expect(override).toMatchObject({ meshName: 'body', mapId: 'denim-twill', roughness: 0.85 })
+    expect(override).toMatchObject({ meshName: 'body', mapId: 'denim-twill', roughness: FABRIC_LOOKS.denim.roughness })
     expect(override).not.toHaveProperty('custom')
 
     const sheer = toRenderDocument({ document: { ...withFabric(), base: { kind: 'solid', color: '#3a5f8c', fabric: 'chiffon', customFabric: DENIM } }, assetSources: sources }).document.overrides[0]

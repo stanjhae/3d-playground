@@ -1,7 +1,6 @@
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
-import { FABRIC_MAP_SRC } from '../../lib/fabric-maps'
 import {
   type BaseFabricId,
   FABRIC_WEIGHT,
@@ -12,6 +11,7 @@ import {
 } from '../../lib/fabrics'
 import { useGarmentMaterialProbe } from '../../lib/garment-material-probe'
 import { choiceClass } from '../../lib/studio-chrome'
+import { ClothSwatch } from './ClothSwatch'
 
 /**
  * The picker's buttons: each base fabric in `order` that this build offers
@@ -37,8 +37,7 @@ export function fabricOptions({
       return []
     }
 
-    const map = preset.mapId ? FABRIC_MAP_SRC[preset.mapId as keyof typeof FABRIC_MAP_SRC] : undefined
-    return [{ id, preset, map, pressed: selected === id }]
+    return [{ id, preset, pressed: selected === id }]
   })
 }
 
@@ -47,8 +46,8 @@ export function fabricOptions({
  * source of truth is the document's `base.fabric`: the Color step and the
  * Pattern editor both show and set it, a pick is one undo step, and a
  * reload shows what was saved. A fabric changes the finish, texture and
- * relief, never the chosen colour, so each swatch is its texture in that
- * colour.
+ * relief, never the chosen colour, so each swatch is the cloth, draped, in
+ * that colour.
  */
 export function FabricGrid({
   // Lightest to heaviest, as the pattern editor's "Drapes as" list: one choice, one order (expert audit P2-4).
@@ -66,7 +65,7 @@ export function FabricGrid({
   return (
     // Picture rows (client mockup, 11 Dec): the cloth large enough to see, its name, and its weight on a line of its own.
     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
-      {fabricOptions({ selected: baseFabricId, order }).map(({ id, preset, map, pressed: selected }) => {
+      {fabricOptions({ selected: baseFabricId, order }).map(({ id, preset, pressed: selected }) => {
         const weight = FABRIC_WEIGHT_LABELS[FABRIC_WEIGHT[id]]
 
         return (
@@ -83,15 +82,7 @@ export function FabricGrid({
             }}
             className={cn(choiceClass({ selected, shape: 'tile', padded: false }), 'relative flex items-center gap-3 px-2 py-1.5 text-left')}
           >
-            <span
-              aria-hidden
-              className="size-10 shrink-0 rounded-md border border-black/10"
-              style={{
-                backgroundColor: tint,
-                ...(map ? { backgroundImage: `url(${map})`, backgroundSize: '200%', backgroundBlendMode: 'multiply' } : {}),
-                ...(preset.opacity !== undefined ? { opacity: Math.max(0.5, preset.opacity) } : {}),
-              }}
-            />
+            <ClothSwatch id={id} color={tint} className="size-16" />
             <span className="flex min-w-0 flex-col items-start leading-tight">
               <span>{preset.name}</span>
               <span className="font-body text-xs font-normal text-flv-muted normal-case">

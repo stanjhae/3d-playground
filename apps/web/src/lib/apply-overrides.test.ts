@@ -23,6 +23,8 @@ import {
   stampFabricUvScale,
 } from './apply-overrides'
 import type { MaterialOverride } from './design-schema'
+import { CLOTH_EDGE_DEFINE } from './apply-ink'
+import { FABRIC_LOOKS } from './fabric-look'
 import { detailNormalMapAt, type SurfaceChoice } from './fabric-detail'
 import { FABRIC_MAP_TILE_MM, customMapKey, surfaceMapKey } from './fabric-maps'
 import { DEFAULT_FABRIC_UV_MM, physicalRepeat } from './fabric-scale'
@@ -358,7 +360,7 @@ describe('surface detail', () => {
     const material = dress({ mapId: 'denim-twill' })
 
     expect(material.normalMap).toBe(detailNormalMapAt({ id: 'twill' }))
-    expect(material.normalScale.x).toBeCloseTo(1.4)
+    expect(material.normalScale.x).toBeCloseTo(FABRIC_LOOKS.denim.detailScale!)
   })
 
   test("a fabric with no relief clears the model's own", () => {
@@ -383,7 +385,7 @@ describe('surface detail', () => {
     expect((body.material as MeshPhysicalMaterial).normalMap).toBe(detailNormalMapAt({ id: 'twill' }))
 
     applyOverridesFromBases({ meshes, baseMaterials, overrides: [{ meshName: 'body', mapId: 'canvas-duck' }] })
-    expect((body.material as MeshPhysicalMaterial).normalMap).toBe(detailNormalMapAt({ id: 'canvas' }))
+    expect((body.material as MeshPhysicalMaterial).normalMap).toBe(detailNormalMapAt({ id: 'canvas', unitMm: FABRIC_LOOKS.canvas.detailMm }))
 
     applyOverridesFromBases({ meshes, baseMaterials, overrides: [{ meshName: 'body', mapId: 'chiffon-gauze' }] })
     expect((body.material as MeshPhysicalMaterial).normalMap).toBeNull()
@@ -409,6 +411,42 @@ describe('surface detail', () => {
     expect(canvas.transparent).toBe(false)
     expect(canvas.opacity).toBe(1)
     expect(dress({ mapId: 'chiffon-gauze', color: '#e7b7b5' }).color.getHexString()).toBe('e7b7b5')
+  })
+})
+
+describe('the look of each cloth on the garment (client, 17 Dec)', () => {
+  function dress({ mapId, color = '#3a5f8c', surface }: { mapId?: string; color?: string; surface?: SurfaceChoice }) {
+    const body = createNamedMesh({ name: 'body' })
+    const root = new Group()
+    root.add(body)
+    applyDesignOverrides({ root, overrides: [{ meshName: 'body', color, ...(mapId ? { mapId } : {}) }], surface })
+    return body.material as MeshPhysicalMaterial
+  }
+
+  test('what the saved design never names comes from the table', () => {
+    const satin = dress({ mapId: 'satin-sheen' })
+    expect(satin.anisotropy).toBe(FABRIC_LOOKS.satin.anisotropy)
+    expect(satin.ior).toBe(FABRIC_LOOKS.satin.ior)
+    expect(dress({ mapId: 'canvas-duck' }).anisotropy).toBe(0)
+    expect(dress({ mapId: 'canvas-duck' }).specularIntensity).toBe(FABRIC_LOOKS.canvas.specularIntensity)
+    expect(dress({ mapId: 'canvas-duck' }).defines).toHaveProperty(CLOTH_EDGE_DEFINE, FABRIC_LOOKS.canvas.edge.toFixed(2))
+    // A plain garment keeps three's own defaults, and the plain shader.
+    expect(dress({}).specularIntensity).toBe(1)
+    expect(dress({}).defines).not.toHaveProperty(CLOTH_EDGE_DEFINE)
+  })
+
+  test('a velvet glows in its own colour', () => {
+    const lightness = (color: string) => dress({ mapId: 'velvet-pile', color }).sheenColor.getHSL({ h: 0, s: 0, l: 0 }).l
+    expect(lightness('#200010')).toBeLessThan(lightness('#ffffff'))
+  })
+
+  test('the Surface "Satin weave" brings a gloss to a dry cloth, and leaves satin its own', () => {
+    const cotton = dress({ mapId: 'cotton-weave' })
+    const glossed = dress({ mapId: 'cotton-weave', surface: 'satin' })
+    expect(glossed.roughness).toBeLessThan(cotton.roughness * 0.6)
+    expect(glossed.anisotropy).toBeGreaterThan(0.5)
+    const satin = dress({ mapId: 'satin-sheen' })
+    expect(dress({ mapId: 'satin-sheen', surface: 'satin' })).toMatchObject({ roughness: satin.roughness, ior: satin.ior, anisotropy: satin.anisotropy })
   })
 })
 
@@ -448,7 +486,7 @@ describe('fabric surface maps', () => {
     const leather = dress({ mapId: 'leather-grain' })
 
     expect(leather.normalMap?.source).toBe(grain.source)
-    expect(leather.normalScale.x).toBeCloseTo(0.45)
+    expect(leather.normalScale.x).toBeCloseTo(FABRIC_LOOKS.leather.grainScale!)
     expect(leather.userData.detailId).toBe('grain')
     expect(leather.clearcoatNormalMap).toBe(leather.normalMap)
   })
@@ -495,13 +533,13 @@ describe('fabric at its real size (expert audit P1-5)', () => {
     expect(piece({ scale: 0.5 }).userData.fabricUvMm).toBeCloseTo(500)
   })
 
-  test("denim's colour map and twill land at about a millimetre a wale, whatever the piece's UV scale", () => {
+  test("denim's twill lands at about a millimetre a wale, its slubs at their own size, whatever the piece's UV scale", () => {
     for (const scale of [0.25, 0.5, 1]) {
       const denim = dress({ body: piece({ scale }), mapId: 'denim-twill' })
       const uvMm = 1000 * scale
-      // 32 wales a colour tile; 8 a twill tile.
-      expect(uvMm / (denim.map!.repeat.x * 32)).toBeCloseTo(FABRIC_MAP_TILE_MM['denim-twill'] / 32, 1)
-      expect(uvMm / (denim.normalMap!.repeat.x * 8)).toBeCloseTo(1.4, 1)
+      // 64 slubs a colour tile; 64 wales a twill tile.
+      expect(uvMm / (denim.map!.repeat.x * 64)).toBeCloseTo(FABRIC_MAP_TILE_MM['denim-twill'] / 64, 1)
+      expect(uvMm / (denim.normalMap!.repeat.x * 64)).toBeCloseTo(1.4, 1)
       expect(denim.roughnessMap!.repeat.x).toBe(denim.map!.repeat.x)
     }
   })
