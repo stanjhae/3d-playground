@@ -117,7 +117,11 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
 
   await expect(colourTab).toHaveAttribute('aria-selected', 'true')
   const navy = page.getByRole('button', { name: 'Navy', exact: true })
-  await tabTo({ page, target: navy })
+  // The palette is one tab stop, on the colour in use; the arrow keys, Home and End move inside it.
+  await tabTo({ page, target: page.getByRole('grid').locator('button[tabindex="0"]') })
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.press('End')
+  await expect(navy).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(navy).toHaveAttribute('aria-pressed', 'true')
   // The 3D view's name follows the cloth.
