@@ -14,6 +14,11 @@
 //   details (`src/lib/fabric-detail.ts`: knit, twill, satin, canvas) leave it
 //   out; the detail is their relief.
 //
+// A colour map carries what shows between a yarn and a whole garment: slubs,
+// marl, flecks, the fade of denim. Its tile covers up to a hand's width of
+// cloth (`FABRIC_MAP_TILE_MM`), so those read with the garment in view; the
+// yarns themselves are the relief's job.
+//
 // Every map is computed from a formula in this file, so it is original to
 // this project and carries no third-party rights (docs/asset-rights.md). Each
 // tile repeats without a seam (every period divides SIZE) and stays at or
@@ -127,7 +132,7 @@ const woolNap = {
   shade: ({ x, y }) => {
     const heather = noise({ x, y, cells: 32, seed: 61 })
     const fleck = hash({ x, y, period: SIZE, seed: 63 }) > 0.985 ? 0.08 : 0
-    return 0.8 + (heather - 0.5) * 0.16 + (fbm({ x, y, cells: 8, seed: 65 }) - 0.5) * 0.08 + fleck
+    return 0.8 + (heather - 0.5) * 0.24 + (fbm({ x, y, cells: 8, seed: 65 }) - 0.5) * 0.12 + fleck
   },
   rough: ({ x, y }) => 0.9 + noise({ x, y, cells: 64, seed: 67 }) * 0.1,
 }
@@ -138,11 +143,11 @@ const woolNap = {
  */
 const denimTwill = {
   shade: ({ x, y }) => {
-    const wale = wrap(x + y) % 4
-    const weftShows = wale === 0 ? 1 : 0
-    const slub = noise({ x: x * 4, y, cellsX: 64, cellsY: 16, seed: 71 })
+    const weftShows = wrap(x + y) % 4 === 0 ? 1 : 0
+    // Ring-spun warp: streaks a yarn or two wide running down the cloth.
+    const slub = noise({ x, y, cellsX: 64, cellsY: 8, seed: 71 })
     const fade = fbm({ x, y, cells: 4, seed: 73 })
-    return 0.8 + weftShows * 0.06 + (slub - 0.5) * 0.12 + (fade - 0.5) * 0.1
+    return 0.79 + weftShows * 0.08 + (slub - 0.5) * 0.34 + (fade - 0.5) * 0.12
   },
   rough: ({ x, y }) => 0.92 + (wrap(x + y) % 4 === 0 ? 0.08 : 0) + (noise({ x, y, cells: 32, seed: 75 }) - 0.5) * 0.06,
 }
@@ -176,8 +181,9 @@ const linenSlub = {
     const warp = Math.sin((TAU * x) / period) * 0.5 + 0.5
     const weft = Math.sin((TAU * y) / period) * 0.5 + 0.5
     const yarn = over ? weft : warp
-    const slub = noise({ x: x * 4, y, cellsX: 32, cellsY: 8, seed: 11 }) * 0.6 + thread({ index: y, period, seed: 3 }) * 0.4
-    return 0.8 + yarn * 0.08 + (slub - 0.5) * 0.14
+    // Thick and thin yarns both ways: long streaks crossing.
+    const slub = noise({ x, y, cellsX: 8, cellsY: 64, seed: 11 }) * 0.6 + noise({ x, y, cellsX: 64, cellsY: 8, seed: 13 }) * 0.4
+    return 0.8 + yarn * 0.06 + (slub - 0.5) * 0.34
   },
   rough: ({ x, y }) => 0.9 + plainWeave({ x, y, period: 4 }).yarn * 0.06 + (thread({ index: y, period: 4, seed: 3 }) - 0.5) * 0.08,
 }
@@ -202,8 +208,9 @@ const jerseyKnit = {
     const loop = Math.abs(cx) / (column / 2)
     const v = ((y + Math.abs(cx) * 1.2) % row) / row
     const stitch = Math.sin(v * Math.PI)
-    const heather = noise({ x, y, cells: 32, seed: 9 })
-    return 0.78 + stitch * 0.12 * (1 - loop * 0.4) + (heather - 0.5) * 0.08
+    // Marl: mixed light and dark fibres, drawn out a little along the rows.
+    const heather = noise({ x, y, cellsX: 32, cellsY: 64, seed: 9 })
+    return 0.79 + stitch * 0.06 * (1 - loop * 0.4) + (heather - 0.5) * 0.2
   },
   rough: ({ x }) => 0.9 + Math.abs((x % 4) - 1.5) / 1.5 * 0.1,
 }
@@ -274,7 +281,7 @@ const corduroyWale = {
  * darker fibres (the "Donegal" nep).
  */
 function herringbone({ x, y }) {
-  const band = Math.floor(wrap(x) / 8) % 2 === 0 ? 1 : -1
+  const band = Math.floor(wrap(x) / 16) % 2 === 0 ? 1 : -1
   return Math.sin((TAU * (wrap(x) * band + wrap(y))) / 8)
 }
 
@@ -283,7 +290,7 @@ const tweedHerringbone = {
     const fleck = hash({ x: Math.floor(x / 2), y: Math.floor(y / 2), period: SIZE / 2, seed: 111 })
     const nep = fleck > 0.96 ? 0.2 : fleck < 0.04 ? -0.22 : 0
     const heather = noise({ x, y, cells: 32, seed: 113 })
-    return 0.72 + herringbone({ x, y }) * 0.035 + (heather - 0.5) * 0.14 + nep
+    return 0.72 + herringbone({ x, y }) * 0.09 + (heather - 0.5) * 0.14 + nep
   },
   rough: ({ x, y }) => 0.92 + noise({ x, y, cells: 64, seed: 115 }) * 0.08,
   height: ({ x, y }) => herringbone({ x, y }) * 0.6 + (noise({ x, y, cells: 32, seed: 117 }) - 0.5) * 0.5,
