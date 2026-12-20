@@ -8,6 +8,7 @@ import { cn } from '../../lib/cn'
 import type { LandingCtaSource } from '../../lib/landing-analytics'
 import { handOffLandingDesign } from '../../lib/landing-demo-store'
 import { buttonClass } from '../ui/Button'
+import { LANDING_DEMO } from '../../lib/studio-flags'
 
 export type LandingMode = 'static' | 'live'
 
@@ -66,7 +67,8 @@ export function CreateLink({
   const signedIn = useSessionStore((state) => state.status === 'signed-in')
   const onClick = () => {
     void track({ name: 'landing_cta_clicked', properties: { source } })
-    handOffLandingDesign()
+    // The hero sketch comes along, where the demo is on.
+    if (LANDING_DEMO) handOffLandingDesign()
   }
 
   // Signed out, the studio opens on Design with the starters first (beginner
