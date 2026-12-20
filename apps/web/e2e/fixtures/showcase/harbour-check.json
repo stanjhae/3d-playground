@@ -1,0 +1,73 @@
+{
+ "title": "Harbour Check",
+ "garment": "Bomber jacket",
+ "document": {
+  "base": {
+   "kind": "check",
+   "colors": [
+    "#2f4a6d",
+    "#f3efe6"
+   ],
+   "period": 0.08
+  },
+  "trims": {
+   "fittings": [
+    {
+     "w": 602,
+     "x": 0.5028,
+     "y": 0.4356,
+     "id": "zip-1",
+     "kind": "zip",
+     "color": "#5b6340",
+     "panel": "front"
+    }
+   ]
+  },
+  "panels": {
+   "back": {
+    "layers": [
+     {
+      "id": "word-906f9006-b4ad-4a6b-bd14-56608d942c3b",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.35,
+      "scale": 0.07,
+      "rotation": 0,
+      "content": "HARBOUR",
+      "face": "slab",
+      "color": "#f3efe6"
+     }
+    ]
+   },
+   "left": {
+    "layers": []
+   },
+   "front": {
+    "layers": [
+     {
+      "id": "mark-ba5c0558-e6a5-4f88-aaff-c29aede31c9c",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.66,
+      "y": 0.34,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_anchor",
+      "aspect": 1
+     }
+    ]
+   },
+   "right": {
+    "layers": []
+   }
+  },
+  "template": {
+   "id": "bomber",
+   "version": 1
+  },
+  "schemaVersion": 2
+ }
+}

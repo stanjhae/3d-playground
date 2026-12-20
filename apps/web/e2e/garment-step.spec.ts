@@ -52,6 +52,29 @@ test('a tile opens the studio with nothing saved until a real change, and My Stu
   expect(await cloudDesignCount({ page })).toBe(1)
 })
 
+test('the landing’s Start creating leads a signed-in designer to the garment tiles, and a guest to a tee to design on', async ({ page }) => {
+  test.setTimeout(120_000)
+  const start = page.getByRole('main').getByRole('link', { name: 'Start creating' }).first()
+
+  // Signed out: the studio at once, on Design.
+  await page.goto('/')
+  await start.click()
+  await expect(page).toHaveURL(/\/create\?.*step=design/)
+  await expect(page.getByRole('img', { name: /^3D preview: / })).toBeVisible({ timeout: 30_000 })
+
+  // Signed in: the new-design page, whose tile opens a draft with nothing saved.
+  const email = newEmail({ label: 'landing-start' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.goto('/')
+  await start.click()
+  await expect(page).toHaveURL(/\/studio\?new=true/)
+  await page.locator('[data-garment-tile="hoodie"]').click()
+  await expect(page).toHaveURL(/\/create\?.*garment=hoodie/)
+  await expect(page.getByRole('img', { name: /^3D preview: / })).toHaveAccessibleName(/hoodie/i, { timeout: 30_000 })
+  expect(await cloudDesignCount({ page })).toBe(0)
+})
+
 test('pockets and buttons go on a Pattern-mode design from Sewing pattern & pockets, and the pieces open and close', async ({ page }) => {
   test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
   test.setTimeout(240_000)

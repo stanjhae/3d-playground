@@ -1,0 +1,69 @@
+{
+ "title": "Varsity 26",
+ "garment": "Tee",
+ "document": {
+  "base": {
+   "kind": "solid",
+   "color": "#6b1d2a"
+  },
+  "panels": {
+   "back": {
+    "layers": [
+     {
+      "id": "word-fc1dc55a-b010-4906-87db-be1c5118fe92",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.5,
+      "scale": 0.07,
+      "rotation": 0,
+      "content": "26",
+      "face": "display",
+      "color": "#f3efe6"
+     }
+    ]
+   },
+   "left": {
+    "layers": []
+   },
+   "front": {
+    "layers": [
+     {
+      "id": "mark-2cc5c007-0607-40e4-8b8c-4248dab8d9d7",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.3,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_star-five",
+      "aspect": 1
+     },
+     {
+      "id": "word-854f9178-d15e-4a62-a741-4dde60f453ee",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.66,
+      "scale": 0.24,
+      "rotation": 0,
+      "content": "26",
+      "face": "display",
+      "color": "#f3efe6"
+     }
+    ]
+   },
+   "right": {
+    "layers": []
+   }
+  },
+  "template": {
+   "id": "tee-crew-short",
+   "version": 7
+  },
+  "schemaVersion": 2
+ }
+}

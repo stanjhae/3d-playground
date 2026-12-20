@@ -2,6 +2,7 @@ import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 
 import { HeroStage } from '../components/landing/HeroStage'
+import { LANDING_DEMO } from '../lib/studio-flags'
 import { LandingFooter } from '../components/landing/LandingFooter'
 import { LandingBody, LandingHeroSection } from '../components/landing/LandingSections'
 import { track, trackAssumption } from '../lib/assumption-events'
@@ -69,8 +70,11 @@ function LandingPage() {
     void trackAssumption({ name: 'viewed_demo' })
   }, [])
 
-  // What visitors do with the demo tee (`landing_demo_used`, docs/analytics.md).
-  useEffect(() => watchLandingDemo({ store: useLandingDemoStore, track: (event) => void track(event), base: landingDemoDocument }), [])
+  // What visitors do with the demo tee (`landing_demo_used`, docs/analytics.md), where it's on.
+  useEffect(() => {
+    if (!LANDING_DEMO) return
+    return watchLandingDemo({ store: useLandingDemoStore, track: (event) => void track(event), base: landingDemoDocument })
+  }, [])
 
   // In-page links glide to their section (header, hero, footer, menu).
   useEffect(() => {
@@ -102,7 +106,7 @@ function LandingPage() {
 
   return (
     <div className="flv min-h-dvh">
-      <LandingHeroSection mode="live" stage={<HeroStage />} intro={!hadStatic} />
+      <LandingHeroSection mode="live" stage={LANDING_DEMO ? <HeroStage /> : undefined} intro={!hadStatic} />
       <LandingBody mode="live" />
       <LandingFooter mode="live" />
     </div>

@@ -1,0 +1,66 @@
+{
+ "title": "Paisley Weekend",
+ "garment": "Shirt & skirt",
+ "document": {
+  "base": {
+   "kind": "solid",
+   "color": "#8a9a6b"
+  },
+  "panels": {
+   "back": {
+    "layers": []
+   },
+   "left": {
+    "layers": []
+   },
+   "front": {
+    "layers": [
+     {
+      "id": "mark-2ee58f8c-e8aa-4652-af9b-acf0c7aae5a5",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.35,
+      "y": 0.2,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_paisley",
+      "aspect": 1
+     },
+     {
+      "id": "mark-dabd97ec-9207-487b-a5a2-c5314c5b5f04",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.65,
+      "y": 0.2,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_paisley",
+      "aspect": 1
+     },
+     {
+      "id": "mark-edbe2ee2-a93b-4ee4-b660-8c7f37845847",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.36,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_paisley",
+      "aspect": 1
+     }
+    ]
+   },
+   "right": {
+    "layers": []
+   }
+  },
+  "template": {
+   "id": "mixed",
+   "version": 1
+  },
+  "schemaVersion": 2
+ }
+}

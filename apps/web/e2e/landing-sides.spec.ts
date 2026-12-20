@@ -7,6 +7,7 @@ import { LANDING_DEMO_SKIP, landingDemoOn } from './helpers'
  * The landing demo draws on the side it shows (founder review, 16 Nov):
  * pick Back and the ink lands on the back; pick Left and a graphic lands
  * on the wearer's left sleeve (render panel `right`); the caption follows.
+ * Only with the demo on (`VITE_FLP_LANDING_DEMO=true`).
  */
 
 // The Live Demo is off on beta and in the default run (client review, 17 Dec).
