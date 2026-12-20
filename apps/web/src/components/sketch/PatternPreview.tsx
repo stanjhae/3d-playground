@@ -46,7 +46,7 @@ export function PatternPreview({ pattern }: { pattern: CanonicalPattern }) {
         return (
           <g key={piece.id}>
             <path d={d} fill="#fdf1ee" stroke="#0b0d12" strokeWidth={6} strokeLinejoin="round" />
-            <text x={centre} y={layout.height + labelRoom - 10} textAnchor="middle" fontSize={64} fill="#5b6270" className="font-body">
+            <text x={centre} y={layout.height + labelRoom - 10} textAnchor="middle" fontSize={64} fill="var(--color-flv-muted)" className="font-body">
               {piece.label}
             </text>
           </g>

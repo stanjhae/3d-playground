@@ -28,6 +28,7 @@ const DEV_ONLY = /@dev-server/
 const TOUCH_SPECS = [
   'avatar-panel.spec.ts',
   'colour-palette.spec.ts',
+  'dark-theme.spec.ts',
   'hoodie-print.spec.ts',
   'landing-demo.spec.ts',
   'selection-frame.spec.ts',
