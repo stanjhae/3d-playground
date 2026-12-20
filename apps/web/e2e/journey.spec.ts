@@ -36,7 +36,6 @@ test('create → edit → save → publish → view signed out → unpublish →
   await chooseTool({ page, tool: 'Text' })
   await focusSide({ page, panel: 'Back' })
   await page.getByPlaceholder('Your text').fill('E2E')
-  await page.getByRole('button', { name: 'Tap to place', exact: true }).click()
   const back = await panelCanvas({ page, panel: 'Back' }).boundingBox()
   await page.mouse.click(back!.x + back!.width / 2, back!.y + back!.height / 3)
   await expectSaved({ page })
