@@ -1,29 +1,28 @@
 import { type Object3D, Vector3 } from 'three'
 
-import { type AvatarMeasurements, BASE_CHEST_CM, BASE_HEIGHT_CM } from './avatar-geometry'
+import { type ArmPose, type AvatarMeasurements, BASE_CHEST_CM, BASE_HEIGHT_CM, type LegPose } from './avatar-geometry'
+import { bodyKeyOf } from './avatar-body-key'
 import { styledBuild } from './avatar-display'
 import type { BodyMesh } from './cloth/body-field'
 import { createStyledFigure } from './styled-figure'
 
 /**
- * Bumped when the figures' models, pose or scaling change the skin cloth
- * rests on, so drapes stored on the old body are no longer looked up.
+ * The figure `AvatarBody` draws, as a plain mesh in the room's metres: posed,
+ * scaled, whole. Its key names the house pose a Pattern design is draped on;
+ * posed for a ready model (`armPose`, `legPose`) it is only measured against.
  */
-export const BODY_VERSION = 1
-
-/**
- * Names the body a drape was made on. Only what changes the skin counts:
- * the build's model, and how far it is stretched across and up (the styled
- * figures take nothing from the waist or the hips), so two presets alike in
- * those share a drape.
- */
-export function bodyKeyOf({ measurements }: { measurements: AvatarMeasurements }) {
-  return `b${BODY_VERSION}:${styledBuild(measurements.build)}:${measurements.height}x${measurements.chest}`
-}
-
-/** The figure `AvatarBody` draws, as a plain mesh in the room's metres: posed, scaled, whole. */
-export function avatarBodyMesh({ scene, measurements }: { scene: Object3D; measurements: AvatarMeasurements }): BodyMesh | null {
-  const { root, body } = createStyledFigure({ scene, build: styledBuild(measurements.build) })
+export function avatarBodyMesh({
+  scene,
+  measurements,
+  armPose,
+  legPose,
+}: {
+  scene: Object3D
+  measurements: AvatarMeasurements
+  armPose?: ArmPose
+  legPose?: LegPose
+}): BodyMesh | null {
+  const { root, body } = createStyledFigure({ scene, build: styledBuild(measurements.build), armPose, legPose })
 
   if (!body) {
     return null

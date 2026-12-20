@@ -9,9 +9,11 @@ const CLEARANCE = 0.025
 /** Half the drape body's chest depth plus `torsoWrap`'s clearance: where a front starts on it. */
 const STANDARD_FRONT = 0.17 * BODY_DEPTH.round.torso + 0.03
 
+const hipHung = (anchor: string) => anchor.startsWith('hip-') || anchor.startsWith('leg-')
+
 /** The height each anchor hangs from, on the base body. */
 function anchorHeight(anchor: string) {
-  if (anchor.startsWith('hip-') || anchor.startsWith('leg-')) {
+  if (hipHung(anchor)) {
     return BODY_LANDMARKS.hipY
   }
 
@@ -32,6 +34,25 @@ function chestDepth({ positions, scale }: BodyMesh) {
   return deep
 }
 
+/** The shoulder's top on the base male figure, metres: the height the pieces' own start suits. */
+const SHOULDER_TOP = 1.46
+/** A figure with higher shoulders starts its pieces this much clearer still: a strap's seam must land on top, not inside. */
+const SHOULDER_CLEAR = 0.02
+
+/** How much higher than the base a figure's shoulders are, metres, with room over them; 0 for one no higher. */
+function shoulderLift({ positions, scale }: BodyMesh) {
+  const [across, up] = scale
+  let top = 0
+
+  for (let o = 0; o < positions.length; o += 3) {
+    const x = Math.abs(positions[o]!)
+    if (x > 0.13 * across && x < 0.19 * across) top = Math.max(top, positions[o + 1]!)
+  }
+
+  const higher = top - SHOULDER_TOP * up
+  return higher > 0.005 ? higher + SHOULDER_CLEAR : 0
+}
+
 /**
  * A built cloth, its pieces moved from round the standard drape body to
  * round `body`. Only where they start: every rest length is the pattern's,
@@ -48,10 +69,12 @@ export function startOnBody({ built, pattern, body }: { built: BuiltCloth; patte
   const anchors = new Map(expandPieces({ pattern }).map((piece) => [piece.id, piece.place.anchor as string]))
   const deep = Math.max(1, (chestDepth(body) + CLEARANCE) / STANDARD_FRONT)
 
+  const raise = shoulderLift(body)
+
   for (let v = 0; v < built.pieceOf.length; v += 1) {
     const anchor = anchors.get(built.pieceIds[built.pieceOf[v]!]!) ?? 'front'
     const o = v * 3
-    const lift = anchorHeight(anchor) * (up - 1)
+    const lift = anchorHeight(anchor) * (up - 1) + (hipHung(anchor) ? 0 : raise)
     positions[o + 1] = positions[o + 1]! + lift
 
     if (holdY && Number.isFinite(holdY[v]!)) {

@@ -9,6 +9,7 @@ import { useAvatarDisplay } from '../../lib/avatar-display'
 import { atlasStamp, useAtlasBuild, waitForCurrentAtlas } from '../../lib/atlas-status'
 import { hashCanonicalDocument } from '../../lib/canonical-hash'
 import { PUBLISHED_STILL_PRESETS, captureAngleStills } from '../../lib/capture-still'
+import { DrapeNotReady } from '../../lib/pattern-drape-status'
 import { cn } from '../../lib/cn'
 import { garmentOfTemplate } from '../../lib/template-manifest'
 import { useCopyStatus } from '../../lib/copy-text'
@@ -82,6 +83,8 @@ function waitForShownArtwork() {
  * optional: one that can't be captured is left out, and the share page
  * falls back to the pictures it has. Leaves the figure shown when the plan
  * has it, as the colourway pictures are of the lead picture and its back.
+ * Throws `DrapeNotReady` for a Pattern design not yet draped on its figure:
+ * nothing is published rather than a look half draped or left out unsaid.
  */
 async function captureExtraPictures({
   plan,
@@ -586,8 +589,16 @@ export function CloudPublish() {
       setReviewing(false)
       await refreshStatus({ force: true })
     } catch (error) {
+      const lead = refresh ? 'The pictures could not be refreshed' : 'Not published'
+
+      // Cloth still moving, or a figure it couldn't be draped on: say so, and publish nothing.
+      if (error instanceof DrapeNotReady) {
+        setMessage(failureSentence({ lead, reason: error.message }))
+        return
+      }
+
       reportCaught(error)
-      setMessage(failureSentence({ lead: refresh ? 'The pictures could not be refreshed' : 'Not published', reason: 'Something went wrong. Try again.' }))
+      setMessage(failureSentence({ lead, reason: 'Something went wrong. Try again.' }))
     } finally {
       setProgress(null)
       setBusy((current) => (current === mode ? null : current))

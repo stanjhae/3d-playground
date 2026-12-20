@@ -75,6 +75,8 @@ export default function PatternGarment({
 
   const figure = useContext(FigureDrapeContext)
   const body = figure?.body ?? null
+  /** Which figure the cloth is for, said with every state so a photo waits for the right one; null on its own. */
+  const on = figure?.key ?? null
   // The figure's model is still loading: its drape can't start.
   const waiting = figure !== null && !body && !figure.failed
 
@@ -87,7 +89,7 @@ export default function PatternGarment({
     const show = (draped: DrapedMesh) => {
       // The pattern it was draped from, so its trims are dressed on the right cloth.
       setShown({ mesh: draped, pattern, scale: body?.scale ?? STANDARD_SCALE })
-      usePatternDrape.setState({ state: 'ready', progress: 1, body: body?.key ?? null })
+      usePatternDrape.setState({ state: 'ready', progress: 1, on })
     }
 
     void (async () => {
@@ -102,7 +104,7 @@ export default function PatternGarment({
 
       if (waiting) {
         if (live) {
-          usePatternDrape.setState({ state: 'draping', progress: 0 })
+          usePatternDrape.setState({ state: 'draping', progress: 0, on })
         }
 
         return
@@ -119,9 +121,9 @@ export default function PatternGarment({
         return
       }
 
-      if (cloudDesign && !body) {
-        usePatternDrape.setState({ state: 'draping', progress: 0 })
-        const stored = await fetchStoredMesh({ pattern, solverVersion: SOLVER_VERSION, engineVersion: DRAPE_ENGINE_VERSION })
+      if (cloudDesign) {
+        usePatternDrape.setState({ state: 'draping', progress: 0, on })
+        const stored = await fetchStoredMesh({ pattern, body: body?.key, solverVersion: SOLVER_VERSION, engineVersion: DRAPE_ENGINE_VERSION })
 
         if (!live) {
           return
@@ -135,13 +137,13 @@ export default function PatternGarment({
             return
           }
 
-          await drapes.remember({ pattern, mesh: baked })
+          await drapes.remember({ pattern, body, mesh: baked })
           show(baked)
           return
         }
       }
 
-      usePatternDrape.setState((state) => ({ state: 'draping', progress: 0, runs: state.runs + 1 }))
+      usePatternDrape.setState((state) => ({ state: 'draping', progress: 0, on, runs: state.runs + 1 }))
       const started = performance.now()
 
       try {
@@ -155,12 +157,12 @@ export default function PatternGarment({
         // How long it took here, for the browser's own timeline (and `figure-drape.spec.ts`).
         performance.measure('pattern-drape', { start: started, detail: { body: body?.key ?? null, settled: draped.settled } })
 
-        if (cloudDesign && !body) {
-          storeTimer = setTimeout(() => void storeMesh({ pattern, mesh: draped }), STORE_AFTER_MS)
+        if (cloudDesign) {
+          storeTimer = setTimeout(() => void storeMesh({ pattern, body: body?.key, mesh: draped }), STORE_AFTER_MS)
         }
       } catch (error) {
         if (live && !(error instanceof DrapeCancelled)) {
-          usePatternDrape.setState({ state: 'failed', progress: 0 })
+          usePatternDrape.setState({ state: 'failed', progress: 0, on })
         }
       }
     })()
@@ -172,9 +174,9 @@ export default function PatternGarment({
         clearTimeout(storeTimer)
       }
     }
-  }, [body, cloudDesign, patternKey, waiting])
+  }, [body, cloudDesign, on, patternKey, waiting])
 
-  useEffect(() => () => usePatternDrape.setState({ state: 'idle', progress: 0, body: null }), [])
+  useEffect(() => () => usePatternDrape.setState({ state: 'idle', progress: 0, on: null }), [])
 
   const panelUv = inkDocument.panelUv
   const scene = useMemo(() => {
@@ -248,7 +250,7 @@ export default function PatternGarment({
       <group ref={clothRef} onClick={editing ? onTap : undefined}>
         <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
       </group>
-      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain={STRAIN_MAP} linked={editing} /> : null}
+      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain={STRAIN_MAP && !figure} linked={editing} /> : null}
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} bands={bands} /> : null}
       {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
       {TRIMS && trimmed && sewing && trimPicked ? (

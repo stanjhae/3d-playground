@@ -6,12 +6,11 @@ import { FIGURE_DRAPE } from './figure-drape-flag.ts'
  * Shared by the studio scene and publishing, which photographs the figure
  * wearing it (published looks).
  *
- * A Pattern design only with `FIGURE_DRAPE`, which drapes it on the figure's
- * own body. Its stored drape is of the standard drape body
- * (`cloth/colliders.ts`): on a figure it was never draped on it read as a
- * stiff shell, its hem torn where the figure's body crossed it, the same on
- * every figure (beta audit, 10 Dec). Without the flag it is shown, shot and
- * published on its own (`PATTERN_FIGURE_NOTE`).
+ * A Pattern design is draped on the figure's own body (`FIGURE_DRAPE`): the
+ * standard drape (`cloth/colliders.ts`) on a figure it was never draped on
+ * read as a stiff shell, its hem torn where the figure's body crossed it, the
+ * same on every figure (beta audit, 10 Dec). With the flag off it is shown,
+ * shot and published on its own.
  */
 export function isTryOn({
   createStep,
@@ -31,8 +30,8 @@ export function isTryOn({
 
 /**
  * Whether this design can be worn on a figure at all, whatever is picked:
- * the tee, a garment with a real model, or (with `FIGURE_DRAPE`) a Pattern design. Where
- * it can't, the Avatar panel says so and offers no figure or size to pick
+ * the tee, a garment with a real model, or (unless `FIGURE_DRAPE` is off) a Pattern
+ * design. Where it can't, the Avatar panel says so and offers no figure or size to pick
  * (client on a 392 px phone, 19 Dec: picks that changed nothing); a figure
  * already saved with the design is kept.
  */
@@ -40,8 +39,8 @@ export function isTryOnAvailable({ garmentId, document }: { garmentId: string; d
   return document.pattern ? FIGURE_DRAPE : (garmentId === 'tee' || Boolean(document.modelFrame))
 }
 
-/** What the Avatar panel and the virtual shoot say for a Pattern design (`isTryOn`). */
-export const PATTERN_FIGURE_NOTE = 'Pattern designs are shown on their own for now: their drape is simulated on one standard body, not on each figure.'
+/** The Avatar panel's line for a Pattern design: what trying it on shows. */
+export const PATTERN_FIGURE_NOTE = 'Your pattern is draped on the figure you pick, at the size its pieces are cut.'
 
 /** The Avatar panel's first line where `isTryOnAvailable` is false: why there's no figure, and what still works. */
 export const TRY_ON_UNAVAILABLE_NOTE =

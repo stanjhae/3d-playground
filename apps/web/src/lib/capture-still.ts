@@ -1,4 +1,4 @@
-import { waitForDrape } from './pattern-drape-status'
+import { requireDrape } from './pattern-drape-status'
 import type {
   AngleCameraPreset,
   CameraPreset,
@@ -417,9 +417,9 @@ export async function captureAngleStills({
 }): Promise<string[]> {
   const stills: string[] = []
 
+  // Never photograph a pattern mid-drape (no wait when there is none): better no picture than half a garment.
+  await requireDrape()
   setCapturingAngles({ capturingAngles: true })
-  // Never photograph a pattern mid-drape (no wait when there is none).
-  await waitForDrape()
 
   try {
     for (const [index, cameraPreset] of presets.entries()) {

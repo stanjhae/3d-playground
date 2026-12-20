@@ -1,6 +1,8 @@
 import { CapsuleGeometry, CylinderGeometry, Matrix4, Mesh, Vector3 } from 'three'
 
 import { type ArmPose, type AvatarMeasurements, createProceduralAvatar, disposeAvatarGroup, type LegPose } from './avatar-geometry'
+import type { FitSize } from './fit-estimate'
+import { keepRoomLacking, wearTrueSize } from './true-size'
 
 /**
  * Try-on fit (founder: the tee didn't sit naturally on the mannequin).
@@ -249,25 +251,37 @@ function bandScale({ band, parts, outer, side }: { band: Band; parts: readonly F
   const turn = Math.round(ANGLE_SPREAD / ANGLE_STEP)
   const cache = new Map<string, number>()
 
-  return (t: number, angle: number) => {
-    const tKey = Math.round(t / BAND_STEP)
-    const aKey = angleKey(angle)
-    const cached = cache.get(`${tKey}:${aKey}`)
+  // The bins either side take a need whole, so reading between two never gives a point less than its own.
+  const past = (bins: number) => Math.max(0, Math.abs(bins) - 1)
+  const scaleOf = (tKey: number, aKey: number) => {
+    const key = `${tKey}:${aKey}`
+    const cached = cache.get(key)
     if (cached !== undefined) return cached
     let scale = 1
 
-    for (let offset = -reach; offset <= reach; offset += 1) {
-      for (let around = -turn; around <= turn; around += 1) {
+    for (let offset = -reach - 1; offset <= reach + 1; offset += 1) {
+      for (let around = -turn - 1; around <= turn + 1; around += 1) {
         const need = needs.get(`${tKey + offset}:${(((aKey + around) % angleBins) + angleBins) % angleBins}`)
         if (need !== undefined) {
-          const falloff = (1 - smoothstep(Math.abs(offset) / (reach + 1))) * (1 - smoothstep(Math.abs(around) / (turn + 1)))
+          const falloff = (1 - smoothstep(past(offset) / (reach + 1))) * (1 - smoothstep(past(around) / (turn + 1)))
           scale = Math.max(scale, 1 + (need - 1) * falloff)
         }
       }
     }
 
-    cache.set(`${tKey}:${aKey}`, scale)
+    cache.set(key, scale)
     return scale
+  }
+
+  // Read between the bins round and along, so the cloth turns smoothly: a step at each bin stood out as a row of pleats.
+  return (t: number, angle: number) => {
+    const [tAt, aAt] = [t / BAND_STEP, angle / ANGLE_STEP]
+    const [t0, a0] = [Math.floor(tAt), Math.floor(aAt)]
+    const [tShare, aShare] = [tAt - t0, aAt - a0]
+    const wrap = (a: number) => ((a % angleBins) + angleBins) % angleBins
+    const near = scaleOf(t0, wrap(a0)) * (1 - aShare) + scaleOf(t0, wrap(a0 + 1)) * aShare
+    const far = scaleOf(t0 + 1, wrap(a0)) * (1 - aShare) + scaleOf(t0 + 1, wrap(a0 + 1)) * aShare
+    return near * (1 - tShare) + far * tShare
   }
 }
 
@@ -307,17 +321,36 @@ const isSleeve = (name: string) => /sleeve/i.test(name)
  */
 export function fitGarment({
   measurements,
-  parts: given,
+  parts: modelled,
   lift = 0,
   armPose,
+  size,
+  legPose,
+  fitted,
+  ease = true,
 }: {
   measurements: AvatarMeasurements
   parts: readonly FitPart[]
+  /** Worn at its own size, this one (`wearTrueSize`); left out, the model is scaled with the figure. */
+  size?: FitSize
+  /** How the legs stand (`modelLegPose`), for a garment worn at its own size. */
+  legPose?: LegPose
+  /** Cut close through the bodice (`isFittedModel`). */
+  fitted?: boolean
+  /** False leaves the cloth as it is modelled round the body: a model that already clears every figure. */
+  ease?: boolean
   /** How the arms hang (`modelArmPose`): each sleeve eases round its own arm. */
   armPose?: ArmPose
   /** How far the parts' frame stands above the body's (`modelShoulderLift`); positions come back in the parts' frame. */
   lift?: number
 }) {
+  const sized = size ? wearTrueSize({ measurements, parts: modelled, size, lift, armPose, legPose, fitted }) : null
+  const given = sized ? modelled.map((part, index) => ({ name: part.name, positions: sized[index]! })) : modelled
+
+  if (!ease) {
+    return { positions: given.map((part) => copyOf(part.positions)), outer: given.map((part) => new Uint8Array(part.positions.length / 3)) }
+  }
+
   const parts = lift ? given.map((part) => ({ name: part.name, positions: raise(part.positions, -lift) })) : given
   const shapes = avatarFitShapes({ measurements, armPose })
   const torsoShapes = shapes.filter((shape) => TORSO_PARTS.has(shape.name))
@@ -414,7 +447,15 @@ export function fitGarment({
     })
   }
 
+  out.forEach((positions, part) => keepRoomLacking({ from: given[part]!.positions, to: positions }))
   return { positions: out, outer: outerByPart }
+}
+
+/** A copy of flat xyz positions, what it is short of with it. */
+function copyOf(positions: ArrayLike<number>) {
+  const copy = Float32Array.from(positions as ArrayLike<number>)
+  keepRoomLacking({ from: positions, to: copy })
+  return copy
 }
 
 /** A copy of flat xyz positions moved `by` up. */

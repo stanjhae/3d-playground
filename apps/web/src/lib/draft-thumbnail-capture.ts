@@ -81,7 +81,10 @@ export async function captureFrontThumbnail({
     return ''
   }
 
-  if ((await waitForDrape({ timeoutMs: 5_000 })) === 'timeout') {
+  const drape = await waitForDrape({ timeoutMs: 5_000 })
+
+  // The next save tries again.
+  if (drape === 'timeout' || drape === 'failed') {
     return ''
   }
 
