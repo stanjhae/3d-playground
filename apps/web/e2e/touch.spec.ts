@@ -1395,8 +1395,9 @@ async function oneFingerTurns({ page }: { page: Page }) {
 // Client, 19 Dec: with Draw remembered from an earlier visit, one finger never
 // turned the garment on the Garment step, nor in Draw with Rotate view on.
 // In Draw itself one finger still draws and two fingers turn (11 Dec).
-test('one finger turns the garment on the Garment step with Draw remembered, and in Draw with Rotate view on', async ({ page }) => {
-  test.setTimeout(150_000)
+// Two tests, each ending on its turn: the garment coasts after one, and on a
+// slow runner whatever followed (a second turn, a screenshot) waited on it (20 Dec).
+async function newTeeInDraw({ page }: { page: Page }) {
   const email = newEmail({ label: 'touch-one-finger-turn' })
   emails.push(email)
   await signIn({ page, email })
@@ -1405,16 +1406,22 @@ test('one finger turns the garment on the Garment step with Draw remembered, and
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Draw' })
   await expect(page).toHaveURL(/step=design/)
+}
+
+test('one finger turns the garment on the Garment step with Draw remembered', async ({ page }) => {
+  test.setTimeout(150_000)
+  await newTeeInDraw({ page })
 
   // To Garment: Draw is still the remembered tool.
   await openPanel({ page, name: 'Garment', tap: true })
   await expect(page).toHaveURL(/step=select/)
   await expect(page.locator(STUDIO_STAGE)).toBeVisible()
   expect(await oneFingerTurns({ page }), 'one finger turns the garment on Garment').toBe(true)
-  await page.screenshot({ path: test.info().outputPath('garment-step-turned.png') })
+})
 
-  // Back in Draw on the 3D garment, Rotate view on: one finger turns, and draws nothing.
-  await chooseTool({ page, tool: 'Draw' })
+test('one finger turns the garment in Draw with Rotate view on, and draws nothing', async ({ page }) => {
+  test.setTimeout(150_000)
+  await newTeeInDraw({ page })
   const garment = page.getByRole('radio', { name: '3D view' })
 
   if (await garment.isVisible()) {
@@ -1424,7 +1431,6 @@ test('one finger turns the garment on the Garment step with Draw remembered, and
   await page.getByRole('button', { name: 'Rotate view' }).tap()
   await expect(page.getByRole('button', { name: 'Rotate view' })).toHaveAttribute('aria-pressed', 'true')
   expect(await oneFingerTurns({ page }), 'one finger turns the garment with Rotate view on').toBe(true)
-  await page.screenshot({ path: test.info().outputPath('rotate-view-turned.png') })
   expect(await savedStrokes({ page })).toHaveLength(0)
 })
 
