@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createGarment } from './blank-design'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Parametric shape v1: a slider on the select step deforms the real tee,
@@ -113,19 +114,8 @@ test('moving a shape slider changes the render, saves the shape, and undoes', as
   expect(await changedShare({ page, before, after: reset })).toBeLessThan(0.002)
 })
 
-async function createGarment({ page, label, button }: { page: Page; label: RegExp; button: string | RegExp }) {
-  // The studio has no site header: from a design, leave it first.
-  if (new URL(page.url()).pathname === '/create') {
-    await page.getByRole('link', { name: 'Back to My Studio' }).click()
-  }
-
-  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: label }).click({ timeout: 20_000 })
-  await page.getByRole('button', { name: button }).click({ timeout: 20_000 })
-  await expectSaved({ page })
-  const url = new URL(page.url())
-  url.searchParams.set('step', 'select')
-  await page.goto(url.toString())
+async function openGarment({ page, garment }: { page: Page; garment: string }) {
+  await createGarment({ page, garment })
   await expectSaved({ page })
 }
 
@@ -136,7 +126,7 @@ test('the hoodie and the trousers have their own sliders, which change the rende
   await signIn({ page, email })
 
   // The hoodie: sleeves, length and width; its hood leaves no neckline slider.
-  await createGarment({ page, label: /Hoodie/, button: 'Create a hoodie' })
+  await openGarment({ page, garment: 'hoodie' })
   let rail = page.getByTestId('shape-rail')
   await expect(rail).toBeVisible()
   await expect(rail.getByRole('slider')).toHaveCount(3)
@@ -155,7 +145,7 @@ test('the hoodie and the trousers have their own sliders, which change the rende
   })
 
   // Trousers: each leg and the waist; mirrored legs move together.
-  await createGarment({ page, label: /^Trousers/, button: 'Create a pair of trousers' })
+  await openGarment({ page, garment: 'trousers' })
   rail = page.getByTestId('shape-rail')
   await expect(rail).toBeVisible()
   await expect(rail.getByRole('checkbox', { name: 'Mirror legs' })).toBeChecked()
@@ -180,13 +170,13 @@ test('the hoodie and the trousers have their own sliders, which change the rende
  * changes the render and saves.
  */
 const LATER = [
-  { label: /^Slip/, button: 'Create a slip', sliders: ['Length', 'Width', 'Hem flare'], move: ['Length', '-0.4'], saved: { bodyLength: -0.4, bodyWidth: 0, hemFlare: 0 } },
-  { label: /^Overall dress/, button: 'Create an overall dress', sliders: ['Length', 'Width', 'Hem flare'], move: ['Hem flare', '0.45'], saved: { bodyLength: 0, bodyWidth: 0, hemFlare: 0.45 } },
-  { label: /^Gown/, button: 'Create a gown', sliders: ['Length', 'Width', 'Hem flare'], move: ['Length', '-0.5'], saved: { bodyLength: -0.5, bodyWidth: 0, hemFlare: 0 } },
-  { label: /^Zip jacket/, button: 'Create a zip jacket', sliders: ['Sleeves', 'Length', 'Width'], move: ['Sleeves', '-0.5'], saved: { leftSleeveLength: -0.5, rightSleeveLength: -0.5, bodyLength: 0, bodyWidth: 0 } },
-  { label: /^Shorts suit/, button: 'Create a shorts suit', sliders: ['Sleeves', 'Shorts length', 'Width'], move: ['Shorts length', '1'], saved: { leftSleeveLength: 0, rightSleeveLength: 0, bodyLength: 1, bodyWidth: 0 } },
-  { label: /^Trouser suit/, button: 'Create a trouser suit', sliders: ['Sleeves', 'Trouser length', 'Width'], move: ['Trouser length', '-0.7'], saved: { leftSleeveLength: 0, rightSleeveLength: 0, bodyLength: -0.7, bodyWidth: 0 } },
-  { label: /^Shirt & skirt/, button: 'Create a shirt & skirt', sliders: ['Sleeves', 'Skirt length', 'Width'], move: ['Sleeves', '-0.6'], saved: { leftSleeveLength: -0.6, rightSleeveLength: -0.6, bodyLength: 0, bodyWidth: 0 } },
+  { garment: 'slip', sliders: ['Length', 'Width', 'Hem flare'], move: ['Length', '-0.4'], saved: { bodyLength: -0.4, bodyWidth: 0, hemFlare: 0 } },
+  { garment: 'overall', sliders: ['Length', 'Width', 'Hem flare'], move: ['Hem flare', '0.45'], saved: { bodyLength: 0, bodyWidth: 0, hemFlare: 0.45 } },
+  { garment: 'gown', sliders: ['Length', 'Width', 'Hem flare'], move: ['Length', '-0.5'], saved: { bodyLength: -0.5, bodyWidth: 0, hemFlare: 0 } },
+  { garment: 'coat', sliders: ['Sleeves', 'Length', 'Width'], move: ['Sleeves', '-0.5'], saved: { leftSleeveLength: -0.5, rightSleeveLength: -0.5, bodyLength: 0, bodyWidth: 0 } },
+  { garment: 'suit', sliders: ['Sleeves', 'Shorts length', 'Width'], move: ['Shorts length', '1'], saved: { leftSleeveLength: 0, rightSleeveLength: 0, bodyLength: 1, bodyWidth: 0 } },
+  { garment: 'tailored', sliders: ['Sleeves', 'Trouser length', 'Width'], move: ['Trouser length', '-0.7'], saved: { leftSleeveLength: 0, rightSleeveLength: 0, bodyLength: -0.7, bodyWidth: 0 } },
+  { garment: 'mixed', sliders: ['Sleeves', 'Skirt length', 'Width'], move: ['Sleeves', '-0.6'], saved: { leftSleeveLength: -0.6, rightSleeveLength: -0.6, bodyLength: 0, bodyWidth: 0 } },
 ] as const
 
 test('the slip, overall dress, gown, coat, suits and shirt & skirt have their own sliders, which change the render and save', async ({ page }) => {
@@ -196,7 +186,7 @@ test('the slip, overall dress, gown, coat, suits and shirt & skirt have their ow
   await signIn({ page, email })
 
   for (const garment of LATER) {
-    await createGarment({ page, label: garment.label, button: garment.button })
+    await openGarment({ page, garment: garment.garment })
     const rail = page.getByTestId('shape-rail')
     await expect(rail).toBeVisible()
     await expect(rail.getByRole('slider')).toHaveCount(garment.sliders.length)
@@ -313,7 +303,7 @@ test('evidence: every garment as made and at its limits', async ({ page }) => {
   const only = process.env.SHAPE_EVIDENCE === '1' ? null : process.env.SHAPE_EVIDENCE!.split(',')
 
   for (const garment of EVIDENCE.filter((entry) => !only || only.includes(entry.file))) {
-    await createGarment({ page, label: garment.label, button: garment.button })
+    await openGarment({ page, garment: garment.garment })
     const rail = page.getByTestId('shape-rail')
     await expect(rail).toBeVisible()
     await sceneShot({ page, path: `../../docs/evidence/shape-${garment.file}-made.png` })

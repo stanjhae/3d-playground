@@ -8,7 +8,8 @@ import { loadEnv } from 'vite'
 import { listFilesUnder, removeFiles } from '../src/lib/flp-api/storage-tree.mjs'
 import { TERMS_VERSION } from '../src/lib/terms.ts'
 import { currentTemplateFor } from '../src/lib/template-manifest.ts'
-import { PATTERNS_STEP, STUDIO_ENTRIES, type StudioEntryFlags, type StudioEntryId, studioEntries } from '../src/lib/studio-entries.ts'
+import { STUDIO_ENTRIES, type StudioEntryFlags, type StudioEntryId, studioEntries, PATTERNS_STEP } from '../src/lib/studio-entries.ts'
+import { createGarment } from './blank-design'
 
 /** Shared steps for the journey suites (Q04 #189). */
 
@@ -247,11 +248,11 @@ const TOOL_ENTRY: Record<ToolName, StudioEntryId> = {
 }
 
 /**
- * "Create a T-shirt" in My Studio. A new design opens on Garment with no
- * tool picked (client photo 3, 11 Dec); most specs go on to design, so this
- * picks `tool` (Draw by default) as a designer would. `tool: null` stays on
- * Garment. My Studio's button still makes the cloud design at once; a
- * garment tile's start is `startDesign`.
+ * A blank saved T-shirt, made through the API (`blank-design.ts`) since My
+ * Studio lost its "Create a T-shirt" button. A new design opens on Garment
+ * with no tool picked (client photo 3, 11 Dec); most specs go on to design,
+ * so this picks `tool` (Draw by default) as a designer would. `tool: null`
+ * stays on Garment. A garment tile's start is `startDesign`.
  */
 export async function createTee({
   page,
@@ -260,8 +261,7 @@ export async function createTee({
   page: Page
   tool?: ToolName | null
 }) {
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+  await createGarment({ page, garment: 'tee' })
 
   if (tool) {
     await chooseTool({ page, tool })

@@ -1,8 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
-import { Link } from '@tanstack/react-router'
-
-import { ComingSoonBadge } from '../ui/ComingSoonBadge'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { cn } from '../../lib/cn'
 import type { GarmentId } from '../../lib/design-schema'
@@ -14,7 +11,6 @@ import { garmentCanPaint, garmentPanels, getGarment, printAreas } from '../../li
 import {
   garmentCategory,
   listGarmentsByCategory,
-  listPlannedGarments,
   LOCKED_GARMENT_NOTE,
   pickerCategories,
   sampleSizeMeasurements,
@@ -31,9 +27,10 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 import { RadioGroup } from '../ui/RadioGroup'
-import { GarmentPicture, PlannedGlyph } from '../ui/GarmentGlyph'
+import { useStudioWide } from '../../lib/viewport'
+import { buttonClass } from '../ui/Button'
+import { GarmentPicture } from '../ui/GarmentGlyph'
 import { BETA_NOTE } from '../ui/BetaBadge'
-import { GarmentActions } from './GarmentActions'
 import { ToolIntro } from './StudioGuide'
 
 /** Each garment's own fit (expert audit P1-8); none for a garment without one named. */
@@ -50,14 +47,6 @@ function withArticle({ noun }: { noun: string }) {
   return `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`
 }
 
-function NewDesignLink() {
-  return (
-    <Link to="/studio" search={{ new: true }} className="inline-flex min-h-11 items-center font-body text-sm text-flv-ink underline underline-offset-4 hover:text-flv-accent">
-      Start a new design
-    </Link>
-  )
-}
-
 /** What a garment is made of, as the details say it. */
 function garmentSummary({ garmentId, canPaint }: { garmentId: GarmentId; canPaint: boolean }) {
   if (!canPaint) {
@@ -67,6 +56,64 @@ function garmentSummary({ garmentId, canPaint }: { garmentId: GarmentId; canPain
   return garmentId === 'tee'
     ? 'A crew-neck, short-sleeve tee with four print areas: front, back and both sleeves.'
     : `${garmentPanels({ garmentId }).length} print areas: ${printAreas({ garmentId })}.`
+}
+
+/** The garment being designed: its picture, its name and what it is made of. */
+function ChosenGarment({ garmentId }: { garmentId: GarmentId }) {
+  const garment = getGarment({ garmentId })
+
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex shrink-0 justify-center rounded-xl bg-flv-soft p-2 text-flv-ink">
+        <GarmentPicture garmentId={garmentId} size="lg" />
+      </span>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="font-display text-lg font-extrabold text-flv-ink">
+          {[garment.longLabel ?? garment.label, fitLabel({ garmentId })].filter(Boolean).join(' / ')}
+        </p>
+        <p className={chromeMutedClass()}>{garmentSummary({ garmentId, canPaint: garmentCanPaint({ garmentId }) })}</p>
+      </div>
+    </div>
+  )
+}
+
+/** The gallery on a phone, over the studio: picking a garment, Close and Escape all leave it. */
+function GarmentDialog({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    const node = dialog.current
+
+    if (open && node && !node.open) {
+      node.showModal()
+    } else if (!open && node?.open) {
+      node.close()
+    }
+  }, [open])
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      className="mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-flv-line bg-flv-paper p-4 text-flv-ink backdrop:bg-black/40"
+    >
+      {open ? (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={titleId} className={panelTitleClass()}>
+              Change garment
+            </h2>
+            <button type="button" className={buttonClass({ variant: 'quiet' })} onClick={onClose}>
+              Close
+            </button>
+          </div>
+          {children}
+        </div>
+      ) : null}
+    </dialog>
+  )
 }
 
 export function SilhouetteSwitch({
@@ -92,40 +139,26 @@ export function SilhouetteSwitch({
   useEffect(() => {
     setCategory(garmentCategory({ garmentId: current }))
   }, [current])
+  const wide = useStudioWide()
+  const [choosing, setChoosing] = useState(false)
   const [sampleSize, setSampleSize] = useState<SampleSizeId>('L')
   const garments = listGarmentsByCategory({ category })
-  const planned = listPlannedGarments({ category })
   // Only categories with a garment to pick: Coming soon pieces alone are a dead end.
   const categories = pickerCategories()
   // The details are always the garment you're on, whichever category is shown.
   const selected = getGarment({ garmentId: current })
 
   // A saved design keeps its garment: no gallery of tiles it can't pick
-  // (client photo 4, 11 Dec), only the garment it is, its details and one
-  // quiet way to start another.
+  // (client photo 4, 11 Dec), only the garment it is and its details.
   if (locked) {
-    const garment = getGarment({ garmentId: current })
     return (
       <div className={railFrameClass()} data-testid="garment-chosen">
         <h2 className={panelTitleClass()}>Garment</h2>
         <ToolIntro tool="garment" />
-        <div className="flex items-center gap-3">
-          <span className="flex shrink-0 justify-center rounded-xl bg-flv-soft p-2 text-flv-ink">
-            <GarmentPicture garmentId={current} size="lg" />
-          </span>
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="font-display text-lg font-extrabold text-flv-ink">
-              {[garment.longLabel ?? garment.label, fitLabel({ garmentId: current })].filter(Boolean).join(' / ')}
-            </p>
-            <p className={chromeMutedClass()}>{garmentSummary({ garmentId: current, canPaint })}</p>
-          </div>
-        </div>
-        {/* Under the garment (client mockup, 15 Dec): its sketch and its pattern, where they apply. */}
-        <GarmentActions />
+        <ChosenGarment garmentId={current} />
         <p role="note" className="font-body text-sm text-flv-ink">
-          This design is {withArticle({ noun: garment.label.toLowerCase() })}. {LOCKED_GARMENT_NOTE}
+          This design is {withArticle({ noun: selected.label.toLowerCase() })}. {LOCKED_GARMENT_NOTE}
         </p>
-        <NewDesignLink />
         <p className="rounded-lg bg-flv-line/40 px-3 py-2 font-body text-xs text-flv-muted" data-beta-note>
           {BETA_NOTE}
         </p>
@@ -133,10 +166,8 @@ export function SilhouetteSwitch({
     )
   }
 
-  return (
-    <div className="flex w-full max-w-full flex-col gap-3">
-      <h2 className={panelTitleClass()}>Garment</h2>
-        <ToolIntro tool="garment" />
+  const gallery = (
+    <>
       <div className="flex flex-wrap gap-2">
         {categories.map((entry) => (
           <button
@@ -168,6 +199,7 @@ export function SilhouetteSwitch({
               onClick={() => {
                 setGarmentId({ garmentId: garment.id })
                 setCategory(garmentCategory({ garmentId: garment.id }))
+                setChoosing(false)
               }}
               className={cn(choiceClass({ selected: isCurrent, shape: 'tile', padded: false }), 'relative flex min-h-28 w-full flex-col items-center justify-center gap-1.5 px-2 py-2')}
             >
@@ -184,26 +216,32 @@ export function SilhouetteSwitch({
             </button>
           )
         })}
-        {planned.map((piece) => (
-          <button
-            key={piece.id}
-            type="button"
-            disabled
-            aria-label={`${piece.label}, coming soon`}
-            data-planned-garment={piece.id}
-            className={cn(
-              'relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-flv-line px-3 py-3 text-flv-muted',
-              chromeTextClass(),
-            )}
-          >
-            <span className="opacity-60">
-              <PlannedGlyph id={piece.id} />
-            </span>
-            <span className="opacity-60">{piece.label}</span>
-            <ComingSoonBadge />
-          </button>
-        ))}
       </nav>
+    </>
+  )
+
+  // A phone shows the one garment, not the gallery over it (client review, 17 Dec); the gallery opens on asking.
+  if (!wide) {
+    return (
+      <div className={railFrameClass()} data-testid="garment-chosen">
+        <h2 className={panelTitleClass()}>Garment</h2>
+        <ToolIntro tool="garment" />
+        <ChosenGarment garmentId={current} />
+        <button type="button" aria-haspopup="dialog" className={buttonClass({ variant: 'secondary', wide: true })} onClick={() => setChoosing(true)}>
+          Change garment
+        </button>
+        <GarmentDialog open={choosing} onClose={() => setChoosing(false)}>
+          {gallery}
+        </GarmentDialog>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex w-full max-w-full flex-col gap-3">
+      <h2 className={panelTitleClass()}>Garment</h2>
+      <ToolIntro tool="garment" />
+      {gallery}
       {selected ? (
         <aside className={railFrameClass()}>
           <p className={chromeKickerClass()}>{FLV_COPY.selectDetails}</p>
@@ -254,7 +292,6 @@ export function SilhouetteSwitch({
           ) : null}
         </aside>
       ) : null}
-      <GarmentActions />
     </div>
   )
 }

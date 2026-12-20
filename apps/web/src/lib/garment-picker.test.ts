@@ -8,36 +8,19 @@ import {
   groupByCategory,
   inPickerOrder,
   listGarmentsByCategory,
-  listPlannedGarments,
   LOCKED_GARMENT_NOTE,
-  PLANNED_GARMENTS,
   pickerCategories,
 } from './landing-demo'
 
 describe('garment picker', () => {
   test('Accessories has no garment yet, so the picker leaves it out rather than open on nothing (beta audit, 6 Dec)', () => {
     expect(listGarmentsByCategory({ category: 'accessories' })).toEqual([])
-    expect(listPlannedGarments({ category: 'accessories' }).map((piece) => piece.label)).toEqual(['Cap', 'Tote bag', 'Beanie'])
     expect(pickerCategories().map((entry) => entry.id)).toEqual(['tops', 'dresses', 'bottoms', 'suits', 'outerwear'])
   })
 
   test('every category the picker offers has a garment to pick', () => {
     for (const entry of pickerCategories()) {
       expect(listGarmentsByCategory({ category: entry.id }).length, entry.id).toBeGreaterThan(0)
-    }
-  })
-
-  test('planned pieces are never garments, so nothing can pick, save or vote on them', () => {
-    for (const piece of PLANNED_GARMENTS) {
-      expect((GARMENT_IDS as readonly string[]).includes(piece.id), piece.id).toBe(false)
-    }
-  })
-
-  test('a category with a built garment lists no planned pieces', () => {
-    for (const entry of GARMENT_CATEGORIES) {
-      if (listGarmentsByCategory({ category: entry.id }).length > 0) {
-        expect(listPlannedGarments({ category: entry.id }), entry.id).toEqual([])
-      }
     }
   })
 

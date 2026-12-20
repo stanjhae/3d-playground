@@ -52,9 +52,13 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
   emails.push(email)
   await signInByKeyboard({ page, email })
 
-  await tabTo({ page, target: page.getByRole('button', { name: 'Create a T-shirt' }) })
+  await tabTo({ page, target: page.getByRole('link', { name: 'Create a design' }) })
   await page.keyboard.press('Enter')
-  await expectSaved({ page })
+  await tabTo({ page, target: page.locator('[data-garment-tile="tee"]') })
+  await page.keyboard.press('Enter')
+  // A draft: the first change below makes it a design in the account.
+  await expect(page).toHaveURL(/\/create\?.*garment=tee/)
+  await expect(page.locator('[data-studio-part="tools"]')).toBeVisible({ timeout: 30_000 })
 
   // Text: the tools are one radio group; arrows choose within it.
   await tabTo({ page, target: page.getByRole('radio', { name: 'Draw', exact: true }) })
