@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, test } from 'vitest'
 
 import type { TextLayer } from './design-document'
 import { useEditorStore } from './editor-store'
-import { insideShape, moveWordTo, sideInView, tapMovesWord } from './word-tap'
+import { usePanelShapes } from './panel-shape'
+import { insideShape, moveWordTo, onSide, sideInView, tapMovesWord } from './word-tap'
 
 const store = () => useEditorStore.getState()
 const word = ({ id }: { id: string }) => store().document.layers.find((layer): layer is TextLayer => layer.id === id && layer.kind === 'text')!
@@ -65,4 +66,22 @@ test('a point beside the shirt’s shape on a flat side is off it', () => {
   expect(insideShape({ triangles, x: 0.7, y: 0.3 })).toBe(true)
   expect(insideShape({ triangles, x: 0.3, y: 0.7 })).toBe(true)
   expect(insideShape({ triangles, x: 0.05, y: 0.05 })).toBe(false)
+})
+
+test('a tap on a flat side is checked against the shape that side draws', () => {
+  const square = [0.2, 0.2, 0.8, 0.2, 0.8, 0.8, 0.2, 0.2, 0.8, 0.8, 0.2, 0.8]
+  const document = { modelSrc: '/models/word-tap.glb' }
+  const at = ({ x, panel = 'front' as const }: { x: number; panel?: 'front' | 'back' }) => onSide({ document, panel, x, y: 0.5 })
+  usePanelShapes.setState({ entries: {}, failed: null })
+  expect(at({ x: 0.05 }), 'still loading').toBe(true)
+
+  // Another garment's shape says nothing about this one.
+  usePanelShapes.getState().setShapes({ src: '/models/other.glb', shapes: { front: square }, source: 'traced' })
+  expect(at({ x: 0.05 }), 'another garment').toBe(true)
+
+  usePanelShapes.getState().setShapes({ src: document.modelSrc, shapes: { front: square }, source: 'stored' })
+  expect(at({ x: 0.5 })).toBe(true)
+  expect(at({ x: 0.05 }), 'beside the shirt').toBe(false)
+  expect(at({ x: 0.5, panel: 'back' }), 'a side nothing prints on').toBe(false)
+  usePanelShapes.setState({ entries: {}, failed: null })
 })

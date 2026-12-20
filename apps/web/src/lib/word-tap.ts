@@ -3,6 +3,7 @@ import { useEditorStore } from './editor-store'
 import { garmentPanels } from './garments'
 import { hitPlaceableLayer, layerVoice, selectedTextLayer } from './layer-hit'
 import { usePanelShapes } from './panel-shape'
+import { sideShapeKey, sideShapeOf } from './side-shapes'
 import { announce, useStudioAnnouncer } from './studio-announcer'
 import { placementMiss } from './surface-gesture'
 
@@ -62,12 +63,18 @@ export function garmentPointAt({ target, clientX, clientY }: { target: EventTarg
   }
 
   // Beside the shirt's shape is not the shirt: a tap there lets go of the word, as it always did.
-  const { src, shapes } = usePanelShapes.getState()
-  const shape = src && src === useEditorStore.getState().document.modelSrc ? shapes[panel] : undefined
-  return shape?.length && !insideShape({ triangles: shape, x, y }) ? null : { panel, x, y }
+  return onSide({ document: useEditorStore.getState().document, panel, x, y }) ? { panel, x, y } : null
 }
 
-/** Whether a point is on a side's printable shape (`usePanelShapes`: corners of triangles, y up). */
+/** Whether a point of a flat side is on the garment, as the side draws it (`side-shapes.ts`). A shape still loading turns nothing away. */
+export function onSide({ document, panel, x, y }: Point & { document: Pick<DesignDocument, 'modelSrc' | 'pattern'> }) {
+  const src = sideShapeKey({ document })
+  const { entries, failed } = usePanelShapes.getState()
+  const { state, triangles } = sideShapeOf({ src, entry: entries[src], failed: failed === src, panel })
+  return triangles ? insideShape({ triangles, x, y }) : state !== 'empty'
+}
+
+/** Whether a point is on a side's printable shape (corners of triangles, y up). */
 export function insideShape({ triangles, x, y }: { triangles: readonly number[]; x: number; y: number }) {
   for (let at = 0; at + 5 < triangles.length; at += 6) {
     const [ax, ay, bx, by, cx, cy] = triangles.slice(at, at + 6) as [number, number, number, number, number, number]
