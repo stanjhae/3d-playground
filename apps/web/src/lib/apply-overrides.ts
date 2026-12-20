@@ -14,6 +14,7 @@ import {
 } from 'three'
 
 import type { MaterialOverride } from './design-schema'
+import { CLOTH_EDGE_DEFINE } from './apply-ink'
 import { detailNormalMapAt, resolveDetail, type SurfaceChoice } from './fabric-detail'
 import { customMapKey, fabricMapTileMm, surfaceMapKey } from './fabric-maps'
 import { DEFAULT_FABRIC_UV_MM, measureFabricUvMm, physicalRepeat } from './fabric-scale'
@@ -242,6 +243,9 @@ function customMapsFor({ override, maps }: { override: MaterialOverride; maps?: 
   return complete ? loaded : undefined
 }
 
+/** The finish the Surface "Satin weave" lays on a cloth that isn't silk or satin. */
+const SATIN_SURFACE = { roughness: 0.48, ior: 1.8, anisotropy: 0.7, anisotropyRotation: Math.PI / 2 }
+
 function applyOverrideToMaterial({
   material,
   override,
@@ -290,6 +294,7 @@ function applyOverrideToMaterial({
   // coat (chiffon, leather): a scan says neither, so it is opaque, coated
   // only if it says so itself, even while the preset draws for it.
   const imported = override.custom !== undefined
+  const look = imported ? undefined : fabric
   const sheen = override.sheen ?? fabric?.sheen
   const clearcoat = imported ? (override.clearcoat ?? 0) : (override.clearcoat ?? fabric?.clearcoat)
   const opacity = imported ? 1 : (override.opacity ?? fabric?.opacity)
@@ -297,7 +302,8 @@ function applyOverrideToMaterial({
   if (sheen !== undefined) {
     nextMaterial.sheen = sheen
     nextMaterial.sheenRoughness = override.sheenRoughness ?? fabric?.sheenRoughness ?? 0.3
-    nextMaterial.sheenColor = new Color(override.sheenColor ?? fabric?.sheenColor ?? '#ffffff')
+    // Part of the halo is the cloth's own colour: white fibres over a dark cloth read as dust.
+    nextMaterial.sheenColor = new Color(override.sheenColor ?? fabric?.sheenColor ?? '#ffffff').lerp(nextMaterial.color, look?.sheenTint ?? 0)
   } else {
     nextMaterial.sheen = 0
   }
@@ -307,6 +313,26 @@ function applyOverrideToMaterial({
     nextMaterial.clearcoatRoughness = override.clearcoatRoughness ?? fabric?.clearcoatRoughness ?? 0.4
   } else {
     nextMaterial.clearcoat = 0
+  }
+
+  // What the saved design never carries, since it follows from the cloth: the preset's look (`fabric-look.ts`).
+  nextMaterial.specularIntensity = look?.specularIntensity ?? 1
+  nextMaterial.ior = look?.ior ?? 1.5
+  nextMaterial.anisotropy = look?.anisotropy ?? 0
+  nextMaterial.anisotropyRotation = look?.anisotropyRotation ?? 0
+
+  if (look?.edge) {
+    nextMaterial.defines = { ...nextMaterial.defines, [CLOTH_EDGE_DEFINE]: look.edge.toFixed(2) }
+  }
+
+  // A satin weave is known by its gloss, not its relief: picked as the
+  // Surface of another cloth, it brings some.
+  if (surface === 'satin' && fabric?.detailId !== 'satin') {
+    nextMaterial.roughness *= SATIN_SURFACE.roughness
+    nextMaterial.specularIntensity = 1
+    nextMaterial.ior = SATIN_SURFACE.ior
+    nextMaterial.anisotropy = SATIN_SURFACE.anisotropy
+    nextMaterial.anisotropyRotation = SATIN_SURFACE.anisotropyRotation
   }
 
   // Every map at the cloth's real size on this piece (expert audit P1-5).
@@ -356,8 +382,10 @@ function applyOverrideToMaterial({
 
   sealClothMaterial({ material: nextMaterial })
 
-  // Sheer cloth (chiffon) is the one cloth drawn see-through. Its layers all
-  // blend, so none hides another; every other cloth stays sealed.
+  // Sheer cloth (chiffon, organza) is the one cloth drawn see-through: the
+  // seal above is for every other. Double-sided and transparent, three.js
+  // draws its inside first and its outside over it, and `sheer-depth.ts`
+  // keeps that to one layer of each.
   if (opacity !== undefined && opacity < 1) {
     nextMaterial.transparent = true
     nextMaterial.opacity = opacity
