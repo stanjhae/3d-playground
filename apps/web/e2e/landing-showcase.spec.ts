@@ -125,12 +125,17 @@ const RECIPES: Record<string, { garment: string; steps: Step[] }> = {
   },
 }
 
-/** A new design of `garment` (the gallery's name), open in the studio. */
-async function newDesign({ page, garment, title }: { page: Page; garment: string; title: string }) {
+/** A draft of `garment` (the gallery's name), open in the studio. */
+async function newDesign({ page, garment }: { page: Page; garment: string }) {
   const { id } = GARMENTS.find(({ label }) => label === garment)!
   // Its tile, not a blank document, so it has the trims the garment starts with. Saved on its first change.
   await tapTile({ page, garment: id })
   await expect(scene(page)).toBeVisible({ timeout: 60_000 })
+}
+
+/** Names the open design, which a draft can't be until its first change has saved it. */
+async function nameDesign({ page, title }: { page: Page; title: string }) {
+  await expect(page).toHaveURL(/\/create\?.*cloud=[0-9a-f-]+/, { timeout: 30_000 })
   const name = page.getByRole('textbox', { name: 'Design name' })
   await name.fill(title)
   await name.press('Enter')
@@ -187,7 +192,7 @@ test.describe('authoring and publishing', () => {
 
       for (const design of SHOWCASE_DESIGNS) {
         const recipe = RECIPES[design.id]!
-        await newDesign({ page, garment: recipe.garment, title: design.title })
+        await newDesign({ page, garment: recipe.garment })
 
         for (const step of recipe.steps) {
           await store({ page, ...step })
@@ -195,6 +200,7 @@ test.describe('authoring and publishing', () => {
         }
 
         await store({ page, action: 'selectLayer', args: { selectedLayerId: null } })
+        await nameDesign({ page, title: design.title })
         await expectSaved({ page })
 
         // A face that failed to load draws a stand-in: open it again so the picture has the real one.
@@ -227,12 +233,13 @@ test.describe('authoring and publishing', () => {
 
     for (const design of SHOWCASE_DESIGNS) {
       const fixture = JSON.parse(readFileSync(`${FIXTURES}${design.id}.json`, 'utf8')) as Fixture
-      await newDesign({ page, garment: fixture.garment, title: fixture.title })
+      await newDesign({ page, garment: fixture.garment })
       const loaded = await page.evaluate(async (document) => {
         const { useEditorStore } = await import('/src/lib/editor-store.ts')
         return useEditorStore.getState().hydrateCanonical({ document: document as never })
       }, fixture.document)
       expect(loaded, `${design.id} opens from its fixture`).toBe(true)
+      await nameDesign({ page, title: fixture.title })
       await expectSaved({ page })
       await openPanel({ page, name: 'Publish' })
       await page.getByRole('button', { name: 'Publish…' }).click()
