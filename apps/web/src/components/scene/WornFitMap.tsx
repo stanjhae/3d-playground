@@ -15,6 +15,8 @@ import { useWornFit } from '../../lib/worn-fit-store'
 
 /** Cloth still for this long is measured, milliseconds. */
 const SETTLE_MS = 300
+/** How often it asks for a measurement before giving up: a garment with no cloth to read. */
+const MAX_ASKS = 100
 /** The garment's cloth, as the models and drapes name it: not its buttons, zips or trims. */
 const CLOTH = /^(body|skirt|collar|lining)/
 
@@ -96,6 +98,18 @@ export default function WornFitMap({
   // On demand, nothing draws unless asked: these are what change the map.
   useEffect(() => invalidate(), [body, draping, invalidate, show])
 
+  // Cloth can land without a redraw of its own (a phone, right after the page loads): ask again until it is measured, then stop, so an idle studio draws nothing.
+  const asks = useRef(0)
+  useEffect(() => {
+    asks.current = 0
+    const timer = window.setInterval(() => {
+      if (useWornFit.getState().zones || asks.current >= MAX_ASKS) return
+      asks.current += 1
+      invalidate()
+    }, SETTLE_MS + 20)
+    return () => window.clearInterval(timer)
+  }, [body, draping, invalidate])
+
   useFrame(() => {
     const root = garment.current
     const now = state.current
@@ -115,7 +129,7 @@ export default function WornFitMap({
       now.since = performance.now()
       clear()
       useWornFit.setState({ zones: null })
-      window.setTimeout(() => invalidate(), SETTLE_MS + 20)
+      asks.current = 0
     }
 
     const stale = now.fit?.cloth !== cloth || now.fit.body !== body

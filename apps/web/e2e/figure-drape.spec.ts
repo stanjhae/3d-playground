@@ -5,6 +5,7 @@ import { avatarMeasurementsFor } from '../src/lib/avatars'
 import { patternTemplateFor } from '../src/lib/pattern/templates'
 import { loadFigureScene } from '../src/lib/styled-figure.fixtures'
 
+import { openPatternPieces, saveDraft, tapTile } from './garment-step'
 import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
@@ -32,7 +33,7 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
-async function goToStep({ page, step }: { page: Page; step: 'select' | 'share' }) {
+async function goToStep({ page, step }: { page: Page; step: 'share' }) {
   const url = new URL(page.url())
   url.searchParams.set('step', step)
   await page.goto(url.toString())
@@ -40,10 +41,7 @@ async function goToStep({ page, step }: { page: Page; step: 'select' | 'share' }
 }
 
 async function turnPatternOn({ page }: { page: Page }) {
-  await goToStep({ page, step: 'select' })
-  const pattern = page.getByRole('switch', { name: 'Pattern', exact: true })
-  await pattern.scrollIntoViewIfNeeded()
-  await pattern.click()
+  await openPatternPieces({ page })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
 }
 
@@ -124,7 +122,7 @@ function read({ page, shot }: { page: Page; shot: Buffer }) {
 /** The panel's sentence on how the garment fits, once it has been measured on this figure. */
 async function fitSummary({ page }: { page: Page }) {
   const summary = page.getByTestId('fit-summary')
-  await expect(summary).toHaveText(/(Tight|Comfortable|Loose) (at|all over)/, { timeout: 60_000 })
+  await expect(summary).toHaveText(/(tight|comfortable|loose) (at|all over)/i, { timeout: 60_000 })
   return (await summary.textContent())!
 }
 
@@ -202,7 +200,7 @@ test('a Pattern tee is worn by three figures, and hangs differently on a slim an
   expect((await drapes({ page })).length).toBe(ran)
 })
 
-test('a picture asked for mid-drape waits for the cloth to settle on the new figure', async ({ page }) => {
+test('a picture asked for mid-drape waits for the cloth to settle on the new figure', async ({ page, hasTouch }) => {
   test.setTimeout(300_000)
   const email = newEmail({ label: 'figure-still' })
   emails.push(email)
@@ -216,7 +214,8 @@ test('a picture asked for mid-drape waits for the cloth to settle on the new fig
   const image = page.waitForEvent('download', { timeout: 90_000 })
   await pickFigure({ page, label: FIGURES[2].label })
   expect(await drapes({ page })).toHaveLength(1)
-  await page.getByRole('button', { name: 'Download PNG' }).click()
+  // On a phone the button rides the 3D stage.
+  await (hasTouch ? page.getByTestId('download-image-button') : page.getByRole('button', { name: 'Download PNG' })).click()
   await image
   const made = await drapes({ page })
   expect(made).toHaveLength(2)
@@ -228,10 +227,8 @@ test('a ready hoodie keeps its own size: the two bodies wear it differently', as
   const email = newEmail({ label: 'figure-hoodie' })
   emails.push(email)
   await signIn({ page, email })
-  await page.goto('/studio?new=1')
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: /^Hoodie/ }).click()
-  await page.getByRole('button', { name: 'Create a hoodie' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+  await tapTile({ page, garment: 'hoodie' })
+  await saveDraft({ page })
   await goToStep({ page, step: 'share' })
   const cloth: { width: number; height: number }[] = []
   const fits: string[] = []

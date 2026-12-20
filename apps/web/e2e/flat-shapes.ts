@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect } from '@playwright/test'
 
+import { openPatternPieces } from './garment-step'
 import { chooseTool, clothPoint, focusSide, panelCanvas, showPanels, sideButton, stageStill, STUDIO_STAGE } from './helpers'
 
 /**
@@ -50,21 +51,10 @@ export async function expectEverySideShaped({ page, garment, sides = ['Front', '
   }
 }
 
-/** Turns the open garment into a Pattern-mode one (signed in only: guests have no Pattern switch) on the Garment step, and waits for its first drape. */
+/** Turns the open garment into a Pattern-mode one, by opening its pattern pieces (signed in only), and waits for its first drape. */
 export async function turnOnPattern({ page }: { page: Page }) {
-  const toggle = page.getByRole('switch', { name: 'Pattern', exact: true })
-  await expect(toggle).toBeVisible()
-  await toggle.click()
-  // A garment rebuilt from simpler pieces asks first.
-  const confirm = page.getByRole('button', { name: 'Turn it on', exact: true })
-  const drape = page.getByTestId('pattern-drape-state')
-  await expect(confirm.or(drape).first()).toBeVisible()
-
-  if (await confirm.isVisible()) {
-    await confirm.click()
-  }
-
-  await expect(drape).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
+  await openPatternPieces({ page })
+  await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
 }
 
 /** Turns the 3D view to the garment's back with Graphics up (a press draws nothing), and finds a spot on it. */
@@ -130,7 +120,8 @@ export async function openFirstZipJacket({ page, pattern }: { page: Page; patter
   await expect(page.getByRole('status').filter({ hasText: 'Saved at' })).toBeVisible({ timeout: 120_000 })
 
   if (pattern) {
-    await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
+    // Its pieces open closed (17 Dec), and the drape's state is read in them.
+    await turnOnPattern({ page })
   }
 
   expect(await jacketVersion({ page })).toBe(1)

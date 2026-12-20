@@ -469,7 +469,7 @@ describe('tee-crew-short@7: both sleeves print all round, the same on each side 
  * (closed seams, a level hem, symmetric, round the body) with every region
  * exactly as it was, so a saved design prints where it did. The dress was
  * re-baked again on 7 Dec on a bake body with a waist (no belly over the
- * waistband), its regions again unchanged.
+ * waistband), its regions again unchanged. The trucker's material turned white on 19 Dec; its mesh is as it was.
  */
 const BAKED: Array<{ manifest: TemplateManifest; sha256: string }> = [
   { manifest: VEST_V1, sha256: '906488c4c7be8ccd262d5a378bf1bf64d0c3507e83a1aab3857999639b129805' },
@@ -477,7 +477,7 @@ const BAKED: Array<{ manifest: TemplateManifest; sha256: string }> = [
   { manifest: DRESS_V1, sha256: 'd79a0da1c02e547455b25d8db4cb55770722ed38c0aef3c18bbf9730f9f6e406' },
   { manifest: TROUSERS_V1, sha256: 'ec4c131101aca87f8485baee929a8c4988f0eaca1cb635af49a9af657c5378e1' },
   { manifest: TROUSERS_V2, sha256: 'b96b1e328602053ac2556f227f8b031504a3e2db10088e0c2a9d218e1e7fd12b' },
-  { manifest: TRUCKER_V1, sha256: '1fa554b6253f9625ccae90900ca4ee43b9605de1d0d3df6591564075d60bab0c' },
+  { manifest: TRUCKER_V1, sha256: '88e25611950b7a84bb887d81eb568adf918e2389cff2383433949042b065a2e9' },
 ]
 
 describe.each(BAKED)('$manifest.id@$manifest.version (baked from its recipe)', ({ manifest, sha256 }) => {

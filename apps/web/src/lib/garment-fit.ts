@@ -251,17 +251,19 @@ function bandScale({ band, parts, outer, side }: { band: Band; parts: readonly F
   const turn = Math.round(ANGLE_SPREAD / ANGLE_STEP)
   const cache = new Map<string, number>()
 
+  // The bins either side take a need whole, so reading between two never gives a point less than its own.
+  const past = (bins: number) => Math.max(0, Math.abs(bins) - 1)
   const scaleOf = (tKey: number, aKey: number) => {
     const key = `${tKey}:${aKey}`
     const cached = cache.get(key)
     if (cached !== undefined) return cached
     let scale = 1
 
-    for (let offset = -reach; offset <= reach; offset += 1) {
-      for (let around = -turn; around <= turn; around += 1) {
+    for (let offset = -reach - 1; offset <= reach + 1; offset += 1) {
+      for (let around = -turn - 1; around <= turn + 1; around += 1) {
         const need = needs.get(`${tKey + offset}:${(((aKey + around) % angleBins) + angleBins) % angleBins}`)
         if (need !== undefined) {
-          const falloff = (1 - smoothstep(Math.abs(offset) / (reach + 1))) * (1 - smoothstep(Math.abs(around) / (turn + 1)))
+          const falloff = (1 - smoothstep(past(offset) / (reach + 1))) * (1 - smoothstep(past(around) / (turn + 1)))
           scale = Math.max(scale, 1 + (need - 1) * falloff)
         }
       }

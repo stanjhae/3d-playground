@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 const emails: string[] = []
 
@@ -8,23 +8,24 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
-test('Create shows the pieces still to come as Coming soon, and none of them can be picked', async ({ page }) => {
-  const email = newEmail({ label: 'picker-soon' })
+test('the new-design page is a heading and the garments you can make, nothing else to choose between', async ({ page }) => {
+  const email = newEmail({ label: 'picker-tiles' })
   emails.push(email)
   await signIn({ page, email, returnTo: '/studio?new=1' })
 
-  const garments = page.getByRole('radiogroup', { name: 'Garment' })
-  for (const name of ['Cap, coming soon', 'Tote bag, coming soon', 'Beanie, coming soon']) {
-    const tile = garments.getByRole('radio', { name })
-    await expect(tile).toBeDisabled()
-    await expect(tile).toContainText('Coming soon')
-  }
-  // The garment you can make stays the one chosen.
-  await expect(garments.getByRole('radio', { checked: true })).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeEnabled()
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { name: 'Pick a garment' })).toBeVisible()
+  const tiles = main.locator('[data-garment-tile]')
+  await expect(tiles).toHaveCount(15)
+  // Every control on the page is a garment: no example, no sketch, no Create button, no links below (client review, 17 Dec).
+  await expect(main.getByRole('button')).toHaveCount(15)
+  await expect(main.getByRole('link')).toHaveCount(0)
+  await expect(main.getByText(/Coming soon|Cap|Tote bag|Beanie/)).toHaveCount(0)
+  // Each shows its own picture (client photo 2).
+  await expect(main.locator('[data-garment-tile="tee"] [data-garment-picture="tee"]')).toBeVisible()
 })
 
-test('in a saved design, the Garment step shows the garment it is, one way to start another and a Beta note, with no locked tiles', async ({ page }) => {
+test('in a saved design, the Garment step shows the garment it is and a Beta note, with no locked tiles and no second way to start a design', async ({ page }) => {
   // Two trips into the studio and out; a loaded machine needs more than the default.
   test.setTimeout(180_000)
   const email = newEmail({ label: 'picker-locked' })
@@ -47,10 +48,11 @@ test('in a saved design, the Garment step shows the garment it is, one way to st
   // The header says so too.
   await expect(page.locator('[data-beta-badge]')).toBeVisible()
 
-  // The one link starts a new design.
-  await expect(chosen.getByRole('link', { name: 'Start a new design' })).toHaveCount(1)
-  await chosen.getByRole('link', { name: 'Start a new design' }).click()
-  await expect(page.getByRole('heading', { name: 'Start a new design' })).toBeVisible()
-  // The picker shows each garment's picture (client photo 2).
-  await expect(page.getByRole('radiogroup', { name: 'Garment' }).locator('[data-garment-picture="tee"]')).toBeVisible()
+  // New designs start in My Studio, and the pieces, the sketch and the strain map live in their own steps.
+  await expect(chosen.getByRole('link')).toHaveCount(0)
+  await expect(chosen.getByRole('button')).toHaveCount(0)
+  const tools = page.locator('[data-studio-part="tools"]')
+  await expect(tools.getByRole('switch', { name: 'Pattern' })).toHaveCount(0)
+  await expect(tools.getByRole('button', { name: /^(Pattern|Edit sketch|Edit the sketch|Draw it as a sketch|Strain map)$/ })).toHaveCount(0)
+  await expect(tools.getByTestId('shape-rail')).toBeVisible()
 })

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo, test } from '@playwright/test'
 
-import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, signIn, stageStill } from './helpers'
+import { chooseTool, clothPoint, createTee, deleteAccounts, expectSaved, fingers, newEmail, signIn, stageStill } from './helpers'
 
 /**
  * Pockets and buttons on the 3D garment (client review, 19 Dec: "they can
@@ -104,7 +104,7 @@ async function start({ page, testInfo, label }: { page: Page; testInfo: TestInfo
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await press({ testInfo, locator: page.getByRole('button', { name: 'Create a T-shirt' }) })
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
 }
 

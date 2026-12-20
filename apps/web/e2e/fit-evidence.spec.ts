@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, newEmail, signIn, createTee } from './helpers'
+import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
  * The tee on each figure.
