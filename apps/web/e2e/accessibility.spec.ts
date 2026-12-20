@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { expectWcag as expectAccessible, tabTo, walkFocus } from './a11y'
-import { confirmBlankPublish, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn, createTee } from './helpers'
+import { confirmBlankPublish, createTee, deleteAccounts, expectSaved, latestCode, newEmail, passTermsGate, signIn } from './helpers'
 
 /**
  * Automated accessibility scan of the alpha's pages (Q06 #191). Fails on
@@ -123,8 +123,8 @@ test('save, history, publishing and sharing work from the keyboard alone', async
   const email = newEmail({ label: 'keyboard' })
   emails.push(email)
   await signIn({ page, email })
-  await tabTo({ page, target: page.getByRole('button', { name: 'Create a T-shirt' }) })
-  await page.keyboard.press('Enter')
+  // A saved blank tee, so version 1 is blank; `a11y-keyboard.spec.ts` starts a design by keyboard.
+  await createTee({ page, tool: null })
   await expectSaved({ page })
 
   // An edit, saved with no pointer involved.

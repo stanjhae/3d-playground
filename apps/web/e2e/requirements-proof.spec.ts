@@ -2,7 +2,8 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { chooseTool, createExistingAccount, deleteAccounts, drawStroke, expectSaved, expireSentCode, latestCode, newEmail, openLayerMenu, panelCanvas, passTermsGate, signIn, createTee } from './helpers'
+import { saveDraft } from './garment-step'
+import { chooseTool, createExistingAccount, createTee, deleteAccounts, drawStroke, expectSaved, expireSentCode, latestCode, newEmail, openLayerMenu, panelCanvas, passTermsGate, signIn, startDesign } from './helpers'
 
 /**
  * What docs/evidence/requirements-rc.md found proven only below the UI:
@@ -572,18 +573,12 @@ test('every garment with a template is on offer, the T-shirt first, and the serv
   await signIn({ page, email })
 
   const main = page.getByRole('main')
-  const garment = main.getByRole('combobox', { name: 'Garment' })
-  // One header button names the garment; the empty list's own "Create your first…" is separate.
-  await expect(main.getByRole('button', { name: /^Create an? / })).toHaveCount(1)
-  await expect(main.getByRole('button', { name: 'Create a T-shirt' })).toBeVisible()
-  await expect(garment).toHaveValue('tee')
-  await expect(garment.getByRole('option', { name: 'Hoodie' })).toHaveCount(1)
-  await expect(garment.getByRole('option', { name: 'Overall dress' })).toHaveCount(1)
-
-  // The button names the chosen garment, with the right article.
-  await garment.selectOption('overall')
-  await expect(main.getByRole('button', { name: 'Create an overall dress' })).toBeVisible()
-  await garment.selectOption('tee')
+  // My Studio has one way to start a design; every garment is a tile behind it, the T-shirt first.
+  await main.getByRole('link', { name: 'Create a design' }).click()
+  const tiles = main.locator('[data-garment-tile]')
+  await expect(tiles.first()).toHaveAttribute('data-garment-tile', 'tee')
+  await expect(main.locator('[data-garment-tile="hoodie"]')).toContainText('Hoodie')
+  await expect(main.locator('[data-garment-tile="overall"]')).toContainText('Overall dress')
 
   await createTee({ page })
   await expectSaved({ page })
@@ -601,14 +596,14 @@ test('the baked garments (D1) are on offer in the picker, and each one creates, 
   await signIn({ page, email })
   const site = page.getByRole('navigation', { name: 'Site' })
 
-  for (const { id, label, button, model: file = id, version = 1 } of [
-    { id: 'vest', label: 'Vest', button: 'Create a vest' },
-    { id: 'crop', label: 'Crop top', button: 'Create a crop top' },
-    { id: 'dress', label: 'Dress', button: 'Create a dress' },
+  for (const { id, label, model: file = id, version = 1 } of [
+    { id: 'vest', label: 'Vest' },
+    { id: 'crop', label: 'Crop top' },
+    { id: 'dress', label: 'Dress' },
     // A new pair gets the newest Trousers, @2, baked with depth at the seat and thighs.
-    { id: 'trousers', label: 'Trousers', button: 'Create a pair of trousers', model: 'trousers-v2', version: 2 },
-    { id: 'bomber', label: 'Bomber jacket', button: 'Create a bomber jacket' },
-    { id: 'trucker', label: 'Trucker jacket', button: 'Create a trucker jacket' },
+    { id: 'trousers', label: 'Trousers', model: 'trousers-v2', version: 2 },
+    { id: 'bomber', label: 'Bomber jacket' },
+    { id: 'trucker', label: 'Trucker jacket' },
   ]) {
     // The studio has no site header: after the first garment, leave it first.
     if (new URL(page.url()).pathname === '/create') {
@@ -616,15 +611,14 @@ test('the baked garments (D1) are on offer in the picker, and each one creates, 
     }
 
     await site.getByRole('link', { name: 'Create' }).click()
-    await expect(page.getByRole('heading', { name: 'Start a new design' })).toBeVisible()
-    await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: new RegExp(`^${label}`) }).click()
+    await expect(page.getByRole('heading', { name: 'Pick a garment' })).toBeVisible()
+    await expect(page.locator(`[data-garment-tile="${id}"]`)).toContainText(label)
     // The studio loads the garment's own baked model.
     const model = page.waitForResponse((response) => new URL(response.url()).pathname === `/models/${file}.glb`)
-    await page.getByRole('button', { name: button }).click()
-    await expect(page).toHaveURL(/\/create\?cloud=/)
-    await expectSaved({ page })
+    await startDesign({ page, garment: id })
     expect((await model).status(), id).toBe(200)
     await expect(page.getByRole('img', { name: '3D preview' })).toBeAttached({ timeout: 30_000 })
+    await saveDraft({ page })
     await expect(page.getByRole('alert').filter({ hasText: /cannot open|went wrong/i })).toHaveCount(0)
     expect((await savedHead({ page })).content.template, id).toEqual({ id, version })
   }
@@ -680,7 +674,7 @@ test('a rename survives leaving the page straight after', async ({ page }) => {
     .poll(
       async () => {
         await page.reload()
-        await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeVisible()
+        await expect(page.getByRole('link', { name: 'Create a design' })).toBeVisible()
         await expect(page.getByRole('listitem').first()).toBeVisible()
         return page.getByRole('listitem').filter({ hasText: 'Renamed then left' }).count()
       },

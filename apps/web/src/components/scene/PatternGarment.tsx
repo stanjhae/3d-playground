@@ -10,10 +10,9 @@ import type { DrapedMesh } from '../../lib/cloth/drape-job'
 import type { DesignDocument } from '../../lib/design-document'
 import type { MaterialOverride } from '../../lib/design-schema'
 import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
-import { shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
 import { buildPatternScene, disposePatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
 import { withoutBands, withoutTrims } from '../../lib/pattern/trims'
-import { TRIMS } from '../../lib/studio-flags'
+import { STRAIN_MAP, TRIMS } from '../../lib/studio-flags'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
 import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from '../../lib/cloth/solver'
 import { useEditorStore } from '../../lib/editor-store'
@@ -24,6 +23,7 @@ import { PatternOverlays } from './PatternOverlays'
 import { PatternTrims, TrimWarmup } from './PatternTrims'
 import { usePatternLink } from '../../lib/pattern/pattern-link'
 import { usePatternTrimPick } from '../../lib/pattern/trim-resize-3d'
+import { usePatternTrimTools } from '../../lib/pattern/trim-tools-store'
 import { pieceAtVertex } from '../../lib/pattern/pattern-link-mesh'
 
 // Where a piece being placed starts its drape (pattern build); only with its flag on.
@@ -166,15 +166,6 @@ export default function PatternGarment({
     return () => disposePatternScene({ scene })
   }, [scene])
 
-  // The flat sides shade what falls off each piece: the draped pattern's own shapes.
-  useEffect(() => {
-    if (!picking || !scene || !panelUv) {
-      return
-    }
-
-    usePanelShapes.getState().setShapes({ src: `pattern:${patternKey.length}:${hashString(patternKey)}`, shapes: shapesFromScene({ scene, panelUv }) })
-  }, [panelUv, patternKey, picking, scene])
-
   // Trims dress the drape they were draped with: a newer pattern's wait for its own drape.
   const bandsKey = JSON.stringify({ cuffs: render.pattern.trims?.cuffs, hem: render.pattern.trims?.hem })
   // eslint-disable-next-line react-hooks/exhaustive-deps -- by value: the render document is new at every edit
@@ -191,7 +182,10 @@ export default function PatternGarment({
   // Pattern mode's own views (strain map, the editor's link), in the studio only and never in a still.
   const clothRef = useRef<Group>(null)
   const capturing = useEditorStore((state) => state.capturingAngles)
-  const editing = useEditorStore((state) => picking && !capturing && state.createStep === 'select')
+  // Sewing pattern & pockets is open (its tool is `trims`): a picked pocket takes handles; with the pieces open, a tap picks a piece.
+  const sewing = useEditorStore((state) => picking && !capturing && state.createStep === 'design' && state.designTool === 'trims')
+  const sheetOpen = usePatternTrimTools((state) => state.sheet !== 'closed')
+  const editing = sewing && sheetOpen
   const studioView = picking && !capturing
   // A pocket or button picked in the Pattern editor takes corner handles on the drape, as on a ready-made garment.
   const trimPicked = usePatternTrimPick((state) => state.id !== null)
@@ -220,10 +214,10 @@ export default function PatternGarment({
       <group ref={clothRef} onClick={editing ? onTap : undefined}>
         <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
       </group>
-      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain linked={editing} /> : null}
+      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain={STRAIN_MAP} linked={editing} /> : null}
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} bands={bands} /> : null}
       {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
-      {TRIMS && trimmed && editing && trimPicked ? (
+      {TRIMS && trimmed && sewing && trimPicked ? (
         <ToolSuspense quiet>
           <PatternResizeHandles mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} />
         </ToolSuspense>
@@ -235,16 +229,4 @@ export default function PatternGarment({
       ) : null}
     </>
   )
-}
-
-/** A short, stable tag for a string (FNV-1a), for cache keys. */
-function hashString(text: string) {
-  let hash = 0x811c9dc5
-
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-
-  return (hash >>> 0).toString(36)
 }

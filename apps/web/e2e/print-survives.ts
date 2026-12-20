@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
+import { openPatternPieces } from './garment-step'
 import { chooseTool, clothPoint, createTee, expectSaved, materialsTab, newEmail, openPanel, signIn, stageStill, STUDIO_STAGE } from './helpers'
 
 /**
@@ -123,10 +124,7 @@ export async function printSurvivesEveryChange({ page, emails, pattern }: { page
   const tag = `${pattern ? 'pattern' : 'model'}-${(page.viewportSize()?.width ?? 0) < 768 ? 'phone' : 'desktop'}`
 
   if (pattern) {
-    await openPanel({ page, name: 'Garment' })
-    const toggle = page.getByRole('switch', { name: 'Pattern', exact: true })
-    await toggle.click()
-    await expect(toggle).toBeChecked({ timeout: 30_000 })
+    await openPatternPieces({ page })
     await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
     await expectSaved({ page })
   }

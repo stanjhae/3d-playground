@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { loadEnv } from 'vite'
 
-import { deleteAccounts, newEmail, signIn, createTee } from './helpers'
+import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
  * The Feedback tab (MVP validation, collaborator 5 Dec): on every page, by
@@ -128,7 +128,7 @@ test('on a phone the tab gives way: Feedback is in the header’s menu and the s
 
   // My Studio: no tab on the page, Feedback in the header's menu.
   // The page settled first: a route change moves focus to the new page's content.
-  await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Create a design' })).toBeVisible()
   await expect(page.locator('[data-feedback-button]')).toBeHidden()
   const menu = page.getByRole('button', { name: 'Menu' })
   await menu.click()

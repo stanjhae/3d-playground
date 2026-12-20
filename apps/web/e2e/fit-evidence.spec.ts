@@ -2,7 +2,8 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { PATTERN_FIGURE_NOTE, TRY_ON_UNAVAILABLE_NOTE } from '../src/lib/try-on'
 
-import { deleteAccounts, newEmail, signIn, createTee } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
  * The tee on each figure.
@@ -233,7 +234,7 @@ test('a pattern design is shown on its own, and says why', async ({ page }) => {
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectOpened({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
 
   url.searchParams.set('step', 'share')
