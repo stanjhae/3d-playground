@@ -17,7 +17,7 @@ import { snapToCentreLine } from '../../lib/selection-frame'
 import { clearSurfaceGuides, showSurfaceGuides } from '../../lib/selection-frame-store'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
-import { isTapStroke, placementMiss, surfaceGesture } from '../../lib/surface-gesture'
+import { PLACE_TAP_PX, isTapStroke, placementMiss, surfaceGesture } from '../../lib/surface-gesture'
 import { clearPlacementMiss, notePlacementMiss } from '../../lib/place-miss'
 import { pickTappedLayer } from '../../lib/tap-pick'
 import { acceptsPointer } from '../../lib/palm-rejection'
@@ -38,7 +38,7 @@ function pointerUv({
   event,
   printUv = false,
 }: {
-  event: ThreeEvent<PointerEvent>
+  event: ThreeEvent<PointerEvent | MouseEvent>
   /** Template-built garments print through their own UV set (`uv1`). */
   printUv?: boolean
 }) {
@@ -191,6 +191,28 @@ export function SelectableMesh({
     edit: activeLayerEdit,
   })
 
+  /**
+   * A tap on the garment brings its side forward in the flat view, whatever
+   * tool is up. The camera stays, since the side is already in view, and the
+   * press is left alone: a drag or a two-finger turn never counts, and
+   * drawing, placing and dragging pick their side on the press itself.
+   */
+  function bringSideForward(event: ThreeEvent<MouseEvent>) {
+    const nearest = event.intersections.find((hit) => clothMeshes.has(hit.object as Mesh))
+
+    // The ray goes on through the garment: only the cloth in front was tapped.
+    if (event.delta > PLACE_TAP_PX || clothGestureActive() || nearest?.object !== mesh) {
+      return
+    }
+
+    const uv = pointerUv({ event, printUv: Boolean(panelUv) })
+    const point = uv ? uvToPanelPoint({ u: uv.u, v: uv.v, rects: panelUv }) : null
+
+    if (point && useEditorStore.getState().paintPanel !== point.panel) {
+      setPaintPanel({ paintPanel: point.panel })
+    }
+  }
+
   useCursor(canPick && hovered)
 
   useEffect(() => {
@@ -265,7 +287,12 @@ export function SelectableMesh({
       object={mesh}
       name={name}
       onClick={(event: ThreeEvent<MouseEvent>) => {
-        if (!canPick || canPaint) {
+        if (!canPick) {
+          return
+        }
+
+        if (canPaint) {
+          bringSideForward(event)
           return
         }
 

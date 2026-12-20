@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed (client review, 19 Dec: flat sides shown as rectangles)
+- **Pattern mode and sketched garments** show each flat side in the shape of its own pieces, cut-outs included. Every side was a plain rectangle once the garment had draped. Downloaded sheets use the same shapes.
+- **The small pictures of the sides** under the side being worked on are the garment's shape too; they were always rectangles.
+- **No rectangle while loading:** a side shows a plain neutral until its shape is known, which is now almost at once, and keeps its shape if the 3D model fails to load.
+- **The flat and 3D views point at each other:** pointing at a side or its small picture outlines it on the garment, and a tap on the garment brings that side forward. Before and after pictures: `docs/evidence/flat-shapes-2026-12-19/`.
+
 ### Fixed (client, 19 Dec: the zip jacket)
 - **Stripes and fills cover the whole zip jacket:** a stripe or fill left uncoloured patches on the sleeves, under the arms, at the sides and on the hem band, cuffs and collar, because the jacket printed flat views from the front, back and sides. New zip jacket designs get Zip jacket @2, printed right round the body and each sleeve: every piece of its cloth prints, against about half of each sleeve before (measured by `scripts/print-coverage.mjs`).
 - **The sleeves' pattern meets the body's:** a stripe or check on the sleeves is now the body's, in the same scale, and meets it at the top of the shoulder, where each sleeve is sewn on. Before, each sleeve's pattern was measured from its own middle.

@@ -33,11 +33,13 @@ import {
   documentFromDesign,
   documentHasInk,
   type DesignDocument,
+  type PanelId,
 } from '../../lib/design-document'
 import { CONCEPT_FEATURES } from '../../lib/concept-flags'
 import type { GarmentId, MaterialOverride } from '../../lib/design-schema'
 import { ACTIVE_OUTLINE_COLOR } from '../../lib/outline-view'
 import { OUTLINE_MIN_LENGTH_WIDTHS, activeOutlineWidth, panelOutline, shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
+import { useLoadSideShapes, useSideShape } from '../../lib/side-shapes'
 import { atlasSourceRect } from '../../lib/panel-uv'
 import { resolveGarmentId } from '../../lib/design-schema'
 import { getCanonicalDocument, liveStrokeLayerId, useEditorStore } from '../../lib/editor-store'
@@ -347,7 +349,7 @@ function GltfGarment({
     }
 
     const shapes = shapesFromScene({ scene, panelUv })
-    usePanelShapes.getState().setShapes({ src, shapes })
+    usePanelShapes.getState().setShapes({ src, shapes, source: 'traced' })
   }, [panelUv, picking, scene, src])
 
   return (
@@ -458,6 +460,23 @@ function useActiveOutlineOpacity({
   return opacity
 }
 
+/**
+ * The side to outline on the garment: the one last pointed at in the flat
+ * view, until another is picked to work on. It stays after the pointer
+ * leaves, so the line fades where it was rather than jumping back.
+ */
+function useLitPanel({ paintPanel, pointedPanel }: { paintPanel: PanelId; pointedPanel: PanelId | null }) {
+  const [lit, setLit] = useState({ panel: paintPanel, paintPanel })
+  const panel = pointedPanel ?? (lit.paintPanel === paintPanel ? lit.panel : paintPanel)
+
+  // Adjusted while rendering, as React advises for state that follows props.
+  if (panel !== lit.panel || paintPanel !== lit.paintPanel) {
+    setLit({ panel, paintPanel })
+  }
+
+  return panel
+}
+
 export function SeatedForm({
   scene,
   inkDocument,
@@ -482,16 +501,21 @@ export function SeatedForm({
   const designing = useEditorStore((state) => picking && state.createStep === 'design')
   const capturingAngles = useEditorStore((state) => state.capturingAngles)
   const pointerPanel = usePanelPointer((state) => state.panel)
+  // Another side under the pointer, or its thumbnail, is outlined instead, so
+  // it shows which part of the garment it is; never mid-stroke or mid-drag.
+  const pointedPanel = !activeStroke && !activeLayerEdit && pointerPanel && inkDocument.panelUv?.[pointerPanel] ? pointerPanel : null
+  const litPanel = useLitPanel({ paintPanel, pointedPanel })
   const outlineOpacity = useActiveOutlineOpacity({
-    panel: paintPanel,
+    panel: litPanel,
     designing,
     capturingAngles,
-    pointerOverPanel: pointerPanel === paintPanel,
+    pointerOverPanel: pointerPanel === litPanel,
   })
-  const outlinedPanel = outlineOpacity > 0 ? paintPanel : null
+  const outlinedPanel = outlineOpacity > 0 ? litPanel : null
 
   useEffect(() => (picking ? watchPanelPointer() : undefined), [picking])
-  const panelShapes = usePanelShapes((state) => (state.src === inkDocument.modelSrc ? state.shapes : null))
+  useLoadSideShapes({ document: inkDocument, when: picking })
+  const { triangles: outlineTriangles, key: outlineKey } = useSideShape({ document: inkDocument, panel: litPanel })
   // Only the fabrics this garment wears; a newly picked one shows once its maps land.
   const loadedMaps = useFabricTextures({ mapIds: overrides.map((override) => override.mapId), custom: overrides.map((override) => override.custom) })
   // The studio's Surface choice; anywhere else, each fabric's own relief.
@@ -766,16 +790,15 @@ export function SeatedForm({
       // that piece, since nothing else prints into its part of the atlas.
       const flashing = picking && panelFlash && inkDocument.panelUv?.[panelFlash] ? panelFlash : null
       const flashRect = flashing ? atlasSourceRect({ panel: flashing, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv }) : null
-      const outlineTriangles = outlinedPanel && inkDocument.panelUv?.[outlinedPanel] ? panelShapes?.[outlinedPanel] : undefined
       let ring: Ring | null = null
 
-      if (outlinedPanel && outlineTriangles && inkDocument.modelSrc) {
+      if (outlinedPanel && outlineTriangles && inkDocument.panelUv?.[outlinedPanel]) {
         const source = atlasSourceRect({ panel: outlinedPanel, width: buffer.width, height: buffer.height, rects: inkDocument.panelUv })
         const width = Math.max(1, Math.round(source.sourceWidth))
         const height = Math.max(1, Math.round(source.sourceHeight))
         const lineWidth = activeOutlineWidth({ atlasWidth: buffer.width })
         const image = panelOutline({
-          src: inkDocument.modelSrc,
+          src: outlineKey,
           panel: outlinedPanel,
           triangles: outlineTriangles,
           width,
@@ -897,7 +920,7 @@ export function SeatedForm({
     paint({ inFrame: false })
     // `loadedMaps`: a fabric's maps land after the pick and the cloth's
     // materials are rebuilt with them, so the print is bound again.
-  }, [activeLayerEdit, activeStroke, capturingAngles, designing, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, maxAnisotropy, meshes, outlineOpacity, outlinedPanel, panelFlash, panelShapes, picking, textFaces])
+  }, [activeLayerEdit, activeStroke, capturingAngles, designing, draftAtlas, imagesSettled, inkDocument, invalidate, layerImages, liveAtlas, loadedMaps, maxAnisotropy, meshes, outlineKey, outlineOpacity, outlineTriangles, outlinedPanel, panelFlash, picking, textFaces])
 
   // A drag's paint, before the frame is drawn.
   useFrame(() => {

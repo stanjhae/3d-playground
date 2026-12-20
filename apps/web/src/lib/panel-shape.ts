@@ -53,29 +53,45 @@ export function panelTriangles({
   return out
 }
 
+export type PanelShapes = Partial<Record<PanelId, number[]>>
+
+/** Where a garment's shapes came from: its loaded model, the outlines kept for it, its pattern's pieces, or the code-built tee. */
+export type ShapeSource = 'traced' | 'stored' | 'pattern' | 'house'
+
+export type ShapeEntry = { shapes: PanelShapes; source: ShapeSource }
+
+/** Garments whose shapes are kept: a pattern being edited makes a new one at each change. */
+const SHAPES_KEPT = 8
+
 /**
- * Each panel's printable shape for the model in the scene, so the flat
+ * Each panel's printable shape, per garment (`sideShapeKey`), so the flat
  * sides can show where a design will and won't land (tester feedback:
- * "visualise the actual shape of the design surface").
+ * "visualise the actual shape of the design surface"). Read and filled
+ * through `side-shapes.ts`.
  */
 export const usePanelShapes = create<{
-  src: string | null
-  shapes: Partial<Record<PanelId, number[]>>
-  /**
-   * The model whose shapes are on their way (`PanelShapeLoader` waiting on
-   * it), so a flat side shows no cloth until it can clip it, rather than
-   * colour filling the whole box for the seconds a model takes to load.
-   * Cleared when it loads, and when it fails (the side then shows the box).
-   */
-  pending: string | null
-  setShapes: ({ src, shapes }: { src: string; shapes: Partial<Record<PanelId, number[]>> }) => void
-  setPending: ({ src }: { src: string | null }) => void
+  entries: Readonly<Record<string, ShapeEntry>>
+  /** The garment whose shapes could not be loaded, until they are. */
+  failed: string | null
+  setShapes: ({ src, shapes, source }: { src: string } & ShapeEntry) => void
+  setFailed: ({ src }: { src: string }) => void
 }>()((set) => ({
-  src: null,
-  shapes: {},
-  pending: null,
-  setShapes: ({ src, shapes }) => set({ src, shapes }),
-  setPending: ({ src }) => set({ pending: src }),
+  entries: {},
+  failed: null,
+  setShapes: ({ src, shapes, source }) =>
+    set((state) => {
+      // A kept outline never replaces the one traced from the model itself.
+      if (source === 'stored' && state.entries[src]) {
+        return state
+      }
+
+      const others = Object.entries(state.entries).filter(([key]) => key !== src)
+      return {
+        entries: Object.fromEntries([...others.slice(1 - SHAPES_KEPT), [src, { shapes, source }]]),
+        failed: state.failed === src ? null : state.failed,
+      }
+    }),
+  setFailed: ({ src }) => set((state) => (state.entries[src] ? state : { failed: src })),
 }))
 
 /**
@@ -84,6 +100,17 @@ export const usePanelShapes = create<{
  * (client, red dress: "the colour fills the whole box").
  */
 export const OFF_GARMENT = '#e6e4df'
+
+/** Masks and lines kept; the oldest go first, so a pattern being reshaped doesn't pile up canvases. */
+const CANVASES_KEPT = 96
+
+function keepCanvas({ cache, key, canvas }: { cache: Map<string, HTMLCanvasElement>; key: string; canvas: HTMLCanvasElement }) {
+  cache.set(key, canvas)
+
+  if (cache.size > CANVASES_KEPT) {
+    cache.delete(cache.keys().next().value!)
+  }
+}
 
 const masks = new Map<string, HTMLCanvasElement>()
 
@@ -119,7 +146,7 @@ export function panelShapeMask({
   const mask = shapeMask({ triangles, width, height })
 
   if (mask) {
-    masks.set(key, mask)
+    keepCanvas({ cache: masks, key, canvas: mask })
   }
 
   return mask
@@ -369,7 +396,7 @@ export function panelOutline({
     ringContext.putImageData(image, 0, 0)
   }
 
-  outlines.set(key, ring)
+  keepCanvas({ cache: outlines, key, canvas: ring })
   return ring
 }
 
