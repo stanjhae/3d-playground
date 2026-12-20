@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import { colourLabel, ColourChoice, extraSwatches } from '../components/editor/ColourChoice'
+import { colourLabel, ColourChoice } from '../components/editor/ColourChoice'
 import { InfoTip } from '../components/ui/InfoTip'
 import { ColourSummary, OptionGroup } from '../components/ui/OptionGroup'
 import { INK_COLORS } from './paint-colors'
@@ -53,30 +53,20 @@ describe('InfoTip', () => {
 })
 
 describe('ColourChoice (one colour control)', () => {
-  test('the colour in use joins the grid when it is not a house colour, then recents, without repeats', () => {
-    expect(extraSwatches({ current: '#123456', presets: INK_COLORS, recents: ['#123456', '#abcdef', '#1A1C22', '#000001'] })).toEqual([
-      { color: '#123456', kind: 'current' },
-      { color: '#abcdef', kind: 'recent' },
-      { color: '#000001', kind: 'recent' },
-    ])
-  })
-
-  test('a house colour in use adds nothing; recents are capped', () => {
-    const recents = ['#000001', '#000002', '#000003', '#000004', '#000005', '#000006']
-    expect(extraSwatches({ current: '#1a1c22', presets: INK_COLORS, recents, limit: 4 })).toHaveLength(4)
-  })
-
   test('a colour reads by name and code', () => {
     expect(colourLabel({ color: '#1f2a44' })).toBe('Navy · #1F2A44')
   })
 
-  test('swatches, any colour and the hex toggle are 44px buttons in one grid; the hex waits behind its toggle', () => {
+  test('44px swatches in one grid with one tab stop; any colour waits behind "More colours"', () => {
     const html = renderToStaticMarkup(createElement(ColourChoice, { label: 'Brush colour', value: '#1f2a44', onChange: () => {} }))
     expect(html).toContain('aria-label="Brush colour"')
     expect(html).toContain('aria-label="Navy" aria-pressed="true"')
-    expect(html).toContain('aria-label="Brush colour: picker"')
-    expect(html).toContain('aria-label="Brush colour: hex code" aria-expanded="false"')
+    expect(html).toContain('aria-label="Brush colour: more colours"')
     expect(html).not.toContain('Brush colour: hex"')
+    expect(html).not.toContain('type="color"')
     expect(html.match(/size-11/g)?.length).toBeGreaterThanOrEqual(INK_COLORS.length + 2)
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1)
+    // No eyedropper in this browser: nothing is said about it.
+    expect(html).not.toContain('pick from screen')
   })
 })
