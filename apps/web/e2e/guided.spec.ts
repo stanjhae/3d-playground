@@ -30,11 +30,11 @@ test('a new design from My Studio opens on Draw, and every tool is there without
   await expect(page).toHaveURL(/step=design/)
 
   // The brush: any colour, one Size slider, opacity and a soft edge (Pro folded in, 1 Dec).
-  // The hex code sits behind a small toggle in the colour grid (client photos 7, 8, 11 Dec).
+  // The hex code sits behind More colours, under the palette (19 Dec).
   await expect(page.getByRole('switch', { name: 'Pro tools' })).toHaveCount(0)
   const hex = page.getByRole('textbox', { name: 'Brush colour: hex' })
   await expect(hex).toBeHidden()
-  await page.getByRole('button', { name: 'Brush colour: hex code' }).click()
+  await page.getByRole('button', { name: 'Brush colour: more colours' }).click()
   await expect(hex).toBeVisible()
   for (const name of ['Size', 'Opacity', 'Soft edge']) {
     await expect(page.getByRole('slider', { name, exact: true })).toBeVisible()

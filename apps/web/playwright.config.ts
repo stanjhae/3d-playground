@@ -24,7 +24,18 @@ const devURL = `http://localhost:${DEV_PORT}`
 const DEV_ONLY = /@dev-server/
 
 // Touch and iPad cover input and layout, not every journey (A6, A7).
-const TOUCH_SPECS = ['touch.spec.ts', 'smoke.spec.ts', 'landing-demo.spec.ts', 'trim-pick-3d.spec.ts', 'selection-frame.spec.ts', 'zip-jacket.spec.ts']
+// One per line, in alphabetical order, so two branches adding a spec don't collide.
+const TOUCH_SPECS = [
+  'avatar-panel.spec.ts',
+  'colour-palette.spec.ts',
+  'landing-demo.spec.ts',
+  'selection-frame.spec.ts',
+  'sketch-editor.spec.ts',
+  'smoke.spec.ts',
+  'touch.spec.ts',
+  'trim-pick-3d.spec.ts',
+  'zip-jacket.spec.ts',
+]
 
 /** Hints start hidden, as after "Hide all hints": they would sit over the controls a test drives. `signIn({ hints: true })` brings them back. */
 /**

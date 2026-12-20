@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { PATTERN_FIGURE_NOTE } from '../src/lib/try-on'
+import { PATTERN_FIGURE_NOTE, TRY_ON_UNAVAILABLE_NOTE } from '../src/lib/try-on'
 
 import { deleteAccounts, newEmail, signIn, createTee } from './helpers'
 
@@ -239,7 +239,7 @@ test('a pattern design is shown on its own, and says why', async ({ page }) => {
   url.searchParams.set('step', 'share')
   await page.goto(url.toString())
   await expectOpened({ page })
-  await expect(page.getByTestId('avatar-pattern-note')).toHaveText(PATTERN_FIGURE_NOTE)
+  await expect(page.getByTestId('avatar-unavailable-note')).toHaveText(TRY_ON_UNAVAILABLE_NOTE)
   await expect(page.getByTestId('virtual-shoot-figure')).toHaveText(PATTERN_FIGURE_NOTE)
   await settle({ page })
   const shot = await page.screenshot({ clip: await stageClip({ page }), ...(SHOTS ? { path: `${SHOTS}/pattern.png` } : {}) })
