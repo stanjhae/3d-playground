@@ -70,6 +70,9 @@ describe('the 2D panel under the pointer', () => {
   test('is the side whose panel frame holds the target', () => {
     expect(panelFrameAt(frame('back'))).toBe('back')
     expect(panelFrameAt(frame(null))).toBeNull()
+    // A side's thumbnail or tab names its side too.
+    const thumbnail = { closest: (selector: string) => (selector === '[data-panel-target]' ? { dataset: { panelTarget: 'left' } } : null) } as unknown as EventTarget
+    expect(panelFrameAt(thumbnail)).toBe('left')
     expect(panelFrameAt(null)).toBeNull()
     // A text node or the window has no `closest`.
     expect(panelFrameAt({} as EventTarget)).toBeNull()

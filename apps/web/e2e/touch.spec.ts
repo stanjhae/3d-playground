@@ -1,8 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { chiffonIsSeeThrough, printShowsOnSheerCloth, surfacesDiffer } from './cloth-look'
+import { backInView, expectEverySideShaped, expectFirstZipJacketShaped, turnOnPattern } from './flat-shapes'
 import { openPatternPieces, saveDraft } from './garment-step'
-import { chooseTool, clothPoint, cloudDesignCount, createTee, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, STUDIO_STAGE, touchStroke } from './helpers'
+import { chooseTool, clothPoint, cloudDesignCount, createTee, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, startDesign, STUDIO_STAGE, touchStroke } from './helpers'
 import { printSurvivesEveryChange } from './print-survives'
 
 /**
@@ -1501,4 +1502,57 @@ test.describe('the simpler Garment and Sewing steps on a phone (17 Dec)', () => 
     await expect(page.getByTestId('pattern-trims-issues')).toHaveCount(0)
     await expectSaved({ page })
   })
+})
+
+// Client, 19 Dec: a zip jacket's flat sides were plain rectangles. In Pattern mode every side was one.
+for (const { garment, pattern } of [
+  { garment: 'tee', pattern: false },
+  { garment: 'tee', pattern: true },
+  { garment: 'coat', pattern: false },
+  { garment: 'coat', pattern: true },
+]) {
+  const what = `${garment}${pattern ? ' in Pattern mode' : ''}`
+
+  test(`flat sides are the garment's shape: ${what}`, async ({ page }) => {
+    test.setTimeout(180_000)
+
+    if (pattern) {
+      const email = newEmail({ label: 'flat-shapes' })
+      emails.push(email)
+      await signIn({ page, email })
+    }
+
+    await startDesign({ page, garment })
+
+    if (pattern) {
+      await turnOnPattern({ page })
+    }
+
+    await chooseTool({ page, tool: 'Draw' })
+    await expectEverySideShaped({ page, garment: what })
+
+    if (process.env.FLAT_SHAPES_EVIDENCE) {
+      await page.screenshot({ path: `${process.env.FLAT_SHAPES_EVIDENCE}/${garment}${pattern ? '-pattern' : ''}-touch-${page.viewportSize()!.width}.png` })
+    }
+  })
+}
+
+for (const pattern of [false, true]) {
+  test(`flat sides are the garment's shape: a saved zip jacket on its first version${pattern ? ' in Pattern mode' : ''}`, { tag: '@dev-server' }, async ({ page }) => {
+    test.setTimeout(240_000)
+    const email = newEmail({ label: 'flat-shapes-v1' })
+    emails.push(email)
+    await signIn({ page, email })
+    await expectFirstZipJacketShaped({ page, pattern })
+  })
+}
+
+test('a tap on the back of the 3D garment brings the back forward in the flat view', async ({ page }) => {
+  test.setTimeout(180_000)
+  await startDesign({ page, garment: 'tee' })
+  await chooseTool({ page, tool: 'Draw' })
+  const spot = await backInView({ page })
+  await page.touchscreen.tap(spot.x, spot.y)
+  await showPanels({ page })
+  await expect(panelCanvas({ page, panel: 'Back' })).toHaveAttribute('aria-label', /active/)
 })
