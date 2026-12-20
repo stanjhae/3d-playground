@@ -81,6 +81,15 @@
     "tailored@1 check base @160": "135de807f1804b85",
     "tailored@1 stripe fill on every side @512": "e6650f853e5dc433",
     "tailored@1 stripe fill on every side @256": "74f55649b8cc7b0b",
-    "tailored@1 stripe fill on every side @160": "8ef8b53dc66687f3"
+    "tailored@1 stripe fill on every side @160": "8ef8b53dc66687f3",
+    "tailored@2 stripes base @512": "7fd1b1a5f3675863",
+    "tailored@2 stripes base @256": "0a67b485192d10e3",
+    "tailored@2 stripes base @160": "864f993c0d4187ac",
+    "tailored@2 check base @512": "d100327f5dc3520d",
+    "tailored@2 check base @256": "d9fe0507627c2ba5",
+    "tailored@2 check base @160": "4a6f919580d7188b",
+    "tailored@2 stripe fill on every side @512": "fa146e81f768d48b",
+    "tailored@2 stripe fill on every side @256": "1cec25bc0479d316",
+    "tailored@2 stripe fill on every side @160": "976460090985904b"
   }
 }

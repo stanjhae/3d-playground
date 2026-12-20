@@ -430,6 +430,7 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
    */
   const SHOWING_AT_MOST: Readonly<Record<string, number>> = {
     '/models/tailored.glb': 0,
+    '/models/tailored-v2.glb': 0,
     '/models/coat.glb': 0.01,
     '/models/coat-v2.glb': 0.01,
     '/models/hoodie.glb': 0.03,
@@ -573,7 +574,7 @@ describe('legs and seat inside the trousers (founder: a leg showed through the b
   /** A point of a leg or the seat may stand this far out of the cloth (the cloth's own thickness), as an arm's may. */
   const TOLERANCE = 0.0025
   /** The real models with trouser legs. */
-  const TROUSERED = ['/models/tailored.glb', '/models/trousers.glb', '/models/trousers-v2.glb']
+  const TROUSERED = ['/models/tailored.glb', '/models/tailored-v2.glb', '/models/trousers.glb', '/models/trousers-v2.glb']
 
   const measured = new Map<string, { sides: ReturnType<typeof trouserCloth>; whole: ReturnType<typeof wholeCloth>; crotch: number }>()
   async function cloth(file: string) {

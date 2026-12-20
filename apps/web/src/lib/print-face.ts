@@ -39,6 +39,8 @@ export const PRINT_FACES: Readonly<Record<string, Partial<Record<PanelId, PrintF
   'gown@2': { front: { x0: 0.206, x1: 0.8 }, back: { x0: 0.21, x1: 0.8 } },
   // The zip jacket @2, wrapped round the body (client, 19 Dec).
   'coat@2': { front: { x0: 0.3, x1: 0.724 }, back: { x0: 0.25, x1: 0.739 } },
+  // Wrapped round the body (client, 19 Dec).
+  'tailored@2': { front: { x0: 0.225, x1: 0.821 }, back: { x0: 0.25, x1: 0.714 } },
   // The bomber from a download, wrapped the same way.
   'bomber@1': { front: { x0: 0.1, x1: 0.918 }, back: { x0: 0.307, x1: 0.825 } },
 })
@@ -98,6 +100,12 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
   'gown@2': { front: { y: 0.84, top: 0.94, bottom: 0.025 }, back: { y: 0.795, top: 0.91, bottom: 0.024 } },
   'suit@1': { front: { y: 0.74, top: 0.96, bottom: 0.04 }, back: { y: 0.74, top: 0.96, bottom: 0.04 }, ...SLEEVES },
   'tailored@1': { front: { y: 0.82, top: 0.97, bottom: 0.26 }, back: { y: 0.83, top: 0.97, bottom: 0.26 }, ...SLEEVES },
+  'tailored@2': {
+    front: { y: 0.828, top: 0.947, bottom: 0.263 },
+    back: { y: 0.825, top: 0.975, bottom: 0.258 },
+    right: { y: 0.503, top: 0.97, bottom: 0.036 },
+    left: { y: 0.494, top: 0.959, bottom: 0.03 },
+  },
   'vest@1': { front: { y: 0.45, top: 0.57, bottom: 0.16 }, back: { y: 0.66, top: 0.8, bottom: 0.17 } },
   'crop@1': {
     front: { y: 0.48, top: 0.66, bottom: 0.2 },
