@@ -3,6 +3,14 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 20 Dec 2026: Shirt and skirt @2 prints the outside of its cloth; its lining stays plain
+
+**Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
+
+- **A new version:** `mixed@1` keeps its model, print space and pattern; `atlas-goldens.test.ts` and `e2e/mixed-print.spec.ts` pin how it draws.
+- **Only the outside prints** (`outerSheet`): a print on the lining would show the outside's art mirrored through the openings. Plain, then: the inside of the collar, the cuffs, the open front and the skirt, and the buttons.
+- **Pattern mode** keeps `@1`'s recipe (a shirt over a two-piece skirt), with frames cut to the new panels; the switch says it is simpler.
+
 ## 19 Dec 2026: every flat side is its garment's true shape, Pattern mode included
 
 **Decided by:** the client's review of 19 Dec (a zip jacket whose flat sides were plain rectangles).

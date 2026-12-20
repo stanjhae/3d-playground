@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (client, 19 Dec: the shirt and skirt's print)
+- **Stripes and fills cover the whole shirt and skirt:** new designs get Shirt and skirt @2, printed right round the shirt, both sleeves and the skirt, which print as one front and one back, so a stripe runs on from shirt to skirt. Seen from all round, 97.0%, 99.6% and 98.2% of it prints, against 93.2% of the shirt and skirt, 67.7% of the left sleeve and 61.9% of the right (`scripts/print-coverage.mjs`). Still plain: the inside of the collar, the cuffs, the open front and the skirt, and the buttons.
+- **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale.
+- **Saved designs keep their look** until moved: the studio offers the new version. Pictures: `docs/evidence/shirt-and-skirt-2026-12-20/`.
+
 ### Fixed (client review, 19 Dec: flat sides shown as rectangles)
 - **Pattern mode and sketched garments** show each flat side in the shape of its own pieces, cut-outs included. Every side was a plain rectangle once the garment had draped. Downloaded sheets use the same shapes.
 - **The small pictures of the sides** under the side being worked on are the garment's shape too; they were always rectangles.

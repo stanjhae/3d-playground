@@ -1,0 +1,197 @@
+{
+  "$comment": "Shirt and skirt @2 (client, 19 Dec: areas not fully coloured, sleeves not matching the body): the @1 model with the shirt and the skirt wrapped round the body as one front and one back, so a stripe runs on from one to the other, and each sleeve wrapped all round its arm, its cuff with it. The placket, the waistband's end and the cuffs are pieces of the sleeves' nodes, told apart by where they lie (where). The cloth is a thick shell: its outside prints and its inside stays plain (outerSheet), but for the plackets, which turn over at the neck and print where they face out (faces). @1 stays as it is.",
+  "templateId": "mixed",
+  "version": 2,
+  "garmentId": "mixed",
+  "glb": "public/models/mixed.glb",
+  "out": "public/models/mixed-v2.glb",
+  "manifest": "src/lib/templates/mixed-v2.ts",
+  "atlas": 2048,
+  "padding": 16,
+  "frames": true,
+  "torsoSplit": true,
+  "torsoLift": 0.1,
+  "outerSheet": true,
+  "sleeveAxis": "normals",
+  "closeSleeveSeam": true,
+  "mirrorSleeves": true,
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "view": "front",
+      "pieces": [
+        {
+          "node": "skirt"
+        },
+        {
+          "node": "skirt-1"
+        },
+        {
+          "node": "skirt-2"
+        },
+        {
+          "node": "skirt-3"
+        },
+        {
+          "node": "body-1",
+          "where": {
+            "y": [
+              1.45,
+              2
+            ]
+          }
+        },
+        {
+          "node": "body-1",
+          "where": {
+            "y": [
+              1.1,
+              1.45
+            ]
+          },
+          "faces": "out"
+        },
+        {
+          "node": "body-3"
+        },
+        {
+          "node": "body-4"
+        },
+        {
+          "node": "body-5"
+        },
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              -0.1,
+              0.1
+            ]
+          },
+          "faces": "out"
+        },
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              0,
+              0.15
+            ]
+          }
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "view": "back",
+      "pieces": [
+        {
+          "node": "skirt"
+        },
+        {
+          "node": "skirt-1"
+        },
+        {
+          "node": "skirt-2"
+        },
+        {
+          "node": "skirt-3"
+        },
+        {
+          "node": "body-1",
+          "where": {
+            "y": [
+              1.45,
+              2
+            ]
+          }
+        },
+        {
+          "node": "body-1",
+          "where": {
+            "y": [
+              1.1,
+              1.45
+            ]
+          },
+          "faces": "out"
+        },
+        {
+          "node": "body-3"
+        },
+        {
+          "node": "body-4"
+        },
+        {
+          "node": "body-5"
+        },
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              -0.1,
+              0.1
+            ]
+          },
+          "faces": "out"
+        },
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              0,
+              0.15
+            ]
+          }
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "left",
+      "label": "Left sleeve",
+      "view": "left",
+      "pieces": [
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              0.15,
+              1
+            ]
+          }
+        }
+      ],
+      "wrap": true
+    },
+    {
+      "id": "right",
+      "label": "Right sleeve",
+      "view": "right",
+      "pieces": [
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              -1,
+              -0.1
+            ]
+          }
+        },
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              -1,
+              -0.1
+            ]
+          }
+        }
+      ],
+      "wrap": true
+    }
+  ]
+}

@@ -254,6 +254,8 @@ const SPECS: Record<string, ShapeSpec> = {
   'suit@1': SUIT_SPEC,
   'tailored@1': TAILORED_SPEC,
   'mixed@1': MIXED_SPEC,
+  // The same model, its print wrapped all round.
+  'mixed@2': MIXED_SPEC,
 }
 
 

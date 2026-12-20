@@ -36,6 +36,7 @@ export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
   'suit@1': 'differs',
   'tailored@1': 'simplified',
   'mixed@1': 'simplified',
+  'mixed@2': 'simplified',
   'slip@1': 'simplified',
   'slip@2': 'simplified',
   'overall@1': 'simplified',

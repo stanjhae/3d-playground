@@ -17,7 +17,7 @@ import { COAT_V1 } from './coat'
 import { COAT_V2 } from './coat-v2'
 import { GOWN_V1 } from './gown'
 import { GOWN_V2 } from './gown-v2'
-import { MIXED_V1 } from './mixed'
+import { MIXED_V2 } from './mixed-v2'
 import { OVERALL_V1 } from './overall'
 import { OVERALL_V2 } from './overall-v2'
 import { SLIP_V1 } from './slip'
@@ -52,7 +52,7 @@ function glbJson({ bytes }: { bytes: Uint8Array }) {
 const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: HOODIE_V1, panels: ['front', 'back', 'left', 'right', 'hood-left', 'hood-right'] },
   { manifest: TEE_CREW_SHORT_V7, panels: ['front', 'back', 'left', 'right'] },
-  { manifest: MIXED_V1, panels: ['front', 'back', 'left', 'right'] },
+  { manifest: MIXED_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: COAT_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SUIT_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: TAILORED_V1, panels: ['front', 'back', 'left', 'right'] },
