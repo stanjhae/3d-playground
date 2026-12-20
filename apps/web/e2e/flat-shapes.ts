@@ -120,7 +120,8 @@ export async function openFirstZipJacket({ page, pattern }: { page: Page; patter
   await expect(page.getByRole('status').filter({ hasText: 'Saved at' })).toBeVisible({ timeout: 120_000 })
 
   if (pattern) {
-    await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
+    // Its pieces open closed (17 Dec), and the drape's state is read in them.
+    await turnOnPattern({ page })
   }
 
   expect(await jacketVersion({ page })).toBe(1)
