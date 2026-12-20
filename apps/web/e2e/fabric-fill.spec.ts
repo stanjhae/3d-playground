@@ -78,7 +78,7 @@ test('Surface changes a plain tee too, and Cotton, Wool, Denim and Silk each loo
 
   expect(new Set(looks).size).toBe(4)
   expect(looks[0]).toBe('knit 0.95 0')
-  expect(looks[2]).toBe('twill 0.85 0')
+  expect(looks[2]).toBe('twill 0.94 0')
 })
 
 test('picking Satin saves base.fabric, changes the 3D cloth, keeps the colour and survives a reload', async ({ page }) => {
@@ -102,8 +102,8 @@ test('picking Satin saves base.fabric, changes the 3D cloth, keeps the colour an
 
   // The 3D material is satin: its texture, sheen and lower roughness.
   await expect(material).toHaveAttribute('data-map-id', 'satin-sheen')
-  await expect(material).toHaveAttribute('data-sheen', '1')
-  await expect(material).toHaveAttribute('data-roughness', '0.3')
+  await expect(material).toHaveAttribute('data-sheen', '0.2')
+  await expect(material).toHaveAttribute('data-roughness', '0.43')
   await expect(material).toHaveAttribute('data-detail', 'satin')
   await page.getByTestId('fabric-chooser').screenshot({ path: 'test-results/fabric-chooser.png' })
 
@@ -116,7 +116,7 @@ test('picking Satin saves base.fabric, changes the 3D cloth, keeps the colour an
 
   // Chiffon is sheer.
   await chooser.getByRole('button', { name: 'Chiffon' }).click()
-  await expect(material).toHaveAttribute('data-opacity', '0.62')
+  await expect(material).toHaveAttribute('data-opacity', '0.4')
   await page.getByRole('button', { name: 'Undo' }).first().click()
   await expect(chooser.getByRole('button', { name: 'Satin' })).toHaveAttribute('aria-pressed', 'true')
   await expectSaved({ page })

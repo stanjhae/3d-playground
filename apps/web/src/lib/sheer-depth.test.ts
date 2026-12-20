@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Raycaster, Scene, Vector3 } from 'three'
+import { BackSide, BoxGeometry, type BufferGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Raycaster, Scene, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 
 import { applyDesignOverrides } from './apply-overrides'
@@ -17,7 +17,7 @@ function garment({ mapId }: { mapId: string }) {
 
 const twinsIn = ({ scene }: { scene: Scene }) => scene.children.filter((child) => child.userData.sheerDepth === true) as Mesh[]
 
-describe('sheer cloth shows the body behind it, not its own inside (expert audit P1-5)', () => {
+describe('sheer cloth shows the body and the garment’s far side, and no fold behind those (expert audit P1-5; client, 17 Dec)', () => {
   test('a sheer piece gets a depth-only twin in the scene, outside the garment', () => {
     const { scene, root, body } = garment({ mapId: 'chiffon-gauze' })
     expect(isSheerMesh({ mesh: body })).toBe(true)
@@ -33,6 +33,8 @@ describe('sheer cloth shows the body behind it, not its own inside (expert audit
     expect((twin!.material as MeshStandardMaterial).colorWrite).toBe(false)
     expect((twin!.material as MeshStandardMaterial).depthWrite).toBe(true)
     expect(twin!.userData.printable).toBe(false)
+    // The nearest inside only: the far side then shows through the near one (client, 17 Dec), and nothing behind it.
+    expect((twin!.material as MeshStandardMaterial).side).toBe(BackSide)
 
     // Syncing again adds no second twin.
     syncSheerDepth({ meshes: [body], scene })
