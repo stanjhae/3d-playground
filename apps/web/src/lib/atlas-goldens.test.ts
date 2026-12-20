@@ -39,6 +39,9 @@ function brush({ id, points, color = '#1a1c22', width = 0.05, opacity = 1 }: {
   return { id, tool: 'brush', color, width, opacity, points }
 }
 
+/** Garments whose `@2` prints all round (client, 19 Dec); their `@1` stays as saved designs drew it. */
+type FullPrintGarment = 'hoodie' | 'mixed' | 'suit' | 'tailored'
+
 function design({
   layers = {},
   base,
@@ -49,7 +52,7 @@ function design({
   base?: GarmentBase
   version?: number
   /** Another garment than the tee, pinned to `version`. */
-  templateId?: 'coat'
+  templateId?: FullPrintGarment | 'coat'
 }): CanonicalDocument {
   const document = templateId ? createEmptyCanonicalDocument({ templateId, version }) : createEmptyCanonicalDocument()
   document.template = { ...document.template, version }
@@ -85,6 +88,26 @@ function inkEverywhere(): Partial<Record<CanonicalPanelId, CanonicalLayer[]>> {
       ],
     ]),
   )
+}
+
+/** A garment version's stripes, check and a fill on every side it has, as the zip jacket's below. */
+function allRound({ templateId, version }: { templateId: FullPrintGarment; version: number }): Record<string, () => CanonicalDocument> {
+  const key = `${templateId}@${version}`
+  return {
+    [`${key} stripes base`]: () => design({ templateId, version, base: { kind: 'stripes', colors: ['#f3efe6', '#1a1c22'], period: 0.08, angle: 0 } }),
+    [`${key} check base`]: () => design({ templateId, version, base: { kind: 'check', colors: ['#f3efe6', '#2e7d32'], period: 0.1 } }),
+    [`${key} stripe fill on every side`]: () =>
+      design({
+        templateId,
+        version,
+        layers: Object.fromEntries(
+          (Object.keys(createEmptyCanonicalDocument({ templateId, version }).panels) as CanonicalPanelId[]).map((panel) => [
+            panel,
+            [{ id: `fill-${panel}`, kind: 'fill', visible: true, opacity: 1, source: { pattern: 'stripes', colors: ['#c0392b', '#1f3a8a'] }, tile: 0.2, rotation: 0 }],
+          ]),
+        ),
+      }),
+  }
 }
 
 const FIXTURES: Record<string, () => CanonicalDocument> = {
@@ -164,6 +187,11 @@ const FIXTURES: Record<string, () => CanonicalDocument> = {
         front: [{ id: 'img', kind: 'image', visible: true, opacity: 1, assetId: ASSET, aspect: 1.6, x: 0.5, y: 0.5, scale: 0.4, rotation: 0 }],
       },
     }),
+  // The first models of the garments that then print all round (client, 19 Dec): saved and published designs on them draw exactly as they did.
+  ...allRound({ templateId: 'hoodie', version: 1 }),
+  ...allRound({ templateId: 'mixed', version: 1 }),
+  ...allRound({ templateId: 'suit', version: 1 }),
+  ...allRound({ templateId: 'tailored', version: 1 }),
 }
 
 /** A small image with a gradient and a transparent corner, so sampling shows. */
