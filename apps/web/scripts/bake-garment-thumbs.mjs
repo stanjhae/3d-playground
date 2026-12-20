@@ -34,11 +34,12 @@ function findChrome() {
 
 function startVite() {
   // Vite itself, not through pnpm, so stopping it really stops it. As a
-  // guest, so the studio opens without an account.
+  // guest, so the studio opens without an account. With trims, as beta is
+  // built: the jackets start with a collar, pockets, buttons or a zip.
   const child = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, NO_COLOR: '1', VITE_FLP_REQUIRE_AUTH: 'false' },
+    env: { ...process.env, NO_COLOR: '1', VITE_FLP_REQUIRE_AUTH: 'false', VITE_FLP_TRIMS: 'true' },
   })
 
   return new Promise((resolve, reject) => {

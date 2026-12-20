@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
+import { createGarment } from './blank-design'
 import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
@@ -31,14 +32,12 @@ async function savedFittings({ page }: { page: Page }): Promise<SavedFitting[]> 
 }
 
 /** A new design of this garment, open in the Pockets & buttons tool. */
-async function openGarment({ page, label, garment, button }: { page: Page; label: string; garment: RegExp; button: string }) {
+async function openGarment({ page, label, garment }: { page: Page; label: string; garment: string }) {
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: garment }).click({ timeout: 20_000 })
-  await page.getByRole('button', { name: button }).click({ timeout: 20_000 })
-  await expectSaved({ page })
+  await createGarment({ page, garment })
+  // Opened straight on Design, so the flat side is measured where it stays.
   const url = new URL(page.url())
   url.searchParams.set('step', 'design')
   await page.goto(url.toString())
@@ -70,7 +69,7 @@ async function boxOf(locator: Locator) {
 
 test('a hoodie: a drawstring at its neckline and a front zip, resized, saved and reloaded', async ({ page }) => {
   test.setTimeout(240_000)
-  const panel = await openGarment({ page, label: 'fittings-hoodie', garment: /Hoodie/, button: 'Create a hoodie' })
+  const panel = await openGarment({ page, label: 'fittings-hoodie', garment: 'hoodie' })
   const state = page.getByTestId('garment-trims-state')
   // A hoodie takes a drawstring and a zip; belt loops need a waist.
   await expect(panel.locator('[data-trim-add="belt-loops"]')).toHaveCount(0)
@@ -135,7 +134,7 @@ test('a hoodie: a drawstring at its neckline and a front zip, resized, saved and
 
 test('trousers: belt loops round the waist, more of them and larger, saved and reloaded', async ({ page }) => {
   test.setTimeout(240_000)
-  const panel = await openGarment({ page, label: 'fittings-trousers', garment: /Trousers/, button: 'Create a pair of trousers' })
+  const panel = await openGarment({ page, label: 'fittings-trousers', garment: 'trousers' })
   const state = page.getByTestId('garment-trims-state')
   // Pocket, button, drawstring, zip and belt loops, and since 15 Dec a patch, a rivet and a snap.
   await expect(panel.locator('[data-trim-add]')).toHaveCount(8)

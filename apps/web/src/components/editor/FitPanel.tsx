@@ -7,6 +7,7 @@ import { useEditorStore } from '../../lib/editor-store'
 import { easeLegendBands, easeLegendGradient, estimateFit, FIT_SIZES, fitSummary } from '../../lib/fit-estimate'
 import { useFitViewStore } from '../../lib/fit-view-store'
 import { choiceClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
+import { STRAIN_MAP } from '../../lib/studio-flags'
 import { RadioGroup } from '../ui/RadioGroup'
 
 // A design with a pattern shows its strain map in place of the estimate.
@@ -33,6 +34,11 @@ export default function FitPanel() {
   const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
 
   if (hasPattern) {
+    // The strain map is a pro tool, off on beta: a drape has no size estimate to show instead.
+    if (!STRAIN_MAP) {
+      return null
+    }
+
     return (
       <div className="flex flex-col gap-2" data-testid="fit-panel">
         <p className={chromeKickerClass()}>Fit</p>

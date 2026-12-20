@@ -113,10 +113,14 @@ export function activeOutlineOpacity({
  */
 export const usePanelPointer = create<{ panel: PanelId | null }>(() => ({ panel: null }))
 
-/** The side whose 2D panel frame holds `target`, or null. */
+/** The side whose 2D panel frame, or thumbnail or tab (`data-panel-target`), holds `target`, or null. */
 export function panelFrameAt(target: EventTarget | null): PanelId | null {
   const element = target && typeof (target as Element).closest === 'function' ? (target as Element) : null
-  return element?.closest<HTMLElement>('[data-panel-frame]')?.dataset.panelFrame ?? null
+  return (
+    element?.closest<HTMLElement>('[data-panel-frame]')?.dataset.panelFrame ??
+    element?.closest<HTMLElement>('[data-panel-target]')?.dataset.panelTarget ??
+    null
+  )
 }
 
 /** Keeps `usePanelPointer` current from pointer movement over the page; returns the stop. */

@@ -4,15 +4,16 @@ import { ToolSuspense } from '../ui/ToolBoundary'
 import { createPortal } from 'react-dom'
 
 import { track } from '../../lib/assumption-events'
+import { commitPattern } from '../../lib/pattern/commit-pattern'
+import { usePatternTrimTools } from '../../lib/pattern/trim-tools-store'
 import { cn } from '../../lib/cn'
-import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
+import { useEditorStore } from '../../lib/editor-store'
 import {
   CUTOUT_SIZE_LIMITS,
   type SheetEdge,
   type SheetPiece,
   addCutout,
   addPoint,
-  checkEdit,
   describeEdge,
   describeHole,
   EDGE_LENGTH_LIMITS,
@@ -41,10 +42,9 @@ import { CUTOUT_SHAPES, type CutoutShape, PATTERN_OP_LIMITS, closeSlit } from '.
 import { PATTERN_LIMITS } from '../../lib/pattern/pattern-document'
 import { patternPresetFor, patternPresetsFor, patternTemplateFor } from '../../lib/pattern/templates'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
-import { patternEditAction } from '../../lib/studio-analytics'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { patternKeyAction, patternKeyList } from '../../lib/studio-keys'
-import { PATTERN_BUILD, TRIMS } from '../../lib/studio-flags'
+import { PATTERN_BUILD, STRAIN_MAP, TRIMS } from '../../lib/studio-flags'
 import { pickedSide, usePatternBuild } from '../../lib/pattern/build-store'
 import { addButton, addButtonSomewhere, addPocket, defaultPocketPiece, defaultTrimPiece, describeTrim, flapButtonAt, flapShape, moveTrim, pocketOutline, pocketStitchRuns, removeTrim, resizePocket } from '../../lib/pattern/trims'
 import type { Point2 } from '../../lib/pattern/triangulate'
@@ -98,7 +98,6 @@ const PIECE_COLOURS = ['#c2410c', '#1d4ed8', '#15803d', '#a16207', '#7e22ce', '#
  */
 export default function PatternEditor() {
   const stored = useEditorStore((state) => state.document.pattern?.pattern)
-  const setPattern = useEditorStore((state) => state.setPattern)
   const drapeState = usePatternDrape((status) => status.state)
   const drapeRuns = usePatternDrape((status) => status.runs)
   const [preview, setPreview] = useState<CanonicalPattern | null>(null)
@@ -119,7 +118,13 @@ export default function PatternEditor() {
   const trim = usePatternTrimPick((state) => state.id)
   const setTrim = (id: string | null) => usePatternTrimPick.setState({ id })
   useEffect(() => () => usePatternTrimPick.setState({ id: null }), [])
-  const [placing, setPlacing] = useState(false)
+  // Shared with the pockets and buttons panel above the pieces (`PatternTrimsPanel`).
+  const placing = usePatternTrimTools((state) => state.placing)
+  const setPlacing = (next: boolean) => usePatternTrimTools.setState({ placing: next })
+  useEffect(() => {
+    usePatternTrimTools.setState({ sheet: expanded ? 'expanded' : 'docked' })
+  }, [expanded])
+  useEffect(() => () => usePatternTrimTools.setState({ sheet: 'closed', pieceId: null, placing: false }), [])
   const trimDrag = useRef<TrimDrag | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   /** Pattern build: sewing routes edge picks to the build tools; placing, piece picks. */
@@ -166,24 +171,19 @@ export default function PatternEditor() {
 
   /** Commit if it can be sewn; else snap back and say why. */
   function commit(next: CanonicalPattern, what: string) {
-    // Cloth may grow past its print frame (prints stop at the frame's edge),
-    // so only whether it can be sewn decides.
-    const check = checkEdit({ pattern: next })
+    const result = commitPattern({ next, what })
     setPreview(null)
 
-    if (!check.ok) {
-      setMessages(check.messages)
-      setAnnounce(`Not applied: ${check.messages[0]}`)
-      void track({ name: 'pattern_edit_refused', properties: { action: patternEditAction({ what }) } })
+    if (!result.ok) {
+      setMessages(result.messages)
+      setAnnounce(`Not applied: ${result.messages[0]}`)
       return false
     }
 
     setMessages([])
 
-    if (JSON.stringify(next) !== JSON.stringify(getCanonicalDocument().pattern)) {
-      setPattern({ pattern: next })
+    if (result.changed) {
       setAnnounce(what)
-      void track({ name: 'pattern_edit', properties: { action: patternEditAction({ what }) } })
     }
 
     return true
@@ -636,11 +636,13 @@ export default function PatternEditor() {
         </span>
       </div>
 
+      {/* On a phone the docked sheet keeps a gutter each side and a third of the
+          screen at most: it takes every touch, so the page is scrolled past it there. */}
       {/* Expanded: the sheet on the left at most of the screen's height, the
           tools in their own scrolling column (stacked under it on a narrow
           screen). Docked, both wrappers drop out of the layout. */}
       <div className={expanded ? 'flex min-h-0 flex-col gap-4 lg:flex-1 lg:flex-row' : 'contents'}>
-        <div className={expanded ? 'h-[60vh] shrink-0 lg:h-auto lg:min-h-[60vh] lg:flex-1' : 'contents'}>
+        <div className={expanded ? 'h-[60vh] shrink-0 lg:h-auto lg:min-h-[60vh] lg:flex-1' : 'max-lg:px-8'}>
           <svg
             ref={svgRef}
             viewBox={viewBox}
@@ -648,7 +650,7 @@ export default function PatternEditor() {
             aria-label={`Pattern pieces. ${patternKeyList()
               .map((entry) => `${entry.keys}: ${entry.does}.`)
               .join(' ')}`}
-            className={cn('w-full touch-none select-none rounded-sm bg-flv-paper', { 'h-full': expanded })}
+            className={cn('w-full touch-none select-none rounded-sm bg-flv-paper', expanded ? 'h-full' : 'max-lg:max-h-[32dvh]')}
             style={expanded ? undefined : { aspectRatio: `${sheet.width + pad * 2} / ${sheet.height + pad * 2}` }}
             data-testid="pattern-sheet"
             onPointerMove={moveDrag}
@@ -850,6 +852,7 @@ export default function PatternEditor() {
         <div className={expanded ? 'flex flex-col gap-3 lg:w-[24rem] lg:shrink-0 lg:overflow-y-auto lg:pr-1' : 'contents'} data-testid="pattern-tools">
           {/* The 3D cloth lights what's selected here; this says what it lit. */}
           <LinkSync link={drawnEdge && edgePiece ? edgeLink(edgePiece.id, drawnEdge) : toolPieceId ? { kind: 'piece', pieceId: toolPieceId } : null} />
+          <PieceSync pieceId={toolPieceId ?? null} />
           <span
             hidden
             data-testid="pattern-3d-link"
@@ -858,7 +861,7 @@ export default function PatternEditor() {
             data-triangles={lit?.triangles ?? 0}
           />
 
-          <StrainMapControls />
+          {STRAIN_MAP ? <StrainMapControls /> : null}
 
           {toolEdge && storedPiece && !sewing ? (
             <EdgeTools
@@ -901,7 +904,7 @@ export default function PatternEditor() {
             </div>
           ) : null}
 
-          {TRIMS && trim ? <SelectedTrimTools key={trim} pattern={stored} id={trim} onCommit={commit} onRemove={() => removeTrimOf(trim)} /> : null}
+          {TRIMS && expanded && trim ? <SelectedTrimTools key={trim} pattern={stored} id={trim} onCommit={commit} onRemove={() => removeTrimOf(trim)} /> : null}
 
           {toolPiece ? (
             <CutoutTools key={toolPiece.id} piece={toolPiece} onAdd={(shape, wMm, hMm) => addCutoutTo(toolPiece.id, shape, wMm, hMm)} />
@@ -915,7 +918,8 @@ export default function PatternEditor() {
             </ul>
           ) : null}
 
-          {TRIMS ? (
+          {/* In the panel, pockets and buttons have their own group above the pieces. */}
+          {TRIMS && expanded ? (
             <TrimTools
               pattern={stored}
               pieceLabel={labelOf(trimPieceId() ?? '')}
@@ -932,7 +936,7 @@ export default function PatternEditor() {
                 if (fromKeyboard) {
                   placeButton(addButtonSomewhere({ pattern: stored, pieceId }), pieceId)
                 } else {
-                  setPlacing((on) => !on)
+                  setPlacing(!placing)
                 }
               }}
               onCommit={commit}
@@ -1510,6 +1514,12 @@ function TrimMarks({
 /** An edge's link to the cloth: its seam (both sides), or the edge alone when it's open. */
 function edgeLink(pieceId: string, edge: SheetEdge): PatternLink {
   return edge.seam ? { kind: 'seam', seamId: edge.seam.id } : { kind: 'edge', pieceId, index: edge.index }
+}
+
+/** Tells the pockets and buttons panel which piece is picked, so new ones go on it. */
+function PieceSync({ pieceId }: { pieceId: string | null }) {
+  useEffect(() => usePatternTrimTools.setState({ pieceId }), [pieceId])
+  return null
 }
 
 /** Hands the editor's selection to the 3D cloth, and lets it go when the editor closes. */

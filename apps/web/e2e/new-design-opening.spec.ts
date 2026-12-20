@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { tapTile } from './garment-step'
+import { chooseTool, deleteAccounts, newEmail, signIn, startDesign } from './helpers'
 
 const emails: string[] = []
 
@@ -24,9 +25,7 @@ test('every new design opens on Garment with no tool picked, whatever the last d
   const tools = page.getByRole('radiogroup', { name: 'Tools' })
 
   // The first design: Garment, the chosen garment's picture, and no tool checked.
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
-  await expectSaved({ page })
+  await tapTile({ page, garment: 'tee' })
   await expect(page.getByRole('heading', { name: 'Garment', exact: true })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Garment', exact: true })).toHaveAttribute('aria-current', 'true')
   await expect(tools.getByRole('radio', { checked: true })).toHaveCount(0)
@@ -36,12 +35,10 @@ test('every new design opens on Garment with no tool picked, whatever the last d
   await expect(tools.getByRole('radio', { name: 'Text', exact: true })).toBeChecked()
 
   // A new design without leaving the app (a reload would forget the tool): Garment again, not Text.
-  await openPanel({ page, name: 'Garment' })
-  await page.getByTestId('garment-chosen').getByRole('link', { name: 'Start a new design' }).click()
-  await expect(page.getByRole('heading', { name: 'Start a new design' })).toBeVisible()
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
-  await expectSaved({ page })
+  await page.getByRole('link', { name: 'Back to My Studio' }).click()
+  await page.getByRole('link', { name: 'Create a design' }).click()
+  await expect(page.getByRole('heading', { name: 'Pick a garment' })).toBeVisible()
+  await startDesign({ page, garment: 'tee' })
   await expect(page.getByRole('heading', { name: 'Garment', exact: true })).toBeVisible()
   await expect(tools.getByRole('radio', { checked: true })).toHaveCount(0)
   await expect(page.getByPlaceholder('Your text')).toHaveCount(0)

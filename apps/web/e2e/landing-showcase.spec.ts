@@ -7,6 +7,9 @@ import { SHOWCASE_DESIGNS, SHOWCASE_HANDLE } from '../src/components/landing/sho
 import type { DesignSummary } from '../src/lib/flp-api/client'
 import type { ProfileResponse, VersionResponse } from '../src/lib/flp-api/contract'
 import type { PublicProfile } from '../src/lib/flp-api/publication'
+import { GARMENTS } from '../src/lib/garments'
+import { createGarment } from './blank-design'
+import { tapTile } from './garment-step'
 import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
 
 /**
@@ -14,7 +17,8 @@ import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholde
  *
  * - Always: a design the showcase account (`@flv-studio`) published under a
  *   showcase title opens its page from the landing, and Remix goes through
- *   sign-in to the copy (`RemixButton`). Placeholder pictures; local stack.
+ *   sign-in to the copy (`RemixButton`), or straight to it when signed in;
+ *   Start your own leads to the garment tiles. Placeholder pictures; local stack.
  * - `CAPTURE=showcase`: authors each design in the studio from its recipe
  *   below and saves it as a fixture (`e2e/fixtures/showcase/<id>.json`, the
  *   studio's own document) with its picture (`public/landing/showcase-<id>.webp`).
@@ -135,13 +139,17 @@ const RECIPES: Record<string, { garment: string; steps: Step[] }> = {
   },
 }
 
-/** A new design of `garment` from My Studio, open on its Design step. */
-async function newDesign({ page, garment, title }: { page: Page; garment: string; title: string }) {
-  await page.goto('/studio?new=true')
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: garment, exact: true }).click()
-  await page.getByRole('button', { name: /^Create an? / }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+/)
+/** A draft of `garment` (the gallery's name), open in the studio. */
+async function newDesign({ page, garment }: { page: Page; garment: string }) {
+  const { id } = GARMENTS.find(({ label }) => label === garment)!
+  // Its tile, not a blank document, so it has the trims the garment starts with. Saved on its first change.
+  await tapTile({ page, garment: id })
   await expect(scene(page)).toBeVisible({ timeout: 60_000 })
+}
+
+/** Names the open design, which a draft can't be until its first change has saved it. */
+async function nameDesign({ page, title }: { page: Page; title: string }) {
+  await expect(page).toHaveURL(/\/create\?.*cloud=[0-9a-f-]+/, { timeout: 30_000 })
   const name = page.getByRole('textbox', { name: 'Design name' })
   await name.fill(title)
   await name.press('Enter')
@@ -251,7 +259,7 @@ test.describe('authoring and publishing', () => {
 
       for (const design of SHOWCASE_DESIGNS) {
         const recipe = RECIPES[design.id]!
-        await newDesign({ page, garment: recipe.garment, title: design.title })
+        await newDesign({ page, garment: recipe.garment })
 
         for (const step of recipe.steps) {
           await store({ page, ...step })
@@ -259,6 +267,7 @@ test.describe('authoring and publishing', () => {
         }
 
         await store({ page, action: 'selectLayer', args: { selectedLayerId: null } })
+        await nameDesign({ page, title: design.title })
         await expectSaved({ page })
 
         // A face that failed to load draws a stand-in: open it again so the picture has the real one.
@@ -361,7 +370,7 @@ test.describe('authoring and publishing', () => {
   })
 })
 
-test('a published showcase design opens its page from the landing, and Remix goes through sign-in', async ({ page }) => {
+test('a published showcase design opens its page from the landing, and Remix goes to a copy, through sign-in when signed out', async ({ page }) => {
   test.setTimeout(180_000)
   const email = newEmail({ label: 'showcase-link' })
   const design = SHOWCASE_DESIGNS[0]!
@@ -369,13 +378,22 @@ test('a published showcase design opens its page from the landing, and Remix goe
   try {
     await signIn({ page, email })
     await becomeShowcase({ page })
-    await page.goto('/studio?new=true')
-    await page.getByRole('button', { name: 'Create a T-shirt' }).click()
-    await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+/)
+    await createGarment({ page, garment: 'tee' })
     const name = page.getByRole('textbox', { name: 'Design name' })
     await name.fill(design.title)
     await name.press('Enter')
     const slug = await publishWithPlaceholders({ page, allowRemix: true, audience: 'public' })
+
+    // Signed in: Remix opens a copy of it in the studio, and a design not published here leads to the garment tiles.
+    const original = new URL(page.url()).searchParams.get('cloud')
+    await page.goto('/')
+    const ready = page.locator(`[data-showcase-design="${design.id}"][data-published="true"]`)
+    await ready.getByRole('link', { name: `Remix this design: ${design.title}`, exact: true }).click()
+    await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+/, { timeout: 30_000 })
+    expect(new URL(page.url()).searchParams.get('cloud')).not.toBe(original)
+    await page.goto('/')
+    await page.locator('[data-showcase-design][data-published="false"]').first().getByRole('link', { name: 'Start your own' }).click()
+    await expect(page.locator('[data-garment-tile="tee"]')).toBeVisible()
 
     // Signed out, on the landing.
     await page.context().clearCookies()

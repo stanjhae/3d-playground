@@ -3,6 +3,17 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 19 Dec 2026: every flat side is its garment's true shape, Pattern mode included
+
+**Decided by:** the client's review of 19 Dec (a zip jacket whose flat sides were plain rectangles).
+
+- **One source for a side's shape:** `apps/web/src/lib/side-shapes.ts`. The flat view, its thumbnails and tabs, the line on the 3D garment and the exported sheets all read it, so they can't disagree. A model garment shows the outline kept for it (`public/panel-outlines.json`) at once, then the one traced from the model when that has loaded; a Pattern-mode or sketched garment shows the pieces that print (`pattern-side-shapes.ts`), without waiting for the drape.
+- **No rectangle stands in for a shape.** While a shape loads, the side is a plain neutral with no edge, and says so after half a second; it also says so when the shape can't load, or when nothing prints on that side.
+- **The exception is true to the garment:** the first, code-built tee (`tee-crew-short@1`–`@3`, older saved designs only) is a tube whose cloth fills each side's rectangle edge to edge.
+- **A new garment can't ship without its outlines:** `side-shapes.test.ts` walks every template version, pattern, starting pattern and starter sketch, and fails on a side with no outline or a bare rectangle.
+- **The views point at each other:** pointing at a side, its thumbnail or its tab outlines it on the 3D garment; a tap on the 3D garment makes the tapped side the one being worked on. The camera doesn't move, and a drag, stroke or two-finger turn never counts as a tap.
+- **Known limit:** a piece wider than its print area (the tee's and a boxy sketch's front and back) is cut off at the print area's edge, because no artwork reaches past it.
+
 ## 19 Dec 2026: Zip jacket @2; sleeves phased from the body on new versions only
 
 **Decided by:** owner (client review, 17 Dec, item EH).

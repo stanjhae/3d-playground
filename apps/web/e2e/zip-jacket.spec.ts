@@ -1,7 +1,8 @@
 import { type Page, expect, test } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 
-import { STUDIO_STAGE, deleteAccounts, newEmail, signIn, stageStill } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { deleteAccounts, newEmail, openEntry, signIn, stageStill, STUDIO_STAGE } from './helpers'
 
 /**
  * The zip jacket (client, 19 Dec): a stripe left bare patches, the sleeves'
@@ -76,12 +77,14 @@ async function createDesigns({ page, variants }: { page: Page; variants: Variant
 }
 
 async function openDesign({ page, designId, pattern = false }: { page: Page; designId: string; pattern?: boolean }) {
-  // The drape's state shows on the Garment step, beside the pattern editor.
   await page.goto(`/create?cloud=${designId}&step=${pattern ? 'select' : 'design'}`)
   // A pattern is sewn before the design opens: slower than a model.
   await expect(page.getByRole('status').filter({ hasText: 'Saved at' })).toBeVisible({ timeout: pattern ? 120_000 : 30_000 })
   if (pattern) {
+    // The drape's state shows with the pattern pieces; then back to Garment, where the stage has the full width.
+    await openPatternPieces({ page })
     await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
+    await openEntry({ page, id: 'garment' })
   }
   await page.waitForTimeout(2_000)
 }
