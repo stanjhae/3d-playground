@@ -4,7 +4,8 @@ import path from 'node:path'
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
 import { publishTee, wcagViolations } from './a11y'
-import { createTee, deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
+import { openPatternPieces, openSketchStep } from './garment-step'
+import { createTee, deleteAccounts, expectSaved, newEmail, openPanel, signIn, startDesign } from './helpers'
 
 /**
  * The signed-in pages `dark-theme.spec.ts` doesn't reach, scanned by axe in
@@ -95,8 +96,7 @@ for (const size of SIZES) {
       await signIn({ page, email })
       await createTee({ page, tool: null })
       await expectSaved({ page })
-      await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-      await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
+      await openPatternPieces({ page })
       await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 90_000 })
 
       const build = page.getByTestId('pattern-build')
@@ -165,8 +165,9 @@ for (const size of SIZES) {
       const email = newEmail({ label: `dark-sketch-${size.name}` })
       emails.push(email)
       await signIn({ page, email })
-      await page.getByTestId('draw-garment-open').first().click()
-      const studio = page.getByTestId('sketch-studio')
+      // A hood can't be drawn back as one outline, so a hoodie's sketch starts blank.
+      await startDesign({ page, garment: 'hoodie' })
+      const studio = await openSketchStep({ page })
       await expect(studio.getByTestId('sketch-choose-first')).toBeVisible()
       await scan('sketch-choose-first')
       const surface = studio.getByTestId('sketch-surface')
