@@ -1,4 +1,4 @@
-import { type LayerEdge, type LayerEdit, type PlaceableLayer, layerBox, layerStretches, panelTrueAspect, scaleLayerByRatio, stretchEdge } from './layer-hit'
+import { type LayerEdge, type LayerEdit, type PlaceableLayer, layerBox, layerStretches, panelTrueAspect, panelTurn, scaleLayerByRatio, stretchEdge } from './layer-hit'
 import { clampLayerScale } from './layer-scale'
 
 /**
@@ -98,8 +98,9 @@ export function stretchLayerByRatio({ layer, edge, ratio }: { layer: PlaceableLa
   const k = Number.isFinite(ratio) ? Math.max(0, ratio) : 1
   // The travel along the layer's own axis (true units) that makes the side `k` times as long.
   const along = sign * (k - 1) * length
-  const cos = Math.cos(layer.rotation)
-  const sin = Math.sin(layer.rotation)
+  const turn = panelTurn({ layer })
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
   const [dx, dy] = horizontal ? [along * cos, along * sin] : [-along * sin, along * cos]
   return stretchEdge({ layer, edge, from: { x: layer.x, y: layer.y }, to: { x: layer.x + dx / aspect, y: layer.y + dy } })
 }

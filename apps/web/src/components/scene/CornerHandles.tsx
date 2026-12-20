@@ -61,7 +61,7 @@ export type CornerDrag = {
   ratio: number
   free?: { x: number; y: number }
   edge?: LayerEdge
-  /** The rotate handle's drag: the turn on the cloth since the press (radians, counter-clockwise). `snap` false with Alt held. */
+  /** The rotate handle's drag: the turn on the cloth since the press (radians, clockwise as it faces out). `snap` false with Alt held. */
   turn?: number
   snap?: boolean
 }

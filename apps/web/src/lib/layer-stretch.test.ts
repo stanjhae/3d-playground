@@ -35,8 +35,9 @@ const image = (patch: Partial<GraphicLayer> = {}): GraphicLayer => ({
 /** Where a local point of the layer (panel units, before its turn) lies on the panel. */
 function onPanel({ layer, local }: { layer: GraphicLayer; local: { x: number; y: number } }) {
   const aspect = layer.surface?.panelAspect ?? 1
-  const cos = Math.cos(layer.rotation)
-  const sin = Math.sin(layer.rotation)
+  // Panel axes have y up; a rotation is clockwise.
+  const cos = Math.cos(-layer.rotation)
+  const sin = Math.sin(-layer.rotation)
   const dx = local.x * aspect
   return { x: layer.x + (dx * cos - local.y * sin) / aspect, y: layer.y + dx * sin + local.y * cos }
 }
