@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
  * glTF Transform (which has a Draco decoder for Node), its pictures left
  * out, then parsed by three.
  */
-export async function loadFigureScene({ build }: { build: 'male' | 'female' }): Promise<Object3D> {
+export async function loadFigureScene({ build }: { build: 'male' | 'female' | 'neutral' }): Promise<Object3D> {
   const { NodeIO, VertexLayout } = await import('@gltf-transform/core')
   const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions')
   const { readFileSync } = (await import(
@@ -18,7 +18,7 @@ export async function loadFigureScene({ build }: { build: 'male' | 'female' }): 
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'draco3d.decoder': await draco3d.default.createDecoderModule() })
   // Each attribute on its own, as Draco gives them to the studio: the figure's shaping edits their arrays.
   io.setVertexLayout(VertexLayout.SEPARATE)
-  const document = await io.readBinary(readFileSync(`public/models/avatars/${build}.glb`))
+  const document = await io.readBinary(readFileSync(`public/models/avatars/${build === 'female' ? 'female' : 'male'}.glb`))
   document.getRoot().listTextures().forEach((texture) => texture.dispose())
   document.getRoot().listExtensionsUsed().forEach((extension) => extension.dispose())
   const bytes = await io.writeBinary(document)
