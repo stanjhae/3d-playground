@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 import { A11Y_VIEWPORTS, publishTee, walkFocus, wcagViolations } from './a11y'
-import { chooseTool, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn, createTee } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { chooseTool, createTee, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * WCAG 2.2 AA across the product (workstream K, 6 Dec): every main page and
@@ -203,7 +204,7 @@ for (const viewport of A11Y_VIEWPORTS) {
       await page.goto(`/create?cloud=${designId}&step=select`)
       await expectSaved({ page })
       await scan('garment step')
-      await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+      await openPatternPieces({ page })
       await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
       await scan('pattern mode')
       await walk('pattern mode')

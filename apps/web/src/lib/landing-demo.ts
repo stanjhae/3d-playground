@@ -102,23 +102,6 @@ export function listGarmentsByCategory({
 }
 
 /**
- * Pieces we plan to make but have no garment id, model or template for yet.
- * The new-design page lists them as Coming soon. They are not `GarmentId`s,
- * so nothing can select, save, search or vote on them.
- */
-export type PlannedGarment = { id: string; label: string; category: GarmentCategoryId }
-
-export const PLANNED_GARMENTS: readonly PlannedGarment[] = [
-  { id: 'cap', label: 'Cap', category: 'accessories' },
-  { id: 'tote', label: 'Tote bag', category: 'accessories' },
-  { id: 'beanie', label: 'Beanie', category: 'accessories' },
-]
-
-export function listPlannedGarments({ category }: { category: GarmentCategoryId }): PlannedGarment[] {
-  return PLANNED_GARMENTS.filter((planned) => planned.category === category)
-}
-
-/**
  * The categories the picker offers: those with a garment to pick. A
  * category of Coming soon pieces alone (Accessories) was a dead end, a tab
  * with nothing to choose (beta audit, 6 Dec), so it stays hidden until it

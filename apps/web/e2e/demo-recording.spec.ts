@@ -319,33 +319,30 @@ test('landing trailer', async ({ browser }) => {
     await showPointer({ page })
     await signIn({ page, email: designer })
     await page.goto('/studio?new=true')
-    await expect(page.getByRole('radiogroup', { name: 'Garment' })).toBeVisible()
+    const garments = page.getByRole('list', { name: 'Garments' })
+    await expect(garments).toBeVisible()
     await page.waitForTimeout(1_500)
     const stop = await reel.film({ page, reel: 'studio' })
 
     // Pick a garment: a look along the gallery, then the tee.
     const scene = page.getByRole('img', { name: /^3D preview: / })
-    const garments = page.getByRole('radiogroup', { name: 'Garment' })
     await reel.cut({
       id: 'garment',
       page,
       reel: 'studio',
       hold: 500,
       run: async () => {
-        for (const garment of ['Hoodie', 'Zip jacket', 'Tee']) {
-          await press({ page, target: garments.getByRole('radio', { name: garment, exact: true }) })
+        // A press opens the studio, so the look along ends resting on the tee.
+        for (const garment of ['hoodie', 'coat', 'tee']) {
+          await glideTo({ page, target: garments.locator(`[data-garment-tile="${garment}"]`) })
           await page.waitForTimeout(250)
         }
-        await glideTo({ page, target: page.getByRole('button', { name: 'Create a T-shirt' }) })
       },
     })
     // Pressed off camera: the page that opens the design is blank for a moment.
-    await page.getByRole('button', { name: 'Create a T-shirt' }).click()
+    await garments.locator('[data-garment-tile="tee"]').click()
     await expect(scene).toBeVisible({ timeout: 60_000 })
     await page.waitForTimeout(2_000)
-    const name = page.getByRole('textbox', { name: 'Design name' })
-    await name.fill('Sunday Club')
-    await name.press('Enter')
 
     // Colour, fabric and a pattern.
     await openPanel({ page, name: 'Colour & fabric' })
@@ -358,6 +355,11 @@ test('landing trailer', async ({ browser }) => {
         await press({ page, target: page.getByRole('button', { name: 'Navy', exact: true }) })
       },
     })
+    // Its first change made the draft a design, which can be named (off camera).
+    await expect(page).toHaveURL(/\/create\?.*cloud=[0-9a-f-]+/, { timeout: 30_000 })
+    const name = page.getByRole('textbox', { name: 'Design name' })
+    await name.fill('Sunday Club')
+    await name.press('Enter')
     await reel.cut({
       id: 'fabric',
       page,

@@ -1,8 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { chiffonIsSeeThrough, printShowsOnSheerCloth, surfacesDiffer } from './cloth-look'
-import { chooseTool, clothPoint, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, startDesign, STUDIO_STAGE, touchStroke } from './helpers'
 import { backInView, expectEverySideShaped, expectFirstZipJacketShaped, turnOnPattern } from './flat-shapes'
+import { openPatternPieces, saveDraft } from './garment-step'
+import { chooseTool, clothPoint, cloudDesignCount, createTee, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, startDesign, STUDIO_STAGE, touchStroke } from './helpers'
 import { printSurvivesEveryChange } from './print-survives'
 
 /**
@@ -36,7 +37,7 @@ test('a finger paints one stroke on the front panel, and the studio fits the scr
   await signIn({ page, email })
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
 
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   // A new design opens on Garment (Phase 2): pick Draw, as a designer would.
   await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
   await chooseTool({ page, tool: 'Draw' })
@@ -62,7 +63,7 @@ test('nothing covers the garment on any step of a phone-sized studio', async ({ 
   const email = newEmail({ label: 'touch-layout' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
 
   const rail = page.getByRole('navigation', { name: 'Studio' })
@@ -170,7 +171,7 @@ test('a phone header fits its controls side by side at 392, 360 and 320 px, with
   emails.push(email)
   await page.setViewportSize({ width: 392, height: 850 })
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
@@ -234,7 +235,7 @@ test('a phone studio has a one-row header and a bottom bar of every tool in desi
   const email = newEmail({ label: 'touch-bar' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
@@ -331,7 +332,7 @@ test('a tablet takes the wide layout: the rail and panel at the left, the garmen
   const email = newEmail({ label: 'touch-wide' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
@@ -363,7 +364,7 @@ test('two fingers on the 3D garment resize the selected graphic', async ({ page 
   const email = newEmail({ label: 'touch-pinch' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
@@ -409,7 +410,7 @@ test('a finger dragging a corner handle on the 3D garment resizes the selected g
   const email = newEmail({ label: 'touch-corner' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
@@ -473,7 +474,7 @@ test('every corner handle a pocket near the side seam shows in the 3/4 view resi
   const email = newEmail({ label: 'touch-pocket-corner' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   const pocket = async () => {
@@ -556,7 +557,7 @@ test('a pinch whose first finger lands on a pocket’s corner handle zooms the g
   const email = newEmail({ label: 'touch-handle-pinch' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   const pocketWidth = async () => {
@@ -638,7 +639,7 @@ test('two fingers on a selected mark on a 2D panel resize and turn it, as one un
   const email = newEmail({ label: 'touch-panel-pinch' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
@@ -722,7 +723,7 @@ test('two fingers on a 2D panel with nothing selected zoom and pan it, and draw 
   const email = newEmail({ label: 'touch-panel-zoom' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Draw' })
@@ -785,7 +786,7 @@ test('a graphic held and dragged from the library by a finger lands where it is 
   const email = newEmail({ label: 'touch-drop' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Graphics' })
@@ -869,7 +870,7 @@ test('on a phone the camera views fit one row on Design, and a two-finger turn l
   const email = newEmail({ label: 'touch-held-turn' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Draw' })
@@ -913,7 +914,7 @@ test('Draw on the 3D garment: choosing it on Orbit picks a view, two fingers tur
   const email = newEmail({ label: 'touch-draw-3d' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   // A new design opens on Garment (Phase 2), which has no camera views: open Design on another tool first.
@@ -975,7 +976,7 @@ test('a word shows on the chest as it is typed, a tap moves it, and it repeats o
   const email = newEmail({ label: 'touch-text' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   const front = () => savedFrontLayers({ page })
@@ -1132,7 +1133,7 @@ test('an info note opens inside the screen and the tool panel, on a phone and in
   const email = newEmail({ label: 'touch-infotip' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Graphics' })
@@ -1178,7 +1179,7 @@ test('on a phone the command search shows no key badges and no keyboard shortcut
   const email = newEmail({ label: 'touch-keys' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
 
@@ -1215,7 +1216,7 @@ test.describe('the guided first run (12 Dec)', () => {
     const email = newEmail({ label: 'guided' })
     emails.push(email)
     await signIn({ page, email, hints: true })
-    await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+    await createTee({ page, tool: null })
     await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
 
     const rail = page.getByRole('navigation', { name: 'Studio' })
@@ -1365,7 +1366,7 @@ test.describe('a short phone (13 Dec)', () => {
     const email = newEmail({ label: 'touch-stage-fill' })
     emails.push(email)
     await signIn({ page, email })
-    await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+    await createTee({ page, tool: null })
     await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
     await expectSaved({ page })
 
@@ -1462,7 +1463,7 @@ async function newTeeInDraw({ page }: { page: Page }) {
   const email = newEmail({ label: 'touch-one-finger-turn' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Draw' })
@@ -1493,6 +1494,75 @@ test('one finger turns the garment in Draw with Rotate view on, and draws nothin
   await expect(page.getByRole('button', { name: 'Rotate view' })).toHaveAttribute('aria-pressed', 'true')
   expect(await oneFingerTurns({ page }), 'one finger turns the garment with Rotate view on').toBe(true)
   expect(await savedStrokes({ page })).toHaveLength(0)
+})
+
+// The client review of 17 Dec: the Garment step on the client's phone was a
+// gallery over the garment, and the pattern pieces could not be scrolled past.
+test.describe('the simpler Garment and Sewing steps on a phone (17 Dec)', () => {
+  test.use({ viewport: { width: 392, height: 850 } })
+
+  test('a tile opens a draft on its own garment’s card, with the gallery behind Change garment', async ({ page }) => {
+    test.skip(page.viewportSize()!.width >= 768, 'A tablet keeps the gallery')
+    test.setTimeout(150_000)
+    const email = newEmail({ label: 'touch-garment-card' })
+    emails.push(email)
+    await signIn({ page, email })
+    await page.getByRole('link', { name: 'Create a design' }).tap()
+    await page.locator('[data-garment-tile="hoodie"]').tap()
+    await expect(page).toHaveURL(/\/create\?.*garment=hoodie/)
+
+    const card = page.getByTestId('garment-chosen').filter({ visible: true })
+    const gallery = page.getByRole('navigation', { name: 'Garment gallery' })
+    await expect(card).toContainText(/hoodie/i, { timeout: 30_000 })
+    await expect(gallery).toHaveCount(0)
+
+    // Changed from the gallery that Change garment opens, which closes on the pick.
+    await card.getByRole('button', { name: 'Change garment' }).tap()
+    await expect(gallery).toBeVisible()
+    await gallery.getByRole('button', { name: /^Tee/ }).tap()
+    await expect(gallery).toHaveCount(0)
+    await expect(card).toContainText('tee')
+    expect(await cloudDesignCount({ page })).toBe(0)
+
+    // The first change makes it a design, once; then the garment is settled.
+    await saveDraft({ page })
+    expect(await cloudDesignCount({ page })).toBe(1)
+    await openPanel({ page, name: 'Garment', tap: true })
+    await expect(card).toContainText('This design is a tee.')
+    await expect(card.getByRole('button', { name: 'Change garment' })).toHaveCount(0)
+    await expect(gallery).toHaveCount(0)
+  })
+
+  test('the pattern pieces open closed, leave room to scroll past, and Done closes them; a pocket goes on either way', async ({ page }) => {
+    test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+    test.setTimeout(240_000)
+    const email = newEmail({ label: 'touch-sewing' })
+    emails.push(email)
+    await signIn({ page, email })
+    await createTee({ page, tool: 'Sewing pattern & pockets' })
+    await expect(page.getByTestId('pattern-editor')).toHaveCount(0)
+    await openPatternPieces({ page })
+
+    const sheet = page.getByTestId('pattern-sheet')
+    await sheet.scrollIntoViewIfNeeded()
+    const size = page.viewportSize()!
+    const box = (await sheet.boundingBox())!
+    const pieces = (await page.getByTestId('edit-pattern-pieces').boundingBox())!
+
+    if (size.width < 768) {
+      // Page on both sides of it to put a finger on, and never more than about a third of the screen tall.
+      expect(box.x - pieces.x).toBeGreaterThanOrEqual(24)
+      expect(pieces.x + pieces.width - (box.x + box.width)).toBeGreaterThanOrEqual(24)
+      expect(box.height).toBeLessThanOrEqual(size.height * 0.4)
+    }
+
+    await page.getByTestId('pattern-done').tap()
+    await expect(page.getByTestId('pattern-editor')).toHaveCount(0)
+    await page.getByTestId('pattern-trims-panel').getByRole('button', { name: 'Add pocket' }).tap()
+    await expect(page.locator('[data-pattern-trim="pocket1"]')).toBeVisible()
+    await expect(page.getByTestId('pattern-trims-issues')).toHaveCount(0)
+    await expectSaved({ page })
+  })
 })
 
 // Client, 19 Dec: a zip jacket's flat sides were plain rectangles. In Pattern mode every side was one.
