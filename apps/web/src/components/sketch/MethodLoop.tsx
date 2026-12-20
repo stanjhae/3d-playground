@@ -60,7 +60,7 @@ function Points({ only }: { only?: number }) {
     <>
       {TEE_POINTS.map(([x, y], index) =>
         only === undefined || only !== index ? (
-          <rect key={index} className="flv-loop-point" x={x - 2.5} y={y - 2.5} width={5} height={5} fill="#fcfcfd" stroke="#0b0d12" strokeWidth={1.2} />
+          <rect key={index} className="flv-loop-point" x={x - 2.5} y={y - 2.5} width={5} height={5} fill="var(--color-flv-paper)" stroke="var(--color-flv-ink)" strokeWidth={1.2} />
         ) : null,
       )}
     </>
@@ -71,9 +71,9 @@ function Points({ only }: { only?: number }) {
 function StrokeLoop({ motion }: { motion: boolean }) {
   return (
     <g>
-      <path d={HALF_TEE} fill="none" stroke="#e0141f" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="flv-loop-stroke" />
+      <path d={HALF_TEE} fill="none" stroke="var(--color-flv-accent)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="flv-loop-stroke" />
       <Points />
-      {motion ? <circle r={3.5} className="flv-loop-pen" fill="#0b0d12" /> : null}
+      {motion ? <circle r={3.5} className="flv-loop-pen" fill="var(--color-flv-ink)" /> : null}
     </g>
   )
 }
@@ -83,14 +83,14 @@ function DragLoop({ motion }: { motion: boolean }) {
   const away = 'M 60 14 Q 68 16 72 10 L 92 16 L 118 46 L 98 40 L 92 34 L 92 70 L 60 70'
   return (
     <g>
-      <path d={HALF_TEE} fill="none" stroke="#0b0d12" strokeWidth={2} strokeLinejoin="round">
+      <path d={HALF_TEE} fill="none" stroke="var(--color-flv-ink)" strokeWidth={2} strokeLinejoin="round">
         {motion ? <animate attributeName="d" values={`${HALF_TEE};${away};${away};${HALF_TEE}`} keyTimes="0;0.4;0.6;1" dur="2s" repeatCount="indefinite" /> : null}
       </path>
       <Points only={3} />
       <g>
-        <rect x={105.5} y={31.5} width={5} height={5} fill="#e0141f" stroke="#0b0d12" strokeWidth={1.2} />
+        <rect x={105.5} y={31.5} width={5} height={5} fill="var(--color-flv-accent)" stroke="var(--color-flv-ink)" strokeWidth={1.2} />
         {/* A fingertip on the point. */}
-        <circle cx={112} cy={40} r={6} fill="#0b0d12" fillOpacity={0.18} />
+        <circle cx={112} cy={40} r={6} fill="var(--color-flv-ink)" fillOpacity={0.18} />
         {motion ? (
           <animateTransform attributeName="transform" type="translate" values="0 0;10 12;10 12;0 0" keyTimes="0;0.4;0.6;1" dur="2s" repeatCount="indefinite" />
         ) : null}

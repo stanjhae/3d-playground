@@ -26,8 +26,8 @@ import { LANDING_DEMO_SKIP, chooseTool, createTee, deleteAccounts, drawStroke, e
  */
 
 const SIZES = [
-  { name: 'phone-392', use: { viewport: { width: 392, height: 851 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
-  { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+  { name: 'phone-392', project: 'chromium-touch', use: { viewport: { width: 392, height: 851 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
+  { name: 'desktop', project: 'chromium', use: { viewport: { width: 1280, height: 800 } } },
 ] as const
 
 /** Our page colour in each theme (styles.css). */
@@ -105,6 +105,28 @@ async function pixelAt({ page, x, y }: { page: Page; x: number; y: number }) {
   return sum.map((value) => Math.round(value / (data.length / 4))) as unknown as Rgb
 }
 
+/**
+ * An element's words against its own fill, at the fill's worst: a
+ * translucent one (the trailer's caption) is laid over white and over black,
+ * since any picture may be behind it. Axe doesn't judge words over a video.
+ */
+async function worstContrast({ target }: { target: Locator }) {
+  await expect(target).toBeVisible()
+  const { words, fill } = await target.evaluate((node) => {
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    const read = (color: string) => {
+      context.clearRect(0, 0, 1, 1)
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      return [...context.getImageData(0, 0, 1, 1).data]
+    }
+    const style = getComputedStyle(node)
+    return { words: read(style.color), fill: read(style.backgroundColor) }
+  })
+  const over = (ground: number) => [0, 1, 2].map((at) => (fill[at]! * fill[3]! + ground * (255 - fill[3]!)) / 255) as unknown as Rgb
+  return Math.min(...[0, 255].map((ground) => contrast(words as unknown as Rgb, over(ground))))
+}
+
 async function evidence({ page, size, name }: { page: Page; size: string; name: string }) {
   const folder = process.env.DARK_EVIDENCE_DIR
 
@@ -137,12 +159,31 @@ for (const size of SIZES) {
   test.describe(size.name, () => {
     test.use({ ...size.use, colorScheme: 'dark' })
 
+    // Each size once, on the project it belongs to: the phone on `chromium-touch`, the desktop on `chromium`.
+    test.beforeEach(() => {
+      test.skip(test.info().project.name !== size.project, `Runs on ${size.project}`)
+    })
+
     test(`the landing page is dark and passes axe @${size.name}`, async ({ page }) => {
       const found: string[] = []
       await page.goto('/')
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await page.locator('#faq details').evaluateAll((items) => items.forEach((item) => item.setAttribute('open', '')))
       await check({ page, size: size.name, name: 'landing', found })
+
+      // The header's Sign up, and the words over the trailer (shown while the Live Demo is off).
+      const parts = { 'Sign up': page.getByRole('banner').locator('[data-cta="sign-up"]').filter({ visible: true }) } as Record<string, Locator>
+
+      if (!landingDemoOn()) {
+        parts['the trailer caption'] = page.locator('[data-trailer-caption]')
+        parts["the trailer's Pause"] = page.locator('[data-trailer-toggle]')
+      }
+
+      for (const [name, target] of Object.entries(parts)) {
+        const ratio = await worstContrast({ target })
+        console.log(`[dark] ${name} @${size.name}: at least ${ratio.toFixed(1)}:1`)
+        expect(ratio, name).toBeGreaterThanOrEqual(4.5)
+      }
 
       // The site menu, on a phone.
       if (size.name === 'phone-392') {
@@ -265,6 +306,10 @@ for (const size of SIZES) {
 
 test.describe('forced dark', () => {
   test.use({ colorScheme: 'dark' })
+
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== 'chromium', 'One browser is enough')
+  })
 
   test("Chromium's forced dark leaves our colours alone", async ({ page }) => {
     const cdp = await page.context().newCDPSession(page)
