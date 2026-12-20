@@ -13,6 +13,13 @@
  */
 export const SLEEVES_FROM_BODY_SINCE = Object.freeze({ coat: 2 })
 
+/** From which version a garment with two legs has its front and back lined up by its outer side seams alone. */
+export const LEGS_SINCE = Object.freeze({})
+
+export function hasLegs({ templateId, version }) {
+  return version >= (LEGS_SINCE[templateId] ?? Infinity)
+}
+
 export function sleevesFollowBody({ templateId, version }) {
   const since = SLEEVES_FROM_BODY_SINCE[templateId]
   return since !== undefined && version >= since
@@ -69,4 +76,20 @@ export function sleeveFromBody({ cap, metresPerUv, rawAcross, bodyHeightAt, body
     offset: bodyHeightAt(cap.point[1]) - cap.v * metresPerUv,
     shift: bodyAcrossAt(cap.point) - rawAcross(cap.u),
   }
+}
+
+/**
+ * A hood's across shift (hoodie @2), per row band: its centre-back seam, where
+ * its two halves are sewn, is across 0, as the back's own middle is, so a
+ * check runs on from one half to the other. `seams` gives, per band, the raw
+ * across (metres) of that seam's points on this half; a band with none takes
+ * its nearest neighbour's.
+ */
+export function hoodShifts({ seams }) {
+  const means = seams.map((list) => (list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : null))
+  return means.map((mean, band) => {
+    if (mean !== null) return -mean
+    const near = means.flatMap((value, at) => (value === null ? [] : [at])).sort((a, b) => Math.abs(a - band) - Math.abs(b - band))[0]
+    return near === undefined ? 0 : -means[near]
+  })
 }
