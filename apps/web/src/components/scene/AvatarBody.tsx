@@ -6,13 +6,15 @@ import { ToolSuspense } from '../ui/ToolBoundary'
 import { type Group, type Material, Mesh, type Object3D } from 'three'
 
 import { proceduralFigureShown, styledBuild, useAvatarDisplay } from '../../lib/avatar-display'
-import { avatarBodyMesh, bodyKeyOf } from '../../lib/avatar-body-mesh'
+import { bodyKeyOf } from '../../lib/avatar-body-key'
+import { avatarBodyMesh } from '../../lib/avatar-body-mesh'
 import {
   BASE_CHEST_CM,
   BASE_HEIGHT_CM,
   createProceduralAvatar,
   disposeAvatarGroup,
   modelArmPose,
+  isFittedModel,
   modelLegPose,
   modelShoulderLift,
   realGarmentSeat,
@@ -23,6 +25,7 @@ import {
 import { avatarModelPath } from '../../lib/avatars'
 import type { BodyMesh } from '../../lib/cloth/body-field'
 import { useEditorStore } from '../../lib/editor-store'
+import { DEFAULT_FIT_SIZE, SLEEVED } from '../../lib/fit-estimate'
 import { useFitViewStore } from '../../lib/fit-view-store'
 import { clothTriangles, coverSkin, createStyledFigure, STYLED_ARM_GIRTH, type StyledFigure, uncoverSkin } from '../../lib/styled-figure'
 import { FIGURE_DRAPE } from '../../lib/studio-flags'
@@ -39,8 +42,8 @@ export const AVATAR_GARMENT = 'avatar-garment'
  */
 export const FIGURE_SETTLED = 'figureSettled'
 
-// The fit map loads when it is first turned on: it costs the studio's first load nothing.
-const FitMapOverlay = retryableLazy(() => import('./FitMapOverlay'))
+// Measuring the fit loads with the first figure put on: it costs the studio's first load nothing.
+const WornFitMap = retryableLazy(() => import('./WornFitMap'))
 
 useGLTF.setDecoderPath('/draco/')
 
@@ -222,28 +225,36 @@ export function AvatarBody({
   const armPose = useMemo(() => modelArmPose({ modelSrc }), [modelSrc])
   // And the legs stand as the model's trouser legs fall, so they stay inside them.
   const legPose = useMemo(() => modelLegPose({ modelSrc }), [modelSrc])
-  // The fit map is the studio's (the share page passes its own figure and shows none).
-  // A design with a pattern shows its strain map instead (PatternGarment).
-  const fitSize = useFitViewStore((state) => (measurementsProp || hasPattern ? null : state.fitMap ? state.size : null))
+  const capturing = useEditorStore((state) => state.capturingAngles)
+  const fitMap = useFitViewStore((state) => state.fitMap) && !capturing
+  // The size picked under the figures is the studio's view: pictures, like the share page, show the one the models are drawn in.
+  const viewSize = useFitViewStore((state) => state.size)
+  const garmentSize = measurementsProp || capturing ? DEFAULT_FIT_SIZE : viewSize
+  const pieces = useEditorStore((state) => state.document.pattern?.pattern.pieces)
+  const sleeved = pieces ? pieces.some((piece) => piece.place.anchor.startsWith('arm-')) : SLEEVED.has(garmentId)
   const garmentRef = useRef<Group>(null)
   // Which styled figure is up: a new build keeps the old one's until it loads.
   const [readyBuild, setReadyBuild] = useState<'male' | 'female' | null>(null)
   const styledReady = readyBuild !== null
   const [styledFailed, setStyledFailed] = useState(false)
   const build = styledBuild(avatarMeasurements.build)
-  // The tee eases out over each figure's bust and hips (garment-fit.ts).
+  // Every ready model is worn at its own size; the tee also eases out over each figure's bust and hips (garment-fit.ts).
   const fitsTee = garmentId === 'tee'
   const fit = useMemo(
     () =>
-      realSeat && fitsTee
+      realSeat
         ? {
             measurements: avatarMeasurements,
             lift: modelShoulderLift({ modelSrc }),
             // Round the styled figure's arm, thicker than the house one.
             armPose: { ...armPose, girth: armPose.girth * STYLED_ARM_GIRTH[build] },
+            legPose,
+            size: garmentSize,
+            fitted: isFittedModel({ modelSrc }),
+            ease: fitsTee,
           }
         : null,
-    [armPose, avatarMeasurements, build, fitsTee, modelSrc, realSeat],
+    [armPose, avatarMeasurements, build, fitsTee, garmentSize, legPose, modelSrc, realSeat],
   )
   const [body, setBody] = useState<BodyMesh | null>(null)
   const bodyNow = draped && body?.key === bodyKeyOf({ measurements: avatarMeasurements }) ? body : null
@@ -251,6 +262,7 @@ export function AvatarBody({
     () =>
       draped
         ? {
+            key: bodyKeyOf({ measurements: avatarMeasurements }),
             body: bodyNow,
             scale: [avatarMeasurements.chest / BASE_CHEST_CM, avatarMeasurements.height / BASE_HEIGHT_CM] as const,
             failed: styledFailed,
@@ -346,18 +358,12 @@ export function AvatarBody({
           )}
         </ClothingPoseContext.Provider>
       </group>
-      {fitSize ? (
+      {/* The fit's words and map are the studio's: the share page passes its own figure and shows neither. */}
+      {measurementsProp || styledFailed ? null : (
         <ToolSuspense quiet>
-          <FitMapOverlay
-            garment={garmentRef}
-            body={mount.root}
-            garmentId={garmentId}
-            size={fitSize}
-            measurements={avatarMeasurements}
-            armPose={armPose}
-          />
+          <WornFitMap garment={garmentRef} measurements={avatarMeasurements} armPose={armPose} legPose={legPose} sleeved={sleeved} show={fitMap} />
         </ToolSuspense>
-      ) : null}
+      )}
     </group>
   )
 }

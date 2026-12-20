@@ -18,6 +18,7 @@ import {
   sanitizePublishedDocument,
 } from '../../lib/design-document'
 import { saveDraft } from '../../lib/design-draft'
+import { DrapeNotReady, requireDrape } from '../../lib/pattern-drape-status'
 import { currentGuestDraft } from '../../lib/guest-draft'
 import type { Design, DesignMethod } from '../../lib/design-schema'
 import { angleStripPreset } from '../../lib/paint-layout'
@@ -236,7 +237,9 @@ export function PublishBar({
 
         const ink = documentHasInk({ document: designDocument })
 
-        void decodeDocumentImages({ document: designDocument })
+        // The garment's cloth settles before any picture of it is taken.
+        void requireDrape()
+          .then(() => decodeDocumentImages({ document: designDocument }))
           .then((images) => {
             const artMap = ink
               ? bakePublishedArt({
@@ -325,6 +328,13 @@ export function PublishBar({
                 })
               },
             )
+          })
+          .catch((error: unknown) => {
+            if (!(error instanceof DrapeNotReady)) {
+              throw error
+            }
+
+            setInkError(error.message)
           })
           .finally(() => {
             submittingRef.current = false

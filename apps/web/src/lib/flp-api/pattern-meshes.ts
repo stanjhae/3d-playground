@@ -19,6 +19,9 @@ import { apiError, apiErrorFromDatabase } from './contract.ts'
  *   FLPM file naming this pattern, solver and engine, within size) and
  *   turns ready, or is removed.
  *
+ * `figure: true` in a reserve says the hash is of a pattern and a figure's body
+ * (`hashWornPattern`); older studios never send it and never look one up.
+ *
  * A missing engine is 1: clients from before engine versions only ever
  * draped with engine 1.
  *
@@ -26,6 +29,13 @@ import { apiError, apiErrorFromDatabase } from './contract.ts'
  */
 const BUCKET = 'design-assets'
 const READ_URL_SECONDS = 600
+/**
+ * A drape on a figure (`figure` in the body) is only a head start: the
+ * studio makes it again in a second or two. The standard drape is what
+ * publishing needs. An account keeps 300 in all (the database's limit), so
+ * figures' stop here and leave the rest for patterns.
+ */
+export const FIGURE_MESH_LIMIT = 200
 const HASH = /^sha256:[0-9a-f]{64}$/
 
 export type PatternMeshResponse =
@@ -171,6 +181,18 @@ export async function handlePatternMeshes({
     if (found.row?.status === 'ready') {
       const url = await readUrl({ admin, path: found.row.storage_path })
       return url ? respond({ status: 200, body: { status: 'ready', url } satisfies PatternMeshResponse }) : internal()
+    }
+
+    if (!found.row && (body as { figure?: unknown }).figure === true) {
+      const { count, error } = await asUser.from('pattern_meshes').select('pattern_hash', { count: 'exact', head: true }).eq('owner_id', userId)
+
+      if (error) {
+        return internal()
+      }
+
+      if ((count ?? 0) >= FIGURE_MESH_LIMIT) {
+        return refusal(respond, 'This account keeps no more drapes on figures')
+      }
     }
 
     if (!found.row) {

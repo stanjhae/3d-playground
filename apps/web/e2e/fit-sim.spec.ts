@@ -3,8 +3,8 @@ import { type Page, expect, test } from '@playwright/test'
 import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
 
 /**
- * Size & fit on the try-on: pick a size, read the estimate, and colour the
- * garment with the fit map. A view setting: the saved design doesn't change.
+ * Size & fit on the try-on: pick a size, read how it fits, and colour the
+ * garment with the fit map: tight, comfortable, loose. A view setting: the saved design doesn't change.
  */
 
 const emails: string[] = []
@@ -22,7 +22,7 @@ async function savedContent({ page }: { page: Page }) {
   }, designId)
 }
 
-/** How many strongly coloured pixels the middle of the scene has (the fit map's red to blue; the cloth and skin are pale). */
+/** How many strongly coloured pixels the middle of the scene has (the fit map's blue for loose; the cloth and skin are pale). */
 async function colouredPixels({ page }: { page: Page }) {
   await page.waitForTimeout(2_000)
   const box = (await page.locator('canvas[data-engine]').boundingBox())!
@@ -48,7 +48,7 @@ async function colouredPixels({ page }: { page: Page }) {
   }, picture)
 }
 
-test('try-on: a size gives a plain fit estimate, and the fit map colours the garment', async ({ page }) => {
+test('try-on: a size changes the garment and its fit in plain words, and the fit map colours the garment', async ({ page }) => {
   test.setTimeout(120_000)
   const email = newEmail({ label: 'fitsim' })
   emails.push(email)
@@ -61,32 +61,35 @@ test('try-on: a size gives a plain fit estimate, and the fit map colours the gar
   await expectSaved({ page })
 
   // The panel shows once a figure is on (it's saved with the design, so it may already be).
-  const figure = page.getByRole('button', { name: 'Tall · Male', exact: true })
+  const figure = page.getByRole('button', { name: 'Broad · Male', exact: true })
   if ((await figure.getAttribute('aria-pressed')) !== 'true') {
     await figure.click()
   }
   await expect(figure).toHaveAttribute('aria-pressed', 'true')
   // The figure itself is saved with the design; wait for that save before comparing.
-  await expect.poll(async () => JSON.parse(await savedContent({ page })).avatar?.id, { timeout: 20_000 }).toBe('atelier-tall')
+  await expect.poll(async () => JSON.parse(await savedContent({ page })).avatar?.id, { timeout: 20_000 }).toBe('atelier-broad')
   await expectSaved({ page })
   const before = await savedContent({ page })
 
   const sizes = page.getByRole('radiogroup', { name: 'Garment size' })
   await expect(sizes.getByRole('radio', { name: 'M', exact: true })).toHaveAttribute('aria-checked', 'true')
   const summary = page.getByTestId('fit-summary')
-  await expect(summary).toHaveText('Snug at the chest, relaxed at the waist and the hips, easy at the sleeves.')
-  await expect(page.getByText(/An estimate from a standard size chart/)).toBeVisible()
+  await expect(summary).toHaveText(/^(Tight|Comfortable|Loose) /, { timeout: 60_000 })
+  const medium = (await summary.textContent())!
+  // Words for someone buying clothes: no numbers, no strain.
+  expect(medium).not.toMatch(/\d|%|strain/i)
 
   await sizes.getByRole('radio', { name: 'XS', exact: true }).click()
-  await expect(summary).toContainText('Tight at the chest')
+  await expect(summary).toContainText(/Tight at the chest/, { timeout: 20_000 })
   await expect(summary).toContainText('Try S for more room.')
-  await sizes.getByRole('radio', { name: 'M', exact: true }).click()
-
+  await sizes.getByRole('radio', { name: 'XXL', exact: true }).click()
+  await expect(summary).toContainText(/loose/i, { timeout: 20_000 })
   const plain = await colouredPixels({ page })
   const fitMap = page.getByRole('button', { name: 'Fit map', exact: true })
   await fitMap.click()
   await expect(fitMap).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByLabel('Fit map key')).toBeVisible()
+  const key = page.getByLabel('Fit map key')
+  await expect(key.getByRole('listitem')).toHaveText([/^Tight: touches the body/, /^Comfortable: room to move/, /^Loose: hangs away from the body/])
   await expect.poll(() => colouredPixels({ page }), { timeout: 20_000 }).toBeGreaterThan(plain + 500)
 
   await fitMap.click()

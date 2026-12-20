@@ -108,7 +108,7 @@ describe('rendering a pattern', () => {
 })
 
 describe('waiting for a drape', () => {
-  beforeEach(() => usePatternDrape.setState({ state: 'idle', progress: 0 }))
+  beforeEach(() => usePatternDrape.setState({ state: 'idle', progress: 0, on: null }))
 
   test('resolves at once with nothing running, else when it finishes or times out', async () => {
     expect(await waitForDrape()).toBe('idle')
