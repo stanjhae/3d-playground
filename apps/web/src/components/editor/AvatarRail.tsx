@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { retryableLazy } from '../../lib/retryable-lazy'
 import { ToolSuspense } from '../ui/ToolBoundary'
 
@@ -22,7 +22,7 @@ import {
   chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
-import { PATTERN_FIGURE_NOTE } from '../../lib/try-on'
+import { isTryOnAvailable, TRY_ON_UNAVAILABLE_NOTE } from '../../lib/try-on'
 import { RadioGroup } from '../ui/RadioGroup'
 import { OptionGroup } from '../ui/OptionGroup'
 import { BackgroundChoice, backgroundSummary } from './BackgroundChoice'
@@ -102,8 +102,11 @@ export function AvatarRail() {
   const background = useEditorStore((state) => state.background)
   const display = useAvatarDisplay((state) => state.display)
   const setDisplay = useAvatarDisplay((state) => state.setDisplay)
-  // A Pattern design isn't worn on a figure yet (`isTryOn`): the pick is still saved.
-  const pattern = useEditorStore((state) => Boolean(state.document.pattern))
+  // A Pattern design, or a garment with no real model, isn't worn on a figure
+  // yet (`isTryOnAvailable`): the panel says so and offers none to pick; a
+  // figure already saved with the design stays as it is.
+  const available = useEditorStore(isTryOnAvailable)
+  const noteId = useId()
   const avatars = useMemo(
     () =>
       visibleAvatarsForFilter({
@@ -122,15 +125,24 @@ export function AvatarRail() {
       {/* The figure is saved with the design (`CanonicalDocument.avatar`): the
           published pictures and the share page's 3D view wear it. */}
       {/* Avatar, Size & fit, Mannequin, Background: one group each, Avatar open (client mockups, 11 Dec). */}
-      <OptionGroup id="publish.avatar" title={HOUSE_COPY.avatar} summary={getAvatarById({ avatarId })?.label ?? 'None'} defaultOpen divider={false}>
-      <p className={chromeMutedClass()}>
-        {FLV_COPY.visualFitNote} Your pick is saved and shown when you publish.
-      </p>
-      {pattern ? (
-        <p className={chromeTextClass()} data-testid="avatar-pattern-note">
-          {PATTERN_FIGURE_NOTE}
+      <OptionGroup id="publish.avatar" title={HOUSE_COPY.avatar} summary={available ? (getAvatarById({ avatarId })?.label ?? 'None') : 'Not available yet'} defaultOpen divider={false}>
+      {available ? (
+        <p className={chromeMutedClass()}>
+          {FLV_COPY.visualFitNote} Your pick is saved and shown when you publish.
         </p>
-      ) : null}
+      ) : (
+        // Above the figures it explains, and their group's description, so a screen reader says it with them.
+        <p id={noteId} className={chromeTextClass()} data-testid="avatar-unavailable-note">
+          {TRY_ON_UNAVAILABLE_NOTE}
+        </p>
+      )}
+      {/* Disabled as one group where no figure can wear the design: each figure reads as unavailable, not only paler. */}
+      <fieldset
+        disabled={!available}
+        aria-label="Figures"
+        aria-describedby={available ? undefined : noteId}
+        className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
+      >
       <RadioGroup
         className="flex flex-wrap gap-2"
         aria-label="Avatar filter"
@@ -192,8 +204,10 @@ export function AvatarRail() {
           )
         })}
       </div>
+      </fieldset>
       </OptionGroup>
-      {avatarId ? (
+      {/* Size & fit and Figure / Ghost change nothing where no figure is worn. */}
+      {avatarId && available ? (
         <OptionGroup id="publish.fit" title="Size & fit">
           <ToolSuspense>
             <FitPanel />
@@ -201,7 +215,7 @@ export function AvatarRail() {
         </OptionGroup>
       ) : null}
       {/* Figure or Ghost only means something once a figure is chosen (MVP pass, 8 Dec). */}
-      {avatarId ? (
+      {avatarId && available ? (
       <OptionGroup id="publish.mannequin" title="Mannequin" summary={DISPLAY_OPTIONS.find((entry) => entry.id === display)?.label}>
         {/* A viewing choice on this device: published pictures always show the figure. */}
         <p className={chromeMutedClass()}>Ghost hides the figure and keeps the garment's shape.</p>
