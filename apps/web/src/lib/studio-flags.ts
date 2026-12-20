@@ -79,6 +79,8 @@ export const SKETCH = import.meta.env.VITE_FLP_SKETCH === 'true'
  */
 export const LANDING_DEMO = import.meta.env.VITE_FLP_LANDING_DEMO === 'true'
 
+export { FIGURE_DRAPE } from './figure-drape-flag.ts'
+
 /**
  * The pattern editor's strain map (fit colours on the garment): a pro
  * tool, off unless `VITE_FLP_STRAIN_MAP=true`, and off on beta (client

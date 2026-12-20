@@ -37,8 +37,7 @@ function treeFor(geometry: BufferGeometry): MeshBVH | null {
 
   // Indirect: leaves the geometry's index as it is (shared with clones and
   // read elsewhere in triangle order).
-  // (Supported since 0.6; missing from 0.8.3's typings.)
-  const tree = new MeshBVH(geometry, { indirect: true } as ConstructorParameters<typeof MeshBVH>[1])
+  const tree = new MeshBVH(geometry, { indirect: true })
   built.set(geometry, { tree, version })
   return tree
 }
@@ -65,8 +64,9 @@ export function accelerateRaycast({ mesh }: { mesh: Mesh }) {
       return
     }
 
-    // `acceleratedRaycast` reads the tree from `geometry.boundsTree`.
-    ;(this.geometry as BufferGeometry & { boundsTree?: MeshBVH }).boundsTree = tree
+    // `acceleratedRaycast` reads the tree from `geometry.boundsTree`. Drei
+    // still asks for an older three-mesh-bvh, whose typings claim that field.
+    ;(this.geometry as { boundsTree?: unknown }).boundsTree = tree
     acceleratedRaycast.call(this, raycaster, intersects)
   }
 }
