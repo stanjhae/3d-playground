@@ -5,7 +5,8 @@ import { avatarMeasurementsFor } from '../src/lib/avatars'
 import { patternTemplateFor } from '../src/lib/pattern/templates'
 import { loadFigureScene } from '../src/lib/styled-figure.fixtures'
 
-import { openPatternPieces, saveDraft, tapTile } from './garment-step'
+import { createGarment } from './blank-design'
+import { openPatternPieces } from './garment-step'
 import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
@@ -227,8 +228,7 @@ test('a ready hoodie keeps its own size: the two bodies wear it differently', as
   const email = newEmail({ label: 'figure-hoodie' })
   emails.push(email)
   await signIn({ page, email })
-  await tapTile({ page, garment: 'hoodie' })
-  await saveDraft({ page })
+  await createGarment({ page, garment: 'hoodie' })
   await goToStep({ page, step: 'share' })
   const cloth: { width: number; height: number }[] = []
   const fits: string[] = []
