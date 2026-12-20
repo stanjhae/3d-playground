@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { type Page, expect, test } from '@playwright/test'
 
 import { SHOWCASE_DESIGNS, SHOWCASE_HANDLE } from '../src/components/landing/showcase'
+import type { DesignSummary } from '../src/lib/flp-api/client'
+import type { ProfileResponse, VersionResponse } from '../src/lib/flp-api/contract'
+import type { PublicProfile } from '../src/lib/flp-api/publication'
 import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn } from './helpers'
 
 /**
@@ -17,12 +20,23 @@ import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholde
  *   studio's own document) with its picture (`public/landing/showcase-<id>.webp`).
  * - `PUBLISH_SHOWCASE=1`: publishes the fixtures from the showcase account
  *   on the site under test, as the studio does (its own pictures, in Vote,
- *   remix allowed), so that site's landing links to them. Sign-in is by
- *   code: locally from Mailpit; elsewhere set `SHOWCASE_EMAIL` and
- *   `E2E_CODE_SOURCE=admin` with that site's keys, as docs/e2e.md describes.
+ *   remix allowed), so that site's landing links to them. Each is made as a
+ *   cloud design through the studio's own API, so it works on a deployed
+ *   site too. Safe to run again: a title the account already has in Vote is
+ *   left alone, and one a stopped run left unpublished is carried on with.
+ *
+ *   On a deployed site it needs, all from that site:
+ *   - `E2E_BASE_URL`, the site itself;
+ *   - `SHOWCASE_EMAIL`, the account that holds (or will take) `@flv-studio`:
+ *     a real inbox, since its sign-in email is sent, and not an account with
+ *     another handle. In lower case, as the auth admin API lists it;
+ *   - `E2E_CODE_SOURCE=admin`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, to
+ *     read the sign-in code. Give both: a root `.env.local` fills in what is
+ *     left out, with the local stack's.
+ *   `E2E_EMAIL_DOMAIN` isn't used: it only names made-up accounts.
  *
  *   CAPTURE=showcase pnpm e2e landing-showcase --project chromium
- *   PUBLISH_SHOWCASE=1 pnpm e2e landing-showcase --project chromium
+ *   PUBLISH_SHOWCASE=1 pnpm e2e landing-showcase -g 'publish the showcase' --project chromium
  */
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/showcase/', import.meta.url))
@@ -159,14 +173,67 @@ async function picture({ page, id }: { page: Page; id: string }) {
   writeFileSync(PICTURE(id), Buffer.from(webp, 'base64'))
 }
 
-/** The showcase account's handle, public, so `/api/flp/public/u/flv-studio` lists its designs. */
-async function becomeShowcase({ page }: { page: Page }) {
+/** A request to the site's API as the signed-in account, as the studio's client makes it. */
+async function api<T>({ page, method = 'GET', path, data }: { page: Page; method?: 'GET' | 'POST'; path: string; data?: unknown }) {
   const token = await page.evaluate(() => JSON.parse(localStorage.getItem('flp-auth')!).access_token as string)
-  const response = await page.request.post('/api/flp/profile', {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { handle: SHOWCASE_HANDLE, profilePublic: true },
+  const response = await page.request.fetch(`/api/flp/${path}`, { method, headers: { Authorization: `Bearer ${token}` }, data })
+  const body = (await response.json().catch(() => null)) as (T & { error?: { message?: string } }) | null
+
+  if (!response.ok() || !body) {
+    throw new Error(`${method} /api/flp/${path}: ${response.status()} ${body?.error?.message ?? ''}`)
+  }
+
+  return body as T
+}
+
+/**
+ * The showcase account's handle, public, so `/api/flp/public/u/flv-studio`
+ * lists its designs. Stops if another account holds it, or if this account
+ * already goes by another handle (it isn't the showcase's: its `/u/` links
+ * would break).
+ */
+async function becomeShowcase({ page }: { page: Page }) {
+  const profile = await api<ProfileResponse>({ page, path: 'profile' })
+
+  if (profile.handle === SHOWCASE_HANDLE && profile.profilePublic) {
+    return
+  }
+
+  if (profile.handle && profile.handle !== SHOWCASE_HANDLE) {
+    throw new Error(`This account is already @${profile.handle}. Publish the showcase from an account of its own.`)
+  }
+
+  await api({ page, method: 'POST', path: 'profile', data: { handle: SHOWCASE_HANDLE, profilePublic: true } }).catch((error: Error) => {
+    throw new Error(`This account can't be @${SHOWCASE_HANDLE}. If another account holds it, sign in with that one (SHOWCASE_EMAIL). ${error.message}`)
   })
-  expect(response.ok(), `the showcase handle (${response.status()})`).toBe(true)
+}
+
+const ownDesigns = async ({ page }: { page: Page }) => (await api<{ designs: DesignSummary[] }>({ page, path: 'designs' })).designs
+
+/** "Sunday Club" and "sunday club " are the same design, as on the landing. */
+const sameTitle = (a: string, b: string) => {
+  const key = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ')
+  return key(a) === key(b)
+}
+
+/** The most designs an account keeps (`flp_create_design`). */
+const DESIGN_CAP = 20
+
+/**
+ * Between two publishes. Each makes three requests (pictures, publication,
+ * link preview) and an account gets ten a minute (`RATE_LIMITS.publish`);
+ * over that, the link preview is dropped without a word.
+ */
+const PUBLISH_GAP_MS = 25_000
+
+/** Publishes the design open in the studio: everyone can vote, anyone can remix, its own pictures. */
+async function publishToVote({ page }: { page: Page }) {
+  await openPanel({ page, name: 'Publish' })
+  await page.getByRole('button', { name: 'Publish…' }).click()
+  await page.getByRole('radio', { name: /^Everyone/ }).check()
+  await page.getByRole('checkbox', { name: 'Let others remix this design' }).check()
+  await page.getByRole('button', { name: 'Confirm publish' }).click()
+  await expect(page.getByTestId('publication-live')).toBeVisible({ timeout: 120_000 })
 }
 
 test.describe('authoring and publishing', () => {
@@ -219,24 +286,77 @@ test.describe('authoring and publishing', () => {
     test.skip(!process.env.PUBLISH_SHOWCASE, 'Set PUBLISH_SHOWCASE=1 to publish the showcase on the site under test')
     test.setTimeout(900_000)
     page.setDefaultTimeout(30_000)
-    await signIn({ page, email: process.env.SHOWCASE_EMAIL ?? newEmail({ label: 'showcase' }) })
+    const email = process.env.SHOWCASE_EMAIL
+
+    if (process.env.E2E_BASE_URL && !email) {
+      throw new Error('Set SHOWCASE_EMAIL to the showcase account: a made-up one would take its handle on a real site')
+    }
+
+    await signIn({ page, email: email ?? newEmail({ label: 'showcase' }) })
     await becomeShowcase({ page })
 
-    for (const design of SHOWCASE_DESIGNS) {
+    // What's left to do, before anything is made.
+    const mine = await ownDesigns({ page })
+    const todo = SHOWCASE_DESIGNS.flatMap((design) => {
+      const same = mine.filter((entry) => sameTitle(entry.title, design.title))
+
+      if (same.some((entry) => entry.visibility === 'published')) {
+        console.log(`[showcase] ${design.title}: already published, left alone`)
+        return []
+      }
+
+      if (same.some((entry) => entry.visibility === 'unlisted')) {
+        throw new Error(`${design.title} is published to its link only, so the landing can't list it. Switch it to Everyone in the studio.`)
+      }
+
+      // Made by a run that stopped before publishing it, and not touched since.
+      return [{ design, started: same.find((entry) => entry.headSeq === 1)?.id ?? null }]
+    })
+    const toMake = todo.filter((entry) => !entry.started).length
+    expect(mine.length + toMake, `the account has ${mine.length} designs and needs ${toMake} more, of ${DESIGN_CAP}`).toBeLessThanOrEqual(DESIGN_CAP)
+    let publishedAt = 0
+
+    for (const { design, started } of todo) {
       const fixture = JSON.parse(readFileSync(`${FIXTURES}${design.id}.json`, 'utf8')) as Fixture
-      await newDesign({ page, garment: fixture.garment, title: fixture.title })
-      const loaded = await page.evaluate(async (document) => {
-        const { useEditorStore } = await import('/src/lib/editor-store.ts')
-        return useEditorStore.getState().hydrateCanonical({ document: document as never })
-      }, fixture.document)
-      expect(loaded, `${design.id} opens from its fixture`).toBe(true)
-      await expectSaved({ page })
-      await openPanel({ page, name: 'Publish' })
-      await page.getByRole('button', { name: 'Publish…' }).click()
-      await page.getByRole('radio', { name: /^Everyone/ }).check()
-      await page.getByRole('checkbox', { name: 'Let others remix this design' }).check()
-      await page.getByRole('button', { name: 'Confirm publish' }).click()
-      await expect(page.getByTestId('publication-live')).toBeVisible({ timeout: 120_000 })
+      const designId =
+        started ??
+        (
+          await api<VersionResponse>({
+            page,
+            method: 'POST',
+            path: 'designs',
+            data: { mutationKey: crypto.randomUUID(), title: fixture.title, content: fixture.document },
+          })
+        ).designId
+      const open = async () => {
+        await page.goto(`/create?cloud=${designId}`)
+        await expect(scene(page)).toBeVisible({ timeout: 60_000 })
+        await expectSaved({ page })
+        await page.waitForTimeout(3_000)
+      }
+      await open()
+
+      // A face that failed to load would be published as its stand-in: try once more, then stop.
+      if (await page.getByText('A font could not load').isVisible()) {
+        await open()
+        await expect(page.getByText('A font could not load')).toBeHidden()
+      }
+
+      await page.waitForTimeout(Math.max(0, publishedAt + PUBLISH_GAP_MS - Date.now()))
+      await publishToVote({ page })
+      publishedAt = Date.now()
+      console.log(`[showcase] ${design.title}: published`)
+    }
+
+    // Each title once, and where the landing looks for it.
+    const after = (await ownDesigns({ page })).filter((entry) => entry.visibility === 'published')
+    const { designs: listed } = await api<PublicProfile>({ page, path: `public/u/${SHOWCASE_HANDLE}` })
+
+    for (const design of SHOWCASE_DESIGNS) {
+      expect(after.filter((entry) => sameTitle(entry.title, design.title)), `${design.title} is published once`).toHaveLength(1)
+      const slug = listed.find((entry) => sameTitle(entry.title, design.title))?.slug
+      expect(slug, `${design.title} is on @${SHOWCASE_HANDLE}'s profile`).toBeTruthy()
+      console.log(`[showcase] ${design.title}: /s/${slug}`)
     }
   })
 })
