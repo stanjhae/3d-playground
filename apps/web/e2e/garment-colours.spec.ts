@@ -98,6 +98,8 @@ test('a striped hoodie shows the same two colours on its flat panels and in 3D',
   await goToStep({ page, step: 'color' })
   await page.getByRole('button', { name: 'Oxblood' }).first().click()
   await pickPattern({ page, name: 'Stripe' })
+  // Ink barely shows on oxblood, so the step starts the stripes in cream: this test is about the two colours it picks.
+  await page.getByTestId('base-pattern-controls').getByRole('button', { name: 'Stripes Ink', exact: true }).click()
   await expectSaved({ page })
 
   await goToStep({ page, step: 'design' })

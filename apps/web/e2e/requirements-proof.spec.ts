@@ -431,7 +431,7 @@ test('base colour and patterns keep the artwork, and undo, redo and reload bring
   await page.reload()
   await expectSaved({ page })
   await openEntry({ page, id: 'patterns' })
-  await expect(page.getByRole('button', { name: 'Check', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-pattern-tile="check"]')).toHaveAttribute('aria-pressed', 'true')
   expect(strokes({ head: await savedHead({ page }), panel: 'front' })).toHaveLength(1)
 
   await pickPattern({ page, name: 'None' })
