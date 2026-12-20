@@ -1,0 +1,160 @@
+import { Vector3 } from 'three'
+
+import { ARM_LENGTH, ARM_RADIUS, ARM_START, armFrame, type ArmPose, type AvatarMeasurements, BASE_CHEST_CM, BASE_HEIGHT_CM, DEFAULT_LEG_POSE, LEG_LENGTH, LEG_RADIUS, type LegPose } from './avatar-geometry'
+import { SIZE_CHART, DEFAULT_FIT_SIZE, type FitSize } from './fit-estimate'
+import type { FitPart } from './garment-fit'
+
+/**
+ * A ready model worn at its own size (client, 19 Dec: "the result remains
+ * identical regardless of the selected body size").
+ *
+ * The mount scales a model with the figure, so every figure wore the same
+ * fit. This takes that scale back where cloth hangs free, in the body's
+ * frame: below the armpits, and down each sleeve and leg, the cloth keeps
+ * the garment's own girth and length, whoever wears it, so it stands off a
+ * slim figure and sits close on a broad one. What a garment hangs from
+ * stays the figure's: the collar, shoulders and armholes, or a waistband.
+ *
+ * Each point moves away from (or towards) the limb it is round, the torso,
+ * an arm or a leg, shared smoothly between them by how near each is, so no
+ * seam opens and it needs no names for the model's pieces. Towards a limb
+ * it never arrives: layers keep their order and stay outside the skin.
+ */
+
+/** Just under the armpits, in the body's frame (`fitGarment`'s band starts here too). */
+const ARMPIT_Y = 1.34
+/** From the top of the free cloth, its own size comes in over this far, metres. */
+const EASE_IN = 0.12
+/** A garment whose top is lower than this hangs from the waist: its band stays on the figure. */
+const WAIST_HUNG = 1.2
+/** Limbs share cloth whose distances from them differ by about this, metres. */
+const SHARE = 0.04
+/** The torso as an upright tube, half its width and depth, metres on the base body. */
+const TORSO = { x: 0.165, z: 0.115 } as const
+
+type Limb = { origin: Vector3; dir: Vector3; length: number; radius: number }
+
+/** How much bigger round a size is than the one the models are drawn in (M). */
+export function sizeGirth({ size }: { size: FitSize }) {
+  return SIZE_CHART[size].chest / SIZE_CHART[DEFAULT_FIT_SIZE].chest
+}
+
+/** How far a point (the body's frame) is from the torso's tube, its lower end at `crotch`. */
+function torsoDistance({ x, y, z, crotch }: { x: number; y: number; z: number; crotch: number }) {
+  const r = Math.hypot(x / TORSO.x, z / TORSO.z)
+  return Math.hypot(Math.max(0, (r - 1) * Math.min(TORSO.x, TORSO.z)), Math.max(0, crotch - y))
+}
+
+/** The arms as `armPose` hangs them. */
+function armLimbs({ armPose }: { armPose?: ArmPose }): Limb[] {
+  return (['left', 'right'] as const).map((side) => {
+    const { origin, dir } = armFrame({ side, pose: armPose })
+    return { origin, dir, length: ARM_START + ARM_LENGTH, radius: ARM_RADIUS * (armPose?.girth ?? 1) }
+  })
+}
+
+/** Out from a limb's middle line to a point, and how far that is from its surface. */
+function fromLimb({ x, y, z, limb }: { x: number; y: number; z: number; limb: Limb }) {
+  const [ox, oy, oz] = [x - limb.origin.x, y - limb.origin.y, z - limb.origin.z]
+  const along = Math.max(0, Math.min(limb.length, ox * limb.dir.x + oy * limb.dir.y + oz * limb.dir.z))
+  const radial = [ox - limb.dir.x * along, oy - limb.dir.y * along, oz - limb.dir.z * along] as const
+  return { radial, distance: Math.max(0, Math.hypot(...radial) - limb.radius) }
+}
+
+const armsOf = new WeakMap<ArmPose, Limb[]>()
+
+/** Whether cloth at a point (the body's frame) is round an arm rather than the torso: a sleeve, below its shoulder seam. */
+export function onArm({ x, y, z, armPose }: { x: number; y: number; z: number; armPose: ArmPose }) {
+  let arms = armsOf.get(armPose)
+
+  if (!arms) {
+    arms = armLimbs({ armPose })
+    armsOf.set(armPose, arms)
+  }
+
+  const torso = torsoDistance({ x, y, z, crotch: DEFAULT_LEG_POSE.crotch })
+  return y < ARMPIT_Y + 0.08 && arms.some((limb) => fromLimb({ x, y, z, limb }).distance < torso)
+}
+
+export function wearTrueSize({
+  measurements,
+  parts,
+  size = DEFAULT_FIT_SIZE,
+  lift = 0,
+  armPose,
+  legPose = DEFAULT_LEG_POSE,
+}: {
+  measurements: AvatarMeasurements
+  parts: readonly FitPart[]
+  size?: FitSize
+  /** How far the parts' frame stands above the body's (`modelShoulderLift`). */
+  lift?: number
+  armPose?: ArmPose
+  legPose?: LegPose
+}): Float32Array[] {
+  // In the body's frame everything is later scaled by these: undone here, it comes out its own size.
+  const girth = sizeGirth({ size }) / (measurements.chest / BASE_CHEST_CM)
+  const length = 1 / (measurements.height / BASE_HEIGHT_CM)
+  let top = -Infinity
+
+  for (const { positions } of parts) {
+    for (let at = 1; at < positions.length; at += 3) top = Math.max(top, positions[at]! - lift)
+  }
+
+  const from = top < WAIST_HUNG ? top : ARMPIT_Y
+  const legs: Limb[] = [-1, 1].map((sign) => ({
+    origin: new Vector3(sign * 0.078, legPose.crotch + 0.1, 0),
+    dir: new Vector3(sign * Math.sin(legPose.spread), -Math.cos(legPose.spread), 0),
+    length: LEG_LENGTH,
+    radius: LEG_RADIUS * legPose.girth,
+  }))
+  const limbs = [...armLimbs({ armPose }), ...legs]
+  const grow = girth - 1
+
+  return parts.map(({ positions: given }) => {
+    const out = Float32Array.from(given as ArrayLike<number>)
+
+    for (let at = 0; at < out.length; at += 3) {
+      const [x, y, z] = [out[at]!, out[at + 1]! - lift, out[at + 2]!]
+
+      if (y >= from) {
+        continue
+      }
+
+      const t = Math.min(1, (from - y) / EASE_IN)
+      const free = t * t * (3 - 2 * t)
+      // The torso: an ellipse about the body's middle, ending at the crotch.
+      const torso = torsoDistance({ x, y, z, crotch: legPose.crotch })
+      let nearest = torso
+      const near = limbs.map((limb) => {
+        const { radial, distance } = fromLimb({ x, y, z, limb })
+        nearest = Math.min(nearest, distance)
+        return { distance, radial }
+      })
+      // Softly the nearest: cloth between an arm and the side takes some of each.
+      let weight = Math.exp((nearest - torso) / SHARE)
+      let [dx, dz] = [x * weight, z * weight]
+
+      for (const { distance, radial } of near) {
+        const w = Math.exp((nearest - distance) / SHARE)
+        weight += w
+        dx += radial[0] * w
+        dz += radial[2] * w
+      }
+
+      let move = (grow * free) / weight
+
+      // Towards the skin, never onto it: the nearer, the less of the way.
+      if (move < 0) {
+        const wanted = -move * Math.hypot(dx, dz)
+        move *= nearest / (nearest + wanted || 1)
+      }
+
+      out[at] = x + dx * move
+      out[at + 2] = z + dz * move
+      out[at + 1] = from - (from - y) * (1 + (length - 1) * free) + lift
+    }
+
+    return out
+  })
+}

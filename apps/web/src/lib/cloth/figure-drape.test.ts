@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { avatarBodyMesh, bodyKeyOf } from '../avatar-body-mesh'
+import { bodyKeyOf } from '../avatar-body-key'
+import { avatarBodyMesh } from '../avatar-body-mesh'
 import { AVATAR_PRESETS, avatarMeasurementsFor } from '../avatars'
 import { patternTemplateFor } from '../pattern/templates'
 import { loadFigureScene } from '../styled-figure.fixtures'

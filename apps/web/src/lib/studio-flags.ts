@@ -82,10 +82,10 @@ export const LANDING_DEMO = import.meta.env.VITE_FLP_LANDING_DEMO === 'true'
 /**
  * A Pattern design worn by the figures, each with its own drape on that
  * figure's real body (client review, 19 Dec: "no avatar was displayed").
- * Off unless `VITE_FLP_FIGURE_DRAPE=true`: the Avatar panel then says why
+ * On unless `VITE_FLP_FIGURE_DRAPE=false`: the Avatar panel then says why
  * there is no figure (`try-on.ts`).
  */
-export const FIGURE_DRAPE = import.meta.env.VITE_FLP_FIGURE_DRAPE === 'true'
+export const FIGURE_DRAPE = import.meta.env.VITE_FLP_FIGURE_DRAPE !== 'false'
 
 /**
  * The pattern editor's strain map (fit colours on the garment): a pro

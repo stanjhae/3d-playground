@@ -75,8 +75,8 @@ export function createDrapeClient({
     },
 
     /** Keep a drape that came from elsewhere (the server's stored mesh). */
-    async remember({ pattern, build = 'neutral', mesh }: { pattern: CanonicalPattern; build?: ColliderBuild; mesh: DrapedMesh }) {
-      cache.set(await keyFor(pattern, build), mesh)
+    async remember({ pattern, build = 'neutral', body, mesh }: { pattern: CanonicalPattern; build?: ColliderBuild; body?: BodyMesh | null; mesh: DrapedMesh }) {
+      cache.set(await keyFor(pattern, build, body), mesh)
     },
 
     async drape({

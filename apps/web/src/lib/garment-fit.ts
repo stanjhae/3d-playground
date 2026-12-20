@@ -1,6 +1,8 @@
 import { CapsuleGeometry, CylinderGeometry, Matrix4, Mesh, Vector3 } from 'three'
 
 import { type ArmPose, type AvatarMeasurements, createProceduralAvatar, disposeAvatarGroup, type LegPose } from './avatar-geometry'
+import type { FitSize } from './fit-estimate'
+import { wearTrueSize } from './true-size'
 
 /**
  * Try-on fit (founder: the tee didn't sit naturally on the mannequin).
@@ -307,17 +309,33 @@ const isSleeve = (name: string) => /sleeve/i.test(name)
  */
 export function fitGarment({
   measurements,
-  parts: given,
+  parts: modelled,
   lift = 0,
   armPose,
+  size,
+  legPose,
+  ease = true,
 }: {
   measurements: AvatarMeasurements
   parts: readonly FitPart[]
+  /** Worn at its own size, this one (`wearTrueSize`); left out, the model is scaled with the figure. */
+  size?: FitSize
+  /** How the legs stand (`modelLegPose`), for a garment worn at its own size. */
+  legPose?: LegPose
+  /** False leaves the cloth as it is modelled round the body: a model that already clears every figure. */
+  ease?: boolean
   /** How the arms hang (`modelArmPose`): each sleeve eases round its own arm. */
   armPose?: ArmPose
   /** How far the parts' frame stands above the body's (`modelShoulderLift`); positions come back in the parts' frame. */
   lift?: number
 }) {
+  const sized = size ? wearTrueSize({ measurements, parts: modelled, size, lift, armPose, legPose }) : null
+  const given = sized ? modelled.map((part, index) => ({ name: part.name, positions: sized[index]! })) : modelled
+
+  if (!ease) {
+    return { positions: given.map((part) => Float32Array.from(part.positions as ArrayLike<number>)), outer: given.map((part) => new Uint8Array(part.positions.length / 3)) }
+  }
+
   const parts = lift ? given.map((part) => ({ name: part.name, positions: raise(part.positions, -lift) })) : given
   const shapes = avatarFitShapes({ measurements, armPose })
   const torsoShapes = shapes.filter((shape) => TORSO_PARTS.has(shape.name))
