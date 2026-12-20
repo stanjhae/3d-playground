@@ -374,11 +374,12 @@ describe.skipIf(!env)('publication against local Supabase', () => {
   test('views name the garment they were drawn on, and must match the version', async () => {
     const owner = await createAccount({ admin, env: serverEnv, label: 'pub-template' })
     owners.push(owner)
+    const content = createEmptyCanonicalDocument({ templateId: 'hoodie' })
     const created = await api({
       path: 'designs',
       method: 'POST',
       token: owner.token,
-      body: { mutationKey: crypto.randomUUID(), title: 'Hoodie', content: createEmptyCanonicalDocument({ templateId: 'hoodie' }) },
+      body: { mutationKey: crypto.randomUUID(), title: 'Hoodie', content },
     })
     expect(created.status).toBe(201)
     const hoodieId = ((await created.json()) as { designId: string }).designId
@@ -387,7 +388,7 @@ describe.skipIf(!env)('publication against local Supabase', () => {
         path: `designs/${hoodieId}/renders`,
         method: 'POST',
         token: owner.token,
-        body: { seq: 1, renders: RENDERS, templateId, templateVersion: 1, compilerVersion: 1 },
+        body: { seq: 1, renders: RENDERS, templateId, templateVersion: content.template.version, compilerVersion: 1 },
       })
 
     // A hoodie version's views drawn on the tee would mislabel it.
