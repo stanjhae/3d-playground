@@ -1,7 +1,7 @@
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
-import { Color, DoubleSide, type Group, Matrix4, Mesh, MeshLambertMaterial, SRGBColorSpace, Vector3 } from 'three'
+import { BufferAttribute, Color, DoubleSide, type Group, Matrix4, Mesh, MeshLambertMaterial, SRGBColorSpace, Vector3 } from 'three'
 
 import { avatarBodyMesh } from '../../lib/avatar-body-mesh'
 import type { ArmPose, AvatarMeasurements, LegPose } from '../../lib/avatar-geometry'
@@ -9,7 +9,7 @@ import { avatarModelPath } from '../../lib/avatars'
 import { addSkin, isSkin, removeSkin, type Skin } from '../../lib/cloth-skin'
 import { skinDistance } from '../../lib/cloth/body-field'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
-import { onArm } from '../../lib/true-size'
+import { onArm, roomLacking } from '../../lib/true-size'
 import { measureWornFit, type WornFit, wornFitColor, type WornPart } from '../../lib/worn-fit'
 import { useWornFit } from '../../lib/worn-fit-store'
 
@@ -149,7 +149,8 @@ export default function WornFitMap({
           sleeve[v] = sleeved && onArm({ x: point.x / across, y: point.y / up, z: point.z / across, armPose }) ? 1 : 0
         }
 
-        return { positions, sleeve }
+        const lacking = position instanceof BufferAttribute ? roomLacking(position.array) : null
+        return { positions, sleeve, short: lacking ? Float32Array.from(lacking, (value) => value * across) : null }
       })
       const fit = measureWornFit({ parts, distance: skin.distance, up })
       now.fit = { cloth, body, meshes, ease: fit.ease }

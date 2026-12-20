@@ -23,7 +23,12 @@ export function fitLevel({ ease }: { ease: number }): FitLevel {
 }
 
 /** One piece of worn cloth, flat xyz in the room's metres. `sleeve` cloth is read round the arm. */
-export type WornPart = { positions: ArrayLike<number>; sleeve: ArrayLike<number | boolean> | boolean }
+export type WornPart = {
+  positions: ArrayLike<number>
+  sleeve: ArrayLike<number | boolean> | boolean
+  /** How much further in each point would be at the garment's real size (`roomLacking`), metres: less room than it shows. */
+  short?: ArrayLike<number> | null
+}
 
 /** Heights on the base body, metres, between which each zone is read. */
 const ZONE_SPANS: Readonly<Record<Exclude<WornZone, 'sleeves'>, readonly [number, number]>> = {
@@ -51,7 +56,7 @@ export type WornFit = {
   ease: Float32Array[]
 }
 
-const easeOf = (gap: number) => Math.max(0, gap) * 2 * Math.PI * 100
+const easeOf = (gap: number) => gap * 2 * Math.PI * 100
 
 /**
  * Reads the fit of `parts` on a body. `distance` is metres from its skin
@@ -77,7 +82,7 @@ export function measureWornFit({
   for (const part of parts) {
     for (let v = 0; v * 3 < part.positions.length; v += every) {
       const [x, y, z] = [part.positions[v * 3]!, part.positions[v * 3 + 1]!, part.positions[v * 3 + 2]!]
-      const gap = Math.max(0, distance(x, y, z))
+      const gap = Math.max(0, distance(x, y, z)) - (part.short?.[v] ?? 0)
 
       if (isSleeve(part, v)) {
         const side = x < 0 ? sleeves.left : sleeves.right

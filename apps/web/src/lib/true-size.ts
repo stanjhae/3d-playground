@@ -31,6 +31,13 @@ const WAIST_HUNG = 1.2
 const SHARE = 0.04
 /** How late cloth drawn in starts to hold off the skin: 1 halves every move that would just touch; higher presses layers together more. */
 const HOLD_OFF = 1.1
+/**
+ * The most a garment is drawn in, of its girth on the figure. A size far
+ * too small can't be shown: pressed onto the body, its layers would crumple.
+ * It is drawn this close, and the room it lacks is kept (`roomLacking`), so
+ * the fit still says tight.
+ */
+const LEAST_GIRTH = 0.87
 /** The torso as an upright tube, half its width and depth, metres on the base body. */
 const TORSO = { x: 0.165, z: 0.115 } as const
 
@@ -78,6 +85,19 @@ export function onArm({ x, y, z, armPose }: { x: number; y: number; z: number; a
   return y < ARMPIT_Y + 0.08 && arms.some((limb) => fromLimb({ x, y, z, limb }).distance < torso)
 }
 
+const lacking = new WeakMap<ArrayLike<number>, Float32Array>()
+
+/** How much further in each point of a worn garment would be at its real size, metres on the base body: drawn there it would be inside the figure. Keyed by the positions `fitGarment` gave. */
+export function roomLacking(positions: ArrayLike<number>) {
+  return lacking.get(positions) ?? null
+}
+
+/** Hands `roomLacking` on to a copy of the same points. */
+export function keepRoomLacking({ from, to }: { from: ArrayLike<number>; to: ArrayLike<number> }) {
+  const short = lacking.get(from)
+  if (short) lacking.set(to, short)
+}
+
 export function wearTrueSize({
   measurements,
   parts,
@@ -112,9 +132,12 @@ export function wearTrueSize({
   }))
   const limbs = [...armLimbs({ armPose }), ...legs]
   const grow = girth - 1
+  const drawn = Math.max(girth, LEAST_GIRTH) - 1
 
   return parts.map(({ positions: given }) => {
     const out = Float32Array.from(given as ArrayLike<number>)
+    const short = new Float32Array(out.length / 3)
+    lacking.set(out, short)
 
     for (let at = 0; at < out.length; at += 3) {
       const [x, y, z] = [out[at]!, out[at + 1]! - lift, out[at + 2]!]
@@ -144,7 +167,7 @@ export function wearTrueSize({
         dz += radial[2] * w
       }
 
-      let move = (grow * free) / weight
+      let move = (drawn * free) / weight
 
       // Towards the skin, never onto it: all of the way while there is room, then less and less.
       if (move < 0) {
@@ -152,6 +175,7 @@ export function wearTrueSize({
         move *= nearest / ((nearest ** HOLD_OFF + wanted ** HOLD_OFF) ** (1 / HOLD_OFF) || 1)
       }
 
+      short[at / 3] = Math.max(0, (move - (grow * free) / weight) * Math.hypot(dx, dz))
       out[at] = x + dx * move
       out[at + 2] = z + dz * move
       out[at + 1] = from - (from - y) * (1 + (length - 1) * free) + lift

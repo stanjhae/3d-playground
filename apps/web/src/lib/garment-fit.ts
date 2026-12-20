@@ -2,7 +2,7 @@ import { CapsuleGeometry, CylinderGeometry, Matrix4, Mesh, Vector3 } from 'three
 
 import { type ArmPose, type AvatarMeasurements, createProceduralAvatar, disposeAvatarGroup, type LegPose } from './avatar-geometry'
 import type { FitSize } from './fit-estimate'
-import { wearTrueSize } from './true-size'
+import { keepRoomLacking, wearTrueSize } from './true-size'
 
 /**
  * Try-on fit (founder: the tee didn't sit naturally on the mannequin).
@@ -333,7 +333,7 @@ export function fitGarment({
   const given = sized ? modelled.map((part, index) => ({ name: part.name, positions: sized[index]! })) : modelled
 
   if (!ease) {
-    return { positions: given.map((part) => Float32Array.from(part.positions as ArrayLike<number>)), outer: given.map((part) => new Uint8Array(part.positions.length / 3)) }
+    return { positions: given.map((part) => copyOf(part.positions)), outer: given.map((part) => new Uint8Array(part.positions.length / 3)) }
   }
 
   const parts = lift ? given.map((part) => ({ name: part.name, positions: raise(part.positions, -lift) })) : given
@@ -432,7 +432,15 @@ export function fitGarment({
     })
   }
 
+  out.forEach((positions, part) => keepRoomLacking({ from: given[part]!.positions, to: positions }))
   return { positions: out, outer: outerByPart }
+}
+
+/** A copy of flat xyz positions, what it is short of with it. */
+function copyOf(positions: ArrayLike<number>) {
+  const copy = Float32Array.from(positions as ArrayLike<number>)
+  keepRoomLacking({ from: positions, to: copy })
+  return copy
 }
 
 /** A copy of flat xyz positions moved `by` up. */
