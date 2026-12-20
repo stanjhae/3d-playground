@@ -134,12 +134,16 @@ function skinOnCloth({ page, worn, ghost, sides }: { page: Page; worn: Buffer; g
       }
       let left = width
       let right = -1
+      let top = height
+      let low = 0
 
       for (let y = 0; y < bottom; y += 1) {
         for (let x = 0; x < width; x += 1) {
           if (isCloth(x, y)) {
             left = Math.min(left, x)
             right = Math.max(right, x)
+            top = Math.min(top, y)
+            low = Math.max(low, y)
           }
         }
       }
@@ -149,7 +153,8 @@ function skinOnCloth({ page, worn, ghost, sides }: { page: Page; worn: Buffer; g
       let cloth = 0
       let skin = 0
 
-      for (let y = 0; y < bottom; y += 1) {
+      // Below the collar: on a broad figure its opening, and the neck in it, reach the strip read here.
+      for (let y = Math.round(top + (low - top) * 0.08); y < bottom; y += 1) {
         for (let x = Math.max(left, 0); x <= right; x += 1) {
           if (!read(x) || !isCloth(x, y)) continue
           cloth += 1
