@@ -5,7 +5,7 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
 import jpeg from 'jpeg-js'
 
 import { wcagViolations } from './a11y'
-import { chooseTool, createTee, deleteAccounts, drawStroke, expectSaved, materialsTab, newEmail, showPanels, signIn } from './helpers'
+import { LANDING_DEMO_SKIP, chooseTool, createTee, deleteAccounts, drawStroke, expectSaved, landingDemoOn, materialsTab, newEmail, showPanels, signIn } from './helpers'
 
 /**
  * The dark theme (client, Samsung Internet in dark mode, Dec 2026). The site
@@ -16,7 +16,8 @@ import { chooseTool, createTee, deleteAccounts, drawStroke, expectSaved, materia
  *
  * - every page and studio step passes axe's WCAG 2.2 AA checks in dark;
  * - ink drawn on the landing pad and the flat canvas stands out from its
- *   surface, measured on the pixels the page shows;
+ *   surface, measured on the pixels the page shows (the landing's pad is the
+ *   Live Demo's, so those tests run only with it on: `E2E_FLAGS=every`);
  * - Chromium's forced dark (`Emulation.setAutoDarkModeOverride`) leaves our
  *   colours alone.
  *
@@ -135,7 +136,7 @@ for (const size of SIZES) {
   test.describe(size.name, () => {
     test.use({ ...size.use, colorScheme: 'dark' })
 
-    test(`the landing page is dark, passes axe, and ink shows on the pad @${size.name}`, async ({ page }) => {
+    test(`the landing page is dark and passes axe @${size.name}`, async ({ page }) => {
       const found: string[] = []
       await page.goto('/')
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -154,6 +155,11 @@ for (const size of SIZES) {
       await page.goto('/sign-in')
       await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible()
       await check({ page, size: size.name, name: 'sign-in', found })
+      expect(found).toEqual([])
+    })
+
+    test(`ink shows on the landing pad in dark @${size.name}`, async ({ page }) => {
+      test.skip(!landingDemoOn(), LANDING_DEMO_SKIP)
       await page.goto('/')
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
@@ -184,7 +190,6 @@ for (const size of SIZES) {
       expect(luminance(surface), 'the pad stays light').toBeGreaterThan(0.7)
       expect(contrast(surface, ink), 'ink on the pad').toBeGreaterThanOrEqual(4.5)
       await evidence({ page, size: size.name, name: 'landing-pad-inked' })
-      expect(found).toEqual([])
     })
 
     test(`My Studio, the new design and every studio step pass axe in dark @${size.name}`, async ({ page }) => {
@@ -272,17 +277,22 @@ test.describe('forced dark', () => {
       await page.screenshot({ path: path.join(folder, 'forced-dark-landing.png'), animations: 'disabled' })
     }
 
-    // And the pad keeps its light ground.
-    const pad = page.locator('[data-hero-dock] canvas')
-    await pad.scrollIntoViewIfNeeded()
-    const { surface } = await surfaceAndInk({ target: pad })
-    expect(luminance(surface), 'the pad stays light under forced dark').toBeGreaterThan(0.7)
-
     // A light-scheme browser with forced dark: we still pick our light or dark set, never an invented one.
     await page.emulateMedia({ colorScheme: 'light' })
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     const body = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
     console.log(`[dark] forced dark with a light preference: body ${body}`)
+  })
+
+  test("Chromium's forced dark leaves the landing pad light", async ({ page }) => {
+    test.skip(!landingDemoOn(), LANDING_DEMO_SKIP)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setAutoDarkModeOverride', { enabled: true })
+    await page.goto('/')
+    const pad = page.locator('[data-hero-dock] canvas')
+    await pad.scrollIntoViewIfNeeded()
+    const { surface } = await surfaceAndInk({ target: pad })
+    expect(luminance(surface), 'the pad stays light under forced dark').toBeGreaterThan(0.7)
   })
 })
