@@ -1,6 +1,8 @@
 import { clothFromPattern } from '../pattern/build-cloth.ts'
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { addTrims } from '../pattern/trim-cloth.ts'
+import { startOnBody } from '../pattern/body-start.ts'
+import type { BodyField, BodyMesh } from './body-field.ts'
 import { type ColliderBuild, DRAPE_SHAPE, type DrapeShape, bodyColliders } from './colliders.ts'
 import { bakeOcclusion } from './occlusion.ts'
 import type { SelfCollisionMode } from './self-collision.ts'
@@ -16,6 +18,8 @@ export type DrapeRequest = {
   job: number
   pattern: CanonicalPattern
   build?: ColliderBuild
+  /** The figure to drape on: its real skin, in place of the standard drape body's capsules. */
+  body?: BodyMesh
   spacing?: number
   /** Cloth-to-cloth collision: full unless the device asked for the light mode ('off' is for measuring only). */
   collision?: SelfCollisionMode
@@ -215,13 +219,27 @@ export function drapeNormals({
   return shape === 'round' ? shareSeamNormals(normals, stitches) : normals
 }
 
-export function runDrapeJob(request: DrapeRequest, post: (message: DrapeMessage, transfer?: Transferable[]) => void) {
+export function runDrapeJob(
+  request: DrapeRequest,
+  post: (message: DrapeMessage, transfer?: Transferable[]) => void,
+  /** `request.body` measured (`buildBodyField`), by whoever runs the job: only a figure's drape loads that code. */
+  field?: BodyField,
+) {
   try {
+    const { body, pattern } = request
+
+    if (body && !field) {
+      throw new Error('A figure needs its body measured first')
+    }
+
+    const cloth = clothFromPattern({ pattern, colliders: body ? [] : bodyColliders({ build: request.build }), spacing: request.spacing })
     // Pockets drape with the garment; a pattern without them is built as before.
-    const built = addTrims({
-      built: clothFromPattern({ pattern: request.pattern, colliders: bodyColliders({ build: request.build }), spacing: request.spacing }),
-      pattern: request.pattern,
-    })
+    const built = addTrims({ built: body ? startOnBody({ built: cloth, pattern, body }) : cloth, pattern })
+
+    if (field) {
+      built.input.field = field
+    }
+
     let lastPost = -1
     const result = simulateCloth(built.input, {
       maxSeconds: MAX_DRAPE_SECONDS,

@@ -1,3 +1,4 @@
+import type { BodyField } from './body-field.ts'
 import { type Capsule, DRAPE_SHAPE } from './colliders.ts'
 import { type SelfCollisionMode, createSelfCollision } from './self-collision.ts'
 
@@ -54,6 +55,11 @@ export type ClothInput = {
   /** Seam stitches: particle pairs pulled together as the drape starts. */
   stitches: Uint32Array
   colliders: readonly Capsule[]
+  /**
+   * A figure's real body (`body-field.ts`), in place of the capsules. Absent
+   * (every drape on the standard body), the solve is exactly as before.
+   */
+  field?: BodyField
   /** Pinned particles keep their start position (none for a garment on a body). */
   pinned?: Uint8Array
   /**
@@ -286,6 +292,10 @@ export function simulateCloth(input: ClothInput, options: ClothOptions = {}): Cl
       for (let c = 0; c < colliders.length; c += 1) {
         const collider = colliders[c]!
         collide(x, prev, i * 3, collider, collider.friction ?? friction, input.layerOffset?.[i] ?? 0)
+      }
+
+      if (input.field) {
+        collideField(x, prev, i * 3, input.field, thickness + (input.layerOffset?.[i] ?? 0), friction)
       }
 
       // The floor.
@@ -617,6 +627,85 @@ function collide(x: Float64Array, prev: Float64Array, o: number, c: PreparedColl
     x[o + 1] = ny - ty * friction
     x[o + 2] = nz - tz * friction
   }
+}
+
+/** Cloth on skin this near level (its normal's rise) rests and stays, as on the capsules' shoulders. */
+const RESTING_SLOPE = 0.45
+const RESTING_FRICTION = 0.95
+
+/**
+ * Off a figure's skin: the grid read between its eight cells gives how far
+ * the particle is from it, and the way the readings grow is the way out.
+ */
+function collideField(x: Float64Array, prev: Float64Array, o: number, field: BodyField, clear: number, friction: number) {
+  const { cell, size, distance } = field
+  const nx = size[0]
+  const sheet = nx * size[1]
+  const px = (x[o]! - field.origin[0]) / cell
+  const py = (x[o + 1]! - field.origin[1]) / cell
+  const pz = (x[o + 2]! - field.origin[2]) / cell
+
+  if (!(px >= 0 && py >= 0 && pz >= 0 && px < nx - 1 && py < size[1] - 1 && pz < size[2] - 1)) {
+    return
+  }
+
+  const i = Math.floor(px)
+  const j = Math.floor(py)
+  const k = Math.floor(pz)
+  const at = i + nx * j + sheet * k
+  const d000 = distance[at]!
+
+  // Further off than the cell's own corners can differ: nowhere near.
+  if (d000 > clear + cell * 1.8) {
+    return
+  }
+
+  const fx = px - i
+  const fy = py - j
+  const fz = pz - k
+  const d100 = distance[at + 1]!
+  const d010 = distance[at + nx]!
+  const d110 = distance[at + nx + 1]!
+  const d001 = distance[at + sheet]!
+  const d101 = distance[at + sheet + 1]!
+  const d011 = distance[at + sheet + nx]!
+  const d111 = distance[at + sheet + nx + 1]!
+  const a00 = d000 + (d100 - d000) * fx
+  const a10 = d010 + (d110 - d010) * fx
+  const a01 = d001 + (d101 - d001) * fx
+  const a11 = d011 + (d111 - d011) * fx
+  const b0 = a00 + (a10 - a00) * fy
+  const b1 = a01 + (a11 - a01) * fy
+  const d = b0 + (b1 - b0) * fz
+
+  if (d >= clear) {
+    return
+  }
+
+  let gx = ((d100 - d000) * (1 - fy) + (d110 - d010) * fy) * (1 - fz) + ((d101 - d001) * (1 - fy) + (d111 - d011) * fy) * fz
+  let gy = (a10 - a00) * (1 - fz) + (a11 - a01) * fz
+  let gz = b1 - b0
+  const g = Math.sqrt(gx * gx + gy * gy + gz * gz)
+
+  if (g < 1e-9) {
+    return
+  }
+
+  gx /= g
+  gy /= g
+  gz /= g
+  const out = clear - d
+  const qx = x[o]! + gx * out
+  const qy = x[o + 1]! + gy * out
+  const qz = x[o + 2]! + gz * out
+  const hold = gy > RESTING_SLOPE || (qy > field.hold[0] && qy < field.hold[1]) ? RESTING_FRICTION : friction
+  const mx = qx - prev[o]!
+  const my = qy - prev[o + 1]!
+  const mz = qz - prev[o + 2]!
+  const along = mx * gx + my * gy + mz * gz
+  x[o] = qx - (mx - along * gx) * hold
+  x[o + 1] = qy - (my - along * gy) * hold
+  x[o + 2] = qz - (mz - along * gz) * hold
 }
 
 function weldStitches(x: Float64Array, stitches: Uint32Array, n: number) {
