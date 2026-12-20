@@ -1191,6 +1191,9 @@ function AtelierHome() {
               // Under a pinned stage publishing shares the sheet with the tools above it, and leaves them room.
               style={pinned ? { maxHeight: Math.round(sheetValue * 0.55) } : undefined}
               data-studio-part="publish"
+              // On a phone it scrolls, and while the design saves (or is offline) its
+              // buttons are disabled: a stop of its own keeps it in a keyboard's reach.
+              {...(!lgUp && showsShareRail({ step: createStep }) ? { tabIndex: 0, role: 'group', 'aria-label': 'Publish panel' } : {})}
             >
               {publishError ? (
                 <p className="font-body text-sm text-flv-muted">

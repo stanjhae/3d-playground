@@ -22,7 +22,7 @@ import {
   chromeTextClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
-import { isTryOnAvailable, TRY_ON_UNAVAILABLE_NOTE } from '../../lib/try-on'
+import { isTryOnAvailable, PATTERN_FIGURE_NOTE, TRY_ON_UNAVAILABLE_NOTE } from '../../lib/try-on'
 import { RadioGroup } from '../ui/RadioGroup'
 import { OptionGroup } from '../ui/OptionGroup'
 import { BackgroundChoice, backgroundSummary } from './BackgroundChoice'
@@ -102,8 +102,8 @@ export function AvatarRail() {
   const background = useEditorStore((state) => state.background)
   const display = useAvatarDisplay((state) => state.display)
   const setDisplay = useAvatarDisplay((state) => state.setDisplay)
-  // A Pattern design, or a garment with no real model, isn't worn on a figure
-  // yet (`isTryOnAvailable`): the panel says so and offers none to pick; a
+  const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
+  // A garment with no real model isn't worn on a figure yet (`isTryOnAvailable`): the panel says so and offers none to pick; a
   // figure already saved with the design stays as it is.
   const available = useEditorStore(isTryOnAvailable)
   const noteId = useId()
@@ -128,7 +128,7 @@ export function AvatarRail() {
       <OptionGroup id="publish.avatar" title={HOUSE_COPY.avatar} summary={available ? (getAvatarById({ avatarId })?.label ?? 'None') : 'Not available yet'} defaultOpen divider={false}>
       {available ? (
         <p className={chromeMutedClass()}>
-          {FLV_COPY.visualFitNote} Your pick is saved and shown when you publish.
+          {hasPattern ? PATTERN_FIGURE_NOTE : FLV_COPY.visualFitNote} Your pick is saved and shown when you publish.
         </p>
       ) : (
         // Above the figures it explains, and their group's description, so a screen reader says it with them.

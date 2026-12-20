@@ -13,6 +13,17 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **One size everywhere.** Sizes are told in centimetres. A print's size is kept as a share of the front, and on a garment whose sides are not measured to one scale a side's stored share is corrected, so sleeves match the body.
 - **The catalogue is drawn in code** (`base-motifs.ts`, `scripts/prints/`), so it is ours and every tile meets itself; `docs/asset-rights.md` has a line per group.
 
+## 20 Dec 2026: figures wear Pattern designs by default, ready garments keep their own size, and the fit is said in words
+
+**Decided by:** owner (client review, 19 Dec: "the result remains identical regardless of the selected body size").
+
+- **On by default (`VITE_FLP_FIGURE_DRAPE`, off with `false`).** Publishing, downloads, thumbnails and the virtual shoot now wait for the figure's own drape. If it doesn't settle in time, nothing is made and the studio says why; a half-draped picture is never published.
+- **Each figure's drape is stored, with no migration.** It is kept in `flp_pattern_meshes` beside the standard one, under a hash of the pattern and the body together. The plain pattern's hash hasn't changed, so older builds, saved designs and the publish check read what they always read. Figure drapes stop being stored at 200 of an owner's 300, so they can't crowd out the ones publishing needs.
+- **A ready garment is one size, whoever wears it (`true-size.ts`).** It used to be scaled with the figure, which is why every body wore the same fit. What it hangs from still follows the figure (the collar, shoulders and armholes, or the waistband); below that it keeps its own girth and length. This covers every ready model. Trousers and the fitted dress widen slowly down from the waist or bodice, because all at once they swelled at the belly.
+- **Too small a size is drawn close but reported as it is.** Cloth isn't drawn in past 87% of its girth on the figure, since its layers would crumple; the room it lacks still counts, so the fit says tight.
+- **The fit is measured from the cloth that is worn:** tight (touches the body), comfortable or loose, by chest, waist, hips and sleeves, in a sentence and as a three-colour map with a key. The old estimate from a size chart is gone. The strain map stays a pro tool behind `VITE_FLP_STRAIN_MAP`.
+- **Pictures and the share page show size M,** the size the models are drawn in: the size picker is a studio view and isn't saved with the design.
+
 ## 20 Dec 2026: figures wear Pattern designs, draped on their own body on the device (prototype, off)
 
 **Decided by:** owner (client review, 19 Dec: no avatar was displayed for a Pattern design, and the fit didn't change with the body).
