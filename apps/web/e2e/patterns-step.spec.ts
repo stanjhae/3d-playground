@@ -226,7 +226,6 @@ test('changing the pattern or the print never takes off what is drawn, typed or 
   await createTee({ page, tool: 'Text' })
   await expectSaved({ page })
   await page.getByPlaceholder('Your text').fill('HELLO')
-  await press({ page, target: page.getByRole('button', { name: 'Add text', exact: true }).filter({ visible: true }).first() })
   const kinds = async () => (await saved({ page })).panels.front?.layers.map((layer) => layer.kind)
   await expect.poll(kinds, { timeout: 20_000 }).toEqual(['text'])
 

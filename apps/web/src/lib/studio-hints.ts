@@ -1,3 +1,4 @@
+import { HOUSE_COPY } from './house-copy'
 import {
   STUDIO_ENTRIES,
   STUDIO_ENTRY_IDS,
@@ -62,7 +63,7 @@ export function toolEmptyState({ tool, touch }: { tool: StudioToolId; touch: boo
     case 'draw':
       return touch ? 'Nothing drawn yet. Pick a colour, then draw on the garment with one finger.' : 'Nothing drawn yet. Pick a colour, then draw on the garment.'
     case 'text':
-      return 'No words yet. Type one in the box, then press Add text.'
+      return HOUSE_COPY.placeText
     case 'graphics':
       return touch ? 'No graphics yet. Tap one below to add it.' : 'No graphics yet. Click one below to add it.'
     case 'upload':
@@ -137,9 +138,8 @@ export const STUDIO_HINTS = [
   },
   {
     id: 'text',
-    title: 'Move a word',
-    text: 'Drag a word to move it; its handles size and rotate it.',
-    touchText: 'Drag a word on the garment to move it.',
+    title: 'Size a word',
+    text: 'The handles round a word size and rotate it.',
   },
   {
     id: 'graphics',

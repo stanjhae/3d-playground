@@ -172,8 +172,6 @@ test('a word turns by its rotate handle on the 3D garment and on its flat side, 
   await start({ page, testInfo, label: 'frame-rotate' })
   await chooseTool({ page, tool: 'Text' })
   await page.getByPlaceholder('Your text').fill('HELLO')
-  // On a phone Enter starts a new line: the button adds the word.
-  await press({ testInfo, locator: page.getByRole('button', { name: 'Add text', exact: true }) })
   await expect.poll(async () => (await savedFront({ page })).length, { timeout: 30_000 }).toBe(1)
 
   // 3D: the rotate handle stands on a stalk above the word, named, a finger's width.

@@ -201,16 +201,16 @@ test('fill the front with a library graphic: it is in the layer list and the sav
   await expect.poll(async () => (await front()).map((layer) => layer.kind), { timeout: 20_000 }).toEqual(['image'])
 })
 
-test('stripes on all sides are one undo step, and publish into the pictures', async ({ page }) => {
+test('a graphic filled over all sides is one undo step, and publishes into the pictures', async ({ page }) => {
   test.setTimeout(240_000)
   await newTee({ page, label: 'fillall' })
   await chooseTool({ page, tool: 'Graphics' })
 
-  const patterns = page.getByRole('group', { name: 'Patterns' })
-  await patterns.getByRole('button', { name: 'Stripes', exact: true }).click()
-  await patterns.getByRole('button', { name: 'Ground Navy' }).click()
-  await patterns.getByRole('button', { name: 'Stripes Ink' }).click()
-  await patterns.getByRole('button', { name: 'All sides' }).click()
+  // Stripes and checks are the cloth's patterns, in the Patterns step (19 Dec): only a graphic fills a side here.
+  await expect(page.getByTestId('section-fill')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Patterns' })).toHaveCount(0)
+  await graphicTile({ page, label: 'Anchor' }).click()
+  await page.getByRole('group', { name: 'Repeat the selected graphic' }).getByRole('button', { name: 'All sides' }).click()
   await expectSaved({ page })
 
   const fills = async () => {
@@ -218,7 +218,7 @@ test('stripes on all sides are one undo step, and publish into the pictures', as
     return Object.values(content.panels).flatMap((panel) => panel.layers.filter((layer) => layer.kind === 'fill'))
   }
   await expect.poll(async () => (await fills()).length, { timeout: 20_000 }).toBe(4)
-  await expect(page.locator('[data-layer-control="select"]', { hasText: 'Stripe fill' })).toHaveCount(4)
+  await expect(page.locator('[data-layer-control="select"]', { hasText: 'Image fill' })).toHaveCount(4)
 
   await page.getByRole('button', { name: 'Undo' }).first().click()
   await expectSaved({ page })
@@ -227,7 +227,7 @@ test('stripes on all sides are one undo step, and publish into the pictures', as
   await expectSaved({ page })
   await expect.poll(async () => (await fills()).length, { timeout: 20_000 }).toBe(4)
 
-  // Published: the front picture is mostly the dark stripes, and the share page opens.
+  // Published: the front picture has the dark anchors all over it, and the share page opens.
   await goToStep({ page, step: 'share' })
   await page.getByRole('button', { name: 'Publish…' }).click()
   await page.getByRole('button', { name: 'Confirm publish' }).click()
@@ -257,8 +257,8 @@ test('stripes on all sides are one undo step, and publish into the pictures', as
     },
     { data: (await picture.body()).toString('base64'), type: picture.headers()['content-type']! },
   )
-  // A night ground over the whole garment: a large share of the picture.
-  expect(dark).toBeGreaterThan(0.05)
+  // Anchors over the whole garment, not the one that was picked.
+  expect(dark).toBeGreaterThan(0.01)
 
   await page.goto(`/s/${slug}`)
   await expect(page.getByRole('img', { name: /^Untitled tee/ })).toHaveCount(5, { timeout: 60_000 })
@@ -301,10 +301,8 @@ test('evidence: the 3D cloth in each fabric, and fills', async ({ page }) => {
   await page.waitForTimeout(1500)
   await page.screenshot({ path: '../../docs/evidence/fabric-fill-front.png' })
 
-  const patterns = page.getByRole('group', { name: 'Patterns' })
-  await patterns.getByRole('button', { name: 'Check', exact: true }).click()
-  await patterns.getByRole('button', { name: 'Squares Oxblood' }).click()
-  await patterns.getByRole('button', { name: 'All sides' }).click()
+  await graphicTile({ page, label: 'Anchor' }).click()
+  await page.getByRole('group', { name: 'Repeat the selected graphic' }).getByRole('button', { name: 'All sides' }).click()
   await expectSaved({ page })
   await page.waitForTimeout(1500)
   await page.screenshot({ path: '../../docs/evidence/fabric-fill-all-sides.png' })

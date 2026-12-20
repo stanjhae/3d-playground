@@ -19,8 +19,6 @@ export async function tapTile({ page, garment }: { page: Page; garment: string }
 export async function saveDraft({ page, word = 'ONE' }: { page: Page; word?: string }) {
   await chooseTool({ page, tool: 'Text' })
   await page.getByPlaceholder('Your text').fill(word)
-  // The button, not Enter, which starts a new line on a touch screen.
-  await page.getByRole('button', { name: 'Add text' }).click()
   await expect(page).toHaveURL(/\/create\?.*cloud=[0-9a-f-]+/, { timeout: 30_000 })
   await expectSaved({ page })
 }

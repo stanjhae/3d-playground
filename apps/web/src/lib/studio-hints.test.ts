@@ -77,7 +77,7 @@ describe('the guided first run (12 Dec)', () => {
   })
 
   test('a tool that adds things names the first action until one is on', () => {
-    expect(toolEmptyState({ tool: 'text', touch: true })).toBe('No words yet. Type one in the box, then press Add text.')
+    expect(toolEmptyState({ tool: 'text', touch: true })).toBe('Type, then drag or tap to place.')
     expect(toolEmptyState({ tool: 'draw', touch: true })).toContain('one finger')
     expect(toolEmptyState({ tool: 'graphics', touch: true })).toContain('Tap one')
     expect(toolEmptyState({ tool: 'graphics', touch: false })).toContain('Click one')

@@ -11,9 +11,11 @@ export type DrapeStatus = {
   progress: number
   /** Drapes the studio has run this session (stored meshes don't count). */
   runs: number
+  /** The figure body (`BodyMesh.key`) the drape on show was made on; null on the standard form. */
+  body: string | null
 }
 
-export const usePatternDrape = create<DrapeStatus>()(() => ({ state: 'idle', progress: 0, runs: 0 }))
+export const usePatternDrape = create<DrapeStatus>()(() => ({ state: 'idle', progress: 0, runs: 0, body: null }))
 
 /**
  * Resolves once no drape is running: 'ready' or 'failed' for the last one,

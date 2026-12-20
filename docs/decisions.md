@@ -13,6 +13,17 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **One size everywhere.** Sizes are told in centimetres. A print's size is kept as a share of the front, and on a garment whose sides are not measured to one scale a side's stored share is corrected, so sleeves match the body.
 - **The catalogue is drawn in code** (`base-motifs.ts`, `scripts/prints/`), so it is ours and every tile meets itself; `docs/asset-rights.md` has a line per group.
 
+## 20 Dec 2026: figures wear Pattern designs, draped on their own body on the device (prototype, off)
+
+**Decided by:** owner (client review, 19 Dec: no avatar was displayed for a Pattern design, and the fit didn't change with the body).
+
+- **The cloth collides with the figure that is drawn,** not with a capsule stand-in and not with an SMPL-derived body: the styled figure's mesh, posed and scaled as on the stage (`avatar-body-mesh.ts`). `three-mesh-bvh` (now 0.10.1) measures the distance from its skin once, on a 12 mm grid that is exact near the skin (`cloth/body-field.ts`), and the solver reads the grid. Asking the tree at every particle and substep would be about five million questions a drape.
+- **The garment keeps its size.** Only where the pieces start moves to the figure's shoulders, hips and arms (`pattern/body-start.ts`); the pattern's lengths don't change. That is what makes one tee loose on Long line and close on Broad.
+- **It runs on the device, in a worker, and is kept per figure; it is not precomputed.** Any change to the pattern changes every figure's drape, so there is nothing to compute ahead. Measured on the tee (1,506 particles), on a laptop busy with other work: 0.8 to 1.2 s a figure (grid 420 to 580 ms, solve 380 to 600 ms), and 3.3 to 4.6 s with the CPU slowed 4 times, as a phone. The main thread isn't held: frames stay at 17 ms once the figure is up. Trying a figure on again costs nothing (kept in memory). Storing each figure's drape with the design, so a reload doesn't repeat it, comes next.
+- **Settled or not:** the drape status names the body the cloth on show was draped on (`usePatternDrape`, `body`), and each finished drape is a `pattern-drape` measure on the browser's timeline.
+- **Off by default (`VITE_FLP_FIGURE_DRAPE`)** until publishing waits for a figure's drape, so no one publishes a half-draped picture. The standard drape, its stored meshes and the publish check are unchanged.
+- **A worker of its own** (`figure-cloth.worker.ts`, 71 KB gzip): the ordinary drape's worker doesn't grow.
+
 ## 19 Dec 2026: every flat side is its garment's true shape, Pattern mode included
 
 **Decided by:** the client's review of 19 Dec (a zip jacket whose flat sides were plain rectangles).

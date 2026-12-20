@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { isTryOn, isTryOnAvailable } from './try-on'
 
@@ -43,5 +43,21 @@ describe('isTryOnAvailable', () => {
         }
       }
     }
+  })
+})
+
+describe('with VITE_FLP_FIGURE_DRAPE', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  test('a figure wears a Pattern design, whatever garment it was cut from', async () => {
+    vi.stubEnv('VITE_FLP_FIGURE_DRAPE', 'true')
+    vi.resetModules()
+    const flagged = await import('./try-on')
+    expect(flagged.isTryOnAvailable({ garmentId: 'gown', document: { pattern: {} } })).toBe(true)
+    expect(flagged.isTryOn({ ...tee, document: { pattern: {} } })).toBe(true)
+    expect(flagged.isTryOn({ ...tee, avatarHidden: true, document: { pattern: {} } })).toBe(false)
   })
 })

@@ -127,6 +127,8 @@ for (const viewport of A11Y_VIEWPORTS) {
       await expectSaved({ page })
       await scan('selection bar, one item')
 
+      // One box, one word: a second is asked for.
+      await page.getByRole('button', { name: 'Another word', exact: true }).click()
       await type.fill('TWO')
       await type.press('Enter')
       await expectSaved({ page })
