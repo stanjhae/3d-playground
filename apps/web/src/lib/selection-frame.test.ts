@@ -124,14 +124,14 @@ describe('hitFrame', () => {
 })
 
 describe('turning', () => {
-  test('a quarter sweep clockwise on screen turns the cloth a quarter clockwise (negative)', () => {
+  test('a quarter sweep clockwise on screen turns the item a quarter clockwise (positive, as the artwork draws it)', () => {
     const turn = turnFromDrag({ centre: { x: 0, y: 0 }, from: { x: 0, y: -50 }, to: { x: 50, y: 0 }, start: 0 })
-    expect(turn).toBeCloseTo(-Math.PI / 2)
+    expect(turn).toBeCloseTo(Math.PI / 2)
   })
 
   test('seen mirrored, the same sweep turns the other way', () => {
     const turn = turnFromDrag({ centre: { x: 0, y: 0 }, from: { x: 0, y: -50 }, to: { x: 50, y: 0 }, start: 0, mirrored: true })
-    expect(turn).toBeCloseTo(Math.PI / 2)
+    expect(turn).toBeCloseTo(-Math.PI / 2)
   })
 
   test('crossing the back never jumps a whole turn', () => {
@@ -161,8 +161,8 @@ describe('turning', () => {
   })
 
   test('Alt + arrows turn a degree, Shift fifteen; other keys do not', () => {
-    expect(turnKeyStep({ key: 'ArrowRight', altKey: true, shiftKey: false })).toBeCloseTo(-deg(1))
-    expect(turnKeyStep({ key: 'ArrowLeft', altKey: true, shiftKey: true })).toBeCloseTo(deg(15))
+    expect(turnKeyStep({ key: 'ArrowRight', altKey: true, shiftKey: false })).toBeCloseTo(deg(1))
+    expect(turnKeyStep({ key: 'ArrowLeft', altKey: true, shiftKey: true })).toBeCloseTo(-deg(15))
     expect(turnKeyStep({ key: 'ArrowLeft', altKey: false, shiftKey: false })).toBeNull()
     expect(turnKeyStep({ key: 'ArrowUp', altKey: true, shiftKey: false })).toBeNull()
     expect(turnKeyStep({ key: 'ArrowLeft', altKey: true, shiftKey: false, metaKey: true })).toBeNull()

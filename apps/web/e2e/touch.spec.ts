@@ -692,8 +692,8 @@ test('two fingers on a selected mark on a 2D panel resize and turn it, as one un
   await pinch({ on: before })
   await expect.poll(async () => (await mark())!.scale, { timeout: 30_000 }).toBeGreaterThan(before.scale * 2)
   const pinched = (await mark())!
-  // Fingers turning clockwise on screen turn the mark clockwise (layer rotation runs anticlockwise).
-  expect(pinched.rotation).toBeCloseTo(before.rotation - 0.6, 1)
+  // Fingers turning clockwise on screen turn the mark clockwise (a positive rotation, as the artwork draws it).
+  expect(pinched.rotation).toBeCloseTo(before.rotation + 0.6, 1)
   expect(pinched.x).toBeCloseTo(before.x, 3)
   expect(pinched.y).toBeCloseTo(before.y, 3)
 

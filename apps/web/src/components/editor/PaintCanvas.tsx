@@ -521,7 +521,7 @@ function paintPanelSurface({
       const frame = canvasLayerFrame({ layer, width: canvas.width, height: canvas.height })
       context.save()
       context.translate(frame.x, frame.y)
-      context.rotate(-layer.rotation)
+      context.rotate(layer.rotation)
       context.strokeRect(-frame.width / 2, -frame.height / 2, frame.width, frame.height)
       context.restore()
     }
@@ -553,7 +553,7 @@ function paintPanelSurface({
 
     context.save()
     context.translate(frame.x, frame.y)
-    context.rotate(-selected.rotation)
+    context.rotate(selected.rotation)
     context.strokeStyle = SELECTION_COLOR
     context.lineWidth = 1.5
     // A locked item is outlined, dashed, with no handles to drag (W3).
@@ -618,7 +618,7 @@ function WordOnCloth({
         left: `${(frame.x / canvasWidth) * 100}%`,
         top: `${(frame.y / canvasHeight) * 100}%`,
         width: wordEditorWidth({ frameShare: frame.width / canvasWidth, length: Math.max(...draftWord.split('\n').map((line) => line.length)) }),
-        transform: `translate(-50%, -50%) rotate(${-layer.rotation}rad)`,
+        transform: `translate(-50%, -50%) rotate(${layer.rotation}rad)`,
       }}
     >
       <span className="sr-only">{HOUSE_COPY.type}</span>
@@ -1644,9 +1644,10 @@ function PaintSurface({
           scale: drag.startScale,
           rotation: (() => {
             const rotation =
+              // Panel angles run anticlockwise, the layer's rotation clockwise.
               drag.startRotation +
-              Math.atan2(point.y - drag.startY, (point.x - drag.startX) * trueAspect) -
-              Math.atan2(drag.originY - drag.startY, (drag.originX - drag.startX) * trueAspect)
+              Math.atan2(drag.originY - drag.startY, (drag.originX - drag.startX) * trueAspect) -
+              Math.atan2(point.y - drag.startY, (point.x - drag.startX) * trueAspect)
             // Gently at every 45° (0, 45, 90…), as on the 3D garment; Alt turns freely.
             const turned = event.altKey ? { rotation, snapped: null } : snapTurn({ rotation })
             setTurnSnapped(turned.snapped !== null)
