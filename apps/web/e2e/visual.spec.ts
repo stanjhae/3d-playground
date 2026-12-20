@@ -63,7 +63,7 @@ test('studio chrome and share page match their baselines', async ({ page, browse
 })
 
 test('the fabric picker matches its baseline', async ({ page }) => {
-  // M6: every cloth's swatch is its colour map, drawn by scripts/build-fabric-maps.mjs.
+  // M6: every cloth's swatch, drawn by scripts/bake-cloth-swatches.mjs.
   test.setTimeout(120_000)
   const email = newEmail({ label: 'visual-fabrics' })
   emails.push(email)

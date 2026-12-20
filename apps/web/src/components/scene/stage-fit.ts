@@ -1,10 +1,11 @@
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PerspectiveCamera, Vector3 } from 'three'
+import { type PerspectiveCamera, Vector3 } from 'three'
 
 import { type Box, type FittedView, PHONE_STAGE_FILL, PHONE_STAGE_SIDE_FILL, sameBox, stageView, type StageInsets, type Vec3 } from '../../lib/fit-camera'
 import { presentedBounds, presentedOutline } from '../../lib/presented-bounds'
 import { captureFov, type CameraPresetName, viewDirection } from '../../lib/studio-camera'
+import { endClothGlide, GLIDE_REACH, glideView, useClothGlide } from '../../lib/studio-camera-glide'
 
 /**
  * The studio's live stage frames what it shows (beta audit, 6 Dec): the
@@ -103,12 +104,24 @@ export function useStageFit({
       return
     }
 
+    // A hand on the garment ends the glide to the chest, and no tap starts one under it.
     const onStart = () => {
       handled.current = true
+      endClothGlide()
+      useClothGlide.setState({ turning: true })
     }
+    const onEnd = () => useClothGlide.setState({ turning: false })
     controls.addEventListener('start', onStart)
-    return () => controls.removeEventListener?.('start', onStart)
+    controls.addEventListener('end', onEnd)
+    return () => {
+      controls.removeEventListener?.('start', onStart)
+      controls.removeEventListener?.('end', onEnd)
+      onEnd()
+    }
   }, [controls])
+
+  // A view picked, or another garment, is framed whole.
+  useEffect(() => endClothGlide, [preset, reframe])
 
   useEffect(() => {
     if (!active) {
@@ -143,6 +156,12 @@ export function useStageFit({
     const at = (name: CameraPresetName) => stageView({ box: measured.box, direction: viewDirection({ preset: name }), fov, aspect, ...framing(measured) })
     return { seat: at(preset), centre: at('threeQuarter') }
   }, [active, aspect, measured, preset])
+  const near = useClothGlide((state) => state.near)
+  const glide = useMemo(
+    () => (views && measured && near ? { seat: glideView({ view: views.seat, box: measured.box }), centre: glideView({ view: views.centre, box: measured.box }) } : null),
+    [measured, near, views],
+  )
+  useFreeGlide({ glide: free ? glide : null, free })
 
   // A free camera (Orbit, or let go by hand) not yet turned since this was
   // shown is framed too, from where it looks now.
@@ -166,5 +185,67 @@ export function useStageFit({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [views])
 
-  return views
+  // A view holds its seat by easing to it, so a nearer seat is the whole glide there.
+  return glide ?? views
 }
+
+/** The share of the way left that a glide covers in a second, as `StudioCamera` eases to a seat. */
+const GLIDE_RATE = 4
+
+/**
+ * The glide for a free camera (Orbit), which no seat holds: the orbit's
+ * distance eases in along the way it looks, and back out when the glide ends
+ * untouched. `StudioCamera` eases the aim itself, to the centre given above.
+ * Stands down the moment the orbit is in hand.
+ */
+function useFreeGlide({ glide, free }: { glide: { centre: FittedView } | null; free: boolean }) {
+  const camera = useThree((state) => state.camera)
+  const controls = useThree((state) => state.controls) as { target: Vector3 } | null
+  const invalidate = useThree((state) => state.invalidate)
+  const turning = useClothGlide((state) => state.turning)
+  // Where the orbit was before it came in, and where it is going.
+  const rest = useRef<number | null>(null)
+  const goal = useRef<number | null>(null)
+  const near = glide !== null
+
+  useEffect(() => {
+    if (turning || !free) {
+      rest.current = null
+      goal.current = null
+      return
+    }
+
+    if (!controls) {
+      return
+    }
+
+    if (near) {
+      rest.current ??= camera.position.distanceTo(controls.target)
+      goal.current = rest.current * GLIDE_REACH
+    } else if (rest.current !== null) {
+      goal.current = rest.current
+      rest.current = null
+    }
+
+    invalidate()
+  }, [camera, controls, free, invalidate, near, turning])
+
+  useFrame((_, delta) => {
+    if (goal.current === null || !controls) {
+      return
+    }
+
+    const offset = OFFSET.subVectors(camera.position, controls.target)
+    const distance = offset.length()
+    const next = distance + (goal.current - distance) * Math.min(1, Math.min(delta, 1 / 30) * GLIDE_RATE)
+    camera.position.copy(controls.target).add(offset.setLength(next))
+
+    if (Math.abs(goal.current - next) < 1e-3) {
+      goal.current = null
+    } else {
+      invalidate()
+    }
+  })
+}
+
+const OFFSET = new Vector3()

@@ -73,7 +73,7 @@ describe('useEditorStore', () => {
       {
         meshName: 'collar',
         color: '#f4ead4',
-        roughness: 0.18,
+        roughness: 0.27,
         metalness: 0.04,
         mapId: 'silk-shine',
       },

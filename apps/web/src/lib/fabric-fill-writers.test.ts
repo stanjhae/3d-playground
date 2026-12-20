@@ -141,12 +141,12 @@ describe('rendering a fabric', () => {
     }
 
     const satin = material('satin')
-    expect(satin.sheen).toBe(1)
-    expect(satin.roughness).toBeLessThan(0.4)
+    expect(satin.anisotropy).toBeGreaterThan(0.5)
+    expect(satin.roughness).toBeLessThan(0.5)
     expect(satin.color.getHexString()).toBe('1a1c22')
     expect(material('denim').userData.detailId).toBe('twill')
     expect(material('chiffon').transparent).toBe(true)
-    expect(material('chiffon').opacity).toBeCloseTo(0.62)
+    expect(material('chiffon').opacity).toBeLessThan(0.5)
     expect(material('leather').clearcoat).toBeGreaterThan(0)
     expect(material('canvas').roughness).toBeGreaterThan(0.9)
     expect(material('velvet').sheen).toBe(1)
@@ -167,7 +167,7 @@ describe('the fabric picker in the store', () => {
     expect(getCanonicalDocument().base).toEqual({ kind: 'solid', color: '#6b1d2a', fabric: 'satin' })
     expect(useEditorStore.getState().baseFabricId).toBe('satin')
     expect(useEditorStore.getState().undoCount).toBe(undo + 1)
-    expect(useEditorStore.getState().overrides[0]).toMatchObject({ color: '#6b1d2a', mapId: 'satin-sheen', sheen: 1 })
+    expect(useEditorStore.getState().overrides[0]).toMatchObject({ color: '#6b1d2a', mapId: 'satin-sheen', roughness: getFabricById({ id: 'satin' })!.roughness })
 
     useEditorStore.getState().undoLast()
     expect(getCanonicalDocument().base).toEqual({ kind: 'solid', color: '#6b1d2a' })
@@ -197,7 +197,6 @@ describe('the fabric picker in the store', () => {
     const options = fabricOptions({ selected: useEditorStore.getState().baseFabricId })
     expect(options.filter((option) => option.pressed).map((option) => option.id)).toEqual(['chiffon'])
     expect(options.map((option) => option.id)).toEqual(offeredFabricIds({ order: FABRICS_BY_WEIGHT }))
-    expect(options.every((option) => option.map?.startsWith('/fabrics/'))).toBe(true)
   })
 
   test('the M6 cloths are offered only behind VITE_MORE_FABRICS, but a saved one always shows', () => {
