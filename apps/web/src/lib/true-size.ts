@@ -25,6 +25,8 @@ import type { FitPart } from './garment-fit'
 const ARMPIT_Y = 1.34
 /** From the top of the free cloth, its own size comes in over this far, metres. */
 const EASE_IN = 0.12
+/** Below a waistband, or down a `fitted` bodice, it comes in over this far instead: sooner, the cloth swelled out at the belly. */
+const FITTED_EASE_IN = 0.45
 /** A garment whose top is lower than this hangs from the waist: its band stays on the figure. */
 const WAIST_HUNG = 1.2
 /** Limbs share cloth whose distances from them differ by about this, metres. */
@@ -41,6 +43,9 @@ const LEAST_GIRTH = 0.87
 /** The torso as an upright tube, half its width and depth, metres on the base body. */
 const TORSO = { x: 0.165, z: 0.115 } as const
 
+/** The seat hands over to the thighs slowly: below the crotch a drop counts this much of a distance out. Counted whole, close trousers folded across the thigh. */
+const SEAT_FADE = 0.25
+
 type Limb = { origin: Vector3; dir: Vector3; length: number; radius: number }
 
 /** How much bigger round a size is than the one the models are drawn in (M). */
@@ -51,7 +56,7 @@ export function sizeGirth({ size }: { size: FitSize }) {
 /** How far a point (the body's frame) is from the torso's tube, its lower end at `crotch`. */
 function torsoDistance({ x, y, z, crotch }: { x: number; y: number; z: number; crotch: number }) {
   const r = Math.hypot(x / TORSO.x, z / TORSO.z)
-  return Math.hypot(Math.max(0, (r - 1) * Math.min(TORSO.x, TORSO.z)), Math.max(0, crotch - y))
+  return Math.hypot(Math.max(0, (r - 1) * Math.min(TORSO.x, TORSO.z)), Math.max(0, crotch - y) * SEAT_FADE)
 }
 
 /** The arms as `armPose` hangs them. */
@@ -105,6 +110,7 @@ export function wearTrueSize({
   lift = 0,
   armPose,
   legPose = DEFAULT_LEG_POSE,
+  fitted = false,
 }: {
   measurements: AvatarMeasurements
   parts: readonly FitPart[]
@@ -113,6 +119,8 @@ export function wearTrueSize({
   lift?: number
   armPose?: ArmPose
   legPose?: LegPose
+  /** Cut close through the bodice (`isFittedModel`): its room comes in slowly, down to the skirt. */
+  fitted?: boolean
 }): Float32Array[] {
   // In the body's frame everything is later scaled by these: undone here, it comes out its own size.
   const girth = sizeGirth({ size }) / (measurements.chest / BASE_CHEST_CM)
@@ -123,7 +131,9 @@ export function wearTrueSize({
     for (let at = 1; at < positions.length; at += 3) top = Math.max(top, positions[at]! - lift)
   }
 
-  const from = top < WAIST_HUNG ? top : ARMPIT_Y
+  const waistHung = top < WAIST_HUNG
+  const from = waistHung ? top : ARMPIT_Y
+  const easeIn = waistHung || fitted ? FITTED_EASE_IN : EASE_IN
   const legs: Limb[] = [-1, 1].map((sign) => ({
     origin: new Vector3(sign * 0.078, legPose.crotch + 0.1, 0),
     dir: new Vector3(sign * Math.sin(legPose.spread), -Math.cos(legPose.spread), 0),
@@ -146,7 +156,7 @@ export function wearTrueSize({
         continue
       }
 
-      const t = Math.min(1, (from - y) / EASE_IN)
+      const t = Math.min(1, (from - y) / easeIn)
       const free = t * t * (3 - 2 * t)
       // The torso: an ellipse about the body's middle, ending at the crotch.
       const torso = torsoDistance({ x, y, z, crotch: legPose.crotch })

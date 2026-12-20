@@ -14,6 +14,7 @@ import {
   createProceduralAvatar,
   disposeAvatarGroup,
   modelArmPose,
+  isFittedModel,
   modelLegPose,
   modelShoulderLift,
   realGarmentSeat,
@@ -249,6 +250,7 @@ export function AvatarBody({
             armPose: { ...armPose, girth: armPose.girth * STYLED_ARM_GIRTH[build] },
             legPose,
             size: garmentSize,
+            fitted: isFittedModel({ modelSrc }),
             ease: fitsTee,
           }
         : null,

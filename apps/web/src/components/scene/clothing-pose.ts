@@ -21,6 +21,8 @@ export const GarmentFitContext = createContext<{
   armPose: ArmPose
   legPose: LegPose
   size: FitSize
+  /** Cut close through the bodice (`isFittedModel`). */
+  fitted: boolean
   /** Whether it also eases out over the bust and hips: the tee. */
   ease: boolean
 } | null>(null)

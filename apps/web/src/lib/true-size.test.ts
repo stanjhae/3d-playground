@@ -146,6 +146,18 @@ test('a size far too small is drawn close, and the room it lacks is kept for the
   expect(Math.max(...roomLacking(wearTrueSize({ measurements: SLIM, parts })[0]!)!)).toBe(0)
 })
 
+test('a fitted dress eases in down to its skirt, not all at once at the belly', () => {
+  const ring = (radius: number, y: number) => Array.from({ length: 36 }, (_, at) => [Math.cos((at * Math.PI) / 18) * radius, y, Math.sin((at * Math.PI) / 18) * radius * 0.75]).flat()
+  const front = (fitted: boolean) => {
+    const parts = [{ name: 'body', positions: Float32Array.from([...ring(0.2, 1.15), ...ring(0.24, 0.5), 0, 1.5, 0]) }]
+    const worn = wearTrueSize({ measurements: SLIM, parts, fitted })[0]!
+    return Math.max(...Array.from({ length: 36 }, (_, at) => worn[at * 3 + 2]!))
+  }
+  const [dress, loose] = [front(true), front(false)]
+  expect(dress).toBeGreaterThan(0.15)
+  expect(dress).toBeLessThan(loose)
+})
+
 test('a size up is bigger round, M is the model as drawn', () => {
   expect(sizeGirth({ size: 'M' })).toBe(1)
   expect(sizeGirth({ size: 'XL' })).toBeGreaterThan(sizeGirth({ size: 'L' }))

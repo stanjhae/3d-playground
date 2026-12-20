@@ -324,6 +324,7 @@ export function fitGarment({
   armPose,
   size,
   legPose,
+  fitted,
   ease = true,
 }: {
   measurements: AvatarMeasurements
@@ -332,6 +333,8 @@ export function fitGarment({
   size?: FitSize
   /** How the legs stand (`modelLegPose`), for a garment worn at its own size. */
   legPose?: LegPose
+  /** Cut close through the bodice (`isFittedModel`). */
+  fitted?: boolean
   /** False leaves the cloth as it is modelled round the body: a model that already clears every figure. */
   ease?: boolean
   /** How the arms hang (`modelArmPose`): each sleeve eases round its own arm. */
@@ -339,7 +342,7 @@ export function fitGarment({
   /** How far the parts' frame stands above the body's (`modelShoulderLift`); positions come back in the parts' frame. */
   lift?: number
 }) {
-  const sized = size ? wearTrueSize({ measurements, parts: modelled, size, lift, armPose, legPose }) : null
+  const sized = size ? wearTrueSize({ measurements, parts: modelled, size, lift, armPose, legPose, fitted }) : null
   const given = sized ? modelled.map((part, index) => ({ name: part.name, positions: sized[index]! })) : modelled
 
   if (!ease) {
