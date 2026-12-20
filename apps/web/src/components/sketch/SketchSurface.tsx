@@ -72,7 +72,7 @@ function FigureShapeView({ shape, grow = 0 }: { shape: FigureShape; grow?: numbe
 const SILHOUETTE_EDGE = 5
 
 /** Red for an outline that can't be sewn; slate for guidance, a next step rather than a mistake (`readingTone`). */
-const TONE_COLOURS = { refuse: '#e0141f', guide: '#4b5563' } as const
+const TONE_COLOURS = { refuse: 'var(--color-flv-accent)', guide: '#4b5563' } as const
 export type ProblemTone = keyof typeof TONE_COLOURS
 
 /** A label on the canvas with a white halo, so it reads over lines and the figure. */
@@ -383,7 +383,9 @@ export function SketchSurface({
       ref={svg}
       viewBox={`${-W / 2} 0 ${W} ${H}`}
       preserveAspectRatio="xMidYMid meet"
-      className="h-full w-full touch-none select-none"
+      // Paper in both themes, so the figure, the ink and a photo under them read the same.
+      data-light-surface
+      className="h-full w-full touch-none bg-white select-none"
       style={{ cursor: tool === 'draw' ? 'crosshair' : tool === 'points' ? 'copy' : 'default' }}
       role="group"
       aria-label={`Drawing surface: ${mirror ? 'draw the right half of the garment; the left half mirrors it' : 'draw the whole outline'}. ${points.length} points.`}
@@ -443,7 +445,7 @@ export function SketchSurface({
         />
       ) : null}
       {points.length === 0 && !stroke && !underlay ? (
-        <g aria-hidden="true" className="font-body" fontSize={30} fill="#5b6270">
+        <g aria-hidden="true" className="font-body" fontSize={30} fill="var(--color-flv-muted)">
           {STEPS.map((step) => (
             <text key={step.label} x={step.at[0]} y={H - step.at[1]}>
               {step.label}
@@ -453,13 +455,13 @@ export function SketchSurface({
       ) : null}
       {shade ? <path d={shade} fill="rgba(224, 20, 31, 0.07)" stroke="none" aria-hidden="true" /> : null}
       {mirrored ? (
-        <path d={pathData({ points: mirrored, closed: false, map })} fill="none" stroke="#0b0d12" strokeOpacity={0.35} strokeWidth={4} strokeDasharray="14 10" aria-hidden="true" />
+        <path d={pathData({ points: mirrored, closed: false, map })} fill="none" stroke="var(--color-flv-ink)" strokeOpacity={0.35} strokeWidth={4} strokeDasharray="14 10" aria-hidden="true" />
       ) : null}
       {points.length > 1 ? (
-        <path d={pathData({ points, closed: !mirror, map })} fill="none" stroke="#0b0d12" strokeWidth={6} strokeLinejoin="round" aria-hidden="true" data-testid="sketch-path" />
+        <path d={pathData({ points, closed: !mirror, map })} fill="none" stroke="var(--color-flv-ink)" strokeWidth={6} strokeLinejoin="round" aria-hidden="true" data-testid="sketch-path" />
       ) : null}
       {stroke ? (
-        <polyline points={stroke.map(([x, y]) => `${x.toFixed(1)},${(H - y).toFixed(1)}`).join(' ')} fill="none" stroke="#e0141f" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" />
+        <polyline points={stroke.map(([x, y]) => `${x.toFixed(1)},${(H - y).toFixed(1)}`).join(' ')} fill="none" stroke="var(--color-flv-accent)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" />
       ) : null}
       {labels.map((label) => (
         <text
@@ -468,8 +470,8 @@ export function SketchSurface({
           y={H - label.at[1]}
           fontSize={28}
           className="font-body"
-          fill="#b5470a"
-          stroke="#fcfcfd"
+          fill="var(--color-flv-flare-ink)"
+          stroke="var(--color-flv-paper)"
           strokeWidth={8}
           paintOrder="stroke"
           aria-hidden="true"
@@ -493,16 +495,16 @@ export function SketchSurface({
             aria-label={describePoint(point, index, points.length)}
             aria-pressed={active}
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown S Delete"
-            className="cursor-grab outline-none focus-visible:[&>*]:stroke-[#e0141f]"
+            className="cursor-grab outline-none focus-visible:[&>*]:stroke-flv-accent"
             onFocus={() => onSelect(index)}
             onKeyDown={(event) => onPointKey(event, index)}
           >
             {/* A larger, invisible target for fingers. */}
             <circle cx={x} cy={y} r={Math.max(44, 22 * mmPerPx)} fill="transparent" />
             {point.smooth ? (
-              <circle cx={x} cy={y} r={size} fill={active ? '#e0141f' : '#fcfcfd'} stroke="#0b0d12" strokeWidth={5} />
+              <circle cx={x} cy={y} r={size} fill={active ? 'var(--color-flv-accent)' : 'var(--color-flv-paper)'} stroke="var(--color-flv-ink)" strokeWidth={5} />
             ) : (
-              <rect x={x - size} y={y - size} width={size * 2} height={size * 2} fill={active ? '#e0141f' : '#fcfcfd'} stroke="#0b0d12" strokeWidth={5} />
+              <rect x={x - size} y={y - size} width={size * 2} height={size * 2} fill={active ? 'var(--color-flv-accent)' : 'var(--color-flv-paper)'} stroke="var(--color-flv-ink)" strokeWidth={5} />
             )}
           </g>
         )
@@ -521,7 +523,7 @@ export function SketchSurface({
                 tabIndex={0}
                 aria-label={`${label} handle, ${(underlay.handles[name][1] / 10).toFixed(1)} cm up: drag it, or use the arrow keys, to line the photo up`}
                 aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
-                className="cursor-grab outline-none focus-visible:[&>circle]:stroke-[#0b0d12]"
+                className="cursor-grab outline-none focus-visible:[&>circle]:stroke-flv-ink"
                 onKeyDown={(event) => onHandleKey(event, name)}
                 data-testid={`capture-handle-${name}`}
               >
@@ -534,7 +536,7 @@ export function SketchSurface({
                   fontSize={30}
                   className="font-body"
                   fill="#1f6feb"
-                  stroke="#fcfcfd"
+                  stroke="var(--color-flv-paper)"
                   strokeWidth={8}
                   paintOrder="stroke"
                   aria-hidden="true"

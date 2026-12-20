@@ -108,7 +108,7 @@ export default function Comments({ slug }: { slug: string }) {
             <li key={comment.id} className="flex flex-col gap-1 rounded-xl border border-flv-line bg-white p-3">
               <p className="font-body text-xs text-flv-muted">
                 {comment.authorHandle ? (
-                  <Link to="/u/$handle" params={{ handle: comment.authorHandle }} className="font-medium text-flv-ink underline-offset-2 hover:underline">
+                  <Link to="/u/$handle" params={{ handle: comment.authorHandle }} className="font-medium text-flv-ink underline-offset-2 hover:underline dark:underline">
                     {comment.authorName ?? `@${comment.authorHandle}`}
                   </Link>
                 ) : (
