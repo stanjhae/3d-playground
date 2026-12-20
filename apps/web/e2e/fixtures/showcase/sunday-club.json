@@ -1,0 +1,74 @@
+{
+ "title": "Sunday Club",
+ "garment": "Tee",
+ "document": {
+  "base": {
+   "kind": "stripes",
+   "colors": [
+    "#1f2a44",
+    "#f3efe6"
+   ],
+   "period": 0.08,
+   "angle": 0
+  },
+  "panels": {
+   "back": {
+    "layers": [
+     {
+      "id": "word-281f1f5b-bf87-441e-bb2b-18378fc91bd1",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.3,
+      "scale": 0.07,
+      "rotation": 0,
+      "content": "EST. 2026",
+      "face": "slab",
+      "color": "#e0141f"
+     }
+    ]
+   },
+   "left": {
+    "layers": []
+   },
+   "front": {
+    "layers": [
+     {
+      "id": "mark-3659f241-e064-49e0-9116-84e0394a8fc1",
+      "kind": "image",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.5,
+      "y": 0.4,
+      "scale": 0.28,
+      "rotation": 0,
+      "assetId": "asset_lib_laurel",
+      "aspect": 1
+     },
+     {
+      "id": "word-dec8a94f-45d1-4a47-98f4-9d874e3bc792",
+      "kind": "text",
+      "visible": true,
+      "opacity": 1,
+      "x": 0.53,
+      "y": 0.68,
+      "scale": 0.04,
+      "rotation": 0,
+      "content": "SUNDAY CLUB",
+      "face": "condensed",
+      "color": "#e0141f"
+     }
+    ]
+   },
+   "right": {
+    "layers": []
+   }
+  },
+  "template": {
+   "id": "tee-crew-short",
+   "version": 7
+  },
+  "schemaVersion": 2
+ }
+}

@@ -35,11 +35,14 @@ for (const name of readdirSync(models).filter((n) => n.endsWith('.glb')).sort())
   check({ label: `GLB ${name}`, value: kib(statSync(new URL(name, models)).size), limit: budgets.glbPerTemplateKiB })
 }
 
-// The landing's own pictures (poster, studio strip, clip poster) and its
-// clip: each loads on the home page, so each has a ceiling.
+// The landing's own pictures (posters, studio strip, showcase) and its
+// videos: each loads on the home page, so each has a ceiling.
 const landing = new URL('public/landing/', root)
 for (const name of readdirSync(landing).sort()) {
-  const limit = name.endsWith('.mp4') || name.endsWith('.webm') ? budgets.landingClipKiB : budgets.landingPictureKiB
+  // The hero's trailer (trailer-av1.mp4, trailer-h264.mp4) has its own ceiling: a
+  // browser downloads one of the two, after the page has loaded (HeroTrailer).
+  const video = name.endsWith('.mp4') || name.endsWith('.webm')
+  const limit = video ? (name.startsWith('trailer-') ? budgets.landingTrailerKiB : budgets.landingClipKiB) : budgets.landingPictureKiB
   check({ label: `Landing ${name}`, value: kib(statSync(new URL(name, landing)).size), limit })
 }
 

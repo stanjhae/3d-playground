@@ -1,5 +1,8 @@
 import { renderToString } from 'react-dom/server'
 
+import { HERO_POSTER as DEMO_POSTER, heroPosterSrcSet as demoPosterSrcSet } from '../components/landing/HeroPoster'
+import { HERO_TRAILER, trailerPosterSrcSet } from '../components/landing/HeroTrailer'
+import { LANDING_DEMO } from '../lib/studio-flags'
 import { LandingFooter } from '../components/landing/LandingFooter'
 import { LandingBody, LandingHeroSection } from '../components/landing/LandingSections'
 import { BrandMark, LandingHeader, MENU_LINK_CLASS } from '../components/site/LandingHeader'
@@ -59,4 +62,12 @@ export { absoluteShellImages, injectBeforeRoot, replaceSiteHead } from '../lib/h
 export { robotsTxt, siteIndexable, siteOrigin, sitemapXml } from '../lib/site-origin'
 export { bootScriptFile, HEAD_ROUTES, routeHead, routeHeadFile, routePreloads, withBootScript } from '../lib/route-heads'
 export { AUTH_REQUIRED } from '../lib/auth/supabase-client'
-export { heroPosterSrcSet, HERO_POSTER } from '../components/landing/HeroPoster'
+/**
+ * The hero's first picture, which scripts/prerender-landing.mjs preloads:
+ * the trailer's poster, or the demo tee's with `VITE_FLP_LANDING_DEMO`.
+ * Same shape as the tee's (`src(800)` is the largest the hero asks for).
+ */
+export const HERO_POSTER = LANDING_DEMO
+  ? DEMO_POSTER
+  : { src: () => HERO_TRAILER.poster.src(720), sizes: HERO_TRAILER.poster.sizes }
+export const heroPosterSrcSet = LANDING_DEMO ? demoPosterSrcSet : trailerPosterSrcSet

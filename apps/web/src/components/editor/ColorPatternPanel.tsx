@@ -1,9 +1,8 @@
-import { type KeyboardEvent, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 
 import { MOTIF_IDS, MOTIF_LABELS, type MotifId, isMotifId, motifInk } from '../../lib/base-motifs'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { cn } from '../../lib/cn'
-import { buttonClass } from '../ui/Button'
 import { isCanonicalGarment } from '../../lib/concept-flags'
 import {
   BASE_FINISH_PRESETS,
@@ -21,6 +20,7 @@ import {
   readMaterialsTab,
   writeMaterialsTab,
 } from '../../lib/studio-chrome-prefs'
+import { endClothGlide, glideToCloth } from '../../lib/studio-camera-glide'
 import {
   choiceClass,
   chromeKickerClass,
@@ -137,7 +137,6 @@ export function ColorPatternPanel() {
   const applyBaseColor = useEditorStore((state) => state.applyBaseColor)
   const setBasePattern = useEditorStore((state) => state.setBasePattern)
   const setBaseFinish = useEditorStore((state) => state.setBaseFinish)
-  const applyFabric = useEditorStore((state) => state.applyFabric)
   const fabricId = useEditorStore((state) => state.fabricId)
   const overrides = useEditorStore((state) => state.overrides)
   const baseFabricId = useEditorStore((state) => state.baseFabricId)
@@ -152,7 +151,6 @@ export function ColorPatternPanel() {
     getFabricById({ id: clothFabricId ?? finish?.fabricId ?? 'cotton' }) ??
     getFabricById({ id: 'cotton' })
   const ownColor = (v2Tee ? customFabric?.tone : undefined) ?? activeFabric?.color
-  const ownName = (v2Tee ? customFabric?.name : undefined) ?? activeFabric?.name
   const activeColor =
     overrides.find((entry) => entry.meshName === 'body')?.color ??
     activeFabric?.color
@@ -166,6 +164,14 @@ export function ColorPatternPanel() {
   const ids = useId()
   const [tab, setTab] = useState<MaterialsTab>(() => readMaterialsTab())
   const tabRefs = useRef<Partial<Record<MaterialsTab, HTMLButtonElement | null>>>({})
+
+  // The camera comes in to show a Fabric or Surface (`studio-camera-glide.ts`)
+  // and goes back with the choice: another tab, or another step.
+  useEffect(() => endClothGlide, [tab])
+
+  function glide() {
+    glideToCloth({ preset: useEditorStore.getState().cameraPreset })
+  }
 
   function choose({ tab: next, focus = false }: { tab: MaterialsTab; focus?: boolean }) {
     setTab(next)
@@ -279,7 +285,7 @@ export function ColorPatternPanel() {
               <legend className={cn(chromeKickerClass(), 'float-left w-full')} data-tip={HOUSE_COPY.fabricHint}>
                 {HOUSE_COPY.fabric}
               </legend>
-              <FabricGrid />
+              <FabricGrid onPicked={glide} />
               <FabricImport />
             </fieldset>
           </>
@@ -325,27 +331,7 @@ export function ColorPatternPanel() {
             ) : null}
           </>
         ) : null}
-        {tab === 'fabric' && clothFabricId ? (
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                // A canonical cloth keeps the chosen colour: this puts its own back.
-                if (v2Tee) {
-                  applyBaseColor({ color: ownColor ?? '#f3efe6' })
-                  return
-                }
-
-                applyFabric({ fabricId: clothFabricId, colorId: clothFabricId })
-              }}
-              // Said in full: a lone "Cloth" didn't say it puts the fabric's own colour back (MVP pass, 8 Dec).
-              className={buttonClass({ variant: 'secondary' })}
-            >
-              Use {ownName ?? 'the fabric'}’s own colour
-            </button>
-          </div>
-        ) : null}
-        {tab === 'surface' ? <SurfaceChooser /> : null}
+        {tab === 'surface' ? <SurfaceChooser onPicked={glide} /> : null}
       </div>
       {/* Hidden, read by tests and support whichever tab is open. */}
       {v2Tee ? <GarmentMaterialHint /> : null}

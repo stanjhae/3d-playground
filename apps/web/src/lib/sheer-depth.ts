@@ -1,20 +1,34 @@
-import { DoubleSide, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D } from 'three'
+import { BackSide, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D } from 'three'
 
 /**
- * Sheer cloth (chiffon, organza) shows what is behind the garment, never
- * the garment's own inside (expert audit P1-5: chiffon showed the crumpled
- * armhole through the tee's front). Each sheer piece gets a depth-only twin,
- * drawn once the opaque scene (the body, the stage) is down; the sheer
- * cloth then blends only its nearest layer over them, since its own folds,
- * back panel and armholes behind that layer fail the depth test. Looking
- * into the neck still shows the inside of the back, as on opaque cloth.
+ * Sheer cloth (chiffon, organza) shows what is behind it: the body, and
+ * softly the far side of the garment (client, 17 Dec: chiffon should be
+ * semi-transparent; until then only the body showed, and a garment on its
+ * own looked like paler cloth). Blending every fold showed the crumpled
+ * armhole through the tee's front (expert audit P1-5), so it is held to two
+ * layers: the nearest inside and the nearest outside in front of it.
+ *
+ * Each sheer piece gets a depth-only twin, drawn once the opaque scene (the
+ * body, the stage) is down, that writes the depth of the cloth's nearest
+ * inside (its back faces). three.js then draws a see-through double-sided
+ * material in two passes, inside first: every inside behind the nearest
+ * fails the depth test, and so does every outside behind that, and what is
+ * left blends in the right order.
  *
  * The twins hang off the scene, not the garment, so nothing that walks a
  * garment (overrides, the fit map, exports) meets them; each follows its
  * piece's geometry, place and visibility as it is drawn.
  */
 
-const DEPTH_ONLY = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide })
+const DEPTH_ONLY = new MeshBasicMaterial({
+  colorWrite: false,
+  side: BackSide,
+  // A hair back (about half a millimetre): a model built with an inner shell
+  // has its inside lying on its outside, and the two must not fight.
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 200,
+})
 DEPTH_ONLY.name = 'sheer-depth'
 
 const twins = new WeakMap<Mesh, Mesh>()

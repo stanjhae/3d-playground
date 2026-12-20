@@ -16,20 +16,21 @@ import {
   Users,
   Vote,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
-import { prefersReducedMotion } from '../../lib/prefers-reduced-motion'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { LANDING_COPY, studioStripItems } from '../../lib/landing-copy'
 import { useLandingDemoStore } from '../../lib/landing-demo-store'
-import { SKETCH, TRIMS } from '../../lib/studio-flags'
+import { LANDING_DEMO, SKETCH, TRIMS } from '../../lib/studio-flags'
 import { useSmUp } from '../../lib/viewport'
 import { GownCredit } from '../editor/GownCredit'
 import { buttonClass } from '../ui/Button'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { HeroPoster, HERO_POSTER, heroPosterSrcSet } from './HeroPoster'
 import { HeroToolDock } from './HeroToolDock'
+import { HeroTrailer } from './HeroTrailer'
+import { LandingShowcase } from './LandingShowcase'
 import { CreateCta, type LandingMode } from './LandingLink'
 
 const C = LANDING_COPY
@@ -71,50 +72,140 @@ function SectionHeading({
 
 /* ------------------------------------------------------------------ hero */
 
+function HeroBadge({ children }: { children: ReactNode }) {
+  return (
+    <p className="flv-rise inline-flex w-fit items-center gap-2 rounded-full border border-flv-line bg-flv-paper/80 px-3 py-1.5 font-body text-xs text-flv-muted shadow-sm backdrop-blur">
+      <Sparkles aria-hidden className="size-3.5 text-flv-accent" />
+      {children}
+    </p>
+  )
+}
+
+function HeroTitle() {
+  const hero = C.hero
+
+  return (
+    <h1
+      id="hero-title"
+      className="font-display text-[clamp(2.75rem,min(6.6vw,9.5vh),5.75rem)] leading-[0.92] tracking-[-0.045em] text-flv-ink"
+    >
+      {hero.lines.map((line, index) => (
+        <span key={line} className={cn('flv-line block', `flv-d${index + 1}`)}>
+          <span className="block">{line}</span>
+        </span>
+      ))}
+      <span className="flv-line flv-d3 block">
+        <span className="flv-text-gradient block pb-[0.08em]">{hero.accent}</span>
+      </span>
+    </h1>
+  )
+}
+
+function HeroActions({ mode, note }: { mode: LandingMode; note: string }) {
+  const hero = C.hero
+
+  return (
+    <>
+      <div className="flv-rise flv-d5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <CreateCta mode={mode} source="hero">{hero.cta}</CreateCta>
+        <a
+          href="#flow"
+          className="inline-flex min-h-12 items-center justify-center gap-2 px-3 font-body text-sm text-flv-muted underline-offset-4 hover:text-flv-ink hover:underline"
+        >
+          {hero.secondary}
+          <span aria-hidden>↓</span>
+        </a>
+      </div>
+      <p className="flv-rise flv-d5 -mt-3 font-body text-sm text-flv-muted">{note}</p>
+      <ul className="flv-rise flv-d6 flex flex-wrap gap-x-5 gap-y-2 border-t border-flv-line pt-5 font-body text-sm text-flv-ink">
+        {hero.proof.map((item) => (
+          <li key={item} className="inline-flex items-center gap-2">
+            <Check aria-hidden className="size-4 text-flv-accent" />
+            {item}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 export function LandingHeroSection({
   mode,
   stage,
   intro = true,
+  demo = LANDING_DEMO,
 }: {
   mode: LandingMode
+  /** The demo's live stage (`HeroStage`); prerendered, the poster stands in. */
   stage?: ReactNode
   /** The entrance plays once: not again when the live page replaces the prerendered one. */
   intro?: boolean
+  /** The interactive demo (`VITE_FLP_LANDING_DEMO`) in place of the trailer. */
+  demo?: boolean
 }) {
-  const hero = C.hero
-
   return (
     <section id="product" aria-labelledby="hero-title" className={cn('flv-hero relative isolate overflow-hidden', { 'flv-intro': intro })}>
       <div aria-hidden className="flv-hero-glow pointer-events-none absolute inset-0 -z-10" />
       <div aria-hidden className="flv-hero-grid pointer-events-none absolute inset-0 -z-10" />
+      {LANDING_DEMO && demo ? <DemoHero mode={mode} stage={stage} /> : <TrailerHero mode={mode} />}
+    </section>
+  )
+}
+
+/**
+ * The hero with the trailer (client review, 19 Dec): the headline, then
+ * the trailer, then Start creating, on a phone; on a laptop the trailer
+ * stands at the right, and the studio strip fills the space under the
+ * words at the left.
+ */
+function TrailerHero({ mode }: { mode: LandingMode }) {
+  const hero = C.hero
+
+  return (
+    <div className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-7 px-4 pt-24 pb-16 sm:px-8 sm:pt-28 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-y-[clamp(1rem,3vh,1.75rem)] lg:px-10 lg:pt-[clamp(6rem,13vh,9rem)] lg:pb-24">
+      <div className="flex flex-col gap-5 lg:col-start-1 lg:gap-[clamp(1rem,3vh,1.75rem)]">
+        <HeroBadge>{hero.eyebrow}</HeroBadge>
+        <HeroTitle />
+        <p className="flv-rise flv-d4 max-w-xl font-body text-lg text-pretty text-flv-muted sm:text-xl">{hero.lead}</p>
+      </div>
       {/*
+        No entrance here: the poster is the page's largest paint, so it is
+        drawn once, in its place. Rising, it was cut short by the fold when
+        first painted, and the live page's poster then counted as a new,
+        larger one (LCP 3.3 s at 392 px rather than 1.2 s; 19 Dec).
+      */}
+      <div className="relative lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:self-start" data-hero-trailer-column>
+        <div aria-hidden className="flv-halo pointer-events-none absolute inset-[8%] -z-10 rounded-full" />
+        <HeroTrailer mode={mode} />
+      </div>
+      <div className="flex flex-col gap-7 lg:col-start-1 lg:gap-[clamp(1rem,3vh,1.75rem)]">
+        <HeroActions mode={mode} note={hero.ctaNote} />
+      </div>
+      <div className="flv-rise flv-d6 lg:col-start-1">
+        <StudioStrip mode={mode} />
+      </div>
+    </div>
+  )
+}
+
+/** The interactive demo's hero, as it was before the trailer (`VITE_FLP_LANDING_DEMO`). */
+function DemoHero({ mode, stage }: { mode: LandingMode; stage?: ReactNode }) {
+  const hero = C.hero
+
+  return (
+      /*
         Scaled by the window's height as well as its width, so the headline,
         the intro and Start creating all show on a 768 px laptop (visual
         audit, 6 Dec: the four-line headline took the whole screen). The copy
         starts level with the stage rather than centred on the taller stage
         and tool dock, which pushed it down.
-      */}
+      */
       <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 pt-28 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-center lg:gap-14 lg:px-10 lg:pt-[clamp(6rem,13vh,9rem)] lg:pb-24">
         <div className="flex flex-col gap-7 lg:gap-[clamp(1rem,3vh,1.75rem)] lg:self-start">
-          <p className="flv-rise inline-flex w-fit items-center gap-2 rounded-full border border-flv-line bg-white/80 px-3 py-1.5 font-body text-xs text-flv-muted shadow-sm backdrop-blur">
-            <Sparkles aria-hidden className="size-3.5 text-flv-accent" />
-            {hero.eyebrow}
-          </p>
-          <h1
-            id="hero-title"
-            className="font-display text-[clamp(2.75rem,min(6.6vw,9.5vh),5.75rem)] leading-[0.92] tracking-[-0.045em] text-flv-ink"
-          >
-            {hero.lines.map((line, index) => (
-              <span key={line} className={cn('flv-line block', `flv-d${index + 1}`)}>
-                <span className="block">{line}</span>
-              </span>
-            ))}
-            <span className="flv-line flv-d3 block">
-              <span className="flv-text-gradient block pb-[0.08em]">{hero.accent}</span>
-            </span>
-          </h1>
+          <HeroBadge>{hero.eyebrow}</HeroBadge>
+          <HeroTitle />
           <p className="flv-rise flv-d4 max-w-xl font-body text-lg text-pretty text-flv-muted sm:text-xl">
-            {hero.lead}{' '}
+            {hero.demoLead}{' '}
             <strong className="font-medium text-flv-ink">{hero.tryIt}</strong>
           </p>
           {/*
@@ -138,25 +229,7 @@ export function LandingHeroSection({
               className="absolute top-1/2 left-1/2 size-[17rem] max-w-none -translate-x-1/2 -translate-y-1/2 select-none"
             />
           </div>
-          <div className="flv-rise flv-d5 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <CreateCta mode={mode} source="hero">{hero.cta}</CreateCta>
-            <a
-              href="#flow"
-              className="inline-flex min-h-12 items-center justify-center gap-2 px-3 font-body text-sm text-flv-muted underline-offset-4 hover:text-flv-ink hover:underline"
-            >
-              {hero.secondary}
-              <span aria-hidden>↓</span>
-            </a>
-          </div>
-          <p className="flv-rise flv-d5 -mt-3 font-body text-sm text-flv-muted">{hero.ctaNote}</p>
-          <ul className="flv-rise flv-d6 flex flex-wrap gap-x-5 gap-y-2 border-t border-flv-line pt-5 font-body text-sm text-flv-ink">
-            {hero.proof.map((item) => (
-              <li key={item} className="inline-flex items-center gap-2">
-                <Check aria-hidden className="size-4 text-flv-accent" />
-                {item}
-              </li>
-            ))}
-          </ul>
+          <HeroActions mode={mode} note={hero.demoCtaNote} />
         </div>
 
         <div className="flv-rise flv-d3 relative flex flex-col items-center gap-4">
@@ -183,7 +256,6 @@ export function LandingHeroSection({
           </div>
         </div>
       </div>
-    </section>
   )
 }
 
@@ -191,23 +263,29 @@ export function LandingHeroSection({
 export const STRIP_PICTURE = { width: 320, height: 240, src: (id: string) => `/landing/studio-${id}.webp` }
 
 /**
- * "This is a taste. In the studio:": what the editor adds to the demo
- * above, each with a real capture of it, so the tee isn't taken for all
- * there is (client feedback, 11 Dec). Pictures load lazily: they sit
- * below the fold on a phone, and never compete with the hero's poster.
+ * "This is a taste. In the studio:": one real capture of the studio per
+ * thing it does (`pnpm e2e landing-strip-captures`), so the trailer isn't
+ * taken for all there is (client feedback, 11 and 19 Dec). On a phone the
+ * pictures scroll sideways; from sm up they are a grid. They load lazily
+ * and never compete with the trailer's poster.
  */
 export function StudioStrip({ mode }: { mode: LandingMode }) {
   const strip = C.strip
   const items = studioStripItems({ trims: TRIMS, sketch: SKETCH })
+  const railScrolls = !useSmUp()
 
   return (
-    <section aria-labelledby="studio-strip-title" className="flex flex-col gap-3 rounded-3xl border border-flv-line bg-white/85 p-3 backdrop-blur sm:p-4" data-studio-strip>
+    <section aria-labelledby="studio-strip-title" className="flex flex-col gap-3 rounded-3xl border border-flv-line bg-flv-paper/85 p-3 backdrop-blur sm:p-4" data-studio-strip>
       <h2 id="studio-strip-title" className="font-display text-base text-flv-ink">
         {strip.title}
       </h2>
-      <ul className="grid grid-cols-3 gap-2">
+      <ul
+        tabIndex={railScrolls ? 0 : undefined}
+        aria-label={railScrolls ? strip.title : undefined}
+        className="flv-rail -mx-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-5 sm:overflow-visible sm:px-0 sm:pb-0"
+      >
         {items.map((item) => (
-          <li key={item.id} data-claim="working" className="flex flex-col gap-1">
+          <li key={item.id} data-claim="working" data-strip-item={item.id} className="flex w-[8.5rem] shrink-0 snap-start flex-col gap-1 sm:w-auto">
             <img
               src={STRIP_PICTURE.src(item.id)}
               alt=""
@@ -254,111 +332,13 @@ function DragHint({ children }: { children: ReactNode }) {
 
 const STEP_ICONS = [PenTool, Rotate3d, Users] as const
 
-/** The "How it works" clip: 720 × 614, 20 s, no sound track (`pnpm` scripts/bake-landing-clip.mjs). */
-export const HOW_IT_WORKS_CLIP = { src: '/landing/how-it-works.mp4', poster: '/landing/how-it-works.webp', width: 720, height: 614 }
-
-/**
- * A short recording of the studio, flat side to 3D. It has no sound and
- * loads nothing until it is near the screen; it plays only while in view,
- * and not at all when the visitor asks for reduced motion (they get the
- * poster and a Play button). Pause stops it for good. Prerendered, it is
- * the poster alone.
- */
-function HowItWorksClip({ mode }: { mode: LandingMode }) {
-  const clip = C.steps.clip
-  const video = useRef<HTMLVideoElement | null>(null)
-  const [playing, setPlaying] = useState(false)
-  const held = useRef(false)
-
-  useEffect(() => {
-    const element = video.current
-
-    if (!element || typeof IntersectionObserver === 'undefined') return
-
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting && !held.current && !prefersReducedMotion()) {
-        element.preload = 'auto'
-        void element.play().catch(() => undefined)
-      } else if (!entry?.isIntersecting) {
-        element.pause()
-      }
-    }, { rootMargin: '0px 0px -20% 0px' })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-
-  const frame = 'aspect-[720/614] w-full rounded-2xl border border-flv-line bg-flv-soft object-cover'
-
-  return (
-    <figure className="flv-reveal flex flex-col gap-3" data-how-it-works-clip>
-      <div className="relative">
-        {mode === 'live' ? (
-          <video
-            ref={video}
-            className={frame}
-            src={HOW_IT_WORKS_CLIP.src}
-            poster={HOW_IT_WORKS_CLIP.poster}
-            width={HOW_IT_WORKS_CLIP.width}
-            height={HOW_IT_WORKS_CLIP.height}
-            muted
-            loop
-            playsInline
-            disablePictureInPicture
-            preload="none"
-            aria-label={clip.label}
-            onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
-          />
-        ) : (
-          <img
-            src={HOW_IT_WORKS_CLIP.poster}
-            alt={clip.label}
-            width={HOW_IT_WORKS_CLIP.width}
-            height={HOW_IT_WORKS_CLIP.height}
-            loading="lazy"
-            decoding="async"
-            className={frame}
-          />
-        )}
-        {mode === 'live' ? (
-          <button
-            type="button"
-            onClick={() => {
-              const element = video.current
-
-              if (!element) return
-
-              if (element.paused) {
-                held.current = false
-                element.preload = 'auto'
-                void element.play().catch(() => undefined)
-              } else {
-                held.current = true
-                element.pause()
-              }
-            }}
-            className="absolute right-3 bottom-3 inline-flex min-h-11 items-center rounded-full border border-flv-line bg-white/90 px-4 font-body text-sm font-medium text-flv-ink shadow-sm hover:border-flv-ink"
-            data-clip-toggle
-          >
-            {playing ? clip.pause : clip.play}
-          </button>
-        ) : null}
-      </div>
-      <figcaption className="font-body text-sm text-flv-muted">{clip.caption}</figcaption>
-    </figure>
-  )
-}
-
-export function LandingSteps({ mode = 'static' }: { mode?: LandingMode }) {
+export function LandingSteps() {
   const steps = C.steps
 
   return (
     <section id="flow" aria-labelledby="flow-title" className="flv-section scroll-mt-24 px-4 py-24 sm:px-8 lg:px-10 lg:py-32">
       <div className="mx-auto flex max-w-7xl flex-col gap-14">
-        <div className="grid items-end gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <SectionHeading id="flow-title" eyebrow={steps.eyebrow} title={steps.title} lead={steps.lead} />
-          <HowItWorksClip mode={mode} />
-        </div>
+        <SectionHeading id="flow-title" eyebrow={steps.eyebrow} title={steps.title} lead={steps.lead} />
         <ol className="relative grid gap-6 md:grid-cols-3">
           <span aria-hidden className="flv-thread pointer-events-none absolute top-11 right-[16%] left-[16%] hidden h-px md:block" />
           {steps.items.map((step, index) => {
@@ -792,7 +772,8 @@ export function LandingFinalCta({ mode }: { mode: LandingMode }) {
 export function LandingBody({ mode }: { mode: LandingMode }) {
   return (
     <>
-      <LandingSteps mode={mode} />
+      <LandingShowcase mode={mode} />
+      <LandingSteps />
       <LandingFeatures />
       <LandingVote mode={mode} />
       <LandingAlpha />

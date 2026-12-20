@@ -29,7 +29,7 @@ export const LANDING_SEO = {
   /** The landing's tab label; `pageTitle` adds the brand. */
   label: 'Design garments in 3D',
   description:
-    'Try a T-shirt on this page, then design more garments in the studio. Publish it to Vote and see what people pick.',
+    'Design garments in 3D in your browser: colour, fabric, patterns, drawing, words and graphics. Publish to Vote and see what people pick.',
   imageAlt: 'Fashion Leader Vote: sketch it, see it in 3D, put it to the vote.',
 } as const
 
@@ -41,15 +41,24 @@ export const LANDING_NAV = [
 ] as const
 
 export const LANDING_COPY = {
+  header: {
+    /** The email sign-up (`/sign-in`): a one-time code, the account made on first sign-in. */
+    signUp: 'Sign up',
+  },
   hero: {
     eyebrow: '3D garment studio · Early alpha',
     lines: ['Sketch it.', 'See it in 3D.'],
     accent: 'Put it to the vote.',
     lead:
-      'Draw, type or drop a graphic on a T-shirt and watch it change in 3D as you go. No pattern-making, nothing to install.',
+      'Pick a garment, colour it, draw on it, add words and graphics, and watch it change in 3D as you go. No pattern-making, nothing to install.',
+    /** The interactive demo's lead (`VITE_FLP_LANDING_DEMO`): the old hero, kept behind the flag. */
+    demoLead:
+      'Draw, type or add a graphic on a T-shirt and watch it change in 3D as you go. No pattern-making, nothing to install.',
     tryIt: 'Try it right here, no sign-up.',
     cta: 'Start creating',
-    ctaNote: 'Open the studio with no account. Sign in when you save or publish. Your sketch comes with you.',
+    ctaNote: 'Open the studio with no account. Sign up when you want to save or publish.',
+    /** With the interactive demo on: the hero sketch is carried into the studio. */
+    demoCtaNote: 'Open the studio with no account. Sign in when you save or publish. Your sketch comes with you.',
     secondary: 'See how it works',
     proof: ['Front, back and both sleeves', 'Private until you publish', 'Runs in your browser'],
     padLabel: 'Draw here',
@@ -76,7 +85,7 @@ export const LANDING_COPY = {
       left: 'It goes on the left sleeve, in the ink picked.',
       right: 'It goes on the right sleeve, in the ink picked.',
     },
-    graphicsLabel: 'Drop a graphic',
+    graphicsLabel: 'Add a graphic',
     viewsLabel: 'Turn it',
     /** What a drag on the 3D tee does. */
     surfaceLabel: 'On the tee',
@@ -110,31 +119,66 @@ export const LANDING_COPY = {
   strip: {
     title: 'This is a taste. In the studio:',
     cta: 'Start creating',
+    /** One picture per thing the studio does, in design order. */
     items: [
-      { id: 'draw', label: 'Brush, eraser and fill' },
-      { id: 'fabrics', label: 'Fabrics, stripes and check' },
-      { id: 'trims', label: 'Pockets and buttons', flag: 'trims' },
       { id: 'garments', label: `${STUDIO_GARMENT_COUNT} garments to start from` },
-      { id: 'uploads', label: 'Your own images' },
-      { id: 'sketch', label: 'Draw your own garment', note: 'In development', flag: 'sketch' },
+      { id: 'colour', label: 'Any colour' },
+      { id: 'fabric', label: 'Cotton, denim, silk and more' },
+      { id: 'patterns', label: 'Stripes, check and prints' },
+      { id: 'draw', label: 'Brush, eraser and fill' },
+      { id: 'text', label: 'Words in many type faces' },
+      { id: 'graphics', label: 'Graphics, or your own images' },
+      { id: 'trims', label: 'Pockets and buttons', flag: 'trims' },
+      { id: 'shape', label: 'Shape it point by point' },
+      { id: 'shoot', label: 'On a model, in a setting' },
     ] as ReadonlyArray<{ id: string; label: string; note?: string; flag?: 'trims' | 'sketch' }>,
+  },
+  /**
+   * The hero's trailer: a recording of the studio, cut to a few seconds a
+   * step (e2e/demo-recording.spec.ts, scripts/bake-landing-clip.mjs). One
+   * caption per cut, keyed by the cut's id in `trailer-cut.json`.
+   */
+  trailer: {
+    label:
+      'A 30-second recording of the studio: a finished design, then how it was made. A garment is picked, coloured, given a fabric and a pattern, drawn on, given words, graphics, pockets and buttons, turned in 3D, shown on a model in a setting, published and voted on.',
+    play: 'Play',
+    pause: 'Pause',
+    captions: {
+      finished: 'Made in the studio',
+      garment: 'Pick a garment',
+      colour: 'Choose its colour',
+      fabric: 'Pick a fabric',
+      pattern: 'Add a pattern',
+      draw: 'Draw on it',
+      text: 'Add your words',
+      graphics: 'Add graphics',
+      trims: 'Pockets and buttons',
+      turn: 'Turn it in 3D',
+      shoot: 'On a model, in a setting',
+      publish: 'Publish it',
+      vote: 'Let people vote',
+    } as Record<string, string>,
+  },
+  /** "Made in the studio": finished designs under the hero, each with its page. */
+  showcase: {
+    eyebrow: 'Made in the studio',
+    title: 'Designs to start from.',
+    lead: 'Each one was made in the studio with the same tools you get. Open one to see it in 3D, or remix it into a design of your own.',
+    open: 'Open',
+    remix: 'Remix this design',
+    /** Where a design isn't published on this site yet: the studio instead. */
+    start: 'Start your own',
+    by: 'Made in the studio',
   },
   steps: {
     eyebrow: 'How it works',
     title: 'From idea to garment to crowd.',
     lead: 'Three moves. No design degree required.',
-    /** The clip beside the steps: recorded in the studio (e2e/demo-recording.spec.ts). */
-    clip: {
-      caption: 'Recorded in the studio: lines and a word drawn on the flat front reach the 3D tee as they’re made.',
-      label: 'A recording of the studio: two lines drawn and a word typed on the flat front of a T-shirt appear on the 3D T-shirt beside it, which then turns round.',
-      play: 'Play',
-      pause: 'Pause',
-    },
     items: [
       {
         number: '01',
         name: 'Idea',
-        title: 'Draw, type or drop in a graphic.',
+        title: 'Draw, type or add a graphic.',
         body: 'Brush, eraser and fill. Your own words. Curated graphics, or your own PNG or JPEG.',
       },
       {
@@ -226,7 +270,7 @@ export const LANDING_COPY = {
       },
       {
         question: 'What can I design right now?',
-        answer: `In the studio: ${STUDIO_GARMENTS}. On this page you can try a T-shirt, front, back and both sleeves, with a base colour, solid or with stripes or check, plus drawing, words, curated graphics and your own images.`,
+        answer: `In the studio: ${STUDIO_GARMENTS}. Choose a colour, a fabric and a pattern, then draw, add words, curated graphics and your own images, front, back and sleeves.`,
       },
       {
         question: 'Do I need to install anything?',
