@@ -248,6 +248,9 @@ for (const size of SIZES) {
       await page.locator('[data-text-repeated]').scrollIntoViewIfNeeded()
       await expect(page.locator('[data-text-repeated]')).toContainText('Repeated over')
       await check({ page, size: size.name, name: 'step-design-text-repeated', found })
+      // One word again: the copies' rows would run the layer list under the phone's bar in the states after this.
+      await page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first().click()
+      await expect(repeat).toBeVisible()
 
       await chooseTool({ page, tool: 'Graphics' })
       await expect(page.locator('[data-graphic-tile]').first()).toBeVisible()

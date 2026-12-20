@@ -6,9 +6,9 @@ import { GraphicTiles, useAddGraphic } from './GraphicTiles'
 
 /**
  * "Printed 2D" (client review, 19 Dec): pockets, buttons and zips as flat
- * prints, for the Sewing pattern & pockets step, beside the sewn ones. It
- * brings its own title, so mount it as it is. Once it is mounted, set
- * `PRINTED_GRAPHICS_IN_LIBRARY` (lib/printed-graphics.ts) to false.
+ * prints, in the Sewing pattern & pockets step under the sewn ones, with its
+ * own title. They are not in the Graphics library
+ * (`PRINTED_GRAPHICS_IN_LIBRARY`, lib/printed-graphics.ts).
  */
 export function PrintedGraphics() {
   const titleId = useId()
@@ -16,9 +16,9 @@ export function PrintedGraphics() {
 
   return (
     <section aria-labelledby={titleId} data-testid="printed-graphics" className="flex flex-col gap-3 border-t border-flv-line pt-3">
-      <h3 id={titleId} className={chromeKickerClass()}>
+      <h2 id={titleId} className={chromeKickerClass()}>
         Printed 2D
-      </h3>
+      </h2>
       <p className={chromeMutedClass()}>Pockets, buttons and zips printed flat on the cloth, not sewn on.</p>
       {message ? (
         <p role="status" className="font-body text-sm text-flv-ink">

@@ -152,7 +152,7 @@ test('two designs of one garment are private, and changing one leaves the other 
   expect((await details(first)).head.content).toEqual(before.head.content)
 })
 
-test('garment details are in the graphics library, and a zip goes on the tee', async ({ page }) => {
+test('garment details are in the graphics library, and a snap row goes on the tee; printed pockets and zips are in the Sewing step', async ({ page }) => {
   // Tester, 22 Nov: zips, buttons and snaps, stitching, collars, pockets and holes.
   test.setTimeout(120_000)
   const email = newEmail({ label: 'details' })
@@ -164,11 +164,22 @@ test('garment details are in the graphics library, and a zip goes on the tee', a
 
   await page.getByRole('group', { name: 'Graphic categories' }).getByRole('button', { name: 'Details' }).click()
   const library = page.getByRole('list', { name: 'Graphics library' })
-  for (const label of ['Centre Zip', 'Button', 'Snap Row', 'Double Topstitch', 'Patch Pocket', 'Polo Collar', 'Rip', 'Frayed Edge']) {
+  for (const label of ['Snap Row', 'Double Topstitch', 'Polo Collar', 'Rip', 'Frayed Edge']) {
     await expect(library.getByRole('button', { name: label, exact: true })).toBeVisible()
   }
 
-  await graphicTile({ page, label: 'Centre Zip' }).click()
+  // Client review, 19 Dec: these are under Printed 2D (garment-step.spec.ts), and a search says so.
+  if (process.env.VITE_FLP_TRIMS === 'true') {
+    for (const label of ['Centre Zip', 'Button', 'Patch Pocket']) {
+      await expect(library.getByRole('button', { name: label, exact: true })).toHaveCount(0)
+    }
+
+    await page.getByRole('searchbox', { name: 'Search graphics' }).fill('pocket')
+    await expect(page.locator('[data-printed-elsewhere]')).toHaveText('Printed pockets, buttons and zips are in Sewing pattern & pockets.')
+    await page.getByRole('searchbox', { name: 'Search graphics' }).fill('')
+  }
+
+  await graphicTile({ page, label: 'Snap Row' }).click()
   const designId = new URL(page.url()).searchParams.get('cloud')!
   await expect
     .poll(
@@ -181,5 +192,5 @@ test('garment details are in the graphics library, and a zip goes on the tee', a
         }, designId),
       { timeout: 20_000 },
     )
-    .toBe('asset_lib_detail-zip-centre')
+    .toBe('asset_lib_detail-snap-row')
 })

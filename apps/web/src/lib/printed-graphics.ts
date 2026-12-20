@@ -18,11 +18,10 @@ export const PRINTED_GRAPHIC_IDS = [
 ] as const
 
 /**
- * Temporary: they stay in the Graphics library until the Sewing step shows
- * `PrintedGraphics`, so they can always be reached. The session that mounts
- * it sets this to false.
+ * Whether the Graphics library lists them instead: only in a build without
+ * the Sewing step (`VITE_FLP_TRIMS`), where they could not be reached.
  */
-export const PRINTED_GRAPHICS_IN_LIBRARY = true
+export const PRINTED_GRAPHICS_IN_LIBRARY = import.meta.env.VITE_FLP_TRIMS !== 'true'
 
 const IDS: ReadonlySet<string> = new Set(PRINTED_GRAPHIC_IDS)
 

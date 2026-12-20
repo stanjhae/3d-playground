@@ -3,8 +3,9 @@ import { expect, type Page, test } from '@playwright/test'
 import { chiffonIsSeeThrough, printShowsOnSheerCloth, surfacesDiffer } from './cloth-look'
 import { backInView, expectEverySideShaped, expectFirstZipJacketShaped, turnOnPattern } from './flat-shapes'
 import { openPatternPieces, saveDraft } from './garment-step'
-import { chooseTool, clothPoint, cloudDesignCount, createTee, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, startDesign, STUDIO_STAGE, touchStroke } from './helpers'
+import { chooseTool, clothPoint, cloudDesignCount, createTee, deleteAccounts, expectSaved, fingers, newEmail, openEntry, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, startDesign, STUDIO_STAGE, touchStroke } from './helpers'
 import { printSurvivesEveryChange } from './print-survives'
+import { expectPrintedPocket } from './printed-2d'
 
 /**
  * Touch input on a phone-sized and an iPad-sized Chromium (Q2): a finger
@@ -1043,8 +1044,7 @@ test('a thumb scrolls the graphics library without adding one; only a short, sti
   const email = newEmail({ label: 'touch-library' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).tap()
-  await expect(page).toHaveURL(/\/create\?cloud=/)
+  await createTee({ page, tool: null })
   await expectSaved({ page })
   await chooseTool({ page, tool: 'Graphics' })
   const tools = page.locator('[data-studio-part="tools"]')
@@ -1086,6 +1086,19 @@ test('a thumb scrolls the graphics library without adding one; only a short, sti
   // Then a plain tap does.
   await touch.tap(await middle(), { ms: 80 })
   await expect.poll(async () => (await savedFrontLayers({ page })).length, { timeout: 30_000 }).toBe(1)
+})
+
+test('a printed pocket from Printed 2D shows on the garment, and one undo takes it off', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+  test.setTimeout(150_000)
+  await page.setViewportSize({ width: 392, height: 850 })
+  const email = newEmail({ label: 'touch-printed-pocket' })
+  emails.push(email)
+  await signIn({ page, email })
+  await createTee({ page, tool: null })
+  await expectSaved({ page })
+  await openEntry({ page, id: 'sewing', tap: true })
+  await expectPrintedPocket({ page, press: 'tap' })
 })
 
 test('a design of yours just published shows that its pictures are being made, then its picture, with no broken image', async ({ page }) => {
