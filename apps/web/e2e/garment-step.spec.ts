@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { openPatternPieces, saveDraft, tapTile } from './garment-step'
 import { chooseTool, cloudDesignCount, createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { expectPrintedPocket } from './printed-2d'
 
 /**
  * The client review of 17 Dec, at desktop size: the Garment step is the
@@ -83,12 +84,12 @@ test('pockets and buttons go on a Pattern-mode design from Sewing pattern & pock
   await signIn({ page, email })
   await createTee({ page, tool: 'Sewing pattern & pockets' })
 
-  // Real 3D, then the place kept for Printed 2D, then the pieces, closed.
+  // Real 3D, then Printed 2D, then the pieces, closed.
   const pieces = page.getByTestId('edit-pattern-pieces')
   const open = pieces.getByRole('button', { name: 'Edit pattern pieces' })
   const editor = page.getByTestId('pattern-editor')
   await expect(page.getByRole('heading', { name: 'Real 3D' })).toBeVisible()
-  await expect(page.locator('[data-trim-group="printed-2d"]')).toBeAttached()
+  await expect(page.getByRole('heading', { name: 'Printed 2D' })).toBeVisible()
   await expect(page.locator('[data-trim-group="real-3d"] ~ [data-trim-group="printed-2d"] ~ [data-testid="edit-pattern-pieces"]')).toBeVisible()
   await expect(open).toHaveAttribute('aria-expanded', 'false')
   await expect(editor).toHaveCount(0)
@@ -119,6 +120,17 @@ test('pockets and buttons go on a Pattern-mode design from Sewing pattern & pock
   await chooseTool({ page, tool: 'Sewing pattern & pockets' })
   await expect(open).toHaveAttribute('aria-expanded', 'false')
   await expect(trims.locator('[data-pattern-trim]')).toHaveCount(2)
+})
+
+test('a printed pocket from Printed 2D shows on the garment, and one undo takes it off', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+  test.setTimeout(150_000)
+  const email = newEmail({ label: 'printed-pocket' })
+  emails.push(email)
+  await signIn({ page, email })
+  await createTee({ page, tool: 'Sewing pattern & pockets' })
+  await expectSaved({ page })
+  await expectPrintedPocket({ page, press: 'click' })
 })
 
 test('a pocket as a draft’s first change makes the design, and is still there after a reload', async ({ page }) => {

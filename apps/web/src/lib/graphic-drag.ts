@@ -115,7 +115,8 @@ export function armTouchGraphicDrag({
   src: string
   /** The hold lifted the graphic: it now follows the finger. */
   onLift?: () => void
-  onEnd?: ({ dropped }: { dropped: boolean }) => void
+  /** `tap`: the finger neither moved nor held, so the click that follows is meant. */
+  onEnd?: ({ dropped, tap }: { dropped: boolean; tap: boolean }) => void
 }) {
   let ghost: HTMLImageElement | null = null
   const timer = window.setTimeout(lift, LONG_PRESS_MS)
@@ -174,7 +175,7 @@ export function armTouchGraphicDrag({
     // The ghost goes first, so the drop finds what is under the finger.
     cleanUp()
     const dropped = carried ? dropGraphicAt({ src, clientX: event.clientX, clientY: event.clientY }) : false
-    onEnd?.({ dropped })
+    onEnd?.({ dropped, tap: !carried })
   }
 
   function onCancel(event: PointerEvent) {
@@ -195,7 +196,7 @@ export function armTouchGraphicDrag({
 
   function finish({ dropped }: { dropped: boolean }) {
     cleanUp()
-    onEnd?.({ dropped })
+    onEnd?.({ dropped, tap: false })
   }
 
   window.addEventListener('pointermove', onMove, { passive: false })

@@ -50,8 +50,9 @@ test('layers are named, shown, renamed and filled under as the tester expects', 
   await expect(rows).toHaveText(['Fire'])
   await expect(rail.getByTestId('rename-error')).toHaveCount(0)
 
-  // Stripes on this side go under the graphic, not over it.
-  const patterns = page.getByRole('group', { name: 'Patterns' })
-  await patterns.getByRole('button', { name: 'Fill this side' }).click()
-  await expect(rows).toHaveText(['Fire', 'Stripe fill'])
+  // A fill on this side goes under the graphic that was there, not over it.
+  await graphicTile({ page, label: 'Anchor' }).click()
+  await expect(rows).toHaveText(['Anchor', 'Fire'])
+  await page.getByRole('group', { name: 'Repeat the selected graphic' }).getByRole('button', { name: 'Fill this side' }).click()
+  await expect(rows).toHaveText(['Fire', /fill$/])
 })
