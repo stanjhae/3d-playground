@@ -35,6 +35,11 @@ export async function frontBusyness({ page }: { page: Page }) {
 
     for (let dy = -reach; dy <= reach; dy += 2) {
       for (let dx = -reach; dx <= reach; dx += 2) {
+        // Near the cloth (`studio-camera-glide.ts`), the front runs on past the stage's edge, where nothing is drawn.
+        if (at.x + dx < rect.left || at.x + dx >= rect.right - 1 || at.y + dy < rect.top || at.y + dy >= rect.bottom - 1) {
+          continue
+        }
+
         const point = probe(at.x + dx, at.y + dy)
 
         // Well inside the front, clear of its seams.
