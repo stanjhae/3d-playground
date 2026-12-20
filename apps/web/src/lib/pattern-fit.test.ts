@@ -43,10 +43,12 @@ describe('Pattern fit per template', () => {
     }
   })
 
-  test('the gown and the suit are hidden: their pieces make another garment', () => {
+  test('the gown and the first suit are hidden: their pieces make another garment', () => {
     expect(patternFit({ template: { id: 'gown', version: 1 } })).toBe('differs')
     expect(patternFit({ template: { id: 'suit', version: 1 } })).toBe('differs')
     expect(hemToGirth({ key: 'gown@1' })).toBeGreaterThan(1.6)
+    // @2 has its own: a jacket over shorts, as its model wears.
+    expect(patternFit({ template: { id: 'suit', version: 2 } })).toBe('simplified')
   })
 
   /**

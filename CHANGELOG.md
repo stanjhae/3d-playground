@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (client, 19 Dec: the shorts suit's print)
+- **Stripes and fills cover the whole shorts suit:** new designs get Shorts suit @2, printed right round the jacket, the top, both sleeves and the shorts, lapels and belt loops too. Seen from all round, 97.4%, 99.3% and 99.8% of it prints, against 91.0% of the body, 73.8% of the left sleeve and 87.4% of the right (`scripts/print-coverage.mjs`). Still plain: the jacket's lining, where it hangs open and at the neck, cuffs and hem, and the buttons.
+- **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale.
+- **Saved designs keep their look** until moved: the studio offers the new version. Pictures: `docs/evidence/shorts-suit-2026-12-20/`.
+
 ### Fixed (client review, 19 Dec: flat sides shown as rectangles)
 - **Pattern mode and sketched garments** show each flat side in the shape of its own pieces, cut-outs included. Every side was a plain rectangle once the garment had draped. Downloaded sheets use the same shapes.
 - **The small pictures of the sides** under the side being worked on are the garment's shape too; they were always rectangles.

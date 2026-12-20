@@ -425,6 +425,34 @@ const zipJacketRecipe: Recipe = {
   },
 }
 
+/** The shorts suit: a long-sleeved jacket over trousers. Hidden in the app (`pattern-fit.ts`): the model wears shorts. */
+const shortsSuitRecipe: Recipe = {
+  patternVersion: 1,
+  build: () => {
+    const jacket = upper({
+      spec: { hemHalf: 290, armpitHalf: 285, armpitY: 430, shoulderHalf: 195, shoulderY: 640, neckHalf: 85, neckY: 680, frontNeckDip: 300, backNeckDip: 25, neck: 'v', backNeck: 'round', armholeIn: 20 },
+      sleeve: { length: 600, cuffHalf: 125, capHeight: 90 },
+      fabric: 'woven',
+    })
+    const legs = trousers({
+      spec: { length: 840, waistHalf: 155, hipHalf: 215, hipY: 690, crotchY: 560, cuffOuter: 225, cuffInner: 12, waistAt: 0.94 },
+      fabric: 'woven',
+    })
+    return { pieces: [...jacket.pieces, ...legs.pieces], seams: [...jacket.seams, ...legs.seams] }
+  },
+}
+
+/** A suit: a deep-necked jacket, its hem at 0 and this long to the neck, over trousers cut their own length. */
+function jacketOver({ neckY, hemHalf, armpitHalf, frontNeckDip, legs }: { neckY: number; hemHalf: number; armpitHalf: number; frontNeckDip: number; legs: TrouserSpec }): Built {
+  const jacket = upper({
+    spec: { hemHalf, armpitHalf, armpitY: neckY - 250, shoulderHalf: 195, shoulderY: neckY - 40, neckHalf: 85, neckY, frontNeckDip, backNeckDip: 25, neck: 'v', backNeck: 'round', armholeIn: 20 },
+    sleeve: { length: 600, cuffHalf: 125, capHeight: 90 },
+    fabric: 'woven',
+  })
+  const lower = trousers({ spec: legs, fabric: 'woven' })
+  return { pieces: [...jacket.pieces, ...lower.pieces], seams: [...jacket.seams, ...lower.seams] }
+}
+
 const RECIPES: Record<string, Recipe> = {
   'tee-crew-short@4': teeRecipe,
   // The same tee, its sleeve panels wrapped all round: wider sleeve frames.
@@ -460,21 +488,9 @@ const RECIPES: Record<string, Recipe> = {
   // A zip jacket's own pattern (client, 19 Dec): @1's was a V-neck shirt.
   'coat@2': zipJacketRecipe,
 
-  'suit@1': {
-    patternVersion: 1,
-    build: () => {
-      const jacket = upper({
-        spec: { hemHalf: 290, armpitHalf: 285, armpitY: 430, shoulderHalf: 195, shoulderY: 640, neckHalf: 85, neckY: 680, frontNeckDip: 300, backNeckDip: 25, neck: 'v', backNeck: 'round', armholeIn: 20 },
-        sleeve: { length: 600, cuffHalf: 125, capHeight: 90 },
-        fabric: 'woven',
-      })
-      const legs = trousers({
-        spec: { length: 840, waistHalf: 155, hipHalf: 215, hipY: 690, crotchY: 560, cuffOuter: 225, cuffInner: 12, waistAt: 0.94 },
-        fabric: 'woven',
-      })
-      return { pieces: [...jacket.pieces, ...legs.pieces], seams: [...jacket.seams, ...legs.seams] }
-    },
-  },
+  'suit@1': shortsSuitRecipe,
+  // Its own pieces (20 Dec): a jacket to mid-thigh over shorts to the knee, as the model wears. @1's add full trousers.
+  'suit@2': { patternVersion: 1, build: () => jacketOver({ neckY: 800, hemHalf: 290, armpitHalf: 285, frontNeckDip: 420, legs: { ...TROUSER_SPEC, length: 550, hipY: 460, crotchY: 310, cuffOuter: 240, cuffInner: 20 } }) },
 
   'tailored@1': {
     patternVersion: 1,

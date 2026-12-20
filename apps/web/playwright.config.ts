@@ -32,6 +32,7 @@ const TOUCH_SPECS = [
   'selection-frame.spec.ts',
   'sketch-editor.spec.ts',
   'smoke.spec.ts',
+  'suit-print.spec.ts',
   'touch.spec.ts',
   'trim-pick-3d.spec.ts',
   'zip-jacket.spec.ts',

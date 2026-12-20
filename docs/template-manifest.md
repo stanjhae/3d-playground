@@ -128,6 +128,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `hoodie@1` | front, back, left/right sleeve, hood left/right | `public/models/hoodie.glb` (`templates/hoodie.pieces.json`) |
 | `tee-crew-short@4` | front, back, left/right sleeve | `public/models/tee-real.glb` (`templates/tee.pieces.json`); new tee designs pin it, and `@1`–`@3` designs keep the procedural tee |
 | `mixed@1`, `coat@1`, `suit@1`, `tailored@1` | front, back, left/right sleeve | `public/models/<id>.glb` (`templates/<id>.pieces.json`) |
+| `suit@2` | front, back, left/right sleeve, all wrapped round | `public/models/suit-v2.glb` (`templates/suit-v2.pieces.json`); see below |
 | `coat@2` | front, back, left/right sleeve, all wrapped round | `public/models/coat-v2.glb` (`templates/coat-v2.pieces.json`); see below |
 | `slip@1`, `overall@1`, `gown@1` | front, back | `public/models/slip.glb`, `overall.glb`, `garment-print.glb` |
 | `overall@2` | front, back, wrapped round the body | `public/models/overall-v2.glb` (`templates/overall-v2.pieces.json`); see below |
@@ -192,6 +193,23 @@ Wrapped as `overall@2` is (`"wrap": "torso"`, `"facingMin": 0.05`, `"padding": 1
 - **"Outward" for a long garment** (`"torsoLift": 0.1`, new; gown only). A triangle prints when it faces out from the body's axis, with "out" tilted up above the garment's middle height so shoulder tops count (0.5 on the tee). On a floor-length gown the middle height is the hip, and that tilt read the bodice under the bust as facing in: 1.5% of the front's cloth there went bare. At 0.1 every band prints.
 - **Print face and spots** are measured as for the overall. The gown's back is open at chest height, so its spot is measured at the first cloth below the opening (`print-face.test.ts`).
 - **Versions.** New slip and gown designs pin `@2`; designs on `@1` keep their look until their author takes the upgrade. `@1`'s GLBs are untouched. The pattern templates and shape maps have `@2` entries with `@1`'s recipes.
+
+## `suit@2`: the shorts suit prints all round (20 Dec)
+
+The same model as `@1`, its print made again as `coat@2`'s was (`templates/suit-v2.pieces.json`).
+
+- **Coverage** (`scripts/print-coverage.mjs suit@1 suit@2`): of the cloth that cameras all round the garment see, the share that prints. The rest is lining.
+
+  | Part | `suit@1` | `suit@2` |
+  | --- | --- | --- |
+  | Jacket, top and shorts, front and back | 91.0% | 97.4% |
+  | Left sleeve | 73.8% | 99.3% |
+  | Right sleeve | 87.4% | 99.8% |
+
+- **The outside only** (`"outerSheet": true`, `scripts/cloth-sheets.mjs`). Plain: the jacket's lining, where it hangs open and at the neck, cuffs and hem, and the buttons.
+- **The lapels** are the lining turned over, so they print as part of it (`faces: turned`); the belt loops print on both sides.
+- **Each leg is lined up by its outer side seam** (`LEGS_SINCE`), so a check can break along the inner leg, and where the jacket, the top and the shorts lie over one another at three girths.
+- **Pattern mode** has a recipe of its own: a jacket to mid-thigh over shorts to the knee, without the top under it. `@1`'s added full-length trousers, so its switch stays hidden; `@2`'s shows, and says it is simpler.
 
 ## `coat@2`: the zip jacket prints all round, and its sleeves meet the body (19 Dec)
 

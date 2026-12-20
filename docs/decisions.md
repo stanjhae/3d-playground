@@ -3,6 +3,16 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 20 Dec 2026: Shorts suit @2 prints the outside of its cloth; its lining stays plain
+
+**Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
+
+- **A new version:** `suit@1` keeps its model, print space and pattern; `atlas-goldens.test.ts` and `e2e/suit-print.spec.ts` pin how it draws.
+- **Only the outside prints** (`outerSheet`): a print on the lining would show the outside's art mirrored through the openings. Plain, then: the jacket's lining, where it hangs open and at the neck, cuffs and hem, and the buttons.
+- **The lapels** are the lining turned over, so they print as part of it (`faces: turned`); the belt loops print on both sides.
+- **Each leg is lined up by its outer side seam** (`LEGS_SINCE`), so a check can break along the inner leg, and where the jacket, the top and the shorts lie over one another at three girths.
+- **Pattern mode** has a recipe of its own: a jacket to mid-thigh over shorts to the knee, without the top under it. `@1`'s added full-length trousers, so its switch stays hidden; `@2`'s shows, and says it is simpler.
+
 ## 19 Dec 2026: every flat side is its garment's true shape, Pattern mode included
 
 **Decided by:** the client's review of 19 Dec (a zip jacket whose flat sides were plain rectangles).
