@@ -5,6 +5,7 @@ import { avatarMeasurementsFor } from '../src/lib/avatars'
 import { patternTemplateFor } from '../src/lib/pattern/templates'
 import { loadFigureScene } from '../src/lib/styled-figure.fixtures'
 
+import { openPatternPieces } from './garment-step'
 import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
@@ -137,9 +138,7 @@ test('a Pattern tee is worn by three figures, and hangs differently on a slim an
   await signIn({ page, email })
   await createTee({ page })
   await goToStep({ page, step: 'select' })
-  const pattern = page.getByRole('switch', { name: 'Pattern', exact: true })
-  await pattern.scrollIntoViewIfNeeded()
-  await pattern.click()
+  await openPatternPieces({ page })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
   await goToStep({ page, step: 'share' })
 
