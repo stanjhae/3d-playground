@@ -84,7 +84,7 @@ async function hues({ page }: { page: Page }) {
     for (let y = 2; y < rect.height - 2; y += 4) {
       for (let x = 2; x < rect.width - 2; x += 4) {
         const point = probe(rect.left + x, rect.top + y)
-        const part = point?.panel === 'front' ? 'front' : point?.panel.startsWith('sleeve') ? 'sleeves' : null
+        const part = point?.panel === 'front' ? 'front' : point && /sleeve/i.test(point.panel) ? 'sleeves' : null
 
         // Clear of the seams.
         if (point && part && point.x > 0.12 && point.x < 0.88 && point.y > 0.12 && point.y < 0.88) {
@@ -285,6 +285,10 @@ for (const view of [
         expect(boxes.filter((box) => !box.name || box.width < 44 || box.height < 44)).toEqual([])
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
         expect(await step({ page }).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0)
+
+        // A pick far down the list: the link under its row leads up to the settings it brought in.
+        await press({ page, target: step({ page }).getByRole('button', { name: name === 'Tartan' ? 'Change its colour and size' : 'Change its size', exact: true }) })
+        await expect(page.getByTestId(name === 'Tartan' ? 'base-pattern-controls' : 'ready-print-controls')).toBeInViewport()
 
         for (const scheme of ['light', 'dark'] as const) {
           await page.emulateMedia({ colorScheme: scheme })

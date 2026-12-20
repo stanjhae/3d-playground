@@ -56,7 +56,7 @@ Credits appear wherever a Style3D form is shown, all from `garments.ts`: the stu
 | `print-*.svg`, Nature (7 files: meadow flowers, big blooms, palm leaves, lemon grove, autumn leaves, night sky, sea scallops), Patterns step | Same generator and sheet. Flowers, leaves, fruit, moons and waves built from plain curves; no reference artwork | **Cleared** (project-made, CC0 1.0). |
 | `print-*.svg`, Geometric (5 files: rainbow arches, patchwork, petal grid, terrazzo, tumbling blocks), Patterns step | Same generator and sheet. Plain geometry and traditional quilt and tile layouts | **Cleared** (project-made, CC0 1.0). |
 | `print-*.svg`, Street (5 files: street flames, skate check, lightning, street camo, paint splash), Patterns step | Same generator and sheet. The camouflage's shapes and colours are our own, not an issued military or commercial pattern | **Cleared** (project-made, CC0 1.0). |
-| Patterns in your colours (24 patterns, no files): stripes, checks, dots, weaves and nature, Patterns step | Computed from formulas in `src/lib/base-motifs.ts` (18 added 20 Dec); the tartan is our own sett, and none repeats a house signature (no monogram, no branded check or stripe trio) | **Cleared** (project-made). |
+| Patterns in your colours (26 patterns, no files): stripes, checks, dots, weaves and nature, Patterns step | Computed from formulas in `src/lib/base-motifs.ts` (18 added 20 Dec); the tartan is our own sett, and none repeats a house signature (no monogram, no branded check or stripe trio) | **Cleared** (project-made). |
 
 ### Logo marks
 

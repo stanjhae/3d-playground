@@ -1,5 +1,5 @@
 import { Ban, Check } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 
 import { COLOUR_PATTERN_GROUPS, COLOUR_PATTERN_LABELS, type ColourPatternId } from '../../../lib/base-motifs'
 import { CANONICAL_LIMITS } from '../../../lib/canonical-document'
@@ -104,11 +104,24 @@ function NoneTile({ name, selected, onPick }: { name: string; selected: boolean;
   )
 }
 
-function TileRow({ title, children }: { title: string; children: ReactNode }) {
+/** `settings`: the picked tile is in this row, so a link under it leads back up to the settings its pick brought in. */
+function TileRow({ title, settings = null, children }: { title: string; settings?: { label: string; target: RefObject<HTMLDivElement | null> } | null; children: ReactNode }) {
   return (
     <div role="group" aria-label={title} className="flex flex-col gap-1.5">
       <p className={chromeKickerClass()}>{title}</p>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] gap-1.5">{children}</div>
+      {settings ? (
+        <button
+          type="button"
+          className={linkClass}
+          onClick={() => {
+            settings.target.current?.scrollIntoView({ block: 'start' })
+            settings.target.current?.focus({ preventScroll: true })
+          }}
+        >
+          {settings.label}
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -130,6 +143,7 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
   const inHand = useEditorStore((state) => state.paintColor)
   const cloth = useEditorStore((state) => state.overrides.find((entry) => entry.meshName === 'body')?.color ?? '#f1efea')
   const patterned = base && base.kind !== 'solid' ? base : null
+  const settings = useRef<HTMLDivElement | null>(null)
   const ground = patterned ? patterned.colors[0] : cloth
   const ink = patterned ? patterned.colors[1] : firstPatternInk({ ground, inHand })
   // A model without a template draws only these two, and a fade.
@@ -153,7 +167,7 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
       <NoneTile name="None, no pattern" selected={picked === 'solid'} onPick={() => pick({ pattern: 'solid', label: '' })} />
       {/* The chosen pattern's settings come before the rest of the catalogue, so a phone needn't scroll past it to change a colour. */}
       {canonical && patterned ? (
-        <>
+        <div ref={settings} tabIndex={-1} className="flex scroll-mt-2 flex-col gap-3 outline-none">
           <div className="flex flex-wrap items-center gap-x-2 font-body text-sm text-flv-ink" data-testid="pattern-ground">
             <span aria-hidden className="size-5 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: ground }} />
             Cloth: {colourName({ color: ground })}
@@ -162,10 +176,14 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
             </button>
           </div>
           <BasePatternControls />
-        </>
+        </div>
       ) : null}
       {groups.map((group) => (
-        <TileRow key={group.id} title={group.label}>
+        <TileRow
+          key={group.id}
+          title={group.label}
+          settings={canonical && patterned && group.patterns.some((pattern) => pattern === picked) ? { label: 'Change its colour and size', target: settings } : null}
+        >
           {group.patterns.map((pattern: ColourPatternId) => (
             <PatternTile
               key={pattern}
@@ -198,6 +216,7 @@ function ReadyPrints({ panels, on }: { panels: readonly { id: PanelId; label: st
   const showPanel = useEditorStore((state) => state.showPanel)
   const patternId = useEditorStore((state) => state.basePatternId)
   const unit = usePrintUnit((state) => state.unit)
+  const settings = useRef<HTMLDivElement | null>(null)
   // Opens on the one side that has a print, else on every side.
   const [side, setSide] = useState<PanelId | 'all'>(() => (on.size === 1 && panels.length > 1 ? [...on.keys()][0]! : 'all'))
   const scope = side === 'all' ? panels : panels.filter((panel) => panel.id === side)
@@ -258,7 +277,7 @@ function ReadyPrints({ panels, on }: { panels: readonly { id: PanelId; label: st
       </div>
       <NoneTile name="None, no ready-made print" selected={first === null} onPick={clear} />
       {first ? (
-        <div className="flex flex-col gap-2 border-t border-flv-line pt-3" data-testid="ready-print-controls">
+        <div ref={settings} tabIndex={-1} className="flex scroll-mt-2 flex-col gap-2 border-t border-flv-line pt-3 outline-none" data-testid="ready-print-controls">
           <p className="font-body text-sm text-flv-ink">
             {same ? `${first.print.label} on ${where}.` : 'Different prints on different sides.'}
             {patternId !== 'solid' ? ' Your pattern stays underneath.' : ''}
@@ -277,7 +296,7 @@ function ReadyPrints({ panels, on }: { panels: readonly { id: PanelId; label: st
         </div>
       ) : null}
       {READY_PRINT_GROUPS.map((group) => (
-        <TileRow key={group.id} title={group.label}>
+        <TileRow key={group.id} title={group.label} settings={same && first.print.group === group.id ? { label: 'Change its size', target: settings } : null}>
           {READY_PRINTS.filter((print) => print.group === group.id).map((print) => (
             <PatternTile
               key={print.id}
