@@ -103,7 +103,8 @@ function Corners({ state, onMove }: { state: Extract<State, { kind: 'corners' }>
           tabIndex={0}
           aria-label={`The page’s ${CORNER_LABELS[index]} corner. Drag it, or use the arrow keys.`}
           data-photo-corner={index}
-          className="cursor-grab outline-none focus-visible:stroke-[#0b0d12]"
+          // Focused: a black ring on a solid white disc, which shows on a photo of any colour.
+          className="cursor-grab outline-none focus-visible:fill-white focus-visible:stroke-black"
           onPointerDown={(event) => {
             svg.current!.setPointerCapture(event.pointerId)
             setDragging(index)
