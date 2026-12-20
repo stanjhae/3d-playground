@@ -61,7 +61,9 @@ describe('an edge dragged on the 3D garment (a word’s or an image’s side han
       const sign = edge === 'right' || edge === 'top' ? 1 : -1
       const length = horizontal ? box.width * aspect : box.height
       const along = sign * (ratio - 1) * length
-      const [dx, dy] = horizontal ? [along * Math.cos(layer.rotation), along * Math.sin(layer.rotation)] : [-along * Math.sin(layer.rotation), along * Math.cos(layer.rotation)]
+      // Panel axes have y up; a rotation is clockwise.
+      const turn = -layer.rotation
+      const [dx, dy] = horizontal ? [along * Math.cos(turn), along * Math.sin(turn)] : [-along * Math.sin(turn), along * Math.cos(turn)]
       const flat = stretchEdge({ layer, edge, from: { x: 0.3, y: 0.3 }, to: { x: 0.3 + dx / aspect, y: 0.3 + dy } })
       const garment = stretchLayerByRatio({ layer, edge, ratio })
       expect(garment.scale).toBeCloseTo(flat.scale, 9)

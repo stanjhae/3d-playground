@@ -26,7 +26,7 @@ describe('twoFingerChange', () => {
 
 describe('pinchedPlacement', () => {
   it('scales within the slider range and turns the mark with the fingers', () => {
-    expect(pinchedPlacement({ scale: 0.3, rotation: 0, change: { scale: 2, turn: 0.5 } })).toEqual({ scale: 0.6, rotation: -0.5 })
+    expect(pinchedPlacement({ scale: 0.3, rotation: 0, change: { scale: 2, turn: 0.5 } })).toEqual({ scale: 0.6, rotation: 0.5 })
     expect(pinchedPlacement({ scale: 0.5, rotation: 0, change: { scale: 4, turn: 0 } }).scale).toBe(0.8)
     expect(pinchedPlacement({ scale: 0.1, rotation: 0, change: { scale: 0.1, turn: 0 } }).scale).toBe(0.05)
   })

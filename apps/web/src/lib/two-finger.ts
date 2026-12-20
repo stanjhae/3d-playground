@@ -45,7 +45,7 @@ export function pinchedPlacement({
   const range = layerScaleRange({ kind })
   return {
     scale: Math.min(range.max, Math.max(range.min, scale * change.scale)),
-    // Layer rotation runs anticlockwise (panel y points up); screen turn runs clockwise.
-    rotation: rotation - change.turn,
+    // Both run clockwise on screen, as the artwork turns.
+    rotation: rotation + change.turn,
   }
 }
