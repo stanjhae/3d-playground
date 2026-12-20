@@ -201,7 +201,7 @@ test('a Pattern tee is worn by three figures, and hangs differently on a slim an
   expect((await drapes({ page })).length).toBe(ran)
 })
 
-test('a picture asked for mid-drape waits for the cloth to settle on the new figure', async ({ page, hasTouch }) => {
+test('a picture asked for mid-drape waits for the cloth to settle on the new figure', async ({ page }) => {
   test.setTimeout(300_000)
   const email = newEmail({ label: 'figure-still' })
   emails.push(email)
@@ -215,8 +215,9 @@ test('a picture asked for mid-drape waits for the cloth to settle on the new fig
   const image = page.waitForEvent('download', { timeout: 90_000 })
   await pickFigure({ page, label: FIGURES[2].label })
   expect(await drapes({ page })).toHaveLength(1)
-  // On a phone the button rides the 3D stage.
-  await (hasTouch ? page.getByTestId('download-image-button') : page.getByRole('button', { name: 'Download PNG' })).click()
+  // On a phone the button rides the 3D stage; a tablet's wide layout has it in the panel, as a desktop's.
+  const wide = page.viewportSize()!.width >= 768
+  await (wide ? page.getByRole('button', { name: 'Download PNG' }) : page.getByTestId('download-image-button')).click()
   await image
   const made = await drapes({ page })
   expect(made).toHaveLength(2)
