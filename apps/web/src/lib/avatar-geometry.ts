@@ -544,6 +544,13 @@ export const MODEL_LEG_POSE: Readonly<Record<string, LegPose>> = Object.freeze({
   '/models/tailored-v2.glb': Object.freeze({ spread: 0.035, girth: 0.95, crotch: 0.825 }),
 })
 
+/** Models cut close through the bodice with their fullness in the skirt: worn loose, they widen slowly down to it (`wearTrueSize`). */
+const FITTED_MODELS: ReadonlySet<string> = new Set(['/models/dress.glb'])
+
+export function isFittedModel({ modelSrc }: { modelSrc?: string | null }) {
+  return Boolean(modelSrc && FITTED_MODELS.has(modelSrc))
+}
+
 /** How the legs stand for a model (the house pose for a model not listed). */
 export function modelLegPose({ modelSrc }: { modelSrc?: string | null }): LegPose {
   return (modelSrc ? MODEL_LEG_POSE[modelSrc] : undefined) ?? DEFAULT_LEG_POSE

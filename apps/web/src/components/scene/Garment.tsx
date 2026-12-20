@@ -625,9 +625,7 @@ export function SeatedForm({
 
     const before = meshes.map((mesh) => mesh.geometry)
     const fitted = fitGarment({
-      measurements: fitTo.measurements,
-      lift: fitTo.lift,
-      armPose: fitTo.armPose,
+      ...fitTo,
       parts: meshes.map((mesh, index) => ({
         name: mesh.name,
         positions: garmentSpacePositions({ geometry: before[index]!, toGarment: toGarment[index]! }),
