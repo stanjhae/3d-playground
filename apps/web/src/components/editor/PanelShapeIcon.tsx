@@ -2,20 +2,19 @@ import { useMemo } from 'react'
 
 import type { PanelId } from '../../lib/design-document'
 import { useEditorStore } from '../../lib/editor-store'
-import { usePanelShapes } from '../../lib/panel-shape'
+import { useSideShape } from '../../lib/side-shapes'
 
 const WIDTH = 16
 const HEIGHT = 20
 
 /**
  * A side's own shape in miniature beside its tab, so Front, Back and the
- * sleeves read as the pieces they are. Nothing for the drawn tee, whose
- * sides are plain rectangles. An SVG, not a canvas: the studio's canvases
+ * sleeves read as the pieces they are. An SVG, not a canvas: the studio's canvases
  * are its drawing surfaces.
  */
 export function PanelShapeIcon({ panel }: { panel: PanelId }) {
-  const modelSrc = useEditorStore((state) => state.document.modelSrc)
-  const triangles = usePanelShapes((state) => (state.src === modelSrc ? state.shapes[panel] : undefined))
+  const document = useEditorStore((state) => state.document)
+  const { triangles } = useSideShape({ document, panel })
   const path = useMemo(() => {
     if (!triangles) {
       return null
