@@ -1,4 +1,4 @@
-import { FIGURE_DRAPE } from './studio-flags.ts'
+import { FIGURE_DRAPE } from './figure-drape-flag.ts'
 
 /**
  * Preview & Publish shows a chosen avatar wearing the garment: the tee, or
