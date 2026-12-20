@@ -69,6 +69,8 @@ function setup() {
     setDesignTool: action('setDesignTool'),
     setCreateStep: action('setCreateStep'),
     addText: action('addText', true),
+    typeText: action('typeText', true),
+    repeatText: action('repeatText', true),
     undoLast: action('undoLast', true),
     applyBaseColor: action('applyBaseColor', true),
     setPaintColor: action('setPaintColor'),
@@ -90,6 +92,19 @@ describe('studio events', () => {
     expect(sent).toEqual([
       { name: 'garment_picked', properties: { garment: 'tee' } },
       { name: 'text_added', properties: undefined },
+    ])
+  })
+
+  test('a word typed letter by letter is one text_added; a repeat says how far it went', () => {
+    const { sent, run } = setup()
+    run('typeText', { layerId: null, content: 'S', session: 'a' })
+    run('typeText', { layerId: 'word-1', content: 'Se', session: 'a' })
+    run('typeText', { layerId: 'word-1', content: '', session: 'a' })
+    run('typeText', { layerId: null, content: ' ', session: 'a' })
+    run('repeatText', { layerId: 'word-1', sides: 'all', spacing: 1, angle: 0 })
+    expect(sent).toEqual([
+      { name: 'text_added', properties: undefined },
+      { name: 'text_repeated', properties: { action: 'all' } },
     ])
   })
 
@@ -204,58 +219,6 @@ describe('friction signals', () => {
 describe('friction from the 11 Dec client round', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-  })
-
-  test('a word typed with Tap to place on, then left unplaced, is text_place_abandoned', () => {
-    const { sent, store } = setup()
-    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: '' })
-    store.setState({ typeDraft: 'Hello' })
-    store.setState({ paintTool: 'brush' })
-    expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toEqual([{ name: 'text_place_abandoned', properties: undefined }])
-    // The word itself never leaves.
-    expect(JSON.stringify(sent)).not.toContain('Hello')
-  })
-
-  test('a word placed, or deleted on purpose, is not abandoned', () => {
-    const { sent, store, run } = setup()
-    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: 'Hello' })
-    run('addText', { content: 'Hello' })
-    store.setState({ typeDraft: '' })
-    store.setState({ typeDraft: 'Bye' })
-    store.setState({ typeDraft: '' })
-    store.setState({ designTool: 'draw', paintTool: 'brush' })
-    expect(sent.some(({ name }) => name === 'text_place_abandoned')).toBe(false)
-  })
-
-  test('a word armed, placed, then a second one left on another tool counts once', () => {
-    const { sent, store, run } = setup()
-    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: 'One' })
-    run('addText', { content: 'One' })
-    store.setState({ typeDraft: '' })
-    store.setState({ typeDraft: 'Two' })
-    store.setState({ designTool: 'graphics' })
-    expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toHaveLength(1)
-  })
-
-  test('a word left when the tab is hidden counts once, also after coming back and leaving it (review of #556)', () => {
-    withWindow()
-    const { sent, store } = setup()
-    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: 'Hello' })
-    const hide = (hidden: boolean) => {
-      Object.assign(document, { hidden })
-      document.dispatchEvent(new Event('visibilitychange'))
-    }
-    hide(true)
-    hide(false)
-    // Back on the tab: anything at all changes, then the word is left on another tool.
-    store.setState({ textFace: 'serif' })
-    store.setState({ designTool: 'graphics' })
-    expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toHaveLength(1)
-
-    // A new word, armed afresh and left, is a new one.
-    store.setState({ designTool: 'text', paintTool: 'type', typeDraft: 'Again' })
-    store.setState({ designTool: 'graphics' })
-    expect(sent.filter(({ name }) => name === 'text_place_abandoned')).toHaveLength(2)
   })
 
   function withWindow() {

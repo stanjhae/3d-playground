@@ -378,7 +378,7 @@ export function studioPhoneToolsClass({
  */
 export function studioPhonePublishClass({ singleScroll = false }: { singleScroll?: boolean } = {}) {
   // Below lg the tool bar under it keeps clear of the phone's home indicator.
-  const base = 'pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-2 empty:hidden lg:px-0 lg:pb-0'
+  const base = 'pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-2 empty:hidden focus-visible:outline-offset-[-2px]! lg:px-0 lg:pb-0'
 
   // In a single-scroll column (Preview & Publish) it follows the options at
   // lg, in its flow (client mockup, 11 Dec: choose the figure and the
