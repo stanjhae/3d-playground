@@ -66,6 +66,7 @@ describe('the words and the key', () => {
     const at = (zone: 'chest' | 'waist' | 'sleeves', level: 'tight' | 'loose') => ({ zone, level, ease: 0 })
     expect(wornFitSummary({ zones: [at('chest', 'tight'), at('waist', 'loose'), at('sleeves', 'tight')] })).toBe('Tight at the chest and the sleeves, loose at the waist.')
     expect(wornFitSummary({ zones: [at('chest', 'loose'), at('waist', 'loose')] })).toBe('Loose all over.')
+    expect(wornFitSummary({ zones: [{ ...at('chest', 'loose'), ease: 30 }, at('sleeves', 'loose')] })).toBe('Very loose at the chest, loose at the sleeves.')
     expect(wornFitSummary({ zones: [] })).toBe('')
   })
 })

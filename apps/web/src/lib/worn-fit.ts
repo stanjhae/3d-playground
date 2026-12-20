@@ -32,7 +32,7 @@ const ZONE_SPANS: Readonly<Record<Exclude<WornZone, 'sleeves'>, readonly [number
   hips: [0.84, 0.96],
   legs: [0.3, 0.78],
 }
-/** Cloth above the armpits hangs from the shoulders: it takes the chest's ease. */
+/** Cloth above the armpits hangs from the shoulders: it takes the reading just under them. */
 const ARMPIT = 1.34
 /** The height of one reading, metres on the base body. */
 const BAND = 0.02
@@ -139,24 +139,6 @@ export function measureWornFit({
     }),
   )
 
-  /** The nearest reading to a height; above the armpits, the one just under them. */
-  const easeAt = (y: number) => {
-    const wanted = Math.floor(Math.min(y / up, ARMPIT) / BAND)
-    let best: number | undefined
-    let off = Infinity
-
-    for (const at of heights) {
-      const d = Math.abs(at - wanted)
-
-      if (d < off) {
-        off = d
-        best = smooth.get(at)
-      }
-    }
-
-    return best ?? 0
-  }
-
   const zones: WornFit['zones'] = []
 
   for (const zone of ['chest', 'waist', 'hips', 'legs'] as const) {
@@ -173,10 +155,48 @@ export function measureWornFit({
   const sleeveEase = (side: { sum: number; count: number }) => (side.count ? easeOf(side.sum / side.count) : 0)
   const [left, right] = [sleeveEase(sleeves.left), sleeveEase(sleeves.right)]
   const cloth = sleeves.left.count + sleeves.right.count
+  /** Both arms alike: a pose hangs one sleeve a little closer, and the pair is one answer. */
+  const sleeve = cloth ? (left * sleeves.left.count + right * sleeves.right.count) / cloth : 0
 
   if (cloth) {
-    const ease = (left * sleeves.left.count + right * sleeves.right.count) / cloth
-    zones.push({ zone: 'sleeves', ease: Math.round(ease * 10) / 10, level: fitLevel({ ease }) })
+    zones.push({ zone: 'sleeves', ease: Math.round(sleeve * 10) / 10, level: fitLevel({ ease: sleeve }) })
+  }
+
+  // The map says what the words say: each zone its own reading, running into the next one's between them.
+  const marks = zones
+    .filter((entry) => entry.zone !== 'sleeves')
+    .map(({ zone, ease }) => {
+      const [from, to] = ZONE_SPANS[zone as keyof typeof ZONE_SPANS]
+      return { from, to, ease }
+    })
+
+  /** The ease at a height: its zone's, or where no zone is covered (a strap, a short top) the nearest reading. */
+  const easeAt = (y: number) => {
+    const height = y / up
+
+    if (marks.length) {
+      const above = marks.findLast((mark) => mark.from > height)
+      const at = marks.find((mark) => mark.from <= height)
+
+      if (!at) return marks.at(-1)!.ease
+      if (!above || height <= at.to) return at.ease
+      return at.ease + ((above.ease - at.ease) * (height - at.to)) / (above.from - at.to)
+    }
+
+    const wanted = Math.floor(Math.min(y / up, ARMPIT) / BAND)
+    let best: number | undefined
+    let off = Infinity
+
+    for (const at of heights) {
+      const d = Math.abs(at - wanted)
+
+      if (d < off) {
+        off = d
+        best = smooth.get(at)
+      }
+    }
+
+    return best ?? 0
   }
 
   return {
@@ -185,7 +205,7 @@ export function measureWornFit({
       const out = new Float32Array(part.positions.length / 3)
 
       for (let v = 0; v < out.length; v += 1) {
-        out[v] = isSleeve(part, v) ? (part.positions[v * 3]! < 0 ? left : right) : easeAt(part.positions[v * 3 + 1]!)
+        out[v] = isSleeve(part, v) ? sleeve : easeAt(part.positions[v * 3 + 1]!)
       }
 
       return out
@@ -224,21 +244,18 @@ function join(words: readonly string[]) {
   return words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 }
 
+/** From this much room on, centimetres, the sentence says "very loose": two bodies that both wear it loose still differ. */
+const VERY_LOOSE_FROM = 25
+
 /** The fit in a sentence: "Comfortable at the chest and the sleeves, loose at the waist." */
 export function wornFitSummary({ zones }: Pick<WornFit, 'zones'>) {
-  if (zones.length === 0) {
-    return ''
-  }
-
-  const levels = [...new Set(zones.map((entry) => entry.level))]
-
-  if (levels.length === 1 && zones.length > 1) {
-    return `${LEVEL_WORDS[levels[0]!]} all over.`
-  }
-
-  const said = levels.map((level, at) => {
-    const word = at === 0 ? LEVEL_WORDS[level] : LEVEL_WORDS[level].toLowerCase()
-    return `${word} at ${join(zones.filter((entry) => entry.level === level).map((entry) => ZONE_WORDS[entry.zone]))}`
-  })
-  return `${said.join(', ')}.`
+  const wordFor = ({ level, ease }: WornFit['zones'][number]) => (level === 'loose' && ease >= VERY_LOOSE_FROM ? 'very loose' : LEVEL_WORDS[level].toLowerCase())
+  const words = [...new Set(zones.map(wordFor))]
+  const said =
+    words.length === 1 && zones.length > 1
+      ? `${words[0]} all over.`
+      : words.length
+        ? `${words.map((word) => `${word} at ${join(zones.filter((entry) => wordFor(entry) === word).map((entry) => ZONE_WORDS[entry.zone]))}`).join(', ')}.`
+        : ''
+  return said.charAt(0).toUpperCase() + said.slice(1)
 }

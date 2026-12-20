@@ -8,14 +8,17 @@ import { loadFigureScene } from '../src/lib/styled-figure.fixtures'
 import { createTee, deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
- * A Pattern design worn by the figures, draped on each one's own body
- * (`VITE_FLP_FIGURE_DRAPE`, held back: `E2E_FLAGS=every` runs this).
+ * The figures wearing a Pattern design, each draped on its own body
+ * (`VITE_FLP_FIGURE_DRAPE`), and a ready model at its true size: on two
+ * bodies the same garment has a different outline and says a different fit
+ * (client, 19 Dec: "the result remains identical regardless of the selected
+ * body size").
  *
  * `FIGURE_SHOTS=<dir>` saves its pictures. `DRAPE_PERF=1` also runs the
  * timings, which print a table: the body's grid and the solve on the page's
  * own thread, so the CPU throttle (4× in a touch project) surely applies.
  */
-test.skip(process.env.VITE_FLP_FIGURE_DRAPE !== 'true', 'Figures wearing Pattern designs are off (VITE_FLP_FIGURE_DRAPE); run with E2E_FLAGS=every')
+test.skip(process.env.VITE_FLP_FIGURE_DRAPE !== 'true', 'Figures wearing Pattern designs are off (VITE_FLP_FIGURE_DRAPE)')
 
 const SHOTS = process.env.FIGURE_SHOTS
 const FIGURES = [
@@ -34,6 +37,14 @@ async function goToStep({ page, step }: { page: Page; step: 'select' | 'share' }
   url.searchParams.set('step', step)
   await page.goto(url.toString())
   await expect(page.getByRole('status').filter({ hasText: 'Saved at' })).toBeVisible({ timeout: 90_000 })
+}
+
+async function turnPatternOn({ page }: { page: Page }) {
+  await goToStep({ page, step: 'select' })
+  const pattern = page.getByRole('switch', { name: 'Pattern', exact: true })
+  await pattern.scrollIntoViewIfNeeded()
+  await pattern.click()
+  await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
 }
 
 type Measure = { ms: number; body: string | null; settled: boolean }
@@ -110,6 +121,16 @@ function read({ page, shot }: { page: Page; shot: Buffer }) {
   }, shot.toString('base64'))
 }
 
+/** The panel's sentence on how the garment fits, once it has been measured on this figure. */
+async function fitSummary({ page }: { page: Page }) {
+  const summary = page.getByTestId('fit-summary')
+  await expect(summary).toHaveText(/(Tight|Comfortable|Loose) (at|all over)/, { timeout: 60_000 })
+  return (await summary.textContent())!
+}
+
+/** A change of figure must move the outline's shape by more than a picture's own wobble. */
+const OUTLINE_CHANGE = 0.04
+
 /** Frame times over two seconds, milliseconds. */
 function frames({ page }: { page: Page }) {
   return page.evaluate(
@@ -136,16 +157,13 @@ test('a Pattern tee is worn by three figures, and hangs differently on a slim an
   emails.push(email)
   await signIn({ page, email })
   await createTee({ page })
-  await goToStep({ page, step: 'select' })
-  const pattern = page.getByRole('switch', { name: 'Pattern', exact: true })
-  await pattern.scrollIntoViewIfNeeded()
-  await pattern.click()
-  await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
+  await turnPatternOn({ page })
   await goToStep({ page, step: 'share' })
 
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: process.env.DRAPE_PERF === '1' && hasTouch ? 4 : 1 })
   const cloth: { width: number; height: number }[] = []
+  const fits: string[] = []
   const rows: string[] = []
 
   for (const figure of FIGURES) {
@@ -161,6 +179,7 @@ test('a Pattern tee is worn by three figures, and hangs differently on a slim an
     const still = await frames({ page })
     rows.push(`| ${figure.label} | ${Math.round(drape.ms)} | ${moving.median.toFixed(0)} / ${moving.p95.toFixed(0)} | ${still.median.toFixed(0)} / ${still.p95.toFixed(0)} |`)
 
+    fits.push(await fitSummary({ page }))
     // The figure is on the stage, in the tee.
     const worn = await read({ page, shot: await stageShot({ page, name: `${figure.id}-worn` }) })
     expect(worn.skin).toBeGreaterThan(0.01)
@@ -170,15 +189,69 @@ test('a Pattern tee is worn by three figures, and hangs differently on a slim an
     await pickMannequin({ page, display: 'Figure' })
   }
 
-  console.log(['| figure | drape ms (worker) | frame ms while draping, median / p95 | frame ms after |', '|---|---|---|---|', ...rows].join('\n'), JSON.stringify(cloth))
+  console.log(['| figure | drape ms (worker) | frame ms while draping, median / p95 | frame ms after |', '|---|---|---|---|', ...rows].join('\n'), JSON.stringify({ cloth, fits }))
   const [slim, , broad] = cloth.map(({ width, height }) => width / height)
-  expect(Math.abs(slim! - broad!) / broad!).toBeGreaterThan(0.04)
+  expect(Math.abs(slim! - broad!) / broad!).toBeGreaterThan(OUTLINE_CHANGE)
+
+  expect(fits[0]).not.toBe(fits[2])
 
   // Trying the first on again runs no drape: each figure's is kept.
   const ran = (await drapes({ page })).length
   await pickFigure({ page, label: FIGURES[0].label })
   await page.waitForTimeout(2_000)
   expect((await drapes({ page })).length).toBe(ran)
+})
+
+test('a picture asked for mid-drape waits for the cloth to settle on the new figure', async ({ page }) => {
+  test.setTimeout(300_000)
+  const email = newEmail({ label: 'figure-still' })
+  emails.push(email)
+  await signIn({ page, email })
+  await createTee({ page })
+  await turnPatternOn({ page })
+  await goToStep({ page, step: 'share' })
+  await pickFigure({ page, label: FIGURES[0].label })
+  await expect.poll(async () => (await drapes({ page })).length, { timeout: 90_000 }).toBe(1)
+
+  const image = page.waitForEvent('download', { timeout: 90_000 })
+  await pickFigure({ page, label: FIGURES[2].label })
+  expect(await drapes({ page })).toHaveLength(1)
+  await page.getByRole('button', { name: 'Download PNG' }).click()
+  await image
+  const made = await drapes({ page })
+  expect(made).toHaveLength(2)
+  expect(made[1]).toMatchObject({ settled: true, body: expect.stringContaining(':male:') })
+})
+
+test('a ready hoodie keeps its own size: the two bodies wear it differently', async ({ page }) => {
+  test.setTimeout(300_000)
+  const email = newEmail({ label: 'figure-hoodie' })
+  emails.push(email)
+  await signIn({ page, email })
+  await page.goto('/studio?new=1')
+  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: /^Hoodie/ }).click()
+  await page.getByRole('button', { name: 'Create a hoodie' }).click()
+  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+  await goToStep({ page, step: 'share' })
+  const cloth: { width: number; height: number }[] = []
+  const fits: string[] = []
+
+  for (const figure of FIGURES) {
+    await pickFigure({ page, label: figure.label })
+    // The garment is refitted and measured again a moment after the figure is up.
+    await page.waitForTimeout(2_500)
+    fits.push(await fitSummary({ page }))
+    const worn = await read({ page, shot: await stageShot({ page, name: `hoodie-${figure.id}-worn` }) })
+    expect(worn.skin).toBeGreaterThan(0.005)
+    await pickMannequin({ page, display: 'Ghost' })
+    cloth.push(await read({ page, shot: await stageShot({ page, name: `hoodie-${figure.id}-cloth` }) }))
+    await pickMannequin({ page, display: 'Figure' })
+  }
+
+  console.log(JSON.stringify({ cloth, fits }))
+  const [slim, , broad] = cloth.map(({ width, height }) => width / height)
+  expect(Math.abs(slim! - broad!) / broad!).toBeGreaterThan(OUTLINE_CHANGE)
+  expect(fits[0]).not.toBe(fits[2])
 })
 
 test('drape timings @dev-server', async ({ page, hasTouch }) => {

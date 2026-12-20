@@ -1,14 +1,13 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { TRY_ON_UNAVAILABLE_NOTE } from '../src/lib/try-on'
+import { PATTERN_FIGURE_NOTE } from '../src/lib/try-on'
 
 import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * The Avatar panel on a phone (client on a 392 px Samsung, 19 Dec): a
- * Pattern design is never worn on a figure (`isTryOnAvailable`), so the
- * panel says so and offers no figure or size; a figure picked before is
- * kept. On the tee, a picked figure wears it. Runs in `chromium-touch`.
+ * Pattern design is worn by the figure picked, draped on its own body, and
+ * so is the tee. Runs in `chromium-touch`.
  *
  * `AVATAR_EVIDENCE=before|after` also runs the evidence test, which saves
  * 392 px pictures of a tee, a crop top (a real model) and a Pattern design
@@ -122,7 +121,7 @@ async function evidenceShot({ page, name }: { page: Page; name: string }) {
   await page.screenshot({ path: `${EVIDENCE_DIR}/${name}-${EVIDENCE}.png` })
 }
 
-test('a Pattern design: the Avatar panel says why there is no figure, offers none, and keeps the one saved', async ({ page }) => {
+test('a Pattern design: the figures can be picked, the saved one wears it, and the panel says how', async ({ page }) => {
   test.setTimeout(300_000)
   const email = newEmail({ label: 'avatar-pattern' })
   emails.push(email)
@@ -140,27 +139,22 @@ test('a Pattern design: the Avatar panel says why there is no figure, offers non
   await goToStep({ page, step: 'share' })
 
   const panel = page.locator('#studio-avatar')
-  const note = panel.getByTestId('avatar-unavailable-note')
-  await expect(note).toHaveText(TRY_ON_UNAVAILABLE_NOTE)
-  // Said, not only shown: the figures are one disabled group the sentence describes.
-  const figures = panel.getByRole('group', { name: 'Figures' })
-  await expect(figures).toHaveAttribute('disabled', '')
-  await expect(figures).toHaveAccessibleDescription(TRY_ON_UNAVAILABLE_NOTE)
-  const tall = figureTile({ page, label: 'Tall · Male' })
-  await expect(tall).toBeDisabled()
-  await expect(tall).toHaveAttribute('aria-pressed', 'true')
-  // No sizes or Figure / Ghost to pick: neither would change anything.
+  await expect(panel.getByTestId('avatar-unavailable-note')).toHaveCount(0)
+  await expect(panel.getByText(PATTERN_FIGURE_NOTE)).toBeVisible()
+  await expect(figureTile({ page, label: 'Tall · Male' })).toHaveAttribute('aria-pressed', 'true')
+  // The pieces are its size: none to pick. Figure / Ghost works as on any garment.
   await expect(page.getByRole('radiogroup', { name: 'Garment size' })).toHaveCount(0)
-  await expect(page.getByRole('radiogroup', { name: 'Mannequin' })).toHaveCount(0)
+  await expect(page.getByRole('radiogroup', { name: 'Mannequin' })).toBeVisible()
+  // Its fit, in plain words.
+  await expect(page.getByTestId('fit-summary')).toHaveText(/^(Tight|Comfortable|Loose) /, { timeout: 90_000 })
 
-  // A tap on a figure changes nothing, and the saved one stays.
-  await figureTile({ page, label: 'Broad · Male' }).tap({ force: true })
-  await expect(tall).toHaveAttribute('aria-pressed', 'true')
-  expect(await savedAvatar({ page })).toBe('atelier-tall')
-
-  // And no figure is drawn.
+  // The figure is drawn, wearing it.
   await settle({ page })
-  expect(await skinShare({ page, shot: await stageShot({ page }) })).toBe(0)
+  expect(await skinShare({ page, shot: await stageShot({ page }) })).toBeGreaterThan(0.01)
+
+  // Another can be picked, and is saved.
+  await pickFigure({ page, label: 'Broad · Male' })
+  await expect.poll(() => savedAvatar({ page }), { timeout: 20_000 }).toBe('atelier-broad')
 
   // Every target is at least 44 px tall.
   for (const target of await panel.locator('button').filter({ visible: true }).all()) {

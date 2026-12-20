@@ -68,6 +68,8 @@ export default function WornFitMap({
     () =>
       new MeshLambertMaterial({
         vertexColors: true,
+        // The stage's lights add up to more than one: cloth facing them comes out the key's colour.
+        color: new Color().setScalar(0.62),
         side: DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: -2,

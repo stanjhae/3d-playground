@@ -1,7 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { PATTERN_FIGURE_NOTE, TRY_ON_UNAVAILABLE_NOTE } from '../src/lib/try-on'
-
 import { deleteAccounts, newEmail, signIn, createTee } from './helpers'
 
 /**
@@ -167,29 +165,6 @@ function skinOnCloth({ page, worn, ghost, sides }: { page: Page; worn: Buffer; g
   )
 }
 
-/** The share of a shot's pixels that are skin, as `skinOnCloth` reads skin. */
-function skinShare({ page, shot }: { page: Page; shot: Buffer }) {
-  return page.evaluate(async (data) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${data}`
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = image.width
-    canvas.height = image.height
-    const context = canvas.getContext('2d')!
-    context.drawImage(image, 0, 0)
-    const pixels = context.getImageData(0, 0, image.width, image.height).data
-    let skin = 0
-
-    for (let p = 0; p < pixels.length; p += 4) {
-      const [r, g, b] = [pixels[p]!, pixels[p + 1]!, pixels[p + 2]!]
-      if (r > 90 && r - b > 22 && r >= g) skin += 1
-    }
-
-    return skin / (pixels.length / 4)
-  }, shot.toString('base64'))
-}
-
 test('no arm comes through the tee, on any figure, Front or 3/4', async ({ page }) => {
   test.setTimeout(300_000)
   await openTeeOnFigures({ page, label: 'fit-skin' })
@@ -217,34 +192,6 @@ test('no arm comes through the tee, on any figure, Front or 3/4', async ({ page 
   }
 
   test.info().annotations.push({ type: 'skin on cloth', description: found.join(', ') })
-})
-
-test('a pattern design is shown on its own, and says why', async ({ page }) => {
-  // Beta audit, 10 Dec, P0-2: a pattern design's drape is simulated once, on
-  // one standard body, so on a figure it stood off boxy, with a torn hem,
-  // the same on every figure. Until it is draped per figure, no figure wears it.
-  test.setTimeout(240_000)
-  const email = newEmail({ label: 'fit-pattern' })
-  emails.push(email)
-  await signIn({ page, email })
-  await createTee({ page })
-  await expectOpened({ page })
-  const url = new URL(page.url())
-  url.searchParams.set('step', 'select')
-  await page.goto(url.toString())
-  await expectOpened({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
-
-  url.searchParams.set('step', 'share')
-  await page.goto(url.toString())
-  await expectOpened({ page })
-  await expect(page.getByTestId('avatar-unavailable-note')).toHaveText(TRY_ON_UNAVAILABLE_NOTE)
-  await expect(page.getByTestId('virtual-shoot-figure')).toHaveText(PATTERN_FIGURE_NOTE)
-  await settle({ page })
-  const shot = await page.screenshot({ clip: await stageClip({ page }), ...(SHOTS ? { path: `${SHOTS}/pattern.png` } : {}) })
-  // No figure is drawn: no skin anywhere on the stage.
-  expect(await skinShare({ page, shot })).toBe(0)
 })
 
 test('the tee on each figure (evidence)', async ({ page }) => {

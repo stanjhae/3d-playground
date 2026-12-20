@@ -29,6 +29,8 @@ const EASE_IN = 0.12
 const WAIST_HUNG = 1.2
 /** Limbs share cloth whose distances from them differ by about this, metres. */
 const SHARE = 0.04
+/** How late cloth drawn in starts to hold off the skin: 1 halves every move that would just touch; higher presses layers together more. */
+const HOLD_OFF = 1.1
 /** The torso as an upright tube, half its width and depth, metres on the base body. */
 const TORSO = { x: 0.165, z: 0.115 } as const
 
@@ -144,10 +146,10 @@ export function wearTrueSize({
 
       let move = (grow * free) / weight
 
-      // Towards the skin, never onto it: the nearer, the less of the way.
+      // Towards the skin, never onto it: all of the way while there is room, then less and less.
       if (move < 0) {
         const wanted = -move * Math.hypot(dx, dz)
-        move *= nearest / (nearest + wanted || 1)
+        move *= nearest / ((nearest ** HOLD_OFF + wanted ** HOLD_OFF) ** (1 / HOLD_OFF) || 1)
       }
 
       out[at] = x + dx * move

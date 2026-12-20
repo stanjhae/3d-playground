@@ -12,9 +12,9 @@ import { type DrapedMesh, runDrapeJob } from './drape-job'
 const { pattern } = patternTemplateFor({ templateId: 'tee-crew-short', templateVersion: 7 })!
 const worn: Record<string, { body: BodyMesh; mesh: DrapedMesh }> = {}
 
-function drapeOn(body: BodyMesh) {
+function drapeOn(body: BodyMesh, of = pattern) {
   let mesh: DrapedMesh | null = null
-  runDrapeJob({ type: 'drape', job: 1, pattern, body }, (message) => {
+  runDrapeJob({ type: 'drape', job: 1, pattern: of, body }, (message) => {
     if (message.type === 'failed') throw new Error(message.message)
     if (message.type === 'done') mesh = message.mesh
   }, buildBodyField(body))
@@ -73,6 +73,17 @@ describe('a Pattern tee on the figures', () => {
       expect(top / body.scale[1]).toBeLessThan(1.6)
     }
   })
+})
+
+describe('straps', () => {
+  // They start on top of the figure's own shoulders: started inside, they were pushed off them and the dress fell to the hips.
+  test.each(['overall', 'slip'])('the %s stays up on a figure with high, narrow shoulders', async (templateId) => {
+    const body = avatarBodyMesh({ scene: await loadFigureScene({ build: 'female' }), measurements: avatarMeasurementsFor({ avatarId: 'atelier-long' })! })!
+    const mesh = drapeOn(body, patternTemplateFor({ templateId, templateVersion: 2 })!.pattern)
+    let top = -Infinity
+    for (let o = 1; o < mesh.positions.length; o += 3) top = Math.max(top, mesh.positions[o]!)
+    expect(top / body.scale[1]).toBeGreaterThan(1.46)
+  }, 30_000)
 })
 
 describe('bodyKeyOf', () => {
