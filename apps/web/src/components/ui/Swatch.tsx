@@ -22,7 +22,7 @@ export function Swatch({
       title={name}
       {...props}
       className={cn(
-        'size-11 rounded-full border border-black/10 ring-offset-2 ring-offset-white',
+        'size-11 rounded-full border border-black/10 ring-offset-2 ring-offset-(color:--background-color-white)',
         { 'ring-2 ring-flv-accent': selected },
         className,
       )}
