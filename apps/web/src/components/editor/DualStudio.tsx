@@ -187,8 +187,12 @@ export function DualStudio({
           // With the 11 Dec layout (`STUDIO_LAYOUT`) it heads the tool panel instead (create route).
           <SelectionActions className="absolute top-16 right-3 z-10" />
         ) : null}
-        {/* The same actions riding beside the selection frame, flat or 3D, while one shows (Word's mini toolbar). */}
-        {dual ? <RidingSelectionActions /> : null}
+        {/*
+          The same actions riding beside the selection frame while one shows (Word's mini toolbar). Not on a
+          phone: there it lay over the shirt by the word, where a tap moves the word, and the bar heading the
+          tool panel, off the garment, has the same actions.
+        */}
+        {dual && lgUp ? <RidingSelectionActions /> : null}
         {/* Turn the tee to check a side while designing, as on the publish step. */}
         {dual && lgUp ? (
           <div className="@container pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex justify-center">

@@ -176,15 +176,15 @@ export function frameMirrored(corners: readonly [Pt, Pt, Pt, Pt]) {
 /**
  * A turn by the rotate handle: the angle the pointer has swept round the
  * centre on screen since the press, added to the rotation it started at.
- * Rotation is counter-clockwise on the cloth (`PlaceableLayer.rotation`);
- * on screen, with y down, a clockwise sweep has a positive angle, so the
- * two run opposite ways unless the frame is seen mirrored.
+ * Rotation is positive clockwise on screen (`canonical-document.ts`), and
+ * with y down so is the sweep, so the item follows the hand; seen
+ * mirrored, the two run opposite ways.
  */
 export function turnFromDrag({ centre, from, to, start, mirrored = false }: { centre: Pt; from: Pt; to: Pt; start: number; mirrored?: boolean }) {
   const swept = Math.atan2(to.y - centre.y, to.x - centre.x) - Math.atan2(from.y - centre.y, from.x - centre.x)
   // The shorter way round, so crossing ±180° never jumps a whole turn.
   const wrapped = Math.atan2(Math.sin(swept), Math.cos(swept))
-  return start + (mirrored ? wrapped : -wrapped)
+  return start + (mirrored ? -wrapped : wrapped)
 }
 
 /** Rotation snaps to every eighth of a turn: 0, 45, 90 degrees and on. */
@@ -225,7 +225,7 @@ export function snapToCentreLine({ x, within = CENTRE_SNAP_WITHIN }: { x: number
 export const KEY_TURN_DEGREES = { small: 1, large: 15 } as const
 
 /**
- * The rotation step a key press asks for (radians, counter-clockwise
+ * The rotation step a key press asks for (radians, clockwise
  * positive), or null. Alt+→ turns clockwise, as the frame's handle does
  * when dragged right over the top; Alt+← the other way. Plain arrows
  * nudge and ⌘/Ctrl+arrows resize (`studio-keys.ts`).
@@ -236,7 +236,7 @@ export function turnKeyStep({ key, altKey, shiftKey, metaKey = false, ctrlKey = 
   }
 
   const degrees = shiftKey ? KEY_TURN_DEGREES.large : KEY_TURN_DEGREES.small
-  return ((key === 'ArrowRight' ? -1 : 1) * degrees * Math.PI) / 180
+  return ((key === 'ArrowRight' ? 1 : -1) * degrees * Math.PI) / 180
 }
 
 export type Rect = { left: number; top: number; right: number; bottom: number }

@@ -1,4 +1,4 @@
-import { BringToFront, ChevronDown, Copy, Lock, PencilLine, SendToBack, Trash2 } from 'lucide-react'
+import { BringToFront, ChevronDown, Copy, Lock, PencilLine, SendToBack, Trash2, TrianglesCenterlineDashedHorizontal, TrianglesCenterlineDashedVertical } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -18,6 +18,11 @@ import { ColourChoice } from './ColourChoice'
 
 export const BUTTON =
   'inline-flex size-9 shrink-0 items-center justify-center rounded-full text-flv-ink hover:bg-flv-soft hover:text-flv-accent aria-expanded:bg-flv-soft'
+
+const FLIPS = [
+  { key: 'flipX', way: 'horizontal', icon: TrianglesCenterlineDashedVertical },
+  { key: 'flipY', way: 'vertical', icon: TrianglesCenterlineDashedHorizontal },
+] as const
 
 export function Divider() {
   return <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-flv-line" />
@@ -203,7 +208,7 @@ type Open = 'font' | 'colour' | null
 
 /**
  * Everything for the selected mark or word right beside it, like any design
- * app (1 Dec): edit a word, its font and colour, then Remove, Duplicate,
+ * app (1 Dec): edit a word, its font and colour, then Remove, Duplicate, Flip,
  * Bring forward, Send backward and Lock. Sits above the mark, or below it
  * when the mark is near the top of the panel; hidden while it is dragged.
  * A locked item keeps only Unlock, so it is never stuck.
@@ -314,7 +319,8 @@ export function SelectionToolbar({
       ref={bar}
       role="toolbar"
       aria-label={`${name} actions`}
-      className="pointer-events-auto fixed z-[140] flex items-center gap-0.5 rounded-full border border-flv-line bg-white/95 p-0.5 shadow-md backdrop-blur"
+      // One row at 392 px: no gaps, and the font as Aa in its own face. A narrower phone wraps.
+      className="pointer-events-auto fixed z-[140] flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-flv-line bg-white/95 p-0.5 shadow-md backdrop-blur max-sm:flex-wrap max-sm:justify-center max-sm:gap-0 max-sm:rounded-3xl"
       style={{ left: -9999, top: -9999, visibility: 'hidden' }}
       // A press here is for the toolbar, not a stroke on the panel below.
       onPointerDown={(event) => event.stopPropagation()}
@@ -342,7 +348,7 @@ export function SelectionToolbar({
                 aria-expanded={open === 'font'}
                 aria-controls={open === 'font' ? fontId : undefined}
                 data-tip="Font"
-                className={cn(BUTTON, 'w-auto gap-0.5 px-2.5')}
+                className={cn(BUTTON, 'sm:w-auto sm:gap-0.5 sm:px-2.5')}
                 onClick={() => setOpen(open === 'font' ? null : 'font')}
               >
                 <span
@@ -353,9 +359,10 @@ export function SelectionToolbar({
                     fontWeight: TEXT_FACE_CATALOGUE[layer.face].weight,
                   }}
                 >
-                  {TEXT_FACE_CATALOGUE[layer.face].label}
+                  <span className="sm:hidden">Aa</span>
+                  <span className="max-sm:hidden">{TEXT_FACE_CATALOGUE[layer.face].label}</span>
                 </span>
-                <ChevronDown aria-hidden className="size-3.5 text-flv-muted" />
+                <ChevronDown aria-hidden className="size-3.5 text-flv-muted max-sm:hidden" />
               </button>
             </>
           ) : null}
@@ -373,7 +380,11 @@ export function SelectionToolbar({
               <span aria-hidden className="size-5 rounded-full border border-black/15" style={{ backgroundColor: colour }} />
             </button>
           ) : null}
-          {layer.kind === 'text' || colour ? <Divider /> : null}
+          {layer.kind === 'text' || colour ? (
+            <span className="contents max-sm:hidden">
+              <Divider />
+            </span>
+          ) : null}
           <button
             type="button"
             aria-label={`Remove ${name}`}
@@ -401,6 +412,25 @@ export function SelectionToolbar({
               <Copy aria-hidden className="size-4" />
             </button>
           )}
+          {/* Turn it over where it is, as on the 3D garment's bar. */}
+          {layer.kind === 'pattern'
+            ? null
+            : FLIPS.map(({ key, way, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-label={`Flip ${name} ${way}ly`}
+                  aria-pressed={layer[key] === true}
+                  data-tip={`Flip ${way}`}
+                  className={cn(BUTTON, { 'bg-flv-soft text-flv-accent': layer[key] === true })}
+                  onClick={() => {
+                    updateLayer({ layerId: layer.id, patch: { [key]: !layer[key] } })
+                    announce({ message: `${name} flipped ${way}ly.` })
+                  }}
+                >
+                  <Icon aria-hidden className="size-4" />
+                </button>
+              ))}
           <button
             type="button"
             aria-label={`Bring ${name} forward`}
