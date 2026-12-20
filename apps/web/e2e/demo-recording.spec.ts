@@ -72,7 +72,6 @@ test('demo fallback recording', async ({ browser }) => {
   await chooseTool({ page, tool: 'Text' })
   await focusSide({ page, panel: 'Back' })
   await page.getByPlaceholder('Your text').pressSequentially('HELLO', { delay: 100 })
-  await page.getByRole('button', { name: 'Tap to place', exact: true }).click()
   const back = await panelCanvas({ page, panel: 'Back' }).boundingBox()
   await page.mouse.click(back!.x + back!.width / 2, back!.y + back!.height / 4)
   await beat({ page })

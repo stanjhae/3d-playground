@@ -98,15 +98,6 @@ async function settled({ page }: { page: Page }) {
   return garmentBox({ page })
 }
 
-/** Text's Tap to place: armed, the stage says where to put the word. */
-async function armTapToPlace({ page }: { page: Page }) {
-  const arm = page.getByRole('button', { name: 'Tap to place' }).filter({ visible: true })
-  if ((await arm.getAttribute('aria-pressed')) !== 'true') {
-    await arm.click()
-  }
-  await expect(arm).toHaveAttribute('aria-pressed', 'true')
-}
-
 function overlaps(a: Box, b: Box) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
@@ -183,9 +174,8 @@ test.describe('on the client’s phone', () => {
 
     await barTool(page, 'Text').tap()
     await page.getByPlaceholder('Your text').fill('HELLO')
-    await armTapToPlace({ page })
     // Said in the Text panel (and on the stage, where it shows): none of it over the garment.
-    const place = page.getByText('Tap the garment where the text goes.', { exact: true }).filter({ visible: true })
+    const place = page.getByText('Type, then drag or tap to place.', { exact: true }).filter({ visible: true })
     await expect(place.first()).toBeVisible()
     const texted = await settled({ page })
     await evidence({ page, name: '2-notes-392-text' })
@@ -302,9 +292,8 @@ test.describe('on a laptop', () => {
     await newTee({ page, label: 'notes-laptop' })
     await barTool(page, 'Text').click()
     await page.getByPlaceholder('Your text').fill('HELLO')
-    await armTapToPlace({ page })
     const place = page.locator('[data-place-stage-note]').filter({ visible: true })
-    await expect(place).toContainText('Click the garment where the text goes')
+    await expect(place).toHaveText('Type, then drag or tap to place.')
     const texted = await settled({ page })
     await evidence({ page, name: '2-notes-1366-text' })
     expect(overlaps((await place.boundingBox())!, texted.garment), 'Text note over the garment').toBe(false)

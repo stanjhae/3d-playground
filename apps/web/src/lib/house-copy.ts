@@ -97,8 +97,9 @@ export const HOUSE_COPY = {
   clearInk: 'Clear',
   artwork: 'Upload image',
   type: 'Your text',
-  addText: 'Add text',
-  tapToPlace: 'Tap to place',
+  /** The one line on how words go on (client review, 19 Dec): the same wherever it is said. */
+  placeText: 'Type, then drag or tap to place.',
+  anotherWord: 'Another word',
   textColour: 'Text colour',
   morning: 'Save this look',
   restoreMorning: 'Morning',

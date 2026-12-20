@@ -1,19 +1,16 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { retryableLazy } from '../../lib/retryable-lazy'
 import { ToolSuspense } from '../ui/ToolBoundary'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
-import { garmentPanels } from '../../lib/garments'
-import { armTouchGraphicDrag, startGraphicDrag, touchGraphicDragActive } from '../../lib/graphic-drag'
 import {
   GRAPHIC_ASSETS,
   GRAPHIC_CATEGORIES,
   searchGraphics,
   type GraphicCategory,
 } from '../../lib/graphics-library'
-import { decodeLayerImage } from '../../lib/layer-images'
 import {
   chromeMutedClass,
   chromeTextClass,
@@ -22,7 +19,9 @@ import {
 } from '../../lib/studio-chrome'
 import { PLACEMENT_COPY } from '../../lib/placement-copy'
 import { toolIsEmpty } from '../../lib/studio-hints'
-import { useTouchFirst } from '../../lib/viewport'
+import { PRINTED_GRAPHICS_IN_LIBRARY, isPrintedGraphic } from '../../lib/printed-graphics'
+import { useLgUp, useTouchFirst } from '../../lib/viewport'
+import { GraphicTiles, useAddGraphic } from './GraphicTiles'
 import { ToolEmptyState, ToolIntro } from './StudioGuide'
 
 const SectionFill = retryableLazy(() => import('./SectionFill'))
@@ -32,52 +31,24 @@ const CATEGORY_CHIPS: { id: GraphicCategory | 'all'; label: string }[] = [
   ...GRAPHIC_CATEGORIES.filter((category) => GRAPHIC_ASSETS.some((asset) => asset.category === category.id)),
 ]
 
+/** Below lg the library is part of the one page of tools, so it comes a screenful at a time. */
+const PHONE_PAGE = 24
+
 export function GraphicLibrary() {
   const touch = useTouchFirst()
+  const lgUp = useLgUp()
+  const [shown, setShown] = useState(PHONE_PAGE)
   const empty = useEditorStore((state) => toolIsEmpty({ tool: 'graphics', layers: state.document.layers }))
-  const addGraphic = useEditorStore((state) => state.addGraphic)
+  const { add, message, error } = useAddGraphic({ next: 'Drag it on the garment to move it, or resize it under Selected item.' })
   const [category, setCategory] = useState<GraphicCategory | 'all'>('all')
   const [query, setQuery] = useState('')
-  const [decodeError, setDecodeError] = useState<string | null>(null)
   const searchId = useId()
-  const assets = useMemo(() => searchGraphics({ query, category }), [query, category])
+  const found = useMemo(() => searchGraphics({ query, category }), [query, category])
+  const assets = useMemo(() => found.filter((asset) => PRINTED_GRAPHICS_IN_LIBRARY || !isPrintedGraphic(asset)), [found])
+  const page = lgUp ? assets : assets.slice(0, shown)
   const trimmed = query.trim()
-  // A tap adds at once: say where it went, so nobody waits to tap the cloth.
-  // The note holds only while that graphic is still the selection: removed,
-  // undone or deselected, it goes.
-  const [added, setAdded] = useState<{ layerId: string; message: string } | null>(null)
-  const addedStillSelected = useEditorStore((state) => added !== null && state.selectedLayerId === added.layerId)
-  const garmentId = useEditorStore((state) => state.garmentId)
-  const paintPanel = useEditorStore((state) => state.paintPanel)
-  const panelLabel = (
-    garmentPanels({ garmentId }).find((panel) => panel.id === paintPanel)?.label ?? 'front'
-  ).toLowerCase()
-
-  const listRef = useRef<HTMLUListElement | null>(null)
-  const cancelTouchDrag = useRef<(() => void) | null>(null)
-
-  // A finger carrying a graphic must not scroll the library under it. The
-  // listener is there from the first touch, so the browser waits for it.
-  useEffect(() => {
-    const list = listRef.current
-
-    if (!list) {
-      return
-    }
-
-    function holdScroll(event: TouchEvent) {
-      if (touchGraphicDragActive() && event.cancelable) {
-        event.preventDefault()
-      }
-    }
-
-    list.addEventListener('touchmove', holdScroll, { passive: false })
-    return () => {
-      list.removeEventListener('touchmove', holdScroll)
-    }
-  }, [assets.length])
-
-  useEffect(() => () => cancelTouchDrag.current?.(), [])
+  // Looked for here, where they used to be: says where they are now.
+  const printedElsewhere = trimmed !== '' && found.length > assets.length
 
   return (
     <aside className={railFrameClass()}>
@@ -92,14 +63,14 @@ export function GraphicLibrary() {
           {PLACEMENT_COPY.graphicsApply({ touch })}
         </p>
       )}
-      {added && addedStillSelected ? (
+      {message ? (
         <p className="font-body text-sm text-flv-ink" role="status">
-          {added.message}
+          {message}
         </p>
       ) : null}
-      {decodeError ? (
+      {error ? (
         <p className="font-body text-sm text-flv-accent" role="status">
-          {decodeError}
+          {error}
         </p>
       ) : null}
       <label className="sr-only" htmlFor={searchId}>
@@ -114,6 +85,7 @@ export function GraphicLibrary() {
         spellCheck={false}
         onChange={(event) => {
           setQuery(event.target.value)
+          setShown(PHONE_PAGE)
         }}
         className="min-h-11 w-full border border-flv-line bg-flv-paper px-3 font-body text-sm text-flv-ink placeholder:text-flv-muted focus:border-flv-accent"
       />
@@ -125,6 +97,7 @@ export function GraphicLibrary() {
             aria-pressed={category === chip.id}
             onClick={() => {
               setCategory(chip.id)
+              setShown(PHONE_PAGE)
             }}
             className={cn('min-h-11 shrink-0 rounded-full border px-3 whitespace-nowrap', chromeTextClass(), {
               'border-flv-accent text-flv-accent': category === chip.id,
@@ -138,6 +111,11 @@ export function GraphicLibrary() {
       <p className="sr-only" role="status" aria-live="polite">
         {assets.length === 1 ? '1 graphic' : `${assets.length} graphics`}
       </p>
+      {printedElsewhere ? (
+        <p role="status" data-printed-elsewhere className="rounded-lg bg-flv-soft px-3 py-2 font-body text-sm text-flv-ink">
+          Printed pockets, buttons and zips are in Sewing pattern &amp; pockets.
+        </p>
+      ) : null}
       {assets.length === 0 ? (
         <div className="flex flex-col items-start gap-2 border border-dashed border-flv-line p-3">
           <p className={chromeMutedClass()}>
@@ -155,86 +133,28 @@ export function GraphicLibrary() {
           </button>
         </div>
       ) : (
-        <ul ref={listRef} aria-label="Graphics library" className="grid max-h-[min(30rem,60vh)] grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 overflow-y-auto pr-1">
-          {assets.map((asset) => (
-            <li key={asset.id}>
-              <button
-                type="button"
-                data-tip={asset.tags.length > 0 ? `${asset.label}: ${asset.tags.join(', ')}` : asset.label}
-                draggable
-                data-graphic-tile={asset.id}
-                onDragStart={(event) => {
-                  startGraphicDrag({ dataTransfer: event.dataTransfer, src: asset.src })
-                }}
-                // HTML5 drag never starts from a finger: hold the tile, then
-                // drag it onto a panel or the cloth (`armTouchGraphicDrag`).
-                onPointerDown={(event) => {
-                  if (event.pointerType !== 'touch' || !event.isPrimary) {
-                    return
-                  }
-
-                  const tile = event.currentTarget
-                  // The browser's own long-press drag would cancel this one.
-                  tile.draggable = false
-                  cancelTouchDrag.current?.()
-                  cancelTouchDrag.current = armTouchGraphicDrag({
-                    pointerId: event.pointerId,
-                    clientX: event.clientX,
-                    clientY: event.clientY,
-                    src: asset.src,
-                    onEnd: () => {
-                      tile.draggable = true
-                      cancelTouchDrag.current = null
-                    },
-                  })
-                }}
-                onContextMenu={(event) => {
-                  if (touchGraphicDragActive()) {
-                    event.preventDefault()
-                  }
-                }}
-                onClick={() => {
-                  setDecodeError(null)
-                  addGraphic({ src: asset.src })
-                  const layerId = useEditorStore.getState().selectedLayerId
-                  setAdded(
-                    layerId
-                      ? {
-                          layerId,
-                          message: `${asset.label} added to the ${panelLabel}. Drag it on the garment to move it, or resize it under Selected item.`,
-                        }
-                      : null,
-                  )
-                  void decodeLayerImage({ src: asset.src }).then((buffer) => {
-                    if (!buffer) {
-                      setDecodeError(
-                        `${asset.label} could not load onto the cloth. Try another mark.`,
-                      )
-                    }
-                  })
-                }}
-                className="flex min-h-24 w-full flex-col items-center justify-center gap-2 border border-flv-line bg-flv-paper p-2 select-none [-webkit-touch-callout:none] hover:border-flv-accent"
-              >
-                <img
-                  src={asset.src}
-                  alt=""
-                  width={96}
-                  height={56}
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
-                  className="h-14 w-full object-contain"
-                />
-                <span className="text-center font-body text-xs leading-tight font-medium text-flv-ink">
-                  {asset.label}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* One scroll on a phone, the page of tools, with a gutter each side a thumb can scroll by;
+              beside the garment the library keeps its own, so what follows stays in sight. */}
+          <GraphicTiles
+            label="Graphics library"
+            assets={page}
+            onAdd={add}
+            className="grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] px-7 lg:max-h-[min(30rem,60vh)] lg:grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] lg:overflow-y-auto lg:pr-1 lg:pl-0"
+          />
+          {page.length < assets.length ? (
+            <button
+              type="button"
+              onClick={() => setShown((count) => count + PHONE_PAGE)}
+              className={cn('mx-7 min-h-11 rounded-lg border border-flv-line px-3 text-flv-ink hover:border-flv-accent hover:text-flv-accent', chromeTextClass())}
+            >
+              Show more graphics ({assets.length - page.length} left)
+            </button>
+          ) : null}
+        </>
       )}
-      {/* A whole side in one click (writer W): the selected graphic, or stripes
-          or a check. After the graphics, which are what this tab is for. */}
+      {/* The selected graphic over a whole side in one click (writer W). After
+          the graphics, which are what this tab is for. */}
       <ToolSuspense>
         <SectionFill />
       </ToolSuspense>
