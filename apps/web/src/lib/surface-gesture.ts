@@ -155,20 +155,3 @@ export function placementMissNote({ miss, touch }: { miss: PlacementMiss; touch:
     ? `That turned the garment, so the text was not placed. ${verb} without moving to place it.`
     : `That was held, so the text was not placed. ${verb} and let go to place it.`
 }
-
-/**
- * Shown on the stage and under the text buttons while Tap to place is on:
- * it used to explain itself only in a hover tooltip, which a phone never
- * shows (client clip 3, 11 Dec).
- */
-export function placeTextPrompt({ touch, hasWord, miss = null }: { touch: boolean; hasWord: boolean; /** The last press placed nothing, and why. */ miss?: PlacementMiss | null }) {
-  const verb = touch ? 'tap' : 'click'
-
-  if (hasWord && miss) {
-    return placementMissNote({ miss, touch })
-  }
-
-  return hasWord
-    ? `${touch ? 'Tap' : 'Click'} the garment where the text goes.`
-    : `Type your text, then ${verb} the garment where it goes.`
-}

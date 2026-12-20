@@ -3,6 +3,7 @@ import { useEffect, useId } from 'react'
 import { useEditorStore } from '../../../lib/editor-store'
 import { useFitViewStore } from '../../../lib/fit-view-store'
 import { chromeKickerClass } from '../../../lib/studio-chrome'
+import { PrintedGraphics } from '../PrintedGraphics'
 import { EditPatternPieces } from '../../pattern/EditPatternPieces'
 import { toolPanel } from '../../ui/ToolBoundary'
 
@@ -13,8 +14,8 @@ const PatternTrimsPanel = import.meta.env.VITE_FLP_TRIMS === 'true' ? toolPanel(
 
 /**
  * Sewing pattern & pockets (advanced; its tool is `trims`): real pockets
- * and buttons first, usable on every design, then the garment's pattern
- * pieces, closed until asked for. `create.tsx` puts the "Advanced" header
+ * and buttons first, usable on every design, then the same as flat prints
+ * (`PrintedGraphics`), then the garment's pattern pieces, closed until asked for. `create.tsx` puts the "Advanced" header
  * above.
  *
  * Owned by the Garment step session; `create.tsx` only mounts it.
@@ -34,12 +35,9 @@ export default function SewingStepPanel() {
         </h2>
         {patterned ? PatternTrimsPanel ? <PatternTrimsPanel /> : null : TrimsPanel ? <TrimsPanel /> : null}
       </section>
-      {/*
-        MOUNT POINT: "Printed 2D" (pockets and buttons as flat artwork).
-        Empty on purpose; the session that builds the group renders it inside
-        this element, which stays between Real 3D and the pattern pieces.
-      */}
-      <div data-trim-group="printed-2d" className="contents" />
+      <div data-trim-group="printed-2d" className="contents">
+        <PrintedGraphics />
+      </div>
       <EditPatternPieces />
     </div>
   )

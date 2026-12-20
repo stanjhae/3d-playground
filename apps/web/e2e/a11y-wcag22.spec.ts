@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { A11Y_VIEWPORTS, publishTee, walkFocus, wcagViolations } from './a11y'
+import { A11Y_VIEWPORTS, publishTee, tabTo, walkFocus, wcagViolations } from './a11y'
 import { openPatternPieces } from './garment-step'
 import { chooseTool, createTee, deleteAccounts, expectSaved, materialsTab, newEmail, openPanel, signIn } from './helpers'
 
@@ -127,6 +127,8 @@ for (const viewport of A11Y_VIEWPORTS) {
       await expectSaved({ page })
       await scan('selection bar, one item')
 
+      // One box, one word: a second is asked for.
+      await page.getByRole('button', { name: 'Another word', exact: true }).click()
       await type.fill('TWO')
       await type.press('Enter')
       await expectSaved({ page })
@@ -222,3 +224,46 @@ for (const viewport of A11Y_VIEWPORTS) {
     })
   })
 }
+
+// CI, 20 Dec: scanned just after a figure was picked, while its save was still
+// on its way, the phone's publish strip scrolled with both its buttons
+// disabled, so it held nothing to focus. Offline it stays that way.
+test('the phone’s publish strip can be reached and scrolled by keyboard while a save is under way', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 375, height: 812 })
+  const email = newEmail({ label: 'a11y-publish-strip' })
+  emails.push(email)
+  await signIn({ page, email })
+  await createTee({ page })
+  await expectSaved({ page })
+  const designId = new URL(page.url()).searchParams.get('cloud')!
+  await page.goto(`/create?cloud=${designId}&step=preview`)
+  await expectSaved({ page })
+  const strip = page.locator('[data-studio-part="publish"]')
+  await expect(strip.getByRole('button', { name: 'Save privately' })).toBeEnabled()
+
+  // Every save waits until the checks are done.
+  let letGo = () => {}
+  const held = new Promise<void>((resolve) => {
+    letGo = resolve
+  })
+  await page.route('**/api/flp/designs**', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await held
+    }
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Tall · Male', exact: true }).click()
+  await expect(strip.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  await expect(strip.getByRole('button', { name: 'Publish…' })).toBeDisabled()
+  expect(await strip.evaluate((node) => node.scrollHeight - node.clientHeight), 'the strip scrolls').toBeGreaterThan(0)
+  expect(await wcagViolations({ page, name: 'publish strip, saving' })).toEqual([])
+
+  await tabTo({ page, target: strip })
+  await page.keyboard.press('End')
+  await expect.poll(() => strip.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+
+  letGo()
+  await expect(strip.getByRole('button', { name: 'Save privately' })).toBeEnabled({ timeout: 20_000 })
+})
