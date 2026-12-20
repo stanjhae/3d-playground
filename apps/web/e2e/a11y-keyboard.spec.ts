@@ -46,6 +46,24 @@ async function signInByKeyboard({ page, email }: { page: Page; email: string }) 
 /** The studio's live region, where keys say what they did. */
 const said = ({ page, text }: { page: Page; text: string | RegExp }) => page.getByRole('status').filter({ hasText: text })
 
+/**
+ * Presses that count as one quick burst, however slow the machine is. Presses
+ * less than `NUDGE_MERGE_MS` (800 ms) apart are one undo step, and a busy
+ * machine can take longer than that between two: the page's `Date.now` holds
+ * still until the burst ends. The window itself is `editor-keyboard.test.ts`'s.
+ */
+async function inOneBurst({ page, presses }: { page: Page; presses: () => Promise<void> }) {
+  await page.evaluate(() => {
+    const at = Date.now()
+    Date.now = () => at
+  })
+  await presses()
+  // Running again (`new Date` was never held).
+  await page.evaluate(() => {
+    Date.now = () => new Date().getTime()
+  })
+}
+
 test('sign in, make a tee, place, move and resize a word, colour it, publish and vote: keyboard only', async ({ page, browser }) => {
   test.setTimeout(300_000)
   const email = newEmail({ label: 'keys-journey' })
@@ -79,16 +97,26 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
   // which keeps the word picked, then arrows move it.
   await tabTo({ page, target: page.locator('canvas[aria-label^="Design panel Front"]') })
   await expect(page.locator('canvas[aria-label^="Design panel Front"]')).toHaveAccessibleDescription(/On the front: “KEYS”\./)
-  for (let press = 0; press < 3; press += 1) {
-    await page.keyboard.press('ArrowRight')
-  }
+  await inOneBurst({
+    page,
+    presses: async () => {
+      for (let press = 0; press < 3; press += 1) {
+        await page.keyboard.press('ArrowRight')
+      }
+    },
+  })
   await expect.poll(async () => Number(await x.inputValue())).toBeCloseTo(startX + 3, 0)
   const y = Math.round(Number(await page.getByLabel('Position Y, percent of panel').inputValue()))
   await expect(said({ page, text: `KEYS: position X ${Math.round(startX + 3)}%, Y ${y}%.` })).toBeAttached()
 
   // ⌘/Ctrl + arrow resizes; Shift goes in fives.
-  await page.keyboard.press('ControlOrMeta+ArrowUp')
-  await page.keyboard.press('ControlOrMeta+Shift+ArrowUp')
+  await inOneBurst({
+    page,
+    presses: async () => {
+      await page.keyboard.press('ControlOrMeta+ArrowUp')
+      await page.keyboard.press('ControlOrMeta+Shift+ArrowUp')
+    },
+  })
   await expect.poll(async () => Number(await size.inputValue())).toBeCloseTo(startSize + 6, 0)
   await expect(said({ page, text: /^KEYS: width \d+%, height \d+%\.$/ })).toBeAttached()
   await expectSaved({ page })
