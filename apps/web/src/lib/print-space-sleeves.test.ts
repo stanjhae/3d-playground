@@ -3,7 +3,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { Matrix4, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { SLEEVES_FROM_BODY_SINCE, capTop, fitLine, sleeveFromBody, sleevesFollowBody } from '../../scripts/print-space-rules.mjs'
+import { SLEEVES_FROM_BODY_SINCE, capTop, fitLine, hoodShifts, sleeveFromBody, sleevesFollowBody } from '../../scripts/print-space-rules.mjs'
 import type { PanelId } from './design-document'
 import { PRINT_SPACES } from './print-space.gen'
 import { panelPrintSpace } from './print-space'
@@ -116,6 +116,7 @@ const SHIPPED_TABLES: Record<string, string> = {
   '/models/slip.glb': '8334d7a8ccf628f0',
   '/models/slip-v2.glb': '7926ce9f995a7caf',
   '/models/coat.glb': '2b6822704a91a0ca',
+  '/models/coat-v2.glb': '43b98daf71a721f3',
   '/models/overall.glb': '307b2446943a8986',
   '/models/overall-v2.glb': '0718a70e63d1941f',
   '/models/garment-print.glb': 'd1ba8bb641b881a8',
@@ -195,11 +196,14 @@ describe('sleeves phased from the body (zip jacket @2)', () => {
   })
 
   test('only from the version named, per template: every table shipped before keeps its phase', () => {
-    expect(SLEEVES_FROM_BODY_SINCE).toEqual({ coat: 2 })
+    expect(SLEEVES_FROM_BODY_SINCE).toMatchObject({ coat: 2 })
     expect(sleevesFollowBody({ templateId: 'coat', version: 2 })).toBe(true)
     expect(sleevesFollowBody({ templateId: 'coat', version: 3 })).toBe(true)
     expect(sleevesFollowBody({ templateId: 'coat', version: 1 })).toBe(false)
-    for (const templateId of ['tee-crew-short', 'hoodie', 'mixed', 'suit', 'tailored', 'bomber', 'trucker']) {
+    for (const [templateId, version] of Object.entries(SLEEVES_FROM_BODY_SINCE)) {
+      expect(sleevesFollowBody({ templateId, version: version - 1 }), templateId).toBe(false)
+    }
+    for (const templateId of ['tee-crew-short', 'bomber', 'trucker']) {
       expect(sleevesFollowBody({ templateId, version: 99 }), templateId).toBe(false)
     }
   })
@@ -242,6 +246,30 @@ describe('sleeves phased from the body (zip jacket @2)', () => {
       expect(Math.min(...before[sleeve]!), sleeve).toBeGreaterThan(0.08)
     }
   }, 30_000)
+
+  // A sleeve's rows run square to the arm, so where it hangs forward or out they leave the body's, most at the underarm.
+  const OTHERS = Object.entries(SLEEVES_FROM_BODY_SINCE).filter(([id]) => id !== 'coat')
+
+  test.each(OTHERS)('on the %s @%i each sleeve meets the body at the top of the shoulder, and drifts no more than 4.5 cm by the underarm', async (id, version) => {
+    const match = await shoulderMatch({ id, version })
+    for (const [sleeve, { sleeve: at, body }] of Object.entries(match)) {
+      expect(Math.abs(at[0] - body[0]), `${sleeve} across`).toBeLessThan(0.015)
+      expect(Math.abs(at[1] - body[1]), `${sleeve} up`).toBeLessThan(0.015)
+    }
+    const [now, before] = [await seamOffsets({ id, version }), await seamOffsets({ id, version: version - 1 })]
+    for (const sleeve of ['left', 'right']) {
+      expect(now[sleeve]!.length, sleeve).toBeGreaterThan(20)
+      expect(Math.max(...now[sleeve]!), sleeve).toBeLessThan(0.045)
+      // The version before measured each sleeve from its own middle: further out, or (the suit) by luck within 1.5 cm too.
+      expect(Math.max(...now[sleeve]!), sleeve).toBeLessThan(Math.max(0.015, ...before[sleeve]!))
+    }
+  }, 30_000)
+
+  test('a hood’s halves meet at the centre back: each row is shifted so its seam reads across 0', () => {
+    const shifts = hoodShifts({ seams: [[], [0.1, 0.12], [], [], [-0.2]] })
+    expect(shifts.map((value) => Number(value.toFixed(4)))).toEqual([-0.11, -0.11, -0.11, 0.2, 0.2])
+    expect(hoodShifts({ seams: [[], []] })).toEqual([0, 0])
+  })
 
   test('on the zip jacket @1, kept as it was, they don\'t: its sleeves are measured from their own middles', async () => {
     const match = await shoulderMatch({ id: 'coat', version: 1 })

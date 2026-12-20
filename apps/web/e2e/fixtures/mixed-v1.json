@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 2,
+  "template": {
+    "id": "mixed",
+    "version": 1
+  },
+  "base": {
+    "kind": "stripes",
+    "colors": [
+      "#f2c230",
+      "#1f3a8a"
+    ],
+    "period": 0.08,
+    "angle": 0
+  },
+  "panels": {
+    "front": {
+      "layers": [
+        {
+          "id": "word-front",
+          "kind": "text",
+          "content": "ONE",
+          "face": "display",
+          "color": "#c0392b",
+          "visible": true,
+          "opacity": 1,
+          "x": 0.5,
+          "y": 0.6,
+          "scale": 0.2,
+          "rotation": 0
+        }
+      ]
+    },
+    "back": {
+      "layers": []
+    },
+    "left": {
+      "layers": [
+        {
+          "id": "fill-left",
+          "kind": "fill",
+          "visible": true,
+          "opacity": 1,
+          "source": {
+            "pattern": "stripes",
+            "colors": [
+              "#c0392b",
+              "#f3efe6"
+            ]
+          },
+          "tile": 0.2,
+          "rotation": 0
+        }
+      ]
+    },
+    "right": {
+      "layers": []
+    }
+  },
+  "background": {
+    "id": "black"
+  }
+}
