@@ -81,17 +81,12 @@ describe('dark theme', () => {
 
   it('gives the light islands the light theme, value for value', () => {
     for (const [name, value] of Object.entries(island)) {
-      if (name === '--text-color-flv-paper') {
-        expect(value).toBe(light['--color-flv-paper'])
-        continue
-      }
-
       expect(light[name], name).toBe(value)
     }
 
     // Every colour the dark theme changes is put back on the islands.
     for (const name of Object.keys(dark)) {
-      if (name.startsWith('--color-flv-') || name.startsWith('--background-color-')) {
+      if (name.startsWith('--color-flv-') || name.startsWith('--background-color-') || name.startsWith('--text-color-')) {
         expect(island, name).toHaveProperty(name)
       }
     }

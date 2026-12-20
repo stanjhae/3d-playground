@@ -98,7 +98,8 @@ export function DesignTile({
               <Link
                 to="/u/$handle"
                 params={{ handle: design.ownerHandle }}
-                className="text-flv-ink underline-offset-2 hover:text-flv-accent hover:underline"
+                // Underlined in dark, where ink and the muted words around it are too close to tell a link by colour (WCAG 1.4.1).
+                className="text-flv-ink underline-offset-2 hover:text-flv-accent hover:underline dark:underline"
               >
                 {name}
               </Link>
