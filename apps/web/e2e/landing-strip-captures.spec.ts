@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
 import { LANDING_COPY } from '../src/lib/landing-copy'
+import { createGarment } from './blank-design'
+import { openPatternPieces } from './garment-step'
 import { chooseTool, deleteAccounts, expectSaved, focusSide, graphicTile, materialsTab, newEmail, openPanel, panelCanvas, showPanels, signIn } from './helpers'
 
 /**
@@ -81,11 +83,9 @@ async function bake({ page, id, target, zoom = 1, settle = 2_500 }: { page: Page
 
 const baked: string[] = []
 
-/** A new, signed-in tee design, on its Design step, the 3D view facing front. */
+/** A new, signed-in tee design, open in the studio, the 3D view facing front. */
 async function newTee({ page }: { page: Page }) {
-  await page.goto('/studio?new=true')
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+/)
+  await createGarment({ page, garment: 'tee' })
   await expect(scene(page)).toBeVisible({ timeout: 60_000 })
   await store({ page, action: 'setCameraPreset', args: { cameraPreset: 'front' } })
   await page.waitForTimeout(1_500)
@@ -109,10 +109,8 @@ test('bake the studio strip', async ({ page }) => {
 
     // Garments: the new-design gallery.
     await page.goto('/studio?new=true')
-    const gallery = page.getByRole('radiogroup', { name: 'Garment' })
-    await gallery.getByRole('radio', { name: 'Hoodie', exact: true }).click()
     // Centred on the coloured jackets, with their neighbours round them.
-    await bake({ page, id: 'garments', target: gallery.getByRole('radio', { name: 'Bomber jacket', exact: true }), zoom: 0.45 })
+    await bake({ page, id: 'garments', target: page.locator('[data-garment-tile="bomber"]'), zoom: 0.45 })
 
     // Colour, fabric, pattern: one tee, three looks, each seen up close.
     await newTee({ page })
@@ -173,13 +171,7 @@ test('bake the studio strip', async ({ page }) => {
 
     // Shaping by points: the pattern editor's pieces and their points.
     await expectSaved({ page })
-    const url = new URL(page.url())
-    url.searchParams.set('step', 'select')
-    await page.goto(url.toString())
-    await expectSaved({ page })
-    await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-    const editor = page.getByTestId('pattern-editor')
-    await expect(editor).toBeVisible()
+    const editor = await openPatternPieces({ page })
     await editor.getByRole('button', { name: 'Expand' }).click()
     await expect(editor).toHaveAttribute('data-expanded', 'true')
     await editor.locator('[data-point="front:neckC"]').focus()

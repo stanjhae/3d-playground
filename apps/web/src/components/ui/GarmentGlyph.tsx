@@ -136,28 +136,3 @@ export function FormGlyph({
   )
 }
 
-
-/** Outline glyphs for pieces not built yet. */
-export function PlannedGlyph({ id }: { id: string }) {
-  if (id === 'cap') {
-    return (
-      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-        <path d="M10 30 Q10 14 24 14 Q38 14 38 30 Z M8 30 L44 30 L44 34 L8 34 Z" />
-      </svg>
-    )
-  }
-
-  if (id === 'tote') {
-    return (
-      <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-        <path d="M12 18 L36 18 L38 42 L10 42 Z M18 18 Q18 8 24 8 Q30 8 30 18 L27 18 Q27 11 24 11 Q21 11 21 18 Z" />
-      </svg>
-    )
-  }
-
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden className="h-12 w-12 fill-current">
-      <path d="M11 32 Q11 12 24 12 Q37 12 37 32 Z M9 32 L39 32 L39 38 L9 38 Z" />
-    </svg>
-  )
-}

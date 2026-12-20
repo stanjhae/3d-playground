@@ -1,6 +1,8 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { confirmBlankPublish, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp, createTee } from './helpers'
+import { createGarment } from './blank-design'
+import { openPatternPieces } from './garment-step'
+import { chooseTool, confirmBlankPublish, createTee, deleteAccounts, expectNoCspViolations, expectSaved, newEmail, signIn, watchCsp } from './helpers'
 
 /**
  * Pattern, Workflow 1: turn it on, reshape a piece, open a slit, cut a hole, see it drape and save, publish it
@@ -39,12 +41,7 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   await expectSaved({ page })
 
   // On: the editor replaces the shape sliders, and the tee drapes.
-  // The switch follows the document, which turns once the template's pattern loads.
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  const editor = page.getByTestId('pattern-editor')
-  await expect(editor).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).toBeChecked()
-  await expect(page.getByTestId('shape-rail')).toHaveCount(0)
+  const editor = await openPatternPieces({ page })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
 
   // Expanded, the pieces fill most of the screen: the tools scroll beside
@@ -144,6 +141,7 @@ test('reshape the pattern, slit it, cut a hole in it, drape it, publish it, and 
   // A reload loads the stored drape: nothing is simulated.
   await page.goto(`/create?cloud=${designId}&step=select`)
   await expectSaved({ page })
+  await openPatternPieces({ page })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await expect(drapeState(page)).toHaveAttribute('data-runs', '0')
 })
@@ -166,8 +164,7 @@ test('an AI suggestion is previewed, then applied as one undoable edit', async (
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
+  await openPatternPieces({ page })
   await expectSaved({ page })
   await expect.poll(async () => (await savedPattern({ page })).pattern !== null).toBe(true)
 
@@ -206,9 +203,7 @@ test('a typed edge length moves its end point, re-drapes and saves; quick edits 
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  const editor = page.getByTestId('pattern-editor')
-  await expect(editor).toBeVisible({ timeout: 30_000 })
+  const editor = await openPatternPieces({ page })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   // At rest a quick edit reads as no change, in millimetres.
   await expect(page.locator('[data-quick-value]').first()).toHaveText('+0 mm')
@@ -241,8 +236,7 @@ test('picking a fabric re-drapes the pattern in it and saves it on the pieces', 
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
+  await openPatternPieces({ page })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await expectSaved({ page })
   const runs = Number(await drapeState(page).getAttribute('data-runs'))
@@ -269,18 +263,14 @@ test('trousers start as shorts from a length preset, which drapes and saves', as
   const email = newEmail({ label: 'shorts' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: /^Trousers/ }).click()
-  await page.getByRole('button', { name: 'Create a pair of trousers' }).click()
+  await createGarment({ page, garment: 'trousers' })
   await expectSaved({ page })
 
   const url = new URL(page.url())
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  const editor = page.getByTestId('pattern-editor')
-  await expect(editor).toBeVisible({ timeout: 30_000 })
+  const editor = await openPatternPieces({ page })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
 
   await editor.getByRole('group', { name: 'Start from' }).getByRole('button', { name: 'Shorts' }).click()
@@ -293,86 +283,38 @@ test('trousers start as shorts from a length preset, which drapes and saves', as
   expect(front.outline.find((point) => point.id === 'waistR')!.y).toBe(420)
 })
 
-test('start from a sketch creates the design on the garment Claude picked, with its pattern, in the pattern editor', async ({ page }) => {
-  test.setTimeout(180_000)
-  const email = newEmail({ label: 'pattern-start' })
-  emails.push(email)
-  // Claude is mocked here: nothing goes to Anthropic.
-  let asked: { prompt?: string } = {}
-  await page.route('**/api/flp/ai/start', async (route) => {
-    asked = route.request().postDataJSON()
-    await route.fulfill({
-      json: { garmentId: 'dress', template: { id: 'dress', version: 1 }, preset: null, ops: [{ op: 'flare', mm: 80 }], notes: 'Started from the dress with a fuller skirt.' },
-    })
-  })
-
-  await signIn({ page, email })
-  await page.getByTestId('start-from-sketch-open').click()
-  const start = page.getByTestId('start-from-sketch')
-  await start.getByLabel('Describe it (optional)').fill('A dress with a fuller skirt')
-  await start.getByRole('button', { name: 'Start' }).click()
-
-  // A new design on the dress, opened where the pattern editor is.
-  await expect(page).toHaveURL(/\/create\?.*cloud=[0-9a-f-]{36}/, { timeout: 30_000 })
-  expect(new URL(page.url()).searchParams.get('step')).toBe('select')
-  await expectSaved({ page })
-  await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
-  expect(asked.prompt).toBe('A dress with a fuller skirt')
-
-  // Saved with the dress's pattern, the skirt flared by the suggestion.
-  const saved = (await savedPattern({ page })).pattern as {
-    basis: { templateId: string }
-    pieces: Array<{ id: string; outline: Array<{ id: string; x: number }> }>
-  }
-  expect(saved.basis.templateId).toBe('dress')
-  const skirt = saved.pieces.find((piece) => piece.id === 'skirtFront')!
-  expect(skirt).toBeDefined()
-  await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-  await test.info().attach('started from a sketch', { body: await page.screenshot(), contentType: 'image/png' })
-})
-
-test('the gown has no Pattern switch, and the coat says it is simplified before rebuilding', async ({ page, context }) => {
+test('the gown has no pattern pieces to edit, and the coat says they are simplified before rebuilding', async ({ page, context }) => {
   test.setTimeout(180_000)
   const violations = await watchCsp({ context })
   const email = newEmail({ label: 'pattern-fit' })
   emails.push(email)
   await signIn({ page, email })
+  const pieces = page.getByTestId('edit-pattern-pieces')
 
-  const open = async ({ label, button }: { label: RegExp; button: string }) => {
-    if (new URL(page.url()).pathname === '/create') {
-      await page.getByRole('link', { name: 'Back to My Studio' }).click()
-    }
-
-    await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-    await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: label }).click({ timeout: 20_000 })
-    await page.getByRole('button', { name: button }).click({ timeout: 20_000 })
-    await expectSaved({ page })
-    const url = new URL(page.url())
-    url.searchParams.set('step', 'select')
-    await page.goto(url.toString())
-    await expectSaved({ page })
-  }
-
-  // The gown's pieces sew an A-line, not its own halter column: no switch, and its sliders stay.
-  await open({ label: /^Gown/, button: 'Create a gown' })
+  // The gown's pieces sew an A-line, not its own halter column: nothing to open, and its sliders stay.
+  await createGarment({ page, garment: 'gown' })
   await expect(page.getByTestId('shape-rail')).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).toHaveCount(0)
+  await chooseTool({ page, tool: 'Sewing pattern & pockets' })
+  await expect(pieces).toContainText('This garment has no pattern pieces to edit yet.')
+  await expect(pieces.getByRole('button')).toHaveCount(0)
 
-  // The coat's pieces are simpler than its model: it says so, and asks first.
-  await open({ label: /^Zip jacket/, button: 'Create a zip jacket' })
-  await expect(page.getByTestId('pattern-simplified')).toContainText('simplified')
-  // It asks in the studio's own dialog (MVP pass, 8 Dec), not the browser's.
-  const ask = page.getByRole('dialog', { name: 'Turn Pattern on?' })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  // The coat's pieces are simpler than its model: it says so, and asks first, in the studio's own dialog.
+  await createGarment({ page, garment: 'coat' })
+  await chooseTool({ page, tool: 'Sewing pattern & pockets' })
+  const open = pieces.getByRole('button', { name: 'Edit pattern pieces' })
+  const ask = page.getByRole('dialog', { name: 'Edit the pattern pieces?' })
+  await open.click()
   await expect(ask).toContainText('simplified pieces')
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toHaveCount(0)
-  await expect(page.getByRole('switch', { name: 'Pattern', exact: true })).not.toBeChecked()
   await expect(page.getByTestId('pattern-editor')).toHaveCount(0)
 
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
-  await ask.getByRole('button', { name: 'Turn it on' }).click()
-  await expect(page.getByTestId('pattern-editor')).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByTestId('pattern-simplified')).toHaveCount(0)
+  await openPatternPieces({ page })
+
+  // Its usual shape comes back from here, once confirmed.
+  await pieces.getByRole('button', { name: 'Go back to the usual shape' }).click()
+  await page.getByRole('dialog', { name: 'Go back to the usual shape?' }).getByRole('button', { name: 'Go back' }).click()
+  await expect(page.getByTestId('pattern-editor')).toHaveCount(0)
+  await expect(pieces.getByRole('button', { name: 'Go back to the usual shape' })).toHaveCount(0)
   expectNoCspViolations({ violations })
 })

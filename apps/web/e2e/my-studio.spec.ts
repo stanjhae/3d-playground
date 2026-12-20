@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, createTee } from './helpers'
+import { createGarment } from './blank-design'
+import { createTee, deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn } from './helpers'
 
 /** My Studio cards: pictures, search, sort and copies (P3). */
 
@@ -10,41 +11,16 @@ test.afterAll(async () => {
   await deleteAccounts({ emails })
 })
 
-test('a retried example after a lost response makes one design, not two', async ({ page }) => {
-  const email = newEmail({ label: 'example-retry' })
-  emails.push(email)
-  await signIn({ page, email })
-
-  // The first create reaches the server, but its answer never arrives.
-  let lost = false
-  await page.route('**/api/flp/designs', async (route) => {
-    if (route.request().method() === 'POST' && !lost) {
-      lost = true
-      await route.fetch()
-      await route.abort('connectionreset')
-      return
-    }
-    await route.continue()
-  })
-
-  const example = page.getByRole('button', { name: 'Start from an example' })
-  await example.click()
-  await expect(page.getByRole('status').filter({ hasText: 'The example could not open' })).toBeVisible()
-  await example.click()
-  await expect(page).toHaveURL(/\/create\?/)
-  await expectSaved({ page })
-
-  await page.goto('/studio')
-  await expect(page.getByRole('link', { name: 'Example design' })).toHaveCount(1)
-})
-
 test('cards show the design, and can be searched, sorted and copied', async ({ page }) => {
   test.setTimeout(120_000)
   const email = newEmail({ label: 'studio-list' })
   emails.push(email)
   await signIn({ page, email })
 
-  await page.getByRole('button', { name: 'Start from an example' }).click()
+  await createTee({ page })
+  const title = page.getByRole('textbox', { name: 'Design name' })
+  await title.fill('Example design')
+  await title.press('Enter')
   await expectSaved({ page })
   await page.goto('/studio')
 
@@ -99,8 +75,7 @@ test('the list filters by clothing and status, shows a list view, and remembers 
   await createTee({ page })
   await expectSaved({ page })
   await page.goto('/studio')
-  await page.getByRole('main').getByRole('combobox', { name: 'Garment', exact: true }).selectOption('hoodie')
-  await page.getByRole('button', { name: 'Create a hoodie' }).click()
+  await createGarment({ page, garment: 'hoodie' })
   await expectSaved({ page })
 
   // Loading shows card-shaped placeholders, then the cards.

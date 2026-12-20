@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Pattern import (2D-to-3D Phase C): in Pattern build, import a skirt from
@@ -51,7 +52,7 @@ test('import a DXF, confirm roles and seams, and drape it', async ({ page }) => 
   url.searchParams.set('step', 'select')
   await page.goto(url.toString())
   await expectSaved({ page })
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   const editor = page.getByTestId('pattern-editor')
   await expect(editor).toBeVisible({ timeout: 30_000 })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })

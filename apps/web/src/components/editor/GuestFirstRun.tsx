@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useState } from 'react'
 
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
-import { useGarmentAction } from '../../lib/garment-actions'
+import { useHasCut } from '../../lib/use-has-cut'
 import { getGarment } from '../../lib/garments'
 import { chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
 import { useTouchFirst } from '../../lib/viewport'
@@ -85,20 +85,19 @@ export function GuestFirstRun() {
 export const ADVANCED_SHAPE_LABEL = 'Change the shape (advanced)'
 
 /**
- * Sketch, Pattern and Cut folded away for a beginner (beginner audit, 10
+ * The Cut sliders folded away for a beginner (beginner audit, 10
  * Dec, P1-3): the garment step opened on pattern-making words just after the
  * landing said "no pattern-making". One press opens them, as they were.
  */
 export function AdvancedShape({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const bodyId = useId()
-  // Edit sketch or Pattern under the garment (`GarmentActions`): what they open is in here.
-  const asked = useGarmentAction((state) => state.pending !== null)
-  useEffect(() => {
-    if (asked) {
-      setOpen(true)
-    }
-  }, [asked])
+  const hasCut = useHasCut()
+
+  // A garment with no cut to change has nothing to fold away.
+  if (!hasCut) {
+    return null
+  }
 
   return (
     <div className="flex flex-col gap-3" data-advanced-shape>
@@ -111,7 +110,7 @@ export function AdvancedShape({ children }: { children: ReactNode }) {
       >
         <span className="flex flex-col gap-0.5">
           {ADVANCED_SHAPE_LABEL}
-          <span className={chromeMutedClass()}>Sketch a new outline, edit the pattern, or change the cut.</span>
+          <span className={chromeMutedClass()}>Change the garment’s length, sleeves or width.</span>
         </span>
         <ChevronDown aria-hidden className={cn('size-4 shrink-0 transition-transform', { 'rotate-180': open })} />
       </button>

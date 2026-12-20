@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
+import { createGarment } from './blank-design'
 import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
@@ -18,11 +19,8 @@ test.afterAll(async () => {
 const isThumbnailUpload = (response: { url: () => string; request: () => { method: () => string } }) =>
   /\/api\/flp\/designs\/[^/]+\/thumbnail$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST'
 
-async function editedDraft({ page, label, button }: { page: Page; label: RegExp; button: string }) {
-  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: label }).click({ timeout: 20_000 })
-  await page.getByRole('button', { name: button }).click({ timeout: 20_000 })
-  await expect(page).toHaveURL(/\/create\?cloud=/)
+async function editedDraft({ page, garment }: { page: Page; garment: string }) {
+  await createGarment({ page, garment })
   await expectSaved({ page })
   await expect(page.getByRole('img', { name: '3D preview' })).toBeAttached({ timeout: 30_000 })
 
@@ -56,11 +54,11 @@ test('an edited draft tee and dress show the garment in 3D on their cards', asyn
   emails.push(email)
   await signIn({ page, email })
 
-  await editedDraft({ page, label: /^Tee/, button: 'Create a T-shirt' })
+  await editedDraft({ page, garment: 'tee' })
   await page.getByRole('link', { name: 'Back to My Studio' }).click()
   await expectDraftCard({ page, name: /^Untitled (tee|T-shirt)/ })
 
-  await editedDraft({ page, label: /^Dress/, button: 'Create a dress' })
+  await editedDraft({ page, garment: 'dress' })
   await page.getByRole('link', { name: 'Back to My Studio' }).click()
   await expectDraftCard({ page, name: 'Untitled dress' })
 
@@ -69,9 +67,7 @@ test('an edited draft tee and dress show the garment in 3D on their cards', asyn
   await page.route('**/api/flp/designs/*/thumbnail', (route) =>
     route.request().method() === 'POST' ? route.abort('connectionreset') : route.continue(),
   )
-  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Create' }).click()
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: /^Tee/ }).click({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click({ timeout: 20_000 })
+  await createGarment({ page, garment: 'tee' })
   await expectSaved({ page })
   await page.getByRole('link', { name: 'Back to My Studio' }).click()
   const cards = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^Untitled (tee|T-shirt)/ }) })

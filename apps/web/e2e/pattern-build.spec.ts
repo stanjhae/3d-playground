@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { openPatternPieces } from './garment-step'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * Pattern build (2D-to-3D roadmap steps 2–4): in the Pattern editor, draw a
@@ -79,7 +80,7 @@ async function openPattern({ page, label }: { page: Page; label: string }) {
   await page.goto(url.toString())
   await expectSaved({ page })
 
-  await page.getByRole('switch', { name: 'Pattern', exact: true }).click()
+  await openPatternPieces({ page })
   const editor = page.getByTestId('pattern-editor')
   await expect(editor).toBeVisible({ timeout: 30_000 })
   await expect(drapeState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
@@ -182,7 +183,10 @@ test('draw a piece, sew it to the front with ease, drape it, place it on the bod
   await expect(place.locator('select[name="place-piece"]')).toHaveValue('piece1')
   const chip = page.getByTestId('pattern-place-chip')
   const arm = place.locator('[data-zone="arm-left"]')
-  await chip.scrollIntoViewIfNeeded()
+  // Both ends of the drag on screen before either is measured.
+  await arm.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await expect(chip).toBeInViewport({ ratio: 1 })
+  await expect(arm).toBeInViewport({ ratio: 1 })
   const from = (await chip.boundingBox())!
   const to = (await arm.boundingBox())!
   before = await runs(page)

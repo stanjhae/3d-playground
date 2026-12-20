@@ -1,13 +1,11 @@
-import { retryableLazy } from '../../lib/retryable-lazy'
-import { ToolSuspense } from '../ui/ToolBoundary'
-
 import { nextCreateStep } from '../../lib/create-steps'
 import { useEditorStore, usePatternAvailable, useShapeSpec } from '../../lib/editor-store'
 import { FLV_COPY } from '../../lib/flv-copy'
 import { garmentStructural } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
-import { PatternSwitch } from '../pattern/PatternSwitch'
+import { studioEntries } from '../../lib/studio-entries'
 import { ShapeRail } from './ShapeRail'
+import { openRailEntry } from './StudioRail'
 import {
   chromeKickerClass,
   choiceClass,
@@ -16,10 +14,10 @@ import {
   railFrameClass,
 } from '../../lib/studio-chrome'
 
-const PatternEditor = retryableLazy(() => import('../pattern/PatternEditor'))
-// "Draw a garment" (beta) is off unless VITE_FLP_SKETCH=true; the flag is read inline so the build drops the chunk when it's off.
-const SketchRailEntry = import.meta.env.VITE_FLP_SKETCH === 'true' ? retryableLazy(() => import('../sketch/SketchRailEntry')) : null
+/** Whether this build has the Sewing pattern & pockets entry. */
+const SEWING = studioEntries().some((entry) => entry.id === 'sewing')
 
+/** The Garment step's Cut: sliders for the garment's length, sleeves and width, and nothing else. */
 export function StructureRail() {
   const garmentId = useEditorStore((state) => state.garmentId)
   const structural = useEditorStore((state) => state.document.structural)
@@ -31,26 +29,33 @@ export function StructureRail() {
   const patternable = usePatternAvailable()
   const inPattern = useEditorStore((state) => Boolean(state.document.pattern))
 
-  // Pattern: the switch, then the pattern editor in place of the sliders.
-  if (patternable) {
+  // Sewn from its own pattern pieces, its shape is theirs: no sliders, and where to change it.
+  if (inPattern) {
     return (
-      <div className="flex flex-col gap-3">
-        {SketchRailEntry ? <ToolSuspense><SketchRailEntry /></ToolSuspense> : null}
-        <PatternSwitch />
-        {inPattern ? (
-          <ToolSuspense fallback={<p className={chromeMutedClass()}>Opening the pattern…</p>}>
-            <PatternEditor />
-          </ToolSuspense>
-        ) : shapeSpec ? (
-          <ShapeRail key={garmentId ?? ''} spec={shapeSpec} />
+      <aside className={railFrameClass()} data-testid="cut-in-pattern">
+        <p className={chromeKickerClass()}>{HOUSE_COPY.cut}</p>
+        <p className={chromeMutedClass()}>This design’s shape comes from its sewing pattern.</p>
+        {SEWING ? (
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center self-start font-body text-sm font-medium text-flv-ink underline underline-offset-4 hover:text-flv-accent"
+            onClick={() => openRailEntry({ id: 'sewing' })}
+          >
+            Open Sewing pattern &amp; pockets
+          </button>
         ) : null}
-      </div>
+      </aside>
     )
   }
 
   // A model with a shape map gets sliders in place of the crew/v, crop/long toggles.
   if (shapeSpec) {
     return <ShapeRail key={garmentId ?? ''} spec={shapeSpec} />
+  }
+
+  // A garment with pattern pieces but no sliders has no cut to change here.
+  if (fields.length === 0 && patternable) {
+    return null
   }
 
   if (fields.length === 0) {

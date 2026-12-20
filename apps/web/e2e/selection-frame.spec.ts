@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, fingers, newEmail, panelCanvas, showPanels, signIn, stageStill } from './helpers'
+import { chooseTool, createTee, deleteAccounts, expectSaved, fingers, newEmail, panelCanvas, showPanels, signIn, stageStill } from './helpers'
 
 /**
  * The selection frame, Word-style, on a flat side and on the 3D garment
@@ -150,7 +150,7 @@ async function start({ page, testInfo, label }: { page: Page; testInfo: TestInfo
   const email = newEmail({ label })
   emails.push(email)
   await signIn({ page, email })
-  await press({ testInfo, locator: page.getByRole('button', { name: 'Create a T-shirt' }) })
+  await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
 }
 

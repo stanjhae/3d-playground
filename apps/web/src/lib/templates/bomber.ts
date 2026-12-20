@@ -9,7 +9,7 @@ export const BOMBER_V1: TemplateManifest = {
   "geometry": {
     "kind": "glb",
     "file": "/models/bomber.glb",
-    "sha256": "52dc879dd74efbec08545eda3fe5bd6aa577ec8ed63d93daf697825852cf5d2a",
+    "sha256": "499aa4d5c2167f3c43005ffe70eca1b9bf53eb5ae20d2a7fac9895f1cfd8baab",
     "generator": "scripts/build-template.mjs (templates/bomber.pieces.json)",
     "bounds": {
       "min": [
@@ -29,7 +29,7 @@ export const BOMBER_V1: TemplateManifest = {
     "height": 2048
   },
   "material": {
-    "color": "#6f7556",
+    "color": "#ffffff",
     "roughness": 0.86,
     "metalness": 0
   },

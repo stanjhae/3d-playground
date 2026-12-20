@@ -12,7 +12,7 @@ import type { MaterialOverride } from '../../lib/design-schema'
 import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
 import { buildPatternScene, disposePatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
 import { withoutBands, withoutTrims } from '../../lib/pattern/trims'
-import { TRIMS } from '../../lib/studio-flags'
+import { STRAIN_MAP, TRIMS } from '../../lib/studio-flags'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
 import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from '../../lib/cloth/solver'
 import { useEditorStore } from '../../lib/editor-store'
@@ -24,6 +24,7 @@ import { PatternOverlays } from './PatternOverlays'
 import { PatternTrims, TrimWarmup } from './PatternTrims'
 import { usePatternLink } from '../../lib/pattern/pattern-link'
 import { usePatternTrimPick } from '../../lib/pattern/trim-resize-3d'
+import { usePatternTrimTools } from '../../lib/pattern/trim-tools-store'
 import { pieceAtVertex } from '../../lib/pattern/pattern-link-mesh'
 
 // Where a piece being placed starts its drape (pattern build); only with its flag on.
@@ -214,7 +215,10 @@ export default function PatternGarment({
   // Pattern mode's own views (strain map, the editor's link), in the studio only and never in a still.
   const clothRef = useRef<Group>(null)
   const capturing = useEditorStore((state) => state.capturingAngles)
-  const editing = useEditorStore((state) => picking && !capturing && state.createStep === 'select')
+  // Sewing pattern & pockets is open (its tool is `trims`): a picked pocket takes handles; with the pieces open, a tap picks a piece.
+  const sewing = useEditorStore((state) => picking && !capturing && state.createStep === 'design' && state.designTool === 'trims')
+  const sheetOpen = usePatternTrimTools((state) => state.sheet !== 'closed')
+  const editing = sewing && sheetOpen
   const studioView = picking && !capturing
   // A pocket or button picked in the Pattern editor takes corner handles on the drape, as on a ready-made garment.
   const trimPicked = usePatternTrimPick((state) => state.id !== null)
@@ -244,10 +248,10 @@ export default function PatternGarment({
       <group ref={clothRef} onClick={editing ? onTap : undefined}>
         <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
       </group>
-      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain linked={editing} /> : null}
+      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain={STRAIN_MAP} linked={editing} /> : null}
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} bands={bands} /> : null}
       {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
-      {TRIMS && trimmed && editing && trimPicked ? (
+      {TRIMS && trimmed && sewing && trimPicked ? (
         <ToolSuspense quiet>
           <PatternResizeHandles mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} />
         </ToolSuspense>
