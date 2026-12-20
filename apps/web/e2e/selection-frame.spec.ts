@@ -97,6 +97,51 @@ async function flatFrame({ page }: { page: Page }) {
   return { centre: at(frame.centre), corners: frame.corners.map(at), edges: frame.edges?.map(at) ?? null, rotate: at(frame.rotate) }
 }
 
+/**
+ * The word on screen leans as its frame does: the main axis of its dark
+ * pixels, read from a screenshot, against the line from the frame's
+ * top-left corner to its top-right. It leaned the other way (20 Dec).
+ */
+async function expectFrameOnWord({ page, testInfo, view }: { page: Page; testInfo: TestInfo; view: 'scene' | 'flat' }) {
+  const corners = view === 'flat' ? (await flatFrame({ page })).corners : await cornerMiddles({ page })
+  expect(corners).toHaveLength(4)
+  const [left, right] = [corners[0]!, corners[1]!]
+  const frame = (Math.atan2(right.y - left.y, right.x - left.x) * 180) / Math.PI
+  const xs = corners.map((at) => at.x)
+  const ys = corners.map((at) => at.y)
+  const clip = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) }
+  const shot = await page.screenshot({ clip, scale: 'css' })
+  await testInfo.attach(`word-${view}`, { body: shot, contentType: 'image/png' })
+  const word = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+    const canvas = new OffscreenCanvas(image.width, image.height)
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    const ink: [number, number][] = []
+
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index]! < 80 && data[index + 1]! < 80 && data[index + 2]! < 80) {
+        ink.push([(index / 4) % canvas.width, Math.floor(index / 4 / canvas.width)])
+      }
+    }
+
+    const middle = [0, 1].map((axis) => ink.reduce((sum, at) => sum + at[axis as 0 | 1], 0) / ink.length)
+    let [xx, yy, xy] = [0, 0, 0]
+
+    for (const [x, y] of ink) {
+      xx += (x - middle[0]!) ** 2
+      yy += (y - middle[1]!) ** 2
+      xy += (x - middle[0]!) * (y - middle[1]!)
+    }
+
+    return { ink: ink.length, angle: (Math.atan2(2 * xy, xx - yy) * 90) / Math.PI }
+  }, shot.toString('base64'))
+  expect(word.ink, 'the word is in the frame').toBeGreaterThan(20)
+  expect(Math.abs(word.angle - frame), `the word at ${word.angle.toFixed(1)}°, its frame at ${frame.toFixed(1)}°`).toBeLessThan(15)
+}
+
 async function start({ page, testInfo, label }: { page: Page; testInfo: TestInfo; label: string }) {
   if (touch(testInfo)) {
     await page.setViewportSize({ width: 392, height: 850 })
@@ -143,10 +188,19 @@ test('a word turns by its rotate handle on the 3D garment and on its flat side, 
   const handle = await middleOf(rotate)
   expect(handle.y, 'above the word').toBeLessThan(Math.min(...corners.map((at) => at.y)))
 
-  // The action bar rides beside the frame and covers none of its handles.
-  const bar = page.getByTestId('riding-selection-actions').getByTestId('selection-actions')
-  await expect(bar).toBeVisible()
+  // The action bar covers none of the handles: beside the frame at laptop width; on a
+  // phone off the garment altogether, where a tap by the word is meant for the word.
+  const bar = page.getByTestId('selection-actions').filter({ visible: true })
+  await expect(bar).toHaveCount(1)
   const barBox = (await bar.boundingBox())!
+
+  if (touch(testInfo)) {
+    const stage = (await page.locator('canvas[aria-describedby="studio-scene-description"]').boundingBox())!
+    expect(barBox.y, 'the bar is below the garment').toBeGreaterThanOrEqual(stage.y + stage.height)
+  } else {
+    await expect(page.getByTestId('riding-selection-actions').getByTestId('selection-actions')).toBeVisible()
+  }
+
   for (const at of [...corners, handle]) {
     const inside = at.x > barBox.x && at.x < barBox.x + barBox.width && at.y > barBox.y && at.y < barBox.y + barBox.height
     expect(inside, 'a handle under the action bar').toBe(false)
@@ -154,7 +208,9 @@ test('a word turns by its rotate handle on the 3D garment and on its flat side, 
 
   // A sweep of about 42° clockwise lands on 45°: a gentle snap.
   await drag({ page, testInfo, from: handle, to: turned({ centre, point: handle, by: 42 }) })
-  await expect.poll(async () => Math.round(degrees((await savedFront({ page }))[0]!.rotation)), { timeout: 30_000 }).toBe(-45)
+  await expect.poll(async () => Math.round(degrees((await savedFront({ page }))[0]!.rotation)), { timeout: 30_000 }).toBe(45)
+  // The word itself leans the way it was turned, and its frame with it.
+  await expectFrameOnWord({ page, testInfo, view: 'scene' })
 
   // Flip horizontal, then vertical, from the bar.
   await press({ testInfo, locator: page.getByRole('button', { name: 'Flip horizontal' }).first() })
@@ -165,12 +221,25 @@ test('a word turns by its rotate handle on the 3D garment and on its flat side, 
   // Copy to the other side is its own action, not a flip.
   await expect(page.getByRole('button', { name: 'Copy to other side' }).first()).toBeVisible()
 
-  // Flat: the same frame, its rotate handle on a stalk; turned back to 0 (the word is at -45°: a 45° sweep anticlockwise).
+  // Flat: the same frame, its rotate handle on a stalk; leaning as the word does, turned back to 0 by an anticlockwise sweep.
   await showPanels({ page })
   const flat = await flatFrame({ page })
   expect(flat.corners).toHaveLength(4)
+  await expectFrameOnWord({ page, testInfo, view: 'flat' })
   await drag({ page, testInfo, from: flat.rotate, to: turned({ centre: flat.centre, point: flat.rotate, by: -43 }) })
   await expect.poll(async () => Math.round(degrees((await savedFront({ page }))[0]!.rotation)), { timeout: 30_000 }).toBe(0)
+
+  // The flat side's own bar flips too, all in one row on a 392 px phone.
+  const flatBar = page.getByRole('toolbar', { name: 'HELLO actions' })
+  const flatBox = (await flatBar.boundingBox())!
+  expect(flatBox.height, 'one row').toBeLessThan(60)
+  expect(flatBox.x).toBeGreaterThanOrEqual(0)
+  expect(flatBox.x + flatBox.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  const flip = flatBar.getByRole('button', { name: 'Flip HELLO horizontally' })
+  await expect(flip).toHaveAttribute('aria-pressed', 'true')
+  await press({ testInfo, locator: flip })
+  await expect(flip).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(async () => (await savedFront({ page }))[0]!.flipX ?? false, { timeout: 30_000 }).toBe(false)
 })
 
 test('an image stretches by a side handle on its flat side and on the 3D garment', async ({ page }, testInfo) => {
