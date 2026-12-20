@@ -139,6 +139,21 @@
         "--strictPort"
       ],
       "port": 5192
+    },
+    {
+      "name": "flp-figure-drape",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_FLP_FIGURE_DRAPE=true",
+        "VITE_FLP_TRIMS=true",
+        "VITE_FLP_REQUIRE_AUTH=false",
+        "pnpm",
+        "dev",
+        "--port",
+        "5193",
+        "--strictPort"
+      ],
+      "port": 5193
     }
   ]
 }

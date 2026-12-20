@@ -1,14 +1,17 @@
+import { FIGURE_DRAPE } from './studio-flags.ts'
+
 /**
  * Preview & Publish shows a chosen avatar wearing the garment: the tee, or
  * any garment with a real model (its frame says where it sits on the body).
  * Shared by the studio scene and publishing, which photographs the figure
  * wearing it (published looks).
  *
- * Not a Pattern design (beta audit, 10 Dec): its drape is simulated once, on
- * the drape body (`cloth/colliders.ts`), and stored; on a figure it was never
- * draped on it read as a stiff shell, its hem torn where the figure's body
- * crossed it, the same on every figure. Until each figure gets its own drape
- * it is shown, shot and published on its own (`PATTERN_FIGURE_NOTE`).
+ * A Pattern design only with `FIGURE_DRAPE`, which drapes it on the figure's
+ * own body. Its stored drape is of the standard drape body
+ * (`cloth/colliders.ts`): on a figure it was never draped on it read as a
+ * stiff shell, its hem torn where the figure's body crossed it, the same on
+ * every figure (beta audit, 10 Dec). Without the flag it is shown, shot and
+ * published on its own (`PATTERN_FIGURE_NOTE`).
  */
 export function isTryOn({
   createStep,
@@ -28,13 +31,13 @@ export function isTryOn({
 
 /**
  * Whether this design can be worn on a figure at all, whatever is picked:
- * the tee, or a garment with a real model, and not a Pattern design. Where
+ * the tee, a garment with a real model, or (with `FIGURE_DRAPE`) a Pattern design. Where
  * it can't, the Avatar panel says so and offers no figure or size to pick
  * (client on a 392 px phone, 19 Dec: picks that changed nothing); a figure
  * already saved with the design is kept.
  */
 export function isTryOnAvailable({ garmentId, document }: { garmentId: string; document: { modelFrame?: unknown; pattern?: unknown } }) {
-  return !document.pattern && (garmentId === 'tee' || Boolean(document.modelFrame))
+  return document.pattern ? FIGURE_DRAPE : (garmentId === 'tee' || Boolean(document.modelFrame))
 }
 
 /** What the Avatar panel and the virtual shoot say for a Pattern design (`isTryOn`). */

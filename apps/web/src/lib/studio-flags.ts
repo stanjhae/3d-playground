@@ -80,6 +80,14 @@ export const SKETCH = import.meta.env.VITE_FLP_SKETCH === 'true'
 export const LANDING_DEMO = import.meta.env.VITE_FLP_LANDING_DEMO === 'true'
 
 /**
+ * A Pattern design worn by the figures, each with its own drape on that
+ * figure's real body (client review, 19 Dec: "no avatar was displayed").
+ * Off unless `VITE_FLP_FIGURE_DRAPE=true`: the Avatar panel then says why
+ * there is no figure (`try-on.ts`).
+ */
+export const FIGURE_DRAPE = import.meta.env.VITE_FLP_FIGURE_DRAPE === 'true'
+
+/**
  * The pattern editor's strain map (fit colours on the garment): a pro
  * tool, off unless `VITE_FLP_STRAIN_MAP=true`, and off on beta (client
  * review 17 Dec). Only its controls are gated; the fit data stays.
