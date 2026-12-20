@@ -84,7 +84,7 @@ async function hues({ page }: { page: Page }) {
     for (let y = 2; y < rect.height - 2; y += 4) {
       for (let x = 2; x < rect.width - 2; x += 4) {
         const point = probe(rect.left + x, rect.top + y)
-        const part = point?.panel === 'front' ? 'front' : point && /sleeve/i.test(point.panel) ? 'sleeves' : null
+        const part = point?.panel === 'front' ? 'front' : point?.panel === 'left' || point?.panel === 'right' ? 'sleeves' : null
 
         // Clear of the seams.
         if (point && part && point.x > 0.12 && point.x < 0.88 && point.y > 0.12 && point.y < 0.88) {
