@@ -10,7 +10,6 @@ import type { DrapedMesh } from '../../lib/cloth/drape-job'
 import type { DesignDocument } from '../../lib/design-document'
 import type { MaterialOverride } from '../../lib/design-schema'
 import type { CanonicalPattern } from '../../lib/pattern/pattern-document'
-import { shapesFromScene, usePanelShapes } from '../../lib/panel-shape'
 import { buildPatternScene, disposePatternScene, patternSeat } from '../../lib/pattern/pattern-scene'
 import { withoutBands, withoutTrims } from '../../lib/pattern/trims'
 import { TRIMS } from '../../lib/studio-flags'
@@ -166,15 +165,6 @@ export default function PatternGarment({
     return () => disposePatternScene({ scene })
   }, [scene])
 
-  // The flat sides shade what falls off each piece: the draped pattern's own shapes.
-  useEffect(() => {
-    if (!picking || !scene || !panelUv) {
-      return
-    }
-
-    usePanelShapes.getState().setShapes({ src: `pattern:${patternKey.length}:${hashString(patternKey)}`, shapes: shapesFromScene({ scene, panelUv }) })
-  }, [panelUv, patternKey, picking, scene])
-
   // Trims dress the drape they were draped with: a newer pattern's wait for its own drape.
   const bandsKey = JSON.stringify({ cuffs: render.pattern.trims?.cuffs, hem: render.pattern.trims?.hem })
   // eslint-disable-next-line react-hooks/exhaustive-deps -- by value: the render document is new at every edit
@@ -235,16 +225,4 @@ export default function PatternGarment({
       ) : null}
     </>
   )
-}
-
-/** A short, stable tag for a string (FNV-1a), for cache keys. */
-function hashString(text: string) {
-  let hash = 0x811c9dc5
-
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-
-  return (hash >>> 0).toString(36)
 }
