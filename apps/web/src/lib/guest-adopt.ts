@@ -23,7 +23,12 @@ function sameJson({ left, right }: { left: unknown; right: unknown }) {
   return JSON.stringify(left) === JSON.stringify(right)
 }
 
-/** True when the document is not the blank garment its template starts as. */
+/**
+ * True when the garment itself is no longer the blank one its template starts
+ * as. The figure, the backdrop and the colourways are how a design is shown,
+ * not the design, so on their own they don't count: a saved design takes one
+ * of the account's places, and picking a backdrop should not use one up.
+ */
 export function canonicalSketchHasWork({ document }: { document: CanonicalDocument }) {
   const empty = createEmptyCanonicalDocument({ templateId: document.template.id })
 
@@ -32,7 +37,9 @@ export function canonicalSketchHasWork({ document }: { document: CanonicalDocume
     !sameJson({ left: document.panels, right: empty.panels }) ||
     !sameJson({ left: document.shape ?? null, right: empty.shape ?? null }) ||
     // Re-cut from a sketch (or in Pattern): the cut is the work, with nothing on the cloth yet.
-    !sameJson({ left: document.pattern ?? null, right: empty.pattern ?? null })
+    !sameJson({ left: document.pattern ?? null, right: empty.pattern ?? null }) ||
+    // A pocket, button or collar added, or one a jacket starts with changed or taken off.
+    !sameJson({ left: document.trims ?? null, right: empty.trims ?? null })
   )
 }
 

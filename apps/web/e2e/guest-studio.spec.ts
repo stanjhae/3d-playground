@@ -173,14 +173,14 @@ test.describe('as a guest', () => {
     const hint = page.getByRole('complementary', { name: 'Hint' })
     await expect(hint).toContainText('Find a graphic')
 
-    // On the garment step the pattern tools are folded away for a beginner.
+    // On the garment step the Cut sliders are folded away for a beginner.
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('button', { name: 'Garment', exact: true }).click()
     const advanced = page.getByRole('button', { name: /^Change the shape \(advanced\)/ })
     await expect(advanced).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.getByText('Reshape the garment’s real pieces', { exact: false })).toHaveCount(0)
+    await expect(page.getByTestId('shape-rail')).toHaveCount(0)
     await advanced.click()
     await expect(advanced).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByText('Reshape the garment’s real pieces', { exact: false })).toBeVisible()
+    await expect(page.getByTestId('shape-rail')).toBeVisible()
   })
 
   test('a garment tab only shows its category; a card picks the garment', async ({ page }) => {

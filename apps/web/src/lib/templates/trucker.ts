@@ -9,7 +9,7 @@ export const TRUCKER_V1: TemplateManifest = {
   "geometry": {
     "kind": "glb",
     "file": "/models/trucker.glb",
-    "sha256": "1fa554b6253f9625ccae90900ca4ee43b9605de1d0d3df6591564075d60bab0c",
+    "sha256": "88e25611950b7a84bb887d81eb568adf918e2389cff2383433949042b065a2e9",
     "generator": "scripts/bake-pattern-glb.mjs (trucker@1)",
     "bounds": {
       "min": [
@@ -29,7 +29,7 @@ export const TRUCKER_V1: TemplateManifest = {
     "height": 2048
   },
   "material": {
-    "color": "#3f5f86",
+    "color": "#ffffff",
     "roughness": 0.86,
     "metalness": 0
   },

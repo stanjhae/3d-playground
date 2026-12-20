@@ -2,7 +2,8 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { IMAGE_LIMITS } from '../src/lib/image-validate'
 import { TINY_JPEG, ascii, concatBytes, pngChunk, rgbaPng } from '../src/lib/image-fixtures'
-import { chooseTool, deleteAccounts, expectSaved, localSql, newEmail, signIn, createTee } from './helpers'
+import { tapTile } from './garment-step'
+import { chooseTool, cloudDesignCount, createTee, deleteAccounts, expectSaved, localSql, newEmail, signIn } from './helpers'
 
 /**
  * Upload and account limits as a person meets them: through the real file
@@ -216,10 +217,18 @@ test('the 21st design is refused with a message in My Studio', async ({ page }) 
   expect(new Set(statuses)).toEqual(new Set([201]))
 
   await page.goto('/studio')
-  // Refused, so press the button rather than `createTee`, which expects a new design.
-  await page.getByRole('button', { name: 'Create a T-shirt' }).click()
-  await expect(page.getByRole('main')).toContainText('You have 20 designs, the most an account can keep. Delete one to create another.')
-  await expect(page).toHaveURL(/\/studio$/)
+  const full = 'You have 20 designs, the most an account can keep. Delete one to create another.'
+  // Said before a garment is picked, in My Studio and on the new-design page.
+  await expect(page.getByRole('main')).toContainText(full)
+  await page.getByRole('link', { name: 'Create a design' }).click()
+  await expect(page.locator('[data-design-limit="full"]')).toContainText(full)
+  // A tile still opens a draft; its first change is refused, and no 21st design is made.
+  await tapTile({ page, garment: 'tee' })
+  await chooseTool({ page, tool: 'Text' })
+  await page.getByPlaceholder('Your text').fill('ONE MORE')
+  await page.getByPlaceholder('Your text').press('Enter')
+  await expect(page.getByText('the most an account can keep', { exact: false }).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+  expect(await cloudDesignCount({ page })).toBe(20)
 })
 
 test('the 101st named checkpoint is refused with a message in History', async ({ page }) => {

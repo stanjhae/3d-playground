@@ -2,6 +2,8 @@ import { type Page, expect, test } from '@playwright/test'
 
 import { TRY_ON_UNAVAILABLE_NOTE } from '../src/lib/try-on'
 
+import { createGarment } from './blank-design'
+import { openPatternPieces } from './garment-step'
 import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
@@ -69,10 +71,7 @@ async function pickFigure({ page, label }: { page: Page; label: string }) {
 }
 
 async function turnPatternOn({ page }: { page: Page }) {
-  await goToStep({ page, step: 'select' })
-  const pattern = page.getByRole('switch', { name: 'Pattern', exact: true })
-  await pattern.scrollIntoViewIfNeeded()
-  await pattern.click()
+  await openPatternPieces({ page })
   await expect(page.getByTestId('pattern-drape-state')).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
 }
 
@@ -224,10 +223,7 @@ test('the three cases on two figures (evidence)', async ({ page }) => {
   await goToStep({ page, step: 'share' })
   await onFigures({ prefix: 'tee' })
 
-  await page.goto('/studio?new=1')
-  await page.getByRole('radiogroup', { name: 'Garment' }).getByRole('radio', { name: /^Crop top/ }).click()
-  await page.getByRole('button', { name: 'Create a crop top' }).click()
-  await expect(page).toHaveURL(/\/create\?cloud=[0-9a-f-]+&step=select/)
+  await createGarment({ page, garment: 'crop' })
   await expectOpened({ page })
   await goToStep({ page, step: 'share' })
   await onFigures({ prefix: 'crop' })

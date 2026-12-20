@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
+import { openSketchStudio } from './garment-step'
 import { deleteAccounts, newEmail, signIn } from './helpers'
 
 /**
@@ -27,9 +28,7 @@ async function openWithTee(page: Page) {
   const email = newEmail({ label: 'sketch-refusal' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByTestId('draw-garment-open').first().click()
-  const studio = page.getByTestId('sketch-studio')
-  await expect(studio).toBeVisible()
+  const studio = await openSketchStudio({ page })
   await studio.getByRole('button', { name: 'Boxy tee' }).click()
   await expect(studio.getByTestId('sketch-family')).toHaveText('A top with sleeves')
   return studio
@@ -99,6 +98,8 @@ test('nothing is read while a point is held; a loop too big to take out by itsel
       [x, y],
     )
   const drag = async (index: number, to: [number, number]) => {
+    // The panel scrolls: the drawing on screen before either end is measured.
+    await surface.evaluate((node) => node.scrollIntoView({ block: 'end' }))
     const from = centre((await studio.locator(`[data-sketch-point="${index}"] > :last-child`).boundingBox())!)
     const target = await screen(...to)
     await page.mouse.move(from.x, from.y)

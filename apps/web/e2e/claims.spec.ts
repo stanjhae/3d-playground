@@ -3,7 +3,7 @@ import { type Page, expect, test } from '@playwright/test'
 import { FORBIDDEN_CLAIMS } from '../src/lib/claims-patterns'
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { deleteAccounts, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
 
 /**
  * What the public pages and the studio say, read as a visitor reads them
@@ -165,6 +165,6 @@ test('deleting a design names it, can be backed out of, and then removes it', as
   await dialog.getByRole('button', { name: 'Delete design' }).click()
   await expect(card).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Create a T-shirt' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Create a design' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Keep or not' })).toHaveCount(0)
 })

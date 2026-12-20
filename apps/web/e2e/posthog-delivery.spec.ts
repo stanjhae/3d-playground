@@ -2,6 +2,7 @@ import { gunzipSync } from 'node:zlib'
 
 import { type Page, type Request, expect, test } from '@playwright/test'
 
+import { openSketchStudio } from './garment-step'
 import { LANDING_DEMO_SKIP, deleteAccounts, landingDemoOn, newEmail, signIn } from './helpers'
 
 /**
@@ -129,8 +130,7 @@ test('a refused sketch reaches PostHog as sketch_refused, by its code', async ({
   const email = newEmail({ label: 'posthog-delivery' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByTestId('draw-garment-open').first().click()
-  const studio = page.getByTestId('sketch-studio')
+  const studio = await openSketchStudio({ page })
   await studio.getByRole('button', { name: 'Boxy tee' }).click()
   // The hem's outer corner pulled in until the hem is too narrow.
   await studio.locator('[data-sketch-point="8"]').focus()

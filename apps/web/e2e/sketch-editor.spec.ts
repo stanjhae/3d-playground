@@ -4,7 +4,8 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
 
 import { type CanonicalDocument, createEmptyCanonicalDocument } from '../src/lib/canonical-document'
 import { FIGURE } from '../src/lib/sketch/figure'
-import { deleteAccounts, expectSaved, newEmail, openEntry, openPanel, signIn, startDesign } from './helpers'
+import { openSketchStep } from './garment-step'
+import { deleteAccounts, expectSaved, newEmail, openEntry, signIn, startDesign } from './helpers'
 
 /**
  * Edit sketch, reworked after the client's test on a Samsung phone and a
@@ -99,8 +100,9 @@ test('the method comes first; a stroke becomes points and the highlight follows;
   emails.push(email)
   await signIn({ page, email })
 
-  await page.getByTestId('draw-garment-open').first().click()
-  const studio = page.getByTestId('sketch-studio')
+  // A hood can't be drawn back as one outline, so a hoodie's sketch starts blank.
+  await startDesign({ page, garment: 'hoodie' })
+  const studio = await openSketchStep({ page })
   await expect(studio.getByRole('heading', { name: 'Edit sketch' })).toBeVisible()
   const editor = studio.getByTestId('sketch-editor')
 
@@ -112,6 +114,7 @@ test('the method comes first; a stroke becomes points and the highlight follows;
   await shot(page, 'edit-sketch-choose-first')
 
   const surface = studio.getByTestId('sketch-surface')
+  await surface.evaluate((node) => node.scrollIntoView({ block: 'end' }))
   const middle = (await onSurface(surface, [[150, 1100]]))[0]!
   await page.mouse.click(middle.x, middle.y)
   await expect(studio.locator('[data-sketch-point]')).toHaveCount(0)
@@ -137,6 +140,7 @@ test('the method comes first; a stroke becomes points and the highlight follows;
   await expect(studio.getByTestId('sketch-method-loop')).toBeVisible()
 
   // A stroke, lifted, is points: the highlight moves to Points and says so once.
+  await surface.evaluate((node) => node.scrollIntoView({ block: 'end' }))
   await drawStroke(page, surface)
   await expect.poll(() => studio.locator('[data-sketch-point]').count()).toBeGreaterThan(4)
   await expect(method(studio, 'Points')).toHaveAttribute('aria-selected', 'true')
@@ -144,11 +148,10 @@ test('the method comes first; a stroke becomes points and the highlight follows;
   await expect(studio.getByTestId('sketch-note')).toContainText('Your line is now points')
   await shot(page, 'edit-sketch-after-stroke')
 
-  // Close and open again: the drawing comes back on Points, and its touches move points.
-  await studio.getByRole('button', { name: 'Close' }).click()
+  // Leave the step and open it again: the drawing comes back on Points, and its touches move points.
+  await openEntry({ page, id: 'text' })
   await expect(studio).toHaveCount(0)
-  await page.getByTestId('draw-garment-open').first().click()
-  const again = page.getByTestId('sketch-studio')
+  const again = await openSketchStep({ page })
   await expect(again.getByTestId('sketch-editor')).toHaveAttribute('data-method', 'points')
   await expect(method(again, 'Points')).toHaveAttribute('aria-selected', 'true')
   await expect(again.getByTestId('sketch-choose-first')).toHaveCount(0)
@@ -165,8 +168,8 @@ test('with reduced motion asked for, the gesture shows still', async ({ page }) 
   const email = newEmail({ label: 'sketch-still' })
   emails.push(email)
   await signIn({ page, email })
-  await page.getByTestId('draw-garment-open').first().click()
-  const studio = page.getByTestId('sketch-studio')
+  await startDesign({ page, garment: 'tee' })
+  const studio = await openSketchStep({ page })
   await method(studio, 'Points').click()
   await expect(studio.getByTestId('sketch-method-loop')).toHaveAttribute('data-motion', 'off')
   await expect(studio.getByTestId('sketch-method-loop')).toHaveAttribute('data-gesture', 'drag')
@@ -190,20 +193,10 @@ async function printedTee({ page }: { page: Page }) {
   return { designId }
 }
 
-/** The same, at the Garment step's sketch: the dialog. */
+/** The same, at its Edit sketch step. */
 async function tShirtWithPrint({ page }: { page: Page }) {
   const { designId } = await printedTee({ page })
-  await openPanel({ page, name: 'Garment' })
-  const change = page.getByRole('button', { name: /^Change the shape/ })
-
-  if (await change.isVisible()) {
-    await change.click()
-  }
-
-  await page.getByTestId('sketch-entry').getByRole('button', { name: /sketch/ }).click()
-  const studio = page.getByTestId('sketch-studio')
-  await expect(studio).toBeVisible()
-  return { designId, studio }
+  return { designId, studio: await openSketchStep({ page }) }
 }
 
 async function saved({ page, designId }: { page: Page; designId: string }) {
@@ -239,7 +232,7 @@ test('a T-shirt drawn long stays a T-shirt, changed in place with its print', as
   await expect(studio.getByTestId('sketch-new-design')).toHaveCount(0)
   await shot(page, 'edit-sketch-long-tee')
   await studio.getByRole('button', { name: 'Make it 3D' }).click()
-  await expect(studio).toHaveCount(0)
+  await expect(studio.getByTestId('sketch-made')).toBeVisible({ timeout: 30_000 })
   // Same design, no new one.
   expect(new URL(page.url()).searchParams.get('cloud')).toBe(designId)
   await expectSaved({ page })
@@ -287,13 +280,9 @@ test('a sketch the T-shirt can’t become, on a design with a print, asks before
   expect(original.panels.front!.layers.map((layer) => layer.id)).toEqual(['words'])
 })
 
-/** The step's editor, in its panel: no dialog over the studio. */
+/** The step's editor itself. */
 async function openStep({ page }: { page: Page }) {
-  await openEntry({ page, id: 'sketch' })
-  const editor = page.locator('[data-step-slot="sketch"]').getByTestId('sketch-editor')
-  await expect(editor).toHaveAttribute('data-layout', 'panel')
-  await expect(page.getByTestId('sketch-studio')).toHaveCount(0)
-  return editor
+  return (await openSketchStep({ page })).getByTestId('sketch-editor')
 }
 
 async function expectLiveMethod({ editor, name, id }: { editor: Locator; name: string; id: string }) {
@@ -377,7 +366,7 @@ test('the step bar’s Edit sketch is the editor itself: methods in view, kept o
   expect((await saved({ page, designId })).pattern).toEqual(content.pattern)
 })
 
-test('in the step too, a sketch the printed T-shirt can’t become asks first, and leaving loses nothing', async ({ page }) => {
+test('a sketch the printed T-shirt can’t become asks first, and leaving loses nothing', async ({ page }) => {
   test.setTimeout(180_000)
   const email = newEmail({ label: 'sketch-step-guard' })
   emails.push(email)
