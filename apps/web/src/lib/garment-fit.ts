@@ -251,10 +251,9 @@ function bandScale({ band, parts, outer, side }: { band: Band; parts: readonly F
   const turn = Math.round(ANGLE_SPREAD / ANGLE_STEP)
   const cache = new Map<string, number>()
 
-  return (t: number, angle: number) => {
-    const tKey = Math.round(t / BAND_STEP)
-    const aKey = angleKey(angle)
-    const cached = cache.get(`${tKey}:${aKey}`)
+  const scaleOf = (tKey: number, aKey: number) => {
+    const key = `${tKey}:${aKey}`
+    const cached = cache.get(key)
     if (cached !== undefined) return cached
     let scale = 1
 
@@ -268,8 +267,19 @@ function bandScale({ band, parts, outer, side }: { band: Band; parts: readonly F
       }
     }
 
-    cache.set(`${tKey}:${aKey}`, scale)
+    cache.set(key, scale)
     return scale
+  }
+
+  // Read between the bins round and along, so the cloth turns smoothly: a step at each bin stood out as a row of pleats.
+  return (t: number, angle: number) => {
+    const [tAt, aAt] = [t / BAND_STEP, angle / ANGLE_STEP]
+    const [t0, a0] = [Math.floor(tAt), Math.floor(aAt)]
+    const [tShare, aShare] = [tAt - t0, aAt - a0]
+    const wrap = (a: number) => ((a % angleBins) + angleBins) % angleBins
+    const near = scaleOf(t0, wrap(a0)) * (1 - aShare) + scaleOf(t0, wrap(a0 + 1)) * aShare
+    const far = scaleOf(t0 + 1, wrap(a0)) * (1 - aShare) + scaleOf(t0 + 1, wrap(a0 + 1)) * aShare
+    return near * (1 - tShare) + far * tShare
   }
 }
 

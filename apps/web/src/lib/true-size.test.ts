@@ -7,7 +7,7 @@ import { avatarMeasurementsFor } from './avatars'
 import { skinDistance } from './cloth/body-field'
 import type { FitPart } from './garment-fit'
 import { loadFigureScene } from './styled-figure.fixtures'
-import { sizeGirth, wearTrueSize } from './true-size'
+import { roomLacking, sizeGirth, wearTrueSize } from './true-size'
 
 /** The ready models the studio offers, as each newest version's file. */
 const MODELS = ['tee-real-v7', 'hoodie', 'coat-v2', 'suit', 'tailored', 'mixed', 'jacket', 'slip-v2', 'overall-v2', 'garment-print-v2', 'vest', 'crop', 'dress', 'bomber', 'trucker', 'trousers-v2']
@@ -129,6 +129,21 @@ describe('every ready model, worn at its own size', () => {
       })
     }
   })
+})
+
+test('a size far too small is drawn close, and the room it lacks is kept for the fit', () => {
+  // Points round the waist, 4 cm clear of the torso's tube.
+  const ring = Float32Array.from({ length: 36 * 3 }, (_, at) => {
+    const a = (Math.floor(at / 3) * Math.PI) / 18
+    return [Math.cos(a) * 0.205, 1.08, Math.sin(a) * 0.155][at % 3]!
+  })
+  // A collar, so it hangs from the shoulders.
+  const parts = [{ name: 'body', positions: Float32Array.from([...ring, 0, 1.5, 0]) }]
+  const most = (size: 'XS' | 'M') => Math.max(...roomLacking(wearTrueSize({ measurements: BROAD, parts, size })[0]!)!)
+  expect(most('XS')).toBeGreaterThan(most('M'))
+  expect(roomLacking(new Float32Array(3))).toBeNull()
+  // Room to spare on a slim figure: nothing lacking.
+  expect(Math.max(...roomLacking(wearTrueSize({ measurements: SLIM, parts })[0]!)!)).toBe(0)
 })
 
 test('a size up is bigger round, M is the model as drawn', () => {

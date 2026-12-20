@@ -61,13 +61,13 @@ test('try-on: a size changes the garment and its fit in plain words, and the fit
   await expectSaved({ page })
 
   // The panel shows once a figure is on (it's saved with the design, so it may already be).
-  const figure = page.getByRole('button', { name: 'Tall · Male', exact: true })
+  const figure = page.getByRole('button', { name: 'Broad · Male', exact: true })
   if ((await figure.getAttribute('aria-pressed')) !== 'true') {
     await figure.click()
   }
   await expect(figure).toHaveAttribute('aria-pressed', 'true')
   // The figure itself is saved with the design; wait for that save before comparing.
-  await expect.poll(async () => JSON.parse(await savedContent({ page })).avatar?.id, { timeout: 20_000 }).toBe('atelier-tall')
+  await expect.poll(async () => JSON.parse(await savedContent({ page })).avatar?.id, { timeout: 20_000 }).toBe('atelier-broad')
   await expectSaved({ page })
   const before = await savedContent({ page })
 
