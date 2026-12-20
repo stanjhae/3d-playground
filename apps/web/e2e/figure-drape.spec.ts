@@ -130,7 +130,7 @@ function frames({ page }: { page: Page }) {
   )
 }
 
-test('a Pattern tee is worn by two figures, and hangs differently on each', async ({ page, hasTouch }) => {
+test('a Pattern tee is worn by three figures, and hangs differently on a slim and a broad one', async ({ page, hasTouch }) => {
   test.setTimeout(300_000)
   const email = newEmail({ label: 'figure-drape' })
   emails.push(email)
@@ -148,14 +148,14 @@ test('a Pattern tee is worn by two figures, and hangs differently on each', asyn
   const cloth: { width: number; height: number }[] = []
   const rows: string[] = []
 
-  for (const figure of [FIGURES[0], FIGURES[2]]) {
+  for (const figure of FIGURES) {
     const before = (await drapes({ page })).length
     await pickFigure({ page, label: figure.label })
     const moving = await frames({ page })
     await expect.poll(async () => (await drapes({ page })).length, { timeout: 90_000 }).toBe(before + 1)
     const drape = (await drapes({ page })).at(-1)!
     expect(drape.settled).toBe(true)
-    expect(drape.body).toContain(`:${figure.build}:`)
+    expect(drape.body).toContain(figure.build === 'female' ? ':female:' : ':male:')
     await expect(page.getByTestId('pattern-drape')).toHaveCount(0)
     await page.waitForTimeout(2_000)
     const still = await frames({ page })
@@ -171,7 +171,7 @@ test('a Pattern tee is worn by two figures, and hangs differently on each', asyn
   }
 
   console.log(['| figure | drape ms (worker) | frame ms while draping, median / p95 | frame ms after |', '|---|---|---|---|', ...rows].join('\n'), JSON.stringify(cloth))
-  const [slim, broad] = cloth.map(({ width, height }) => width / height)
+  const [slim, , broad] = cloth.map(({ width, height }) => width / height)
   expect(Math.abs(slim! - broad!) / broad!).toBeGreaterThan(0.04)
 
   // Trying the first on again runs no drape: each figure's is kept.
