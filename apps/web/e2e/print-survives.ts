@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { chooseTool, clothPoint, createTee, expectSaved, materialsTab, newEmail, openPanel, signIn, stageStill, STUDIO_STAGE } from './helpers'
+import { chooseTool, clothPoint, createTee, expectSaved, materialsTab, newEmail, openEntry, openPanel, pickPattern, signIn, stageStill, STUDIO_STAGE } from './helpers'
 
 /**
  * The print stays on the 3D garment through every change of its cloth
@@ -131,16 +131,15 @@ export async function printSurvivesEveryChange({ page, emails, pattern }: { page
     await expectSaved({ page })
   }
 
-  await openPanel({ page, name: 'Colour & fabric' })
-  await materialsTab({ page, name: 'Colour' })
+  await openEntry({ page, id: 'patterns' })
   await show3d({ page })
   const plain = await frontBusyness({ page })
   expect(plain, 'the plain front is smooth').toBeLessThan(PRINTED)
 
   // The client's case (clip 23.46.16): a Chevron base, then a tap on Knit.
-  await page.getByRole('button', { name: 'Chevron', exact: true }).click()
-  await expect(page.getByRole('button', { name: /Chevron$/ })).toHaveAttribute('aria-pressed', 'true')
+  await pickPattern({ page, name: 'Chevron' })
   await expectPrinted({ page, after: 'the Chevron base' })
+  await openPanel({ page, name: 'Colour & fabric' })
   await materialsTab({ page, name: 'Surface' })
   await page.getByRole('group', { name: 'Surface' }).getByRole('button', { name: 'Knit', exact: true }).click()
   await expectPrinted({ page, after: 'Surface Knit (the client’s case)' })

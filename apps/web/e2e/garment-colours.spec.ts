@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, signIn, pickPattern } from './helpers'
 
 /**
  * Tester pass 3, read from the pixels: a striped base shows the same two
@@ -97,7 +97,7 @@ test('a striped hoodie shows the same two colours on its flat panels and in 3D',
   await newHoodie({ page, label: 'stripe-colours' })
   await goToStep({ page, step: 'color' })
   await page.getByRole('button', { name: 'Oxblood' }).first().click()
-  await page.getByRole('button', { name: 'Stripe', exact: true }).first().click()
+  await pickPattern({ page, name: 'Stripe' })
   await expectSaved({ page })
 
   await goToStep({ page, step: 'design' })

@@ -373,7 +373,7 @@ test('landing trailer', async ({ browser }) => {
       page,
       reel: 'studio',
       run: async () => {
-        await press({ page, target: page.getByRole('tablist', { name: 'Materials' }).getByRole('tab', { name: 'Colour', exact: true }) })
+        await press({ page, target: page.locator('[data-rail-entry="patterns"]').filter({ visible: true }).first() })
         await press({ page, target: page.getByRole('button', { name: 'Stripe', exact: true }) })
         // Navy on ivory, as its pattern settings would set it.
         await store({ page, action: 'setBaseStyle', args: { colors: ['#1f2a44', '#f3efe6'] } })

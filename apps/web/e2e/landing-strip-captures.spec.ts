@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
 import { LANDING_COPY } from '../src/lib/landing-copy'
-import { chooseTool, deleteAccounts, expectSaved, focusSide, graphicTile, materialsTab, newEmail, openPanel, panelCanvas, showPanels, signIn } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, focusSide, graphicTile, materialsTab, newEmail, openPanel, panelCanvas, showPanels, signIn, pickPattern } from './helpers'
 
 /**
  * Bakes the landing's studio strip (`StudioStrip`, "This is a taste. In
@@ -125,8 +125,7 @@ test('bake the studio strip', async ({ page }) => {
     await materialsTab({ page, name: 'Fabric' })
     await page.getByRole('button', { name: 'Denim Heavy', exact: true }).click()
     await bake({ page, id: 'fabric', target: scene(page), zoom: 2.2, settle: 5_000 })
-    await materialsTab({ page, name: 'Colour' })
-    await page.getByRole('button', { name: 'Houndstooth', exact: true }).click()
+    await pickPattern({ page, name: 'Houndstooth' })
     await store({ page, action: 'setBaseStyle', args: { colors: ['#1f2a44', '#f3efe6'] } })
     await bake({ page, id: 'patterns', target: scene(page), zoom: 1.25, settle: 5_000 })
 

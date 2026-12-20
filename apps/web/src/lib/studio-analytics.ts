@@ -46,6 +46,9 @@ export const STUDIO_ACTION_EVENTS: Record<string, Spec> = {
   setBasePattern: { name: 'pattern_picked', properties: pick('patternId', 'pattern') },
   setBaseFinish: { name: 'finish_picked', properties: pick('finishId', 'finish') },
   addSectionFill: { name: 'section_fill_added' },
+  applyReadyPrint: { name: 'ready_print_applied', properties: pick('printId', 'pattern') },
+  clearReadyPrints: { name: 'ready_print_cleared' },
+  sizeReadyPrints: { name: 'ready_print_edited', throttleMs: 2000 },
   updateFill: { name: 'section_fill_edited', throttleMs: 2000 },
   setSurface: { name: 'surface_picked', properties: pick('surface') },
   // Design tools

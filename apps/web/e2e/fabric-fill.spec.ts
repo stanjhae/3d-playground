@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, materialsTab, createTee } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, newEmail, signIn, graphicTile, materialsTab, createTee, openEntry, pickPattern } from './helpers'
 
 /**
  * Writers W: the garment's fabric, seen in 3D and kept on reload, and a
@@ -314,15 +314,13 @@ test('the further patterns are offered, and Honeycomb saves and draws on the gar
   // Tester, 22 Nov: more patterns, such as scales, honeycomb and leopard.
   test.setTimeout(120_000)
   await newTee({ page, label: 'motif' })
-  await goToStep({ page, step: 'color' })
+  await openEntry({ page, id: 'patterns' })
 
   for (const name of ['Dots', 'Chevron', 'Houndstooth', 'Honeycomb', 'Scales', 'Leopard']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   }
 
-  await page.getByRole('button', { name: 'Honeycomb', exact: true }).click()
-  // Picked, its name gains a tick.
-  await expect(page.getByRole('button', { name: /Honeycomb$/ })).toHaveAttribute('aria-pressed', 'true')
+  await pickPattern({ page, name: 'Honeycomb' })
   await expect
     .poll(async () => (await savedContent({ page })).base as unknown as { kind: string; motif?: string }, { timeout: 20_000 })
     .toMatchObject({ kind: 'motif', motif: 'honeycomb' })

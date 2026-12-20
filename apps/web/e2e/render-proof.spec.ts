@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, openPanel, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp, createTee } from './helpers'
+import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, openPanel, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp, createTee, pickPattern } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -330,8 +330,7 @@ test('a checked design keeps its look through save, restore and publishing, and 
   test.setTimeout(300_000)
   await openDesign({ page, label: 'published' })
 
-  await goToStep({ page, step: 'color' })
-  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await pickPattern({ page, name: 'Check' })
   await expect.poll(async () => (await savedHead({ page })).content.base.kind, { timeout: 20_000 }).toBe('check')
   const checkSeq = (await savedHead({ page })).seq
 
@@ -348,8 +347,7 @@ test('a checked design keeps its look through save, restore and publishing, and 
   })
 
   // Change it, then bring the checked version back from History.
-  await goToStep({ page, step: 'color' })
-  await page.getByRole('button', { name: 'Solid', exact: true }).click()
+  await pickPattern({ page, name: 'None' })
   await expect.poll(async () => (await savedHead({ page })).content.base.kind, { timeout: 20_000 }).toBe('solid')
   await goToStep({ page, step: 'design' })
   const history = page.getByRole('complementary', { name: 'Version history' })

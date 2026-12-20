@@ -2,7 +2,7 @@ import { type APIRequestContext, type Page, expect, test } from '@playwright/tes
 
 import { TINY_JPEG } from '../src/lib/image-fixtures'
 import { PUBLIC_RENDER_KINDS } from '../src/lib/flp-api/render-kinds.mjs'
-import { chooseTool, createExistingAccount, deleteAccounts, drawStroke, expectSaved, expireSentCode, latestCode, newEmail, openLayerMenu, panelCanvas, passTermsGate, signIn, createTee } from './helpers'
+import { chooseTool, createExistingAccount, deleteAccounts, drawStroke, expectSaved, expireSentCode, latestCode, newEmail, openLayerMenu, panelCanvas, passTermsGate, signIn, createTee, openEntry, pickPattern } from './helpers'
 
 /**
  * What docs/evidence/requirements-rc.md found proven only below the UI:
@@ -418,9 +418,9 @@ test('base colour and patterns keep the artwork, and undo, redo and reload bring
   await expectSaved({ page })
 
   const ground = (await savedHead({ page })).content.base
-  await page.getByRole('button', { name: 'Stripe', exact: true }).click()
+  await pickPattern({ page, name: 'Stripe' })
   await expect.poll(async () => (await savedHead({ page })).content.base.kind, { timeout: 20_000 }).toBe('stripes')
-  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await pickPattern({ page, name: 'Check' })
   await expect.poll(async () => (await savedHead({ page })).content.base.kind, { timeout: 20_000 }).toBe('check')
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -430,10 +430,11 @@ test('base colour and patterns keep the artwork, and undo, redo and reload bring
 
   await page.reload()
   await expectSaved({ page })
-  await expect(page.getByRole('button', { name: /Check$/ })).toHaveAttribute('aria-pressed', 'true')
+  await openEntry({ page, id: 'patterns' })
+  await expect(page.getByRole('button', { name: 'Check', exact: true })).toHaveAttribute('aria-pressed', 'true')
   expect(strokes({ head: await savedHead({ page }), panel: 'front' })).toHaveLength(1)
 
-  await page.getByRole('button', { name: 'Solid', exact: true }).click()
+  await pickPattern({ page, name: 'None' })
   await expect.poll(async () => (await savedHead({ page })).content.base, { timeout: 20_000 }).toEqual(ground)
   expect(strokes({ head: await savedHead({ page }), panel: 'front' })).toHaveLength(1)
 })

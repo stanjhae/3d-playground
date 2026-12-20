@@ -1137,6 +1137,7 @@ test('on a phone the command search shows no key badges and no keyboard shortcut
 /** The rail's ids for the names Next says (`STUDIO_TOOL_NAMES`). */
 const TOOL_IDS: Record<string, string> = {
   'Colour & fabric': 'cloth',
+  Patterns: 'patterns',
   Draw: 'draw',
   Text: 'text',
   Graphics: 'graphics',
@@ -1166,7 +1167,7 @@ test.describe('the guided first run (12 Dec)', () => {
     await expect(hint).toContainText('Sleeves are named as worn')
     const walked: string[] = []
 
-    for (let step = 0; step < 8; step += 1) {
+    for (let step = 0; step < 10; step += 1) {
       const next = tools.getByRole('button', { name: /^Next: / })
 
       if ((await next.count()) === 0) {
@@ -1225,7 +1226,7 @@ test.describe('the guided first run (12 Dec)', () => {
     }
 
     // The basic entries in the bar's order, Upload included (15 Dec); the advanced ones are skipped (17 Dec).
-    expect(walked).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
+    expect(walked).toEqual(['Colour & fabric', 'Patterns', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
     expect(walked.at(-1)).toBe('Publish')
     await expect(page).toHaveURL(/step=share/)
     // Publish is the last: no Next, and the publish panel is there.
