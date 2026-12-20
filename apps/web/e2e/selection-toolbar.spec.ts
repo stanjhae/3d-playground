@@ -55,7 +55,22 @@ test('a word is restyled, retyped and locked from the toolbar beside it', async 
   // Colour: the swatches and any colour.
   await bar.getByRole('button', { name: 'Colour of ATELIER' }).click()
   const colours = page.getByRole('dialog', { name: 'Colour of ATELIER' })
-  await expect(colours.getByRole('button', { name: 'Word colour: hex code' })).toBeVisible()
+  await expect(colours.getByRole('button', { name: 'Word colour: more colours' })).toBeVisible()
+  // The palette's columns open inside the popover, which stays on the screen however it is opened.
+  for (const reopened of [false, true]) {
+    if (reopened) {
+      await page.keyboard.press('Escape')
+      await bar.getByRole('button', { name: 'Colour of ATELIER' }).click()
+    } else {
+      await colours.getByRole('button', { name: 'Tints & shades' }).click()
+    }
+
+    await expect(colours.getByRole('button', { name: 'Light teal', exact: true })).toBeAttached()
+    const popover = (await colours.boundingBox())!
+    expect(popover.y).toBeGreaterThanOrEqual(0)
+    expect(popover.y + popover.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  }
+
   await colours.getByRole('button', { name: 'Navy', exact: true }).click()
   await expect(colours.getByRole('button', { name: 'Navy', exact: true })).toHaveAttribute('aria-pressed', 'true')
   // A press elsewhere closes it.

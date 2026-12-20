@@ -60,6 +60,16 @@ export function panelTrueAspect({ layer }: { layer: PlaceableLayer }) {
 }
 
 /**
+ * A layer's turn in panel axes, where y grows up and angles run
+ * anticlockwise. `rotation` is positive clockwise on screen, as the design
+ * stores it and the artwork draws it (`canonical-document.ts`), so the two
+ * are opposite. Every frame, hit test and drag goes through this.
+ */
+export function panelTurn({ layer }: { layer: { rotation: number } }) {
+  return -layer.rotation
+}
+
+/**
  * The most a newly placed image of `aspect` may scale to on a panel: at the
  * template's starting size a square would run off a sleeve, which is short.
  */
@@ -320,8 +330,9 @@ const MOSTLY_OFF_PANEL_SHARE = 0.3
 export function layerShareOnPanel({ layer }: { layer: PlaceableLayer }) {
   const box = layerBox({ layer })
   const aspect = panelTrueAspect({ layer })
-  const cos = Math.cos(layer.rotation)
-  const sin = Math.sin(layer.rotation)
+  const turn = panelTurn({ layer })
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
   const samples = 21
   let inside = 0
 
@@ -490,8 +501,9 @@ function toLocal({
   const aspect = panelTrueAspect({ layer })
   const dx = (x - layer.x) * aspect
   const dy = y - layer.y
-  const cos = Math.cos(-layer.rotation)
-  const sin = Math.sin(-layer.rotation)
+  const turn = panelTurn({ layer })
+  const cos = Math.cos(-turn)
+  const sin = Math.sin(-turn)
 
   return {
     x: (dx * cos - dy * sin) / aspect,
@@ -661,8 +673,9 @@ export function layerCursor({
   const aspect = panelTrueAspect({ layer })
   const lx = at.x * aspect
   const ly = at.y
-  const cos = Math.cos(layer.rotation)
-  const sin = Math.sin(layer.rotation)
+  const turn = panelTurn({ layer })
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
   const angle = (Math.atan2(lx * sin + ly * cos, lx * cos - ly * sin) * 180) / Math.PI
   // A two-way arrow points both ways: 0–180° covers it, in 45° steps.
   const step = Math.round((((angle % 180) + 180) % 180) / 45) % 4
@@ -818,8 +831,9 @@ export function stretchEdge({
   const aspect = panelTrueAspect({ layer })
   const box = layerBox({ layer })
   const scaleY = layer.kind === 'pattern' ? layer.scale : (layer.scaleY ?? layer.scale)
-  const cos = Math.cos(layer.rotation)
-  const sin = Math.sin(layer.rotation)
+  const turn = panelTurn({ layer })
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
   // The pointer's travel on the cloth (x in true proportions), along the layer's axes.
   const dx = (to.x - from.x) * aspect
   const dy = to.y - from.y
@@ -914,8 +928,9 @@ export function scaleCorner({
 export function layerCornerPoints({ layer }: { layer: PlaceableLayer }): [Point, Point, Point, Point] {
   const box = layerBox({ layer })
   const aspect = panelTrueAspect({ layer })
-  const cos = Math.cos(layer.rotation)
-  const sin = Math.sin(layer.rotation)
+  const turn = panelTurn({ layer })
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
   const halfX = (box.width * aspect) / 2
   const halfY = box.height / 2
   const at = (sx: number, sy: number) => {

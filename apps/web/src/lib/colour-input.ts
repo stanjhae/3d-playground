@@ -6,8 +6,16 @@ import { create } from 'zustand'
  * design.
  */
 
-export const RECENT_LIMIT = 8
+export const RECENT_LIMIT = 10
 const STORAGE_KEY = 'flp.recentColours'
+const TINTS_KEY = 'flp.paletteTints'
+
+/**
+ * Whether the palette shows its tint and shade columns before anyone has
+ * chosen: `false` is the compact view (base, standard and recent rows, the
+ * columns one tap away), `true` the full Office grid.
+ */
+export const TINTS_OPEN_BY_DEFAULT = false
 
 /** `#rgb`, `rgb`, `#rrggbb` or `rrggbb` → `#rrggbb` in lower case; anything else → null. */
 export function normalizeHex({ text }: { text: string }): string | null {
@@ -46,11 +54,15 @@ function readStored(): string[] {
   }
 }
 
-export const useRecentColours = create<{ recents: string[]; use: ({ color }: { color: string }) => void }>((set) => ({
+export const useRecentColours = create<{
+  recents: string[]
+  /** `instead` drops an earlier colour: one visit to the custom picker leaves one recent, not a trail. */
+  use: ({ color, instead }: { color: string; instead?: string | null }) => void
+}>((set) => ({
   recents: readStored(),
-  use: ({ color }) => {
+  use: ({ color, instead }) => {
     set((state) => {
-      const recents = withRecent({ recents: state.recents, color })
+      const recents = withRecent({ recents: state.recents.filter((entry) => entry !== instead), color })
 
       try {
         globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(recents))
@@ -60,6 +72,29 @@ export const useRecentColours = create<{ recents: string[]; use: ({ color }: { c
 
       return { recents }
     })
+  },
+}))
+
+function readTintsOpen() {
+  try {
+    const stored = globalThis.localStorage?.getItem(TINTS_KEY)
+    return stored === 'open' || (stored !== 'closed' && TINTS_OPEN_BY_DEFAULT)
+  } catch {
+    return TINTS_OPEN_BY_DEFAULT
+  }
+}
+
+/** Whether the palette's tints and shades show: one choice for every colour control, kept on this device. */
+export const usePaletteTints = create<{ open: boolean; setOpen: ({ open }: { open: boolean }) => void }>((set) => ({
+  open: readTintsOpen(),
+  setOpen: ({ open }) => {
+    set({ open })
+
+    try {
+      globalThis.localStorage?.setItem(TINTS_KEY, open ? 'open' : 'closed')
+    } catch {
+      // Private windows and blocked storage just forget it.
+    }
   },
 }))
 
