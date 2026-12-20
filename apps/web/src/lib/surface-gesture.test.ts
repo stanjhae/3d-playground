@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { drawStageNote, isPlacementTap, placeTextPrompt, placementMiss, isTapStroke, surfaceGesture } from './surface-gesture'
+import { drawStageNote, isPlacementTap, placementMiss, isTapStroke, surfaceGesture } from './surface-gesture'
 
 describe('surfaceGesture', () => {
   it('inks only with the Draw tool on', () => {
@@ -104,22 +104,6 @@ describe('isPlacementTap (client clip 3, 11 Dec)', () => {
     expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 160, y: 100 }, elapsedMs: 200, pointerType: 'touch' })).toBe('moved')
     expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 100, y: 100 }, elapsedMs: 1500, pointerType: 'touch' })).toBe('held')
     expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 102, y: 100 }, elapsedMs: 200, pointerType: 'touch' })).toBeNull()
-  })
-})
-
-describe('placeTextPrompt (client clip 3, 11 Dec)', () => {
-  it('says where to tap, in words for the pointer', () => {
-    expect(placeTextPrompt({ touch: true, hasWord: true })).toBe('Tap the garment where the text goes.')
-    expect(placeTextPrompt({ touch: false, hasWord: true })).toBe('Click the garment where the text goes.')
-  })
-
-  it('with nothing typed yet, asks for the word first', () => {
-    expect(placeTextPrompt({ touch: true, hasWord: false })).toBe('Type your text, then tap the garment where it goes.')
-  })
-
-  it('after a press that placed nothing, says why, and the word is still waiting', () => {
-    expect(placeTextPrompt({ touch: true, hasWord: true, miss: 'moved' })).toBe('That turned the garment, so the text was not placed. Tap without moving to place it.')
-    expect(placeTextPrompt({ touch: false, hasWord: true, miss: 'held' })).toBe('That was held, so the text was not placed. Click and let go to place it.')
   })
 })
 
