@@ -1,17 +1,19 @@
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 
-import { type Page, expect, test } from '@playwright/test'
+import { type Locator, type Page, expect, test } from '@playwright/test'
 
 import { publishTee, wcagViolations } from './a11y'
-import { createTee, deleteAccounts, expectSaved, newEmail, signIn } from './helpers'
+import { createTee, deleteAccounts, expectSaved, newEmail, openPanel, signIn } from './helpers'
 
 /**
  * The signed-in pages `dark-theme.spec.ts` doesn't reach, scanned by axe in
  * dark (WCAG 2.2 AA): the Pattern editor with each build tool selected and
  * an import taken to its last step, then My Studio with designs in it, a
- * share page, Vote and Ranking. The editor's selected buttons were
- * near-black on grey in dark (Dec 2026), which nothing scanned.
+ * share page, Vote and Ranking; and Edit sketch and the colour palette with
+ * its custom picker. The editor's selected buttons were near-black on grey
+ * in dark (Dec 2026), which nothing scanned. Axe doesn't read drawings, so
+ * Edit sketch's pictures are measured here too.
  *
  * Each state's findings are gathered, so one run lists all of them.
  * `DARK_EVIDENCE_DIR=<folder>` also saves each state there.
@@ -42,6 +44,38 @@ function scanner({ page, size, found }: { page: Page; size: string; found: strin
       await page.screenshot({ path: path.join(process.env.DARK_EVIDENCE_DIR, `${size}-${name}.png`), animations: 'disabled', scale: 'css' })
     }
   }
+}
+
+/**
+ * Contrast of a drawing's line or words with what is painted behind the
+ * drawing: the nearest opaque ground among its ancestors.
+ */
+async function drawnContrast({ mark, paint }: { mark: Locator; paint: 'stroke' | 'fill' }) {
+  return mark.evaluate((node, property) => {
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    const rgba = (color: string) => {
+      context.clearRect(0, 0, 1, 1)
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      return [...context.getImageData(0, 0, 1, 1).data]
+    }
+    const luminance = (color: number[]) => {
+      const [r, g, b] = color.slice(0, 3).map((value) => {
+        const c = value / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    let ground: Element | null = node.closest('svg')
+
+    while (ground && rgba(getComputedStyle(ground).backgroundColor)[3] !== 255) {
+      ground = ground.parentElement
+    }
+
+    const behind = luminance(rgba(getComputedStyle(ground ?? document.body).backgroundColor))
+    const drawn = luminance(rgba(getComputedStyle(node)[property]))
+    return (Math.max(behind, drawn) + 0.05) / (Math.min(behind, drawn) + 0.05)
+  }, paint)
 }
 
 for (const size of SIZES) {
@@ -120,6 +154,86 @@ for (const size of SIZES) {
       await expect(page.getByTestId('design-byline').locator(`a[href$="${handle}"]`)).toHaveText('Jo')
       await scan('ranking')
 
+      expect(found).toEqual([])
+    })
+
+    test(`Edit sketch passes axe in dark, and its drawings show @${size.name}`, async ({ page }) => {
+      test.skip(process.env.VITE_FLP_SKETCH !== 'true' && (process.env.E2E_FLAGS ?? 'all') !== 'all', 'Edit sketch is off')
+      test.setTimeout(240_000)
+      const found: string[] = []
+      const scan = scanner({ page, size: size.name, found })
+      const email = newEmail({ label: `dark-sketch-${size.name}` })
+      emails.push(email)
+      await signIn({ page, email })
+      await page.getByTestId('draw-garment-open').first().click()
+      const studio = page.getByTestId('sketch-studio')
+      await expect(studio.getByTestId('sketch-choose-first')).toBeVisible()
+      await scan('sketch-choose-first')
+      const surface = studio.getByTestId('sketch-surface')
+      await expect(surface).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+
+      // Each method: its sentence and tools, and the little picture of its gesture.
+      for (const tab of await studio.getByRole('tab').all()) {
+        const label = (await tab.textContent())!.trim().toLowerCase()
+        await tab.click()
+        await expect(tab).toHaveAttribute('aria-selected', 'true')
+        const loop = studio.getByTestId('sketch-method-loop')
+
+        if (!(await loop.isVisible())) {
+          await studio.getByTestId('sketch-method-help').click()
+        }
+
+        const gesture = await loop.getAttribute('data-gesture')
+        await scan(`sketch-${label}`)
+
+        // Draw's line and Points' line lie on the panel; a traced photo brings its own ground.
+        if (gesture === 'stroke' || gesture === 'drag') {
+          expect(await drawnContrast({ mark: loop.locator('path').first(), paint: 'stroke' }), `${label}'s picture`).toBeGreaterThanOrEqual(3)
+        }
+      }
+
+      await studio.getByRole('button', { name: 'Boxy tee' }).click()
+      const preview = studio.getByTestId('sketch-pattern-preview')
+      await expect(preview).toBeVisible()
+      await scan('sketch-example')
+      expect(await drawnContrast({ mark: studio.getByTestId('sketch-path'), paint: 'stroke' }), 'the outline').toBeGreaterThanOrEqual(4.5)
+      expect(await drawnContrast({ mark: preview.locator('text').first(), paint: 'fill' }), "a piece's name").toBeGreaterThanOrEqual(4.5)
+      await preview.scrollIntoViewIfNeeded()
+      await scan('sketch-pattern-preview')
+      expect(found).toEqual([])
+    })
+
+    test(`the colour palette, its recents and the custom picker pass axe in dark @${size.name}`, async ({ page }) => {
+      test.setTimeout(180_000)
+      const found: string[] = []
+      const scan = scanner({ page, size: size.name, found })
+      const email = newEmail({ label: `dark-palette-${size.name}` })
+      emails.push(email)
+      await signIn({ page, email })
+      await createTee({ page, tool: null })
+      await expectSaved({ page })
+      await openPanel({ page, name: 'Colour & fabric' })
+      const palette = page.locator('[data-colour-choice]').filter({ visible: true }).first()
+      await palette.getByRole('button', { name: 'Tints & shades' }).click()
+      await expect(palette.getByRole('grid')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+      await scan('palette-tints')
+
+      await palette.getByRole('button', { name: /more colours$/ }).click()
+      const hex = palette.getByRole('textbox', { name: /hex$/ })
+      await hex.scrollIntoViewIfNeeded()
+      await scan('palette-picker')
+      await hex.fill('not a colour')
+      await hex.press('Enter')
+      await expect(palette.getByRole('alert')).toBeVisible()
+      await palette.getByRole('alert').scrollIntoViewIfNeeded()
+      await scan('palette-picker-error')
+      await hex.fill('#1a2b3c')
+      await hex.press('Enter')
+      await palette.getByRole('button', { name: 'Back to colours' }).click()
+      const recent = palette.getByRole('rowgroup', { name: 'Recent colours' })
+      await expect(recent.getByRole('button')).not.toHaveCount(0)
+      await recent.scrollIntoViewIfNeeded()
+      await scan('palette-recents')
       expect(found).toEqual([])
     })
   })
