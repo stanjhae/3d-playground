@@ -44,6 +44,8 @@ test('Shift-click, a drag-box and a group drag pick and move several items, and 
 
   await chooseTool({ page, tool: 'Text' })
   for (const word of ['ONE', 'TWO', 'THREE']) {
+    const another = page.getByRole('button', { name: 'Another word', exact: true })
+    if (await another.isEnabled()) await another.click()
     await page.getByPlaceholder('Your text').fill(word)
     await page.getByPlaceholder('Your text').press('Enter')
   }
@@ -126,6 +128,8 @@ test('a group is saved, comes back after a reload, copies whole, and a click pic
 
   await chooseTool({ page, tool: 'Text' })
   for (const word of ['LOGO', 'EST']) {
+    const another = page.getByRole('button', { name: 'Another word', exact: true })
+    if (await another.isEnabled()) await another.click()
     await page.getByPlaceholder('Your text').fill(word)
     await page.getByPlaceholder('Your text').press('Enter')
   }

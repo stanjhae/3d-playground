@@ -331,8 +331,23 @@ export function fitToPrintFace<T extends Placed>({
 }
 
 /**
+ * Whether a group is one word repeated over its side (`repeatText`): the same
+ * word at one size and one angle. It runs past the face on purpose, to the
+ * seams, so reopening the design must not shrink it onto the chest.
+ */
+function isRepeatedWord({ layers }: { layers: readonly Placed[] }) {
+  const [first] = layers
+  return (
+    layers.length > 1 &&
+    first?.kind === 'text' &&
+    layers.every((layer) => layer.kind === 'text' && layer.content === first.content && layer.scale === first.scale && layer.rotation === first.rotation)
+  )
+}
+
+/**
  * A panel's layers with its words and images fitted to its face: each group
- * as one piece, each other one alone. Everything else, and the order, stay.
+ * as one piece, each other one alone. Everything else, a word repeated over
+ * the side included, and the order, stay.
  */
 export function fitPanelToPrintFace({ layers, face }: { layers: readonly DesignLayer[]; face?: PrintFace }): DesignLayer[] {
   if (!face) {
@@ -351,7 +366,13 @@ export function fitPanelToPrintFace({ layers, face }: { layers: readonly DesignL
   const out = [...layers]
 
   for (const indices of pieces.values()) {
-    const fitted = fitToPrintFace({ layers: indices.map((index) => layers[index] as Placed), face })
+    const piece = indices.map((index) => layers[index] as Placed)
+
+    if (isRepeatedWord({ layers: piece })) {
+      continue
+    }
+
+    const fitted = fitToPrintFace({ layers: piece, face })
     indices.forEach((index, at) => {
       out[index] = fitted[at]!
     })
