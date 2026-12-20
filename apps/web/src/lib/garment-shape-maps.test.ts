@@ -33,7 +33,7 @@ import { COAT_V2 } from './templates/coat-v2'
 import { CROP_V1 } from './templates/crop'
 import { DRESS_V1 } from './templates/dress'
 import { GOWN_V2 } from './templates/gown-v2'
-import { HOODIE_V1 } from './templates/hoodie'
+import { HOODIE_V2 } from './templates/hoodie-v2'
 import { MIXED_V1 } from './templates/mixed'
 import { OVERALL_V2 } from './templates/overall-v2'
 import { SLIP_V2 } from './templates/slip-v2'
@@ -106,7 +106,7 @@ type Garment = {
 }
 
 const GARMENTS: Record<string, TemplateManifest> = {
-  hoodie: HOODIE_V1,
+  hoodie: HOODIE_V2,
   vest: VEST_V1,
   crop: CROP_V1,
   dress: DRESS_V1,

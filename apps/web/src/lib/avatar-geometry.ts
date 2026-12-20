@@ -508,6 +508,8 @@ export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
   '/models/tailored.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95, longSleeve: true }),
   '/models/mixed.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8, longSleeve: true }),
   '/models/hoodie.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1, longSleeve: true }),
+  // The same model, its print wrapped (hoodie @2).
+  '/models/hoodie-v2.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1, longSleeve: true }),
   // The bomber, from a download: its sleeves bent down at import (scripts/prepare-sourced-garment.mjs), cut slim.
   '/models/bomber.glb': Object.freeze({ drop: 0.28, swing: -0.14, out: -0.007, forward: -0.013, girth: 0.8, longSleeve: true }),
   '/models/suit.glb': Object.freeze({ drop: 0, swing: 0, out: -0.03, forward: 0, girth: 1, covered: true }),

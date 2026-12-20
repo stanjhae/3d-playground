@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (client, 19 Dec: the hoodie's print)
+- **Stripes and fills cover the whole hoodie:** new hoodies get Hoodie @2, printed right round the body, both sleeves and the hood, and on the neckband, cuffs and hem band, which no print reached before. All of the outside prints, against 73% of the body, 54% and 57% of the sleeves and 77–79% of the hood (by area, as seen from outside: `scripts/print-coverage.mjs`). The inside of the hood, neck and cuffs stays plain.
+- **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale, and a check runs on across the hood's two halves.
+- **Saved hoodies keep their look** until moved: the studio offers "Use the new Hoodie". Pictures: `docs/evidence/hoodie-2026-12-20/`.
+
 ### Fixed (client review, 19 Dec: flat sides shown as rectangles)
 - **Pattern mode and sketched garments** show each flat side in the shape of its own pieces, cut-outs included. Every side was a plain rectangle once the garment had draped. Downloaded sheets use the same shapes.
 - **The small pictures of the sides** under the side being worked on are the garment's shape too; they were always rectangles.

@@ -1,0 +1,154 @@
+{
+  "$comment": "Hoodie @2 (client, 19 Dec: areas not fully coloured, sleeves not matching the body): the @1 model with front and back wrapped round the body to their sewn side seams, each sleeve wrapped all round its arm (the long sleeve, the short one over it and its cuff), and the hood halves wrapped round the hood. The neckband and hem band, bare on @1, join the front and back, split at the sides (torsoSplit). The cloth is a thick shell: its whole outer sheet prints and its inside stays plain (outerSheet). @1 stays as it is.",
+  "templateId": "hoodie",
+  "version": 2,
+  "garmentId": "hoodie",
+  "glb": "public/models/hoodie.glb",
+  "out": "public/models/hoodie-v2.glb",
+  "manifest": "src/lib/templates/hoodie-v2.ts",
+  "atlas": 2048,
+  "padding": 16,
+  "frames": true,
+  "torsoSplit": true,
+  "outerSheet": true,
+  "sleeveAxis": "normals",
+  "closeSleeveSeam": true,
+  "mirrorSleeves": true,
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "view": "front",
+      "pieces": [
+        {
+          "node": "body-3"
+        },
+        {
+          "node": "body"
+        },
+        {
+          "node": "body-4",
+          "where": {
+            "x": [
+              -0.1,
+              0.1
+            ]
+          }
+        },
+        {
+          "node": "body-5",
+          "where": {
+            "y": [
+              0.8,
+              1.2
+            ]
+          }
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "view": "back",
+      "pieces": [
+        {
+          "node": "body-3"
+        },
+        {
+          "node": "body"
+        },
+        {
+          "node": "body-4",
+          "where": {
+            "x": [
+              -0.1,
+              0.1
+            ]
+          }
+        },
+        {
+          "node": "body-5",
+          "where": {
+            "y": [
+              0.8,
+              1.2
+            ]
+          }
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "left",
+      "label": "Left sleeve",
+      "view": "left",
+      "pieces": [
+        {
+          "node": "body-7"
+        },
+        {
+          "node": "body-4",
+          "where": {
+            "x": [
+              0.15,
+              1
+            ]
+          }
+        }
+      ],
+      "wrap": true
+    },
+    {
+      "id": "right",
+      "label": "Right sleeve",
+      "view": "right",
+      "pieces": [
+        {
+          "node": "body-1"
+        },
+        {
+          "node": "body-2"
+        },
+        {
+          "node": "body-4",
+          "where": {
+            "x": [
+              -1,
+              -0.15
+            ]
+          }
+        }
+      ],
+      "wrap": true
+    },
+    {
+      "id": "hood-left",
+      "label": "Hood, left side",
+      "view": "left",
+      "pieces": [
+        {
+          "node": "body-5",
+          "where": {
+            "y": [
+              1.3,
+              2
+            ]
+          }
+        }
+      ],
+      "wrap": "hood"
+    },
+    {
+      "id": "hood-right",
+      "label": "Hood, right side",
+      "view": "right",
+      "pieces": [
+        {
+          "node": "body-6"
+        }
+      ],
+      "wrap": "hood"
+    }
+  ]
+}

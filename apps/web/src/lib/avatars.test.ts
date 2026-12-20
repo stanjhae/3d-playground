@@ -433,6 +433,7 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
     '/models/coat.glb': 0.01,
     '/models/coat-v2.glb': 0.01,
     '/models/hoodie.glb': 0.03,
+    '/models/hoodie-v2.glb': 0.03,
     // Cut slim in the sleeve: what shows is the top of the arm, under the shoulder's head.
     '/models/bomber.glb': 0.09,
     '/models/mixed.glb': 0.08,

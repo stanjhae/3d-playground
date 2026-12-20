@@ -3,6 +3,15 @@
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
 
+## 20 Dec 2026: Hoodie @2 prints the outside of its cloth; its lining stays plain
+
+**Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
+
+- **A new version, as for the zip jacket:** `hoodie@1` keeps its model, print space and pattern; `atlas-goldens.test.ts` pins how it draws.
+- **Only the outer sheet of the thick cloth prints** (`outerSheet`), not both faces as on `coat@2`: the hood, neck and cuffs are open, and a print on their inside would show the outside's art mirrored. The plain lining is what shows there.
+- **The hood is measured from its centre-back seam**, not from the body: its two halves meet there, so a check runs on from one to the other.
+- **Sleeve rows stay square to the arm.** The sleeves hang forward, so a stripe meets the body exactly at the top of the shoulder and is up to 4.2 cm out by the underarm, behind the arm. Slanting the rows to hide that would slant every print on the sleeve.
+
 ## 19 Dec 2026: every flat side is its garment's true shape, Pattern mode included
 
 **Decided by:** the client's review of 19 Dec (a zip jacket whose flat sides were plain rectangles).

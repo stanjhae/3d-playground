@@ -129,6 +129,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `tee-crew-short@4` | front, back, left/right sleeve | `public/models/tee-real.glb` (`templates/tee.pieces.json`); new tee designs pin it, and `@1`–`@3` designs keep the procedural tee |
 | `mixed@1`, `coat@1`, `suit@1`, `tailored@1` | front, back, left/right sleeve | `public/models/<id>.glb` (`templates/<id>.pieces.json`) |
 | `coat@2` | front, back, left/right sleeve, all wrapped round | `public/models/coat-v2.glb` (`templates/coat-v2.pieces.json`); see below |
+| `hoodie@2` | front, back, left/right sleeve, hood left/right, all wrapped round | `public/models/hoodie-v2.glb` (`templates/hoodie-v2.pieces.json`); see below |
 | `slip@1`, `overall@1`, `gown@1` | front, back | `public/models/slip.glb`, `overall.glb`, `garment-print.glb` |
 | `overall@2` | front, back, wrapped round the body | `public/models/overall-v2.glb` (`templates/overall-v2.pieces.json`); see below |
 | `slip@2`, `gown@2` | front, back, wrapped round the body | `public/models/slip-v2.glb`, `garment-print-v2.glb` (`templates/slip-v2.pieces.json`, `gown-v2.pieces.json`); see below |
@@ -223,6 +224,25 @@ The client's zip jacket showed three faults: a stripe left unfinished patches, t
 - **Grading** treats pieces with one placement as cut from one (it did when none read as a body piece alone, the trucker's): both halves of a front cut down the middle read as bodices alone and graded from a hem point on the centre line. The band fit now keeps the stretch that lands nearest on whole millimetres (it ended a millimetre short at each end of a plain-sewn band).
 - **Importing our own files** (`auto-sew.ts`): a front's neckline must also curve, reach the middle line or dip below the top, since a half front's straight shoulder crosses its own middle.
 - The model’s zip, drawcords and pockets are its own hardware, and Pattern mode drapes cloth alone, so they go when it replaces the model: `pattern-fit.ts` calls `coat@2` `simplified`, and the switch says so and asks first. A cloth collar can’t be added on top (the neckline is sewn).
+
+## `hoodie@2`: the hoodie prints all round, hood and bands too (20 Dec)
+
+The same model as `@1`, its print made again as `coat@2`'s was (`templates/hoodie-v2.pieces.json`).
+
+- **Coverage** (`scripts/print-coverage.mjs hoodie@1 hoodie@2`): the share, by area, of the outside of the cloth a viewer can see that prints.
+
+  | Part | `hoodie@1` | `hoodie@2` |
+  | --- | --- | --- |
+  | Front, back, neckband and hem band | 72.8% | 100% |
+  | Left sleeve and cuff | 57.0% | 100% |
+  | Right sleeve and cuff | 54.4% | 100% |
+  | Hood, left half | 79.0% | 100% |
+  | Hood, right half | 77.0% | 100% |
+
+- **The outside only.** Every piece of cloth is a closed shell of two sheets. **`"outerSheet": true`** (`scripts/cloth-sheets.mjs`) prints the whole outer one, the flanks of its folds and the turned edge included, and leaves the inner one plain: the lining shows in the hood, the neck and the cuffs, and must not carry the outside's art.
+- **The hood wraps** (`"wrap": "hood"`): each half is unrolled round the hood at one radius, from the centre back to the opening, and its across is shifted per row (`hoodShifts`) so the centre-back seam reads 0 on both halves.
+- **Neckband, hem band and cuffs** printed nowhere on `@1`. They are pieces of the same nodes as a sleeve and a hood half, picked with `where`.
+- **Pattern mode** keeps `@1`'s recipe (a round-necked fleece top with a hood), with frames cut to the new panels.
 
 ### Repeating this for the hoodie, mixed, suit and tailored (H2)
 

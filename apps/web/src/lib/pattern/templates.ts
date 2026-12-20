@@ -425,6 +425,20 @@ const zipJacketRecipe: Recipe = {
   },
 }
 
+/** The hoodie: a round-necked fleece top with long sleeves and a hood sewn round its neck. */
+const hoodieRecipe: Recipe = {
+  patternVersion: 1,
+  build: () => {
+    const top = upper({
+      spec: { hemHalf: 270, armpitHalf: 275, armpitY: 400, shoulderHalf: 190, shoulderY: 600, neckHalf: 100, neckY: 640, frontNeckDip: 90, backNeckDip: 30, ...SHIRT_NECK, armholeIn: 20 },
+      sleeve: { length: 600, cuffHalf: 120, capHeight: 80 },
+      fabric: 'fleece',
+    })
+    const head = hood({ front: top.front, back: top.back, height: 360 })
+    return { pieces: [...top.pieces, ...head.pieces], seams: [...top.seams, ...head.seams] }
+  },
+}
+
 const RECIPES: Record<string, Recipe> = {
   'tee-crew-short@4': teeRecipe,
   // The same tee, its sleeve panels wrapped all round: wider sleeve frames.
@@ -435,18 +449,9 @@ const RECIPES: Record<string, Recipe> = {
   // New pattern designs start from the drafted block (pattern version 2); saved ones keep their own pieces.
   'tee-crew-short@7': teeBlockRecipe,
 
-  'hoodie@1': {
-    patternVersion: 1,
-    build: () => {
-      const top = upper({
-        spec: { hemHalf: 270, armpitHalf: 275, armpitY: 400, shoulderHalf: 190, shoulderY: 600, neckHalf: 100, neckY: 640, frontNeckDip: 90, backNeckDip: 30, ...SHIRT_NECK, armholeIn: 20 },
-        sleeve: { length: 600, cuffHalf: 120, capHeight: 80 },
-        fabric: 'fleece',
-      })
-      const head = hood({ front: top.front, back: top.back, height: 360 })
-      return { pieces: [...top.pieces, ...head.pieces], seams: [...top.seams, ...head.seams] }
-    },
-  },
+  'hoodie@1': hoodieRecipe,
+  // The same pieces on the model printed all round: wider frames, so a print keeps its size.
+  'hoodie@2': hoodieRecipe,
 
   'coat@1': {
     patternVersion: 1,

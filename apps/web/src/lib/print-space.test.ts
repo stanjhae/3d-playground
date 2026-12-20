@@ -152,6 +152,7 @@ const MATCHED = [
   ['trousers', 0.97],
   ['trucker', 0.97],
   ['coat', 0.9],
+  ['hoodie', 0.9],
   ['gown', 0.9],
   ['slip', 0.9],
   ['overall', 0.9],
@@ -207,8 +208,8 @@ describe('prints match at the side seams', () => {
     const { same, total } = await sideSeamAgreement({ templateId, variant: 'base' })
 
     expect(total).toBeGreaterThan(20)
-    // The tee's shoulder seams run along the rows, where a stretch across can't follow them; its sides match.
-    expect(same / total).toBeGreaterThanOrEqual(templateId === 'tee-crew-short' ? 0.88 : least)
+    // The tee's and the hoodie's shoulder seams run along the rows, where a stretch across can't follow them; their sides match.
+    expect(same / total).toBeGreaterThanOrEqual({ 'tee-crew-short': 0.88, hoodie: 0.85 }[templateId as string] ?? least)
   }, 20_000)
 
   test.each([6, 7])('tee @%i: turned stripes meet across the front-to-back seams', async (version) => {

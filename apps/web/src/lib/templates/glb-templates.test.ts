@@ -8,7 +8,7 @@ import { garmentCredit, garmentPanels } from '../garments'
 import { HOUSE_COPY } from '../house-copy'
 import { toRenderDocument } from '../render-projection'
 import { resolveTemplate, TEE_CREW_SHORT_V3, templateForGarment, type TemplateManifest } from '../template-manifest'
-import { HOODIE_V1 } from './hoodie'
+import { HOODIE_V2 } from './hoodie-v2'
 import { TEE_CREW_SHORT_V4 } from './tee-v4'
 import { TEE_CREW_SHORT_V5 } from './tee-v5'
 import { TEE_CREW_SHORT_V6 } from './tee-v6'
@@ -50,7 +50,7 @@ function glbJson({ bytes }: { bytes: Uint8Array }) {
 }
 
 const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
-  { manifest: HOODIE_V1, panels: ['front', 'back', 'left', 'right', 'hood-left', 'hood-right'] },
+  { manifest: HOODIE_V2, panels: ['front', 'back', 'left', 'right', 'hood-left', 'hood-right'] },
   { manifest: TEE_CREW_SHORT_V7, panels: ['front', 'back', 'left', 'right'] },
   { manifest: MIXED_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: COAT_V2, panels: ['front', 'back', 'left', 'right'] },
