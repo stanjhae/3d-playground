@@ -81,6 +81,8 @@ function FigureBody({ measurements, onBody }: { measurements: AvatarMeasurements
   return null
 }
 
+/** Where a neckline lies on the base figure's neck, metres. */
+const NECKLINE_Y = 1.46
 /** The cloth hasn't moved for this long (ms): measure which skin it covers. */
 const COVER_SETTLE_MS = 220
 /** Cloth that keeps moving (a drape settling) is measured at least this often (ms). */
@@ -107,6 +109,7 @@ function StyledFigureMount({
   legPose,
   garment,
   visible,
+  bareAbove,
   onReady,
 }: {
   build: 'male' | 'female'
@@ -114,6 +117,8 @@ function StyledFigureMount({
   legPose: LegPose
   garment: RefObject<Group | null>
   visible: boolean
+  /** The height a drape's collar starts at, above which no skin is left out (`coverSkin`). */
+  bareAbove?: number
   /** The build drawn once it is up, null once it's gone. */
   onReady: (build: 'male' | 'female' | null) => void
 }) {
@@ -165,7 +170,7 @@ function StyledFigureMount({
     state.measuredAt = now
     const cloth = clothTriangles(worn)
 
-    const hidden = cloth.length === 0 ? (uncoverSkin({ figure }), 0) : coverSkin({ figure, cloth, hideLimbs: armPose.covered })
+    const hidden = cloth.length === 0 ? (uncoverSkin({ figure }), 0) : coverSkin({ figure, cloth, hideLimbs: armPose.covered, bareAbove })
 
     if (import.meta.env.DEV) {
       // For the stills script and e2e: how much skin the garment covers.
@@ -322,6 +327,7 @@ export function AvatarBody({
                 legPose={legPose}
                 garment={garmentRef}
                 visible={!ghost}
+                bareAbove={draped ? (NECKLINE_Y * avatarMeasurements.height) / BASE_HEIGHT_CM : undefined}
                 onReady={setReadyBuild}
               />
             </group>
