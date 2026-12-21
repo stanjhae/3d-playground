@@ -30,6 +30,7 @@ const PINNED: Record<string, [string, string]> = {
   'coat@2': ['sha256:92e8c3fb9eecd38b842b7c84d57210e40cf963943b2eb867e051908079e024a1', '6917d33fded9af18'],
   'suit@1': ['sha256:ac4972c87e8e61d3e275ef500eb422cbeb9b0555e16a8da15cc4bc999102bc98', 'd663ffcb98f91ac0'],
   'tailored@1': ['sha256:eb9d9ffa9224cfa654c434689e8668ae54a97cd103761be28ea3a0efb2fc957f', 'a12384d62bd77ea8'],
+  'tailored@2': ['sha256:ff1a506333cade95c44938968ca56b9ceb0e121d84fe08e70d3110726bc84910', '13aea7fd513d5c37'],
   'mixed@1': ['sha256:b7be4ce41ffc33be6684ab113287cce0e81847902c1cb5b41110160ae7dd918e', 'b8671d60eaa69cce'],
   'mixed@2': ['sha256:96f6d28c5dd78d4e259e8a6a4f9db167b712a3cd48f5f9c699a884a0abe1c8c9', '3a8d83df0246acb9'],
   'slip@2': ['sha256:1f70e044f7899b47fa1572bb6e279a137189e3f33f0753ad4fb725aaba9994a3', 'a2821317e125fa3c'],
@@ -66,7 +67,7 @@ describe('pattern templates', () => {
     })
     // Every current version, plus older ones designs already started on.
     expect(current.filter((key) => !PATTERN_TEMPLATE_KEYS.includes(key))).toEqual([])
-    expect(PATTERN_TEMPLATE_KEYS.filter((key) => !current.includes(key))).toEqual(['tee-crew-short@4', 'tee-crew-short@5', 'tee-crew-short@6', 'coat@1', 'mixed@1', 'slip@1', 'overall@1', 'gown@1', 'trousers@1'])
+    expect(PATTERN_TEMPLATE_KEYS.filter((key) => !current.includes(key))).toEqual(['tee-crew-short@4', 'tee-crew-short@5', 'tee-crew-short@6', 'coat@1', 'tailored@1', 'mixed@1', 'slip@1', 'overall@1', 'gown@1', 'trousers@1'])
     // The switch's light list says the same.
     expect([...PATTERN_TEMPLATE_VERSIONS].sort()).toEqual([...PATTERN_TEMPLATE_KEYS].sort())
     expect(templateHasPattern({ templateId: 'tee-crew-short', templateVersion: 3 })).toBe(false)

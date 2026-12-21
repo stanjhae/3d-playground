@@ -1,5 +1,6 @@
 import type { CanonicalPattern } from '../pattern/pattern-document.ts'
 import { hashPattern } from '../pattern/pattern-hash.ts'
+import type { BodyMesh } from './body-field.ts'
 import type { ColliderBuild } from './colliders.ts'
 import { deviceCollisionMode } from './collision-mode.ts'
 import type { DrapeMessage, DrapeRequest, DrapedMesh, OcclusionRequest } from './drape-job.ts'
@@ -29,10 +30,18 @@ type WorkerLike = {
 
 const CACHE_LIMIT = 12
 
+/** A drape on a figure's own body has a worker with the code that measures it. */
+function spawnWorker({ figure }: { figure: boolean }) {
+  const worker = figure
+    ? new Worker(new URL('../../workers/figure-cloth.worker.ts', import.meta.url), { type: 'module' })
+    : new Worker(new URL('../../workers/cloth.worker.ts', import.meta.url), { type: 'module' })
+  return worker as unknown as WorkerLike
+}
+
 export function createDrapeClient({
-  spawn = () => new Worker(new URL('../../workers/cloth.worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike,
+  spawn = spawnWorker,
   collision = deviceCollisionMode(),
-}: { spawn?: () => WorkerLike; collision?: DrapeRequest['collision'] } = {}) {
+}: { spawn?: (wanted: { figure: boolean }) => WorkerLike; collision?: DrapeRequest['collision'] } = {}) {
   const cache = new Map<string, DrapedMesh>()
   let worker: WorkerLike | null = null
   let job = 0
@@ -50,9 +59,9 @@ export function createDrapeClient({
     inflight = null
   }
 
-  async function keyFor(pattern: CanonicalPattern, build: ColliderBuild) {
+  async function keyFor(pattern: CanonicalPattern, build: ColliderBuild, body?: BodyMesh | null) {
     // A light-mode drape is a little different from a full one: keep them apart.
-    return `${await hashPattern({ pattern })}|${build}|${SOLVER_VERSION}|e${DRAPE_ENGINE_VERSION}${collision === 'light' ? '|light' : ''}`
+    return `${await hashPattern({ pattern })}|${body?.key ?? build}|${SOLVER_VERSION}|e${DRAPE_ENGINE_VERSION}${collision === 'light' ? '|light' : ''}`
   }
 
   return {
@@ -61,25 +70,28 @@ export function createDrapeClient({
     },
 
     /** A finished drape for this pattern, if one is cached. */
-    async cached({ pattern, build = 'neutral' }: { pattern: CanonicalPattern; build?: ColliderBuild }) {
-      return cache.get(await keyFor(pattern, build)) ?? null
+    async cached({ pattern, build = 'neutral', body }: { pattern: CanonicalPattern; build?: ColliderBuild; body?: BodyMesh | null }) {
+      return cache.get(await keyFor(pattern, build, body)) ?? null
     },
 
     /** Keep a drape that came from elsewhere (the server's stored mesh). */
-    async remember({ pattern, build = 'neutral', mesh }: { pattern: CanonicalPattern; build?: ColliderBuild; mesh: DrapedMesh }) {
-      cache.set(await keyFor(pattern, build), mesh)
+    async remember({ pattern, build = 'neutral', body, mesh }: { pattern: CanonicalPattern; build?: ColliderBuild; body?: BodyMesh | null; mesh: DrapedMesh }) {
+      cache.set(await keyFor(pattern, build, body), mesh)
     },
 
     async drape({
       pattern,
       build = 'neutral',
+      body,
       onProgress,
     }: {
       pattern: CanonicalPattern
       build?: ColliderBuild
+      /** The figure to drape on; the standard drape body when absent. */
+      body?: BodyMesh | null
       onProgress?: (fraction: number) => void
     }): Promise<DrapedMesh> {
-      const key = await keyFor(pattern, build)
+      const key = await keyFor(pattern, build, body)
       const hit = cache.get(key)
 
       // Already draped (perhaps while this caller was hashing): say it's done.
@@ -102,7 +114,7 @@ export function createDrapeClient({
       // A drape of anything else is now stale.
       stop()
       runs += 1
-      const current = spawn()
+      const current = spawn({ figure: Boolean(body) })
       worker = current
       const listeners = new Set<(fraction: number) => void>(onProgress ? [onProgress] : [])
       const report = (fraction: number) => listeners.forEach((listener) => listener(fraction))
@@ -154,7 +166,7 @@ export function createDrapeClient({
           reject(new Error(event.message || 'The cloth worker stopped'))
         }
 
-        current.postMessage({ type: 'drape', job: mine, pattern, build, collision })
+        current.postMessage({ type: 'drape', job: mine, pattern, build, ...(body ? { body } : {}), collision })
       })
 
       inflight = { key, promise, listeners }
@@ -189,7 +201,7 @@ export function createDrapeClient({
         }
 
         try {
-          baker = spawn()
+          baker = spawn({ figure: false })
         } catch {
           inline()
           return

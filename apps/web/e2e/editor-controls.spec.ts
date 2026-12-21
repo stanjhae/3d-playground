@@ -80,6 +80,8 @@ async function activate({ page, panel }: { page: Page; panel: Panel }) {
 
 async function addWord({ page, word }: { page: Page; word: string }) {
   await chooseTool({ page, tool: 'Text' })
+  const another = page.getByRole('button', { name: 'Another word', exact: true })
+  if (await another.isEnabled()) await another.click()
   const type = page.getByPlaceholder('Your text')
   await type.fill(word)
   await type.press('Enter')

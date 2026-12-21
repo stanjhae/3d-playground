@@ -30,6 +30,7 @@ import { formatLength, usePrintUnit } from '../../lib/print-units'
 import { InfoTip } from '../ui/InfoTip'
 import { ColourSummary, OptionGroup } from '../ui/OptionGroup'
 import { MultiInspector } from './MultiInspector'
+import { TextSizes } from './TextSizes'
 import { TextStyleControls } from './TextStyleControls'
 import { TextStyleRow, textStyleSummary } from './TextStyleRow'
 import { useTouchFirst } from '../../lib/viewport'
@@ -269,6 +270,11 @@ export function TechInspector() {
   // The chest line is measured on the procedural tee (@1–@3).
   const realModel = useEditorStore((state) => Boolean(state.document.modelSrc))
   const updateLayer = useEditorStore((state) => state.updateLayer)
+  // In the Text step the words are typed in its own box, and the next word takes after this one.
+  const inText = useEditorStore((state) => state.designTool === 'text')
+  const setTextStyle = useEditorStore((state) => state.setTextStyle)
+  const setTextScale = useEditorStore((state) => state.setTextScale)
+  const setTextColor = useEditorStore((state) => state.setTextColor)
   const frameRef = useRef<HTMLElement | null>(null)
   const layer = layers.find((entry) => entry.id === selectedLayerId)
   const selection = useSelectionIds()
@@ -286,7 +292,8 @@ export function TechInspector() {
   // On a phone the tools scroll under the cloth: bring a fresh selection's
   // size, angle and Remove into view.
   useEffect(() => {
-    if (selectedLayerId && frameRef.current) {
+    // Not while its word is being typed: the box would scroll away from under the keyboard.
+    if (selectedLayerId && frameRef.current && !document.activeElement?.matches('[data-type-field]')) {
       revealInScroller({ element: frameRef.current })
     }
   }, [selectedLayerId])
@@ -419,7 +426,7 @@ export function TechInspector() {
   return (
     <aside ref={frameRef} className={railFrameClass()}>
       <p className={chromeKickerClass()}>{HOUSE_COPY.inspector}</p>
-      {selected.kind === 'text' ? (
+      {selected.kind === 'text' && !inText ? (
         <TextContentField
           layerId={selected.id}
           content={selected.content}
@@ -454,11 +461,30 @@ export function TechInspector() {
             face={selected.face}
             multiLine={selected.content.includes('\n')}
             disabled={locked}
-            onChange={({ patch }) => commitDraft({ patch })}
+            onChange={({ patch }) => {
+              commitDraft({ patch })
+
+              if (inText) {
+                setTextStyle({ patch })
+              }
+            }}
           />
         </OptionGroup>
       ) : null}
       <OptionGroup id="item.size" title={HOUSE_COPY.size} summary={`${Math.round(pose.scale * 100)}%`} defaultOpen>
+      {selected.kind === 'text' ? (
+        <TextSizes
+          scale={pose.scale}
+          onPick={({ scale }) => {
+            const stretch = selected.scaleY === undefined ? {} : { scaleY: roundPlacement({ value: (scale * selected.scaleY) / selected.scale }) }
+            commitDraft({ patch: { scale, ...stretch } })
+
+            if (inText) {
+              setTextScale({ textScale: scale })
+            }
+          }}
+        />
+      ) : null}
       <div className="flex flex-col gap-1">
         <div className="flex items-start gap-2">
           <input
@@ -623,7 +649,13 @@ export function TechInspector() {
         <ColourChoice
           label={`${selected.kind === 'text' ? 'Word' : 'Item'} colour`}
           value={color}
-          onChange={({ color: next }) => commitDraft({ patch: { color: next } })}
+          onChange={({ color: next }) => {
+            commitDraft({ patch: { color: next } })
+
+            if (inText && selected.kind === 'text') {
+              setTextColor({ textColor: next })
+            }
+          }}
         />
       </OptionGroup>
       )}

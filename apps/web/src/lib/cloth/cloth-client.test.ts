@@ -21,10 +21,10 @@ function cannedMesh(): DrapedMesh {
 
 /** A worker that answers after a tick, or never when `hold` is set. */
 function fakeWorkers({ hold = false } = {}) {
-  const spawned: { terminated: boolean; requests: DrapeRequest[] }[] = []
+  const spawned: { figure: boolean; terminated: boolean; requests: DrapeRequest[] }[] = []
 
-  const spawn = () => {
-    const record = { terminated: false, requests: [] as DrapeRequest[] }
+  const spawn = ({ figure }: { figure: boolean }) => {
+    const record = { figure, terminated: false, requests: [] as DrapeRequest[] }
     spawned.push(record)
     const worker = {
       onmessage: null as ((event: MessageEvent<DrapeMessage>) => void) | null,
@@ -188,5 +188,23 @@ describe('the drape client', () => {
     })
     const baked = await client.withOcclusion({ mesh: cannedMesh() })
     expect(Array.from(baked.occlusion!)).toEqual([255, 255, 255])
+  })
+
+  test('keeps each figure’s drape apart from the standard one, and sends its body', async () => {
+    const { spawn, spawned } = fakeWorkers()
+    const client = createDrapeClient({ spawn })
+    const pattern = fixtureTeePattern()
+    const body = { key: 'b1:male:182x112', positions: new Float32Array(9), index: new Uint32Array(3), scale: [1.1, 1] as const }
+    await client.drape({ pattern })
+    expect(await client.cached({ pattern, body })).toBeNull()
+    await client.drape({ pattern, body })
+    expect(spawned[1]!.requests[0]!.body?.key).toBe(body.key)
+    expect(spawned[0]!.requests[0]!.body).toBeUndefined()
+    // Only the figure's needs the worker that measures a body.
+    expect(spawned.map((entry) => entry.figure)).toEqual([false, true])
+    // Both are kept: trying the figure on again runs nothing.
+    expect(await client.cached({ pattern, body })).not.toBeNull()
+    await client.drape({ pattern, body })
+    expect(client.runs).toBe(2)
   })
 })

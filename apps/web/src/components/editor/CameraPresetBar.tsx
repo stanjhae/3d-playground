@@ -7,8 +7,7 @@ import { showsPaintPane } from '../../lib/create-steps'
 import { sleevePanels } from '../../lib/garments'
 import { HOUSE_COPY } from '../../lib/house-copy'
 import { chromeTextClass } from '../../lib/studio-chrome'
-import { drawStageNote, placeTextPrompt } from '../../lib/surface-gesture'
-import { usePlaceMiss } from '../../lib/place-miss'
+import { drawStageNote } from '../../lib/surface-gesture'
 import { useTouchFirst } from '../../lib/viewport'
 import { RadioGroup } from '../ui/RadioGroup'
 import { ColourwaySwitch } from './ColourwaysPanel'
@@ -36,26 +35,19 @@ const COMPACT_LABELS: Record<string, string> = {
 }
 
 /**
- * The line the stage shows while Draw or Text's Tap to place is on: where a
- * stroke lands and how to turn the garment (client clip 2, 11 Dec), or where
- * to tap for the word (client clip 3). Null when neither applies.
+ * The line the stage shows while Draw or Text is open: where a stroke lands
+ * and how to turn the garment (client clip 2, 11 Dec), or how a word goes on
+ * (client clip 3; 19 Dec). Null when neither applies.
  */
 function useStageNote() {
   const cameraPreset = useEditorStore((state) => state.cameraPreset)
   const garmentId = useEditorStore((state) => state.garmentId)
   const drawing = useEditorStore((state) => state.designTool === 'draw' && !state.rotateView && showsPaintPane({ step: state.createStep }))
   const touch = useTouchFirst()
-  const placing = useEditorStore((state) =>
-    state.designTool === 'text' && state.paintTool === 'type' && showsPaintPane({ step: state.createStep })
-      ? state.typeDraft.trim().length > 0
-        ? 'word'
-        : 'empty'
-      : null,
-  )
-  const miss = usePlaceMiss((state) => state.miss)
+  const placing = useEditorStore((state) => state.designTool === 'text' && showsPaintPane({ step: state.createStep }))
   const label = cameraBarPresets({ garmentId }).find((preset) => preset.id === cameraPreset)?.label ?? ''
   const text = placing
-    ? placeTextPrompt({ touch, hasWord: placing === 'word', miss })
+    ? HOUSE_COPY.placeText
     : drawing
       ? drawStageNote({ preset: cameraPreset, label, touch })
       : null

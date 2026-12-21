@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { retryableLazy } from '../../lib/retryable-lazy'
 import { ToolSuspense } from '../ui/ToolBoundary'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -18,6 +18,7 @@ import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from '../../lib/cloth/solver'
 import { useEditorStore } from '../../lib/editor-store'
 import { fetchStoredMesh, storeMesh } from '../../lib/pattern/mesh-sync'
 import { resolveTemplate } from '../../lib/template-manifest'
+import { FigureDrapeContext } from './clothing-pose'
 import { SeatedForm } from './Garment'
 import { PatternOverlays } from './PatternOverlays'
 import { PatternTrims, TrimWarmup } from './PatternTrims'
@@ -32,6 +33,9 @@ const PlacementGhost = import.meta.env.VITE_FLP_PATTERN_BUILD === 'true' ? retry
 // Corner handles on the drape for the Pattern editor's picked pocket or button.
 const PatternResizeHandles = retryableLazy(() => import('./PatternResizeHandles'))
 
+/** The standard drape body's size against the base figure: its own. */
+const STANDARD_SCALE = [1, 1] as const
+
 /** A drape left alone this long is stored, so the next visit loads it instead of draping. */
 const STORE_AFTER_MS = 30_000
 
@@ -40,6 +44,10 @@ const STORE_AFTER_MS = 30_000
  * dressed like any model (base colour, fabric, prints through `uv1`). Until
  * the first drape lands, `fallback` (the template's own model) stands in;
  * after that the last drape stays up while a new one runs.
+ *
+ * On a figure (`FigureDrapeContext`) it is draped on that figure's own body,
+ * in its true size; the standard drape, or the last figure's, stretched to
+ * this one, stands in until it lands.
  */
 export default function PatternGarment({
   inkDocument,
@@ -58,12 +66,19 @@ export default function PatternGarment({
   const draped = useMemo(() => (TRIMS ? withoutBands(render.pattern) : withoutTrims(render.pattern)), [render.pattern])
   // The render document is rebuilt on every edit; only a pattern change re-drapes.
   const patternKey = useMemo(() => JSON.stringify(draped), [draped])
-  const [shown, setShown] = useState<{ mesh: DrapedMesh; pattern: CanonicalPattern } | null>(null)
+  const [shown, setShown] = useState<{ mesh: DrapedMesh; pattern: CanonicalPattern; scale: readonly [number, number] } | null>(null)
   const mesh = shown?.mesh ?? null
 
   // A saved design's stored drape comes first; the studio drapes only what
   // it hasn't seen, and stores a drape that's been left alone a while.
   const cloudDesign = useEditorStore((state) => (picking ? state.cloud?.designId ?? null : null))
+
+  const figure = useContext(FigureDrapeContext)
+  const body = figure?.body ?? null
+  /** Which figure the cloth is for, said with every state so a photo waits for the right one; null on its own. */
+  const on = figure?.key ?? null
+  // The figure's model is still loading: its drape can't start.
+  const waiting = figure !== null && !body && !figure.failed
 
   useEffect(() => {
     let live = true
@@ -73,12 +88,29 @@ export default function PatternGarment({
 
     const show = (draped: DrapedMesh) => {
       // The pattern it was draped from, so its trims are dressed on the right cloth.
-      setShown({ mesh: draped, pattern })
-      usePatternDrape.setState({ state: 'ready', progress: 1 })
+      setShown({ mesh: draped, pattern, scale: body?.scale ?? STANDARD_SCALE })
+      usePatternDrape.setState({ state: 'ready', progress: 1, on })
     }
 
     void (async () => {
-      const hit = await drapes.cached({ pattern })
+      if (waiting || body) {
+        // Something to wear meanwhile: the standard drape, if it has been made.
+        const standard = await drapes.cached({ pattern })
+
+        if (live && standard) {
+          setShown((current) => current ?? { mesh: standard, pattern, scale: STANDARD_SCALE })
+        }
+      }
+
+      if (waiting) {
+        if (live) {
+          usePatternDrape.setState({ state: 'draping', progress: 0, on })
+        }
+
+        return
+      }
+
+      const hit = await drapes.cached({ pattern, body })
 
       if (!live) {
         return
@@ -90,8 +122,8 @@ export default function PatternGarment({
       }
 
       if (cloudDesign) {
-        usePatternDrape.setState({ state: 'draping', progress: 0 })
-        const stored = await fetchStoredMesh({ pattern, solverVersion: SOLVER_VERSION, engineVersion: DRAPE_ENGINE_VERSION })
+        usePatternDrape.setState({ state: 'draping', progress: 0, on })
+        const stored = await fetchStoredMesh({ pattern, body: body?.key, solverVersion: SOLVER_VERSION, engineVersion: DRAPE_ENGINE_VERSION })
 
         if (!live) {
           return
@@ -105,29 +137,32 @@ export default function PatternGarment({
             return
           }
 
-          await drapes.remember({ pattern, mesh: baked })
+          await drapes.remember({ pattern, body, mesh: baked })
           show(baked)
           return
         }
       }
 
-      usePatternDrape.setState((state) => ({ state: 'draping', progress: 0, runs: state.runs + 1 }))
+      usePatternDrape.setState((state) => ({ state: 'draping', progress: 0, on, runs: state.runs + 1 }))
+      const started = performance.now()
 
       try {
-        const draped = await drapes.drape({ pattern, onProgress: (progress) => live && usePatternDrape.setState({ progress }) })
+        const draped = await drapes.drape({ pattern, body, onProgress: (progress) => live && usePatternDrape.setState({ progress }) })
 
         if (!live) {
           return
         }
 
         show(draped)
+        // How long it took here, for the browser's own timeline (and `figure-drape.spec.ts`).
+        performance.measure('pattern-drape', { start: started, detail: { body: body?.key ?? null, settled: draped.settled } })
 
         if (cloudDesign) {
-          storeTimer = setTimeout(() => void storeMesh({ pattern, mesh: draped }), STORE_AFTER_MS)
+          storeTimer = setTimeout(() => void storeMesh({ pattern, body: body?.key, mesh: draped }), STORE_AFTER_MS)
         }
       } catch (error) {
         if (live && !(error instanceof DrapeCancelled)) {
-          usePatternDrape.setState({ state: 'failed', progress: 0 })
+          usePatternDrape.setState({ state: 'failed', progress: 0, on })
         }
       }
     })()
@@ -139,9 +174,9 @@ export default function PatternGarment({
         clearTimeout(storeTimer)
       }
     }
-  }, [cloudDesign, patternKey])
+  }, [body, cloudDesign, on, patternKey, waiting])
 
-  useEffect(() => () => usePatternDrape.setState({ state: 'idle', progress: 0 }), [])
+  useEffect(() => () => usePatternDrape.setState({ state: 'idle', progress: 0, on: null }), [])
 
   const panelUv = inkDocument.panelUv
   const scene = useMemo(() => {
@@ -205,16 +240,17 @@ export default function PatternGarment({
     }
   }
 
-  if (!scene) {
-    return <>{fallback}</>
+  if (!scene || !shown) {
+    // The template's model isn't cut for a figure's true size: the figure waits in its base layer.
+    return figure ? null : <>{fallback}</>
   }
 
-  return (
+  const worn = (
     <>
       <group ref={clothRef} onClick={editing ? onTap : undefined}>
         <SeatedForm scene={scene} inkDocument={inkDocument} overrides={overrides} picking={picking} />
       </group>
-      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain={STRAIN_MAP} linked={editing} /> : null}
+      {shown && studioView ? <PatternOverlays root={clothRef} mesh={shown.mesh} pattern={shown.pattern} strain={STRAIN_MAP && !figure} linked={editing} /> : null}
       {trimmed ? <PatternTrims mesh={trimmed.mesh} pattern={trimmed.pattern} seat={seat} color={trimColor} studio={picking} bands={bands} /> : null}
       {TRIMS && picking ? <TrimWarmup color={trimColor} /> : null}
       {TRIMS && trimmed && sewing && trimPicked ? (
@@ -228,5 +264,20 @@ export default function PatternGarment({
         </ToolSuspense>
       ) : null}
     </>
+  )
+
+  if (!figure) {
+    return worn
+  }
+
+  // Drapes are in the room's metres; `seat` moved this one into the model's
+  // frame, so it is taken back. One made for another body is stretched to this.
+  const across = figure.scale[0] / shown.scale[0]
+  const up = figure.scale[1] / shown.scale[1]
+
+  return (
+    <group position={[-seat[0] * across, -seat[1] * up, -seat[2] * across]} scale={[across, up, across]}>
+      {worn}
+    </group>
   )
 }

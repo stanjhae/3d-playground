@@ -12,6 +12,7 @@ import {
 } from '../../lib/design-export'
 import { useEditorStore, usePatternAvailable } from '../../lib/editor-store'
 import type { PatternSizes } from '../../lib/export/run-export'
+import { DrapeNotReady, requireDrape } from '../../lib/pattern-drape-status'
 import { DEFAULT_FIT_SIZE, FIT_SIZES } from '../../lib/fit-estimate'
 import { TRIMS } from '../../lib/studio-flags'
 import { hasTrims } from '../../lib/trims/garment-trims'
@@ -25,12 +26,13 @@ import { ToolbarPopover } from './SelectionToolbar'
 const useDownloadImage = create<{
   withSides: boolean
   busy: boolean
-  failed: boolean
+  /** Why the last one wasn't made, in words for the person. */
+  failed: string | null
   setWithSides: (input: { withSides: boolean }) => void
 }>((set) => ({
   withSides: false,
   busy: false,
-  failed: false,
+  failed: null,
   setWithSides: ({ withSides }) => set({ withSides }),
 }))
 
@@ -121,8 +123,9 @@ export async function downloadDesignFile({ kind }: { kind: FileExport }) {
   } catch (error) {
     // Kept for the console: the reason a file couldn't be made.
     console.error(error)
-    useFileExport.setState({ message: FILE_FAILED[kind] })
-    announce({ message: FILE_FAILED[kind] })
+    const message = error instanceof DrapeNotReady ? error.message : FILE_FAILED[kind]
+    useFileExport.setState({ message })
+    announce({ message })
     return false
   } finally {
     useFileExport.setState({ busy: null })
@@ -322,6 +325,8 @@ function DownloadFiles() {
   )
 }
 
+const IMAGE_FAILED = 'The image could not be made. Try again once the 3D view has loaded.'
+
 /**
  * Saves a PNG of the 3D view as it is on screen, or (with the flat sides)
  * a sheet of the 3D view beside every side. The button below and
@@ -334,10 +339,11 @@ export async function downloadDesignImage() {
     return false
   }
 
-  useDownloadImage.setState({ busy: true, failed: false })
+  useDownloadImage.setState({ busy: true, failed: null })
   void track({ name: 'image_downloaded', properties: { kind: store.withSides ? 'sheet' : 'view' } })
 
   try {
+    await requireDrape()
     const view = studioViewCanvas({ canvas: getStudioCanvas() })
     const state = useEditorStore.getState()
     const title = designTitle()
@@ -355,9 +361,17 @@ export async function downloadDesignImage() {
       ? await downloadCanvas({ canvas, fileName: exportFileName({ title, kind: withSides ? 'sheet' : '3d', date: new Date() }) })
       : false
 
-    useDownloadImage.setState({ failed: !saved })
-    announce({ message: saved ? 'Image downloaded.' : 'The image could not be made. Try again once the 3D view has loaded.' })
+    useDownloadImage.setState({ failed: saved ? null : IMAGE_FAILED })
+    announce({ message: saved ? 'Image downloaded.' : IMAGE_FAILED })
     return saved
+  } catch (error) {
+    if (!(error instanceof DrapeNotReady)) {
+      throw error
+    }
+
+    useDownloadImage.setState({ failed: error.message })
+    announce({ message: error.message })
+    return false
   } finally {
     useDownloadImage.setState({ busy: false })
   }
@@ -409,7 +423,7 @@ export function DownloadImage() {
       </div>
       <p className={chromeMutedClass()}>
         {failed
-          ? 'The image could not be made. Try again once the 3D view has loaded.'
+          ? failed
           : withSides
             ? 'The 3D view as it is now, beside every flat side.'
             : 'The 3D view as it is now. Turn the garment first to choose the angle.'}

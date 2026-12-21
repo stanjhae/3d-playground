@@ -7,7 +7,7 @@ import { useAvatarDisplay } from '../../lib/avatar-display'
 import { getAvatarById } from '../../lib/avatars'
 import { designSheetCanvas, downloadBlob } from '../../lib/design-export'
 import { useEditorStore } from '../../lib/editor-store'
-import { waitForDrape } from '../../lib/pattern-drape-status'
+import { DrapeNotReady, requireDrape } from '../../lib/pattern-drape-status'
 import { canvasBlob, drawContactSheet, loadBackdropPicture, releaseCanvas } from '../../lib/shoot/contact-sheet'
 import { openShoot, waitForFigure } from '../../lib/shoot/render-shot'
 import { runShots, type TakenShot } from '../../lib/shoot/run-shots'
@@ -29,7 +29,7 @@ import {
 } from '../../lib/shoot/shoot-presets'
 import { announce } from '../../lib/studio-announcer'
 import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
-import { isTryOn, PATTERN_FIGURE_NOTE } from '../../lib/try-on'
+import { isTryOn, isTryOnAvailable } from '../../lib/try-on'
 import { buttonClass, chipClass } from '../ui/Button'
 import { ConceptPreviewBadge } from '../ui/ConceptPreviewBadge'
 import { RadioGroup } from '../ui/RadioGroup'
@@ -107,10 +107,11 @@ function goToAvatar() {
   ;(rail?.querySelector<HTMLElement>('button[aria-pressed="true"]') ?? rail?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true })
 }
 
+const SHOTS_FAILED = 'The shots could not be taken. Try again once the 3D view has loaded.'
+
 export default function VirtualShoot() {
   const avatarId = useEditorStore((state) => state.avatarId)
-  const wearable = useEditorStore((state) => state.garmentId === 'tee' || Boolean(state.document.modelFrame))
-  const pattern = useEditorStore((state) => Boolean(state.document.pattern))
+  const wearable = useEditorStore(isTryOnAvailable)
   const ghost = useAvatarDisplay((state) => state.display === 'ghost')
   // The design's own background first (client clip 14, 11 Dec): one list for the stage and the shoot.
   // It follows the Background picker, and a cloud design loading after the page
@@ -121,7 +122,8 @@ export default function VirtualShoot() {
   const [picked, setPicked] = useState<ShootAngleId[]>([...DEFAULT_ANGLES])
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<ShootResult | null>(null)
-  const [failed, setFailed] = useState(false)
+  /** Why the last shoot took nothing, in words for the person. */
+  const [failed, setFailed] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [rating, setRating] = useState<ShootRating | null>(null)
   const angles = shotList({ picked })
@@ -143,13 +145,13 @@ export default function VirtualShoot() {
     const { signal } = controller
     running.current = controller
     const backdrop = shootBackdrop({ id: backdropId })
-    setFailed(false)
+    setFailed(null)
     setProgress({ done: 0, total: angles.length })
 
     // Each await below may outlast the panel: once it's closed, nothing more is drawn, kept, counted or said.
     try {
       // Never shoot a pattern mid-drape, or before the figure stands dressed on the stage.
-      await waitForDrape()
+      await requireDrape()
 
       if (signal.aborted) {
         return
@@ -196,8 +198,8 @@ export default function VirtualShoot() {
       }
 
       if (shots.length === 0) {
-        setFailed(true)
-        announce({ message: 'The shots could not be taken. Try again once the 3D view has loaded.' })
+        setFailed(SHOTS_FAILED)
+        announce({ message: SHOTS_FAILED })
         return
       }
 
@@ -217,6 +219,15 @@ export default function VirtualShoot() {
         name: 'shoot_taken',
         properties: shootTakenProperties({ shots: shots.length, backdrop: backdrop.id, figure: isTryOn(state) ? state.avatarId : null }),
       })
+    } catch (error) {
+      if (!(error instanceof DrapeNotReady)) {
+        throw error
+      }
+
+      if (!signal.aborted) {
+        setFailed(error.message)
+        announce({ message: error.message })
+      }
     } finally {
       if (running.current === controller) {
         running.current = null
@@ -249,13 +260,11 @@ export default function VirtualShoot() {
       <p className={chromeMutedClass()} data-testid="virtual-shoot-figure">
         {!wearable
           ? 'This garment is shot on its own.'
-          : pattern
-            ? PATTERN_FIGURE_NOTE
-            : !figure
-              ? 'No figure is set, so the garment is shot on its own.'
-              : ghost
-                ? `${figure.label}, but Mannequin is set to Ghost, so the figure is left out of the shots.`
-                : `Figure: ${figure.label}.`}
+          : !figure
+            ? 'No figure is set, so the garment is shot on its own.'
+            : ghost
+              ? `${figure.label}, but Mannequin is set to Ghost, so the figure is left out of the shots.`
+              : `Figure: ${figure.label}.`}
       </p>
 
       <p id="virtual-shoot-backdrop" className={chromeTextClass()}>
@@ -316,7 +325,7 @@ export default function VirtualShoot() {
       </div>
       <p className={chromeMutedClass()} aria-live="polite">
         {failed
-          ? 'The shots could not be taken. Try again once the 3D view has loaded.'
+          ? failed
           : angles.length === 0
             ? 'Pick at least one angle.'
             : `${angles.length} ${angles.length === 1 ? 'shot' : 'shots'}, each ${SHOT_SIZE.width} × ${SHOT_SIZE.height} pixels.`}

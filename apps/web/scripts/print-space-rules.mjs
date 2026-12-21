@@ -11,10 +11,10 @@
  * body's. Before, each sleeve was measured from its own middle, so its
  * stripes landed anywhere against the body's.
  */
-export const SLEEVES_FROM_BODY_SINCE = Object.freeze({ coat: 2, mixed: 2 })
+export const SLEEVES_FROM_BODY_SINCE = Object.freeze({ coat: 2, mixed: 2, tailored: 2 })
 
 /** From which version a garment with two legs has its front and back lined up by its outer side seams alone. */
-export const LEGS_SINCE = Object.freeze({})
+export const LEGS_SINCE = Object.freeze({ tailored: 2 })
 
 export function hasLegs({ templateId, version }) {
   return version >= (LEGS_SINCE[templateId] ?? Infinity)

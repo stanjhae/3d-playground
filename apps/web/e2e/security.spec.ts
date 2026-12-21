@@ -101,7 +101,6 @@ test('a design title and words show as text in the editor and My Studio', async 
   await chooseTool({ page, tool: 'Text' })
   await focusSide({ page, panel: 'Back' })
   await page.getByPlaceholder('Your text').fill(XSS_NAME)
-  await page.getByRole('button', { name: 'Tap to place', exact: true }).click()
   const back = await page.locator('canvas[aria-label^="Design panel Back"]').boundingBox()
   await page.mouse.click(back!.x + back!.width / 2, back!.y + back!.height / 3)
   await expect(page.getByText(XSS_NAME, { exact: true }).first()).toBeVisible()
