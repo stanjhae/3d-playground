@@ -90,8 +90,8 @@ export default function BlendPointHandles({
 
   const layer = useRef<HTMLDivElement | null>(null)
   const handles = useRef<HTMLButtonElement[]>([])
-  const latest = useRef({ points, panelPointAt })
-  latest.current = { points, panelPointAt }
+  const latest = useRef({ points, panelPointAt, surface })
+  latest.current = { points, panelPointAt, surface }
   const scratch = useRef({ world: new Vector3(), normal: new Vector3(), toCamera: new Vector3(), raycaster: new Raycaster() })
 
   // The handles' layer, over the canvas.
@@ -303,7 +303,16 @@ export default function BlendPointHandles({
       if (step) {
         event.preventDefault()
         event.stopPropagation()
-        const moved = all.map((point, at) => (at === hit.index ? nudgedPoint({ point, dx: step[0], dy: step[1] }) : point))
+        const nudged = nudgedPoint({ point: all[hit.index]!, dx: step[0], dy: step[1] })
+        const shown = renderBlendPlace({ template: getCanonicalDocument().template, point: nudged })
+
+        // At the cloth's edge (a side seam, an armhole): it stays on the cloth.
+        if (!latest.current.surface.map.locate(shown.panel, shown.x, shown.y)) {
+          announce({ message: `Colour point ${hit.index + 1} is at the edge.` })
+          return
+        }
+
+        const moved = all.map((point, at) => (at === hit.index ? nudged : point))
 
         if (useEditorStore.getState().setBlendPoints({ points: moved as CanonicalBlendPoint[] })) {
           useBlendPoints.setState({ selected: hit.index })
@@ -439,8 +448,11 @@ export default function BlendPointHandles({
       const hidden = !facing || (nearer !== undefined && nearer.distance < distance - OCCLUSION_SLACK)
       const ndc = world.clone().project(camera)
 
-      // The one being dragged stays shown, under the finger.
-      if ((hidden && dragging?.index !== index) || ndc.z > 1 || ndc.z < -1) {
+      // The one being dragged stays shown, under the finger, and so does the
+      // one with keyboard focus: hiding it would drop the focus mid-nudge.
+      const held = dragging?.index === index || document.activeElement === handle
+
+      if ((hidden && !held) || ndc.z > 1 || ndc.z < -1) {
         handle.style.display = 'none'
         return
       }
