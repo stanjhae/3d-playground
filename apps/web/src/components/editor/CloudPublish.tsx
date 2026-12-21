@@ -1138,37 +1138,38 @@ export function CloudPublish() {
             </button>
           </div>
         </div>
-      ) : publishedHead ? null : (
-        <button
-          ref={openRef}
-          type="button"
-          className={primaryClass}
-          disabled={!saved}
-          onClick={() => {
-            reviewToggled.current = true
-            setReviewing(true)
-          }}
-        >
-          {live ? 'Publish latest' : 'Publish…'}
-        </button>
-      )}
-      {/*
-        The other choice, as plain as the first: keep it to yourself for now.
-        It saves as you work, so this waits for the save and goes to My Studio,
-        where it can be published later.
-      */}
-      {reviewing || !statusKnown ? null : (
-        <button
-          type="button"
-          className={quietClass}
-          disabled={!saved}
-          onClick={() => {
-            // "Saved. Only you can see it" would be wrong for a published design.
-            void navigate({ to: '/studio', search: live ? {} : { saved: true } })
-          }}
-        >
-          {saved ? (live ? 'Done, back to My Studio' : 'Save privately') : 'Saving…'}
-        </button>
+      ) : (
+        // The two ways on, side by side at the end of the step (client review,
+        // 21 Dec): publishing is not the only one. "Save privately" keeps it to
+        // yourself for now; it saves as you work, so this waits for the save
+        // and goes to My Studio, where it can be published later.
+        <div className="flex items-stretch gap-2 *:min-w-0 *:flex-1" data-publish-choices>
+          {publishedHead ? null : (
+            <button
+              ref={openRef}
+              type="button"
+              className={cn(primaryClass, 'px-3!')}
+              disabled={!saved}
+              onClick={() => {
+                reviewToggled.current = true
+                setReviewing(true)
+              }}
+            >
+              {live ? 'Publish latest' : 'Publish…'}
+            </button>
+          )}
+          <button
+            type="button"
+            className={cn(secondaryWideClass, 'px-3!')}
+            disabled={!saved}
+            onClick={() => {
+              // "Saved. Only you can see it" would be wrong for a published design.
+              void navigate({ to: '/studio', search: live ? {} : { saved: true } })
+            }}
+          >
+            {saved ? (live ? 'Done, back to My Studio' : 'Save privately') : 'Saving…'}
+          </button>
+        </div>
       )}
     </section>
   )

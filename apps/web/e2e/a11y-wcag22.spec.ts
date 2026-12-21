@@ -257,12 +257,15 @@ test('the phone’s publish strip can be reached and scrolled by keyboard while 
   await page.getByRole('button', { name: 'Tall · Male', exact: true }).click()
   await expect(strip.getByRole('button', { name: 'Saving…' })).toBeDisabled()
   await expect(strip.getByRole('button', { name: 'Publish…' })).toBeDisabled()
-  expect(await strip.evaluate((node) => node.scrollHeight - node.clientHeight), 'the strip scrolls').toBeGreaterThan(0)
+  // Publishing ends the tools' one scroll now (client review, 21 Dec): the column scrolls, not the strip.
+  const tools = page.locator('[data-studio-part="tools"]')
+  expect(await tools.evaluate((node) => node.scrollHeight - node.clientHeight), 'the column scrolls').toBeGreaterThan(0)
+  expect(await strip.evaluate((node) => node.scrollHeight - node.clientHeight), 'the strip does not scroll on its own').toBeLessThanOrEqual(1)
   expect(await wcagViolations({ page, name: 'publish strip, saving' })).toEqual([])
 
+  // Still a stop of its own while its buttons are disabled, and reaching it scrolls it into view.
   await tabTo({ page, target: strip })
-  await page.keyboard.press('End')
-  await expect.poll(() => strip.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+  await expect(strip).toBeInViewport()
 
   letGo()
   await expect(strip.getByRole('button', { name: 'Save privately' })).toBeEnabled({ timeout: 20_000 })

@@ -443,6 +443,15 @@ export function studioPhonePublishClass({ singleScroll = false }: { singleScroll
 }
 
 /**
+ * Below lg on Preview & Publish the publish panel ends the tools' one scroll
+ * (client review, 21 Dec): in their flow, with their gutters, so it neither
+ * scrolls on its own nor is pinned over them.
+ */
+export function studioPhonePublishInToolsClass() {
+  return 'pointer-events-auto flex shrink-0 flex-col gap-2 pb-2 focus-visible:outline-offset-[-2px]!'
+}
+
+/**
  * The one look for a choice you can click (client photos 6, 9, 11, 11 Dec):
  * bordered and lightly filled, so it reads as a button before it is
  * pressed; the chosen one is solid accent with white words, as in the

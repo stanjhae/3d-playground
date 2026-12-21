@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn, createTee } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /**
  * Published looks: a design tried on a figure and offered in colourways is
@@ -48,7 +48,8 @@ test('a design tried on its figure, in two colourways, publishes with their pict
   await createTee({ page })
   await expectSaved({ page })
 
-  await openPanel({ page, name: 'Colour & fabric' })
+  // Colour versions for voters are set on the Publish step (client review, 21 Dec).
+  await goToStep({ page, step: 'share' })
   const colourways = page.getByTestId('colourways')
   await colourways.getByRole('button', { name: 'Add colourway' }).click()
   const name = colourways.getByRole('textbox', { name: 'Colourway name' })
