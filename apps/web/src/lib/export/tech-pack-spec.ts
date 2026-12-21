@@ -1,3 +1,4 @@
+import { GRADIENT_DIRECTION_LABELS, GRADIENT_ENDS } from '../base-gradient.ts'
 import { MOTIF_LABELS, repeatFactor } from '../base-motifs.ts'
 import type { CanonicalDocument, CanonicalLayer } from '../canonical-document.ts'
 import type { MaterialOverride } from '../design-schema.ts'
@@ -176,6 +177,15 @@ function baseRows({ document }: { document: CanonicalDocument }): SpecRow[] {
     case 'motif':
       rows.push({ label: 'Motif', value: `${MOTIF_LABELS[base.motif] ?? base.motif} ${base.colors.join(' / ')}, every ${repeatText({ document, period: base.period * repeatFactor({ pattern: base.motif }) })}${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
       break
+    case 'gradient': {
+      const [first, second] = GRADIENT_ENDS[base.direction]
+      rows.push({
+        label: 'Gradient',
+        value: `${first.toLowerCase()} ${base.colors[0]} blending to ${second.toLowerCase()} ${base.colors[1]} (${GRADIENT_DIRECTION_LABELS[base.direction].toLowerCase()}), half and half ${Math.round(base.midpoint * 100)}% of the way`,
+        swatches: [...base.colors],
+      })
+      break
+    }
   }
 
   return rows

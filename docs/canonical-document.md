@@ -148,7 +148,7 @@ A design may carry an optional root **`trims`** block: patch pockets, buttons an
 
 ### Imported fabric (9 Dec)
 
-A base may carry an optional **`base.customFabric`**: a fabric imported from a U3M/U3MA file (CLO, Browzwear, Vizoo, Swatchbook) in the studio's Fabric tab. It is checked by `checkCustomFabric` (`src/lib/fabric-import/custom-fabric.ts`) and allowed on the solid, motif, stripes and check bases. A base without it serializes and hashes exactly as before (`optional-fields.test.ts` pins it).
+A base may carry an optional **`base.customFabric`**: a fabric imported from a U3M/U3MA file (CLO, Browzwear, Vizoo, Swatchbook) in the studio's Fabric tab. It is checked by `checkCustomFabric` (`src/lib/fabric-import/custom-fabric.ts`) and allowed on the solid, motif, stripes, check and gradient bases. A base without it serializes and hashes exactly as before (`optional-fields.test.ts` pins it).
 
 - **`base.fabric` is required beside it**: the closest preset, chosen from the import's weight, thickness, bend and stretch by the calibration table in `src/lib/fabric-import/drape-map.ts`. Every path that can't draw the import (flat thumbnails, older builds) falls back to that preset, so the garment still reads as the right kind of cloth.
 - **`name`** (1–80 characters, trimmed), **`maps`** `{ color?, normal?, roughness? }`, each `{ assetId }` (the owner's uploads: checked on save like an image layer's, copied on remix, listed for the share page and seen by the orphan sweep), **`repeatMm`** `[w, h]` (1–10000: one tile's size on the cloth), **`drape`** (a pattern-piece fabric, for Pattern mode's drape).
@@ -158,6 +158,17 @@ A base may carry an optional **`base.customFabric`**: a fabric imported from a U
 - **Editor command.** `setCustomFabric` sets it with its preset in one step, or removes it (`customFabric: null`), keeping the preset. `setFabric` clears it; `setBase` keeps it (a new colour, size, turn or pattern) unless the new base names a different preset.
 - **Public scene.** The share page and a remix get the maps, repeat and finish, but not the owner's `name` (made a neutral "Imported fabric") or `composition`, as layer names are dropped (`withPublicCustomFabric`).
 - **Migration.** None. `schemaVersion` stays 2; older builds refuse such a design predictably (`$.base.customFabric: unknown field`) and never drop it. The writer (`VITE_FABRIC_IMPORT`) is on for beta since 9 Dec; the rollback floor is in `docs/release.md`.
+
+### Gradient base (21 Dec)
+
+A fifth base kind, **`gradient`**: two colours blended over the whole garment (client, 21 Dec: pick two colours, say where each sits, and have them blend). Shape: `{ kind: "gradient", colors: [first, second], direction, midpoint, fabric?, customFabric? }`.
+
+- **`colors`**: the first sits where `direction` starts, the second at its other end. The first is the cloth colour, as a patterned base's ground is: picking Gradient starts it from the current cloth colour, and Colour & fabric and colourways change it.
+- **`direction`**: `down` (top to bottom), `up`, `right` (left to right as you face the front), `left`, `down-right` (top left to bottom right), `down-left` (top right to bottom left). `GRADIENT_DIRECTIONS` in `src/lib/base-gradient.ts`; anything else is refused.
+- **`midpoint`** `[0.1, 0.9]`: how far along the way the two colours are half and half (0.5 halfway). Required; no `period` or `angle`.
+- **Drawing** (`drawGradientBase` in `paint-atlas.ts`): every atlas pixel of a panel takes the blend's colour where it sits on the garment, not on its piece. With a model print space (`print-space.ts`) top to bottom runs from the garment's highest point to its hem and left to right from one side seam to the other, so the front, back and sleeves read one height and the blend runs on over the seams; sleeves phased from the body (`SLEEVES_FROM_BODY_SINCE`) keep their measured heights. A sleeve measured from its own middle (the T-shirt, crop top, bomber, trucker jacket, and every garment's @1) is hung from the body's highest point and takes its own side's colour across (`gradientPanelShift`): close, but not measured. A template with panel frames and no print space uses the frames; anything else blends over each panel's own rectangle. It is one more `base-fill-*` stamp of the projection, so the 3D view, the Flat 2D view, the avatar, published stills and the exported model draw it with no code of their own.
+- **Editor commands.** `setBase` picks it; `baseStyleCommand` changes its colours, direction or midpoint, one undo step each (the slider commits when let go).
+- **Migration.** None. `schemaVersion` stays 2, and the Supabase side stores the document as JSON without checking the base. A build before this one refuses such a design predictably (`$.base.kind: expected one of …`), as it refuses the 18 pattern names added on 20 Dec, and never drops it; designs saved before load unchanged.
 
 ## Content hashing
 
@@ -260,7 +271,7 @@ Text uses the two bundled faces: `display` is Cormorant Garamond 600 and `sans` 
 
 **Concept garments** (gown, slip, coat, suit, mixed) keep the legacy v1 stack. On the v2 tee, the studio hides what v2 cannot hold:
 - per-mesh fabrics and finishes
-- the gradient base
+- the legacy fade stamp (the v2 base has its own `gradient` kind since 21 Dec)
 - pattern stamps and the fill tool
 - neck, hem and sleeve variants
 
