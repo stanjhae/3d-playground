@@ -10,7 +10,6 @@ import { chromeTextClass } from '../../lib/studio-chrome'
 import { drawStageNote } from '../../lib/surface-gesture'
 import { useTouchFirst } from '../../lib/viewport'
 import { RadioGroup } from '../ui/RadioGroup'
-import { ColourwaySwitch } from './ColourwaysPanel'
 
 /**
  * The camera bar's views for a garment. Sleeve views come only with sleeve
@@ -32,6 +31,16 @@ export function cameraBarPresets({ garmentId }: { garmentId?: string | null }): 
 const COMPACT_LABELS: Record<string, string> = {
   [HOUSE_COPY.wearerRight]: 'R sleeve',
   [HOUSE_COPY.wearerLeft]: 'L sleeve',
+}
+
+/**
+ * The phone's labels, in the one compact row it shares with Flat view / 3D
+ * view (client review, 21 Dec): the sleeves by their side alone. The full
+ * name stays the accessible one and the tip.
+ */
+const PHONE_LABELS: Record<string, string> = {
+  [HOUSE_COPY.wearerRight]: 'R',
+  [HOUSE_COPY.wearerLeft]: 'L',
 }
 
 /**
@@ -94,7 +103,11 @@ export function CameraPresetBar({
   compact = false,
   note = true,
 }: {
-  /** Phones: one row that never wraps over the garment, with short sleeve labels. */
+  /**
+   * Phones: one short row that never wraps over the garment, with the
+   * sleeves as R and L, and no frame of its own: the row it sits in
+   * (with Flat view / 3D view, the create route) has one.
+   */
   compact?: boolean
   /**
    * The stage's note above the views (`StageNote`), in the bar's own flow,
@@ -119,16 +132,14 @@ export function CameraPresetBar({
   return (
     // Laid over the stage: the garment is framed clear of it, its note included (`useStageFit`).
     <div data-stage-overlay className="relative flex max-w-full flex-col gap-1.5">
-      {/* The design's colourways, when it has any, on a phone: at lg they are in the studio bar. */}
-      {compact ? <ColourwaySwitch /> : null}
       {note ? <StageNote className="pointer-events-none" /> : null}
       <RadioGroup
         as="nav"
         aria-label="Camera"
-        className={cn('flex max-w-full rounded-xl border border-flv-line bg-flv-paper/92 py-1 whitespace-nowrap', {
-          [`justify-center justify-items-center gap-x-1 px-1.5 ${narrow.bar}`]: !compact,
-          // A phone: one line that scrolls sideways at its narrowest.
-          'gap-x-0.5 overflow-x-auto px-1': compact,
+        className={cn('flex max-w-full whitespace-nowrap', {
+          [`justify-center justify-items-center gap-x-1 rounded-xl border border-flv-line bg-flv-paper/92 px-1.5 py-1 ${narrow.bar}`]: !compact,
+          // A phone: one short line that scrolls sideways at its narrowest.
+          'min-w-0 gap-x-0 overflow-x-auto': compact,
         })}
       >
         {presets.map((preset) => (
@@ -138,22 +149,27 @@ export function CameraPresetBar({
             role="radio"
             aria-label={preset.label}
             aria-checked={cameraPreset === preset.id}
+            data-tip={compact && PHONE_LABELS[preset.label] ? preset.label : undefined}
             onClick={() => {
               setCameraPreset({ cameraPreset: preset.id })
             }}
             // The chosen view is a filled pill, as a chosen chip is, and each
             // view is at least 24px wide: "3/4" was 22px, and only its weight
             // said it was the one shown (MVP pass, 8 Dec).
-            className={cn('group inline-flex min-h-11 min-w-8 items-center justify-center', compact ? '' : narrow.button, chromeTextClass())}
+            className={cn(
+              'group inline-flex items-center justify-center',
+              // A phone's row is 36 px tall (24 px is the least a target may be, WCAG 2.5.8), the views at least 28 px wide.
+              compact ? 'min-h-9 min-w-7 font-body text-xs font-medium text-flv-ink' : cn('min-h-11 min-w-8', narrow.button, chromeTextClass()),
+            )}
           >
             <span
-              className={cn('rounded-full py-1', compact ? 'px-1.5' : 'px-2', {
+              className={cn('rounded-full', compact ? 'px-2 py-1' : 'px-2 py-1', {
                 'bg-flv-ink text-white': cameraPreset === preset.id,
                 'text-flv-muted group-hover:text-flv-ink': cameraPreset !== preset.id,
               })}
             >
             {compact ? (
-              (COMPACT_LABELS[preset.label] ?? preset.label)
+              (PHONE_LABELS[preset.label] ?? preset.label)
             ) : COMPACT_LABELS[preset.label] ? (
               <>
                 <span className={narrow.full}>{preset.label}</span>

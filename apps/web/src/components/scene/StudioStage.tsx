@@ -15,7 +15,7 @@ import {
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
-import { stageBackground, type BackgroundId } from '../../lib/backgrounds'
+import { groundCrop, stageBackground, type BackgroundId } from '../../lib/backgrounds'
 import type { ModelFrame } from '../../lib/design-document'
 import { onClothHold } from '../../lib/cloth-pointer'
 import { noteNearestDrawView, useEditorStore } from '../../lib/editor-store'
@@ -80,18 +80,31 @@ function RenderOnEditorChange() {
  * shows from any angle. An sRGB background skips tone mapping, so these are
  * the exact colours on screen and in a still. A background with a picture
  * (Forest, Beach) shows the gradient until the picture loads, then the
- * picture cropped to fill the stage, as CSS `cover` would.
+ * picture cropped to fill the stage, as CSS `cover` would. A picture with
+ * ground in it (`StageBackground.ground`) is slid so that ground meets the
+ * floor wherever the camera puts it (client review, 21 Dec), so the garment
+ * stands on the sand instead of at the waterline.
  */
 function StudioBackdrop({
   top,
   bottom,
   image,
+  ground,
+  floorY = 0,
 }: {
   top: string
   bottom: string
   image?: string
+  ground?: number
+  /** The floor's height in the scene (`FLOOR_HEIGHT`): where the ground row goes. */
+  floorY?: number
 }) {
   const scene = useThree((state) => state.scene)
+  const camera = useThree((state) => state.camera)
+  // The picture's ground row as drawn into the stage-shaped canvas (0 top): `cover` can crop its top and bottom.
+  const groundRow = useRef<number | null>(null)
+  const backdrop = useRef<CanvasTexture | null>(null)
+  const floorPoint = useMemo(() => new Vector3(), [])
   const invalidate = useThree((state) => state.invalidate)
   const width = useThree((state) => state.size.width)
   const height = useThree((state) => state.size.height)
@@ -137,7 +150,9 @@ function StudioBackdrop({
       const drawnWidth = picture.naturalWidth * scale
       const drawnHeight = picture.naturalHeight * scale
       context?.drawImage(picture, (canvas.width - drawnWidth) / 2, (canvas.height - drawnHeight) / 2, drawnWidth, drawnHeight)
+      groundRow.current = ground === undefined ? null : ((canvas.height - drawnHeight) / 2 + ground * drawnHeight) / canvas.height
     } else {
+      groundRow.current = null
       canvas.width = 2
       canvas.height = 256
 
@@ -153,13 +168,31 @@ function StudioBackdrop({
     const texture = new CanvasTexture(canvas)
     texture.colorSpace = SRGBColorSpace
     scene.background = texture
+    backdrop.current = texture
     invalidate()
 
     return () => {
       scene.background = null
+      backdrop.current = null
       texture.dispose()
     }
-  }, [bottom, cropAspect, invalidate, scene, top, picture])
+  }, [bottom, cropAspect, ground, invalidate, scene, top, picture])
+
+  // Before each frame: where the floor is on screen, and the picture slid to meet it. Only on
+  // frames drawn anyway (the camera moved, the stage resized), so an idle stage still draws none.
+  useFrame(() => {
+    const texture = backdrop.current
+    const row = groundRow.current
+
+    if (!texture || row === null) {
+      return
+    }
+
+    floorPoint.set(0, floorY, 0).project(camera)
+    const crop = groundCrop({ ground: row, floorAt: (1 - floorPoint.y) / 2 })
+    texture.repeat.set(crop.repeat, crop.repeat)
+    texture.offset.set(crop.offsetX, crop.offsetY)
+  })
 
   return null
 }
@@ -361,9 +394,12 @@ function HemShadow({ height }: { height: number }) {
 export function StudioFloor({
   picking = true,
   framing = 'garment',
+  outdoor = false,
 }: {
   picking?: boolean
   framing?: StageFraming
+  /** On sand or moss (`StageBackground.light`): a pool of shade under the feet too, so they are seen to touch it. */
+  outdoor?: boolean
 }) {
   const height = FLOOR_HEIGHT[framing]
 
@@ -391,7 +427,11 @@ export function StudioFloor({
       {framing === 'garment' ? (
         <HemShadow height={height} />
       ) : (
-        <ContactShadows blur={2.8} far={4} opacity={0.36} position={[0, height + 0.01, 0]} scale={10} />
+        <>
+          <ContactShadows blur={2.8} far={4} opacity={0.36} position={[0, height + 0.01, 0]} scale={10} />
+          {/* On sand or moss the contact shade is lost in the picture: a pool of shade under the feet, so they touch the ground. */}
+          {outdoor ? <HemShadow height={height} /> : null}
+        </>
       )}
     </>
   )
@@ -802,7 +842,13 @@ export function StudioStage({
 
   return (
     <>
-      <StudioBackdrop top={look.top} bottom={look.bottom} image={look.image} />
+      <StudioBackdrop
+        top={look.top}
+        bottom={look.bottom}
+        image={look.image}
+        ground={'ground' in look ? look.ground : undefined}
+        floorY={FLOOR_HEIGHT[framing]}
+      />
       <StudioRenderer exposure={look.exposure} />
       <StudioEnvironment intensity={look.environmentIntensity} />
       <StudioLights
@@ -810,7 +856,7 @@ export function StudioStage({
         envMode={look.light}
         framing={framing}
       />
-      <StudioFloor picking={picking} framing={framing} />
+      <StudioFloor picking={picking} framing={framing} outdoor={look.light === 'outdoor'} />
       <StudioCamera intro={intro} framing={framing} modelFrame={modelFrame} held={cameraHeld} fit={fit} />
       <RenderOnEditorChange />
       {children}
