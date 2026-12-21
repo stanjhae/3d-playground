@@ -65,11 +65,15 @@ export function ColourwaysPanel() {
   const stored = colourways?.[selectedIndex]
 
   return (
-    // "Colourways" is trade talk; said as what it does for a beginner (beginner audit, 10 Dec, P2-1).
-    <section aria-label="Colour options" className="flex flex-col gap-3 border-t border-flv-line pt-4" data-testid="colourways">
-      <p className={chromeKickerClass()}>Colour options</p>
+    // Said for what it is, on the Publish step where it matters (client review,
+    // 21 Dec): "Colour options" under Colour & fabric read as a way to colour
+    // the garment, even as a gradient. Stored as it always was.
+    <section aria-label="Colour versions for voters" className="flex flex-col gap-3" data-testid="colourways">
+      <h2 className={chromeKickerClass()}>Colour versions for voters</h2>
       <p className={cn(chromeMutedClass(), 'font-body text-xs')}>
-        Let voters see it in up to {COLOURWAY_LIMITS.max} colours and pick a favourite.
+        Show the same design in up to {COLOURWAY_LIMITS.max} colourways, and voters pick the one they like best.
+        <br />
+        Each is a whole alternative colouring, not a gradient across the garment.
       </p>
       {swatches.length > 0 ? (
         <div role="radiogroup" aria-label="Colourway shown" className="flex flex-wrap gap-2">
@@ -97,7 +101,7 @@ export function ColourwaysPanel() {
           <NameField name={selected.name} onSave={(name) => updateColourway({ colourwayId: selected.id, name })} />
           {selectedIndex === 0 ? (
             <p className={cn(chromeMutedClass(), 'font-body text-xs')}>
-              The first colourway is your design as drawn: change its colours above. It is the one your published pictures show.
+              The first colourway is your design as drawn: change its colours under Colour & fabric. It is the one your published pictures show.
             </p>
           ) : (
             <>
