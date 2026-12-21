@@ -94,7 +94,7 @@ const ROTATE_ICON =
  */
 const HANDLE_SPREAD_PX = 56
 /** How far past side-on (cosine) the cloth under a handle may turn before it hides. */
-const FACING_SLACK = 0.2
+export const FACING_SLACK = 0.2
 /** How much nearer than a handle's corner other cloth may be before it hides the handle (the scene's units, metres). */
 const OCCLUSION_SLACK = 0.03
 /** A ratio is never measured against less than this many pixels from the fixed point. */
@@ -821,7 +821,7 @@ export function CornerHandles({
 }
 
 /** Whether something nearer the camera (an arm, the other sleeve) hides this point. */
-function occluded({ world, camera, scene, raycaster }: { world: Vector3; camera: Camera; scene: Object3D; raycaster: Raycaster }) {
+export function occluded({ world, camera, scene, raycaster }: { world: Vector3; camera: Camera; scene: Object3D; raycaster: Raycaster }) {
   const origin = camera.position
   const direction = world.clone().sub(origin)
   const distance = direction.length()

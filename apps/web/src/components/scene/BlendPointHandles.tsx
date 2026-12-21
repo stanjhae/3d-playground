@@ -7,15 +7,12 @@ import type { DesignDocument } from '../../lib/design-document'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
 import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { announce } from '../../lib/studio-announcer'
+import { FACING_SLACK, occluded } from './CornerHandles'
 import { buildSurface } from './garment-surface'
 import { createPanelPointAt } from './panel-point-at'
 
 /** Half a handle's 44 px target (`.flv-blend-handle`). */
 const HALF_TARGET_PX = 22
-/** How far past side-on (cosine) the cloth under a handle may turn before it hides. */
-const FACING_SLACK = 0.2
-/** How much nearer other cloth may be before it hides a handle (metres). */
-const OCCLUSION_SLACK = 0.03
 
 /**
  * Colour blend areas' handles on the 3D garment (21 Dec): one round handle
@@ -354,14 +351,8 @@ export default function BlendPointHandles({
       world.set(hit.point[0], hit.point[1], hit.point[2]).applyMatrix4(root.matrixWorld)
       normal.set(hit.normal[0], hit.normal[1], hit.normal[2]).transformDirection(root.matrixWorld)
       toCamera.copy(camera.position).sub(world)
-      const distance = toCamera.length()
-      const facing = normal.dot(toCamera.normalize()) >= -FACING_SLACK
-      raycaster.set(camera.position, world.clone().sub(camera.position).normalize())
-      raycaster.far = distance
-      const nearer = raycaster
-        .intersectObjects(scene.children, true)
-        .find((each) => (each.object as Mesh).isMesh && each.object.visible && !each.object.userData.stageCatcher)
-      const hidden = !facing || (nearer !== undefined && nearer.distance < distance - OCCLUSION_SLACK)
+      // Round the back or behind an arm, as `CornerHandles` hides its corners.
+      const hidden = normal.dot(toCamera.normalize()) < -FACING_SLACK || occluded({ world, camera, scene, raycaster })
       const ndc = world.clone().project(camera)
 
       // The one being dragged stays shown, under the finger, and so does the

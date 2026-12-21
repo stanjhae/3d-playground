@@ -242,7 +242,7 @@ function BlendControls({ base }: { base: BlendBase }) {
               onKeyDown={(event) => blendPointKey({ key: event.key, index }) && event.preventDefault()}
               className={cn(choiceClass({ selected: selected === index }), 'flex min-h-11 w-full items-center gap-2 py-1.5 text-left')}
             >
-              <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-white font-body text-[0.65rem] font-semibold text-white shadow ring-1 ring-black/20" style={{ backgroundColor: entry.color }}>
+              <span aria-hidden className="flv-blend-dot shrink-0" style={{ backgroundColor: entry.color }}>
                 {index + 1}
               </span>
               <span className="min-w-0 flex-1 truncate">
