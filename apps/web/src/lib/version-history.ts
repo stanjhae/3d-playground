@@ -215,10 +215,12 @@ export function previewVersion({ document }: { document: CanonicalDocument }): V
               ? MOTIF_LABELS[document.base.motif]
               : document.base.kind === 'gradient'
                 ? `Gradient, ${GRADIENT_DIRECTION_LABELS[document.base.direction].toLowerCase()}`
-                : document.base.kind === 'stripes'
-                  ? 'Stripes'
-                  : 'Check',
-          colors: [...document.base.colors],
+                : document.base.kind === 'blend'
+                  ? `Colour blend, ${document.base.points.length} points`
+                  : document.base.kind === 'stripes'
+                    ? 'Stripes'
+                    : 'Check',
+          colors: baseColors({ base: document.base }),
         }
   const panels = panelIdsOf({ document: document }).map((panel) => ({
     panel,
@@ -312,7 +314,7 @@ function panelLabelFor({ panel, documents }: { panel: CanonicalPanelId; document
 }
 
 function baseColors({ base }: { base: GarmentBase }): Color[] {
-  return base.kind === 'solid' ? [base.color] : [...base.colors]
+  return base.kind === 'solid' ? [base.color] : base.kind === 'blend' ? base.points.map((point) => point.color) : [...base.colors]
 }
 
 function degrees(radians: number | undefined) {
@@ -347,11 +349,15 @@ function compareBase({ older, newer }: { older: CanonicalDocument; newer: Canoni
     if (older.base.midpoint !== newer.base.midpoint) {
       changes.push({ group: 'base', label: `Gradient blend ${Math.round(older.base.midpoint * 100)}% → ${Math.round(newer.base.midpoint * 100)}%` })
     }
+  } else if (older.base.kind === 'blend' && newer.base.kind === 'blend') {
+    const where = (base: typeof older.base) => JSON.stringify(base.kind === 'blend' ? base.points.map(({ panel, x, y }) => [panel, x, y]) : null)
+
+    if (where(older.base) !== where(newer.base)) {
+      changes.push({ group: 'base', label: 'Colour blend points moved' })
+    }
   } else if (
-    older.base.kind !== 'solid' &&
-    newer.base.kind !== 'solid' &&
-    older.base.kind !== 'gradient' &&
-    newer.base.kind !== 'gradient' &&
+    (older.base.kind === 'stripes' || older.base.kind === 'check' || older.base.kind === 'motif') &&
+    (newer.base.kind === 'stripes' || newer.base.kind === 'check' || newer.base.kind === 'motif') &&
     older.base.kind === newer.base.kind
   ) {
     if (older.base.period !== newer.base.period) {

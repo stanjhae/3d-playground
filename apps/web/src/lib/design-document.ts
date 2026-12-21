@@ -253,6 +253,15 @@ export type PatternLayer = {
     colors: [string, string]
     direction: GradientDirection
     midpoint: number
+    /**
+     * Colour blend areas (21 Dec): the colour points, each on a render panel
+     * at a render panel point. With them the blend is by nearness to each
+     * point (`base-gradient.ts`); `colors`, `direction` and `midpoint` then
+     * only say what a build without points draws instead.
+     */
+    points?: Array<{ panel: string; x: number; y: number; color: string }>
+    /** With `points` on a template whose panels carry frames: every render panel's frame, so a point is placed on its own panel. */
+    framesByPanel?: Record<string, { frame: { x0: number; x1: number; y0: number; y1: number }; mirrorX: boolean }>
     frame?: { x0: number; x1: number; y0: number; y1: number }
     box?: { x0: number; x1: number; y0: number; y1: number }
     mirrorX?: boolean

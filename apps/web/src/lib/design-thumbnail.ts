@@ -1,4 +1,4 @@
-import { type CanonicalDocument, readCanonicalDocument } from './canonical-document'
+import { type CanonicalDocument, baseClothColor, readCanonicalDocument } from './canonical-document'
 import { type DesignSummary, getDesignVersion, getOwnedDesign, getPublication } from './flp-api/client'
 import { type PublicationStatus, isLivePublication } from './flp-api/contract'
 import { publicImagePath } from './flp-api/publication'
@@ -113,7 +113,7 @@ export function pickThumbnail({
 }
 
 export function baseColorOf({ document }: { document: CanonicalDocument }) {
-  return document.base.kind === 'solid' ? document.base.color : document.base.colors[0]
+  return baseClothColor({ base: document.base })
 }
 
 /**

@@ -4,7 +4,9 @@ import {
   type Color,
   type GarmentBase,
   COLOURWAY_LIMITS,
+  baseClothColor,
   isColourwayName,
+  withClothColor,
 } from './canonical-document.ts'
 
 /**
@@ -33,11 +35,11 @@ export type ColourwaySwatch = {
 
 /** The base's own colour: a solid's colour, or a pattern's ground. */
 export function clothColourOf({ base }: { base: GarmentBase }): Color {
-  return base.kind === 'solid' ? base.color : base.colors[0]
+  return baseClothColor({ base })
 }
 
 function withCloth({ base, cloth }: { base: GarmentBase; cloth: Color }): GarmentBase {
-  return base.kind === 'solid' ? { ...base, color: cloth } : { ...base, colors: [cloth, base.colors[1]] }
+  return withClothColor({ base, color: cloth })
 }
 
 /**

@@ -1,4 +1,4 @@
-import { GRADIENT_LIMITS, GRADIENT_MIDPOINT, type GradientDirection } from './base-gradient.ts'
+import { BLEND_LIMITS, GRADIENT_LIMITS, GRADIENT_MIDPOINT, type GradientDirection } from './base-gradient.ts'
 import { isMotifId } from './base-motifs'
 import {
   type CanonicalCommand,
@@ -18,10 +18,16 @@ import {
   type CanonicalLayer,
   type CanonicalPanelId,
   type CanonicalStroke,
+  type BlendBase,
+  type CanonicalBlendPoint,
   type Color,
   type GarmentBase,
   type GradientBase,
   type ValidationIssue,
+  basePair,
+  baseClothColor,
+  withClothColor,
+  withSecondColor,
   CANONICAL_LIMITS,
   IMAGE_SATURATION_MAX,
   TEXT_CURVE_MAX,
@@ -186,7 +192,61 @@ export function teeColourwayDocument({ engine, colourwayId }: { engine: TeeEngin
 }
 
 function baseGround({ document }: { document: CanonicalDocument }) {
-  return document.base.kind === 'solid' ? document.base.color : document.base.colors[0]
+  return baseClothColor({ base: document.base })
+}
+
+/**
+ * A new blend's two points (colour blend areas, 21 Dec): the cloth colour
+ * high on the front and the second colour low on it, so it shows at once
+ * as a blend you can then move, recolour and add to.
+ */
+export function startingBlendPoints({ document, ground, fill }: { document: CanonicalDocument; ground: Color; fill: Color }): CanonicalBlendPoint[] {
+  const panels = panelIdsOf({ document })
+  const panel = panels.includes('front') ? 'front' : panels[0]!
+  return [
+    { panel, x: 0.5, y: 0.78, color: ground },
+    { panel, x: 0.5, y: 0.18, color: fill },
+  ]
+}
+
+/** A stored point: on a panel of the document, inside it, with whole-thousandth places. */
+function tidyPoint({ document, point }: { document: CanonicalDocument; point: CanonicalBlendPoint }): CanonicalBlendPoint | null {
+  const color = toColor({ value: point.color })
+
+  if (!color || !panelIdsOf({ document }).includes(point.panel) || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+    return null
+  }
+
+  const held = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000
+  return { panel: point.panel, x: held(point.x), y: held(point.y), color }
+}
+
+/**
+ * A blend's points set (added, moved, recoloured or removed): one `setBase`,
+ * so one undo step, keeping the cloth. Null when nothing changes, when the
+ * base is not a blend, or when the count leaves 2–6.
+ */
+export function blendPointsCommand({
+  document,
+  points,
+}: {
+  document: CanonicalDocument
+  points: readonly CanonicalBlendPoint[]
+}): CanonicalCommand | null {
+  const base = document.base
+
+  if (base.kind !== 'blend' || points.length < BLEND_LIMITS.minPoints || points.length > BLEND_LIMITS.maxPoints) {
+    return null
+  }
+
+  const next = points.map((point) => tidyPoint({ document, point }))
+
+  if (next.some((point) => point === null)) {
+    return null
+  }
+
+  const same = next.length === base.points.length && next.every((point, index) => JSON.stringify(point) === JSON.stringify(base.points[index]))
+  return same ? null : { type: 'setBase', base: { ...base, points: next as CanonicalBlendPoint[] } satisfies BlendBase }
 }
 
 export function basePatternCommand({
@@ -201,9 +261,10 @@ export function basePatternCommand({
   const ground = baseGround({ document: engine.stack.document })
   const current = engine.stack.document.base
   // Switching pattern keeps the chosen size (#161), second colour and turn (2 Dec).
-  const fill = current.kind === 'solid' ? (toColor({ value: fillColor }) ?? ground) : current.colors[1]
-  const period = current.kind === 'solid' || current.kind === 'gradient' ? 0.08 : current.period
-  const angle = current.kind === 'solid' || current.kind === 'gradient' ? 0 : (current.angle ?? 0)
+  const fill = current.kind === 'solid' ? (toColor({ value: fillColor }) ?? ground) : basePair({ base: current })[1]
+  const repeat = current.kind === 'stripes' || current.kind === 'check' || current.kind === 'motif' ? current : null
+  const period = repeat ? repeat.period : 0.08
+  const angle = repeat ? (repeat.angle ?? 0) : 0
   const turned = angle ? { angle } : {}
 
   if (patternId === 'solid') {
@@ -215,6 +276,13 @@ export function basePatternCommand({
     return current.kind === 'gradient'
       ? null
       : { type: 'setBase', base: { kind: 'gradient', colors: [ground, fill], direction: 'down', midpoint: GRADIENT_MIDPOINT } }
+  }
+
+  if (patternId === 'blend') {
+    // Colour blend areas: two points to start, the cloth colour first.
+    return current.kind === 'blend'
+      ? null
+      : { type: 'setBase', base: { kind: 'blend', points: startingBlendPoints({ document: engine.stack.document, ground, fill }) } }
   }
 
   if (patternId === 'stripe') {
@@ -255,6 +323,23 @@ export function baseStyleCommand({
 }): CanonicalCommand | null {
   if (base.kind === 'solid') {
     return null
+  }
+
+  if (base.kind === 'blend') {
+    // Its points' colours are set point by point (`blendPointsCommand`); the pair sets the first two.
+    if (!colors) {
+      return null
+    }
+
+    const first = toColor({ value: colors[0] })
+    const second = toColor({ value: colors[1] })
+
+    if (!first || !second) {
+      return null
+    }
+
+    const next = withSecondColor({ base: withClothColor({ base, color: first }), color: second })
+    return JSON.stringify(next) === JSON.stringify(base) ? null : { type: 'setBase', base: next }
   }
 
   const ground = colors ? toColor({ value: colors[0] }) : base.colors[0]
@@ -632,12 +717,12 @@ export function translateCommand({
       }
 
       if (command.type === 'removeLayer') {
-        return { assetSources: same, command: { type: 'setBase', base: { kind: 'solid', color: base.colors[0] } } }
+        return { assetSources: same, command: { type: 'setBase', base: { kind: 'solid', color: baseClothColor({ base }) } } }
       }
 
       const fill = command.patch.color ? toColor({ value: command.patch.color }) : null
       return fill
-        ? { assetSources: same, command: { type: 'setBase', base: { ...base, colors: [base.colors[0], fill] } } }
+        ? { assetSources: same, command: { type: 'setBase', base: withSecondColor({ base, color: fill }) } }
         : null
     }
 
@@ -705,7 +790,7 @@ export function translateCommand({
       assetSources: same,
       command: {
         type: 'setBase',
-        base: base.kind === 'solid' ? { kind: 'solid', color } : { ...base, colors: [color as Color, base.colors[1]] },
+        base: base.kind === 'solid' ? { kind: 'solid', color } : withClothColor({ base, color: color as Color }),
       },
     }
   }

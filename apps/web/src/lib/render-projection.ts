@@ -2,8 +2,11 @@ import {
   type CanonicalDocument,
   type CanonicalFabricId,
   type CanonicalPanelId,
+  baseClothColor,
+  basePair,
   panelIdsOf,
 } from './canonical-document.ts'
+import { GRADIENT_MIDPOINT } from './base-gradient.ts'
 import { type DesignDocument, type DesignLayer, type PanelId, type PanelSurface, documentFromDesign } from './design-document.ts'
 import type { Design, MaterialOverride } from './design-schema.ts'
 import {
@@ -295,7 +298,7 @@ export function toRenderDocument({
 }): RenderProjection {
   const { base } = document
   const manifest = manifestFor({ template: document.template })
-  const baseColor = base.kind === 'solid' ? base.color : base.colors[0]
+  const baseColor = baseClothColor({ base })
   const layers: DesignLayer[] = []
   const missingAssets: string[] = []
 
@@ -303,7 +306,7 @@ export function toRenderDocument({
   const routeOf = (panel: CanonicalPanelId) => manifest.regions[panel]?.renderPanel ?? panel
   const regionOf = (panel: CanonicalPanelId) => manifest.regions[panel]
 
-  if (base.kind === 'gradient') {
+  if (base.kind === 'gradient' || base.kind === 'blend') {
     // One blend over the whole garment (21 Dec): every panel carries the same
     // gradient and, where the template places its panels in one print space,
     // the garment's box in it, so the panels read one height from the hem up.
@@ -317,6 +320,23 @@ export function toRenderDocument({
             y1: Math.max(...frames.map((frame) => frame.y1)),
           }
         : null
+    const pair = basePair({ base })
+    // Colour blend areas: each point on its render panel, as a layer's place is.
+    const points =
+      base.kind === 'blend'
+        ? base.points.map((point) => ({
+            panel: routeOf(point.panel),
+            x: mirrorToRender({ mirrored: regionOf(point.panel)?.renderMirrorX ?? false, value: { x: point.x } }).x,
+            y: point.y,
+            color: point.color,
+          }))
+        : null
+    const framesByPanel = Object.fromEntries(
+      panels.flatMap((panel) => {
+        const frame = regionOf(panel)?.frame
+        return frame ? [[routeOf(panel), { frame: { ...frame }, mirrorX: regionOf(panel)?.renderMirrorX ?? false }]] : []
+      }),
+    )
 
     for (const panel of panels) {
       const render = routeOf(panel)
@@ -326,7 +346,7 @@ export function toRenderDocument({
         kind: 'pattern',
         patternId: 'gradient',
         panel: render,
-        color: base.colors[1],
+        color: pair[1],
         x: 0.5,
         y: 0.5,
         scale: 1.05,
@@ -334,9 +354,11 @@ export function toRenderDocument({
         opacity: 1,
         visible: true,
         gradient: {
-          colors: [base.colors[0], base.colors[1]],
-          direction: base.direction,
-          midpoint: base.midpoint,
+          colors: [pair[0], pair[1]],
+          direction: base.kind === 'gradient' ? base.direction : 'down',
+          midpoint: base.kind === 'gradient' ? base.midpoint : GRADIENT_MIDPOINT,
+          ...(points ? { points } : {}),
+          ...(points && box ? { framesByPanel } : {}),
           ...(box && frame ? { frame: { ...frame }, box, mirrorX: regionOf(panel)?.renderMirrorX ?? false } : {}),
         },
       })

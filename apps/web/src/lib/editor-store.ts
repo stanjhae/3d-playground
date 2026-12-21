@@ -110,6 +110,7 @@ import {
   type FillPattern,
   CANONICAL_LIMITS,
   panelIdsOf,
+  withClothColor,
 } from './canonical-document'
 import {
   type CanonicalFillPatch,
@@ -179,7 +180,7 @@ export type CreateStep = CreateStepId
 export { DESIGN_TOOLS, type DesignTool } from './studio-entries'
 export type CameraPreset = 'front' | 'threeQuarter' | 'back' | 'left' | 'right' | 'orbit'
 export type AngleCameraPreset = Exclude<CameraPreset, 'orbit'>
-export type BasePatternId = 'solid' | 'stripe' | 'check' | 'gradient' | MotifId
+export type BasePatternId = 'solid' | 'stripe' | 'check' | 'gradient' | 'blend' | MotifId
 
 export type { AvatarMeasurements } from './avatar-geometry'
 
@@ -2024,7 +2025,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ? undefined
       : base.kind === 'solid'
         ? { type: 'setBase', base: { kind: 'solid', color: tone } }
-        : { type: 'setBase', base: { ...base, colors: [tone, base.colors[1]] } }
+        : { type: 'setBase', base: withClothColor({ base, color: tone }) }
     const drape = patternDrapeCommand({ fabric: customFabric.drape })
     const commands: CanonicalCommand[] = [
       ...(recolour ? [recolour] : []),
@@ -2606,14 +2607,15 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           next.layers.push({
             id: layerId,
             kind: 'pattern',
-            patternId,
+            // A garment without a template has no colour points: a fade stands in.
+            patternId: patternId === 'blend' ? 'gradient' : patternId,
             panel,
             color: state.paintColor,
             x: 0.5,
             y: 0.5,
             scale: 1.05,
             rotation: 0,
-            opacity: patternId === 'gradient' ? 0.85 : 1,
+            opacity: patternId === 'gradient' || patternId === 'blend' ? 0.85 : 1,
             visible: true,
           })
         }

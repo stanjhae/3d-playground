@@ -1,6 +1,16 @@
 import type { DesignDocument, DesignLayer, PatternId, Stroke } from './design-document'
 import { isMotifId, motifInk } from './base-motifs'
-import { type GradientBox, gradientAlong, gradientPanelShift, gradientShare, mixRgb, printSpaceGradientBox, rgbOf } from './base-gradient.ts'
+import {
+  BLEND_DEPTH,
+  type GradientBox,
+  blendDepth,
+  gradientAlong,
+  gradientPanelShift,
+  gradientShare,
+  mixRgb,
+  printSpaceGradientBox,
+  rgbOf,
+} from './base-gradient.ts'
 import { imageForKey, layerImageKey } from './svg-recolor'
 import { arcGeometry, arcGlyph } from './text-curve'
 import { imageBox } from './canonical-document'
@@ -1037,6 +1047,216 @@ function drawGradientBase({
  */
 const GRADIENT_PIXELS = new Map<string, Uint8ClampedArray>()
 
+/**
+ * Where a panel's atlas pixels sit in the gradient's garment frame: per row,
+ * `down` (0 at the garment's highest point, 1 at its hem) and `across` as
+ * a + b × column (0 at its left as seen from the front, 1 at its right),
+ * with the side seams' places across where the print space measures them.
+ * `width` and `height` are the frame's size (metres in a print space), and
+ * `sign` which way the panel faces: 1 the front, −1 the back, 0 a sleeve,
+ * hood or anything else at the sides (`blendDepth`).
+ */
+function gradientPlacer({
+  buffer,
+  panel,
+  gradient,
+}: {
+  buffer: AtlasBuffer
+  panel: Stroke['panel']
+  gradient: NonNullable<Extract<DesignLayer, { kind: 'pattern' }>['gradient']>
+}): {
+  place: (row: number) => { down: number; a: number; b: number; seams: readonly [number, number] | null }
+  width: number
+  height: number
+  sign: number
+} {
+  const space = bufferPrintSpace({ buffer, panel })
+  const rect = atlasSourceRect({ panel, width: buffer.width, height: buffer.height, rects: buffer.panelUv })
+  const facing = (mirrored: boolean) => (mirrored ? -1 : panel === 'front' ? 1 : 0)
+
+  if (space) {
+    const box = printSpaceBox({ buffer })
+    const shift = gradientPanelShift({ table: buffer.printSpace!, panel, box })
+    const width = Math.max(1e-9, box.x1 - box.x0)
+    const height = Math.max(1e-9, box.y1 - box.y0)
+    return {
+      width,
+      height,
+      sign: shift.x === null ? facing(space.mirror) : 0,
+      place: (row) => {
+        const { y, x0, dx, seams } = space.row(row)
+        const down = (box.y1 - (y + shift.dy)) / height
+        const [left, right] = seams
+        const measured = left !== null && right !== null && left !== right ? ([(Math.min(left, right) - box.x0) / width, (Math.max(left, right) - box.x0) / width] as const) : null
+        return shift.x === null
+          ? { down, a: (x0 - box.x0) / width, b: dx / width, seams: measured }
+          : { down, a: (shift.x - box.x0) / width, b: 0, seams: null }
+      },
+    }
+  }
+
+  if (gradient.frame && gradient.box) {
+    const { frame, box } = gradient
+    const width = Math.max(1e-9, box.x1 - box.x0)
+    const height = Math.max(1e-9, box.y1 - box.y0)
+    // Render x across the rectangle, then into the frame (mirrored on the back).
+    const perColumn = (frame.x1 - frame.x0) / Math.max(1e-9, rect.sourceWidth)
+    const sign = gradient.mirrorX ? -1 : 1
+    const start = gradient.mirrorX ? frame.x1 : frame.x0
+    return {
+      width,
+      height,
+      sign: facing(gradient.mirrorX === true),
+      place: (row) => {
+        const y = frame.y1 - ((row + 0.5 - rect.sourceY) / Math.max(1e-9, rect.sourceHeight)) * (frame.y1 - frame.y0)
+        const a = (start + sign * (0.5 - rect.sourceX) * perColumn - box.x0) / width
+        return { down: (box.y1 - y) / height, a, b: (sign * perColumn) / width, seams: null }
+      },
+    }
+  }
+
+  // The panel on its own: its rectangle is the frame (the back as seen from behind).
+  return {
+    width: 1,
+    height: 1,
+    sign: panel === 'back' ? -1 : facing(false),
+    place: (row) => ({
+      down: (row + 0.5 - rect.sourceY) / Math.max(1e-9, rect.sourceHeight),
+      a: (0.5 - rect.sourceX) / Math.max(1e-9, rect.sourceWidth),
+      b: 1 / Math.max(1e-9, rect.sourceWidth),
+      seams: null,
+    }),
+  }
+}
+
+/** A place in the blend's frame from a placer's row and a column: across, down and depth (`blendDepth`). */
+function blendPosition({ placer, row, column }: { placer: ReturnType<typeof gradientPlacer>; row: number; column: number }): [number, number, number] {
+  const { down, a, b, seams } = placer.place(row)
+  return blendPositionAt({ placer, down, across: a + b * column, seams })
+}
+
+function blendPositionAt({
+  placer,
+  down,
+  across,
+  seams,
+}: {
+  placer: ReturnType<typeof gradientPlacer>
+  down: number
+  across: number
+  seams: readonly [number, number] | null
+}): [number, number, number] {
+  const [left, right] = seams ?? [0, 1]
+  const half = Math.max(1e-6, (right - left) / 2)
+  const s = (across - (left + right) / 2) / half
+  return [across * placer.width, down * placer.height, blendDepth({ s, sign: placer.sign, halfDepth: (BLEND_DEPTH * placer.width) / 2 })]
+}
+
+/**
+ * Where each colour point of a blend sits in the blend's frame: its panel
+ * point taken to the atlas pixel it prints at, and placed as that pixel is.
+ * A point on a panel the atlas doesn't hold is left out.
+ */
+export function blendPointPositions({
+  buffer,
+  gradient,
+  points,
+}: {
+  buffer: AtlasBuffer
+  gradient: NonNullable<Extract<DesignLayer, { kind: 'pattern' }>['gradient']>
+  points: ReadonlyArray<{ panel: string; x: number; y: number; color: string }>
+}) {
+  const rects = buffer.panelUv ?? DEFAULT_PANEL_UV
+  return points.flatMap((point) => {
+    const panel = point.panel as Stroke['panel']
+
+    if (!rects[panel]) {
+      return []
+    }
+
+    const { u, v } = panelPointToUv({ rects, panel, x: point.x, y: point.y })
+    const { row, column } = atlasPixelForUv({ u, v, width: buffer.width, height: buffer.height })
+    // The panel's own frame, with the gradient's frame for that panel where it has one.
+    const placer = gradientPlacer({ buffer, panel, gradient: { ...gradient, ...(gradient.framesByPanel?.[panel] ?? {}) } })
+    return [{ position: blendPosition({ placer, row, column }), rgb: rgbOf({ color: point.color }) }]
+  })
+}
+
+/**
+ * Colour blend areas (21 Dec, `base-gradient.ts`): each pixel's colour is
+ * the points' colours weighted by nearness in the garment frame, so the
+ * blend runs across the seams wherever the print space joins the panels.
+ */
+function blendPixels({
+  buffer,
+  layer,
+  gradient,
+  points,
+  row0,
+  row1,
+  column0,
+  column1,
+  out,
+}: {
+  buffer: AtlasBuffer
+  layer: Extract<DesignLayer, { kind: 'pattern' }>
+  gradient: NonNullable<Extract<DesignLayer, { kind: 'pattern' }>['gradient']>
+  points: ReadonlyArray<{ panel: string; x: number; y: number; color: string }>
+  row0: number
+  row1: number
+  column0: number
+  column1: number
+  out: Uint8ClampedArray
+}) {
+  const span = Math.max(0, column1 - column0)
+  const placer = gradientPlacer({ buffer, panel: layer.panel, gradient })
+  const placed = blendPointPositions({ buffer, gradient, points })
+
+  if (placed.length === 0) {
+    return out
+  }
+
+  const count = placed.length
+  const px = placed.map((point) => point.position[0])
+  const py = placed.map((point) => point.position[1])
+  const pz = placed.map((point) => point.position[2])
+  const pr = placed.map((point) => point.rgb.r)
+  const pg = placed.map((point) => point.rgb.g)
+  const pb = placed.map((point) => point.rgb.b)
+  // A place right on a point stays finite: a millimetre or so in the frame.
+  const soften = (placer.width * 0.004) ** 2
+
+  for (let row = row0; row < row1; row += 1) {
+    const { down, a, b, seams } = placer.place(row)
+    const at = (row - row0) * span * 3
+
+    for (let column = column0; column < column1; column += 1) {
+      const [x, y, z] = blendPositionAt({ placer, down, across: a + b * column, seams })
+      let total = 0
+      let r = 0
+      let g = 0
+      let bl = 0
+
+      for (let k = 0; k < count; k += 1) {
+        const d2 = (x - px[k]!) ** 2 + (y - py[k]!) ** 2 + (z - pz[k]!) ** 2 + soften
+        // Inverse distance to `BLEND_POWER` (3), as `blendWeights`.
+        const weight = 1 / (d2 * Math.sqrt(d2))
+        total += weight
+        r += pr[k]! * weight
+        g += pg[k]! * weight
+        bl += pb[k]! * weight
+      }
+
+      const index = at + (column - column0) * 3
+      out[index] = Math.round(r / total)
+      out[index + 1] = Math.round(g / total)
+      out[index + 2] = Math.round(bl / total)
+    }
+  }
+
+  return out
+}
+
 function gradientPixels({
   buffer,
   layer,
@@ -1061,40 +1281,10 @@ function gradientPixels({
   const { direction, midpoint } = gradient
   // Up and down depend on the row alone.
   const byRow = direction === 'down' || direction === 'up'
-  const space = bufferPrintSpace({ buffer, panel: layer.panel })
-  const rect = atlasSourceRect({ panel: layer.panel, width: buffer.width, height: buffer.height, rects: buffer.panelUv })
-  // Per row: `down`, and `across` as a + b × column.
-  let place: (row: number) => { down: number; a: number; b: number }
+  const { place } = gradientPlacer({ buffer, panel: layer.panel, gradient })
 
-  if (space) {
-    const box = printSpaceBox({ buffer })
-    const shift = gradientPanelShift({ table: buffer.printSpace!, panel: layer.panel, box })
-    const width = Math.max(1e-9, box.x1 - box.x0)
-    const height = Math.max(1e-9, box.y1 - box.y0)
-    place = (row) => {
-      const { y, x0, dx } = space.row(row)
-      const down = (box.y1 - (y + shift.dy)) / height
-      return shift.x === null ? { down, a: (x0 - box.x0) / width, b: dx / width } : { down, a: (shift.x - box.x0) / width, b: 0 }
-    }
-  } else if (gradient.frame && gradient.box) {
-    const { frame, box } = gradient
-    const width = Math.max(1e-9, box.x1 - box.x0)
-    const height = Math.max(1e-9, box.y1 - box.y0)
-    // Render x across the rectangle, then into the frame (mirrored on the back).
-    const perColumn = (frame.x1 - frame.x0) / Math.max(1e-9, rect.sourceWidth)
-    const sign = gradient.mirrorX ? -1 : 1
-    const start = gradient.mirrorX ? frame.x1 : frame.x0
-    place = (row) => {
-      const y = frame.y1 - ((row + 0.5 - rect.sourceY) / Math.max(1e-9, rect.sourceHeight)) * (frame.y1 - frame.y0)
-      const a = (start + sign * (0.5 - rect.sourceX) * perColumn - box.x0) / width
-      return { down: (box.y1 - y) / height, a, b: (sign * perColumn) / width }
-    }
-  } else {
-    place = (row) => ({
-      down: (row + 0.5 - rect.sourceY) / Math.max(1e-9, rect.sourceHeight),
-      a: (0.5 - rect.sourceX) / Math.max(1e-9, rect.sourceWidth),
-      b: 1 / Math.max(1e-9, rect.sourceWidth),
-    })
+  if (gradient.points && gradient.points.length > 0) {
+    return blendPixels({ buffer, layer, gradient, points: gradient.points, row0, row1, column0, column1, out })
   }
 
   for (let row = row0; row < row1; row += 1) {
