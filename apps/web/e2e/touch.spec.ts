@@ -127,6 +127,7 @@ async function headerParts({ page }: { page: Page }) {
         return []
       }
       const name =
+        (element.matches('[data-save-button]') ? 'Save' : null) ??
         element.getAttribute('aria-label') ??
         element.getAttribute('data-testid') ??
         (element.matches('[data-save-button]') ? 'Save' : element.matches('[data-save-indicator]') ? 'save state' : element.matches('input') ? 'design name' : (element as HTMLElement).innerText.trim() || element.tagName)
@@ -188,9 +189,9 @@ test('a phone header fits its controls side by side at 392, 360 and 320 px, with
     for (const step of steps) {
       await step.open()
       const parts = await expectHeaderClear({ page, where: `${width} px, ${step.name}` })
-      // All five are there: the way out, Save, Undo, Redo and Publish.
+      // All five are there: the way out (Save & exit on a phone, client review 21 Dec), Save, Undo, Redo and Publish.
       const names = parts.map((part) => part.name)
-      for (const control of ['Back to My Studio', 'Save', 'Undo', 'Redo', 'Publish']) {
+      for (const control of ['Save & exit', 'Save', 'Undo', 'Redo', 'Publish']) {
         expect(names, `${width} px, ${step.name}: ${control} shows`).toContain(control)
       }
       // The name keeps room to read a word or two.
@@ -223,7 +224,7 @@ test('a guest phone header fits too, with where the design is kept', async ({ pa
     await page.setViewportSize({ width, height: 850 })
     const parts = await expectHeaderClear({ page, where: `guest, ${width} px` })
     const names = parts.map((part) => part.name)
-    for (const control of ['Back to home', 'Undo', 'Redo', 'Publish']) {
+    for (const control of ['Save & exit', 'Undo', 'Redo', 'Publish']) {
       expect(names, `guest, ${width} px: ${control} shows`).toContain(control)
     }
   }

@@ -77,9 +77,7 @@ describe('save indicator', () => {
     expect(retry('conflict')).toBe(false)
   })
 
-  test('has a fixed size, so the header never changes height with it', () => {
-    expect(saveIndicatorClass()).toMatch(/(^| )h-9( |$)/)
-    expect(saveIndicatorClass()).toMatch(/(^| )w-\[11rem\]( |$)/)
-    expect(saveIndicatorClass()).toMatch(/shrink-0/)
+  test('is said, not shown, on every screen: the save chip shows the state, so the header never changes with it (client review, 21 Dec)', () => {
+    expect(saveIndicatorClass()).toBe('sr-only')
   })
 })

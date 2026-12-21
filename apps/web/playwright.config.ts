@@ -37,6 +37,7 @@ const TOUCH_SPECS = [
   'patterns-step.spec.ts',
   'phone-stage.spec.ts',
   'publish-step.spec.ts',
+  'save-exit.spec.ts',
   'selection-frame.spec.ts',
   'sketch-editor.spec.ts',
   'smoke.spec.ts',

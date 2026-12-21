@@ -1,34 +1,45 @@
-import { Check, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { Check, CloudOff, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { track } from '../../lib/assumption-events'
 import { cn } from '../../lib/cn'
+import type { GuestSaveStatus } from '../../lib/guest-save'
+import { useGuestSave } from '../../lib/guest-save'
 import type { SaveStatus } from '../../lib/save-controller'
 import { useCloudSaveStore } from './CloudSave'
 
-/** How long "Saved ✓" stays on the button after a press. */
+/** How long a press keeps "Saving…" up at least, so it reads as done rather than flickering. */
 export const SAVED_SHOWN_MS = 2500
 
-/** What the Save button says: Save, Saving… while a press waits, then Saved ✓. */
-export function saveButtonLabel({ pressed, status }: { pressed: 'idle' | 'waiting' | 'done'; status: string | null }) {
-  if (pressed === 'waiting') {
+/**
+ * The save state as one word, the same on a phone and a desk (client review,
+ * 21 Dec: "Saved" for everyone, saving, offline and failed told apart).
+ */
+export type SaveWord = 'Saved' | 'Saving…' | 'Offline' | 'Not saved'
+
+export function saveButtonLabel({ pressed, status }: { pressed: 'idle' | 'waiting' | 'done'; status: SaveStatus | null }): SaveWord {
+  if (status === 'offline') {
+    return 'Offline'
+  }
+
+  if (status === 'failed' || status === 'paused' || status === 'conflict') {
+    return 'Not saved'
+  }
+
+  if (pressed === 'waiting' || status === 'unsaved' || status === 'saving' || status === 'waiting-for-images') {
     return 'Saving…'
   }
 
-  if (pressed === 'done' && status === 'saved') {
-    return 'Saved'
-  }
-
-  return 'Save'
+  return 'Saved'
 }
 
-/**
- * The save state as the phone's Save button shows it (header overlap,
- * 12 Dec): the words beside it have no room there, so an icon says saved,
- * saving or a problem. The words are still said to a screen reader by the
- * save state's own status.
- */
+/** Its icon: saved, saving, offline or a problem. */
 export function saveButtonMark({ pressed, status }: { pressed: 'idle' | 'waiting' | 'done'; status: SaveStatus | null }) {
-  if (status === 'offline' || status === 'failed' || status === 'paused' || status === 'conflict') {
+  if (status === 'offline') {
+    return 'offline'
+  }
+
+  if (status === 'failed' || status === 'paused' || status === 'conflict') {
     return 'problem'
   }
 
@@ -39,12 +50,42 @@ export function saveButtonMark({ pressed, status }: { pressed: 'idle' | 'waiting
   return 'saved'
 }
 
+/** A guest's draft in this browser, in the same words. */
+export function guestSaveLabel({ status }: { status: GuestSaveStatus }): SaveWord {
+  if (status === 'failed') {
+    return 'Not saved'
+  }
+
+  return status === 'saving' ? 'Saving…' : 'Saved'
+}
+
+type Mark = ReturnType<typeof saveButtonMark>
+
+function SaveMark({ mark }: { mark: Mark }) {
+  if (mark === 'problem') {
+    return <TriangleAlert aria-hidden className="size-4 shrink-0 text-flv-accent" />
+  }
+
+  if (mark === 'offline') {
+    return <CloudOff aria-hidden className="size-4 shrink-0 text-flv-accent" />
+  }
+
+  if (mark === 'busy') {
+    return <LoaderCircle aria-hidden className="size-4 shrink-0 text-flv-muted motion-safe:animate-spin" />
+  }
+
+  return <Check aria-hidden className="size-4 shrink-0 text-flv-muted" />
+}
+
+const CHIP_CLASS =
+  'inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border font-body text-sm font-medium text-flv-ink'
+
 /**
- * A visible Save beside the save state (client photo 1 and mockups, 11 Dec).
- * The studio saves by itself; this sends whatever is waiting now, as ⌘S
- * does, then says "Saved ✓" for a moment. Only for a design saved to the
- * account: a guest's sketch is kept in the browser and has no Save to run.
- * On a phone it keeps one width, "Save" after an icon for the save state.
+ * The save state, shown (client review, 21 Dec): a design in an account
+ * says "Saved", and a press sends whatever is waiting now, as ⌘S does. It
+ * keeps one width whatever it says, so the header never moves. The time of
+ * the last save and who can see it are its tip, and said to a reader by the
+ * save state's own status (`CloudSaveStatus`).
  */
 export function SaveButton({ className }: { className?: string }) {
   const controller = useCloudSaveStore((store) => store.controller)
@@ -66,39 +107,67 @@ export function SaveButton({ className }: { className?: string }) {
 
   const label = saveButtonLabel({ pressed, status })
   const mark = saveButtonMark({ pressed, status })
+  // Offline or failed: a press tries again now, ahead of the retry wait.
+  // Not while rate limited (it would be refused again) or in a conflict (that waits on the creator below the header).
+  const retry = status === 'offline' || status === 'failed'
 
   return (
     <button
       type="button"
       data-save-button
       data-save-mark={mark}
+      data-tip={retry ? 'Not saved to your account yet. Press to retry now.' : mark === 'saved' ? 'Saved to your account. Press to save now.' : 'Press to save now'}
+      aria-label={`${label}. ${retry ? 'Retry' : 'Save now'}`}
       disabled={pressed === 'waiting'}
       onClick={() => {
+        if (retry) {
+          void track({ name: 'save_retried' })
+        }
+
         setPressed('waiting')
         void controller.settle().then(() => setPressed('done'))
       }}
       className={cn(
-        'inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-flv-field-line bg-white px-3 font-body text-sm font-medium text-flv-ink hover:border-flv-ink disabled:opacity-60 max-sm:px-2.5',
-        { 'max-sm:border-flv-accent': mark === 'problem' },
+        CHIP_CLASS,
+        // A phone's one header row (CI, 21 Dec: it wrapped and took 48 px from the stage): narrower, and under 380 px the mark alone.
+        'w-[7.25rem] justify-center border-flv-field-line bg-white px-2.5 hover:border-flv-ink disabled:opacity-60 max-sm:w-24 max-sm:px-1.5 max-sm:text-[13px] max-[380px]:w-11! max-[380px]:px-0!',
+        { 'border-flv-accent': mark === 'problem' || mark === 'offline' },
         className,
       )}
     >
-      <span aria-hidden className="inline-flex sm:hidden">
-        {mark === 'problem' ? (
-          <TriangleAlert className="size-4 text-flv-accent" />
-        ) : mark === 'busy' ? (
-          <LoaderCircle className="size-4 text-flv-muted motion-safe:animate-spin" />
-        ) : (
-          <Check className="size-4 text-flv-muted" />
-        )}
-      </span>
-      <span className="max-sm:hidden">{label}</span>
-      <span className="sm:hidden">Save</span>
-      {label === 'Saved' ? <Check aria-hidden className="size-4 text-flv-ink max-sm:hidden" /> : null}
-      {/* Said when it changes, as the status beside it is. */}
-      <span className="sr-only" role="status">
-        {label === 'Saved' ? 'Saved' : ''}
-      </span>
+      <SaveMark mark={mark} />
+      <span className="truncate max-[380px]:sr-only">{label}</span>
     </button>
+  )
+}
+
+/**
+ * A guest's design is kept in this browser and saved there after every
+ * change; the studio says so as it does for an account: "Saved", on this
+ * device. A failed write (storage full or refused) says "Not saved".
+ */
+export function GuestSaveStatus({ className }: { className?: string }) {
+  const status = useGuestSave((store) => store.status)
+  const label = guestSaveLabel({ status })
+  const mark: Mark = status === 'failed' ? 'problem' : status === 'saving' ? 'busy' : 'saved'
+
+  return (
+    <p
+      role="status"
+      data-testid="guest-save-status"
+      data-save-mark={mark}
+      data-tip={
+        status === 'failed'
+          ? 'This browser would not keep your design. Sign up to save it to an account.'
+          : 'Saved in this browser. Sign up to keep it in an account.'
+      }
+      className={cn(CHIP_CLASS, 'min-w-0 gap-1.5 border-transparent px-1 leading-tight', className)}
+    >
+      <SaveMark mark={mark} />
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate">{label}</span>
+        <span className="truncate text-[11px] font-normal text-flv-muted">on this device</span>
+      </span>
+    </p>
   )
 }

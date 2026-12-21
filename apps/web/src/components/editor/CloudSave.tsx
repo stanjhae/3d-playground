@@ -27,7 +27,7 @@ import { type SaveAudience, saveIndicator } from '../../lib/save-indicator'
 import { publicationStatusFor, usePublicationStatus } from '../../lib/publication-status'
 import { saveIndicatorClass } from '../../lib/studio-chrome'
 import { cn } from '../../lib/cn'
-import { track, trackAssumption } from '../../lib/assumption-events'
+import { trackAssumption } from '../../lib/assumption-events'
 
 /** Latest cloud save state for the open design; null outside cloud mode. */
 export const useCloudSaveStore = create<{
@@ -192,7 +192,6 @@ const quiet =
  */
 export function CloudSaveStatus() {
   const state = useCloudSaveStore((store) => store.state)
-  const controller = useCloudSaveStore((store) => store.controller)
   const cloud = useEditorStore((store) => store.cloud)
   const local = useRecoveryStore((store) => store.local)
   const publication = usePublicationStatus((store) => store.current)
@@ -230,19 +229,6 @@ export function CloudSaveStatus() {
         {/* Always laid out, empty or not, so the indicator keeps one height. The whole of it is the title. */}
         <span className="min-h-[1.2em] truncate text-[11px] text-flv-muted max-sm:hidden">{indicator.detail}</span>
       </span>
-      {/* The slot is kept even when hidden, for the same reason. On a phone the Save button sends what is waiting instead. */}
-      <button
-        type="button"
-        className={cn('inline-flex min-h-9 shrink-0 items-center px-1.5 font-body text-xs text-flv-ink underline underline-offset-2 hover:text-flv-accent', { invisible: !indicator.canRetryNow }, 'max-sm:hidden')}
-        tabIndex={indicator.canRetryNow ? undefined : -1}
-        aria-hidden={indicator.canRetryNow ? undefined : true}
-        onClick={() => {
-          void track({ name: 'save_retried' })
-          controller?.flush()
-        }}
-      >
-        Retry
-      </button>
     </div>
   )
 }

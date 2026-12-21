@@ -27,7 +27,7 @@ function saveNow() {
   const { controller, state } = useCloudSaveStore.getState()
 
   if (!controller || !state) {
-    flashNotice({ message: 'Kept on this device. Sign in to save it to your account.' })
+    flashNotice({ message: 'Saved on this device. Sign up to keep it in an account.' })
     return
   }
 
