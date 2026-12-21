@@ -182,6 +182,9 @@ test('Gradient: two colours named by where they sit and a direction, read at the
   await openPanel({ page, name: 'Colour & fabric' })
   await materialsTab({ page, name: 'Fabric' })
   await press({ page, target: page.getByTestId('fabric-chooser').getByRole('button', { name: /^Linen/ }).first() })
+  // Colour & fabric frames the cloth close up; back in Patterns the whole front is in view again.
+  await openEntry({ page, id: 'patterns' })
+  await expect(tile({ page, name: 'Gradient' })).toHaveAttribute('aria-pressed', 'true')
   await expectBlend({ page, after: 'a fabric change', top: 'yellow' })
 
   // Saved: a reload brings the same gradient back.
