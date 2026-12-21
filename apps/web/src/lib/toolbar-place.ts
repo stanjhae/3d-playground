@@ -67,3 +67,34 @@ export function placeToolbar({
 
   return { left: Math.round(left), top: Math.round(top) }
 }
+
+/**
+ * A phone's Flat view (client review, 21 Dec): the toolbar is wider than the
+ * side, so "above the item" was always on the cloth, over the shoulders and
+ * the print. There it docks in the row under the side instead (`dock`, the
+ * zoom's row, whose zoom stands aside meanwhile), centred and kept on
+ * screen. Null where the side has room across for it: it rides as before.
+ */
+export function dockToolbar({
+  size,
+  frame,
+  dock,
+  viewport,
+}: {
+  size: { width: number; height: number }
+  /** The item's side as shown. */
+  frame: ScreenBox
+  /** The row under the side; null when there is none. */
+  dock: ScreenBox | null
+  viewport: { width: number; height: number }
+}) {
+  if (!dock || dock.bottom <= dock.top || frame.right - frame.left - 2 * INSET >= size.width) {
+    return null
+  }
+
+  const screen = { left: 8, right: viewport.width - 8 }
+  const left = clamp({ value: (dock.left + dock.right) / 2 - size.width / 2, min: screen.left, max: screen.right - size.width })
+  // Its top at the row's, never above it onto the side; a wrapped (taller) toolbar runs on below.
+  const top = Math.max(dock.top, frame.bottom + INSET, dock.top + (dock.bottom - dock.top - size.height) / 2)
+  return { left: Math.round(left), top: Math.round(top) }
+}

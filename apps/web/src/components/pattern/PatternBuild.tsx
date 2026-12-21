@@ -984,6 +984,8 @@ function BodyMap({ current, over, onPick }: { current: BodyZone | null; over: Bo
         const [x, y, w, h] = shapes[entry.id]
         const active = current === entry.id
         const hovered = over === entry.id
+        // The arms and legs are too narrow for their name on one line.
+        const words = w < 50 ? entry.label.split(' ') : [entry.label]
 
         return (
           <g
@@ -1004,8 +1006,14 @@ function BodyMap({ current, over, onPick }: { current: BodyZone | null; over: Bo
             }}
           >
             <rect x={x} y={y} width={w} height={h} rx={8} fill="currentColor" fillOpacity={active ? 0.35 : hovered ? 0.25 : 0.08} stroke="currentColor" strokeWidth={active ? 2.5 : 1} />
-            <text x={x + w / 2} y={y + h / 2 + 4} textAnchor="middle" fontSize={12} fill="currentColor" pointerEvents="none">
-              {entry.id === 'arm-left' || entry.id === 'arm-right' ? (entry.id === 'arm-left' ? 'L arm' : 'R arm') : entry.id === 'leg-left' ? 'L leg' : entry.id === 'leg-right' ? 'R leg' : entry.label}
+            {/* Its whole name, a word a line in the narrow limbs, so what shows is what a reader says (WCAG 2.5.3; it showed "L arm"). */}
+            <text x={x + w / 2} y={y + h / 2 + 4 - ((words.length - 1) * 14) / 2} textAnchor="middle" fontSize={12} fill="currentColor" pointerEvents="none">
+              {words.map((word, index) => (
+                <tspan key={word} x={x + w / 2} dy={index === 0 ? 0 : 14}>
+                  {/* A space between the words, so the text reads "Left arm", not "Leftarm". */}
+                  {index === 0 ? word : ` ${word}`}
+                </tspan>
+              ))}
             </text>
           </g>
         )

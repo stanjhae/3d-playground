@@ -183,6 +183,10 @@ test('draw a piece, sew it to the front with ease, drape it, place it on the bod
   await expect(place.locator('select[name="place-piece"]')).toHaveValue('piece1')
   const chip = page.getByTestId('pattern-place-chip')
   const arm = place.locator('[data-zone="arm-left"]')
+  // Named as it reads, like its siblings (Front, Back, Hips), not shown as "L arm" (WCAG 2.5.3).
+  await expect(place.getByRole('button', { name: 'Left arm', exact: true })).toHaveCount(1)
+  await expect(arm).toHaveAccessibleName('Left arm')
+  expect((await arm.textContent())?.trim()).toBe('Left arm')
   // Both ends of the drag on screen before either is measured.
   await arm.evaluate((node) => node.scrollIntoView({ block: 'center' }))
   await expect(chip).toBeInViewport({ ratio: 1 })

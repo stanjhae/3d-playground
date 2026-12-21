@@ -25,9 +25,6 @@ const SIZES = [
   { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
 ] as const
 
-/** Not the theme's: the body map shows "L arm" and is named "Left arm", in light too (WCAG 2.5.3). Remove once it is fixed. */
-const KNOWN = /^pattern-place-on-body .* label-content-name-mismatch /
-
 const emails: string[] = []
 
 test.afterAll(async () => {
@@ -38,7 +35,7 @@ test.afterAll(async () => {
 function scanner({ page, size, found }: { page: Page; size: string; found: string[] }) {
   return async (name: string) => {
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), `${name} is dark`).toBe('rgb(17, 19, 24)')
-    found.push(...(await wcagViolations({ page, name: `${name} @${size}` })).filter((line) => !KNOWN.test(line)))
+    found.push(...(await wcagViolations({ page, name: `${name} @${size}` })))
 
     if (process.env.DARK_EVIDENCE_DIR) {
       mkdirSync(process.env.DARK_EVIDENCE_DIR, { recursive: true })

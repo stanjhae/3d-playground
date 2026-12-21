@@ -2427,13 +2427,14 @@ export function PaintCanvas({
           {/* Below the side, never on it: the other sides to switch to, and the zoom.
               Short of room the zoom drops to its own line rather than cut the
               last side off (beta pass, 2 Dec). */}
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          {/* On a phone the picked item's toolbar, wider than the side, docks in this row rather than on the cloth (`dockToolbar`). */}
+          <div className="group/dock flex flex-wrap items-end justify-between gap-3" data-toolbar-dock>
             {wide ? (
               <SideStrip panels={panels} paintPanel={paintPanel} atlas={atlas} document={documentState} onPick={focusSide} />
             ) : (
               <span />
             )}
-            <div className="ml-auto">
+            <div className="ml-auto group-data-docked/dock:invisible">
               <ZoomControl panel={paintPanel} label={labelOf(paintPanel)} />
             </div>
           </div>

@@ -26,7 +26,12 @@ export const PRESENTATION_SIDE_FILL = 0.86
  * 392 x 192 one's: a thumbnail on a short phone.
  */
 export const PHONE_STAGE_FILL = 0.9
-export const PHONE_STAGE_SIDE_FILL = 0.92
+/**
+ * A tall stage (the drawer lowered) is bound by its width: at 0.92 the tee's
+ * sleeves came 16 px from a 392 px stage's sides, and read as touching
+ * (client review, 21 Dec). 0.88 leaves about 24 px.
+ */
+export const PHONE_STAGE_SIDE_FILL = 0.88
 
 /** Aim, settle the distance, aim again: enough rounds for the aim to stop moving. */
 const PASSES = 10
