@@ -17,6 +17,7 @@ import { OVERALL_V2 } from './templates/overall-v2.ts'
 import { GOWN_V1 } from './templates/gown.ts'
 import { GOWN_V2 } from './templates/gown-v2.ts'
 import { SUIT_V1 } from './templates/suit.ts'
+import { SUIT_V2 } from './templates/suit-v2.ts'
 import { TAILORED_V1 } from './templates/tailored.ts'
 import { TAILORED_V2 } from './templates/tailored-v2.ts'
 import { VEST_V1 } from './templates/vest.ts'
@@ -300,7 +301,8 @@ const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   coat: { 1: COAT_V1, 2: COAT_V2 },
   overall: { 1: OVERALL_V1, 2: OVERALL_V2 },
   gown: { 1: GOWN_V1, 2: GOWN_V2 },
-  suit: { 1: SUIT_V1 },
+  // @2 (20 Dec, client): jacket, top and shorts printed all round as one, the sleeves phased from the body.
+  suit: { 1: SUIT_V1, 2: SUIT_V2 },
   // @2 (20 Dec, client): jacket, waistcoat and trousers printed all round as one, the sleeves phased from the body.
   tailored: { 1: TAILORED_V1, 2: TAILORED_V2 },
   // Roadmap D1: baked from their pattern recipes (scripts/bake-pattern-glb.mjs).

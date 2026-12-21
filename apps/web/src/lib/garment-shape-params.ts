@@ -254,6 +254,8 @@ const SPECS: Record<string, ShapeSpec> = {
   // The same model, its print wrapped round the body and each sleeve.
   'coat@2': COAT_SPEC,
   'suit@1': SUIT_SPEC,
+  // The same model, its print wrapped all round.
+  'suit@2': SUIT_SPEC,
   'tailored@1': TAILORED_SPEC,
   // The same model, its print wrapped all round.
   'tailored@2': TAILORED_SPEC,

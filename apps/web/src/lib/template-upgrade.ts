@@ -297,6 +297,8 @@ const UPGRADE_NEWS: Readonly<Record<string, string>> = {
   mixed: 'The new one prints right round the body, both sleeves and the skirt, and a pattern on the sleeves meets the body’s at the shoulder',
   // hoodie@2 (20 Dec, client): printed all round, hood and bands too.
   hoodie: 'The new one prints right round the body, both sleeves and the hood, and a pattern on the sleeves meets the body’s at the shoulder',
+  // suit@2 (20 Dec, client): printed all round.
+  suit: 'The new one prints right round the body, both sleeves, the lapels and the shorts, and a pattern on the sleeves meets the body’s at the shoulder',
 }
 
 /**

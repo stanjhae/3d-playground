@@ -130,6 +130,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `mixed@1`, `coat@1`, `suit@1`, `tailored@1` | front, back, left/right sleeve | `public/models/<id>.glb` (`templates/<id>.pieces.json`) |
 | `tailored@2` | front, back, left/right sleeve, all wrapped round | `public/models/tailored-v2.glb` (`templates/tailored-v2.pieces.json`); see below |
 | `mixed@2` | front, back, left/right sleeve, all wrapped round | `public/models/mixed-v2.glb` (`templates/mixed-v2.pieces.json`); see below |
+| `suit@2` | front, back, left/right sleeve, all wrapped round | `public/models/suit-v2.glb` (`templates/suit-v2.pieces.json`); see below |
 | `coat@2` | front, back, left/right sleeve, all wrapped round | `public/models/coat-v2.glb` (`templates/coat-v2.pieces.json`); see below |
 | `hoodie@2` | front, back, left/right sleeve, hood left/right, all wrapped round | `public/models/hoodie-v2.glb` (`templates/hoodie-v2.pieces.json`); see below |
 | `slip@1`, `overall@1`, `gown@1` | front, back | `public/models/slip.glb`, `overall.glb`, `garment-print.glb` |
@@ -226,6 +227,23 @@ The same model as `@1`, its print made again as `coat@2`'s was (`templates/mixed
 
 - **The outside only** (`"outerSheet": true`, `scripts/cloth-sheets.mjs`). Plain: the inside of the collar, the cuffs, the open front and the skirt, and the buttons.
 - **Pattern mode** keeps `@1`'s recipe (a shirt over a two-piece skirt), with frames cut to the new panels; the switch says it is simpler.
+
+## `suit@2`: the shorts suit prints all round (20 Dec)
+
+The same model as `@1`, its print made again as `coat@2`'s was (`templates/suit-v2.pieces.json`).
+
+- **Coverage** (`scripts/print-coverage.mjs suit@1 suit@2`): of the cloth that cameras all round the garment see, the share that prints. The rest is lining.
+
+  | Part | `suit@1` | `suit@2` |
+  | --- | --- | --- |
+  | Jacket, top and shorts, front and back | 91.0% | 97.4% |
+  | Left sleeve | 73.8% | 99.3% |
+  | Right sleeve | 87.4% | 99.8% |
+
+- **The outside only** (`"outerSheet": true`, `scripts/cloth-sheets.mjs`). Plain: the jacket's lining, where it hangs open and at the neck, cuffs and hem, and the buttons.
+- **The lapels** are the lining turned over, so they print as part of it (`faces: turned`); the belt loops print on both sides.
+- **Each leg is lined up by its outer side seam** (`LEGS_SINCE`), so a check can break along the inner leg, and where the jacket, the top and the shorts lie over one another at three girths.
+- **Pattern mode** has a recipe of its own: a jacket to mid-thigh over shorts to the knee, without the top under it. `@1`'s added full-length trousers, so its switch stays hidden; `@2`'s shows, and says it is simpler.
 
 ## `coat@2`: the zip jacket prints all round, and its sleeves meet the body (19 Dec)
 

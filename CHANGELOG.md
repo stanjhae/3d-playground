@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (client, 19 Dec: the shorts suit's print)
+- **Stripes and fills cover the whole shorts suit:** new designs get Shorts suit @2, printed right round the jacket, the top, both sleeves and the shorts, lapels and belt loops too. Seen from all round, 97.4%, 99.3% and 99.8% of it prints, against 91.0% of the body, 73.8% of the left sleeve and 87.4% of the right (`scripts/print-coverage.mjs`). Still plain: the jacket's lining, where it hangs open and at the neck, cuffs and hem, and the buttons.
+- **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale.
+- **Saved designs keep their look** until moved: the studio offers the new version. Pictures: `docs/evidence/shorts-suit-2026-12-20/`.
+
 ### Fixed (client, 19 Dec: the hoodie's print)
 - **Stripes and fills cover the whole hoodie:** new hoodies get Hoodie @2, printed right round the body, both sleeves and the hood, and on the neckband, cuffs and hem band, which no print reached before. All of the outside prints, against 73% of the body, 54% and 57% of the sleeves and 77–79% of the hood (by area, as seen from outside: `scripts/print-coverage.mjs`). The inside of the hood, neck and cuffs stays plain.
 - **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale, and a check runs on across the hood's two halves.

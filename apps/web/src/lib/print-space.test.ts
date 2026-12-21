@@ -156,6 +156,8 @@ const MATCHED = [
   ['tailored', 0.86],
   ['mixed', 0.88],
   ['hoodie', 0.9],
+  // @2, wrapped: its outer side seams meet. Each leg is lined up by its outer seam, so a check breaks along the inner leg, and the jacket, the top and the shorts lie over one another at three girths.
+  ['suit', 0.79],
   ['gown', 0.9],
   ['slip', 0.9],
   ['overall', 0.9],

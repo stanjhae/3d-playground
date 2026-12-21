@@ -440,6 +440,7 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
     '/models/mixed.glb': 0.08,
     '/models/mixed-v2.glb': 0.08,
     '/models/suit.glb': 0,
+    '/models/suit-v2.glb': 0,
     // Its arm in the right sleeve (which hangs back) swings back with it (beta audit, 10 Dec: P0-3).
     '/models/tee-real.glb': 0,
     '/models/tee-real-v5.glb': 0,
@@ -480,8 +481,9 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
       expect(root.getObjectByName(`avatar-arm-${side}`)?.visible).toBe(false)
       expect(root.getObjectByName(`avatar-hand-${side}`)?.visible).toBe(false)
     }
-    // Every other model's arms are drawn.
-    for (const other of [DEFAULT_ARM_POSE, ...Object.values(MODEL_ARM_POSE).filter((each) => each !== pose)]) {
+    // As on the suit printed all round, the same jacket. Every other model's arms are drawn.
+    expect(modelArmPose({ modelSrc: '/models/suit-v2.glb' })).toEqual(pose)
+    for (const other of [DEFAULT_ARM_POSE, ...Object.entries(MODEL_ARM_POSE).flatMap(([src, each]) => (src === '/models/suit.glb' || src === '/models/suit-v2.glb' ? [] : [each]))]) {
       expect(other.covered).toBeFalsy()
       const { root: drawnRoot } = createProceduralAvatar({ measurements: DEFAULT_AVATAR_MEASUREMENTS, armPose: other })
       expect(drawnRoot.getObjectByName('avatar-arm-left')?.visible).toBe(true)

@@ -157,6 +157,7 @@ describe('patterns without holes are untouched', () => {
     'slip@1': 'bdfa5afa',
     'slip@2': 'bdfa5afa',
     'suit@1': '0bc1b56d',
+    'suit@2': '0bc1b56d',
     'tailored@1': '4ff8da19',
     'tailored@2': '4ff8da19',
     'tee-crew-short@4': '69fc21de',

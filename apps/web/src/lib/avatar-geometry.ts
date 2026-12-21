@@ -518,6 +518,8 @@ export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
   // The bomber, from a download: its sleeves bent down at import (scripts/prepare-sourced-garment.mjs), cut slim.
   '/models/bomber.glb': Object.freeze({ drop: 0.28, swing: -0.14, out: -0.007, forward: -0.013, girth: 0.8, longSleeve: true }),
   '/models/suit.glb': Object.freeze({ drop: 0, swing: 0, out: -0.03, forward: 0, girth: 1, covered: true }),
+  // The same model, its print wrapped (suit @2).
+  '/models/suit-v2.glb': Object.freeze({ drop: 0, swing: 0, out: -0.03, forward: 0, girth: 1, covered: true }),
 })
 
 /** How the arms hang for a model (the house pose for the procedural tee, or a model not listed). */

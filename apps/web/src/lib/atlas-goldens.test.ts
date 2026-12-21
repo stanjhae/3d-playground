@@ -195,6 +195,8 @@ const FIXTURES: Record<string, () => CanonicalDocument> = {
   // @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
   ...allRound({ templateId: 'mixed', version: 2 }),
   ...allRound({ templateId: 'suit', version: 1 }),
+  // @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
+  ...allRound({ templateId: 'suit', version: 2 }),
   ...allRound({ templateId: 'tailored', version: 1 }),
   // @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
   ...allRound({ templateId: 'tailored', version: 2 }),
