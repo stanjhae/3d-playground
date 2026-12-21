@@ -30,6 +30,7 @@ const TOUCH_SPECS = [
   'colour-palette.spec.ts',
   'dark-theme.spec.ts',
   'figure-drape.spec.ts',
+  'gradient.spec.ts',
   'hoodie-print.spec.ts',
   'landing-demo.spec.ts',
   'mixed-print.spec.ts',
