@@ -1,3 +1,4 @@
+import type { GradientDirection } from './base-gradient.ts'
 import type { PublicationLicence, RemixLink } from './flp-api/contract'
 import type { MotifId } from './base-motifs'
 import { isLibraryAssetId } from './library-assets'
@@ -472,9 +473,22 @@ type EditorState = {
   setBasePattern: ({ patternId, ink }: { patternId: BasePatternId; ink?: string }) => void
   /**
    * A patterned base's two colours, size (repeat as a share of the side) or
-   * turn in radians, on a canonical garment (2 Dec). One undo step each.
+   * turn in radians, on a canonical garment (2 Dec); a gradient's direction
+   * and midpoint (21 Dec). One undo step each.
    */
-  setBaseStyle: ({ colors, period, angle }: { colors?: [string, string]; period?: number; angle?: number }) => void
+  setBaseStyle: ({
+    colors,
+    period,
+    angle,
+    direction,
+    midpoint,
+  }: {
+    colors?: [string, string]
+    period?: number
+    angle?: number
+    direction?: GradientDirection
+    midpoint?: number
+  }) => void
   setBaseFinish: ({ finishId }: { finishId: BaseFinishId }) => void
   setSurface: ({ surface }: { surface: SurfaceChoice }) => void
   setOutlineOnly: ({ outlineOnly }: { outlineOnly: boolean }) => void
@@ -2627,13 +2641,13 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       }
     })
   },
-  setBaseStyle: ({ colors, period, angle }) => {
+  setBaseStyle: ({ colors, period, angle, direction, midpoint }) => {
     if (!teeActive()) {
       return
     }
 
     set(() => {
-      const command = baseStyleCommand({ base: tee.stack.document.base, colors, period, angle })
+      const command = baseStyleCommand({ base: tee.stack.document.base, colors, period, angle, direction, midpoint })
 
       if (!command) {
         return {}

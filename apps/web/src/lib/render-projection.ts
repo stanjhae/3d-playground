@@ -303,7 +303,45 @@ export function toRenderDocument({
   const routeOf = (panel: CanonicalPanelId) => manifest.regions[panel]?.renderPanel ?? panel
   const regionOf = (panel: CanonicalPanelId) => manifest.regions[panel]
 
-  if (base.kind !== 'solid') {
+  if (base.kind === 'gradient') {
+    // One blend over the whole garment (21 Dec): every panel carries the same
+    // gradient and, where the template places its panels in one print space,
+    // the garment's box in it, so the panels read one height from the hem up.
+    const frames = panels.map((panel) => regionOf(panel)?.frame).filter((frame) => frame !== undefined)
+    const box =
+      frames.length === panels.length && frames.length > 0
+        ? {
+            x0: Math.min(...frames.map((frame) => frame.x0)),
+            x1: Math.max(...frames.map((frame) => frame.x1)),
+            y0: Math.min(...frames.map((frame) => frame.y0)),
+            y1: Math.max(...frames.map((frame) => frame.y1)),
+          }
+        : null
+
+    for (const panel of panels) {
+      const render = routeOf(panel)
+      const frame = regionOf(panel)?.frame
+      layers.push({
+        id: `base-fill-${render}`,
+        kind: 'pattern',
+        patternId: 'gradient',
+        panel: render,
+        color: base.colors[1],
+        x: 0.5,
+        y: 0.5,
+        scale: 1.05,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        gradient: {
+          colors: [base.colors[0], base.colors[1]],
+          direction: base.direction,
+          midpoint: base.midpoint,
+          ...(box && frame ? { frame: { ...frame }, box, mirrorX: regionOf(panel)?.renderMirrorX ?? false } : {}),
+        },
+      })
+    }
+  } else if (base.kind !== 'solid') {
     for (const panel of panels) {
       const render = routeOf(panel)
       // A check or motif is upright unless turned (2 Dec).

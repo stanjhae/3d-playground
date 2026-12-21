@@ -17,6 +17,7 @@
  */
 
 import { MOTIF_IDS, type MotifId } from './base-motifs.ts'
+import { GRADIENT_DIRECTIONS, GRADIENT_LIMITS, type GradientDirection } from './base-gradient.ts'
 import {
   type GarmentShape,
   isNeutralShape,
@@ -54,7 +55,8 @@ export type CanonicalPanelId = string
 /** A key of `TEMPLATE_ARCHIVE` in template-manifest.ts. */
 export type TemplateId = string
 
-export const BASE_KINDS = ['solid', 'stripes', 'check', 'motif'] as const
+// 'gradient' (21 Dec): a build before it refuses a design with one, as it refuses any unknown kind.
+export const BASE_KINDS = ['solid', 'stripes', 'check', 'motif', 'gradient'] as const
 
 export type BaseKind = (typeof BASE_KINDS)[number]
 
@@ -152,7 +154,22 @@ export type MotifBase = BaseFabric & {
   angle?: number
 }
 
-export type GarmentBase = SolidBase | StripesBase | CheckBase | MotifBase
+/**
+ * Two colours blended over the whole garment (21 Dec, `base-gradient.ts`):
+ * the first where `direction` starts (the top, for 'down'), the second at
+ * the other end, half and half at `midpoint` (0–1 along the way).
+ */
+export type GradientBase = BaseFabric & {
+  kind: 'gradient'
+  colors: [Color, Color]
+  direction: GradientDirection
+  midpoint: number
+}
+
+/** The patterned bases that repeat: they have a size and may turn. */
+export type RepeatBase = StripesBase | CheckBase | MotifBase
+
+export type GarmentBase = SolidBase | RepeatBase | GradientBase
 
 export type BrushStroke = {
   id: string
@@ -743,11 +760,13 @@ function checkBase({
     return
   }
 
-  if ('fabric' in value && (value.kind === 'solid' || value.kind === 'stripes' || value.kind === 'check' || value.kind === 'motif')) {
+  const known = typeof value.kind === 'string' && (BASE_KINDS as readonly string[]).includes(value.kind)
+
+  if ('fabric' in value && known) {
     checkEnum({ context, value: value.fabric, path: `${path}.fabric`, options: CANONICAL_FABRIC_IDS })
   }
 
-  if ('customFabric' in value && (value.kind === 'solid' || value.kind === 'stripes' || value.kind === 'check' || value.kind === 'motif')) {
+  if ('customFabric' in value && known) {
     checkCustomFabric({ value: value.customFabric, path: `${path}.customFabric`, report: (at, message) => report({ context, path: at, message }) })
 
     // The preset beside it is what older paths draw; one form per look.
@@ -760,6 +779,23 @@ function checkBase({
     if (checkRecord({ context, value, path, required: ['kind', 'color'], optional: ['fabric', 'customFabric'] })) {
       checkColor({ context, value: value.color, path: `${path}.color` })
     }
+    return
+  }
+
+  if (value.kind === 'gradient') {
+    if (!checkRecord({ context, value, path, required: ['kind', 'colors', 'direction', 'midpoint'], optional: ['fabric', 'customFabric'] })) {
+      return
+    }
+
+    checkColorPair({ context, value: value.colors, path: `${path}.colors` })
+    checkEnum({ context, value: value.direction, path: `${path}.direction`, options: GRADIENT_DIRECTIONS })
+    checkNumber({
+      context,
+      value: value.midpoint,
+      path: `${path}.midpoint`,
+      min: GRADIENT_LIMITS.minMidpoint,
+      max: GRADIENT_LIMITS.maxMidpoint,
+    })
     return
   }
 

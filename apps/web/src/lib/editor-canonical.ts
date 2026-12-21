@@ -1,3 +1,4 @@
+import { GRADIENT_LIMITS, GRADIENT_MIDPOINT, type GradientDirection } from './base-gradient.ts'
 import { isMotifId } from './base-motifs'
 import {
   type CanonicalCommand,
@@ -19,6 +20,7 @@ import {
   type CanonicalStroke,
   type Color,
   type GarmentBase,
+  type GradientBase,
   type ValidationIssue,
   CANONICAL_LIMITS,
   IMAGE_SATURATION_MAX,
@@ -200,12 +202,19 @@ export function basePatternCommand({
   const current = engine.stack.document.base
   // Switching pattern keeps the chosen size (#161), second colour and turn (2 Dec).
   const fill = current.kind === 'solid' ? (toColor({ value: fillColor }) ?? ground) : current.colors[1]
-  const period = current.kind === 'solid' ? 0.08 : current.period
-  const angle = current.kind === 'solid' ? 0 : (current.angle ?? 0)
+  const period = current.kind === 'solid' || current.kind === 'gradient' ? 0.08 : current.period
+  const angle = current.kind === 'solid' || current.kind === 'gradient' ? 0 : (current.angle ?? 0)
   const turned = angle ? { angle } : {}
 
   if (patternId === 'solid') {
     return { type: 'setBase', base: { kind: 'solid', color: ground } }
+  }
+
+  if (patternId === 'gradient') {
+    // The cloth colour first, at the top; picking it again keeps its settings.
+    return current.kind === 'gradient'
+      ? null
+      : { type: 'setBase', base: { kind: 'gradient', colors: [ground, fill], direction: 'down', midpoint: GRADIENT_MIDPOINT } }
   }
 
   if (patternId === 'stripe') {
@@ -233,11 +242,16 @@ export function baseStyleCommand({
   colors,
   period,
   angle,
+  direction,
+  midpoint,
 }: {
   base: GarmentBase
   colors?: [string, string]
   period?: number
   angle?: number
+  /** A gradient's (21 Dec); ignored by the other kinds. */
+  direction?: GradientDirection
+  midpoint?: number
 }): CanonicalCommand | null {
   if (base.kind === 'solid') {
     return null
@@ -248,6 +262,10 @@ export function baseStyleCommand({
 
   if (!ground || !ink) {
     return null
+  }
+
+  if (base.kind === 'gradient') {
+    return gradientStyleCommand({ base, colors: [ground, ink], direction, midpoint })
   }
 
   const nextPeriod =
@@ -267,6 +285,27 @@ export function baseStyleCommand({
 
   const same = ground === base.colors[0] && ink === base.colors[1] && nextPeriod === base.period && nextAngle === (base.angle ?? 0)
   return same ? null : { type: 'setBase', base: next }
+}
+
+/** A gradient's colours, direction or midpoint, the rest kept: one `setBase`. */
+function gradientStyleCommand({
+  base,
+  colors,
+  direction,
+  midpoint,
+}: {
+  base: GradientBase
+  colors: [Color, Color]
+  direction?: GradientDirection
+  midpoint?: number
+}): CanonicalCommand | null {
+  const nextDirection = direction ?? base.direction
+  const nextMidpoint =
+    midpoint === undefined || !Number.isFinite(midpoint)
+      ? base.midpoint
+      : Math.round(Math.min(GRADIENT_LIMITS.maxMidpoint, Math.max(GRADIENT_LIMITS.minMidpoint, midpoint)) * 1000) / 1000
+  const same = colors[0] === base.colors[0] && colors[1] === base.colors[1] && nextDirection === base.direction && nextMidpoint === base.midpoint
+  return same ? null : { type: 'setBase', base: { ...base, colors, direction: nextDirection, midpoint: nextMidpoint } }
 }
 
 function paintLayerFor({
