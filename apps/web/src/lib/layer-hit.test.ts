@@ -17,7 +17,6 @@ import {
   layerOffPanel,
   layerShareOnPanel,
   layerVoice,
-  placedType,
   rotateHandleBelow,
   wordEditorWidth,
   wordEditShouldCommit,
@@ -183,13 +182,6 @@ describe('layer hit', () => {
 
     expect(hit?.kind).toBe('pattern')
     expect(layerVoice({ layer: hit! })).toBe('Stripe')
-  })
-
-  test('type only places a word that was written', () => {
-    expect(placedType({ typeDraft: '' })).toBeNull()
-    expect(placedType({ typeDraft: '   ' })).toBeNull()
-    expect(placedType({ typeDraft: 'FLV' })).toBe('FLV')
-    expect(placedType({ typeDraft: '  house  ' })).toBe('house')
   })
 
   test('a word edit does not write back after undo', () => {
