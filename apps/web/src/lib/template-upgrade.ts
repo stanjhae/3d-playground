@@ -293,6 +293,8 @@ const UPGRADE_NEWS: Readonly<Record<string, string>> = {
   coat: 'The new one prints right round the body and both sleeves, and a pattern on the sleeves meets the body’s at the shoulder',
   // tailored@2 (20 Dec, client): printed all round.
   tailored: 'The new one prints right round the body, both sleeves, the lapels and the trousers, and a pattern on the sleeves meets the body’s at the shoulder',
+  // mixed@2 (20 Dec, client): printed all round.
+  mixed: 'The new one prints right round the body, both sleeves and the skirt, and a pattern on the sleeves meets the body’s at the shoulder',
 }
 
 /**

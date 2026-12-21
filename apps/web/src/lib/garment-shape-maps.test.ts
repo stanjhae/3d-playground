@@ -34,7 +34,7 @@ import { CROP_V1 } from './templates/crop'
 import { DRESS_V1 } from './templates/dress'
 import { GOWN_V2 } from './templates/gown-v2'
 import { HOODIE_V1 } from './templates/hoodie'
-import { MIXED_V1 } from './templates/mixed'
+import { MIXED_V2 } from './templates/mixed-v2'
 import { OVERALL_V2 } from './templates/overall-v2'
 import { SLIP_V2 } from './templates/slip-v2'
 import { SUIT_V1 } from './templates/suit'
@@ -117,7 +117,7 @@ const GARMENTS: Record<string, TemplateManifest> = {
   coat: COAT_V2,
   suit: SUIT_V1,
   tailored: TAILORED_V2,
-  mixed: MIXED_V1,
+  mixed: MIXED_V2,
 }
 
 const loaded: Record<string, Garment> = {}

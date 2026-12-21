@@ -6,6 +6,7 @@ import { TEE_CREW_SHORT_V5 } from './templates/tee-v5.ts'
 import { TEE_CREW_SHORT_V6 } from './templates/tee-v6.ts'
 import { TEE_CREW_SHORT_V7 } from './templates/tee-v7.ts'
 import { MIXED_V1 } from './templates/mixed.ts'
+import { MIXED_V2 } from './templates/mixed-v2.ts'
 import { SLIP_V1 } from './templates/slip.ts'
 import { SLIP_V2 } from './templates/slip-v2.ts'
 import { COAT_V1 } from './templates/coat.ts'
@@ -290,7 +291,8 @@ export { TEE_CREW_SHORT_V4, TEE_CREW_SHORT_V5, TEE_CREW_SHORT_V6, TEE_CREW_SHORT
 const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   'tee-crew-short': { 1: TEE_CREW_SHORT_V1, 2: TEE_CREW_SHORT_V2, 3: TEE_CREW_SHORT_V3, 4: TEE_CREW_SHORT_V4, 5: TEE_CREW_SHORT_V5, 6: TEE_CREW_SHORT_V6, 7: TEE_CREW_SHORT_V7 },
   hoodie: { 1: HOODIE_V1 },
-  mixed: { 1: MIXED_V1 },
+  // @2 (20 Dec, client): shirt and skirt printed all round as one, the sleeves phased from the body.
+  mixed: { 1: MIXED_V1, 2: MIXED_V2 },
   slip: { 1: SLIP_V1, 2: SLIP_V2 },
   // @2 (19 Dec, client): the print wraps round the body and each sleeve, and the sleeves are phased from the body.
   coat: { 1: COAT_V1, 2: COAT_V2 },

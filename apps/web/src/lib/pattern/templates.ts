@@ -425,6 +425,20 @@ const zipJacketRecipe: Recipe = {
   },
 }
 
+/** The shirt and skirt: a long-sleeved shirt over a satin skirt, each hung from its own seams. */
+const shirtAndSkirtRecipe: Recipe = {
+  patternVersion: 1,
+  build: () => {
+    const shirt = upper({
+      spec: { hemHalf: 255, armpitHalf: 250, armpitY: 420, shoulderHalf: 180, shoulderY: 620, neckHalf: 75, neckY: 660, frontNeckDip: 80, backNeckDip: 25, ...SHIRT_NECK },
+      sleeve: { length: 580, cuffHalf: 110, capHeight: 80 },
+      fabric: 'woven',
+    })
+    const lower = skirt({ spec: { length: 800, waistHalf: 150, hipHalf: 255, hipY: 640, hemHalf: 400, waistAt: 0.92 }, fabric: 'satin' })
+    return { pieces: [...shirt.pieces, ...lower.pieces], seams: [...shirt.seams, ...lower.seams] }
+  },
+}
+
 /** The trouser suit as one long coat (@1). */
 const tailoredRecipe: Recipe = {
   patternVersion: 1,
@@ -516,18 +530,9 @@ const RECIPES: Record<string, Recipe> = {
   // Its own pieces (20 Dec): a hip-length jacket over trousers, as the model wears. @1's are one long coat.
   'tailored@2': { patternVersion: 1, build: () => jacketOver({ neckY: 760, hemHalf: 275, armpitHalf: 280, frontNeckDip: 420, legs: TROUSER_SPEC }) },
 
-  'mixed@1': {
-    patternVersion: 1,
-    build: () => {
-      const shirt = upper({
-        spec: { hemHalf: 255, armpitHalf: 250, armpitY: 420, shoulderHalf: 180, shoulderY: 620, neckHalf: 75, neckY: 660, frontNeckDip: 80, backNeckDip: 25, ...SHIRT_NECK },
-        sleeve: { length: 580, cuffHalf: 110, capHeight: 80 },
-        fabric: 'woven',
-      })
-      const lower = skirt({ spec: { length: 800, waistHalf: 150, hipHalf: 255, hipY: 640, hemHalf: 400, waistAt: 0.92 }, fabric: 'satin' })
-      return { pieces: [...shirt.pieces, ...lower.pieces], seams: [...shirt.seams, ...lower.seams] }
-    },
-  },
+  'mixed@1': shirtAndSkirtRecipe,
+  // The same pieces on the model printed all round: wider frames, so a print keeps its size.
+  'mixed@2': shirtAndSkirtRecipe,
 
   'slip@1': slipRecipe,
   // The same slip, its front and back wrapped round to the side seams: wider body frames.

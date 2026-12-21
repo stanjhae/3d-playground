@@ -437,6 +437,7 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
     // Cut slim in the sleeve: what shows is the top of the arm, under the shoulder's head.
     '/models/bomber.glb': 0.09,
     '/models/mixed.glb': 0.08,
+    '/models/mixed-v2.glb': 0.08,
     '/models/suit.glb': 0,
     // Its arm in the right sleeve (which hangs back) swings back with it (beta audit, 10 Dec: P0-3).
     '/models/tee-real.glb': 0,

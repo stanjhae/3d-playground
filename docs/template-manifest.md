@@ -129,6 +129,7 @@ A downloaded garment becomes a template with `scripts/build-template.mjs` and a 
 | `tee-crew-short@4` | front, back, left/right sleeve | `public/models/tee-real.glb` (`templates/tee.pieces.json`); new tee designs pin it, and `@1`–`@3` designs keep the procedural tee |
 | `mixed@1`, `coat@1`, `suit@1`, `tailored@1` | front, back, left/right sleeve | `public/models/<id>.glb` (`templates/<id>.pieces.json`) |
 | `tailored@2` | front, back, left/right sleeve, all wrapped round | `public/models/tailored-v2.glb` (`templates/tailored-v2.pieces.json`); see below |
+| `mixed@2` | front, back, left/right sleeve, all wrapped round | `public/models/mixed-v2.glb` (`templates/mixed-v2.pieces.json`); see below |
 | `coat@2` | front, back, left/right sleeve, all wrapped round | `public/models/coat-v2.glb` (`templates/coat-v2.pieces.json`); see below |
 | `slip@1`, `overall@1`, `gown@1` | front, back | `public/models/slip.glb`, `overall.glb`, `garment-print.glb` |
 | `overall@2` | front, back, wrapped round the body | `public/models/overall-v2.glb` (`templates/overall-v2.pieces.json`); see below |
@@ -209,6 +210,21 @@ The same model as `@1`, its print made again as `coat@2`'s was (`templates/tailo
 - **The outside only** (`"outerSheet": true`, `scripts/cloth-sheets.mjs`). Plain: the linings at the neck, the cuffs, the hems and the jacket's front edge, and the buttons.
 - **Each leg is lined up by its outer side seam** (`LEGS_SINCE`), so a check can break along the inner leg.
 - **Pattern mode** has a recipe of its own: a hip-length jacket over trousers, without the waistcoat, shirt and tie. `@1`'s is one long coat; the switch says the pieces are simpler.
+
+## `mixed@2`: the shirt and skirt prints all round (20 Dec)
+
+The same model as `@1`, its print made again as `coat@2`'s was (`templates/mixed-v2.pieces.json`).
+
+- **Coverage** (`scripts/print-coverage.mjs mixed@1 mixed@2`): of the cloth that cameras all round the garment see, the share that prints. The rest is lining.
+
+  | Part | `mixed@1` | `mixed@2` |
+  | --- | --- | --- |
+  | Shirt and skirt, front and back | 93.2% | 97.0% |
+  | Left sleeve | 67.7% | 99.6% |
+  | Right sleeve | 61.9% | 98.2% |
+
+- **The outside only** (`"outerSheet": true`, `scripts/cloth-sheets.mjs`). Plain: the inside of the collar, the cuffs, the open front and the skirt, and the buttons.
+- **Pattern mode** keeps `@1`'s recipe (a shirt over a two-piece skirt), with frames cut to the new panels; the switch says it is simpler.
 
 ## `coat@2`: the zip jacket prints all round, and its sleeves meet the body (19 Dec)
 
