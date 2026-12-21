@@ -58,7 +58,6 @@ import {
   layerStretches,
   scaleCorner,
   stretchEdge,
-  placedType,
   wordEditShouldCommit,
   wordEditorWidth,
   type LayerHandle,
@@ -790,11 +789,7 @@ function PaintSurface({
   documentState,
   activeStroke,
   selected,
-  paintTool,
   designTool,
-  typeDraft,
-  textFace,
-  textScale,
   dragRef,
   editStartContentRef,
   editingWord,
@@ -812,11 +807,7 @@ function PaintSurface({
   documentState: ReturnType<typeof useEditorStore.getState>['document']
   activeStroke: ReturnType<typeof useEditorStore.getState>['activeStroke']
   selected: PlaceableLayer | null
-  paintTool: ReturnType<typeof useEditorStore.getState>['paintTool']
   designTool: DesignTool
-  typeDraft: string
-  textFace: ReturnType<typeof useEditorStore.getState>['textFace']
-  textScale: number
   dragRef: RefObject<DragState | null>
   editStartContentRef: RefObject<string>
   editingWord: boolean
@@ -833,7 +824,6 @@ function PaintSurface({
   const appendStroke = useEditorStore((state) => state.appendStroke)
   const endStroke = useEditorStore((state) => state.endStroke)
   const cancelStroke = useEditorStore((state) => state.cancelStroke)
-  const addText = useEditorStore((state) => state.addText)
   const selectLayer = useEditorStore((state) => state.selectLayer)
   const startLayerEdit = useEditorStore((state) => state.startLayerEdit)
   const moveLayerEdit = useEditorStore((state) => state.moveLayerEdit)
@@ -1258,10 +1248,8 @@ function PaintSurface({
       if (top && unlocked && multiHere && selection.includes(top.id)) {
         cursor = 'move'
       } else if (top && unlocked) {
-        const word = paintTool === 'type' && designTool === 'text' ? placedType({ typeDraft }) : null
         const gesture = surfaceGesture({
           designTool,
-          wordArmed: Boolean(word),
           hitsLayer: true,
           rotatingView: false,
         })
@@ -1386,10 +1374,8 @@ function PaintSurface({
 
     const hit = top
     // One rule for the panels and the cloth (`surface-gesture.ts`).
-    const word = paintTool === 'type' && designTool === 'text' ? placedType({ typeDraft }) : null
     const gesture = surfaceGesture({
       designTool,
-      wordArmed: Boolean(word),
       hitsLayer: Boolean(hit),
       rotatingView: false,
     })
@@ -1438,21 +1424,6 @@ function PaintSurface({
           rotation: hit.rotation,
         },
       })
-      return
-    }
-
-    if (gesture === 'place-text' && word) {
-      addText({
-        content: word,
-        x: point.x,
-        y: point.y,
-        face: textFace,
-        scale: textScale,
-        panel,
-      })
-      editStartContentRef.current = word
-      setDraftWord(word)
-      setEditingWord(true)
       return
     }
 
@@ -2149,11 +2120,7 @@ export function PaintCanvas({
   const garmentId = useEditorStore((state) => state.garmentId)
   const paintPanel = useEditorStore((state) => state.paintPanel)
   const panels = garmentPanels({ garmentId })
-  const paintTool = useEditorStore((state) => state.paintTool)
   const designTool = useEditorStore((state) => state.designTool)
-  const textFace = useEditorStore((state) => state.textFace)
-  const textScale = useEditorStore((state) => state.textScale)
-  const typeDraft = useEditorStore((state) => state.typeDraft)
   const showPanel = useEditorStore((state) => state.showPanel)
   const flashPanel = useEditorStore((state) => state.flashPanel)
   const layerImages = useLayerImages({ document: documentState })
@@ -2283,11 +2250,7 @@ export function PaintCanvas({
       documentState,
       activeStroke,
       selected,
-      paintTool,
       designTool,
-      typeDraft,
-      textFace,
-      textScale,
       dragRef,
       editStartContentRef,
       editingWord,

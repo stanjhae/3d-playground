@@ -169,7 +169,7 @@ export type CloudContext = {
   savedRevision?: number
 }
 export type StudioView = 'draw' | 'cloth'
-export type EditorPaintTool = StrokeTool | 'type'
+export type EditorPaintTool = StrokeTool
 export type CreateStep = CreateStepId
 /**
  * The Design step's tools. Each shows its own panel; none changes the design.
@@ -2447,9 +2447,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     })
   },
   setDesignTool: ({ designTool }) => {
-    // Which panel shows, and what a press on the cloth does: leaving Text
-    // drops tap-to-place so the next press never strands a word, and any
-    // switch lets go of the Rotate-view hold.
+    // Which panel shows, and what a press on the cloth does: any switch
+    // lets go of the Rotate-view hold.
     set((state) => ({
       designTool,
       rotateView: false,
@@ -2458,7 +2457,6 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ...(designTool === 'draw' && state.cameraPreset === 'orbit' && !state.capturingAngles
         ? { cameraPreset: nearestDrawView as CameraPreset }
         : {}),
-      ...(designTool !== 'text' && state.paintTool === 'type' ? { paintTool: 'brush' as StrokeTool } : {}),
       // Picking Draw is picking up the brush: what was picked is let go, so
       // the first stroke draws rather than only letting go of it.
       ...(designTool === 'draw' && state.designTool !== 'draw' ? { selectedLayerId: null, multiSelection: [], activeLayerEdit: null } : {}),
