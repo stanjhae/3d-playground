@@ -23,7 +23,7 @@ import { OVERALL_V2 } from './overall-v2'
 import { SLIP_V1 } from './slip'
 import { SLIP_V2 } from './slip-v2'
 import { SUIT_V1 } from './suit'
-import { TAILORED_V1 } from './tailored'
+import { TAILORED_V2 } from './tailored-v2'
 import { VEST_V1 } from './vest'
 import { BOMBER_V1 } from './bomber'
 import { CROP_V1 } from './crop'
@@ -55,7 +55,7 @@ const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: MIXED_V1, panels: ['front', 'back', 'left', 'right'] },
   { manifest: COAT_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SUIT_V1, panels: ['front', 'back', 'left', 'right'] },
-  { manifest: TAILORED_V1, panels: ['front', 'back', 'left', 'right'] },
+  { manifest: TAILORED_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SLIP_V2, panels: ['front', 'back'] },
   { manifest: OVERALL_V2, panels: ['front', 'back'] },
   { manifest: GOWN_V2, panels: ['front', 'back'] },

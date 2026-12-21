@@ -23,7 +23,8 @@
 //   whose nodes mix front and back cloth, as the overall's do),
 //   `"torsoSplit": true` gives each triangle to the panel whose centre line
 //   it is nearer round the body: the front takes what lies within 90° of
-//   its centre line, the back the rest.
+//   its centre line, the back the rest. A piece only one of them lists (the
+//   hoodie's front) stays whole, to its own sewn side seams.
 //   `"torsoSmooth"` (2° bins either side, default 2) averages the body's
 //   outline before measuring arc length round it: a gathered skirt needs
 //   12. `"torsoLift"` (default 0.5) is how far "outward" tilts up above the
@@ -36,6 +37,17 @@
 //   point by where it is, so both faces take the print of the cloth there
 //   without stretching it, and the inside of the collar, hem and cuffs reads
 //   as the same fabric.
+// - `"outerSheet": true` (hoodie @2) prints the outside of such a shell
+//   exactly: each piece is two sheets of cloth, an outer and an inner one,
+//   joined by the strip along its cut edge (`outerSheets`). The whole outer
+//   sheet prints, the flanks of its folds too, with the edge strip; the
+//   inner sheet, the garment's inside, stays plain. No facing test. A pick
+//   with `"faces": "out"` takes what faces out instead, sheet by sheet or not:
+//   a placket that turns over at the neck (`facingOut`). `"faces": "turned"`
+//   adds the parts of the inner sheet that turn over to the outer one: lapels.
+//   `"faces": "both"` takes all of it: a belt loop, seen from either side.
+// - `"wrap": "hood"` (hoodie @2) wraps the two hood panels round the hood as
+//   front and back wrap round the body, from the centre back to the opening.
 // - `"sleeveAxis": "normals"` (tee @7) finds each sleeve's axis from its
 //   surface normals instead of the spread of its vertices, and
 //   `"sleeveFolds": true` prints a one-layer sleeve's fold flanks too (see
@@ -56,6 +68,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import draco3d from 'draco3dgltf'
 
 import { atlasRects, packPanels, round } from './atlas-pack.mjs'
+import { facingOut, outerSheets } from './cloth-sheets.mjs'
 
 /** A triangle prints when its normal faces the viewer at least this much. */
 const FACING_MIN = 0.2
@@ -312,6 +325,9 @@ function keptPiece({ pick, pieces, indices, world }) {
   return null
 }
 
+/** Both sheets of the pieces kept (`"faces": "both"`). */
+const bothSheets = ({ pieces, keep }) => Uint8Array.from(pieces, (piece) => (keep === null || keep(piece) ? 1 : 0))
+
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const scale3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k]
@@ -359,8 +375,10 @@ function wrapFrame({ points, toward, right, normals = null }) {
       axis = norm([0, 1, 2].map((i) => cov[i * 3] * axis[0] + cov[i * 3 + 1] * axis[1] + cov[i * 3 + 2] * axis[2]))
     }
   }
-  // Shoulder to cuff: away from the body's centre line, the side the viewer stands.
-  if (dot(axis, toward) < 0) axis = scale3(axis, -1)
+  // Shoulder to cuff: down an arm that hangs (its cuff may lie nearer the body
+  // than its shoulder, as the suit's left does), else away from the body's
+  // centre line, the side the viewer stands.
+  if (Math.abs(axis[1]) > 0.7 ? axis[1] > 0 : dot(axis, toward) < 0) axis = scale3(axis, -1)
 
   const out = norm(sub(toward, scale3(axis, dot(toward, axis))))
   let across = sub(right, scale3(axis, dot(right, axis)))
@@ -417,7 +435,7 @@ function smoothstep({ from, to, value }) {
   return t * t * (3 - 2 * t)
 }
 
-function torsoFrame({ points, smooth = 2, lift = 0.5 }) {
+function torsoFrame({ points, smooth = 2, blend = 1, lift = 0.5, flat: flatUntil = FLAT_UNTIL, halves = false, most = Infinity, follow = false, legs = null }) {
   let minX = Infinity
   let maxX = -Infinity
   let minY = Infinity
@@ -438,13 +456,41 @@ function torsoFrame({ points, smooth = 2, lift = 0.5 }) {
   const band = 0.02
   const bands = Math.max(1, Math.ceil((maxY - minY) / band))
   const BINS = 180
+  // Per band, the axis's depth: the middle of the whole body's, or of the cloth near that height.
+  const depths = Array.from({ length: bands }, () => [Infinity, -Infinity])
+  if (follow) {
+    for (const [, y, z] of points) {
+      const depth = depths[Math.min(bands - 1, Math.floor((y - minY) / band))]
+      depth[0] = Math.min(depth[0], z)
+      depth[1] = Math.max(depth[1], z)
+    }
+  }
+  const NEAR = 6
+  const centres = depths.map((_, index) => {
+    const near = depths.slice(Math.max(0, index - NEAR), index + NEAR + 1).filter(([low]) => low < Infinity)
+    return near.length ? near.reduce((sum, [low, high]) => sum + (low + high) / 2, 0) / near.length : cz
+  })
+  const czAt = (y) => {
+    if (!follow) return cz
+    const t = Math.min(bands - 1, Math.max(0, (y - minY) / band - 0.5))
+    const low = Math.floor(t)
+    return centres[low] + (centres[Math.min(bands - 1, low + 1)] - centres[low]) * (t - low)
+  }
   const binOf = (angle) => Math.min(BINS - 1, Math.floor(((angle + Math.PI) / (2 * Math.PI)) * BINS))
   const angleOfBin = (bin) => -Math.PI + ((bin + 0.5) / BINS) * 2 * Math.PI
-  const viewAngle = ([x, , z], { toward, right }) => {
+  const viewAngle = ([x, y, z], { toward, right }) => {
     const dx = x - cx
-    const dz = z - cz
+    const dz = z - czAt(y)
     return Math.atan2(dx * right[0] + dz * right[2], dx * toward[0] + dz * toward[2])
   }
+  // The hood's halves end at its centre line; cloth folded a little past it stays on it.
+  const panelAngle = (point, view) => {
+    const angle = viewAngle(point, view)
+    const limit = halves ? Math.PI / 2 : most
+    return Math.max(-limit, Math.min(limit, angle))
+  }
+
+  const meanRadius = halves ? points.reduce((sum, [x, , z]) => sum + Math.hypot(x - cx, z - cz), 0) / points.length : 0
 
   /** Per band, the arc length from the view's centre line at each angle bin's centre. */
   const tables = new Map()
@@ -457,7 +503,7 @@ function torsoFrame({ points, smooth = 2, lift = 0.5 }) {
     for (const point of points) {
       const index = Math.min(bands - 1, Math.floor((point[1] - minY) / band))
       const bin = binOf(viewAngle(point, view))
-      radius[index][bin] = Math.max(radius[index][bin], Math.hypot(point[0] - cx, point[2] - cz))
+      radius[index][bin] = Math.max(radius[index][bin], Math.hypot(point[0] - cx, point[2] - czAt(point[1])))
     }
     // Fill empty bins round the circle, then smooth along the angle and up the body.
     for (const ring of radius) {
@@ -482,7 +528,7 @@ function torsoFrame({ points, smooth = 2, lift = 0.5 }) {
     const smoothed = rings.map((_, index) => {
       const out = new Float64Array(BINS)
       let count = 0
-      for (let k = Math.max(0, index - 1); k <= Math.min(bands - 1, index + 1); k += 1) {
+      for (let k = Math.max(0, index - blend); k <= Math.min(bands - 1, index + blend); k += 1) {
         if (!rings[k]) continue
         for (let bin = 0; bin < BINS; bin += 1) out[bin] += rings[k][bin]
         count += 1
@@ -524,15 +570,22 @@ function torsoFrame({ points, smooth = 2, lift = 0.5 }) {
 
   return {
     /** Toward the outside of the cloth here (flattened vertically, so shoulder tops count). */
-    outward: ([x, y, z]) => norm([x - cx, (y - cy) * lift, z - cz]),
+    outward: ([x, y, z]) => {
+      // A trouser leg's outside is round the leg: its inner side faces the body's middle.
+      if (legs && y < legs.below) return norm([x - cx - Math.sign(x - cx) * legs.x, 0, z - czAt(y)])
+      return norm([x - cx, (y - cy) * lift, z - czAt(y)])
+    },
     /** Angle around the body from the view's centre line, positive toward the viewer's right. */
-    angle: (point, view) => viewAngle(point, view),
+    angle: (point, view) => panelAngle(point, view),
     project: (point, view) => {
+      // A hood lies in folds, its outline jumping from height to height, so
+      // it unrolls at one radius: a check's columns stay upright on it.
+      if (halves) return [panelAngle(point, view) * meanRadius, point[1]]
       const arcs = tableFor(view)
       const t = Math.min(bands - 1, Math.max(0, (point[1] - minY) / band - 0.5))
       const low = Math.floor(t)
       const high = Math.min(bands - 1, low + 1)
-      const angle = viewAngle(point, view)
+      const angle = panelAngle(point, view)
       const a = arcAt(arcs, low, angle)
       const b = arcAt(arcs, high, angle)
       const arc = a + (b - a) * (t - low)
@@ -542,7 +595,7 @@ function torsoFrame({ points, smooth = 2, lift = 0.5 }) {
       // Both grow with the angle and the arc is never shorter, so the blend
       // keeps print x in order.
       const flat = (point[0] - cx) * view.right[0] + (point[2] - cz) * view.right[2]
-      const w = smoothstep({ from: FLAT_UNTIL, to: ARC_FROM, value: Math.abs(angle) })
+      const w = smoothstep({ from: flatUntil, to: ARC_FROM, value: Math.abs(angle) })
       return [flat + (arc - flat) * w, point[1]]
     },
   }
@@ -732,6 +785,26 @@ async function build({ piecesFile }) {
       }
     }
   }
+  // `"turn": true`: cloth of no thickness that the model winds inside out (a belt loop), turned to face out, its normals with it.
+  for (const pick of new Map(spec.panels.flatMap((panel) => panel.pieces.filter((pick) => pick.turn)).map((pick) => [JSON.stringify(pick), pick])).values()) {
+    const node = nodes.get(pick.node)
+    for (const primitive of node.getMesh().listPrimitives()) {
+      const indices = primitive.getIndices().getArray()
+      const normals = primitive.getAttribute('NORMAL')
+      const pieces = pieceOfTriangle({ primitive })
+      const keep = keptPiece({ pick, pieces, indices, world: worldPositions({ primitive, matrix: node.getWorldMatrix() }) })
+      const turned = new Set()
+      for (let triangle = 0; triangle < pieces.length; triangle += 1) {
+        if (keep !== null && !keep(pieces[triangle])) continue
+        const at = triangle * 3
+        for (const vertex of indices.slice(at, at + 3)) turned.add(vertex)
+        ;[indices[at + 1], indices[at + 2]] = [indices[at + 2], indices[at + 1]]
+      }
+      primitive.getIndices().setArray(indices)
+      for (const vertex of turned) normals?.setElement(vertex, normals.getElement(vertex, []).map((value) => -value))
+    }
+  }
+
   // Front and back wrapped round the torso share one frame, measured from both.
   const torsoPanels = spec.panels.filter((panel) => panel.wrap === 'torso')
   const torso = torsoPanels.length
@@ -741,6 +814,23 @@ async function build({ piecesFile }) {
         // outermost radius jump from bin to bin; summed into the arc, that
         // jitter made its sides' print about twice the cloth's width.
         smooth: spec.torsoSmooth ?? 2,
+        // `"torsoBlend"`: how many 2 cm bands above and below it is averaged
+        // over (1 on the tee). Where a jacket ends over shorts the outline
+        // steps in, and a check bent sharply there.
+        blend: spec.torsoBlend ?? 1,
+        // `"torsoFollow"`: the axis keeps to the middle of the cloth at each
+        // height, front to back: shorts hang forward of the jacket over them.
+        follow: spec.torsoFollow ?? false,
+        // `"legs": { "x", "below" }`: under this height (m) the cloth is two
+        // legs, each round its own middle this far from the body's.
+        legs: spec.legs ?? null,
+        // `"torsoFlat"`: how far round, in degrees, the flat view reaches
+        // (55 on the tee). Two legs stand wide and shallow: most of their
+        // front lies past 55°.
+        ...(spec.torsoFlat ? { flat: (spec.torsoFlat * Math.PI) / 180 } : {}),
+        // An inner leg passes by the body's axis, where one triangle's corners
+        // lie all round it: each side holds them near its own half.
+        ...(spec.outerSheet && spec.torsoSplit ? { most: Math.PI / 2 + 0.6 } : {}),
         // How far up "outward" tilts above the garment's middle height (0.5 on
         // the tee, so shoulder tops print). On a floor-length gown the middle
         // is the hip, and that tilt read the bodice under the bust as facing in.
@@ -748,6 +838,14 @@ async function build({ piecesFile }) {
         points: torsoPanels.flatMap((panel) => [...keptTriangles({ panel })].flatMap(({ world, vertices }) => [...vertices].map((vertex) => point(world, vertex)))),
       })
     : null
+
+  // The two hood panels share a frame of their own, round the hood.
+  const hoodPanels = spec.panels.filter((panel) => panel.wrap === 'hood')
+  const hood = hoodPanels.length
+    ? torsoFrame({ halves: true, points: hoodPanels.flatMap((panel) => [...keptTriangles({ panel })].flatMap(({ world, vertices }) => [...vertices].map((vertex) => point(world, vertex)))) })
+    : null
+  /** Nodes both the front and the back list, split between them by `torsoSplit`. */
+  const listedBy = (node) => torsoPanels.filter((panel) => panel.pieces.some((pick) => pick.node === node)).length
 
   // 1. Which triangles print, on which panel, and where they project.
   const plans = []
@@ -802,8 +900,9 @@ async function build({ piecesFile }) {
     const flat = (world, vertex) => [world[vertex * 3] * right[0] + world[vertex * 3 + 1] * right[1] + world[vertex * 3 + 2] * right[2], world[vertex * 3 + 1]]
     // `shift`: a triangle across a wrapped sleeve's inner seam, unrolled past
     // the seam's far side (`"closeSleeveSeam"`), so the seam prints too.
-    const project = panel.wrap === 'torso'
-      ? (world, vertex) => torso.project(point(world, vertex), view)
+    const around = panel.wrap === 'torso' ? torso : panel.wrap === 'hood' ? hood : null
+    const project = around
+      ? (world, vertex) => around.project(point(world, vertex), view)
       : frame
         ? (world, vertex, shift = false) => {
             const [px, py] = frame.project(point(world, vertex))
@@ -823,6 +922,8 @@ async function build({ piecesFile }) {
         const pieces = pieceOfTriangle({ primitive })
         const keep = keptPiece({ pick, pieces, indices, world })
 
+        const outer = spec.outerSheet ? (pick.faces === 'both' ? bothSheets : pick.faces === 'out' ? facingOut : outerSheets)({ name: `panel ${panel.id}, ${pick.node}`, primitive, world, pieces, keep, outward: around ? around.outward : frame.radial, turned: pick.faces === 'turned' }) : null
+
         const printed = new Uint8Array(pieces.length)
         const shifted = new Uint8Array(pieces.length)
         for (let triangle = 0; triangle < pieces.length; triangle += 1) {
@@ -831,21 +932,23 @@ async function build({ piecesFile }) {
           const normal = faceNormal({ world, a, b, c })
           const mid = [0, 1, 2].map((k) => (world[a * 3 + k] + world[b * 3 + k] + world[c * 3 + k]) / 3)
 
-          if (panel.wrap === 'torso') {
+          if (outer && !outer[triangle]) continue
+
+          if (around) {
             // The outer layer only: sides, shoulder tops and underarms print
             // (both faces of a closed-shell cloth with `"bothFaces"`).
-            if (!spec.bothFaces && dot(normal, torso.outward(mid)) < facingMin) continue
+            if (!outer && !spec.bothFaces && dot(normal, around.outward(mid)) < facingMin) continue
             // Shared pieces: each side takes its own half, split at the side seams.
-            if (spec.torsoSplit && Math.abs(torso.angle(mid, view)) > Math.PI / 2) continue
-            const angles = [a, b, c].map((vertex) => torso.angle(point(world, vertex), view))
-            if (Math.max(...angles) - Math.min(...angles) > Math.PI) continue
+            if (spec.torsoSplit && panel.wrap === 'torso' && listedBy(pick.node) > 1 && Math.abs(torso.angle(mid, view)) > Math.PI / 2) continue
+            const angles = [a, b, c].map((vertex) => around.angle(point(world, vertex), view))
+            if (Math.max(...angles) - Math.min(...angles) > Math.PI && !(spec.outerSheet && spec.torsoSplit)) continue
           } else if (frame) {
             // The outer layer only, and not a triangle the seam runs through
             // (unless the piece map closes the seam: then it unrolls past it).
             // A sleeve that is one layer of cloth (`"sleeveFolds": true`,
             // checked by `assertOneLayer`) prints all of it: a triangle facing
             // in is the flank of a fold, still the outside of the cloth.
-            if (!spec.sleeveFolds && !spec.bothFaces && dot(normal, frame.radial(mid)) < facingMin) continue
+            if (!outer && !spec.sleeveFolds && !spec.bothFaces && dot(normal, frame.radial(mid)) < facingMin) continue
             const angles = [a, b, c].map((vertex) => frame.angle(point(world, vertex)))
             if (Math.max(...angles) - Math.min(...angles) > Math.PI) {
               if (!spec.closeSleeveSeam) continue
@@ -1038,6 +1141,8 @@ async function build({ piecesFile }) {
           notes: [
             panel.wrap === 'torso'
               ? `Wrapped round the body to the side seams; ${(box.width * 100).toFixed(1)} × ${(box.height * 100).toFixed(1)} cm.`
+              : panel.wrap === 'hood'
+                ? `Wrapped round the hood from its centre back to its opening; ${(box.width * 100).toFixed(1)} × ${(box.height * 100).toFixed(1)} cm.`
               : panel.wrap
                 ? `Wrapped all round the sleeve, seam on the inner side; ${(box.width * 100).toFixed(1)} × ${(box.height * 100).toFixed(1)} cm.`
                 : `Planar print from the ${panel.view}; ${(box.width * 100).toFixed(1)} × ${(box.height * 100).toFixed(1)} cm.`,
