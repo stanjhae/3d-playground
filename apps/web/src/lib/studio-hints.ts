@@ -1,3 +1,4 @@
+import { HOUSE_COPY } from './house-copy'
 import {
   STUDIO_ENTRIES,
   STUDIO_ENTRY_IDS,
@@ -62,7 +63,7 @@ export function toolEmptyState({ tool, touch }: { tool: StudioToolId; touch: boo
     case 'draw':
       return touch ? 'Nothing drawn yet. Pick a colour, then draw on the garment with one finger.' : 'Nothing drawn yet. Pick a colour, then draw on the garment.'
     case 'text':
-      return 'No words yet. Type one in the box, then press Add text.'
+      return HOUSE_COPY.placeText
     case 'graphics':
       return touch ? 'No graphics yet. Tap one below to add it.' : 'No graphics yet. Click one below to add it.'
     case 'upload':
@@ -124,6 +125,11 @@ export const STUDIO_HINTS = [
     text: 'Every colour and fabric shows on the garment at once, and Undo takes it back.',
   },
   {
+    id: 'patterns',
+    title: 'Both at once',
+    text: 'A ready-made print on the front can go with a pattern in your colours on the rest. Each has its own None.',
+  },
+  {
     id: 'draw',
     title: 'Draw',
     text: 'Draw on a flat side or on the garment itself. Every change shows on it straight away.',
@@ -132,9 +138,8 @@ export const STUDIO_HINTS = [
   },
   {
     id: 'text',
-    title: 'Move a word',
-    text: 'Drag a word to move it; its handles size and rotate it.',
-    touchText: 'Drag a word on the garment to move it.',
+    title: 'Size a word',
+    text: 'The handles round a word size and rotate it.',
   },
   {
     id: 'graphics',

@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { HOUSE_COPY } from '../src/lib/house-copy'
-import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, signIn, createTee } from './helpers'
+import { chooseTool, deleteAccounts, expectSaved, graphicTile, newEmail, signIn, createTee, openEntry, pickPattern } from './helpers'
 
 /**
  * Recolouring a library graphic, and the cloth pattern's colours, size and
@@ -35,13 +35,6 @@ async function newTee({ page, label }: { page: Page; label: string }) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn({ page, email })
   await createTee({ page })
-  await expectSaved({ page })
-}
-
-async function goToStep({ page, step }: { page: Page; step: 'color' | 'design' }) {
-  const url = new URL(page.url())
-  url.searchParams.set('step', step)
-  await page.goto(url.toString())
   await expectSaved({ page })
 }
 
@@ -102,16 +95,29 @@ test('a library graphic is recoloured, drawn in its new colour, and keeps it aft
 test('the cloth pattern takes both colours, a size and an angle, and keeps them after a reload', async ({ page }) => {
   test.setTimeout(120_000)
   await newTee({ page, label: 'pattern-style' })
-  await goToStep({ page, step: 'color' })
-
-  await page.getByRole('button', { name: 'Leopard', exact: true }).click()
+  await pickPattern({ page, name: 'Leopard' })
   const controls = page.getByTestId('base-pattern-controls')
   await expect(controls).toBeVisible()
   await controls.getByRole('group', { name: 'Pattern colour' }).getByRole('button', { name: 'Pattern Oxblood' }).click()
 
   // The previews follow the pattern's colours.
-  const stripePreview = page.getByRole('button', { name: 'Stripe', exact: true }).locator('span[aria-hidden]').last()
-  await expect(stripePreview).toHaveAttribute('style', /107, 29, 42|6b1d2a/)
+  const stripe = page.getByRole('button', { name: 'Stripe', exact: true }).locator('span[style]')
+  await expect
+    .poll(() =>
+      stripe.evaluate(async (tile: HTMLElement) => {
+        const image = new Image()
+        image.src = tile.style.backgroundImage.slice(5, -2)
+        await image.decode()
+        const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0)
+        const { data } = context.getImageData(0, 0, image.width, image.height)
+        let oxblood = 0
+        for (let at = 0; at < data.length; at += 4) oxblood += Math.abs(data[at]! - 107) + Math.abs(data[at + 1]! - 29) + Math.abs(data[at + 2]! - 42) < 12 ? 1 : 0
+        return oxblood / (data.length / 4)
+      }),
+    )
+    .toBeGreaterThan(0.2)
 
   // Each key press on a slider is one step: size 8% → 18%, angle 0° → 45°.
   const size = controls.getByRole('slider', { name: 'Pattern size' })
@@ -130,10 +136,11 @@ test('the cloth pattern takes both colours, a size and an angle, and keeps them 
     .poll(async () => (await savedContent({ page })).base, { timeout: 30_000 })
     .toMatchObject({ kind: 'motif', motif: 'leopard', colors: [expect.any(String), '#6b1d2a'], period: 0.18 })
   expect((await savedContent({ page })).base.angle).toBeCloseTo(Math.PI / 4, 5)
-  // The repeat in cm on the cloth beside the share (expert audit P1-4).
-  await expect(controls).toContainText(/\d+\.\d cm repeat \(18% of the side\)/)
+  // The repeat in cm on the cloth (expert audit P1-4).
+  await expect(controls).toContainText(/\d+\.\d cm repeat/)
 
   await page.reload()
+  await openEntry({ page, id: 'patterns' })
   await expect(page.getByTestId('base-pattern-controls').getByRole('slider', { name: 'Pattern size' })).toHaveValue('0.18')
   await expect(page.getByTestId('base-pattern-controls').getByRole('slider', { name: 'Pattern angle' })).toHaveValue('45')
   await expect(page.getByTestId('base-pattern-controls').getByRole('button', { name: 'Pattern Oxblood' })).toHaveAttribute('aria-pressed', 'true')

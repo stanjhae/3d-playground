@@ -192,8 +192,12 @@ const FIXTURES: Record<string, () => CanonicalDocument> = {
   // The hoodie @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
   ...allRound({ templateId: 'hoodie', version: 2 }),
   ...allRound({ templateId: 'mixed', version: 1 }),
+  // @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
+  ...allRound({ templateId: 'mixed', version: 2 }),
   ...allRound({ templateId: 'suit', version: 1 }),
   ...allRound({ templateId: 'tailored', version: 1 }),
+  // @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
+  ...allRound({ templateId: 'tailored', version: 2 }),
 }
 
 /** A small image with a gradient and a transparent corner, so sampling shows. */

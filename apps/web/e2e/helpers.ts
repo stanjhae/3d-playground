@@ -8,7 +8,7 @@ import { loadEnv } from 'vite'
 import { listFilesUnder, removeFiles } from '../src/lib/flp-api/storage-tree.mjs'
 import { TERMS_VERSION } from '../src/lib/terms.ts'
 import { currentTemplateFor } from '../src/lib/template-manifest.ts'
-import { STUDIO_ENTRIES, type StudioEntryFlags, type StudioEntryId, studioEntries } from '../src/lib/studio-entries.ts'
+import { STUDIO_ENTRIES, type StudioEntryFlags, type StudioEntryId, studioEntries, PATTERNS_STEP } from '../src/lib/studio-entries.ts'
 import { createGarment } from './blank-design'
 
 /** Shared steps for the journey suites (Q04 #189). */
@@ -224,7 +224,8 @@ export async function openPanel({ page, name, tap = false }: { page: Page; name:
 
 /**
  * Opens a tab of the Materials panel (collaborator, 5 Dec): Colour holds the
- * cloth colour, pattern fill and colourways; Fabric and Surface their own.
+ * cloth colour and colourways; Fabric and Surface their own. Patterns are a
+ * step of their own (`pickPattern`).
  */
 export async function materialsTab({ page, name }: { page: Page; name: 'Colour' | 'Fabric' | 'Surface' }) {
   const tab = page.getByRole('tablist', { name: 'Materials' }).getByRole('tab', { name, exact: true })
@@ -303,17 +304,30 @@ export async function openEntry({ page, id, tap = false }: { page: Page; id: Stu
   await expect(current.first()).toBeAttached()
 }
 
+/**
+ * Opens the Patterns step and picks one of its "Patterns in your colours" by
+ * name ("Chevron"), or "None". Waits for its tick.
+ */
+export async function pickPattern({ page, name, tap = false }: { page: Page; name: string; tap?: boolean }) {
+  await openEntry({ page, id: 'patterns', tap })
+  const step = page.getByRole('region', { name: 'Patterns', exact: true }).filter({ visible: true })
+  const kind = step.getByRole('tab', { name: /^Patterns in your colours/ })
+  await (tap ? kind.tap() : kind.click())
+  const tile = step.getByRole('button', { name: name === 'None' ? 'None, no pattern' : name, exact: true })
+  await (tap ? tile.tap() : tile.click())
+  await expect(tile).toHaveAttribute('aria-pressed', 'true')
+}
+
 /** What the e2e build has on (the flag profile in playwright.config.ts). */
 export function e2eEntryFlags(): StudioEntryFlags {
   return {
-    // Patterns stays hidden (`PATTERNS_STEP`); `E2E_PATTERNS_STEP=true` for a local build with it shown.
-    patterns: process.env.E2E_PATTERNS_STEP === 'true',
+    patterns: PATTERNS_STEP,
     sketch: process.env.VITE_FLP_SKETCH === 'true',
     trims: process.env.VITE_FLP_TRIMS === 'true',
   }
 }
 
-/** The step bar's ids in order, as this e2e build shows them (Patterns stays hidden until its panel exists). */
+/** The step bar's ids in order, as this e2e build shows them. */
 export function barEntryIds(flags: StudioEntryFlags = e2eEntryFlags()) {
   return studioEntries({ flags }).map((entry) => entry.id)
 }

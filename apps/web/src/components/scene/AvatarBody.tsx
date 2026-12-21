@@ -6,10 +6,15 @@ import { ToolSuspense } from '../ui/ToolBoundary'
 import { type Group, type Material, Mesh, type Object3D } from 'three'
 
 import { proceduralFigureShown, styledBuild, useAvatarDisplay } from '../../lib/avatar-display'
+import { bodyKeyOf } from '../../lib/avatar-body-key'
+import { avatarBodyMesh } from '../../lib/avatar-body-mesh'
 import {
+  BASE_CHEST_CM,
+  BASE_HEIGHT_CM,
   createProceduralAvatar,
   disposeAvatarGroup,
   modelArmPose,
+  isFittedModel,
   modelLegPose,
   modelShoulderLift,
   realGarmentSeat,
@@ -18,10 +23,13 @@ import {
   type LegPose,
 } from '../../lib/avatar-geometry'
 import { avatarModelPath } from '../../lib/avatars'
+import type { BodyMesh } from '../../lib/cloth/body-field'
 import { useEditorStore } from '../../lib/editor-store'
+import { DEFAULT_FIT_SIZE, SLEEVED } from '../../lib/fit-estimate'
 import { useFitViewStore } from '../../lib/fit-view-store'
 import { clothTriangles, coverSkin, createStyledFigure, STYLED_ARM_GIRTH, type StyledFigure, uncoverSkin } from '../../lib/styled-figure'
-import { ClothingPoseContext, GarmentFitContext } from './clothing-pose'
+import { FIGURE_DRAPE } from '../../lib/studio-flags'
+import { ClothingPoseContext, FigureDrapeContext, GarmentFitContext } from './clothing-pose'
 
 /** The group holding what the figure wears; the figure itself is `avatar-root`. */
 export const AVATAR_GARMENT = 'avatar-garment'
@@ -34,8 +42,8 @@ export const AVATAR_GARMENT = 'avatar-garment'
  */
 export const FIGURE_SETTLED = 'figureSettled'
 
-// The fit map loads when it is first turned on: it costs the studio's first load nothing.
-const FitMapOverlay = retryableLazy(() => import('./FitMapOverlay'))
+// Measuring the fit loads with the first figure put on: it costs the studio's first load nothing.
+const WornFitMap = retryableLazy(() => import('./WornFitMap'))
 
 useGLTF.setDecoderPath('/draco/')
 
@@ -56,6 +64,28 @@ class StyledFigureBoundary extends Component<{ children: ReactNode; onError: () 
   }
 }
 
+/** The last few figures' bodies, so trying one on again doesn't measure it again. */
+const bodies = new Map<string, BodyMesh>()
+
+/** Hands over the figure's body for its drape, once its model has loaded. */
+function FigureBody({ measurements, onBody }: { measurements: AvatarMeasurements; onBody: (body: BodyMesh) => void }) {
+  const { scene } = useGLTF(avatarModelPath({ build: measurements.build }))
+
+  useEffect(() => {
+    const key = bodyKeyOf({ measurements })
+    const body = bodies.get(key) ?? avatarBodyMesh({ scene, measurements })
+
+    if (body) {
+      bodies.set(key, body)
+      onBody(body)
+    }
+  }, [measurements, onBody, scene])
+
+  return null
+}
+
+/** Where a neckline lies on the base figure's neck, metres. */
+const NECKLINE_Y = 1.46
 /** The cloth hasn't moved for this long (ms): measure which skin it covers. */
 const COVER_SETTLE_MS = 220
 /** Cloth that keeps moving (a drape settling) is measured at least this often (ms). */
@@ -82,6 +112,7 @@ function StyledFigureMount({
   legPose,
   garment,
   visible,
+  bareAbove,
   onReady,
 }: {
   build: 'male' | 'female'
@@ -89,6 +120,8 @@ function StyledFigureMount({
   legPose: LegPose
   garment: RefObject<Group | null>
   visible: boolean
+  /** The height a drape's collar starts at, above which no skin is left out (`coverSkin`). */
+  bareAbove?: number
   /** The build drawn once it is up, null once it's gone. */
   onReady: (build: 'male' | 'female' | null) => void
 }) {
@@ -140,7 +173,7 @@ function StyledFigureMount({
     state.measuredAt = now
     const cloth = clothTriangles(worn)
 
-    const hidden = cloth.length === 0 ? (uncoverSkin({ figure }), 0) : coverSkin({ figure, cloth, hideLimbs: armPose.covered })
+    const hidden = cloth.length === 0 ? (uncoverSkin({ figure }), 0) : coverSkin({ figure, cloth, hideLimbs: armPose.covered, bareAbove })
 
     if (import.meta.env.DEV) {
       // For the stills script and e2e: how much skin the garment covers.
@@ -180,7 +213,11 @@ export function AvatarBody({
   const storeGarmentId = useEditorStore((state) => state.garmentId)
   // Ghost is the studio's viewing choice; the share page always shows the figure.
   const ghost = useAvatarDisplay((state) => state.display === 'ghost') && !measurementsProp
-  const modelSrc = modelSrcProp === undefined ? storeModelSrc : modelSrcProp
+  const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
+  // A Pattern design in the studio is draped on this figure itself, in its true size.
+  const draped = FIGURE_DRAPE && hasPattern && !measurementsProp
+  // Its arms and legs hang as the house figure's do, which its pieces are placed round.
+  const modelSrc = draped ? null : modelSrcProp === undefined ? storeModelSrc : modelSrcProp
   const realSeat = useMemo(() => (modelSrc === null ? null : realGarmentSeat({ modelSrc })), [modelSrc])
   const avatarMeasurements = measurementsProp ?? storeMeasurements
   const garmentId = garmentIdProp ?? storeGarmentId
@@ -188,29 +225,50 @@ export function AvatarBody({
   const armPose = useMemo(() => modelArmPose({ modelSrc }), [modelSrc])
   // And the legs stand as the model's trouser legs fall, so they stay inside them.
   const legPose = useMemo(() => modelLegPose({ modelSrc }), [modelSrc])
-  // The fit map is the studio's (the share page passes its own figure and shows none).
-  // A design with a pattern shows its strain map instead (PatternGarment).
-  const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
-  const fitSize = useFitViewStore((state) => (measurementsProp || hasPattern ? null : state.fitMap ? state.size : null))
+  const capturing = useEditorStore((state) => state.capturingAngles)
+  const fitMap = useFitViewStore((state) => state.fitMap) && !capturing
+  // The size picked under the figures is the studio's view: pictures, like the share page, show the one the models are drawn in.
+  const viewSize = useFitViewStore((state) => state.size)
+  const garmentSize = measurementsProp || capturing ? DEFAULT_FIT_SIZE : viewSize
+  const pieces = useEditorStore((state) => state.document.pattern?.pattern.pieces)
+  const sleeved = pieces ? pieces.some((piece) => piece.place.anchor.startsWith('arm-')) : SLEEVED.has(garmentId)
   const garmentRef = useRef<Group>(null)
   // Which styled figure is up: a new build keeps the old one's until it loads.
   const [readyBuild, setReadyBuild] = useState<'male' | 'female' | null>(null)
   const styledReady = readyBuild !== null
   const [styledFailed, setStyledFailed] = useState(false)
   const build = styledBuild(avatarMeasurements.build)
-  // The tee eases out over each figure's bust and hips (garment-fit.ts).
+  // Every ready model is worn at its own size; the tee also eases out over each figure's bust and hips (garment-fit.ts).
   const fitsTee = garmentId === 'tee'
   const fit = useMemo(
     () =>
-      realSeat && fitsTee
+      realSeat
         ? {
             measurements: avatarMeasurements,
             lift: modelShoulderLift({ modelSrc }),
             // Round the styled figure's arm, thicker than the house one.
             armPose: { ...armPose, girth: armPose.girth * STYLED_ARM_GIRTH[build] },
+            legPose,
+            size: garmentSize,
+            fitted: isFittedModel({ modelSrc }),
+            ease: fitsTee,
           }
         : null,
-    [armPose, avatarMeasurements, build, fitsTee, modelSrc, realSeat],
+    [armPose, avatarMeasurements, build, fitsTee, garmentSize, legPose, modelSrc, realSeat],
+  )
+  const [body, setBody] = useState<BodyMesh | null>(null)
+  const bodyNow = draped && body?.key === bodyKeyOf({ measurements: avatarMeasurements }) ? body : null
+  const figureDrape = useMemo(
+    () =>
+      draped
+        ? {
+            key: bodyKeyOf({ measurements: avatarMeasurements }),
+            body: bodyNow,
+            scale: [avatarMeasurements.chest / BASE_CHEST_CM, avatarMeasurements.height / BASE_HEIGHT_CM] as const,
+            failed: styledFailed,
+          }
+        : null,
+    [avatarMeasurements, bodyNow, draped, styledFailed],
   )
   const [mount, setMount] = useState<{
     root: Group
@@ -272,6 +330,7 @@ export function AvatarBody({
       {styledFailed ? null : (
         <StyledFigureBoundary onError={() => setStyledFailed(true)}>
           <Suspense fallback={null}>
+            {draped ? <FigureBody measurements={avatarMeasurements} onBody={setBody} /> : null}
             {/* The procedural root's scale: the styled figure grows with each preset as the garment does. */}
             <group scale={mount.root.scale}>
               <StyledFigureMount
@@ -280,6 +339,7 @@ export function AvatarBody({
                 legPose={legPose}
                 garment={garmentRef}
                 visible={!ghost}
+                bareAbove={draped ? (NECKLINE_Y * avatarMeasurements.height) / BASE_HEIGHT_CM : undefined}
                 onReady={setReadyBuild}
               />
             </group>
@@ -287,29 +347,23 @@ export function AvatarBody({
         </StyledFigureBoundary>
       )}
       {/* Named so a still of the figure can frame what it wears (`StudioCamera`). */}
-      <group ref={garmentRef} name={AVATAR_GARMENT} position={mount.garment.position} scale={mount.garment.scale}>
+      <group ref={garmentRef} name={AVATAR_GARMENT} position={draped ? [0, 0, 0] : mount.garment.position} scale={draped ? [1, 1, 1] : mount.garment.scale}>
         <ClothingPoseContext.Provider value="worn">
           {realSeat ? (
             <group position={realSeat.position} scale={realSeat.scale}>
               <GarmentFitContext.Provider value={fit}>{children}</GarmentFitContext.Provider>
             </group>
           ) : (
-            children
+            <FigureDrapeContext.Provider value={figureDrape}>{children}</FigureDrapeContext.Provider>
           )}
         </ClothingPoseContext.Provider>
       </group>
-      {fitSize ? (
+      {/* The fit's words and map are the studio's: the share page passes its own figure and shows neither. */}
+      {measurementsProp || styledFailed ? null : (
         <ToolSuspense quiet>
-          <FitMapOverlay
-            garment={garmentRef}
-            body={mount.root}
-            garmentId={garmentId}
-            size={fitSize}
-            measurements={avatarMeasurements}
-            armPose={armPose}
-          />
+          <WornFitMap garment={garmentRef} measurements={avatarMeasurements} armPose={armPose} legPose={legPose} sleeved={sleeved} show={fitMap} />
         </ToolSuspense>
-      ) : null}
+      )}
     </group>
   )
 }

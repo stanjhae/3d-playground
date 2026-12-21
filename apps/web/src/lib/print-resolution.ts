@@ -134,6 +134,18 @@ export function repeatCm({ template, period, patternMode = false }: { template: 
   return scale ? { cm: period * scale.cm, measured: scale.measured } : null
 }
 
+/**
+ * A fill's repeat (`tile`, a share of the front's width) in cm on the cloth,
+ * or null where unknown. The front's width is the same length of cloth for
+ * every panel (`drawPrintSpaceFill`), so this holds on the sleeves too.
+ */
+export function fillRepeatCm({ template, tile }: { template: { id: string; version: number } | null; tile: number }) {
+  const scale = atlasWidthCm({ template })
+  const resolved = template ? resolveTemplate(template) : null
+  const front = resolved?.ok ? Object.values(resolved.manifest.regions).find((region) => region.renderPanel === 'front') : undefined
+  return scale && front ? { cm: tile * (front.uv.u1 - front.uv.u0) * scale.cm, measured: scale.measured } : null
+}
+
 export type PrintQuality = 'sharp' | 'soft' | 'blurry'
 
 export type PrintResolution = {

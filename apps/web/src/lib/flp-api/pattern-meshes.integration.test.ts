@@ -6,7 +6,7 @@ import { type DrapeMessage, runDrapeJob } from '../cloth/drape-job'
 import { DRAPE_ENGINE_VERSION, SOLVER_VERSION } from '../cloth/solver'
 import { TINY_JPEG } from '../image-fixtures'
 import { encodeMesh } from '../pattern/mesh-codec'
-import { hashPattern } from '../pattern/pattern-hash'
+import { hashPattern, hashWornPattern } from '../pattern/pattern-hash'
 import { patternTemplateFor } from '../pattern/templates'
 import { listFilesUnder } from './delete-account-runner.mjs'
 import { type Account, createAccount } from './integration-harness'
@@ -161,6 +161,19 @@ describe.skipIf(!env)('pattern meshes against local Supabase', () => {
     const forgedUpload = ((await forged.json()) as { upload: { url: string } }).upload
     await fetch(forgedUpload.url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: oldBytes as BodyInit })
     expect((await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body: { ...oldKey, engineVersion: 2 } })).status).toBe(422)
+  })
+
+  test('a drape on a figure is kept beside the standard one, and the pattern’s own key still reads the standard one', async () => {
+    const worn = await hashWornPattern({ pattern, body: 'b1:female:178x86' })
+    const path = `pattern-meshes?hash=${worn}&solver=${SOLVER_VERSION}&engine=${DRAPE_ENGINE_VERSION}`
+    expect((await api({ path, token: a.token })).status).toBe(404)
+    const bytes = encodeMesh({ mesh: drapedMesh!, patternHash: worn })
+    const body = { ...key(), patternHash: worn, figure: true }
+    const reserved = (await (await api({ path: 'pattern-meshes', method: 'POST', token: a.token, body })).json()) as { upload: { url: string } }
+    await fetch(reserved.upload.url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as BodyInit })
+    expect((await api({ path: 'pattern-meshes/finalize', method: 'POST', token: a.token, body })).status).toBe(200)
+    expect((await api({ path, token: a.token })).status).toBe(200)
+    expect((await api({ path: readPath(), token: a.token })).status).toBe(200)
   })
 
   test("another account can't read someone's mesh", async () => {

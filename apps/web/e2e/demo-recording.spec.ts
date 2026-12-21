@@ -72,7 +72,6 @@ test('demo fallback recording', async ({ browser }) => {
   await chooseTool({ page, tool: 'Text' })
   await focusSide({ page, panel: 'Back' })
   await page.getByPlaceholder('Your text').pressSequentially('HELLO', { delay: 100 })
-  await page.getByRole('button', { name: 'Tap to place', exact: true }).click()
   const back = await panelCanvas({ page, panel: 'Back' }).boundingBox()
   await page.mouse.click(back!.x + back!.width / 2, back!.y + back!.height / 4)
   await beat({ page })
@@ -375,7 +374,7 @@ test('landing trailer', async ({ browser }) => {
       page,
       reel: 'studio',
       run: async () => {
-        await press({ page, target: page.getByRole('tablist', { name: 'Materials' }).getByRole('tab', { name: 'Colour', exact: true }) })
+        await press({ page, target: page.locator('[data-rail-entry="patterns"]').filter({ visible: true }).first() })
         await press({ page, target: page.getByRole('button', { name: 'Stripe', exact: true }) })
         // Navy on ivory, as its pattern settings would set it.
         await store({ page, action: 'setBaseStyle', args: { colors: ['#1f2a44', '#f3efe6'] } })

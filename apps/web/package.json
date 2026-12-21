@@ -10,6 +10,7 @@
     "tee": "node scripts/build-tee.mjs",
     "bake:pattern": "node scripts/bake-pattern-glb.mjs",
     "graphics": "node scripts/build-graphics.mjs",
+    "prints": "node scripts/build-prints.mjs",
     "brand": "node scripts/build-brand.mjs",
     "fabric-maps": "node scripts/build-fabric-maps.mjs",
     "cloth-swatches": "node scripts/bake-cloth-swatches.mjs",
@@ -58,7 +59,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "three": "^0.185.1",
-    "three-mesh-bvh": "^0.8.3",
+    "three-mesh-bvh": "^0.10.1",
     "web-vitals": "^6.2.3",
     "zustand": "^5.0.15"
   },

@@ -39,6 +39,9 @@ export const PRINT_FACES: Readonly<Record<string, Partial<Record<PanelId, PrintF
   'gown@2': { front: { x0: 0.206, x1: 0.8 }, back: { x0: 0.21, x1: 0.8 } },
   // The zip jacket @2, wrapped round the body (client, 19 Dec).
   'coat@2': { front: { x0: 0.3, x1: 0.724 }, back: { x0: 0.25, x1: 0.739 } },
+  // Wrapped round the body (client, 19 Dec).
+  'tailored@2': { front: { x0: 0.225, x1: 0.821 }, back: { x0: 0.25, x1: 0.714 } },
+  'mixed@2': { front: { x0: 0.175, x1: 0.797 }, back: { x0: 0.25, x1: 0.736 } },
   // The hoodie @2, wrapped round the body (client, 19 Dec).
   'hoodie@2': { front: { x0: 0.25, x1: 0.731 }, back: { x0: 0.25, x1: 0.711 } },
   // The bomber from a download, wrapped the same way.
@@ -91,6 +94,12 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
     'hood-right': { y: 0.5, top: 0.967, bottom: 0.03 },
   },
   'mixed@1': { front: { y: 0.8, top: 0.97, bottom: 0.03 }, back: { y: 0.8, top: 0.97, bottom: 0.04 }, ...SLEEVES },
+  'mixed@2': {
+    front: { y: 0.776, top: 0.857, bottom: 0.033 },
+    back: { y: 0.805, top: 0.974, bottom: 0.062 },
+    right: { y: 0.501, top: 0.97, bottom: 0.031 },
+    left: { y: 0.5, top: 0.965, bottom: 0.034 },
+  },
   'slip@1': { front: { y: 0.78, top: 0.86, bottom: 0.03 }, back: { y: 0.78, top: 0.86, bottom: 0.03 } },
   'slip@2': { front: { y: 0.762, top: 0.844, bottom: 0.029 }, back: { y: 0.782, top: 0.861, bottom: 0.029 } },
   'coat@1': { front: { y: 0.64, top: 0.94, bottom: 0.1 }, back: { y: 0.64, top: 0.94, bottom: 0.11 }, ...SLEEVES },
@@ -108,6 +117,12 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
   'gown@2': { front: { y: 0.84, top: 0.94, bottom: 0.025 }, back: { y: 0.795, top: 0.91, bottom: 0.024 } },
   'suit@1': { front: { y: 0.74, top: 0.96, bottom: 0.04 }, back: { y: 0.74, top: 0.96, bottom: 0.04 }, ...SLEEVES },
   'tailored@1': { front: { y: 0.82, top: 0.97, bottom: 0.26 }, back: { y: 0.83, top: 0.97, bottom: 0.26 }, ...SLEEVES },
+  'tailored@2': {
+    front: { y: 0.828, top: 0.947, bottom: 0.263 },
+    back: { y: 0.825, top: 0.975, bottom: 0.258 },
+    right: { y: 0.503, top: 0.97, bottom: 0.036 },
+    left: { y: 0.494, top: 0.959, bottom: 0.03 },
+  },
   'vest@1': { front: { y: 0.45, top: 0.57, bottom: 0.16 }, back: { y: 0.66, top: 0.8, bottom: 0.17 } },
   'crop@1': {
     front: { y: 0.48, top: 0.66, bottom: 0.2 },
@@ -341,8 +356,23 @@ export function fitToPrintFace<T extends Placed>({
 }
 
 /**
+ * Whether a group is one word repeated over its side (`repeatText`): the same
+ * word at one size and one angle. It runs past the face on purpose, to the
+ * seams, so reopening the design must not shrink it onto the chest.
+ */
+function isRepeatedWord({ layers }: { layers: readonly Placed[] }) {
+  const [first] = layers
+  return (
+    layers.length > 1 &&
+    first?.kind === 'text' &&
+    layers.every((layer) => layer.kind === 'text' && layer.content === first.content && layer.scale === first.scale && layer.rotation === first.rotation)
+  )
+}
+
+/**
  * A panel's layers with its words and images fitted to its face: each group
- * as one piece, each other one alone. Everything else, and the order, stay.
+ * as one piece, each other one alone. Everything else, a word repeated over
+ * the side included, and the order, stay.
  */
 export function fitPanelToPrintFace({ layers, face }: { layers: readonly DesignLayer[]; face?: PrintFace }): DesignLayer[] {
   if (!face) {
@@ -361,7 +391,13 @@ export function fitPanelToPrintFace({ layers, face }: { layers: readonly DesignL
   const out = [...layers]
 
   for (const indices of pieces.values()) {
-    const fitted = fitToPrintFace({ layers: indices.map((index) => layers[index] as Placed), face })
+    const piece = indices.map((index) => layers[index] as Placed)
+
+    if (isRepeatedWord({ layers: piece })) {
+      continue
+    }
+
+    const fitted = fitToPrintFace({ layers: piece, face })
     indices.forEach((index, at) => {
       out[index] = fitted[at]!
     })

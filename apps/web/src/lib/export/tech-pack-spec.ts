@@ -1,12 +1,13 @@
-import { MOTIF_LABELS } from '../base-motifs.ts'
+import { MOTIF_LABELS, repeatFactor } from '../base-motifs.ts'
 import type { CanonicalDocument, CanonicalLayer } from '../canonical-document.ts'
 import type { MaterialOverride } from '../design-schema.ts'
 import { getFabricById } from '../fabrics.ts'
 import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize } from '../fit-estimate.ts'
 import { shapeSpecFor } from '../garment-shape-params.ts'
 import { partLabel } from '../garments.ts'
-import { GRAPHIC_ASSETS } from '../graphics-library.ts'
+import { GRAPHIC_ASSETS, GRAPHIC_DEFAULT_AUTHOR, GRAPHIC_DEFAULT_LICENCE } from '../graphics-library.ts'
 import { CM_PER_INCH, repeatCm } from '../print-resolution.ts'
+import { READY_PRINTS } from '../ready-prints.ts'
 import { resolveTemplate } from '../template-manifest.ts'
 import { TEXT_FACE_CATALOGUE, faceStyle } from '../text-face-catalogue.ts'
 import { oneLineText } from '../text-style.ts'
@@ -47,6 +48,7 @@ export type SpecTable = { columns: SpecColumn[]; rows: string[][]; /** Points: r
 export type SpecSection = { title: string; rows: SpecRow[]; note?: string; table?: SpecTable }
 
 const LIBRARY_PREFIX = 'asset_lib_'
+const PRINTS = new Map(READY_PRINTS.map((print) => [print.assetId, print]))
 const GRAPHICS = new Map(GRAPHIC_ASSETS.map((asset) => [asset.id, asset]))
 
 function unique<T>(items: readonly T[]) {
@@ -60,6 +62,12 @@ function percent(value: number) {
 
 /** An uploaded image or a library graphic, by name. */
 export function imageName({ assetId }: { assetId: string }) {
+  const print = PRINTS.get(assetId)
+
+  if (print) {
+    return `Ready-made print "${print.label}" (${GRAPHIC_DEFAULT_AUTHOR}, ${GRAPHIC_DEFAULT_LICENCE})`
+  }
+
   if (assetId.startsWith(LIBRARY_PREFIX)) {
     const graphic = GRAPHICS.get(assetId.slice(LIBRARY_PREFIX.length))
     return graphic ? `Graphic "${graphic.label}" (${graphic.author}, ${graphic.licence})` : `Graphic ${assetId.slice(LIBRARY_PREFIX.length)}`
@@ -166,7 +174,7 @@ function baseRows({ document }: { document: CanonicalDocument }): SpecRow[] {
       rows.push({ label: 'Check', value: `${base.colors.join(' / ')}, every ${repeatText({ document, period: base.period })}${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
       break
     case 'motif':
-      rows.push({ label: 'Motif', value: `${MOTIF_LABELS[base.motif] ?? base.motif} ${base.colors.join(' / ')}, every ${repeatText({ document, period: base.period })}${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
+      rows.push({ label: 'Motif', value: `${MOTIF_LABELS[base.motif] ?? base.motif} ${base.colors.join(' / ')}, every ${repeatText({ document, period: base.period * repeatFactor({ pattern: base.motif }) })}${turnText({ angle: base.angle })}`, swatches: [...base.colors] })
       break
   }
 

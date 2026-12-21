@@ -20,7 +20,7 @@ type Spec = {
   /** Not sent again while its properties are the same as last time (steps, views). */
   dedupe?: boolean
   /** Sent only when this holds for the state before the action runs. */
-  when?: (state: Record<string, unknown>) => boolean
+  when?: (state: Record<string, unknown>, args: Args) => boolean
 }
 
 const pick =
@@ -46,6 +46,9 @@ export const STUDIO_ACTION_EVENTS: Record<string, Spec> = {
   setBasePattern: { name: 'pattern_picked', properties: pick('patternId', 'pattern') },
   setBaseFinish: { name: 'finish_picked', properties: pick('finishId', 'finish') },
   addSectionFill: { name: 'section_fill_added' },
+  applyReadyPrint: { name: 'ready_print_applied', properties: pick('printId', 'pattern') },
+  clearReadyPrints: { name: 'ready_print_cleared' },
+  sizeReadyPrints: { name: 'ready_print_edited', throttleMs: 2000 },
   updateFill: { name: 'section_fill_edited', throttleMs: 2000 },
   setSurface: { name: 'surface_picked', properties: pick('surface') },
   // Design tools
@@ -55,6 +58,9 @@ export const STUDIO_ACTION_EVENTS: Record<string, Spec> = {
   startStroke: { name: 'stroke_drawn', throttleMs: 5000 },
   clearInk: { name: 'ink_cleared' },
   addText: { name: 'text_added' },
+  // Every letter calls it: only the one that starts a word counts.
+  typeText: { name: 'text_added', when: (_state, args) => !args?.layerId && typeof args?.content === 'string' && args.content.trim().length > 0 },
+  repeatText: { name: 'text_repeated', properties: pick('sides', 'action') },
   setTextFace: { name: 'text_face_picked', properties: pick('textFace', 'face') },
   addGraphic: { name: 'graphic_added' },
   addUploadedImage: { name: 'image_uploaded' },
@@ -112,11 +118,6 @@ export const FRICTION = {
 /** Draw on, the view on Orbit, nothing held: a mouse drag here turns the garment instead of drawing. */
 export function drawsOnOrbit(state: Record<string, unknown>) {
   return state.designTool === 'draw' && state.cameraPreset === 'orbit' && !state.rotateView && !state.capturingAngles
-}
-
-/** The Text tool with Tap to place on and a word typed: the next tap on a side places it. */
-export function textArmed(state: Record<string, unknown>) {
-  return state.designTool === 'text' && state.paintTool === 'type' && typeof state.typeDraft === 'string' && state.typeDraft.trim().length > 0
 }
 
 /**
@@ -181,12 +182,6 @@ export function installStudioAnalytics({
   let openTool: { tool: string; at: number; changed: boolean } | null = null
   let idleTimer: unknown = null
   let idleSentFor: string | null = null
-  // A word armed for Tap to place, and whether it (or any word) was placed since.
-  let armed = textArmed(state)
-  let placed = false
-  // This arming's text_place_abandoned already went, when the page was hidden:
-  // coming back to the same word and leaving it is not a second one (review of #556).
-  let abandonSent = false
   let orbitPress: { x: number; y: number; pointerId: number } | null = null
   let orbitSentAt: number | null = null
 
@@ -250,9 +245,6 @@ export function installStudioAnalytics({
       }
     },
     undoLast: onUndo,
-    addText: () => {
-      placed = true
-    },
   }
 
   const wrapped: Record<string, unknown> = {}
@@ -269,7 +261,7 @@ export function installStudioAnalytics({
       const args = (callArgs[0] && typeof callArgs[0] === 'object' ? callArgs[0] : undefined) as Args
 
       try {
-        const allowed = !spec.when || spec.when(store.getState())
+        const allowed = !spec.when || spec.when(store.getState(), args)
         before[action]?.(args)
         const time = clock.now()
         const previous = lastSent.get(spec.name)
@@ -292,31 +284,9 @@ export function installStudioAnalytics({
 
   store.setState(wrapped)
 
-  /** The armed word was let go: switched off Tap to place, another tool or step, or the page hidden, still unplaced. */
-  const leaveArmed = (next: Record<string, unknown> | null) => {
-    const wordLeft = next === null || (typeof next.typeDraft === 'string' && next.typeDraft.trim().length > 0)
-
-    if (armed && !placed && wordLeft && !abandonSent) {
-      send('text_place_abandoned')
-    }
-
-    armed = false
-    abandonSent = false
-  }
-
   const unsubscribe = store.subscribe((next, previous) => {
     if (next.document !== previous.document && openTool) {
       openTool.changed = true
-    }
-
-    const nowArmed = textArmed(next)
-
-    if (nowArmed && !armed) {
-      armed = true
-      placed = false
-      abandonSent = false
-    } else if (!nowArmed && armed) {
-      leaveArmed(next)
     }
 
     armIdle()
@@ -351,13 +321,6 @@ export function installStudioAnalytics({
   const onHide = () => {
     if (typeof document !== 'undefined' && document.hidden) {
       closeTool()
-
-      // The last chance to send it (the tab may never come back), but the
-      // word stays armed: coming back and leaving it later is the same one.
-      if (armed && !placed && !abandonSent) {
-        send('text_place_abandoned')
-        abandonSent = true
-      }
     }
   }
 

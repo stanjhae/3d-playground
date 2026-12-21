@@ -418,6 +418,7 @@ export const MODEL_SHOULDER_LIFT: Readonly<Record<string, number>> = Object.free
   '/models/garment-print.glb': 0.184,
   '/models/garment-print-v2.glb': 0.184,
   '/models/mixed.glb': 0.136,
+  '/models/mixed-v2.glb': 0.136,
 })
 
 /** The cloth's top stands this far off the body's shoulder (its thickness and a little ease). */
@@ -506,7 +507,11 @@ export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
   // The same model, its print wrapped (coat @2).
   '/models/coat-v2.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9, longSleeve: true }),
   '/models/tailored.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95, longSleeve: true }),
+  // The same model, its print wrapped (tailored @2).
+  '/models/tailored-v2.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95, longSleeve: true }),
   '/models/mixed.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8, longSleeve: true }),
+  // The same model, its print wrapped (mixed @2).
+  '/models/mixed-v2.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8, longSleeve: true }),
   '/models/hoodie.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1, longSleeve: true }),
   // The same model, its print wrapped (hoodie @2).
   '/models/hoodie-v2.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1, longSleeve: true }),
@@ -541,7 +546,15 @@ export function modelArmPose({ modelSrc }: { modelSrc?: string | null }): ArmPos
  */
 export const MODEL_LEG_POSE: Readonly<Record<string, LegPose>> = Object.freeze({
   '/models/tailored.glb': Object.freeze({ spread: 0.035, girth: 0.95, crotch: 0.825 }),
+  '/models/tailored-v2.glb': Object.freeze({ spread: 0.035, girth: 0.95, crotch: 0.825 }),
 })
+
+/** Models cut close through the bodice with their fullness in the skirt: worn loose, they widen slowly down to it (`wearTrueSize`). */
+const FITTED_MODELS: ReadonlySet<string> = new Set(['/models/dress.glb'])
+
+export function isFittedModel({ modelSrc }: { modelSrc?: string | null }) {
+  return Boolean(modelSrc && FITTED_MODELS.has(modelSrc))
+}
 
 /** How the legs stand for a model (the house pose for a model not listed). */
 export function modelLegPose({ modelSrc }: { modelSrc?: string | null }): LegPose {

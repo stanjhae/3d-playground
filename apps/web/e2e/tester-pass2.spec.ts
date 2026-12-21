@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test'
 
-import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee } from './helpers'
+import { chooseTool, deleteAccounts, drawStroke, expectSaved, newEmail, signIn, createTee, pickPattern } from './helpers'
 
 /**
  * Findings from the second outside test pass: drawing on a striped garment
@@ -44,7 +44,7 @@ test('Draw draws on a striped garment, Undo takes it back, and Back walks the st
   await page.goto(url.toString())
   await expectSaved({ page })
   // Picking stripes selects the front's stripe stamp, as the tester's design had.
-  await page.getByRole('button', { name: 'Stripe', exact: true }).click()
+  await pickPattern({ page, name: 'Stripe' })
   await expect.poll(async () => (await savedHead({ page })).content.base.kind, { timeout: 20_000 }).toBe('stripes')
 
   await chooseTool({ page, tool: 'Draw' })
