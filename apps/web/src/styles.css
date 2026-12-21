@@ -807,3 +807,54 @@ html {
     font-size: max(1rem, 1em);
   }
 }
+
+/*
+ * Colour blend areas' handles (21 Dec): a 44 px target with a numbered dot
+ * in the point's colour, on the 3D garment (`BlendPointHandles`) and on the
+ * flat sides (`BlendPointsOverlay`). Here rather than inline, so the
+ * styling isn't shipped as JavaScript.
+ */
+.flv-blend-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.flv-blend-handle:active {
+  cursor: grabbing;
+}
+
+.flv-blend-handle:focus-visible {
+  outline: 2px solid var(--color-flv-accent);
+}
+
+.flv-blend-dot {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 3px solid #fff;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45), 0 2px 4px rgb(0 0 0 / 0.35);
+  color: #fff;
+  font: 700 11px/1 system-ui, sans-serif;
+  text-shadow: 0 0 2px rgb(0 0 0 / 0.8);
+}
+
+[aria-pressed="true"] > .flv-blend-dot {
+  outline: 3px solid var(--color-flv-accent);
+  outline-offset: 2px;
+}

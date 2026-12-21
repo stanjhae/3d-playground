@@ -72,7 +72,7 @@ const PatternGarment = retryableLazy(() => import('./PatternGarment'))
 const GarmentTrims = import.meta.env.VITE_FLP_TRIMS === 'true' ? retryableLazy(() => import('./GarmentTrims')) : null
 // Corner handles on the 3D garment: their own chunk, fetched once something is selected to resize.
 const StudioResizeHandles = retryableLazy(() => import('./StudioResizeHandles'))
-const BlendPointHandles = retryableLazy(() => import('./BlendPointHandles'))
+const BlendPointHandles = retryableLazy(() => import('./StudioResizeHandles').then((module) => ({ default: module.BlendPointHandles })))
 
 const DRACO_DECODER_PATH = '/draco/'
 const DEFAULT_GARMENT_SRC = garmentSrc({ garmentId: 'gown' })

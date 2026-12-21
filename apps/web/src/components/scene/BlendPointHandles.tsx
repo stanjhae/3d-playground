@@ -2,35 +2,20 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type Matrix4, type Mesh, type Object3D, Raycaster, Vector3 } from 'three'
 
-import {
-  blendPanelLabel,
-  blendPointName,
-  canRemovePoint,
-  canonicalBlendPlace,
-  moveBlendPoint,
-  nudgedPoint,
-  placeBlendPoint,
-  renderBlendPlace,
-  useBlendPoints,
-} from '../../lib/blend-points'
-import type { CanonicalBlendPoint } from '../../lib/canonical-document'
-import { colourName } from '../../lib/colour-palette'
+import { BLEND_TAP_PX, blendDrag, blendPointKey, blendPointLabel, nudgedPoint, placeBlendPoint, renderBlendPlace, useBlendPoints } from '../../lib/blend-points'
 import type { DesignDocument } from '../../lib/design-document'
 import { getCanonicalDocument, useEditorStore } from '../../lib/editor-store'
 import { DEFAULT_PANEL_UV } from '../../lib/panel-uv'
 import { announce } from '../../lib/studio-announcer'
-import { HANDLE_TARGET_PX } from './CornerHandles'
 import { buildSurface } from './garment-surface'
 import { createPanelPointAt } from './panel-point-at'
 
-/** The coloured dot inside each 44 px target. */
-const DOT_PX = 26
+/** Half a handle's 44 px target (`.flv-blend-handle`). */
+const HALF_TARGET_PX = 22
 /** How far past side-on (cosine) the cloth under a handle may turn before it hides. */
 const FACING_SLACK = 0.2
 /** How much nearer other cloth may be before it hides a handle (metres). */
 const OCCLUSION_SLACK = 0.03
-/** A press that moves less than this is a tap, not a drag (CSS pixels). */
-const TAP_PX = 8
 
 /**
  * Colour blend areas' handles on the 3D garment (21 Dec): one round handle
@@ -90,8 +75,8 @@ export default function BlendPointHandles({
 
   const layer = useRef<HTMLDivElement | null>(null)
   const handles = useRef<HTMLButtonElement[]>([])
-  const latest = useRef({ points, panelPointAt, surface })
-  latest.current = { points, panelPointAt, surface }
+  const latest = useRef({ panelPointAt, surface })
+  latest.current = { panelPointAt, surface }
   const scratch = useRef({ world: new Vector3(), normal: new Vector3(), toCamera: new Vector3(), raycaster: new Raycaster() })
 
   // The handles' layer, over the canvas.
@@ -133,42 +118,13 @@ export default function BlendPointHandles({
       const index = handles.current.length
       const handle = document.createElement('button')
       handle.type = 'button'
+      handle.className = 'flv-blend-handle'
+      handle.style.display = 'none'
       handle.dataset.blendHandle = String(index)
       handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Delete')
-      handle.style.cssText = [
-        'position:absolute',
-        'left:0',
-        'top:0',
-        `width:${HANDLE_TARGET_PX}px`,
-        `height:${HANDLE_TARGET_PX}px`,
-        `margin:${-HANDLE_TARGET_PX / 2}px 0 0 ${-HANDLE_TARGET_PX / 2}px`,
-        'display:none',
-        'padding:0',
-        'border:0',
-        'background:transparent',
-        'pointer-events:auto',
-        'touch-action:none',
-        'cursor:grab',
-        '-webkit-tap-highlight-color:transparent',
-      ].join(';')
       const dot = document.createElement('span')
+      dot.className = 'flv-blend-dot'
       dot.setAttribute('aria-hidden', 'true')
-      dot.style.cssText = [
-        'position:absolute',
-        `left:${(HANDLE_TARGET_PX - DOT_PX) / 2}px`,
-        `top:${(HANDLE_TARGET_PX - DOT_PX) / 2}px`,
-        `width:${DOT_PX}px`,
-        `height:${DOT_PX}px`,
-        'box-sizing:border-box',
-        'display:grid',
-        'place-items:center',
-        'border-radius:9999px',
-        'border:3px solid #fff',
-        'box-shadow:0 0 0 1px rgb(0 0 0 / 0.45), 0 2px 4px rgb(0 0 0 / 0.35)',
-        'font:700 11px/1 system-ui,sans-serif',
-        'color:#fff',
-        'text-shadow:0 0 2px rgb(0 0 0 / 0.8)',
-      ].join(';')
       dot.textContent = String(index + 1)
       handle.appendChild(dot)
       element.appendChild(handle)
@@ -181,20 +137,14 @@ export default function BlendPointHandles({
   // Names, colours and the picked one, as the points change.
   const selected = useBlendPoints((state) => state.selected)
   useEffect(() => {
-    const canonical = getCanonicalDocument()
     handles.current.forEach((handle, index) => {
       const point = points?.[index]
 
-      if (!point) {
-        return
+      if (point) {
+        handle.setAttribute('aria-label', blendPointLabel({ index, point }))
+        handle.setAttribute('aria-pressed', String(selected === index))
+        ;(handle.firstElementChild as HTMLElement).style.backgroundColor = point.color
       }
-
-      handle.setAttribute('aria-label', blendPointName({ index, colorName: colourName({ color: point.color }), panelLabel: blendPanelLabel({ template: canonical.template, panel: point.panel }) }))
-      handle.setAttribute('aria-pressed', String(selected === index))
-      const dot = handle.firstElementChild as HTMLElement
-      dot.style.backgroundColor = point.color
-      dot.style.outline = selected === index ? '3px solid var(--color-flv-accent, #e8572a)' : 'none'
-      dot.style.outlineOffset = '2px'
     })
     invalidate()
   }, [invalidate, points, selected])
@@ -207,7 +157,7 @@ export default function BlendPointHandles({
       return
     }
 
-    let held: { index: number; pointerId: number; from: { x: number; y: number }; moved: boolean; handle: HTMLElement } | null = null
+    let held: { pointerId: number; handle: HTMLElement; drag: ReturnType<typeof blendDrag> } | null = null
 
     const indexOf = (event: Event) => {
       const handle = (event.target as HTMLElement | null)?.closest?.('[data-blend-handle]') as HTMLElement | null
@@ -231,43 +181,26 @@ export default function BlendPointHandles({
         // Not tracked any more; the drag still follows its moves here.
       }
 
-      held = { index: hit.index, pointerId: event.pointerId, from: { x: event.clientX, y: event.clientY }, moved: false, handle: hit.handle }
-      hit.handle.style.cursor = 'grabbing'
-      useBlendPoints.setState({ selected: hit.index, placing: false })
+      held = { pointerId: event.pointerId, handle: hit.handle, drag: blendDrag({ index: hit.index, from: event, pointAt: latest.current.panelPointAt }) }
     }
 
     function onMove(event: PointerEvent) {
-      if (!held || held.pointerId !== event.pointerId) {
-        return
-      }
-
-      event.stopPropagation()
-      event.preventDefault()
-
-      if (!held.moved && Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) < TAP_PX) {
-        return
-      }
-
-      held.moved = true
-      const at = latest.current.panelPointAt(event.clientX, event.clientY)
-
-      // Off the garment: the point stays where it last was on it.
-      if (at) {
-        const place = canonicalBlendPlace({ template: getCanonicalDocument().template, panel: at.panel, x: at.x, y: at.y })
-        useBlendPoints.setState({ dragging: { index: held.index, ...place } })
+      if (held?.pointerId === event.pointerId) {
+        event.stopPropagation()
+        event.preventDefault()
+        held.drag.move(event)
         invalidate()
       }
     }
 
     function onUp(event: PointerEvent, cancelled: boolean) {
-      if (!held || held.pointerId !== event.pointerId) {
+      if (held?.pointerId !== event.pointerId) {
         return
       }
 
       event.stopPropagation()
-      const { index, handle, moved } = held
+      const { handle, drag } = held
       held = null
-      handle.style.cursor = 'grab'
 
       try {
         handle.releasePointerCapture(event.pointerId)
@@ -275,60 +208,43 @@ export default function BlendPointHandles({
         // Already let go.
       }
 
-      const dragging = useBlendPoints.getState().dragging
-
-      if (!cancelled && moved && dragging && dragging.index === index) {
-        const { template } = getCanonicalDocument()
-        const shown = renderBlendPlace({ template, point: dragging })
-
-        if (moveBlendPoint({ index, ...shown })) {
-          announce({ message: `Colour point ${index + 1} moved to the ${blendPanelLabel({ template, panel: dragging.panel }).toLowerCase()}.` })
-        }
-      }
-
-      useBlendPoints.setState({ dragging: null })
+      drag.end(cancelled)
       invalidate()
     }
 
     function onKey(event: KeyboardEvent) {
       const hit = indexOf(event)
-      const all = latest.current.points
 
-      if (!hit || !all) {
+      if (!hit) {
         return
       }
 
-      const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, [number, number]>)[event.key]
-
-      if (step) {
-        event.preventDefault()
-        event.stopPropagation()
-        const nudged = nudgedPoint({ point: all[hit.index]!, dx: step[0], dy: step[1] })
-        const shown = renderBlendPlace({ template: getCanonicalDocument().template, point: nudged })
-
-        // At the cloth's edge (a side seam, an armhole): it stays on the cloth.
-        if (!latest.current.surface.map.locate(shown.panel, shown.x, shown.y)) {
-          announce({ message: `Colour point ${hit.index + 1} is at the edge.` })
-          return
-        }
-
-        const moved = all.map((point, at) => (at === hit.index ? nudged : point))
-
-        if (useEditorStore.getState().setBlendPoints({ points: moved as CanonicalBlendPoint[] })) {
-          useBlendPoints.setState({ selected: hit.index })
-          announce({ message: `Colour point ${hit.index + 1} moved.` })
-        }
-      } else if ((event.key === 'Delete' || event.key === 'Backspace') && canRemovePoint({ points: all })) {
-        event.preventDefault()
-        event.stopPropagation()
-
-        if (useEditorStore.getState().setBlendPoints({ points: all.filter((_, at) => at !== hit.index) })) {
-          useBlendPoints.setState({ selected: null })
-          announce({ message: `Colour point ${hit.index + 1} removed.` })
-        }
-      } else if (event.key === 'Enter' || event.key === ' ') {
+      if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault()
         useBlendPoints.setState({ selected: hit.index, placing: false })
+        return
+      }
+
+      const handled = blendPointKey({
+        key: event.key,
+        index: hit.index,
+        nudge: (point, dx, dy) => {
+          const nudged = nudgedPoint({ point, dx, dy })
+          const shown = renderBlendPlace({ template: getCanonicalDocument().template, point: nudged })
+
+          // At the cloth's edge (a side seam, an armhole): it stays on the cloth.
+          if (latest.current.surface.map.locate(shown.panel, shown.x, shown.y)) {
+            return nudged
+          }
+
+          announce({ message: `Colour point ${hit.index + 1} is at the edge.` })
+          return null
+        },
+      })
+
+      if (handled) {
+        event.preventDefault()
+        event.stopPropagation()
       }
     }
 
@@ -371,7 +287,7 @@ export default function BlendPointHandles({
       const start = down
       down = null
 
-      if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_PX) {
+      if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > BLEND_TAP_PX) {
         return
       }
 
@@ -457,8 +373,8 @@ export default function BlendPointHandles({
         return
       }
 
-      handle.style.display = 'block'
-      handle.style.transform = `translate(${(((ndc.x + 1) / 2) * size.width).toFixed(1)}px, ${(((1 - ndc.y) / 2) * size.height).toFixed(1)}px)`
+      handle.style.display = ''
+      handle.style.transform = `translate(${(((ndc.x + 1) / 2) * size.width - HALF_TARGET_PX).toFixed(1)}px, ${(((1 - ndc.y) / 2) * size.height - HALF_TARGET_PX).toFixed(1)}px)`
     })
   })
 

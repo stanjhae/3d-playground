@@ -117,6 +117,105 @@ export function nudgedPoint<T extends { x: number; y: number }>({ point, dx, dy 
   return { ...point, x: held(point.x + dx * BLEND_NUDGE), y: held(point.y + dy * BLEND_NUDGE) }
 }
 
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
+
+/** A point taken away: one change. */
+export function removeBlendPoint({ index }: { index: number }) {
+  const base = getCanonicalDocument().base
+
+  if (base.kind === 'blend' && canRemovePoint({ points: base.points }) && useEditorStore.getState().setBlendPoints({ points: base.points.filter((_, at) => at !== index) })) {
+    useBlendPoints.setState({ selected: null })
+    announce({ message: `Colour point ${index + 1} removed.` })
+  }
+}
+
+/**
+ * A key on a point's handle (3D or flat) or its row in the settings: an
+ * arrow nudges it (`nudge` says where to, or null to stay put), Delete
+ * removes it. True when the key was one of these, so the caller stops it.
+ */
+export function blendPointKey({
+  key,
+  index,
+  nudge = (point, dx, dy) => nudgedPoint({ point, dx, dy }),
+}: {
+  key: string
+  index: number
+  nudge?: (point: CanonicalBlendPoint, dx: number, dy: number) => CanonicalBlendPoint | null
+}) {
+  const base = getCanonicalDocument().base
+  const point = base.kind === 'blend' ? base.points[index] : undefined
+  const step = ARROWS[key]
+
+  if (!point || base.kind !== 'blend') {
+    return false
+  }
+
+  if (step) {
+    const moved = nudge(point, step[0], step[1])
+
+    if (moved && useEditorStore.getState().setBlendPoints({ points: base.points.map((entry, at) => (at === index ? moved : entry)) })) {
+      useBlendPoints.setState({ selected: index })
+      announce({ message: `Colour point ${index + 1} moved.` })
+    }
+
+    return true
+  }
+
+  if (key === 'Delete' || key === 'Backspace') {
+    removeBlendPoint({ index })
+    return true
+  }
+
+  return false
+}
+
+/** A handle's accessible name, from its point. */
+export function blendPointLabel({ index, point }: { index: number; point: CanonicalBlendPoint }) {
+  return blendPointName({ index, colorName: colourName({ color: point.color }), panelLabel: blendPanelLabel({ template: getCanonicalDocument().template, panel: point.panel }) })
+}
+
+/** A press that moves less than this is a tap, not a drag (CSS pixels). */
+export const BLEND_TAP_PX = 8
+
+/**
+ * A press on a point's handle, 3D or flat: picks it, and follows the pointer
+ * (`pointAt` gives the render panel point under it, null off the garment)
+ * as a live drag once it has moved past a tap. `end` saves it as one change.
+ */
+export function blendDrag({ index, from, pointAt }: { index: number; from: { clientX: number; clientY: number }; pointAt: (clientX: number, clientY: number) => { panel: string; x: number; y: number } | null }) {
+  let moved = false
+  useBlendPoints.setState({ selected: index, placing: false })
+  return {
+    move({ clientX, clientY }: { clientX: number; clientY: number }) {
+      moved ||= Math.hypot(clientX - from.clientX, clientY - from.clientY) >= BLEND_TAP_PX
+      const at = moved ? pointAt(clientX, clientY) : null
+
+      // Off the garment: the point stays where it last was on it.
+      if (at) {
+        useBlendPoints.setState({ dragging: { index, ...canonicalBlendPlace({ template: getCanonicalDocument().template, ...at }) } })
+      }
+    },
+    end(cancelled: boolean) {
+      endBlendDrag({ index, moved: moved && !cancelled })
+    },
+  }
+}
+
+/** A drag let go: the dragged point saved where it is, as one change (unless cancelled or never moved). */
+export function endBlendDrag({ index, moved }: { index: number; moved: boolean }) {
+  const dragging = useBlendPoints.getState().dragging
+  useBlendPoints.setState({ dragging: null })
+
+  if (moved && dragging?.index === index) {
+    const { template } = getCanonicalDocument()
+
+    if (moveBlendPoint({ index, ...renderBlendPlace({ template, point: dragging }) })) {
+      announce({ message: `Colour point ${index + 1} moved to the ${blendPanelLabel({ template, panel: dragging.panel }).toLowerCase()}.` })
+    }
+  }
+}
+
 /**
  * A tap on the garment while "Add a colour point" is armed: a new point at
  * that render panel point, in a colour no point has yet, picked and saved

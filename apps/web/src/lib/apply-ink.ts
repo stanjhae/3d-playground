@@ -1,4 +1,4 @@
-import { BufferAttribute, DataTexture, MeshStandardMaterial, type Material, type Mesh, type Texture } from 'three'
+import { BufferAttribute, DataTexture, MeshStandardMaterial, type Material, type Mesh, type Texture, Vector3 } from 'three'
 
 function meshMaterials({ mesh }: { mesh: Mesh }) {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material]
@@ -508,102 +508,45 @@ export function tintUnprinted({ meshes, colorAt }: { meshes: readonly Mesh[]; co
   }
 }
 
-/** `nearestPrinted` for every mesh, over all their printed corners in the garment's world frame. */
+/** At most this many printed corners are searched (spread evenly), and trim past this many corners stays untinted: a rib or a cuff has a few hundred. */
+const NEAREST_CANDIDATES = 3000
+const NEAREST_MOST_TRIM = 20000
+
+/** `nearestPrinted` for every mesh: each unprinted corner's nearest printed corner, in the garment's world frame. */
 function matchNearest({ meshes, key }: { meshes: readonly Mesh[]; key: string }) {
-  const world = meshes.map((mesh) => {
+  const uvs = meshes.map((mesh) => mesh.geometry.getAttribute('inkUv'))
+  const isPrinted = (part: number, at: number) => uvs[part]!.getX(at) >= 0 && uvs[part]!.getY(at) >= 0
+  const worldAt = (part: number, at: number) => new Vector3().fromBufferAttribute(meshes[part]!.geometry.getAttribute('position') as BufferAttribute, at).applyMatrix4(meshes[part]!.matrixWorld)
+  const printed: Array<[number, number]> = []
+  const trim: Array<[number, number]> = []
+
+  meshes.forEach((mesh, part) => {
     mesh.updateWorldMatrix(true, false)
-    const position = mesh.geometry.getAttribute('position')
-    const out = new Float32Array(position.count * 3)
-    const e = mesh.matrixWorld.elements
 
-    for (let at = 0; at < position.count; at += 1) {
-      const x = position.getX(at)
-      const y = position.getY(at)
-      const z = position.getZ(at)
-      out[at * 3] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!
-      out[at * 3 + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!
-      out[at * 3 + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!
+    for (let at = 0; at < uvs[part]!.count; at += 1) {
+      ;(isPrinted(part, at) ? printed : trim).push([part, at])
     }
-
-    return out
   })
-  let span = 0
 
-  for (let axis = 0; axis < 3; axis += 1) {
-    let min = Infinity
-    let max = -Infinity
-    for (const positions of world) {
-      for (let at = axis; at < positions.length; at += 3) {
-        min = Math.min(min, positions[at]!)
-        max = Math.max(max, positions[at]!)
+  const stride = Math.ceil(printed.length / NEAREST_CANDIDATES)
+  const candidates = printed.filter((_, at) => at % stride === 0).map(([part, at]) => ({ part, at, place: worldAt(part, at) }))
+  const out = meshes.map((mesh) => new Float32Array(mesh.geometry.getAttribute('position').count * 2).fill(-1))
+
+  for (const [part, at] of trim.length <= NEAREST_MOST_TRIM ? trim : []) {
+    const place = worldAt(part, at)
+    let best = candidates[0]
+
+    for (const candidate of candidates) {
+      if (candidate.place.distanceToSquared(place) < best!.place.distanceToSquared(place)) {
+        best = candidate
       }
     }
-    span = Math.max(span, max - min)
+
+    if (best) {
+      out[part]![at * 2] = uvs[best.part]!.getX(best.at)
+      out[part]![at * 2 + 1] = uvs[best.part]!.getY(best.at)
+    }
   }
 
-  // Printed corners in a coarse grid (the garment's size over 48), searched ring by ring.
-  const cell = Math.max(1e-9, span / 48)
-  const grid = new Map<string, Array<[number, number]>>()
-  const cellOf = (value: number) => Math.floor(value / cell)
-  const uvs = meshes.map((mesh) => mesh.geometry.getAttribute('inkUv'))
-
-  world.forEach((positions, part) => {
-    const uv = uvs[part]!
-
-    for (let at = 0; at < positions.length / 3; at += 1) {
-      if (uv.getX(at) < 0 || uv.getY(at) < 0) {
-        continue
-      }
-
-      const id = `${cellOf(positions[at * 3]!)},${cellOf(positions[at * 3 + 1]!)},${cellOf(positions[at * 3 + 2]!)}`
-      const list = grid.get(id)
-      if (list) list.push([part, at])
-      else grid.set(id, [[part, at]])
-    }
-  })
-
-  world.forEach((positions, part) => {
-    const uv = uvs[part]!
-    const count = positions.length / 3
-    const out = new Float32Array(count * 2).fill(-1)
-
-    for (let at = 0; at < count; at += 1) {
-      if (uv.getX(at) >= 0 && uv.getY(at) >= 0) {
-        continue
-      }
-
-      const [x, y, z] = [positions[at * 3]!, positions[at * 3 + 1]!, positions[at * 3 + 2]!]
-      const [cx, cy, cz] = [cellOf(x), cellOf(y), cellOf(z)]
-      let best: [number, number] | null = null
-      let bestDistance = Infinity
-
-      for (let ring = 0; ring <= 12 && !best; ring += 1) {
-        for (let dx = -ring; dx <= ring; dx += 1) {
-          for (let dy = -ring; dy <= ring; dy += 1) {
-            for (let dz = -ring; dz <= ring; dz += 1) {
-              if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) !== ring) {
-                continue
-              }
-
-              for (const [otherPart, other] of grid.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) {
-                const p = world[otherPart]!
-                const distance = (p[other * 3]! - x) ** 2 + (p[other * 3 + 1]! - y) ** 2 + (p[other * 3 + 2]! - z) ** 2
-                if (distance < bestDistance) {
-                  best = [otherPart, other]
-                  bestDistance = distance
-                }
-              }
-            }
-          }
-        }
-      }
-
-      if (best) {
-        out[at * 2] = uvs[best[0]]!.getX(best[1])
-        out[at * 2 + 1] = uvs[best[0]]!.getY(best[1])
-      }
-    }
-
-    nearestPrinted.set(meshes[part]!, { key, uv: out })
-  })
+  meshes.forEach((mesh, part) => nearestPrinted.set(mesh, { key, uv: out[part]! }))
 }

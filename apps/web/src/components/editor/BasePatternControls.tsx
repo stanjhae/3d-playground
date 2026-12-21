@@ -7,14 +7,7 @@ import {
 } from '../../lib/base-gradient'
 import { repeatFactor } from '../../lib/base-motifs'
 import { BLEND_LIMITS } from '../../lib/base-gradient'
-import {
-  blendPanelLabel,
-  blendPointName,
-  canAddPoint,
-  canRemovePoint,
-  nudgedPoint,
-  useBlendPoints,
-} from '../../lib/blend-points'
+import { blendPanelLabel, blendPointKey, blendPointLabel, canAddPoint, canRemovePoint, removeBlendPoint, useBlendPoints } from '../../lib/blend-points'
 import { type BlendBase, CANONICAL_LIMITS, type Color, type GradientBase } from '../../lib/canonical-document'
 import { colourName } from '../../lib/colour-palette'
 import { announce } from '../../lib/studio-announcer'
@@ -217,36 +210,11 @@ function BlendControls({ base }: { base: BlendBase }) {
   const template = activeTemplate()
   const selected = picked !== null && picked < base.points.length ? picked : null
   const point = selected === null ? null : base.points[selected]!
-  const labelOf = (index: number) =>
-    blendPointName({ index, colorName: colourName({ color: base.points[index]!.color }), panelLabel: template ? blendPanelLabel({ template, panel: base.points[index]!.panel }) : base.points[index]!.panel })
 
   function setPoints(points: BlendBase['points'], message: string) {
     if (setBlendPoints({ points })) {
       announce({ message })
     }
-  }
-
-  function onRowKey(event: React.KeyboardEvent, index: number) {
-    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key]
-
-    if (step) {
-      event.preventDefault()
-      setPoints(
-        base.points.map((entry, at) => (at === index ? nudgedPoint({ point: entry, dx: step[0]!, dy: step[1]! }) : entry)),
-        `Colour point ${index + 1} moved.`,
-      )
-    } else if ((event.key === 'Delete' || event.key === 'Backspace') && canRemovePoint({ points: base.points })) {
-      event.preventDefault()
-      remove(index)
-    }
-  }
-
-  function remove(index: number) {
-    useBlendPoints.setState({ selected: null })
-    setPoints(
-      base.points.filter((_, at) => at !== index),
-      `Colour point ${index + 1} removed.`,
-    )
   }
 
   function togglePlacing() {
@@ -267,11 +235,11 @@ function BlendControls({ base }: { base: BlendBase }) {
             <button
               type="button"
               aria-pressed={selected === index}
-              aria-label={labelOf(index)}
+              aria-label={blendPointLabel({ index, point: entry })}
               aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Delete"
               data-blend-point-row={index}
               onClick={() => useBlendPoints.setState({ selected: selected === index ? null : index, placing: false })}
-              onKeyDown={(event) => onRowKey(event, index)}
+              onKeyDown={(event) => blendPointKey({ key: event.key, index }) && event.preventDefault()}
               className={cn(choiceClass({ selected: selected === index }), 'flex min-h-11 w-full items-center gap-2 py-1.5 text-left')}
             >
               <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-white font-body text-[0.65rem] font-semibold text-white shadow ring-1 ring-black/20" style={{ backgroundColor: entry.color }}>
@@ -318,7 +286,7 @@ function BlendControls({ base }: { base: BlendBase }) {
             type="button"
             disabled={!canRemovePoint({ points: base.points })}
             data-testid="blend-remove-point"
-            onClick={() => remove(selected)}
+            onClick={() => removeBlendPoint({ index: selected })}
             className={cn(choiceClass({ selected: false }), 'min-h-11 self-start')}
           >
             Remove point {selected + 1}
