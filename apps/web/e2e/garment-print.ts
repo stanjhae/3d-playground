@@ -12,9 +12,11 @@ import { STUDIO_STAGE, deleteAccounts, newEmail, signIn, stageStill } from './he
  *
  * 1. A new design: a stripe reaches every side and sleeve in the 3D view, and
  *    meets itself at the top of each shoulder.
- * 2. A design saved on the earlier version (`fixtures/<id>-v1.json`) opens on
- *    its own model and looks as it did before the new version came
- *    (`fixtures/<id>-v1.<size>.golden.json`), and is offered the new one.
+ * 2. A design saved on the earlier version (`fixtures/<id>-v<before>.json`,
+ *    `versions.before`, 1 unless said) opens on its own model and looks as it
+ *    did before the new version came (`fixtures/<id>-v<before>.<size>.golden.json`),
+ *    and is offered the new one.
+ * 3. With `gradients`, a two-colour blend runs on from the body into each sleeve.
  *
  * With GARMENT_PRINT_EVIDENCE=<dir> it also saves stills of both versions.
  * GARMENT_PRINT_GOLDEN=write rewrites the pictures the saved design is held
@@ -26,7 +28,7 @@ const WRITE_GOLDEN = process.env.GARMENT_PRINT_GOLDEN === 'write'
 const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url))
 const PRESETS = ['front', 'back', 'left', 'right', 'threeQuarter'] as const
 type Preset = (typeof PRESETS)[number]
-type Look = 'stripes' | 'check' | 'fills'
+type Look = 'stripes' | 'check' | 'fills' | 'gradient-down' | 'gradient-right'
 
 export type GarmentPrint = {
   /** The template's id, and its name in the studio's offer of the new version. */
@@ -36,6 +38,16 @@ export type GarmentPrint = {
   bare?: Partial<Record<Preset, number>>
   /** The most a stripe may be out at the top of a shoulder, in bands (6 cm of cloth has two). */
   seamOff?: number
+  /** The version saved designs are on and the new one: 1 and 2 unless said (the T-shirt's are 7 and 8). */
+  versions?: { before: number; after: number }
+  /** Their model files: `/models/<id>.glb` and `/models/<id>-v2.glb` unless said. */
+  models?: { before: string; after: string }
+  /**
+   * Also read a two-colour blend where each sleeve meets the body: top to bottom it must run on (a step of at
+   * most `most` of the blend); left to right a sleeve's rows run round the arm, meeting the body's across only
+   * at the top of the shoulder, so it is held only to be no worse than the version before.
+   */
+  gradients?: { most: number }
 }
 
 async function createDesign({ page, id, version, look }: { page: Page; id: string; version?: number; look: Look }) {
@@ -47,7 +59,14 @@ async function createDesign({ page, id, version, look }: { page: Page; id: strin
       // Yellow and navy: both clearly coloured, so bare cloth (white) and the black stage stand apart.
       const colors: [string, string] = ['#f2c230', '#1f3a8a']
       content.background = { id: 'black' }
-      content.base = look === 'stripes' ? { kind: 'stripes', colors, period: 0.06, angle: 0 } : look === 'check' ? { kind: 'check', colors, period: 0.08 } : { kind: 'solid', color: '#ffffff' }
+      content.base =
+        look === 'stripes'
+          ? { kind: 'stripes', colors, period: 0.06, angle: 0 }
+          : look === 'check'
+            ? { kind: 'check', colors, period: 0.08 }
+            : look.startsWith('gradient-')
+              ? ({ kind: 'gradient', colors, direction: look.slice('gradient-'.length), midpoint: 0.5 } as never)
+              : { kind: 'solid', color: '#ffffff' }
       if (look === 'fills') {
         for (const panel of Object.keys(content.panels)) {
           ;(content.panels as Record<string, { layers: unknown[] }>)[panel]!.layers = [
@@ -245,13 +264,89 @@ async function shoulderSeam({ page, sleeve }: { page: Page; sleeve: 'left' | 'ri
   )
 }
 
+/**
+ * How sharply a two-colour blend changes where the sleeve meets the body,
+ * seen from the side: in each column of the screen that crosses from the
+ * body onto the sleeve, the blend's share (0 the yellow, 1 the navy, read
+ * from the blue's part of a pixel, so shading doesn't move it) 4 px above
+ * the seam on the body and 4 px below it on the sleeve. `step` is the
+ * middle of their differences over the topmost crossings, `along` the
+ * same over 8 px of the body just above, for scale.
+ */
+async function seamStep({ page, sleeve }: { page: Page; sleeve: 'left' | 'right' }) {
+  const png = (await stageShot({ page })).toString('base64')
+  return page.locator(STUDIO_STAGE).evaluate(
+    async (node, { data, sleeve }) => {
+      type Probe = (clientX: number, clientY: number) => { panel: string } | null
+      const probe = (node as HTMLCanvasElement & { flvPanelPointAt?: Probe }).flvPanelPointAt
+      if (!probe) return null
+      const rect = node.getBoundingClientRect()
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext('2d', { willReadFrequently: true })!
+      context.drawImage(image, 0, 0)
+      const { data: pixels } = context.getImageData(0, 0, image.width, image.height)
+      // #f2c230 and #1f3a8a: the blue's part of each.
+      const [yellow, navy] = [48 / (242 + 194 + 48), 138 / (31 + 58 + 138)]
+      const share = (clientX: number, clientY: number) => {
+        const x = Math.round(((clientX - rect.left) / rect.width) * image.width)
+        const y = Math.round(((clientY - rect.top) / rect.height) * image.height)
+        const at = (y * image.width + x) * 4
+        const [r, g, b] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!]
+        if (r + g + b < 60) return null
+        return (b / (r + g + b) - yellow) / (navy - yellow)
+      }
+      const isBody = (panel?: string) => panel === 'front' || panel === 'back'
+      const step = 3
+      const crossings: Array<{ y: number; step: number; along: number }> = []
+      for (let clientX = rect.left; clientX < rect.right; clientX += 0.5) {
+        let above = probe(clientX, rect.top)
+        for (let clientY = rect.top + step; clientY < rect.bottom; clientY += step) {
+          const here = probe(clientX, clientY)
+          if (isBody(above?.panel) && here?.panel === sleeve) {
+            let [body, cap] = [clientY - step, clientY]
+            while (cap - body > 0.25) {
+              const middle = (body + cap) / 2
+              if (probe(clientX, middle)?.panel === sleeve) cap = middle
+              else body = middle
+            }
+            const [onBody, further, onSleeve] = [share(clientX, cap - 4), share(clientX, cap - 12), share(clientX, cap + 4)]
+            if (isBody(probe(clientX, cap - 12)?.panel) && probe(clientX, cap + 4)?.panel === sleeve && onBody !== null && further !== null && onSleeve !== null) {
+              crossings.push({ y: cap, step: Math.abs(onSleeve - onBody), along: Math.abs(onBody - further) })
+            }
+          }
+          above = here
+        }
+      }
+      crossings.sort((a, b) => a.y - b.y)
+      const top = crossings.slice(0, Math.max(6, Math.round(crossings.length * 0.25)))
+      const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1] ?? null
+      return { count: crossings.length, top: top.length, step: middle(top.map((crossing) => crossing.step)), along: middle(top.map((crossing) => crossing.along)) }
+    },
+    { data: png, sleeve },
+  )
+}
+
 const attach = ({ testInfo, name, body }: { testInfo: TestInfo; name: string; body: Buffer }) => testInfo.attach(name, { body, contentType: 'image/png' })
 
 /** The size a picture was taken at: the preview run's projects show the same pages as the plain ones. */
 const sizeOf = (testInfo: TestInfo) => (testInfo.project.name.endsWith('touch') ? 'touch' : testInfo.project.name === 'ipad' ? 'ipad' : 'desktop')
 
-export function describeGarmentPrint({ id, name, bare = {}, seamOff = 0.45 }: GarmentPrint) {
+export function describeGarmentPrint({
+  id,
+  name,
+  bare = {},
+  seamOff = 0.45,
+  versions = { before: 1, after: 2 },
+  models = { before: `/models/${id}.glb`, after: `/models/${id}-v2.glb` },
+  gradients,
+}: GarmentPrint) {
   const emails: string[] = []
+  const { before: BEFORE, after: AFTER } = versions
 
   test.afterAll(async () => {
     await deleteAccounts({ emails })
@@ -269,7 +364,7 @@ export function describeGarmentPrint({ id, name, bare = {}, seamOff = 0.45 }: Ga
     await enter({ page, label: 'print' })
     const fills = await createDesign({ page, id, look: 'fills' })
     const stripes = await createDesign({ page, id, look: 'stripes' })
-    expect(fills.version).toBe(2)
+    expect(fills.version).toBe(AFTER)
 
     // A stripe fill on every side of white cloth: what shows white is bare.
     await openDesign({ page, designId: fills.designId })
@@ -301,15 +396,38 @@ export function describeGarmentPrint({ id, name, bare = {}, seamOff = 0.45 }: Ga
     }
   })
 
+  if (gradients) {
+    test(`a two-colour blend on a new ${name} runs on from the body into each sleeve, top to bottom and left to right`, { tag: '@dev-server' }, async ({ page }, testInfo) => {
+      test.setTimeout(6 * 60_000)
+      await enter({ page, label: 'blend' })
+      const readings: Record<string, { step: number | null } | null> = {}
+      for (const version of [BEFORE, AFTER]) {
+        for (const direction of ['down', 'right'] as const) {
+          const { designId } = await createDesign({ page, id, version, look: `gradient-${direction}` })
+          await openDesign({ page, designId })
+          for (const sleeve of ['left', 'right'] as const) {
+            await look({ page, preset: sleeve })
+            const seam = await seamStep({ page, sleeve })
+            readings[`@${version} ${direction} ${sleeve}`] = seam
+            await attach({ testInfo, name: `blend @${version} ${direction} ${sleeve}`, body: await stageShot({ page }) })
+            expect(seam, `@${version} ${direction} ${sleeve}`).not.toBeNull()
+            expect.soft(seam!.top, `@${version} ${direction} ${sleeve}`).toBeGreaterThanOrEqual(6)
+            // The version before hangs its sleeves from an estimate: read, not held to it.
+            if (version === AFTER && direction === 'down') expect.soft(seam!.step!, `@${version} ${direction} ${sleeve}: step at the seam`).toBeLessThan(gradients.most)
+            if (version === AFTER && direction === 'right') {
+              expect.soft(seam!.step!, `@${version} ${direction} ${sleeve}: no worse than @${BEFORE}`).toBeLessThanOrEqual((readings[`@${BEFORE} ${direction} ${sleeve}`]?.step ?? 1) + 0.03)
+            }
+          }
+        }
+      }
+      await testInfo.attach('blend at the sleeve seams', { body: JSON.stringify(readings, null, 2), contentType: 'application/json' })
+    })
+  }
+
   test(`a ${name} saved on its first model keeps that model and its look, and is offered the new one`, { tag: '@dev-server' }, async ({ page }, testInfo) => {
     test.setTimeout(4 * 60_000)
     await enter({ page, label: 'saved' })
-    const content = JSON.parse(await readFile(`${FIXTURES}${id}-v1.json`, 'utf8')) as { template: { id: string; version: number } }
-    const models: string[] = []
-    page.on('request', (request) => {
-      const path = new URL(request.url()).pathname
-      if (path.startsWith(`/models/${id}`)) models.push(path)
-    })
+    const content = JSON.parse(await readFile(`${FIXTURES}${id}-v${BEFORE}.json`, 'utf8')) as { template: { id: string; version: number } }
     const designId = await page.evaluate(
       async ({ content, title }) => {
         const { createOwnedDesign } = await import('/src/lib/flp-api/client.ts')
@@ -317,8 +435,13 @@ export function describeGarmentPrint({ id, name, bare = {}, seamOff = 0.45 }: Ga
         if (!created.ok) throw new Error(`create failed: ${created.message}`)
         return created.data.designId
       },
-      { content, title: `${name} saved on version 1` },
+      { content, title: `${name} saved on version ${BEFORE}` },
     )
+    const loaded: string[] = []
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname
+      if (path.startsWith('/models/')) loaded.push(path)
+    })
     await openDesign({ page, designId })
 
     // The offer of the new version takes room from the stage, and before there was one it had none: out of the way while the two are compared.
@@ -328,7 +451,7 @@ export function describeGarmentPrint({ id, name, bare = {}, seamOff = 0.45 }: Ga
       await offer.evaluate((node) => ((node as HTMLElement).style.display = 'none'))
     }
 
-    const golden = `${FIXTURES}${id}-v1.${sizeOf(testInfo)}.golden.json`
+    const golden = `${FIXTURES}${id}-v${BEFORE}.${sizeOf(testInfo)}.golden.json`
     const grids: Record<string, number[][]> = {}
     for (const preset of ['front', 'back', 'left'] as const) {
       await look({ page, preset })
@@ -350,15 +473,18 @@ export function describeGarmentPrint({ id, name, bare = {}, seamOff = 0.45 }: Ga
       expect.soft(off.reduce((sum, value) => sum + value, 0) / off.length, `${preset}: mean change`).toBeLessThan(8)
     }
 
-    expect(models).toContain(`/models/${id}.glb`)
-    expect(models).not.toContain(`/models/${id}-v2.glb`)
+    expect(loaded).toContain(models.before)
+    // The model the stage wears. (Every request would do for most garments, but the studio's blank starting
+    // design, before the saved one arrives, is a new T-shirt on the current model.)
+    expect(await page.evaluate(async () => (await import('/src/lib/editor-store.ts')).useEditorStore.getState().document.modelSrc)).toBe(models.before)
+    if (id !== 'tee-crew-short') expect(loaded).not.toContain(models.after)
     const template = () => page.evaluate(async () => (await import('/src/lib/editor-store.ts')).getCanonicalDocument().template)
-    expect(await template()).toEqual({ id, version: 1 })
+    expect(await template()).toEqual({ id, version: BEFORE })
 
     // Offered the new one, which it moves to only when asked.
     await offer.evaluate((node) => ((node as HTMLElement).style.display = ''))
     await offer.getByRole('button', { name: `Use the new ${name}` }).click()
-    await expect.poll(template).toEqual({ id, version: 2 })
+    await expect.poll(template).toEqual({ id, version: AFTER })
   })
 
   test(`evidence stills of the ${name}: stripe and check, before and after`, { tag: '@dev-server' }, async ({ page }, testInfo) => {
@@ -367,12 +493,12 @@ export function describeGarmentPrint({ id, name, bare = {}, seamOff = 0.45 }: Ga
     await enter({ page, label: 'stills' })
 
     for (const [when, version] of [
-      ['before', 1],
-      ['after', 2],
+      ['before', BEFORE],
+      ['after', AFTER],
     ] as const) {
       const out = `${EVIDENCE}/${when}/${sizeOf(testInfo)}`
       await mkdir(out, { recursive: true })
-      for (const pattern of ['stripes', 'check'] as const) {
+      for (const pattern of ['stripes', 'check', ...(gradients ? (['gradient-down', 'gradient-right'] as const) : [])] as const) {
         const { designId } = await createDesign({ page, id, version, look: pattern })
         await openDesign({ page, designId })
         for (const preset of ['front', 'back', 'left', 'threeQuarter'] as const) {
@@ -387,7 +513,7 @@ export function describeGarmentPrint({ id, name, bare = {}, seamOff = 0.45 }: Ga
         for (let turn = 0; turn < 8; turn += 1) await page.mouse.wheel(0, -240)
         await page.waitForTimeout(1_500)
         await writeFile(`${out}/${pattern}-sleeve-seam.png`, await stageShot({ page }))
-        if (when === 'before' || pattern === 'stripes') continue
+        if (when === 'before' || pattern !== 'check') continue
         // Pattern mode: the same garment, sewn from its pieces.
         await openDesign({ page, designId })
         const sewn = await page.evaluate(async () => (await import('/src/lib/editor-store.ts')).useEditorStore.getState().enablePattern())

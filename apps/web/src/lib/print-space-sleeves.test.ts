@@ -4,6 +4,7 @@ import { Matrix4, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 
 import { SLEEVES_FROM_BODY_SINCE, capTop, fitLine, hoodShifts, sleeveFromBody, sleevesFollowBody } from '../../scripts/print-space-rules.mjs'
+import { gradientAlong, gradientPanelShift, gradientPlace, printSpaceGradientBox } from './base-gradient'
 import type { PanelId } from './design-document'
 import { PRINT_SPACES } from './print-space.gen'
 import { panelPrintSpace } from './print-space'
@@ -111,6 +112,8 @@ const SHIPPED_TABLES: Record<string, string> = {
   '/models/tee-real-v5.glb': '73d359352f6db46a',
   '/models/tee-real-v6.glb': '30e068968808efc6',
   '/models/tee-real-v7.glb': 'a08e46e3e542d4e6',
+  // The T-shirt @8 (21 Dec), its sleeves phased from the body.
+  '/models/tee-real-v8.glb': 'bb25ebb73f797bce',
   '/models/hoodie.glb': '624c7f636012f0ae',
   '/models/mixed.glb': '3fced4ba6d5161eb',
   '/models/slip.glb': '8334d7a8ccf628f0',
@@ -203,7 +206,10 @@ describe('sleeves phased from the body (zip jacket @2)', () => {
     for (const [templateId, version] of Object.entries(SLEEVES_FROM_BODY_SINCE)) {
       expect(sleevesFollowBody({ templateId, version: version - 1 }), templateId).toBe(false)
     }
-    for (const templateId of ['tee-crew-short', 'bomber', 'trucker']) {
+    // The T-shirt from @8 on (client, 21 Dec); @4 to @7 keep their own-middle sleeves.
+    expect(sleevesFollowBody({ templateId: 'tee-crew-short', version: 8 })).toBe(true)
+    for (const version of [1, 2, 3, 4, 5, 6, 7]) expect(sleevesFollowBody({ templateId: 'tee-crew-short', version }), `tee @${version}`).toBe(false)
+    for (const templateId of ['crop', 'bomber', 'trucker']) {
       expect(sleevesFollowBody({ templateId, version: 99 }), templateId).toBe(false)
     }
   })
@@ -248,6 +254,8 @@ describe('sleeves phased from the body (zip jacket @2)', () => {
   }, 30_000)
 
   // A sleeve's rows run square to the arm, so where it hangs forward or out they leave the body's, most at the underarm.
+  // A T-shirt's armhole is short: 2 cm bins, front and back, give it 14 a sleeve, where the long-sleeved garments have over 20.
+  const BINS: Record<string, number> = { 'tee-crew-short': 12 }
   const OTHERS = Object.entries(SLEEVES_FROM_BODY_SINCE).filter(([id]) => id !== 'coat')
 
   test.each(OTHERS)('on the %s @%i each sleeve meets the body at the top of the shoulder, and drifts no more than 4.5 cm by the underarm', async (id, version) => {
@@ -258,10 +266,33 @@ describe('sleeves phased from the body (zip jacket @2)', () => {
     }
     const [now, before] = [await seamOffsets({ id, version }), await seamOffsets({ id, version: version - 1 })]
     for (const sleeve of ['left', 'right']) {
-      expect(now[sleeve]!.length, sleeve).toBeGreaterThan(20)
+      expect(now[sleeve]!.length, sleeve).toBeGreaterThan(BINS[id] ?? 20)
       expect(Math.max(...now[sleeve]!), sleeve).toBeLessThan(0.045)
       // The version before measured each sleeve from its own middle: further out, or (the suit) by luck within 1.5 cm too.
       expect(Math.max(...now[sleeve]!), sleeve).toBeLessThan(Math.max(0.015, ...before[sleeve]!))
+    }
+  }, 30_000)
+
+  test('a two-colour blend on the T-shirt @8 takes each sleeve where it is measured, and at the top of each shoulder its colour is the body\'s', async () => {
+    const table = (version: number) => {
+      const resolved = resolveTemplate({ id: 'tee-crew-short', version })
+      if (!resolved.ok) throw new Error(`tee @${version}`)
+      return PRINT_SPACES[resolved.manifest.geometry.file]!
+    }
+    const [seven, eight] = [table(7), table(8)]
+    const box = printSpaceGradientBox({ table: eight })
+    for (const panel of ['left', 'right']) {
+      // @7's sleeves are measured from their own middles, so the blend hangs them from an estimate; @8's need none.
+      expect(gradientPanelShift({ table: seven, panel, box: printSpaceGradientBox({ table: seven }) }), panel).not.toEqual({ dy: 0, x: null })
+      expect(gradientPanelShift({ table: eight, panel, box }), panel).toEqual({ dy: 0, x: null })
+    }
+    const match = await shoulderMatch({ id: 'tee-crew-short', version: 8 })
+    for (const [sleeve, { sleeve: at, body }] of Object.entries(match)) {
+      for (const direction of ['down', 'right'] as const) {
+        const share = (panel: string, [x, y]: readonly [number, number]) => gradientAlong({ direction, ...gradientPlace({ table: eight, panel, box, x, y }) })
+        // Within 2% of the blend from one end to the other: a centimetre and a half on a garment 70 cm long.
+        expect(Math.abs(share(sleeve, at) - share('front', body)), `${sleeve} ${direction}`).toBeLessThan(0.02)
+      }
     }
   }, 30_000)
 
