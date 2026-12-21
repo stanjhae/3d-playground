@@ -82,6 +82,7 @@ import {
   type TeeEngine,
   basePatternCommand,
   baseStyleCommand,
+  blendPointsCommand,
   createTeeEngine,
   limitMessage,
   loadTeeEngine,
@@ -99,6 +100,7 @@ import { newColourwayCloth } from './colourway-cloth'
 import { cleanColourwayName, nextColourwayName } from './colourways'
 import { type ImportNote, toColor, wrapAngle } from './legacy-import'
 import {
+  type CanonicalBlendPoint,
   type CanonicalColourway,
   type Color,
   type CanonicalDocument,
@@ -490,6 +492,12 @@ type EditorState = {
     direction?: GradientDirection
     midpoint?: number
   }) => void
+  /**
+   * Colour blend areas (21 Dec): the blend's points after one change (a
+   * point added, moved, recoloured or removed). One undo step; false when
+   * refused or nothing changed.
+   */
+  setBlendPoints: ({ points }: { points: CanonicalBlendPoint[] }) => boolean
   setBaseFinish: ({ finishId }: { finishId: BaseFinishId }) => void
   setSurface: ({ surface }: { surface: SurfaceChoice }) => void
   setOutlineOnly: ({ outlineOnly }: { outlineOnly: boolean }) => void
@@ -2664,6 +2672,28 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       tee = step.engine
       return syncFromStack()
     })
+  },
+  setBlendPoints: ({ points }) => {
+    if (!teeActive()) {
+      return false
+    }
+
+    const command = blendPointsCommand({ document: tee.stack.document, points })
+
+    if (!command) {
+      return false
+    }
+
+    const step = runTeeCommand({ engine: tee, command })
+
+    if (step.refusal) {
+      set(syncFromStack({ extra: { limitNotice: step.refusal } }))
+      return false
+    }
+
+    tee = step.engine
+    set(syncFromStack())
+    return true
   },
   setBaseFinish: ({ finishId }) => {
     set((state) => {

@@ -59,6 +59,8 @@ export const HOUSE_COPY = {
   surfaceHint: 'The cloth’s surface texture — jersey knit, twill, rib or quilting. It changes how the cloth looks and feels, not its colour.',
   solid: 'Solid',
   gradient: 'Gradient',
+  // Colour blend areas (21 Dec): not "Colour versions for voters" (Publish), which are whole alternatives.
+  blend: 'Colour areas',
   avatar: 'Avatar',
   measurements: 'Fit',
   height: 'Height',

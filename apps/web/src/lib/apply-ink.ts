@@ -373,20 +373,22 @@ export function bindInkMap({
           printUv
             ? `#include <common>
 attribute vec2 inkUv;
-varying vec2 vInkUv;`
+attribute vec4 ${BASE_TINT_ATTRIBUTE};
+varying vec2 vInkUv;
+varying vec4 vBaseTint;`
             : `#include <common>
 varying vec2 vInkUv;`,
         )
         shader.vertexShader = shader.vertexShader.replace(
           '#include <uv_vertex>',
           `#include <uv_vertex>
-vInkUv = ${printUv ? 'inkUv' : 'uv'};`,
+vInkUv = ${printUv ? 'inkUv' : 'uv'};${printUv ? `\nvBaseTint = ${BASE_TINT_ATTRIBUTE};` : ''}`,
         )
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <common>',
           `#include <common>
 uniform sampler2D inkMap;
-varying vec2 vInkUv;`,
+varying vec2 vInkUv;${printUv ? '\nvarying vec4 vBaseTint;' : ''}`,
         )
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <map_fragment>',
@@ -397,6 +399,11 @@ if (vInkUv.x >= 0.0 && vInkUv.y >= 0.0) {
   ${INK_SIDE}
   ${INK_OVER}
   ${INK_BODY}
+} else if (vBaseTint.w > ${BASE_TINT_ON.toFixed(1)} - 0.5) {
+  // Unprinted trim (a rib, a cuff) following a gradient or blend base: \`tintUnprinted\`.
+  vec4 inkTexel = vec4(vBaseTint.rgb, 1.0);
+  ${INK_SIDE}
+  ${INK_OVER}
 }
 ${ALBEDO_HOLD}`
             : `#include <map_fragment>
@@ -418,4 +425,185 @@ ${ALBEDO_HOLD}`,
   }
 
   return meshes
+}
+
+/**
+ * The vertex attribute that colours unprinted trim (the tee's neck rib, a
+ * cuff or hem band built without print UVs) with a gradient or blend base:
+ * linear RGB and, in w, `BASE_TINT_ON` where it applies. A mesh without it
+ * reads WebGL's default (0, 0, 0, 1) and keeps the cloth colour.
+ */
+export const BASE_TINT_ATTRIBUTE = 'baseTint'
+export const BASE_TINT_ON = 2
+
+/** A base colour at a print UV, as 0–255 sRGB, or null where none is drawn. */
+export type BaseColorAt = (u: number, v: number) => readonly [number, number, number] | null
+
+/** For each corner, the print UV of the nearest printed corner of any of the garment's meshes; −1 where it is printed itself or none is found. */
+const nearestPrinted = new WeakMap<Mesh, { key: string; uv: Float32Array }>()
+
+function linear(channel: number) {
+  const c = channel / 255
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+/**
+ * Unprinted trim follows a gradient or blend base (client, 21 Dec: the
+ * tee's neck rib stayed the cloth colour, a white ring on a dark top). Each
+ * corner the print never reaches takes the base's colour at the nearest
+ * printed corner of the garment (`colorAt`, the base alone, never prints
+ * or text, so a mark at the neckline never runs onto the rib), carried in
+ * `BASE_TINT_ATTRIBUTE`. With `colorAt` null (a solid or repeating
+ * pattern base) the trim keeps the cloth colour, as before.
+ */
+export function tintUnprinted({ meshes, colorAt }: { meshes: readonly Mesh[]; colorAt: BaseColorAt | null }) {
+  const printed = meshes.filter((mesh) => mesh.geometry?.getAttribute?.('inkUv') && mesh.geometry.getAttribute('position'))
+
+  if (printed.length === 0) {
+    return
+  }
+
+  const key = printed.map((mesh) => `${mesh.geometry.uuid}:${(mesh.geometry.getAttribute('position') as BufferAttribute).version}`).join()
+
+  if (colorAt && printed.some((mesh) => nearestPrinted.get(mesh)?.key !== key)) {
+    matchNearest({ meshes: printed, key })
+  }
+
+  for (const mesh of printed) {
+    const geometry = mesh.geometry
+    const count = geometry.getAttribute('position').count
+    let attribute = geometry.getAttribute(BASE_TINT_ATTRIBUTE) as BufferAttribute | undefined
+
+    if (!colorAt) {
+      if (attribute) {
+        ;(attribute.array as Float32Array).fill(0)
+        attribute.needsUpdate = true
+      }
+      continue
+    }
+
+    if (!attribute || attribute.count !== count) {
+      attribute = new BufferAttribute(new Float32Array(count * 4), 4)
+      geometry.setAttribute(BASE_TINT_ATTRIBUTE, attribute)
+    }
+
+    const values = attribute.array as Float32Array
+    const nearest = nearestPrinted.get(mesh)?.uv
+    values.fill(0)
+
+    for (let at = 0; at < count && nearest; at += 1) {
+      const u = nearest[at * 2]!
+      const v = nearest[at * 2 + 1]!
+      const rgb = u >= 0 && v >= 0 ? colorAt(u, v) : null
+
+      if (rgb) {
+        values[at * 4] = linear(rgb[0])
+        values[at * 4 + 1] = linear(rgb[1])
+        values[at * 4 + 2] = linear(rgb[2])
+        values[at * 4 + 3] = BASE_TINT_ON
+      }
+    }
+
+    attribute.needsUpdate = true
+  }
+}
+
+/** `nearestPrinted` for every mesh, over all their printed corners in the garment's world frame. */
+function matchNearest({ meshes, key }: { meshes: readonly Mesh[]; key: string }) {
+  const world = meshes.map((mesh) => {
+    mesh.updateWorldMatrix(true, false)
+    const position = mesh.geometry.getAttribute('position')
+    const out = new Float32Array(position.count * 3)
+    const e = mesh.matrixWorld.elements
+
+    for (let at = 0; at < position.count; at += 1) {
+      const x = position.getX(at)
+      const y = position.getY(at)
+      const z = position.getZ(at)
+      out[at * 3] = e[0]! * x + e[4]! * y + e[8]! * z + e[12]!
+      out[at * 3 + 1] = e[1]! * x + e[5]! * y + e[9]! * z + e[13]!
+      out[at * 3 + 2] = e[2]! * x + e[6]! * y + e[10]! * z + e[14]!
+    }
+
+    return out
+  })
+  let span = 0
+
+  for (let axis = 0; axis < 3; axis += 1) {
+    let min = Infinity
+    let max = -Infinity
+    for (const positions of world) {
+      for (let at = axis; at < positions.length; at += 3) {
+        min = Math.min(min, positions[at]!)
+        max = Math.max(max, positions[at]!)
+      }
+    }
+    span = Math.max(span, max - min)
+  }
+
+  // Printed corners in a coarse grid (the garment's size over 48), searched ring by ring.
+  const cell = Math.max(1e-9, span / 48)
+  const grid = new Map<string, Array<[number, number]>>()
+  const cellOf = (value: number) => Math.floor(value / cell)
+  const uvs = meshes.map((mesh) => mesh.geometry.getAttribute('inkUv'))
+
+  world.forEach((positions, part) => {
+    const uv = uvs[part]!
+
+    for (let at = 0; at < positions.length / 3; at += 1) {
+      if (uv.getX(at) < 0 || uv.getY(at) < 0) {
+        continue
+      }
+
+      const id = `${cellOf(positions[at * 3]!)},${cellOf(positions[at * 3 + 1]!)},${cellOf(positions[at * 3 + 2]!)}`
+      const list = grid.get(id)
+      if (list) list.push([part, at])
+      else grid.set(id, [[part, at]])
+    }
+  })
+
+  world.forEach((positions, part) => {
+    const uv = uvs[part]!
+    const count = positions.length / 3
+    const out = new Float32Array(count * 2).fill(-1)
+
+    for (let at = 0; at < count; at += 1) {
+      if (uv.getX(at) >= 0 && uv.getY(at) >= 0) {
+        continue
+      }
+
+      const [x, y, z] = [positions[at * 3]!, positions[at * 3 + 1]!, positions[at * 3 + 2]!]
+      const [cx, cy, cz] = [cellOf(x), cellOf(y), cellOf(z)]
+      let best: [number, number] | null = null
+      let bestDistance = Infinity
+
+      for (let ring = 0; ring <= 12 && !best; ring += 1) {
+        for (let dx = -ring; dx <= ring; dx += 1) {
+          for (let dy = -ring; dy <= ring; dy += 1) {
+            for (let dz = -ring; dz <= ring; dz += 1) {
+              if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) !== ring) {
+                continue
+              }
+
+              for (const [otherPart, other] of grid.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) {
+                const p = world[otherPart]!
+                const distance = (p[other * 3]! - x) ** 2 + (p[other * 3 + 1]! - y) ** 2 + (p[other * 3 + 2]! - z) ** 2
+                if (distance < bestDistance) {
+                  best = [otherPart, other]
+                  bestDistance = distance
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (best) {
+        out[at * 2] = uvs[best[0]]!.getX(best[1])
+        out[at * 2 + 1] = uvs[best[0]]!.getY(best[1])
+      }
+    }
+
+    nearestPrinted.set(meshes[part]!, { key, uv: out })
+  })
 }

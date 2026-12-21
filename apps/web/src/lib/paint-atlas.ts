@@ -3204,3 +3204,40 @@ export function paintOverCloth({
     b: Math.round(ink.b * alpha + cloth.b * (1 - alpha)),
   }
 }
+
+/** The base's own colours, kept per base and panel layout (`baseColorSampler`). */
+const BASE_SAMPLES = new Map<string, AtlasBuffer>()
+/** How finely the base is sampled for unprinted trim: a colour per few millimetres. */
+const BASE_SAMPLE_SIZE = 256
+
+/**
+ * The colour a gradient or blend base draws at a print UV, without any
+ * print, text or graphic over it: for trim the print never reaches (the
+ * tee's neck rib, `tintUnprinted` in `apply-ink.ts`), so it follows the
+ * base, not a mark at the neckline. Null for any other base.
+ */
+export function baseColorSampler({ document }: { document: DesignDocument }): ((u: number, v: number) => readonly [number, number, number] | null) | null {
+  const fills = document.layers.filter((layer) => layer.kind === 'pattern' && layer.id.startsWith('base-fill-') && layer.gradient && layer.visible)
+
+  if (fills.length === 0) {
+    return null
+  }
+
+  const key = JSON.stringify([document.modelSrc ?? null, document.panelUv ?? null, fills])
+  let buffer = BASE_SAMPLES.get(key)
+
+  if (!buffer) {
+    buffer = rasterizeLayers({ document: { ...document, layers: fills }, width: BASE_SAMPLE_SIZE, height: BASE_SAMPLE_SIZE })
+    BASE_SAMPLES.set(key, buffer)
+
+    if (BASE_SAMPLES.size > 4) {
+      BASE_SAMPLES.delete(BASE_SAMPLES.keys().next().value!)
+    }
+  }
+
+  const sampled = buffer
+  return (u, v) => {
+    const { index } = atlasPixelForUv({ u, v, width: sampled.width, height: sampled.height })
+    return sampled.pixels[index + 3]! > 0 ? [sampled.pixels[index]!, sampled.pixels[index + 1]!, sampled.pixels[index + 2]!] : null
+  }
+}
