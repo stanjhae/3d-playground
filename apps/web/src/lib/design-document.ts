@@ -1,3 +1,4 @@
+import type { GradientDirection } from './base-gradient.ts'
 import { MOTIF_IDS } from './base-motifs.ts'
 import type { GarmentShape } from './garment-shape-params.ts'
 import type { CanonicalPattern } from './pattern/pattern-document.ts'
@@ -241,6 +242,21 @@ export type PatternLayer = {
    * `mirrorX` says the panel renders mirrored (render x = 1 − canonical x).
    */
   garmentPhase?: { frame: { x0: number; x1: number; y0: number; y1: number }; mirrorX: boolean; angle: number }
+  /**
+   * A gradient base (21 Dec, `base-gradient.ts`): the panel is filled with
+   * the blend, read from where each pixel sits on the whole garment. With a
+   * print space (`print-space.ts`) the atlas places it; else, on a template
+   * whose panels carry a `frame`, the frame and the garment's `box` (the
+   * union of every panel's frame) do; else the panel's own rectangle.
+   */
+  gradient?: {
+    colors: [string, string]
+    direction: GradientDirection
+    midpoint: number
+    frame?: { x0: number; x1: number; y0: number; y1: number }
+    box?: { x0: number; x1: number; y0: number; y1: number }
+    mirrorX?: boolean
+  }
 }
 
 export type DesignLayer =

@@ -1,6 +1,7 @@
 import { Ban, Check } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 
+import { GRADIENT_CSS_ANGLE } from '../../../lib/base-gradient'
 import { COLOUR_PATTERN_GROUPS, COLOUR_PATTERN_LABELS, type ColourPatternId } from '../../../lib/base-motifs'
 import { CANONICAL_LIMITS } from '../../../lib/canonical-document'
 import { contrastBetween } from '../../../lib/cloth-color'
@@ -154,7 +155,14 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
 
   function pick({ pattern, label }: { pattern: BasePatternId; label: string }) {
     setBasePattern({ patternId: pattern, ink })
-    announce({ message: pattern === 'solid' ? 'Pattern removed. Your cloth colour stays.' : `${label} pattern on, over your cloth colour.` })
+    announce({
+      message:
+        pattern === 'solid'
+          ? 'Pattern removed. Your cloth colour stays.'
+          : pattern === 'gradient'
+            ? 'Gradient on, from your cloth colour at the top to a second colour at the hem.'
+            : `${label} pattern on, over your cloth colour.`,
+    })
   }
 
   return (
@@ -171,15 +179,40 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
       {/* The chosen pattern's settings come before the rest of the catalogue, so a phone needn't scroll past it to change a colour. */}
       {canonical && patterned ? (
         <div ref={settings} tabIndex={-1} className="flex scroll-mt-2 flex-col gap-3 outline-none">
-          <div className="flex flex-wrap items-center gap-x-2 font-body text-sm text-flv-ink" data-testid="pattern-ground">
-            <span aria-hidden className="size-5 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: ground }} />
-            Cloth: {colourName({ color: ground })}
-            <button type="button" className={linkClass} onClick={() => openRailEntry({ id: 'cloth' })}>
-              Change in Colour &amp; fabric
-            </button>
-          </div>
+          {/* A gradient's first colour is the cloth colour, picked in its own settings. */}
+          {patterned.kind === 'gradient' ? null : (
+            <div className="flex flex-wrap items-center gap-x-2 font-body text-sm text-flv-ink" data-testid="pattern-ground">
+              <span aria-hidden className="size-5 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: ground }} />
+              Cloth: {colourName({ color: ground })}
+              <button type="button" className={linkClass} onClick={() => openRailEntry({ id: 'cloth' })}>
+                Change in Colour &amp; fabric
+              </button>
+            </div>
+          )}
           <BasePatternControls />
         </div>
+      ) : null}
+      {/* Two colours blended over the whole garment (client, 21 Dec), one at a time with the patterns. */}
+      {canonical ? (
+        <TileRow title="Two-colour blend" settings={patterned && picked === 'gradient' ? { label: 'Change its colours and direction', target: settings } : null}>
+          <PatternTile
+            id="gradient"
+            label={HOUSE_COPY.gradient}
+            selected={picked === 'gradient'}
+            onPick={() => pick({ pattern: 'gradient', label: HOUSE_COPY.gradient })}
+            picture={
+              <span
+                className="absolute inset-0"
+                style={{
+                  backgroundImage:
+                    patterned?.kind === 'gradient'
+                      ? `linear-gradient(${GRADIENT_CSS_ANGLE[patterned.direction]}, ${patterned.colors[0]}, ${patterned.colors[1]})`
+                      : `linear-gradient(180deg, ${ground}, ${ink})`,
+                }}
+              />
+            }
+          />
+        </TileRow>
       ) : null}
       {groups.map((group) => (
         <TileRow
