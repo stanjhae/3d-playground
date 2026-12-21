@@ -13,6 +13,7 @@ import { TEE_CREW_SHORT_V4 } from './tee-v4'
 import { TEE_CREW_SHORT_V5 } from './tee-v5'
 import { TEE_CREW_SHORT_V6 } from './tee-v6'
 import { TEE_CREW_SHORT_V7 } from './tee-v7'
+import { TEE_CREW_SHORT_V8 } from './tee-v8'
 import { COAT_V1 } from './coat'
 import { COAT_V2 } from './coat-v2'
 import { GOWN_V1 } from './gown'
@@ -51,7 +52,7 @@ function glbJson({ bytes }: { bytes: Uint8Array }) {
 
 const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
   { manifest: HOODIE_V2, panels: ['front', 'back', 'left', 'right', 'hood-left', 'hood-right'] },
-  { manifest: TEE_CREW_SHORT_V7, panels: ['front', 'back', 'left', 'right'] },
+  { manifest: TEE_CREW_SHORT_V8, panels: ['front', 'back', 'left', 'right'] },
   { manifest: MIXED_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: COAT_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SUIT_V2, panels: ['front', 'back', 'left', 'right'] },
@@ -458,6 +459,22 @@ describe('tee-crew-short@7: both sleeves print all round, the same on each side 
       expect(TEE_CREW_SHORT_V7.regions[panel]!.renderPanel).toBe(TEE_CREW_SHORT_V6.regions[panel]!.renderPanel)
       expect(TEE_CREW_SHORT_V7.regions[panel]!.renderMirrorX).toBe(TEE_CREW_SHORT_V6.regions[panel]!.renderMirrorX)
     }
+  })
+})
+
+describe('tee-crew-short@8: @7\'s model and print, its sleeves phased from the body (client, 21 Dec)', () => {
+  test('its GLB is @7\'s byte for byte, in a file of its own, so each keeps its own print space', async () => {
+    const [v7, v8] = await Promise.all([readBytes({ path: `public${TEE_CREW_SHORT_V7.geometry.file}` }), readBytes({ path: `public${TEE_CREW_SHORT_V8.geometry.file}` })])
+    expect(TEE_CREW_SHORT_V8.geometry.file).not.toBe(TEE_CREW_SHORT_V7.geometry.file)
+    expect(TEE_CREW_SHORT_V8.geometry.sha256).toBe(TEE_CREW_SHORT_V7.geometry.sha256)
+    expect(v8.length).toBe(v7.length)
+    expect(v8.every((byte, at) => byte === v7[at])).toBe(true)
+  })
+
+  test('every panel, its rectangle, frame and surface, is @7\'s: a mark stays where it was', () => {
+    expect(TEE_CREW_SHORT_V8.regions).toEqual(TEE_CREW_SHORT_V7.regions)
+    expect(TEE_CREW_SHORT_V8.atlas).toEqual(TEE_CREW_SHORT_V7.atlas)
+    expect(TEE_CREW_SHORT_V8.material).toEqual(TEE_CREW_SHORT_V7.material)
   })
 })
 

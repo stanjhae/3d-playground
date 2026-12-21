@@ -503,6 +503,8 @@ export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
   '/models/tee-real-v5.glb': REAL_TEE_ARM_POSE,
   '/models/tee-real-v6.glb': REAL_TEE_ARM_POSE,
   '/models/tee-real-v7.glb': REAL_TEE_ARM_POSE,
+  // The same model, its sleeves' print phased from the body (tee @8).
+  '/models/tee-real-v8.glb': REAL_TEE_ARM_POSE,
   '/models/coat.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9, longSleeve: true }),
   // The same model, its print wrapped (coat @2).
   '/models/coat-v2.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9, longSleeve: true }),

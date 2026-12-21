@@ -311,7 +311,7 @@ export function upgradeCopy({ templateId, keepsSize }: { templateId: string; kee
   if (templateId === 'tee-crew-short') {
     return {
       offer: keepsSize
-        ? 'This design is on our earlier 3D T-shirt. The new one prints right round the body and both sleeves, and sleeve marks show the right way up; your marks keep their size and place. Undo takes it back.'
+        ? 'This design is on our earlier 3D T-shirt. The new one prints right round the body and both sleeves, sleeve marks show the right way up, and a pattern on the sleeves meets the body’s at the shoulder; your marks keep their size and place. Undo takes it back.'
         : 'This design is on our earlier, simpler T-shirt. On the new 3D one your marks keep their places, but sizes can shift a little, so check each side. Undo takes it back.',
       button: 'Use the new 3D T-shirt',
       done: 'Moved onto the new 3D T-shirt. Check each side; Undo takes it back.',

@@ -446,6 +446,7 @@ describe('arms inside the sleeves (founder: the arms poked through the coat’s,
     '/models/tee-real-v5.glb': 0,
     '/models/tee-real-v6.glb': 0,
     '/models/tee-real-v7.glb': 0,
+    '/models/tee-real-v8.glb': 0,
   }
 
   test('posed, the arms sit inside the sleeves: what still shows is within each model’s measured share', async () => {

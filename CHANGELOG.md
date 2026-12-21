@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed (client, 21 Dec: the T-shirt's sleeves didn't match the body)
+- **A pattern on the T-shirt's sleeves meets the body's** at the top of each shoulder, in the same scale: new T-shirts get T-shirt @8, whose sleeves are measured from the body. Round the armhole a sleeve now reads within 2.6 cm of the body cloth it is sewn to, against about 50 cm before. A two-colour blend runs on from the body into each sleeve instead of each sleeve taking an estimated colour.
+- **Saved T-shirts keep their look** until moved: the studio offers "Use the new 3D T-shirt". Pictures: `docs/evidence/tee-sleeves-2026-12-21/`.
+
 ### Fixed (client, 19 Dec: the shorts suit's print)
 - **Stripes and fills cover the whole shorts suit:** new designs get Shorts suit @2, printed right round the jacket, the top, both sleeves and the shorts, lapels and belt loops too. Seen from all round, 97.4%, 99.3% and 99.8% of it prints, against 91.0% of the body, 73.8% of the left sleeve and 87.4% of the right (`scripts/print-coverage.mjs`). Still plain: the jacket's lining, where it hangs open and at the neck, cuffs and hem, and the buttons.
 - **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale.

@@ -44,6 +44,7 @@ const TOUCH_SPECS = [
   'smoke.spec.ts',
   'suit-print.spec.ts',
   'tailored-print.spec.ts',
+  'tee-print.spec.ts',
   'touch.spec.ts',
   'trim-pick-3d.spec.ts',
   'zip-jacket.spec.ts',

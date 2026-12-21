@@ -38,7 +38,7 @@ describe('the starter sketches', () => {
 
   test('each is read as the garment it is', () => {
     const read = Object.fromEntries(SKETCH_EXAMPLES.map((entry) => [entry.id, ok(interpretSketch({ sketch: entry.sketch }))]))
-    expect(read['boxy-tee']).toMatchObject({ family: 'top-sleeved', garmentId: 'tee', template: { id: 'tee-crew-short', version: 7 } })
+    expect(read['boxy-tee']).toMatchObject({ family: 'top-sleeved', garmentId: 'tee', template: { id: 'tee-crew-short', version: 8 } })
     expect(read['a-line-dress']).toMatchObject({ family: 'dress-sleeveless', garmentId: 'dress' })
     expect(read['sleeveless-top']).toMatchObject({ family: 'top-sleeveless', garmentId: 'vest' })
     expect(read['flared-skirt']).toMatchObject({ family: 'skirt', garmentId: 'dress' })

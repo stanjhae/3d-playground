@@ -26,8 +26,10 @@ const manifestOf = ({ id, version }: { id: string; version: number }) => {
   return resolved.manifest
 }
 // The garments that got the zip jacket's treatment after it; its own checks are in `glb-templates.test.ts` (it prints both faces).
+// The T-shirt's @8 is @7's one-layer model and print UVs with only its print space new: `glb-templates.test.ts`
+// and `print-space-sleeves.test.ts` hold it.
 const SHELLS = Object.entries(SLEEVES_FROM_BODY_SINCE)
-  .filter(([id]) => id !== 'coat')
+  .filter(([id]) => id !== 'coat' && id !== 'tee-crew-short')
   .map(([id, version]) => ({ id, V1: manifestOf({ id, version: version - 1 }), V2: manifestOf({ id, version }) }))
 
 /**
