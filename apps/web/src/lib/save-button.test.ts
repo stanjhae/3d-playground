@@ -1,26 +1,36 @@
 import { describe, expect, test } from 'vitest'
 
-import { saveButtonLabel, saveButtonMark } from '../components/editor/SaveButton'
+import { guestSaveLabel, saveButtonLabel, saveButtonMark } from '../components/editor/SaveButton'
 
-describe('Save button (client photo 1)', () => {
-  test('says Save, Saving… while a press waits, then Saved once it is saved', () => {
-    expect(saveButtonLabel({ pressed: 'idle', status: 'saved' })).toBe('Save')
-    expect(saveButtonLabel({ pressed: 'waiting', status: 'saving' })).toBe('Saving…')
+describe('Save state chip (client review, 21 Dec)', () => {
+  test('says Saved, Saving…, Offline or Not saved, the same on a phone and a desk', () => {
+    expect(saveButtonLabel({ pressed: 'idle', status: 'saved' })).toBe('Saved')
     expect(saveButtonLabel({ pressed: 'done', status: 'saved' })).toBe('Saved')
-    // A save that stopped never reads as saved.
-    expect(saveButtonLabel({ pressed: 'done', status: 'error' })).toBe('Save')
+    expect(saveButtonLabel({ pressed: 'waiting', status: 'saved' })).toBe('Saving…')
+    for (const status of ['unsaved', 'saving', 'waiting-for-images'] as const) {
+      expect(saveButtonLabel({ pressed: 'idle', status })).toBe('Saving…')
+    }
+    // Offline and a save that stopped are told apart, and never read as saved.
+    expect(saveButtonLabel({ pressed: 'done', status: 'offline' })).toBe('Offline')
+    for (const status of ['failed', 'paused', 'conflict'] as const) {
+      expect(saveButtonLabel({ pressed: 'waiting', status })).toBe('Not saved')
+    }
   })
 
-  test('on a phone, its icon says saved, saving or a problem (header overlap, 12 Dec)', () => {
+  test('its icon says saved, saving, offline or a problem', () => {
     expect(saveButtonMark({ pressed: 'idle', status: 'saved' })).toBe('saved')
-    expect(saveButtonMark({ pressed: 'done', status: 'saved' })).toBe('saved')
     expect(saveButtonMark({ pressed: 'waiting', status: 'saved' })).toBe('busy')
-    for (const status of ['unsaved', 'saving', 'waiting-for-images'] as const) {
-      expect(saveButtonMark({ pressed: 'idle', status })).toBe('busy')
-    }
-    // A problem shows even while a press waits on it.
-    for (const status of ['offline', 'failed', 'paused', 'conflict'] as const) {
+    expect(saveButtonMark({ pressed: 'idle', status: 'saving' })).toBe('busy')
+    expect(saveButtonMark({ pressed: 'waiting', status: 'offline' })).toBe('offline')
+    for (const status of ['failed', 'paused', 'conflict'] as const) {
       expect(saveButtonMark({ pressed: 'waiting', status })).toBe('problem')
     }
+  })
+
+  test('a guest draft says Saved once it is written, and Not saved if the browser refused it', () => {
+    expect(guestSaveLabel({ status: 'idle' })).toBe('Saved')
+    expect(guestSaveLabel({ status: 'saving' })).toBe('Saving…')
+    expect(guestSaveLabel({ status: 'saved' })).toBe('Saved')
+    expect(guestSaveLabel({ status: 'failed' })).toBe('Not saved')
   })
 })

@@ -13,7 +13,8 @@ import { ChevronDown, Search } from 'lucide-react'
 import { StudioExit } from '../components/editor/StudioExit'
 import { StudioHeading } from '../components/editor/StudioHeading'
 import { UndoRedo } from '../components/editor/UndoRedo'
-import { SaveButton } from '../components/editor/SaveButton'
+import { GuestSaveStatus, SaveButton } from '../components/editor/SaveButton'
+import { KeepDesignPrompt, SaveAndExitButton, SignUpDialog, openSignUp } from '../components/editor/SaveAndExit'
 import { BetaBadge } from '../components/ui/BetaBadge'
 import { DualStudio } from '../components/editor/DualStudio'
 import { PaintCanvas } from '../components/editor/PaintCanvas'
@@ -94,6 +95,7 @@ import { takeGuestAdoptFailure } from '../lib/guest-adopt'
 import { currentGuestDraft, openLandingHandoff, restoreGuestDraft } from '../lib/guest-draft'
 import { loadPublicationStatus, resetPublicationStatus } from '../lib/publication-status'
 import { loadDraft, saveDraft } from '../lib/design-draft'
+import { askToKeepGuestStorage, useGuestSave } from '../lib/guest-save'
 import { createDesign, getDesign } from '../lib/designs-api'
 import { getAssetSources, getCanonicalDocument, useCanEditShape, useEditorStore, usePatternAvailable } from '../lib/editor-store'
 import { garmentCanPaint } from '../lib/garments'
@@ -137,7 +139,7 @@ import {
   studioPhoneStageClass,
   studioPhoneToolsClass,
 } from '../lib/studio-chrome'
-import { track, trackAssumptionOnce } from '../lib/assumption-events'
+import { trackAssumptionOnce } from '../lib/assumption-events'
 import { useStudioMode } from '../lib/studio-mode'
 import { useMoodBoard } from '../lib/mood-board-shared'
 import { toolPanel } from '../components/ui/ToolBoundary'
@@ -226,6 +228,13 @@ export const Route = createFileRoute('/create')({
       })
 
       if (adopted.action === 'cloud') {
+        // Save & exit as a guest: the design is in the new account now, so on to My Studio.
+        const { takeExitAfterSignUp } = await import('../lib/guest-save')
+
+        if (takeExitAfterSignUp()) {
+          throw redirect({ to: '/studio', search: {} })
+        }
+
         throw redirect({ to: '/create', search: { cloud: adopted.designId, step: adopted.step } })
       }
 
@@ -236,6 +245,25 @@ export const Route = createFileRoute('/create')({
   },
   component: GuardedAtelier,
 })
+
+let studioOpenedThisPage = false
+
+/**
+ * True for the studio's first opening after the page was reloaded (the
+ * browser's own, or `location.reload()`): only then is the link the one the
+ * designer was already on. A garment picked later in the same page is new.
+ */
+function reloadedIntoStudio() {
+  const first = !studioOpenedThisPage
+  studioOpenedThisPage = true
+
+  try {
+    const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+    return first && navigation?.type === 'reload'
+  } catch {
+    return false
+  }
+}
 
 function GuardedAtelier() {
   if (!AUTH_REQUIRED) {
@@ -280,7 +308,6 @@ function StudioSession({ children }: { children: ReactNode }) {
 
 function AtelierHome() {
   const navigate = useNavigate()
-  const location = useLocation()
   const signedIn = useSessionStore((state) => state.status === 'signed-in')
   // The tab names the open design, so several designs in several tabs can
   // be told apart (audit, 11 Dec: every one read "Create").
@@ -638,6 +665,7 @@ function AtelierHome() {
     }
 
     draftLoad.current = 'loading'
+    const reloaded = reloadedIntoStudio()
 
     void loadDraft()
       .then((draft) => {
@@ -650,11 +678,11 @@ function AtelierHome() {
           landingHandoffApplied.current ||
           remixId ||
           cloudId ||
-          entryGarment ||
-          entryColor ||
-          entryNeck ||
-          entryHem ||
-          entrySleeve
+          // A reload is the same visit: the link's garment was applied the
+          // first time, and the draft holds everything since. Skipping it
+          // here put a blank garment over a guest's design (client review,
+          // 21 Dec: the header says "Saved on this device").
+          (!reloaded && (entryGarment || entryColor || entryNeck || entryHem || entrySleeve))
         ) {
           return
         }
@@ -671,6 +699,7 @@ function AtelierHome() {
   }, [cloudId, entryColor, entryGarment, entryHem, entryNeck, entrySleeve, remixId])
 
   useEffect(() => {
+    let guestSavedRevision: number | null = null
     const interval = window.setInterval(() => {
       const state = useEditorStore.getState()
 
@@ -683,7 +712,23 @@ function AtelierHome() {
       }
 
       // The canonical document too, so a reload opens the same garment and marks.
-      void saveDraft(currentGuestDraft())
+      // The header says Saving… only for a change, not for every rewrite of the same draft.
+      const changed = state.revision !== guestSavedRevision
+      guestSavedRevision = state.revision
+
+      if (changed) {
+        useGuestSave.setState({ status: 'saving' })
+      }
+
+      void saveDraft(currentGuestDraft()).then((payload) => {
+        if (payload === null) {
+          useGuestSave.setState({ status: 'failed' })
+        } else if (changed || useGuestSave.getState().status === 'failed') {
+          useGuestSave.setState({ status: 'saved' })
+        }
+      })
+      // Asked once a page load, so the browser does not clear the draft to free space.
+      void askToKeepGuestStorage()
     }, 800)
 
     return () => {
@@ -878,7 +923,10 @@ function AtelierHome() {
         <div ref={headerRef} className={studioHeaderClass()} data-studio-part="header">
           <div className={studioBarStartClass()}>
             <StudioHeading />
-            <StudioExit />
+            {/* On a phone Save & exit is the way out (client review, 21 Dec): the row has room for one. */}
+            <span className="contents max-sm:hidden">
+              <StudioExit />
+            </span>
             {/* On a phone the Garment panel says it instead: the row has no room (header overlap, 12 Dec). */}
             <BetaBadge className="max-sm:hidden" />
             {cloudStatus === 'loaded' ? <CloudTitle compact /> : null}
@@ -886,16 +934,7 @@ function AtelierHome() {
             {/* A visible Save beside the state (client photo 1, 11 Dec); it still saves by itself. */}
             {cloudStatus === 'loaded' ? <SaveButton /> : null}
             {/* A guest's work is kept too, and they should know where (audit, 11 Dec). */}
-            {AUTH_REQUIRED && !signedIn && !cloudId && !blank ? (
-              <p
-                role="status"
-                data-testid="guest-save-status"
-                data-tip="Your design is kept in this browser. Sign in to save it to your account."
-                className="min-w-0 truncate font-body text-xs leading-tight text-flv-muted max-sm:min-w-16"
-              >
-                Kept on this device<span className="max-sm:hidden"> · sign in to save it</span>
-              </p>
-            ) : null}
+            {AUTH_REQUIRED && !signedIn && !cloudId && !blank ? <GuestSaveStatus /> : null}
             {cloudStatus === 'loading' ? (
               <p className="font-body text-sm text-flv-muted">Opening your design…</p>
             ) : null}
@@ -920,6 +959,8 @@ function AtelierHome() {
                 {/* Colourways, when the design has any: the views switch between them. Phones have them on the camera bar. */}
                 {lgUp ? <ColourwaySwitch /> : null}
                 <UndoRedo />
+                {/* Beside Publish at every step (client review, 21 Dec). */}
+                {cloudStatus === 'loading' ? null : <SaveAndExitButton />}
                 {showsShareRail({ step: createStep }) ? null : (
                   <Button
                     className="px-3! sm:px-4!"
@@ -1216,16 +1257,11 @@ function AtelierHome() {
                   <h2 className={panelTitleClass()}>Publish</h2>
                   <ToolIntro tool="publish" />
                   <p className="font-body text-sm text-flv-ink">
-                    Sign in to publish this design and collect votes. It saves to your account as you work.
+                    Sign up to publish this design and collect votes. It saves to your account as you work.
                   </p>
-                  <Link
-                    to="/sign-in"
-                    search={{ returnTo: location.href }}
-                    className={buttonClass({ wide: true })}
-                    onClick={() => void track({ name: 'sign_in_prompted', properties: { source: 'publish' } })}
-                  >
-                    Sign in to publish
-                  </Link>
+                  <button type="button" className={buttonClass({ wide: true })} onClick={() => openSignUp({ reason: 'publish' })}>
+                    Sign up to publish
+                  </button>
                   <p className="font-body text-xs text-flv-muted">
                     No password: we email you a code. Your design comes with you.
                   </p>
@@ -1291,6 +1327,9 @@ function AtelierHome() {
         </DualStudio>
       )}
       <StudioAnnouncer />
+      {/* Sign-up when it is worth something, never on arrival (client review, 21 Dec). */}
+      {AUTH_REQUIRED && !signedIn ? <SignUpDialog /> : null}
+      {AUTH_REQUIRED && !signedIn && !cloudId && mode === 'design' ? <KeepDesignPrompt /> : null}
       {mode === 'design' ? <CommandPalette /> : null}
       {mode === 'design' ? <StudioFileDrop /> : null}
     </section>

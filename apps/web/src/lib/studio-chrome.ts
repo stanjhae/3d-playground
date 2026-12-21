@@ -102,10 +102,10 @@ export function studioSectionClass({ drawInFlow = false }: { drawInFlow?: boolea
  * pass), so the header never grows or reflows when a save starts or ends.
  */
 export function saveIndicatorClass() {
-  // On a phone it is said, not shown (header overlap, 12 Dec): the Save
-  // button beside it shows the state as an icon, so Save, Undo, Redo and
-  // Publish fit one row at 360 px.
-  return 'flex h-9 w-[11rem] max-w-full shrink-0 items-center gap-1 overflow-hidden font-body text-xs max-sm:sr-only'
+  // Said, not shown, on every screen (client review, 21 Dec): the save
+  // chip beside it shows the state the same way on a phone and a desk, and
+  // retries a stopped save. This keeps the time and who can see it for a reader.
+  return 'sr-only'
 }
 
 /**

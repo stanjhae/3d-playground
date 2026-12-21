@@ -315,7 +315,9 @@ test('"Retry" saves straight away after a failed save, ahead of the retry wait',
   await drawStroke({ page, panel: 'Front' })
   await statusShows({ page, text: RETRYING })
   await expect.poll(() => gate.sent.length).toBe(1)
-  const button = page.getByRole('status').getByRole('button', { name: 'Retry' })
+  // The save chip retries a stopped save (client review, 21 Dec: the same chip on every screen).
+  const button = page.locator('[data-save-button]')
+  await expect(button).toHaveAccessibleName(/Retry$/)
   const clicked = Date.now()
   await button.click()
   await expect.poll(() => gate.sent.length).toBe(2)
