@@ -331,7 +331,7 @@ describe('reader R2', () => {
       { id: 'img', kind: 'image', visible: true, opacity: 1, assetId: ASSET, aspect: 1.5, x: 0.5, y: 0.5, scale: 0.4, rotation: 0.3 },
       { id: 'word', kind: 'text', visible: true, opacity: 1, x: 0.5, y: 0.3, scale: 0.1, rotation: 0, content: 'FLP', face: 'sans', color: '#1a1c22' },
     ]
-    const hoodie = createEmptyCanonicalDocument({ templateId: 'hoodie' })
+    const hoodie = createEmptyCanonicalDocument({ templateId: 'hoodie', version: 1 })
     hoodie.base = { kind: 'check', colors: ['#f3efe6', '#9c4a2b'], period: 0.1 }
 
     expect(await hashCanonicalDocument({ document: plain })).toBe('sha256:11166646439a98a72b7c9a1e3e75a986f28acb444fb3f83b27df66439e9ef74f')

@@ -28,6 +28,7 @@ export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
   'tee-crew-short@6': 'matches',
   'tee-crew-short@7': 'matches',
   'hoodie@1': 'simplified',
+  'hoodie@2': 'simplified',
   'coat@1': 'simplified',
   // A zip jacket's own pieces (19 Dec), cut to the model's length and girth, but without the model's
   // hardware: its zip, drawcords and pockets go when the cloth replaces it, so the switch says so.
