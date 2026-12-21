@@ -152,6 +152,8 @@ const MATCHED = [
   ['trousers', 0.97],
   ['trucker', 0.97],
   ['coat', 0.9],
+  // @2, wrapped: its outer side seams meet. Each leg is lined up by its outer seam, so a check breaks along the inner leg.
+  ['tailored', 0.86],
   ['gown', 0.9],
   ['slip', 0.9],
   ['overall', 0.9],

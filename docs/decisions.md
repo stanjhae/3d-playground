@@ -2,6 +2,14 @@
 
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
+## 20 Dec 2026: Trouser suit @2 prints the outside of its cloth; its lining stays plain
+
+**Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
+
+- **A new version:** `tailored@1` keeps its model, print space and pattern; `atlas-goldens.test.ts` and `e2e/tailored-print.spec.ts` pin how it draws.
+- **Only the outside prints** (`outerSheet`): a print on the lining would show the outside's art mirrored through the openings. Plain, then: the linings at the neck, the cuffs, the hems and the jacket's front edge, and the buttons.
+- **Each leg is lined up by its outer side seam** (`LEGS_SINCE`), so a check can break along the inner leg.
+- **Pattern mode** has a recipe of its own: a hip-length jacket over trousers, without the waistcoat, shirt and tie. `@1`'s is one long coat; the switch says the pieces are simpler.
 
 ## 20 Dec 2026: figures wear Pattern designs by default, ready garments keep their own size, and the fit is said in words
 

@@ -13,22 +13,31 @@
 // - A triangle is visible cloth when someone outside the garment can see
 //   it: from one of 48 directions round it (every 30°, from 15° below to
 //   40° above), facing it, a ray from it toward the viewer leaves the
-//   garment without hitting it. The inner face of a two-layer shell and the
-//   lining don't count; hardware (zip, pullers) isn't cloth.
+//   garment without hitting it. Hardware (zip, pullers) isn't cloth.
+// - Cloth with thickness has an outer and an inner sheet, and the inner one,
+//   the lining, shows in a neck or a hood. Of each piece's two sheets, the
+//   one that bulges away from the piece's middle is its outside; `outside(area)` leaves linings out, and
+//   `lining` is how much of the lining that shows prints.
 // - It prints when its print UVs (`TEXCOORD_1`) aren't the unprinted −1.
 //
-// Shares are by area. `glb-templates.test.ts` asserts the coat's.
+// - `seen` is what a camera sees: of the points of cloth in front of 16
+//   cameras round the garment (a ray every 5 mm), how many show print. A
+//   lining that shows (a neck, a cuff's mouth) counts as bare, so it stops
+//   a little short of 100%.
+//
+// The other shares are by area. `glb-templates.test.ts` asserts the coat's.
+import { fileURLToPath } from 'node:url'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import draco3d from 'draco3dgltf'
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
-import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh'
+import { BufferAttribute, BufferGeometry, DoubleSide, Raycaster, Vector3 } from 'three'
+import { computeBoundsTree } from 'three-mesh-bvh'
 
+import { facingOut, isOpen, sheetsOf } from './cloth-sheets.mjs'
 import { resolveTemplate } from '../src/lib/template-manifest.ts'
 
 BufferGeometry.prototype.computeBoundsTree = computeBoundsTree
-Mesh.prototype.raycast = acceleratedRaycast
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() })
 
@@ -83,7 +92,8 @@ function picks({ pick, centroid, pieceCentroids }) {
   return true
 }
 
-async function measure({ key }) {
+/** `quick` measures only what cameras see (`seen`), for the test that keeps it up (`printed-all-round.test.ts`). */
+export async function measure({ key, quick = false, by = null }) {
   const [templateId, version] = key.split('@')
   const resolved = resolveTemplate({ id: templateId, version: Number(version) })
   // A version being built may not be registered yet: its pieces file names its GLB.
@@ -110,11 +120,13 @@ async function measure({ key }) {
   // Every cloth triangle in world space, with its part (or none) and whether it prints.
   const triangles = []
   const allPositions = []
+  /** Which cloth triangle each of the model's triangles is. */
+  const clothAt = []
   for (const node of document.getRoot().listNodes()) {
     const mesh = node.getMesh()
     if (!mesh) continue
     const m = node.getWorldMatrix()
-    const cloth = node.getName().startsWith('body')
+    const cloth = !node.getName().startsWith('hardware')
     for (const primitive of mesh.listPrimitives()) {
       const position = primitive.getAttribute('POSITION')
       const uv = primitive.getAttribute('TEXCOORD_1')
@@ -127,6 +139,7 @@ async function measure({ key }) {
       }
       for (let at = 0; at < indices.length; at += 1) allPositions.push(world[indices[at] * 3], world[indices[at] * 3 + 1], world[indices[at] * 3 + 2])
       if (!cloth) continue
+      const first = allPositions.length / 9 - indices.length / 3
 
       const pieces = piecesOf({ positions: world, indices })
       const sums = new Map()
@@ -147,14 +160,37 @@ async function measure({ key }) {
         partOfPiece.set(id, part?.name ?? null)
       }
 
+      const lining = new Set()
+      for (const [piece, sheets] of sheetsOf({ name: node.getName(), primitive, world, pieces })) {
+        const middle = centroids.get(piece)
+        const away = (at) => at.map((value, k) => value - middle[k])
+        // Cloth with no thickness has no lining of its own.
+        if (sheets.length === 1 && isOpen(sheets[0])) continue
+        if (sheets.length === 1) {
+          // Both its sides share their fabric UVs: told apart by the way they face.
+          const facing = facingOut({ primitive, world, pieces, keep: (other) => other === piece, outward: away })
+          for (const { triangle } of sheets[0].triangles) if (!facing[triangle]) lining.add(triangle)
+          continue
+        }
+        const bulges = sheets.map((sheet) => sheet.triangles.reduce((sum, { mid, normal: n, area }) => sum + area * away(mid).reduce((dot, value, k) => dot + value * n[k], 0), 0))
+        // Of two sheets, the one that bulges less; of several sewn together (a sleeve and its cuff), each that faces in.
+        const least = Math.min(...bulges)
+        sheets.forEach((sheet, index) => {
+          if (sheets.length === 2 ? bulges[index] !== least : bulges[index] >= 0) return
+          for (const { triangle } of sheet.triangles) lining.add(triangle)
+        })
+      }
+
       for (let triangle = 0; triangle < pieces.length; triangle += 1) {
         const corners = [0, 1, 2].map((corner) => new Vector3().fromArray(world, indices[triangle * 3 + corner] * 3))
         const normal = new Vector3().subVectors(corners[1], corners[0]).cross(new Vector3().subVectors(corners[2], corners[0]))
         const area = normal.length() / 2
         if (area === 0) continue
+        clothAt[first + triangle] = triangles.length
         triangles.push({
           part: partOfPiece.get(pieces[triangle]),
           node: node.getName(),
+          lining: lining.has(triangle),
           centre: new Vector3().add(corners[0]).add(corners[1]).add(corners[2]).divideScalar(3),
           normal: normal.normalize(),
           area,
@@ -168,9 +204,7 @@ async function measure({ key }) {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(allPositions), 3))
   geometry.computeBoundsTree()
-  const target = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }))
   const raycaster = new Raycaster()
-  raycaster.firstHitOnly = true
   // Cameras all round, from a little below to well above: the studio's views and its orbit.
   const cameras = []
   for (const elevation of [-15, 0, 20, 40]) {
@@ -188,20 +222,44 @@ async function measure({ key }) {
       .sort((a, b) => b.facing - a.facing)
       .some(({ direction }) => {
         raycaster.set(origin.copy(centre).addScaledVector(direction, 2e-4), direction)
-        return raycaster.intersectObject(target).length === 0
+        return !geometry.boundsTree.raycastFirst(raycaster.ray, DoubleSide)
       })
+
+  const nameOf = ({ part, node, centre }) => (part ?? 'other cloth') + (by === 'node' ? ` ${node}` : by === 'band' ? ` y${(Math.floor(centre.y * 20) / 20).toFixed(2)}` : '')
+  const seen = {}
+  geometry.computeBoundingSphere()
+  const { center: middle, radius } = geometry.boundingSphere
+  for (const camera of cameras.filter(({ y }, index) => index % 12 % 3 !== 1 && y > -0.01 && y < 0.4)) {
+    const right = new Vector3(camera.z, 0, -camera.x).normalize()
+    const up = new Vector3().crossVectors(camera, right)
+    for (let across = -radius; across < radius; across += 0.005) {
+      for (let high = -radius; high < radius; high += 0.005) {
+        raycaster.set(origin.copy(middle).addScaledVector(camera, 2 * radius).addScaledVector(right, across).addScaledVector(up, high), new Vector3().copy(camera).negate())
+        const hit = geometry.boundsTree.raycastFirst(raycaster.ray, DoubleSide)
+        const triangle = hit && triangles[clothAt[geometry.index.array[hit.faceIndex * 3] / 3]]
+        if (!triangle) continue
+        const entry = (seen[nameOf(triangle)] ??= { points: 0, printed: 0 })
+        entry.points += 1
+        // The shader prints front faces only.
+        if (triangle.printed && triangle.normal.dot(camera) > 0) entry.printed += 1
+      }
+    }
+  }
 
   const out = {}
   for (const { part, area, printed, ...rest } of triangles) {
-    const name = (part ?? 'other cloth') + (by === 'node' ? ` ${rest.node}` : by === 'band' ? ` y${(Math.floor(rest.centre.y * 20) / 20).toFixed(2)}` : '')
-    const entry = (out[name] ??= { triangles: 0, visible: 0, area: 0, visibleArea: 0, printedArea: 0, printedVisibleArea: 0, printedTriangles: 0, printedVisible: 0 })
+    const name = nameOf({ part, ...rest })
+    const entry = (out[name] ??= { triangles: 0, visible: 0, area: 0, visibleArea: 0, printedArea: 0, printedVisibleArea: 0, printedTriangles: 0, printedVisible: 0, outsideArea: 0, printedOutsideArea: 0, liningArea: 0, printedLiningArea: 0 })
     entry.triangles += 1
     entry.area += area
     if (printed) {
       entry.printedTriangles += 1
       entry.printedArea += area
     }
-    if (escapes(rest)) {
+    if (!quick && escapes(rest)) {
+      const side = rest.lining ? 'lining' : 'outside'
+      entry[`${side}Area`] += area
+      if (printed) entry[side === 'lining' ? 'printedLiningArea' : 'printedOutsideArea'] += area
       entry.visible += 1
       entry.visibleArea += area
       if (printed) {
@@ -215,11 +273,17 @@ async function measure({ key }) {
     Object.entries(out).map(([name, entry]) => [
       name,
       {
+        /** Of the points of cloth cameras round it see: what a customer sees. */
+        seen: seen[name] ? seen[name].printed / seen[name].points : 1,
         triangles: entry.triangles,
         visibleTriangles: entry.visible,
         /** Of all its cloth, by area. */
         printed: entry.printedArea / entry.area,
-        /** Of its visible cloth, by area: the number that matters. */
+        /** Of the visible cloth that isn't lining, by area: the number that matters. */
+        printedOutside: entry.outsideArea ? entry.printedOutsideArea / entry.outsideArea : 1,
+        /** Of the lining that shows, by area. */
+        printedLining: entry.liningArea ? entry.printedLiningArea / entry.liningArea : 0,
+        /** Of its visible cloth, linings too, by area. */
         printedVisible: entry.visibleArea ? entry.printedVisibleArea / entry.visibleArea : 1,
         /** Of its visible triangles, by count. */
         printedVisibleTriangles: entry.visible ? entry.printedVisible / entry.visible : 1,
@@ -228,21 +292,23 @@ async function measure({ key }) {
   )
 }
 
-const json = process.argv.includes('--json')
-const by = process.argv.find((arg) => arg.startsWith('--by='))?.slice(5) ?? null
-const keys = process.argv.slice(2).filter((arg) => !arg.startsWith('--'))
-const results = {}
-for (const key of keys.length ? keys : ['coat@1']) results[key] = await measure({ key })
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const json = process.argv.includes('--json')
+  const by = process.argv.find((arg) => arg.startsWith('--by='))?.slice(5) ?? null
+  const keys = process.argv.slice(2).filter((arg) => !arg.startsWith('--'))
+  const results = {}
+  for (const key of keys.length ? keys : ['coat@1']) results[key] = await measure({ key, by })
 
-if (json) {
-  console.log(JSON.stringify(results, null, 2))
-} else {
-  const pct = (value) => `${(value * 100).toFixed(1)}%`.padStart(7)
-  for (const [key, parts] of Object.entries(results)) {
-    console.log(`${key}`)
-    console.log(`  ${'part'.padEnd(16)} ${'tris'.padStart(7)} ${'visible'.padStart(7)}  printed: all  visible(area)  visible(tris)`)
-    for (const [name, entry] of Object.entries(parts)) {
-      console.log(`  ${name.padEnd(16)} ${String(entry.triangles).padStart(7)} ${String(entry.visibleTriangles).padStart(7)}  ${pct(entry.printed)}      ${pct(entry.printedVisible)}        ${pct(entry.printedVisibleTriangles)}`)
+  if (json) {
+    console.log(JSON.stringify(results, null, 2))
+  } else {
+    const pct = (value) => `${(value * 100).toFixed(1)}%`.padStart(7)
+    for (const [key, parts] of Object.entries(results)) {
+      console.log(`${key}`)
+      console.log(`  ${'part'.padEnd(16)} ${'tris'.padStart(7)} ${'visible'.padStart(7)}     seen  printed: all  outside(area)   lining  visible(area)  visible(tris)`)
+      for (const [name, entry] of Object.entries(parts)) {
+        console.log(`  ${name.padEnd(16)} ${String(entry.triangles).padStart(7)} ${String(entry.visibleTriangles).padStart(7)}  ${pct(entry.seen)}  ${pct(entry.printed)}      ${pct(entry.printedOutside)}  ${pct(entry.printedLining)}        ${pct(entry.printedVisible)}        ${pct(entry.printedVisibleTriangles)}`)
+      }
     }
   }
 }

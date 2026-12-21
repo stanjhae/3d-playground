@@ -506,6 +506,8 @@ export const MODEL_ARM_POSE: Readonly<Record<string, ArmPose>> = Object.freeze({
   // The same model, its print wrapped (coat @2).
   '/models/coat-v2.glb': Object.freeze({ drop: 0.103, swing: 0.13, out: -0.03, forward: -0.034, girth: 0.9, longSleeve: true }),
   '/models/tailored.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95, longSleeve: true }),
+  // The same model, its print wrapped (tailored @2).
+  '/models/tailored-v2.glb': Object.freeze({ drop: 0.052, swing: 0.118, out: -0.005, forward: -0.041, girth: 0.95, longSleeve: true }),
   '/models/mixed.glb': Object.freeze({ drop: 0.027, swing: 0.044, out: -0.02, forward: -0.031, girth: 0.8, longSleeve: true }),
   '/models/hoodie.glb': Object.freeze({ drop: 0.128, swing: 0.136, out: 0, forward: 0.01, girth: 1, longSleeve: true }),
   // The bomber, from a download: its sleeves bent down at import (scripts/prepare-sourced-garment.mjs), cut slim.
@@ -539,6 +541,7 @@ export function modelArmPose({ modelSrc }: { modelSrc?: string | null }): ArmPos
  */
 export const MODEL_LEG_POSE: Readonly<Record<string, LegPose>> = Object.freeze({
   '/models/tailored.glb': Object.freeze({ spread: 0.035, girth: 0.95, crotch: 0.825 }),
+  '/models/tailored-v2.glb': Object.freeze({ spread: 0.035, girth: 0.95, crotch: 0.825 }),
 })
 
 /** Models cut close through the bodice with their fullness in the skirt: worn loose, they widen slowly down to it (`wearTrueSize`). */

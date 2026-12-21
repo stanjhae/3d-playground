@@ -32,7 +32,7 @@ import draco3d from 'draco3dgltf'
 import { Matrix4, Vector3 } from 'three'
 
 import { TEMPLATE_IDS, resolveTemplate } from '../src/lib/template-manifest.ts'
-import { capTop, fitLine, sleeveFromBody, sleevesFollowBody } from './print-space-rules.mjs'
+import { capTop, hasLegs, fitLine, hoodShifts, sleeveFromBody, sleevesFollowBody } from './print-space-rules.mjs'
 
 const OUT = 'src/lib/print-space.gen.ts'
 // The models' hashes, for the test that each table is current; kept out of
@@ -107,6 +107,9 @@ function panelOf({ regions, u, v }) {
   const slack = 0.002
   return regions.find(({ uv }) => u >= uv.u0 - slack && u <= uv.u1 + slack && v >= uv.v0 - slack && v <= uv.v1 + slack) ?? null
 }
+
+/** How far out, of the outermost seam near a band, a seam still counts as the body's side. */
+const SIDE_SEAM = 0.7
 
 /** Union-find over UV-welded corners: each panel's islands (its pieces as laid out). */
 function islandsOf({ triangles }) {
@@ -296,6 +299,24 @@ function buildSpace({ manifest, triangles }) {
     }
   }
 
+  // Two legs meet front to back along their inner sides too, near the
+  // centre: only the outermost seam round a height is the body's side.
+  const legs = hasLegs({ templateId: manifest.id, version: manifest.version })
+  if (legs) {
+    const near = (values, band) => Math.max(...values.slice(Math.max(0, band - 3), band + 4))
+    for (const bands of anchors.values()) {
+      for (const side of ['left', 'right']) {
+        const most = bands.map((entry) => Math.max(0, ...entry[side].map(([, target]) => Math.abs(target))))
+        bands.forEach((entry, band) => {
+          const outermost = near(most, band) * SIDE_SEAM
+          entry[side] = entry[side].filter(([, target]) => Math.abs(target) >= outermost)
+          const upright = side === 'left' ? 'sideLeft' : 'sideRight'
+          entry[upright] = entry[upright].filter((target) => Math.abs(target) >= outermost)
+        })
+      }
+    }
+  }
+
   const round = (value, places) => Math.round(value * 10 ** places) / 10 ** places
   const panels = {}
   for (const region of regions) {
@@ -308,6 +329,14 @@ function buildSpace({ manifest, triangles }) {
       return { k, c: targetL - k * rawL }
     })
     // Bands with no seam take the nearest fits' blend.
+    if (legs) {
+      // A height where one side's seam is hidden (a pocket, a hem) reads askew: each takes the middle of those round it.
+      const read = fits.map((fit) => fit && { ...fit })
+      fits.forEach((fit, band) => {
+        const round = read.slice(Math.max(0, band - 2), band + 3).filter(Boolean)
+        if (fit) Object.assign(fit, { k: median(round.map(({ k }) => k)), c: median(round.map(({ c }) => c)) })
+      })
+    }
     const known = fits.flatMap((fit, band) => (fit ? [band] : []))
     const filled = fits.map((fit, band) => {
       if (fit) return fit
@@ -400,6 +429,19 @@ function buildSpace({ manifest, triangles }) {
       entry.pieces = entry.pieces.map(([vMin, vMax]) => [vMin, vMax, round(offset, 4)])
       entry.k = Array.from({ length: BANDS }, () => 1)
       entry.c = Array.from({ length: BANDS }, () => round(shift, 4))
+      if (region.id.startsWith('hood')) {
+        // The hood's halves meet each other at the centre back, not the body at a shoulder.
+        const seams = Array.from({ length: BANDS }, () => [])
+        for (const { one, two } of pairs) {
+          if (one.region === two.region || ![one, two].every((side) => side.region.id.startsWith('hood'))) continue
+          const { uv } = one.region === region ? one : two.region === region ? two : { uv: null }
+          // The halves also touch at the opening, in front: the centre back is the far side of each.
+          const back = region.id === 'hood-left' ? 1 : -1
+          if (uv && acrossRaw(region, uv[0]) * back > 0) seams[Math.min(BANDS - 1, Math.max(0, Math.floor(((uv[1] - region.uv.v0) / (region.uv.v1 - region.uv.v0)) * BANDS)))].push(acrossRaw(region, uv[0]))
+        }
+        entry.c = hoodShifts({ seams }).map((value) => round(value, 4))
+        console.log(`  ${region.id}: ${seams.filter((list) => list.length).length} of ${BANDS} bands have the centre-back seam`)
+      }
       console.log(`  ${region.id}: cap top at ${(cap.point[1] * 100).toFixed(1)} cm on the model, ${(height.at(cap.point[1]) * 100).toFixed(1)} cm in print space; across shifted ${(shift * 100).toFixed(1)} cm`)
     }
   }

@@ -5,6 +5,8 @@ type Triangle = { uvs: ReadonlyArray<readonly [number, number]>; positions: Read
 type Cap = { point: [number, number, number]; u: number; v: number }
 
 export const SLEEVES_FROM_BODY_SINCE: Readonly<Record<string, number>>
+export const LEGS_SINCE: Readonly<Record<string, number>>
+export function hasLegs(options: { templateId: string; version: number }): boolean
 export function sleevesFollowBody(options: { templateId: string; version: number }): boolean
 export function capTop(options: { triangles: ReadonlyArray<Triangle>; metresPerUv: number }): Cap
 export function fitLine(pairs: ReadonlyArray<readonly [number, number]>): { slope: number; at: (x: number) => number }
@@ -15,3 +17,4 @@ export function sleeveFromBody(options: {
   bodyHeightAt: (y: number) => number
   bodyAcrossAt: (point: Point3) => number
 }): { offset: number; shift: number }
+export function hoodShifts(options: { seams: ReadonlyArray<readonly number[]> }): number[]
