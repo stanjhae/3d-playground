@@ -403,11 +403,12 @@ describe('reader R2', () => {
 
 /**
  * The tee's @7 (round 2): both sleeves print all round and lay out as
- * mirror images. Its reader and writer land together, so the floor moves to
+ * mirror images. Its @8 (client, 21 Dec) phases the sleeves' print from the
+ * body. Each one's reader and writer land together, so the floor moves to
  * the release carrying it from the first design saved on it
  * (docs/release.md). Builds before it read such a design but can't open it.
  */
-describe('tee-crew-short@7', () => {
+describe('tee-crew-short@8', () => {
   test('is current: a new tee pins it, and it reads, validates, opens and hashes stably', async () => {
     const document = createEmptyCanonicalDocument()
     document.panels.left!.layers = [image({})]
@@ -415,8 +416,8 @@ describe('tee-crew-short@7', () => {
     const serialized = serializeCanonicalDocument({ document })
     const reloaded = readCanonicalDocument({ value: JSON.parse(serialized) })
 
-    expect(document.template).toEqual({ id: 'tee-crew-short', version: 7 })
-    expect(currentTemplateFor({ templateId: 'tee-crew-short' }).version).toBe(7)
+    expect(document.template).toEqual({ id: 'tee-crew-short', version: 8 })
+    expect(currentTemplateFor({ templateId: 'tee-crew-short' }).version).toBe(8)
     expect(isUpcomingTemplateVersion(document.template)).toBe(false)
     expect(issuesOf(document)).toEqual([])
     expect(resolveTemplate(document.template).ok).toBe(true)
@@ -427,12 +428,12 @@ describe('tee-crew-short@7', () => {
   })
 
   test('a build before it reads the design on the tee\'s panels and says it cannot open it', () => {
-    // What a build without @7 does with an unknown version: the tee's panels
+    // What a build without @8 does with an unknown version: the tee's panels
     // validate, and opening reports the version, never dropping anything.
-    const later = resolveTemplate({ id: 'tee-crew-short', version: 8 })
+    const later = resolveTemplate({ id: 'tee-crew-short', version: 9 })
     expect(!later.ok && later.reason).toBe('unsupported-version')
     expect(!later.ok && later.message).toMatch(/cannot open/)
-    expect(issuesOf({ ...createEmptyCanonicalDocument(), template: { id: 'tee-crew-short', version: 8 } })).toEqual([])
+    expect(issuesOf({ ...createEmptyCanonicalDocument(), template: { id: 'tee-crew-short', version: 9 } })).toEqual([])
   })
 })
 

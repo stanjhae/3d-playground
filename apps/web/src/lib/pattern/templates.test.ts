@@ -24,6 +24,8 @@ const PINNED: Record<string, [string, string]> = {
   'tee-crew-short@6': ['sha256:45e5c26114f01b709f15a0e2e273d12ccc913498c9ab246cb12fd5a0b734e133', 'aef2844ebc09da4b'],
   // Pattern version 2, the drafted block (10 Dec); version 1 was sha256:0091ed543190058e…, and kept its frames.
   'tee-crew-short@7': ['sha256:fa01168b1c45f4286320abb7a069f9f0ff08ea549655b70416b575391266ac98', 'f586272249a94451'],
+  // @7's model, its sleeves' print phased from the body (21 Dec): the same pieces and frames.
+  'tee-crew-short@8': ['sha256:d30f925c353edb0de6467b8d7325b524d043751334a76344628df6b0aaa76fee', 'f586272249a94451'],
   'hoodie@1': ['sha256:1f8de4e04d3425414556de1267298f837cb79720645e1f078f772f70f3e51a2a', '5fac893bb7f38b00'],
   'hoodie@2': ['sha256:0beea5e60b266348fd1b8bfbbfe6aff9a57f319ba399767206ea4342a9188a0a', 'ac2ee8eb0b455a90'],
   'coat@1': ['sha256:26fd930d043100a2fd8930718cbdd7cdeea5444bbbe22b839a948b945115c5fb', '474342b408af5cd3'],
@@ -69,7 +71,7 @@ describe('pattern templates', () => {
     })
     // Every current version, plus older ones designs already started on.
     expect(current.filter((key) => !PATTERN_TEMPLATE_KEYS.includes(key))).toEqual([])
-    expect(PATTERN_TEMPLATE_KEYS.filter((key) => !current.includes(key))).toEqual(['tee-crew-short@4', 'tee-crew-short@5', 'tee-crew-short@6', 'hoodie@1', 'coat@1', 'suit@1', 'tailored@1', 'mixed@1', 'slip@1', 'overall@1', 'gown@1', 'trousers@1'])
+    expect(PATTERN_TEMPLATE_KEYS.filter((key) => !current.includes(key))).toEqual(['tee-crew-short@4', 'tee-crew-short@5', 'tee-crew-short@6', 'tee-crew-short@7', 'hoodie@1', 'coat@1', 'suit@1', 'tailored@1', 'mixed@1', 'slip@1', 'overall@1', 'gown@1', 'trousers@1'])
     // The switch's light list says the same.
     expect([...PATTERN_TEMPLATE_VERSIONS].sort()).toEqual([...PATTERN_TEMPLATE_KEYS].sort())
     expect(templateHasPattern({ templateId: 'tee-crew-short', templateVersion: 3 })).toBe(false)
@@ -81,6 +83,14 @@ describe('pattern templates', () => {
     const [patternHash, framesHash] = PINNED[key]!
     expect(await hashPattern({ pattern: template.pattern })).toBe(patternHash)
     expect((await sha256Hex({ text: serializeCanonicalValue({ value: template.frames }) })).slice(0, 16)).toBe(framesHash)
+  })
+
+  test('the tee @8 starts from @7\'s pattern and frames: only the template version in its basis differs', () => {
+    const [seven, eight] = [7, 8].map((templateVersion) => patternTemplateFor({ templateId: 'tee-crew-short', templateVersion })!)
+    expect(eight.pattern.basis).toEqual({ ...seven!.pattern.basis, templateVersion: 8 })
+    expect(eight.pattern.pieces).toEqual(seven!.pattern.pieces)
+    expect(eight.pattern.seams).toEqual(seven!.pattern.seams)
+    expect(eight.frames).toEqual(seven!.frames)
   })
 
   test('the tee block (tee @7, pattern version 2) keeps the first tee pattern’s point ids, seams and frames, so designs saved on it are untouched', () => {

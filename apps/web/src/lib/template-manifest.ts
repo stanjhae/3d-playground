@@ -6,6 +6,7 @@ import { TEE_CREW_SHORT_V4 } from './templates/tee-v4.ts'
 import { TEE_CREW_SHORT_V5 } from './templates/tee-v5.ts'
 import { TEE_CREW_SHORT_V6 } from './templates/tee-v6.ts'
 import { TEE_CREW_SHORT_V7 } from './templates/tee-v7.ts'
+import { TEE_CREW_SHORT_V8 } from './templates/tee-v8.ts'
 import { MIXED_V1 } from './templates/mixed.ts'
 import { MIXED_V2 } from './templates/mixed-v2.ts'
 import { SLIP_V1 } from './templates/slip.ts'
@@ -283,7 +284,7 @@ export const TEE_CREW_SHORT_V3: TemplateManifest = Object.freeze({
  */
 export const CURRENT_TEMPLATE = TEE_CREW_SHORT_V3
 
-export { TEE_CREW_SHORT_V4, TEE_CREW_SHORT_V5, TEE_CREW_SHORT_V6, TEE_CREW_SHORT_V7 }
+export { TEE_CREW_SHORT_V4, TEE_CREW_SHORT_V5, TEE_CREW_SHORT_V6, TEE_CREW_SHORT_V7, TEE_CREW_SHORT_V8 }
 
 /**
  * Every version that saved designs may reference. Never remove entries. New
@@ -291,7 +292,8 @@ export { TEE_CREW_SHORT_V4, TEE_CREW_SHORT_V5, TEE_CREW_SHORT_V6, TEE_CREW_SHORT
  * T-shirt (templates/tee.pieces.json); @1–@3 stay procedural.
  */
 const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
-  'tee-crew-short': { 1: TEE_CREW_SHORT_V1, 2: TEE_CREW_SHORT_V2, 3: TEE_CREW_SHORT_V3, 4: TEE_CREW_SHORT_V4, 5: TEE_CREW_SHORT_V5, 6: TEE_CREW_SHORT_V6, 7: TEE_CREW_SHORT_V7 },
+  // @8 (21 Dec, client): @7's model and print, the sleeves phased from the body.
+  'tee-crew-short': { 1: TEE_CREW_SHORT_V1, 2: TEE_CREW_SHORT_V2, 3: TEE_CREW_SHORT_V3, 4: TEE_CREW_SHORT_V4, 5: TEE_CREW_SHORT_V5, 6: TEE_CREW_SHORT_V6, 7: TEE_CREW_SHORT_V7, 8: TEE_CREW_SHORT_V8 },
   // @2 (20 Dec, client): printed all round, hood, neckband, cuffs and hem band too, the sleeves phased from the body.
   hoodie: { 1: HOODIE_V1, 2: HOODIE_V2 },
   // @2 (20 Dec, client): shirt and skirt printed all round as one, the sleeves phased from the body.

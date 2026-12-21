@@ -1,0 +1,66 @@
+{
+  "$comment": "Tee @8: @7's print UVs, rebuilt as its own model file so its print space can phase the sleeves from the body (client, 21 Dec: a pattern on the sleeves didn't match the body). Its sleeves share the body's zero height and meet its across at the top of the shoulder (SLEEVES_FROM_BODY_SINCE in scripts/print-space-rules.mjs). @4 to @7 stay as they are.",
+  "templateId": "tee-crew-short",
+  "version": 8,
+  "garmentId": "tee",
+  "glb": "public/models/tee-real.glb",
+  "out": "public/models/tee-real-v8.glb",
+  "manifest": "src/lib/templates/tee-v8.ts",
+  "atlas": 2048,
+  "color": "#ffffff",
+  "facingMin": 0.05,
+  "padding": 16,
+  "closeSleeveSeam": true,
+  "sleeveAxis": "normals",
+  "sleeveFolds": true,
+  "mirrorSleeves": true,
+  "frames": true,
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "view": "front",
+      "pieces": [
+        {
+          "node": "body-front"
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "view": "back",
+      "pieces": [
+        {
+          "node": "body-back"
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "left",
+      "label": "Left sleeve",
+      "view": "left",
+      "pieces": [
+        {
+          "node": "body-sleeves",
+          "piece": "+x"
+        }
+      ],
+      "wrap": true
+    },
+    {
+      "id": "right",
+      "label": "Right sleeve",
+      "view": "right",
+      "pieces": [
+        {
+          "node": "body-sleeves",
+          "piece": "-x"
+        }
+      ],
+      "wrap": true
+    }
+  ]
+}

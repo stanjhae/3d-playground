@@ -40,7 +40,7 @@ function brush({ id, points, color = '#1a1c22', width = 0.05, opacity = 1 }: {
 }
 
 /** Garments whose `@2` prints all round (client, 19 Dec); their `@1` stays as saved designs drew it. */
-type FullPrintGarment = 'hoodie' | 'mixed' | 'suit' | 'tailored'
+type FullPrintGarment = 'hoodie' | 'mixed' | 'suit' | 'tailored' | 'tee-crew-short'
 
 function design({
   layers = {},
@@ -188,6 +188,10 @@ const FIXTURES: Record<string, () => CanonicalDocument> = {
       },
     }),
   // The first models of the garments that then print all round (client, 19 Dec): saved and published designs on them draw exactly as they did.
+  // The T-shirt @7, before its @8 phased the sleeves from the body (client, 21 Dec): saved and published designs on it draw exactly as they did.
+  ...allRound({ templateId: 'tee-crew-short', version: 7 }),
+  // The T-shirt @8: @7's print, its sleeves phased from the body.
+  ...allRound({ templateId: 'tee-crew-short', version: 8 }),
   ...allRound({ templateId: 'hoodie', version: 1 }),
   // The hoodie @2 (client, 19 Dec): wrapped round, its sleeves phased from the body.
   ...allRound({ templateId: 'hoodie', version: 2 }),
