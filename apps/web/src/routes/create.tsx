@@ -1,11 +1,12 @@
 import { Link, createFileRoute, redirect, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { type CSSProperties, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { AvatarRail } from '../components/editor/AvatarRail'
 import { BackgroundChoice } from '../components/editor/BackgroundChoice'
 import { CameraPresetBar, StageNote } from '../components/editor/CameraPresetBar'
 import { ColorPatternPanel } from '../components/editor/ColorPatternPanel'
-import { ColourwaySwitch } from '../components/editor/ColourwaysPanel'
+import { ColourwaySwitch, ColourwaysPanel } from '../components/editor/ColourwaysPanel'
 import { StudioRail } from '../components/editor/StudioRail'
 import { CommandPalette, useCommandPalette } from '../components/editor/CommandPalette'
 import { IS_APPLE_KEYBOARD, STUDIO_SHORTCUT } from '../lib/studio-keys'
@@ -140,6 +141,7 @@ import {
   studioLayersDockHeaderClass,
   studioPhoneBarClass,
   studioPhonePublishClass,
+  studioPhonePublishInToolsClass,
   studioPhoneStageClass,
   studioPhoneToolsClass,
 } from '../lib/studio-chrome'
@@ -387,6 +389,7 @@ function AtelierHome() {
   const toolColumnRef = useRef<HTMLDivElement | null>(null)
   const toolsRef = useRef<HTMLDivElement | null>(null)
   const publishRef = useRef<HTMLDivElement | null>(null)
+  const [publishSlot, setPublishSlot] = useState<HTMLDivElement | null>(null)
   const [publishError, setPublishError] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [enteredLabel, setEnteredLabel] = useState<string | null>(null)
@@ -900,6 +903,10 @@ function AtelierHome() {
   const sheetStop = sheetStopAt({ height: sheetValue, stops })
   // With the 11 Dec layout the stage is pinned instead, so the garment keeps its size from tool to tool.
   const pinned = STUDIO_LAYOUT && !lgUp && !drawInFlow && mode === 'design' && !cloudFailed
+  // A phone's Publish step is one scroll that ends with Publish and Save
+  // privately (client review, 21 Dec): the publish panel is drawn at the end
+  // of the tools, not as a strip under them that scrolled on its own.
+  const publishInTools = !lgUp && mode === 'design' && showsShareRail({ step: createStep })
   const sheetStyle: CSSProperties | undefined =
     !lgUp && !drawInFlow && !pinned && sheetHeight !== null ? { height: sheetValue, maxHeight: 'none' } : undefined
 
@@ -1242,6 +1249,12 @@ function AtelierHome() {
                   <CloudDescription />
                 </div>
               ) : null}
+              {/* Colourways are for voters, so they are set where publishing is (client review, 21 Dec). */}
+              {showsShareRail({ step: createStep }) && isCanonicalGarment({ garmentId }) ? (
+                <div className={railFrameClass()}>
+                  <ColourwaysPanel />
+                </div>
+              ) : null}
               {(lgUp || STUDIO_LAYOUT) && showsPreviewRails({ step: createStep }) ? (
                 <AvatarRail />
               ) : null}
@@ -1269,6 +1282,8 @@ function AtelierHome() {
                   <GownCredit garmentId={garmentId} />
                 </div>
               ) : null}
+              {/* On a phone's Publish step publishing ends the tools' one scroll (client review, 21 Dec). */}
+              {publishInTools ? <div ref={setPublishSlot} className="contents" data-publish-slot /> : null}
             </div>
             {lgUp && showsDesignRails({ step: createStep }) && canPaint ? (
               <div className={studioLayersDockClass({ collapsed: layersDockFolded })} data-hint-keep-clear data-studio-part="layers">
@@ -1291,11 +1306,12 @@ function AtelierHome() {
                 )}
               </div>
             ) : null}
+            <PublishPlace slot={publishInTools ? publishSlot : null}>
             <div
               ref={publishRef}
-              className={studioPhonePublishClass({ singleScroll: showsShareRail({ step: createStep }) })}
+              className={publishInTools ? studioPhonePublishInToolsClass() : studioPhonePublishClass({ singleScroll: showsShareRail({ step: createStep }) })}
               // Under a pinned stage publishing shares the sheet with the tools above it, and leaves them room.
-              style={pinned ? { maxHeight: Math.round(sheetValue * 0.55) } : undefined}
+              style={pinned && !publishInTools ? { maxHeight: Math.round(sheetValue * 0.55) } : undefined}
               data-studio-part="publish"
               // On a phone it scrolls, and while the design saves (or is offline) its
               // buttons are disabled: a stop of its own keeps it in a keyboard's reach.
@@ -1358,6 +1374,7 @@ function AtelierHome() {
                 />
               ) : null}
             </div>
+            </PublishPlace>
             {/*
               The Virtual shoot follows publishing: its chunk loads late, and
               mounted above the Publish button it pushed the button about
@@ -1399,4 +1416,9 @@ function AtelierHome() {
       {mode === 'design' ? <StudioFileDrop /> : null}
     </section>
   )
+}
+
+/** Draws its children in `slot` when there is one (a portal), else where it stands. */
+function PublishPlace({ slot, children }: { slot: HTMLElement | null; children: ReactNode }) {
+  return slot ? createPortal(children, slot) : children
 }

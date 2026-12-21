@@ -22,7 +22,6 @@ import {
   panelTitleClass,
   railFrameClass,
 } from '../../lib/studio-chrome'
-import { ColourwaysPanel } from './ColourwaysPanel'
 import { FabricGrid, GarmentMaterialHint } from './FabricChooser'
 import { FabricImport } from './FabricImport'
 import { ColourChoice } from './ColourChoice'
@@ -154,7 +153,6 @@ export function ColorPatternPanel() {
                 </p>
               </div>
             ) : null}
-            {v2Tee ? <ColourwaysPanel /> : null}
           </>
         ) : null}
         {tab === 'fabric' && v2Tee ? (

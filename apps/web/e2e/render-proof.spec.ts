@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test'
 
 import { INK_COLORS } from '../src/lib/paint-colors'
-import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, openPanel, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp, createTee, pickPattern } from './helpers'
+import { chooseTool, confirmBlankPublish, deleteAccounts, drawStroke, expectNoCspViolations, expectSaved, focusSide, newEmail, newTeePanelAspect, panelCanvas, showAllSides, signIn, graphicTile, watchCsp, createTee, pickPattern } from './helpers'
 
 /**
  * What reaches the 3D garment and the published pictures, read from their
@@ -236,7 +236,8 @@ test('publishing with a figure tried on photographs the tee alone and on the fig
   const violations = await watchCsp({ context })
   await openDesign({ page, label: 'tryonpub' })
   // A second colourway (a new cloth colour), pictured on the figure too.
-  await openPanel({ page, name: 'Colour & fabric' })
+  // Colour versions for voters are set on the Publish step (client review, 21 Dec).
+  await goToStep({ page, step: 'share' })
   await page.getByTestId('colourways').getByRole('button', { name: 'Add colourway' }).click()
   await expectSaved({ page })
   await goToStep({ page, step: 'share' })

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { deleteAccounts, expectSaved, newEmail, openPanel, publishWithPlaceholders, signIn, createTee } from './helpers'
+import { deleteAccounts, expectSaved, newEmail, publishWithPlaceholders, signIn, createTee } from './helpers'
 
 /**
  * Colourways (2 Dec): a designer offers one design in more than one
@@ -30,7 +30,8 @@ test('a designer adds, names and switches colourways, then publishes them', asyn
   await title.press('Enter')
   await expectSaved({ page })
 
-  await openPanel({ page, name: 'Colour & fabric' })
+  // Colour versions for voters are set on the Publish step (client review, 21 Dec).
+  await page.locator('[data-studio-part="header"]').getByRole('button', { name: 'Publish', exact: true }).click()
   const colourways = page.getByTestId('colourways')
   await colourways.getByRole('button', { name: 'Add colourway' }).click()
 
