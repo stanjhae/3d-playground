@@ -112,12 +112,6 @@ export type SketchEditorProps = {
   onDraft?: (sketch: Sketch, history: SketchHistory) => void
   /** What the host has to say about the last "Make it 3D". */
   notice?: string | null
-  /**
-   * `dialog`: the full-screen modal (`SketchStudio`), canvas beside the
-   * panel on a wide screen. `panel`: inside a step or panel, always one
-   * column, the canvas a fixed share of the screen. Same behaviour.
-   */
-  layout?: 'dialog' | 'panel'
   /** Labelled by the host's heading, when it has one. */
   labelledBy?: string
 }
@@ -153,10 +147,10 @@ function ExampleThumb({ example }: { example: SketchExample }) {
 /**
  * "Edit sketch" (in development, `SKETCH_STAGE`), the editor itself: the
  * methods first as a row of buttons, the drawing surface, what the sketch
- * reads as and "Make it 3D". Rendered by the full-screen dialog
- * (`SketchStudio`) and, as is, inside a step or panel (`layout="panel"`).
+ * reads as and "Make it 3D". Shown inside the Edit sketch step
+ * (`SketchStep`), one column, the canvas a fixed share of the screen.
  */
-export function SketchEditor({ initial, history: earlier, current, design, onMake, onDraft, notice, layout = 'dialog', labelledBy }: SketchEditorProps) {
+export function SketchEditor({ initial, history: earlier, current, design, onMake, onDraft, notice, labelledBy }: SketchEditorProps) {
   const ids = useId()
   const [history, dispatch] = useReducer(sketchHistory, earlier ?? startHistory(initial))
   const methods = useMemo(() => availableMethods({ capture: PAPER_CAPTURE }), [])
@@ -470,7 +464,6 @@ export function SketchEditor({ initial, history: earlier, current, design, onMak
     'inline-flex min-h-11 min-w-11 items-center justify-center border border-flv-line bg-white/95 px-3 font-body text-sm font-medium text-flv-ink shadow-sm hover:border-flv-ink disabled:opacity-40'
 
   const active = method ? methodInfo(method) : null
-  const wide = layout === 'dialog'
 
   const methodButtons = (
     <div className="bg-flv-paper px-4 pt-3 pb-2" data-testid="sketch-methods">
@@ -575,7 +568,7 @@ export function SketchEditor({ initial, history: earlier, current, design, onMak
       className={cn(
         'relative min-h-0 bg-white',
         // Side gutters on a phone: the page scrolls past the drawing when a thumb lands beside it.
-        wide ? 'h-[62svh] px-6 lg:h-auto lg:border-r lg:border-flv-line lg:px-0' : 'h-[clamp(18rem,calc(100svh-27rem),62svh)] px-6 lg:h-[26rem] lg:px-3',
+        'h-[clamp(18rem,calc(100svh-27rem),62svh)] px-6 lg:h-[26rem] lg:px-3',
       )}
       aria-label="Drawing"
     >
@@ -791,16 +784,14 @@ export function SketchEditor({ initial, history: earlier, current, design, onMak
 
   return (
     <div
-      className={cn(
-        'flex flex-col outline-none',
-        wide && 'lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_auto_minmax(0,1fr)]',
-      )}
+      className="flex flex-col outline-none"
       role="group"
       aria-labelledby={labelledBy}
       // Takes the focus of a touch on the drawing, so ⌘Z after it undoes the drawing.
       tabIndex={-1}
       data-testid="sketch-editor"
-      data-layout={layout}
+      // Specs wait for the editor in its step by this (the full-screen dialog layout is gone).
+      data-layout="panel"
       data-method={method ?? ''}
       data-dragging={dragging ? 'true' : 'false'}
       onKeyDown={(event) => {
@@ -816,10 +807,10 @@ export function SketchEditor({ initial, history: earlier, current, design, onMak
       }}
     >
       {/* The buttons stay in reach while the page scrolls on a phone; the sentence and its picture scroll away. */}
-      <div className={cn('sticky top-0 z-10', wide && 'lg:static lg:col-span-2')}>{methodButtons}</div>
-      <div className={cn(wide && 'lg:col-span-2')}>{methodInfoPanel}</div>
+      <div className="sticky top-0 z-10">{methodButtons}</div>
+      <div>{methodInfoPanel}</div>
       {canvas}
-      <aside className={cn('flex flex-col gap-4 p-4', wide && 'lg:min-h-0 lg:overflow-y-auto')} aria-label="Your sketch">
+      <aside className="flex flex-col gap-4 p-4" aria-label="Your sketch">
         {methodTools}
         {!method || sketch.points.length === 0 || method === 'digital' || method === 'points' ? examples : null}
         <p className={chromeMutedClass()}>With the keyboard: Tab to a point, arrows move it (Shift for 2 cm), S smooths it, Delete removes it.</p>

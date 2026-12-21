@@ -1,45 +1,45 @@
 import { describe, expect, it } from 'vitest'
 
-import { drawStageNote, isPlacementTap, placementMiss, isTapStroke, surfaceGesture } from './surface-gesture'
+import { drawStageNote, placementMiss, isTapStroke, surfaceGesture } from './surface-gesture'
 
 describe('surfaceGesture', () => {
   it('inks only with the Draw tool on', () => {
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false })).toBe('stroke')
+    expect(surfaceGesture({ designTool: 'draw', hitsLayer: false, rotatingView: false })).toBe('stroke')
 
     for (const designTool of ['text', 'graphics', 'upload'] as const) {
-      expect(surfaceGesture({ designTool, wordArmed: false, hitsLayer: false, rotatingView: false })).toBe('none')
+      expect(surfaceGesture({ designTool, hitsLayer: false, rotatingView: false })).toBe('none')
     }
   })
 
   it('leaves the press to the orbit while Rotate view is held', () => {
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: true })).toBe('none')
-    expect(surfaceGesture({ designTool: 'graphics', wordArmed: false, hitsLayer: true, rotatingView: true })).toBe('none')
+    expect(surfaceGesture({ designTool: 'draw', hitsLayer: true, rotatingView: true })).toBe('none')
+    expect(surfaceGesture({ designTool: 'graphics', hitsLayer: true, rotatingView: true })).toBe('none')
   })
 
   it('with Draw on, a stroke that starts on a placed graphic draws instead of dragging it (audit, 10 Dec)', () => {
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false })).toBe('stroke')
+    expect(surfaceGesture({ designTool: 'draw', hitsLayer: true, rotatingView: false })).toBe('stroke')
   })
 
   it('drags a placed graphic with the other tools', () => {
     for (const designTool of ['text', 'graphics', 'upload'] as const) {
-      expect(surfaceGesture({ designTool, wordArmed: false, hitsLayer: true, rotatingView: false })).toBe('drag-layer')
+      expect(surfaceGesture({ designTool, hitsLayer: true, rotatingView: false })).toBe('drag-layer')
     }
   })
 
-  it('places an armed word on bare cloth, but a press on a mark grabs the mark', () => {
-    expect(surfaceGesture({ designTool: 'text', wordArmed: true, hitsLayer: false, rotatingView: false })).toBe('place-text')
-    expect(surfaceGesture({ designTool: 'text', wordArmed: true, hitsLayer: true, rotatingView: false })).toBe('drag-layer')
+  it('with Text on, a press on bare cloth turns the garment and a press on a mark grabs the mark', () => {
+    expect(surfaceGesture({ designTool: 'text', hitsLayer: false, rotatingView: false })).toBe('none')
+    expect(surfaceGesture({ designTool: 'text', hitsLayer: true, rotatingView: false })).toBe('drag-layer')
   })
 
   it('turns instead of drawing on the 3D cloth while the camera is on Orbit', () => {
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: true })).toBe('none')
+    expect(surfaceGesture({ designTool: 'draw', hitsLayer: false, rotatingView: false, orbiting: true })).toBe('none')
     // A view such as Front draws again; the flat panels never orbit.
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: false })).toBe('stroke')
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false })).toBe('stroke')
+    expect(surfaceGesture({ designTool: 'draw', hitsLayer: false, rotatingView: false, orbiting: false })).toBe('stroke')
+    expect(surfaceGesture({ designTool: 'draw', hitsLayer: false, rotatingView: false })).toBe('stroke')
     // With Draw on, a mark under the press never moves: the press turns the view.
-    expect(surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: true, rotatingView: false, orbiting: true })).toBe('none')
+    expect(surfaceGesture({ designTool: 'draw', hitsLayer: true, rotatingView: false, orbiting: true })).toBe('none')
     // Another tool still grabs it on purpose.
-    expect(surfaceGesture({ designTool: 'graphics', wordArmed: false, hitsLayer: true, rotatingView: false, orbiting: true })).toBe('drag-layer')
+    expect(surfaceGesture({ designTool: 'graphics', hitsLayer: true, rotatingView: false, orbiting: true })).toBe('drag-layer')
   })
 })
 
@@ -53,11 +53,11 @@ describe('isTapStroke', () => {
 
   it('by touch one finger draws on Orbit too: two fingers turn (client clip 2, 11 Dec)', () => {
     expect(
-      surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: true, pointerType: 'touch' }),
+      surfaceGesture({ designTool: 'draw', hitsLayer: false, rotatingView: false, orbiting: true, pointerType: 'touch' }),
     ).toBe('stroke')
     // A mouse on Orbit still turns: the press is for turning there.
     expect(
-      surfaceGesture({ designTool: 'draw', wordArmed: false, hitsLayer: false, rotatingView: false, orbiting: true, pointerType: 'mouse' }),
+      surfaceGesture({ designTool: 'draw', hitsLayer: false, rotatingView: false, orbiting: true, pointerType: 'mouse' }),
     ).toBe('none')
   })
 })
@@ -76,28 +76,28 @@ describe('drawStageNote (client clip 2, 11 Dec)', () => {
   })
 })
 
-describe('isPlacementTap (client clip 3, 11 Dec)', () => {
+describe('placementMiss (client clip 3, 11 Dec)', () => {
   it('a quick press that stays put places the word', () => {
-    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 104, y: 103 }, elapsedMs: 200 })).toBe(true)
+    expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 104, y: 103 }, elapsedMs: 200 })).toBeNull()
   })
 
   it('a swipe turns the garment instead', () => {
-    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 160, y: 100 }, elapsedMs: 200 })).toBe(false)
+    expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 160, y: 100 }, elapsedMs: 200 })).not.toBeNull()
   })
 
   it('a long rest is not a tap', () => {
-    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 100, y: 100 }, elapsedMs: 900 })).toBe(false)
+    expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 100, y: 100 }, elapsedMs: 900 })).not.toBeNull()
   })
 
   it('a finger is given a phone’s touch slop and a slower tap (review of #556)', () => {
     // About 8 dp of drift and most of a second: a tap on an Android phone.
     const sloppy = { from: { x: 100, y: 100 }, to: { x: 108, y: 106 }, elapsedMs: 850 }
-    expect(isPlacementTap({ ...sloppy, pointerType: 'touch' })).toBe(true)
-    expect(isPlacementTap({ ...sloppy, pointerType: 'pen' })).toBe(true)
+    expect(placementMiss({ ...sloppy, pointerType: 'touch' })).toBeNull()
+    expect(placementMiss({ ...sloppy, pointerType: 'pen' })).toBeNull()
     // A mouse keeps the tighter tap.
-    expect(isPlacementTap({ ...sloppy, pointerType: 'mouse' })).toBe(false)
+    expect(placementMiss({ ...sloppy, pointerType: 'mouse' })).not.toBeNull()
     // A finger's swipe still turns the garment.
-    expect(isPlacementTap({ from: { x: 100, y: 100 }, to: { x: 130, y: 100 }, elapsedMs: 200, pointerType: 'touch' })).toBe(false)
+    expect(placementMiss({ from: { x: 100, y: 100 }, to: { x: 130, y: 100 }, elapsedMs: 200, pointerType: 'touch' })).not.toBeNull()
   })
 
   it('a press that places nothing says why', () => {
@@ -110,8 +110,8 @@ describe('isPlacementTap (client clip 3, 11 Dec)', () => {
 describe('Pockets & buttons', () => {
   it('a press on a print never takes it: the trim tool owns the press, or the garment turns', () => {
     for (const pointerType of ['mouse', 'touch']) {
-      expect(surfaceGesture({ designTool: 'trims', wordArmed: false, hitsLayer: true, rotatingView: false, pointerType })).toBe('none')
-      expect(surfaceGesture({ designTool: 'trims', wordArmed: true, hitsLayer: false, rotatingView: false, pointerType })).toBe('none')
+      expect(surfaceGesture({ designTool: 'trims', hitsLayer: true, rotatingView: false, pointerType })).toBe('none')
+      expect(surfaceGesture({ designTool: 'trims', hitsLayer: false, rotatingView: false, pointerType })).toBe('none')
     }
   })
 })

@@ -410,20 +410,6 @@ export function placeablePoseMatches({
   )
 }
 
-export function placedType({
-  typeDraft,
-}: {
-  typeDraft: string
-}) {
-  const content = typeDraft.trim()
-
-  if (!content) {
-    return null
-  }
-
-  return content.slice(0, 32)
-}
-
 export function wordEditShouldCommit({
   layerContent,
   editStartContent,
