@@ -152,6 +152,39 @@ async function expectOnGarment({ page, after, pattern, print }: { page: Page; af
   expect.soft(read.sleeves.blue, `no print on the sleeves after ${after}`).toBeLessThan(GONE)
 }
 
+/**
+ * Tile names cut inside a word ("Windowpa / ne" on desktop, 20 Dec): every
+ * word of every name in the open tab sits on one line, inside its tile.
+ */
+async function brokenNames({ page }: { page: Page }) {
+  return step({ page })
+    .locator('[data-pattern-name]')
+    .evaluateAll((nodes) =>
+      nodes.flatMap((node) => {
+        const text = node.firstChild
+        const label = node.textContent ?? ''
+        const bad: string[] = []
+
+        if (!text || node.scrollWidth > node.clientWidth + 0.5) {
+          bad.push(`${label}: wider than its tile`)
+        }
+
+        for (const match of label.matchAll(/\S+/g)) {
+          const range = document.createRange()
+          range.setStart(text!, match.index!)
+          range.setEnd(text!, match.index! + match[0].length)
+          const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)))
+
+          if (lines.size > 1) {
+            bad.push(`${label}: "${match[0]}" split over ${lines.size} lines`)
+          }
+        }
+
+        return bad
+      }),
+    )
+}
+
 const size = ({ page }: { page: Page }) => `${page.viewportSize()!.width}`
 
 test('from Colour & fabric, Next opens Patterns; a pattern and a print both stay through fabric and surface, and each clears alone', async ({ page }) => {
@@ -282,6 +315,9 @@ for (const view of [
           .evaluateAll((nodes) => nodes.map((node) => ({ name: node.getAttribute('aria-label') ?? node.textContent, width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height })))
         expect(boxes.length).toBeGreaterThan(20)
         expect(boxes.filter((box) => !box.name || box.width < 44 || box.height < 44)).toEqual([])
+        // Every name in the tab, not only the ones on screen: 26 patterns, or 22 prints.
+        expect(await step({ page }).locator('[data-pattern-name]').count()).toBeGreaterThanOrEqual(name === 'Tartan' ? 26 : 22)
+        expect(await brokenNames({ page })).toEqual([])
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
         expect(await step({ page }).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0)
 
@@ -291,6 +327,7 @@ for (const view of [
 
         for (const scheme of ['light', 'dark'] as const) {
           await page.emulateMedia({ colorScheme: scheme })
+          expect(await brokenNames({ page }), `names @${view.name}, ${scheme}`).toEqual([])
           await evidence({ page, name: `${view.name}-${name === 'Tartan' ? 'your-colours' : 'ready-made'}-${scheme}` })
         }
       }
