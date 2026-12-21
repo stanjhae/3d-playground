@@ -1,5 +1,6 @@
 import type { DesignDocument, DesignLayer, PatternId, Stroke } from './design-document'
 import { isMotifId, motifInk } from './base-motifs'
+import { type GradientBox, gradientAlong, gradientPanelShift, gradientShare, mixRgb, printSpaceGradientBox, rgbOf } from './base-gradient.ts'
 import { imageForKey, layerImageKey } from './svg-recolor'
 import { arcGeometry, arcGlyph } from './text-curve'
 import { imageBox } from './canonical-document'
@@ -866,6 +867,11 @@ function drawPatternMark({
   buffer: AtlasBuffer
   layer: Extract<DesignLayer, { kind: 'pattern' }>
 }) {
+  if (layer.gradient) {
+    drawGradientBase({ buffer, layer, gradient: layer.gradient })
+    return
+  }
+
   if (layer.period !== undefined && layer.patternId !== 'gradient') {
     drawPeriodicPattern({ buffer, layer, period: layer.period })
     return
@@ -935,6 +941,180 @@ function drawPatternMark({
     rotation: layer.rotation,
     opacity: layer.opacity ?? 1,
   })
+}
+
+/** The garment's box in each print space, per panel layout: the same for every panel of a compile. */
+const GRADIENT_BOXES = new WeakMap<PrintSpaceTable, Map<string, GradientBox>>()
+
+function printSpaceBox({ buffer }: { buffer: AtlasBuffer }) {
+  const table = buffer.printSpace!
+  const key = JSON.stringify(buffer.panelUv ?? null)
+  let boxes = GRADIENT_BOXES.get(table)
+
+  if (!boxes) {
+    boxes = new Map()
+    GRADIENT_BOXES.set(table, boxes)
+  }
+
+  let box = boxes.get(key)
+
+  if (!box) {
+    box = printSpaceGradientBox({ table, rects: buffer.panelUv as Record<string, { u0: number; v0: number; u1: number; v1: number }> | undefined })
+    boxes.set(key, box)
+  }
+
+  return box
+}
+
+/**
+ * A gradient base (21 Dec, `base-gradient.ts`): every pixel of the panel
+ * takes the blend's colour where it sits on the whole garment. In a model's
+ * print space the panels share one height from the hem up and one across,
+ * so the blend runs on over the seams; a template with panel frames places
+ * them by those; anything else blends over the panel's own rectangle.
+ */
+function drawGradientBase({
+  buffer,
+  layer,
+  gradient,
+}: {
+  buffer: AtlasBuffer
+  layer: Extract<DesignLayer, { kind: 'pattern' }>
+  gradient: NonNullable<Extract<DesignLayer, { kind: 'pattern' }>['gradient']>
+}) {
+  const alpha = Math.round(255 * Math.min(1, Math.max(0, layer.opacity ?? 1)))
+
+  if (alpha === 0) {
+    return
+  }
+
+  const clip = buffer.clip ?? panelPixelBox({ buffer, panel: layer.panel })
+  const row0 = Math.max(0, clip.y0)
+  const row1 = Math.min(buffer.height, clip.y1)
+  const column0 = Math.max(0, clip.x0)
+  const column1 = Math.min(buffer.width, clip.x1)
+  const span = Math.max(0, column1 - column0)
+  const key = JSON.stringify([tableId({ table: buffer.printSpace }), layer.panel, buffer.width, buffer.height, buffer.panelUv?.[layer.panel], gradient, row0, row1, column0, column1])
+  let colors = GRADIENT_PIXELS.get(key)
+
+  if (colors) {
+    GRADIENT_PIXELS.delete(key)
+  } else {
+    colors = gradientPixels({ buffer, layer, gradient, row0, row1, column0, column1 })
+  }
+
+  GRADIENT_PIXELS.set(key, colors)
+
+  if (GRADIENT_PIXELS.size > PHASED_MASK_LIMIT) {
+    GRADIENT_PIXELS.delete(GRADIENT_PIXELS.keys().next().value!)
+  }
+
+  const pixels = buffer.pixels
+
+  for (let row = row0; row < row1; row += 1) {
+    const at = (row - row0) * span * 3
+
+    for (let column = column0; column < column1; column += 1) {
+      const index = (row * buffer.width + column) * 4
+      const from = at + (column - column0) * 3
+
+      if (alpha === 255) {
+        pixels[index] = colors[from]!
+        pixels[index + 1] = colors[from + 1]!
+        pixels[index + 2] = colors[from + 2]!
+        pixels[index + 3] = 255
+      } else {
+        blendPixel(pixels, index, colors[from]!, colors[from + 1]!, colors[from + 2]!, alpha)
+      }
+    }
+  }
+}
+
+/**
+ * A gradient's colours over a panel's pixels, worked out once and kept
+ * (as the patterns' masks are): the base is drawn on every atlas compile,
+ * and rarely changes. RGB, row by row from `row0`.
+ */
+const GRADIENT_PIXELS = new Map<string, Uint8ClampedArray>()
+
+function gradientPixels({
+  buffer,
+  layer,
+  gradient,
+  row0,
+  row1,
+  column0,
+  column1,
+}: {
+  buffer: AtlasBuffer
+  layer: Extract<DesignLayer, { kind: 'pattern' }>
+  gradient: NonNullable<Extract<DesignLayer, { kind: 'pattern' }>['gradient']>
+  row0: number
+  row1: number
+  column0: number
+  column1: number
+}) {
+  const span = Math.max(0, column1 - column0)
+  const out = new Uint8ClampedArray(Math.max(0, row1 - row0) * span * 3)
+  const from = rgbOf({ color: gradient.colors[0] })
+  const to = rgbOf({ color: gradient.colors[1] })
+  const { direction, midpoint } = gradient
+  // Up and down depend on the row alone.
+  const byRow = direction === 'down' || direction === 'up'
+  const space = bufferPrintSpace({ buffer, panel: layer.panel })
+  const rect = atlasSourceRect({ panel: layer.panel, width: buffer.width, height: buffer.height, rects: buffer.panelUv })
+  // Per row: `down`, and `across` as a + b × column.
+  let place: (row: number) => { down: number; a: number; b: number }
+
+  if (space) {
+    const box = printSpaceBox({ buffer })
+    const shift = gradientPanelShift({ table: buffer.printSpace!, panel: layer.panel, box })
+    const width = Math.max(1e-9, box.x1 - box.x0)
+    const height = Math.max(1e-9, box.y1 - box.y0)
+    place = (row) => {
+      const { y, x0, dx } = space.row(row)
+      const down = (box.y1 - (y + shift.dy)) / height
+      return shift.x === null ? { down, a: (x0 - box.x0) / width, b: dx / width } : { down, a: (shift.x - box.x0) / width, b: 0 }
+    }
+  } else if (gradient.frame && gradient.box) {
+    const { frame, box } = gradient
+    const width = Math.max(1e-9, box.x1 - box.x0)
+    const height = Math.max(1e-9, box.y1 - box.y0)
+    // Render x across the rectangle, then into the frame (mirrored on the back).
+    const perColumn = (frame.x1 - frame.x0) / Math.max(1e-9, rect.sourceWidth)
+    const sign = gradient.mirrorX ? -1 : 1
+    const start = gradient.mirrorX ? frame.x1 : frame.x0
+    place = (row) => {
+      const y = frame.y1 - ((row + 0.5 - rect.sourceY) / Math.max(1e-9, rect.sourceHeight)) * (frame.y1 - frame.y0)
+      const a = (start + sign * (0.5 - rect.sourceX) * perColumn - box.x0) / width
+      return { down: (box.y1 - y) / height, a, b: (sign * perColumn) / width }
+    }
+  } else {
+    place = (row) => ({
+      down: (row + 0.5 - rect.sourceY) / Math.max(1e-9, rect.sourceHeight),
+      a: (0.5 - rect.sourceX) / Math.max(1e-9, rect.sourceWidth),
+      b: 1 / Math.max(1e-9, rect.sourceWidth),
+    })
+  }
+
+  for (let row = row0; row < row1; row += 1) {
+    const { down, a, b } = place(row)
+    const at = (row - row0) * span * 3
+    let color = byRow ? mixRgb({ from, to, share: gradientShare({ along: gradientAlong({ direction, across: 0, down }), midpoint }) }) : null
+
+    for (let column = column0; column < column1; column += 1) {
+      if (!byRow) {
+        color = mixRgb({ from, to, share: gradientShare({ along: gradientAlong({ direction, across: a + b * column, down }), midpoint }) })
+      }
+
+      const index = at + (column - column0) * 3
+      out[index] = color!.r
+      out[index + 1] = color!.g
+      out[index + 2] = color!.b
+    }
+  }
+
+  return out
 }
 
 /**

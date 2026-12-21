@@ -1,3 +1,4 @@
+import { GRADIENT_DIRECTION_LABELS } from './base-gradient.ts'
 import { MOTIF_LABELS } from './base-motifs'
 import {
   panelIdsOf,
@@ -209,7 +210,14 @@ export function previewVersion({ document }: { document: CanonicalDocument }): V
     document.base.kind === 'solid'
       ? { label: 'Solid', colors: [document.base.color] }
       : {
-          label: document.base.kind === 'motif' ? MOTIF_LABELS[document.base.motif] : document.base.kind === 'stripes' ? 'Stripes' : 'Check',
+          label:
+            document.base.kind === 'motif'
+              ? MOTIF_LABELS[document.base.motif]
+              : document.base.kind === 'gradient'
+                ? `Gradient, ${GRADIENT_DIRECTION_LABELS[document.base.direction].toLowerCase()}`
+                : document.base.kind === 'stripes'
+                  ? 'Stripes'
+                  : 'Check',
           colors: [...document.base.colors],
         }
   const panels = panelIdsOf({ document: document }).map((panel) => ({
@@ -331,7 +339,21 @@ function compareBase({ older, newer }: { older: CanonicalDocument; newer: Canoni
     })
   }
 
-  if (older.base.kind !== 'solid' && newer.base.kind !== 'solid' && older.base.kind === newer.base.kind) {
+  if (older.base.kind === 'gradient' && newer.base.kind === 'gradient') {
+    if (older.base.direction !== newer.base.direction) {
+      changes.push({ group: 'base', label: `Gradient ${GRADIENT_DIRECTION_LABELS[older.base.direction].toLowerCase()} → ${GRADIENT_DIRECTION_LABELS[newer.base.direction].toLowerCase()}` })
+    }
+
+    if (older.base.midpoint !== newer.base.midpoint) {
+      changes.push({ group: 'base', label: `Gradient blend ${Math.round(older.base.midpoint * 100)}% → ${Math.round(newer.base.midpoint * 100)}%` })
+    }
+  } else if (
+    older.base.kind !== 'solid' &&
+    newer.base.kind !== 'solid' &&
+    older.base.kind !== 'gradient' &&
+    newer.base.kind !== 'gradient' &&
+    older.base.kind === newer.base.kind
+  ) {
     if (older.base.period !== newer.base.period) {
       changes.push({
         group: 'base',
