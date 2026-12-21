@@ -107,7 +107,7 @@ for (const viewport of A11Y_VIEWPORTS) {
       const designId = new URL(page.url()).searchParams.get('cloud')!
       const bar = page.getByTestId('selection-actions')
 
-      for (const tool of ['Draw', 'Text', 'Graphics', 'Upload'] as const) {
+      for (const tool of ['Patterns', 'Draw', 'Text', 'Graphics', 'Upload'] as const) {
         await chooseTool({ page, tool })
         await scan(`studio, ${tool}`)
       }

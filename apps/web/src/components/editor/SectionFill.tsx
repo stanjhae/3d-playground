@@ -18,7 +18,7 @@ const buttonClass = cn(
  * every one as a single undo step. The repeat is the selected graphic or
  * upload, which becomes the fill. The new fill is selected, so its tile and
  * turn show in the inspector; it sits in the layer list like any layer.
- * Stripes and checks are patterns of the cloth, picked under Colour & fabric
+ * Stripes and checks are patterns of the cloth, picked in the Patterns step
  * (client review, 19 Dec).
  */
 export function SectionFill() {
