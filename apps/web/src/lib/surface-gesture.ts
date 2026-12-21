@@ -1,6 +1,6 @@
 import type { DesignTool } from './editor-store'
 
-export type SurfaceGesture = 'drag-layer' | 'place-text' | 'stroke' | 'none'
+export type SurfaceGesture = 'drag-layer' | 'stroke' | 'none'
 
 /**
  * What a press on the garment surface (2D panel or 3D cloth) does.
@@ -28,15 +28,12 @@ export type SurfaceGesture = 'drag-layer' | 'place-text' | 'stroke' | 'none'
  */
 export function surfaceGesture({
   designTool,
-  wordArmed,
   hitsLayer,
   rotatingView,
   orbiting = false,
   pointerType = 'mouse',
 }: {
   designTool: DesignTool
-  /** Text tool with "Tap to place" on and a word typed. */
-  wordArmed: boolean
   hitsLayer: boolean
   rotatingView: boolean
   /** The 3D camera is on Orbit (never for the flat panels). */
@@ -58,12 +55,8 @@ export function surfaceGesture({
     return orbiting && pointerType !== 'touch' ? 'none' : 'stroke'
   }
 
-  // With any other tool a press on a placed mark takes hold of it, even with a word armed.
-  if (hitsLayer) {
-    return 'drag-layer'
-  }
-
-  return wordArmed ? 'place-text' : 'none'
+  // With any other tool a press on a placed mark takes hold of it.
+  return hitsLayer ? 'drag-layer' : 'none'
 }
 
 /** How far a press may wander, in panel shares, and still be a tap rather than a line. */
@@ -118,9 +111,9 @@ export const PLACE_TAP_TOUCH_MS = 1000
 export type PlacementMiss = 'moved' | 'held'
 
 /**
- * Whether a press that would place a word was a tap, and if not, why.
- * Taken on release, so a finger that moves turns the garment instead of
- * dropping the word where the turn began (client clip 3, 11 Dec). A finger
+ * Whether a press that would place something was a tap, and if not, why
+ * (`word-tap.ts`). Taken on release, so a finger that moves turns the
+ * garment instead of dropping the word where the turn began (client clip 3, 11 Dec). A finger
  * or pen is given more room than a mouse.
  */
 export function placementMiss({
@@ -141,17 +134,4 @@ export function placementMiss({
   }
 
   return elapsedMs > (finger ? PLACE_TAP_TOUCH_MS : PLACE_TAP_MS) ? 'held' : null
-}
-
-/** A press that places a word on the 3D garment (`placementMiss`). */
-export function isPlacementTap(press: Parameters<typeof placementMiss>[0]) {
-  return placementMiss(press) === null
-}
-
-/** Said, and shown in the Tap to place prompt, when a press placed nothing: the word stays armed. */
-export function placementMissNote({ miss, touch }: { miss: PlacementMiss; touch: boolean }) {
-  const verb = touch ? 'Tap' : 'Click'
-  return miss === 'moved'
-    ? `That turned the garment, so the text was not placed. ${verb} without moving to place it.`
-    : `That was held, so the text was not placed. ${verb} and let go to place it.`
 }
