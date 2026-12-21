@@ -239,11 +239,6 @@ export const Route = createFileRoute('/create')({
   component: GuardedAtelier,
 })
 
-/** Draws its children in `slot` when there is one (a portal), else where it stands. */
-function PublishPlace({ slot, children }: { slot: HTMLElement | null; children: ReactNode }) {
-  return slot ? createPortal(children, slot) : children
-}
-
 function GuardedAtelier() {
   if (!AUTH_REQUIRED) {
     return <AtelierHome />
@@ -1317,4 +1312,9 @@ function AtelierHome() {
       {mode === 'design' ? <StudioFileDrop /> : null}
     </section>
   )
+}
+
+/** Draws its children in `slot` when there is one (a portal), else where it stands. */
+function PublishPlace({ slot, children }: { slot: HTMLElement | null; children: ReactNode }) {
+  return slot ? createPortal(children, slot) : children
 }
