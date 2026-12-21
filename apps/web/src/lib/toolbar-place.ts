@@ -55,8 +55,10 @@ export function placeToolbar({
     order.find((candidate) => fits(inner, candidate)) ??
     order.find((candidate) => fits(outer, candidate)) ??
     clamp({ value: order[0]!, min: outer.top + INSET, max: outer.bottom - INSET - size.height })
-  // Across the panel when it is wide enough, else across the flat sides' box.
-  const across = inner.right - inner.left - 2 * INSET >= size.width ? inner : outer
+  // Across the panel when it is wide enough, else across the flat sides' box, else (a phone's
+  // Flat view between its thumb gutters, 21 Dec) across the screen, so it never runs off it.
+  const room = (box: ScreenBox) => box.right - box.left - 2 * INSET >= size.width
+  const across = room(inner) ? inner : room(outer) ? outer : screen
   const left = clamp({
     value: mark.x - size.width / 2,
     min: across.left + INSET,

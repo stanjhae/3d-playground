@@ -320,7 +320,9 @@ export function SelectionToolbar({
       role="toolbar"
       aria-label={`${name} actions`}
       // One row at 392 px: no gaps, and the font as Aa in its own face. A narrower phone wraps.
-      className="pointer-events-auto fixed z-[140] flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-flv-line bg-white/95 p-0.5 shadow-md backdrop-blur max-sm:flex-wrap max-sm:justify-center max-sm:gap-0 max-sm:rounded-3xl"
+      // `w-max`: its width is its own, not what is left right of where it is placed, so it
+      // doesn't wrap once moved there (the Flat view's wider gutters, 21 Dec).
+      className="pointer-events-auto fixed z-[140] flex w-max max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-flv-line bg-white/95 p-0.5 shadow-md backdrop-blur max-sm:flex-wrap max-sm:justify-center max-sm:gap-0 max-sm:rounded-3xl"
       style={{ left: -9999, top: -9999, visibility: 'hidden' }}
       // A press here is for the toolbar, not a stroke on the panel below.
       onPointerDown={(event) => event.stopPropagation()}
