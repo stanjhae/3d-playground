@@ -1,6 +1,7 @@
 import type { PublicationLicence, RemixLink } from './flp-api/contract'
 import type { MotifId } from './base-motifs'
 import { isLibraryAssetId } from './library-assets'
+import { isReadyPrintLayer, readyPrint, storedPrintTile } from './ready-prints'
 import { patternAvailable, patternFit } from './pattern-fit'
 import type { CanonicalPattern, PatternFabric } from './pattern/pattern-document'
 import type { CanonicalCustomFabric } from './fabric-import/custom-fabric'
@@ -395,6 +396,18 @@ type EditorState = {
       | { kind: 'pattern'; pattern: FillPattern; colors: [string, string] }
     sides: 'this' | 'all'
   }) => string[]
+  /**
+   * The Patterns step's ready-made prints (`ready-prints.ts`): an ordinary
+   * image `fill` layer on one side or every side, as one undo step. A
+   * ready-made print already there is swapped, keeping its place, size and
+   * turn; nothing else on the side is touched, and a locked one stays.
+   * Returns the new layer ids.
+   */
+  applyReadyPrint: ({ printId, side }: { printId: string; side: PanelId | 'all' }) => string[]
+  /** Take the ready-made prints off one side or every side, as one undo step; returns how many went. */
+  clearReadyPrints: ({ side }: { side: PanelId | 'all' }) => number
+  /** Their repeat, as one undo step: a share of the front's width, the same length of cloth on every side. */
+  sizeReadyPrints: ({ side, tile }: { side: PanelId | 'all'; tile: number }) => void
   /** Change a fill's repeat, turn, phase or colours as one undo step (writer W). */
   updateFill: ({ layerId, patch }: { layerId: string; patch: FillPatch }) => void
   undoLast: () => void
@@ -455,7 +468,8 @@ type EditorState = {
     capturingAngles: boolean
   }) => void
   setBackground: ({ background }: { background: BackgroundId }) => void
-  setBasePattern: ({ patternId }: { patternId: BasePatternId }) => void
+  /** `ink` is the second colour a plain garment's first pattern takes; the brush's colour if left out. */
+  setBasePattern: ({ patternId, ink }: { patternId: BasePatternId; ink?: string }) => void
   /**
    * A patterned base's two colours, size (repeat as a share of the side) or
    * turn in radians, on a canonical garment (2 Dec). One undo step each.
@@ -1074,6 +1088,35 @@ let panelFlashTimer = 0
 function placeableLayer({ document, layerId }: { document: DesignDocument; layerId: string }) {
   const layer = document.layers.find((entry) => entry.id === layerId)
   return layer && (layer.kind === 'graphic' || layer.kind === 'text' || layer.kind === 'pattern') ? layer : null
+}
+
+/** The sides a ready-made print goes on: canonical panels, each with the render panel it is drawn as. */
+function readyPrintSides({ document, side }: { document: CanonicalDocument; side: PanelId | 'all' }) {
+  const { template } = document
+  const manifest = resolveTemplate(template)
+  return panelIdsOf({ document })
+    .map((panel) => ({ panel, renderPanel: ((manifest.ok ? manifest.manifest.regions[panel]?.renderPanel : undefined) ?? panel) as PanelId }))
+    .filter(({ renderPanel }) => side === 'all' || renderPanel === side)
+}
+
+/** Runs the Patterns step's print commands as one undo step, dropping a selection they removed. False when refused or nothing changed. */
+function runReadyPrints({ commands }: { commands: CanonicalCommand[] }) {
+  if (commands.length === 0) {
+    return false
+  }
+
+  const step = runTeeCommand({ engine: tee, command: { type: 'batch', commands } })
+
+  if (step.refusal || !step.changed) {
+    useEditorStore.setState(syncFromStack({ extra: step.refusal ? { limitNotice: step.refusal } : {} }))
+    return false
+  }
+
+  tee = step.engine
+  const { selectedLayerId } = useEditorStore.getState()
+  const gone = commands.some((command) => command.type === 'removeLayer' && command.layerId === selectedLayerId)
+  useEditorStore.setState(syncFromStack({ extra: gone ? { selectedLayerId: null, activeLayerEdit: null } : {} }))
+  return true
 }
 
 /**
@@ -2087,6 +2130,86 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set(syncFromStack({ extra: { selectedLayerId: selected, activeLayerEdit: null } }))
     return ids
   },
+  applyReadyPrint: ({ printId, side }) => {
+    const print = readyPrint({ id: printId })
+
+    if (!teeActive() || !print) {
+      return []
+    }
+
+    const document = tee.stack.document
+    const sides = readyPrintSides({ document, side })
+    const commands: CanonicalCommand[] = []
+    const ids: string[] = []
+
+    for (const { panel, renderPanel } of sides) {
+      const layers = document.panels[panel]?.layers ?? []
+      const old = layers.filter((layer) => isReadyPrintLayer({ layer }) && !layer.locked) as CanonicalFillLayer[]
+
+      // The same print again changes nothing.
+      if (old.length === 1 && 'assetId' in old[0]!.source && old[0]!.source.assetId === print.assetId && old[0]!.visible) {
+        continue
+      }
+
+      const kept = layers.filter((layer) => !old.some((entry) => entry.id === layer.id))
+      const last = old.at(-1)
+      const toIndex = last ? layers.slice(0, layers.indexOf(last)).filter((layer) => kept.includes(layer)).length : sectionFillIndex({ layers: kept })
+      const id = createObjectId({ prefix: 'fill' })
+      ids.push(id)
+      commands.push(
+        ...old.map((layer) => ({ type: 'removeLayer' as const, layerId: layer.id })),
+        {
+          type: 'addLayer',
+          panel,
+          layer: {
+            id,
+            kind: 'fill',
+            visible: true,
+            opacity: last?.opacity ?? 1,
+            source: { assetId: print.assetId, aspect: 1 },
+            tile: last?.tile ?? storedPrintTile({ document: get().document, panel: renderPanel, tile: print.tile }),
+            rotation: last?.rotation ?? 0,
+          },
+        },
+        ...(toIndex < kept.length ? [{ type: 'moveLayer' as const, layerId: id, toIndex }] : []),
+      )
+    }
+
+    return runReadyPrints({ commands }) ? ids : []
+  },
+  clearReadyPrints: ({ side }) => {
+    if (!teeActive()) {
+      return 0
+    }
+
+    const document = tee.stack.document
+    const commands = readyPrintSides({ document, side }).flatMap(({ panel }) =>
+      (document.panels[panel]?.layers ?? [])
+        .filter((layer) => isReadyPrintLayer({ layer }) && !layer.locked)
+        .map((layer): CanonicalCommand => ({ type: 'removeLayer', layerId: layer.id })),
+    )
+
+    return runReadyPrints({ commands }) ? commands.length : 0
+  },
+  sizeReadyPrints: ({ side, tile }) => {
+    if (!teeActive()) {
+      return
+    }
+
+    const document = tee.stack.document
+    const commands = readyPrintSides({ document, side }).flatMap(({ panel, renderPanel }) =>
+      (document.panels[panel]?.layers ?? [])
+        .filter((layer) => isReadyPrintLayer({ layer }) && !layer.locked)
+        .map(
+          (layer): CanonicalCommand => ({
+            type: 'updateFill',
+            layerId: layer.id,
+            patch: { tile: storedPrintTile({ document: get().document, panel: renderPanel, tile }) },
+          }),
+        ),
+    )
+    runReadyPrints({ commands })
+  },
   updateFill: ({ layerId, patch }) => {
     if (!teeActive()) {
       return
@@ -2419,13 +2542,13 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   setOutlineOnly: ({ outlineOnly }) => {
     set({ outlineOnly })
   },
-  setBasePattern: ({ patternId }) => {
+  setBasePattern: ({ patternId, ink }) => {
     set((state) => {
       if (teeActive()) {
         const command = basePatternCommand({
           engine: tee,
           patternId,
-          fillColor: state.paintColor,
+          fillColor: ink ?? state.paintColor,
         })
 
         if (!command) {

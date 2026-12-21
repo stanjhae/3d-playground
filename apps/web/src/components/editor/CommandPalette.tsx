@@ -370,8 +370,15 @@ function studioCommands({ navigate }: { navigate: Navigate }): StudioCommand[] {
       id: 'colour',
       label: 'Materials & colours',
       group: 'Tools',
-      keywords: ['colour', 'color', 'cloth', 'pattern', 'fill', 'fabric', 'surface', 'material'],
+      keywords: ['colour', 'color', 'cloth', 'fabric', 'surface', 'material'],
       run: () => open({ step: 'color' }),
+    },
+    {
+      id: 'patterns',
+      label: 'Patterns',
+      group: 'Tools',
+      keywords: ['pattern', 'fill', 'print', 'ready-made', 'stripe', 'check', 'dots', 'tartan', 'gingham', 'floral', 'animal', 'camouflage'],
+      run: () => open({ step: 'design', tool: 'patterns' }),
     },
     {
       id: 'brush',

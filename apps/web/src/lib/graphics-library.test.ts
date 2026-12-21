@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import licences from '../../public/graphics/LICENSES.md?raw'
 import { GRAPHIC_IDS } from './graphics-ids.gen'
 import { GRAPHIC_ASSETS, GRAPHIC_CATEGORIES, listGraphicsByCategory, searchGraphics } from './graphics-library'
+import { READY_PRINTS } from './ready-prints'
 import { canRecolor, svgColours } from './svg-recolor'
 
 const files = import.meta.glob('/public/graphics/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
@@ -73,8 +74,8 @@ describe('graphics library', () => {
     }
   })
 
-  test('every file in public/graphics is in the catalogue', () => {
-    const listed = new Set(GRAPHIC_ASSETS.map((asset) => `/public/graphics/${asset.id}.svg`))
+  test('every file in public/graphics is in the catalogue, or is a ready-made print of the Patterns step', () => {
+    const listed = new Set([...GRAPHIC_ASSETS, ...READY_PRINTS].map((asset) => `/public/graphics/${asset.id}.svg`))
     expect(Object.keys(files).filter((file) => !listed.has(file))).toEqual([])
   })
 

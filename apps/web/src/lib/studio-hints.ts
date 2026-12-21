@@ -125,6 +125,11 @@ export const STUDIO_HINTS = [
     text: 'Every colour and fabric shows on the garment at once, and Undo takes it back.',
   },
   {
+    id: 'patterns',
+    title: 'Both at once',
+    text: 'A ready-made print on the front can go with a pattern in your colours on the rest. Each has its own None.',
+  },
+  {
     id: 'draw',
     title: 'Draw',
     text: 'Draw on a flat side or on the garment itself. Every change shows on it straight away.',

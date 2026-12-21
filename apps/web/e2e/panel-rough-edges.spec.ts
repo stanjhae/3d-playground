@@ -191,7 +191,7 @@ test.describe('on the client’s phone', () => {
     const tools = page.locator('[data-studio-part="tools"]')
     const walked: string[] = []
 
-    for (let step = 0; step < 10; step += 1) {
+    for (let step = 0; step < 12; step += 1) {
       const next = tools.getByRole('button', { name: /^Next: / })
       if ((await next.count()) === 0) break
       const name = (await next.textContent())!.replace(/^Next: /, '').trim()
@@ -213,7 +213,7 @@ test.describe('on the client’s phone', () => {
     const bar = await page.locator('[data-bar-scroller] [data-rail-entry]').evaluateAll((entries) => entries.map((entry) => entry.getAttribute('data-rail-entry')))
     expect(bar).toEqual(barEntryIds())
     // Next walks the basic entries only (17 Dec): Upload goes to Publish.
-    expect(walked).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
+    expect(walked).toEqual(['Colour & fabric', 'Patterns', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
   })
 
   test('the Publish panel has the panels’ bold title', async ({ page }) => {

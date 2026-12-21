@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { clothPoint, createTee, expectSaved, materialsTab, newEmail, openPanel, signIn, stageStill, STUDIO_STAGE } from './helpers'
+import { clothPoint, createTee, expectSaved, materialsTab, newEmail, openPanel, pickPattern, signIn, stageStill, STUDIO_STAGE } from './helpers'
 import { frontBusyness, PRINTED, show3d } from './print-survives'
 
 /**
@@ -170,9 +170,8 @@ export async function surfacesDiffer({ page, emails }: { page: Page; emails: str
 
 export async function printShowsOnSheerCloth({ page, emails }: { page: Page; emails: string[] }) {
   await newTee({ page, emails, label: 'cloth-print' })
+  await pickPattern({ page, name: 'Chevron' })
   await openPanel({ page, name: 'Colour & fabric' })
-  await materialsTab({ page, name: 'Colour' })
-  await page.getByRole('button', { name: 'Chevron', exact: true }).click()
 
   for (const [name, mapId] of [
     ['Chiffon', 'chiffon-gauze'],

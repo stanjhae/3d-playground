@@ -79,7 +79,9 @@ test('sign in, make a tee, place, move and resize a word, colour it, publish and
   await expect(page.locator('[data-studio-part="tools"]')).toBeVisible({ timeout: 30_000 })
 
   // Text: the tools are one radio group; arrows choose within it.
-  await tabTo({ page, target: page.getByRole('radio', { name: 'Draw', exact: true }) })
+  await tabTo({ page, target: page.getByRole('radio', { name: 'Patterns', exact: true }) })
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Draw', exact: true })).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('radio', { name: 'Text', exact: true })).toHaveAttribute('aria-checked', 'true')
   await tabTo({ page, target: page.getByPlaceholder('Your text') })

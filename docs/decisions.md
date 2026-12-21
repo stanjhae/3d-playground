@@ -11,6 +11,16 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Each leg is lined up by its outer side seam** (`LEGS_SINCE`), so a check can break along the inner leg.
 - **Pattern mode** has a recipe of its own: a hip-length jacket over trousers, without the waistcoat, shirt and tie. `@1`'s is one long coat; the switch says the pieces are simpler.
 
+## 20 Dec 2026: Patterns is its own step, with two kinds told apart
+
+**Decided by:** the client's review (19 Dec), built as the Patterns step the step bar had kept a place for.
+
+- **The step is on** (`PATTERNS_STEP`), between Colour & fabric and Draw on phone and desktop, and Next walks through it. Pattern choices left Colour & fabric, which keeps colour, fabric and surface.
+- **Two kinds, two tabs, each with its own None.** "Patterns in your colours" is the garment's base: one at a time, over the cloth colour, with a second colour of its own. "Ready-made prints" bring their own colours and go on one side or every side. Picking or clearing one never changes the other, or anything drawn, typed or placed.
+- **The saved format did not change.** A pattern in your colours is the base pattern it always was, with more names allowed; a ready-made print is an image fill layer whose picture is a library asset. An app version from before 20 Dec refuses a design that uses one of the new pattern names, so a rollback past this release would leave those designs unopenable until it is rolled forward.
+- **One size everywhere.** Sizes are told in centimetres. A print's size is kept as a share of the front, and on a garment whose sides are not measured to one scale a side's stored share is corrected, so sleeves match the body.
+- **The catalogue is drawn in code** (`base-motifs.ts`, `scripts/prints/`), so it is ours and every tile meets itself; `docs/asset-rights.md` has a line per group.
+
 ## 20 Dec 2026: figures wear Pattern designs by default, ready garments keep their own size, and the fit is said in words
 
 **Decided by:** owner (client review, 19 Dec: "the result remains identical regardless of the selected body size").
@@ -66,7 +76,7 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 **Decided by:** the owner, from the client's review of 17 Dec (phone and laptop), as the shared model the round's sessions build on.
 
 - **One step bar, the same on phone and desktop:** Garment · Colour & fabric · Patterns · Draw · Text · Graphics · Upload · Edit sketch\* · Sewing pattern & pockets\* · Publish. One ordered list, `STUDIO_ENTRIES` in `apps/web/src/lib/studio-entries.ts`, drives the desktop rail, the phone bar (`phoneBarEntries`), Next (`nextEntry`) and the guided first run; nothing else keeps an order of its own. Each entry names the panel it opens as the store keeps it: one of the four `createStep` values, unchanged (`select|color|design|share`, carried as `?step=` and in `step_viewed`), and on the design step a `designTool` (`tool_opened`). New entries are new ids, not new steps: `patterns` and `sketch` are tools of their own; `sewing` opens the old `trims` tool, so `tool_opened { tool: 'trims' }` keeps its meaning.
-- **Flags hide entries:** Edit sketch needs `VITE_FLP_SKETCH`, Sewing pattern & pockets `VITE_FLP_TRIMS`; Patterns stays out of the bar behind `PATTERNS_STEP` (a constant, false) until its panel exists.
+- **Flags hide entries:** Edit sketch needs `VITE_FLP_SKETCH`, Sewing pattern & pockets `VITE_FLP_TRIMS`; Patterns stays out of the bar behind `PATTERNS_STEP` (a constant, false) until its panel exists. (On since 20 Dec, above.)
 - **Panel slots:** each new entry's panel is a component in its own file under `components/editor/steps/` (`PatternsStepPanel`, `SketchStepPanel`, `SewingStepPanel`), mounted by `StepSlot` in `routes/create.tsx`. A later session replaces its slot file, not the switch. Today: Patterns links to the pattern choice on Colour & fabric; Edit sketch holds today's sketch entry; Sewing pattern & pockets holds today's Pockets & buttons panel.
 - **The advanced rule:** an entry marked `advanced` (Edit sketch, Sewing pattern & pockets) is for experienced designers. It is drawn in the soft orange (the flare's tone, its words in the darker flare ink for contrast) with an asterisk, and says "advanced" to a screen reader. Its panel opens with a written "Advanced" tag and one line, "For experienced designers. You can skip this step." (`AdvancedStepHeader`), in a section named "<entry>, advanced". Next walks the basic entries only: from Upload it goes to Publish and offers "Advanced steps" as a quieter link to the first advanced entry; from an advanced entry it goes on through the rest of them to Publish.
 - **Only the current step is highlighted:** the orange flare and "new" dot on Graphics (`railEntryFlare`, 5 Dec, point 7) are gone; the orange now means advanced.

@@ -129,7 +129,9 @@ test('save, history, publishing and sharing work from the keyboard alone', async
 
   // An edit, saved with no pointer involved.
   // A radio group is one Tab stop; the arrow keys choose within it.
-  await tabTo({ page, target: page.getByRole('radio', { name: 'Draw', exact: true }) })
+  await tabTo({ page, target: page.getByRole('radio', { name: 'Patterns', exact: true }) })
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Draw', exact: true })).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('radio', { name: 'Text', exact: true })).toBeFocused()
   await expect(page.getByRole('radio', { name: 'Text', exact: true })).toHaveAttribute('aria-checked', 'true')
