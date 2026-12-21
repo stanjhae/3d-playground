@@ -2390,8 +2390,12 @@ export function PaintCanvas({
           {/* Below the side, never on it: the other sides to switch to, and the zoom.
               Short of room the zoom drops to its own line rather than cut the
               last side off (beta pass, 2 Dec). */}
-          {/* On a phone the picked item's toolbar, wider than the side, docks in this row rather than on the cloth (`dockToolbar`). */}
-          <div className="group/dock flex flex-wrap items-end justify-between gap-3" data-toolbar-dock>
+          {/* On a phone the picked item's toolbar, wider than the side, docks in this row rather than on the cloth (`dockToolbar`).
+              Only there: the wide studio keeps it beside the item and its zoom in this row. */}
+          <div
+            className="group/dock flex flex-wrap items-end justify-between gap-3"
+            data-toolbar-dock={lgUp ? undefined : ''}
+          >
             {wide ? (
               <SideStrip panels={panels} paintPanel={paintPanel} atlas={atlas} document={documentState} onPick={focusSide} />
             ) : (
