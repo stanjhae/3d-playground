@@ -48,6 +48,8 @@ const TEE_7_PRINT_FRAMES: Record<string, PrintFrame> = {
 
 const PRINT_FRAMES: Record<string, Record<string, PrintFrame>> = {
   'tee-crew-short@7': TEE_7_PRINT_FRAMES,
+  // @7's model and print UVs: the same frames.
+  'tee-crew-short@8': TEE_7_PRINT_FRAMES,
 }
 
 type Built = { pieces: PatternPiece[]; seams: PatternSeam[] }
@@ -515,6 +517,8 @@ const RECIPES: Record<string, Recipe> = {
   // The same tee, both sleeves printing all round and laid out as mirror images (round 2): equal sleeve frames.
   // New pattern designs start from the drafted block (pattern version 2); saved ones keep their own pieces.
   'tee-crew-short@7': teeBlockRecipe,
+  // @7's model, its sleeves' print phased from the body (client, 21 Dec): the same pieces and frames.
+  'tee-crew-short@8': teeBlockRecipe,
 
   'hoodie@1': hoodieRecipe,
   // The same pieces on the model printed all round: wider frames, so a print keeps its size.

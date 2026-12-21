@@ -69,7 +69,7 @@ describe('upgradeToCurrentTemplate', () => {
     expect(canUpgradeTemplate({ document: teeOn({ version: 1 }) })).toBe(true)
     if (!result.ok) return
 
-    expect(result.document.template).toEqual({ id: 'tee-crew-short', version: 7 })
+    expect(result.document.template).toEqual({ id: 'tee-crew-short', version: 8 })
     // The front never mirrored: unchanged.
     expect(result.document.panels.front!.layers[0]).toMatchObject({ x: 0.3, rotation: 0.4 })
     // @1 stored the back in render space; @4 mirrors it, so the content flips back.
@@ -163,7 +163,7 @@ describe('upgradeToCurrentTemplate', () => {
   })
 
   it('leaves a design already on the newest version alone', () => {
-    const document = teeOn({ version: 7 })
+    const document = teeOn({ version: 8 })
 
     expect(upgradeToCurrentTemplate({ document })).toEqual({ ok: true, document, changed: false })
     expect(canUpgradeTemplate({ document })).toBe(false)

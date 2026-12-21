@@ -33,6 +33,8 @@ export const PRINT_FACES: Readonly<Record<string, Partial<Record<PanelId, PrintF
   // Wrapped round the body to the side seams.
   'tee-crew-short@6': { front: { x0: 0.376, x1: 0.825 }, back: { x0: 0.25, x1: 0.821 } },
   'tee-crew-short@7': { front: { x0: 0.376, x1: 0.825 }, back: { x0: 0.25, x1: 0.821 } },
+  // @7's model and print UVs, its sleeves phased from the body.
+  'tee-crew-short@8': { front: { x0: 0.376, x1: 0.825 }, back: { x0: 0.25, x1: 0.821 } },
   // Wrapped too (client, overall dress photo). At chest height the front is the bib.
   'overall@2': { front: { x0: 0.351, x1: 0.65 }, back: { x0: 0.325, x1: 0.687 } },
   'slip@2': { front: { x0: 0.198, x1: 0.8 }, back: { x0: 0.25, x1: 0.751 } },
@@ -79,6 +81,7 @@ export const PRINT_SPOTS: Readonly<Record<string, Partial<Record<PanelId, PrintS
   'tee-crew-short@6': { ...TEE_BODY, ...SLEEVES },
   // @7's right sleeve prints all round, so its cloth stops short of the panel's ends.
   'tee-crew-short@7': { ...TEE_BODY, ...SLEEVES, right: { y: 0.5, top: 0.94, bottom: 0.07 } },
+  'tee-crew-short@8': { ...TEE_BODY, ...SLEEVES, right: { y: 0.5, top: 0.94, bottom: 0.07 } },
   'hoodie@1': {
     front: { y: 0.67, top: 0.86, bottom: 0.08 },
     back: { y: 0.65, top: 0.94, bottom: 0.07 },

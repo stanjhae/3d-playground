@@ -2,6 +2,14 @@
 
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
+## 21 Dec 2026: T-shirt @8 is @7's model in a file of its own, its sleeves phased from the body
+
+**Decided by:** the client's review (a pattern on the sleeves didn't match the body), by the zip jacket's method.
+
+- **A new version, not a new table for `@7`:** saved and published designs on `@7` must draw exactly as they do, and the print space is kept per model file, so `@8` points at `tee-real-v8.glb`, a byte-for-byte copy of `tee-real-v7.glb` (188 KiB more in `public/models`, cached once per file).
+- **Nothing else changes:** `@7` already printed all round, so `@8` keeps its print UVs, panels and frames; marks don't move on the upgrade.
+- **Sleeve rows stay square to the arm,** as on the other garments: a stripe meets the body at the top of the shoulder and is up to 2.6 cm out by the underarm.
+
 ## 20 Dec 2026: Trouser suit @2 prints the outside of its cloth; its lining stays plain
 
 **Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
