@@ -60,8 +60,7 @@ export default function StudioResizeHandles({
   const selectedTrimId = useEditorStore((state) => state.selectedTrimId)
   const trimsTool = useEditorStore((state) => state.designTool === 'trims')
   const capturing = useEditorStore((state) => state.capturingAngles)
-  // With Tap to place armed, or a trim waiting to be placed, a tap on the garment places: no handle stands in its way.
-  const placingText = useEditorStore((state) => state.paintTool === 'type')
+  // With a trim waiting to be placed, a tap on the garment places it: no handle stands in its way.
   const placingTrim = useTrimPlacing((state) => state.kind !== null)
   const preview = useTrimPreview((state) => state.trims)
   const scales = useGarmentTrimView((state) => state.scales)
@@ -91,7 +90,7 @@ export default function StudioResizeHandles({
 
   let target: HandleTarget | null = null
 
-  if (capturing || placingText || placingTrim) {
+  if (capturing || placingTrim) {
     target = null
   } else if (trim) {
     // Shift frees a pocket's corner, as on its flat side (`TrimsOverlay`); a button stays round.

@@ -17,8 +17,7 @@ import { snapToCentreLine } from '../../lib/selection-frame'
 import { clearSurfaceGuides, showSurfaceGuides } from '../../lib/selection-frame-store'
 import { LOCKED_NOTICE, flashNotice } from '../../lib/studio-announcer'
 import { useEditorStore } from '../../lib/editor-store'
-import { PLACE_TAP_PX, isTapStroke, placementMiss, surfaceGesture } from '../../lib/surface-gesture'
-import { clearPlacementMiss, notePlacementMiss } from '../../lib/place-miss'
+import { PLACE_TAP_PX, isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { pickTappedLayer } from '../../lib/tap-pick'
 import { acceptsPointer } from '../../lib/palm-rejection'
 import { claimDrawingPointer, isOtherPointer } from '../../lib/pointer-owner'
@@ -28,10 +27,8 @@ import {
   type LayerEdit,
   applyLayerEdit,
   hitPlaceableLayer,
-  placedType,
 } from '../../lib/layer-hit'
 import { DEFAULT_PANEL_UV, uvToPanelPoint } from '../../lib/panel-uv'
-import type { PanelId } from '../../lib/design-document'
 import { SELECTION_COLOR, isOpenClothMesh, meshOutlineVisible } from '../../lib/selection-chrome'
 
 function pointerUv({
@@ -59,14 +56,6 @@ let strokeLetsGo = false
 /** With Draw on, the item under the stroke's first press: a tap on it picks it (`tap-pick.ts`). */
 let strokeTapPick: string | null = null
 
-/**
- * A word waiting to be placed by a tap on the cloth: it goes on when the
- * press lets go without moving (`isPlacementTap`), so a finger that drags
- * turns the garment instead (client clip 3, 11 Dec). The word stays armed.
- */
-let pendingPlace: { pointerId: number; x: number; y: number; /** The press's `timeStamp`. */ at: number; panel: PanelId; px: number; py: number } | null = null
-
-/** Places the waiting word if this release was a tap on the spot it was pressed. */
 /** Alt (Option) held on the last pointer move: a mark dragged on the cloth places freely, unsnapped. */
 let altHeld = false
 
@@ -81,42 +70,6 @@ function snapClothEdit(edit: LayerEdit): LayerEdit {
   const centred = !altHeld && (panel === 'front' || panel === 'back') ? snapToCentreLine({ x: edit.x }) : { x: edit.x, snapped: false }
   showSurfaceGuides(centred.snapped ? { panel, xs: [0.5] } : {})
   return centred.snapped ? { ...edit, x: centred.x } : edit
-}
-
-function finishPlacement(event: PointerEvent) {
-  const pending = pendingPlace
-
-  if (!pending || pending.pointerId !== event.pointerId) {
-    return
-  }
-
-  pendingPlace = null
-
-  if (event.type !== 'pointerup' || clothGestureActive()) {
-    return
-  }
-
-  const state = useEditorStore.getState()
-  const word = state.paintTool === 'type' && state.designTool === 'text' ? placedType({ typeDraft: state.typeDraft }) : null
-
-  if (!word) {
-    return
-  }
-
-  // Timed by the events themselves, when the finger landed and lifted: a
-  // slow frame between the two handlers is not a long press (CI's iPad run, 11 Dec).
-  const miss = placementMiss({ from: pending, to: { x: event.clientX, y: event.clientY }, elapsedMs: event.timeStamp - pending.at, pointerType: event.pointerType })
-
-  // The word stays armed, and the prompt says why nothing went on (review of #556).
-  if (miss) {
-    notePlacementMiss({ miss, pointerType: event.pointerType })
-    return
-  }
-
-  clearPlacementMiss()
-
-  state.setPaintPanel({ paintPanel: pending.panel })
-  state.addText({ content: word, panel: pending.panel, x: pending.px, y: pending.py, face: state.textFace, scale: state.textScale })
 }
 
 /** Ends the cloth's stroke: a tap on an item picks it, a tap that only let go leaves no dot. */
@@ -156,11 +109,9 @@ export function SelectableMesh({
   const createStep = useEditorStore((state) => state.createStep)
   const documentState = useEditorStore((state) => state.document)
   const activeLayerEdit = useEditorStore((state) => state.activeLayerEdit)
-  const paintTool = useEditorStore((state) => state.paintTool)
   const designTool = useEditorStore((state) => state.designTool)
   const rotateView = useEditorStore((state) => state.rotateView)
   const orbiting = useEditorStore((state) => state.cameraPreset === 'orbit')
-  const typeDraft = useEditorStore((state) => state.typeDraft)
   // Template-built garments carry their own panel rectangles (absent: the tee's).
   const panelUv = useEditorStore((state) => state.document.panelUv)
   const startStroke = useEditorStore((state) => state.startStroke)
@@ -233,8 +184,6 @@ export function SelectableMesh({
     }
 
     function finishClothPointer(event: PointerEvent) {
-      finishPlacement(event)
-
       if (isOtherPointer({ pointerId: event.pointerId })) {
         return
       }
@@ -317,7 +266,6 @@ export function SelectableMesh({
           return
         }
 
-        const word = paintTool === 'type' && designTool === 'text' ? placedType({ typeDraft }) : null
         const top = hitPlaceableLayer({
           document: liveDocument,
           panel: point.panel,
@@ -329,14 +277,13 @@ export function SelectableMesh({
         const hit = locked ? null : top
         const gesture = surfaceGesture({
           designTool,
-          wordArmed: Boolean(word),
           hitsLayer: Boolean(top),
           rotatingView: rotateView,
           orbiting,
           pointerType: event.nativeEvent.pointerType,
         })
 
-        // Not inking, placing or dragging: leave the press to the orbit so
+        // Not inking or dragging: leave the press to the orbit so
         // the garment turns instead of collecting stray ink.
         if (gesture === 'none') {
           return
@@ -354,23 +301,6 @@ export function SelectableMesh({
         if (locked) {
           selectLayer({ selectedLayerId: locked.id })
           flashNotice({ message: LOCKED_NOTICE })
-          return
-        }
-
-        if (gesture === 'place-text' && word) {
-          // Placed on release, if this press turns out to be a tap; a drag
-          // turns the garment. Only the nearest cloth takes it, not one behind.
-          event.stopPropagation()
-          clearPlacementMiss()
-          pendingPlace = {
-            pointerId: event.nativeEvent.pointerId,
-            x: event.nativeEvent.clientX,
-            y: event.nativeEvent.clientY,
-            at: event.nativeEvent.timeStamp,
-            panel: point.panel,
-            px: point.x,
-            py: point.y,
-          }
           return
         }
 
