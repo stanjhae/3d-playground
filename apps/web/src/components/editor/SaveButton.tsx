@@ -129,13 +129,14 @@ export function SaveButton({ className }: { className?: string }) {
       }}
       className={cn(
         CHIP_CLASS,
-        'w-[7.25rem] justify-center border-flv-field-line bg-white px-2.5 hover:border-flv-ink disabled:opacity-60 max-sm:w-[6.5rem] max-sm:px-2',
+        // A phone's one header row (CI, 21 Dec: it wrapped and took 48 px from the stage): narrower, and under 380 px the mark alone.
+        'w-[7.25rem] justify-center border-flv-field-line bg-white px-2.5 hover:border-flv-ink disabled:opacity-60 max-sm:w-24 max-sm:px-1.5 max-sm:text-[13px] max-[380px]:w-11! max-[380px]:px-0!',
         { 'border-flv-accent': mark === 'problem' || mark === 'offline' },
         className,
       )}
     >
       <SaveMark mark={mark} />
-      <span className="truncate">{label}</span>
+      <span className="truncate max-[380px]:sr-only">{label}</span>
     </button>
   )
 }

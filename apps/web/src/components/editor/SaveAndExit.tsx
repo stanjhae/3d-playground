@@ -174,9 +174,11 @@ export function SignUpDialog() {
  * Save & exit, beside Publish at every step (client review, 21 Dec).
  * Signed in: what is waiting is saved, then My Studio. A guest with work is
  * asked to sign up, which carries the design into the new account, then
- * My Studio. A fresh draft with no change just leaves. On a phone it reads
- * "Exit" (with its whole name for a reader), so the one header row keeps
- * the design's name, the save state, Undo, Redo and Publish.
+ * My Studio. A fresh draft with no change just leaves. On a phone it is
+ * the exit mark alone, the size the back arrow was (its whole name for a
+ * reader and as its tip), so the one header row keeps the design's name,
+ * the save state, Undo, Redo and Publish: with the word the row wrapped
+ * and took 48 px from the stage (CI, 21 Dec).
  */
 export function SaveAndExitButton({ className }: { className?: string }) {
   const navigate = useNavigate()
@@ -240,12 +242,11 @@ export function SaveAndExitButton({ className }: { className?: string }) {
         disabled={busy}
         onClick={() => void run()}
         className={cn(
-          'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-flv-field-line bg-flv-paper px-3 font-body text-sm font-medium text-flv-ink hover:border-flv-ink disabled:opacity-60 max-sm:px-2.5',
+          'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-flv-field-line bg-flv-paper px-3 font-body text-sm font-medium text-flv-ink hover:border-flv-ink disabled:opacity-60 max-sm:size-11 max-sm:px-0',
           className,
         )}
       >
         <LogOut aria-hidden className="size-4 sm:hidden" />
-        <span className="sm:hidden">Exit</span>
         <span className="max-sm:hidden">{busy ? 'Saving…' : 'Save & exit'}</span>
       </button>
       <ConfirmDialog
