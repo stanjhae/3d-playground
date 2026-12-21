@@ -43,9 +43,10 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | Create | `sign_in_prompted` (`source`: vote, publish, remix, comment: a signed-out person sent to sign in), `design_created` (`garment`; `source`: new, example, copy, landing, sketch, guest = a signed-out sketch saved to the account at sign-in), `design_limit_reached` (`source`: a create refused at the 20-design cap), `signed_in`, `recovery_offered`, `recovery_used`. |
 | Steps | `step_viewed` (`step`: select, color, design, share), `view_changed` (`view`), `camera_preset` (`preset`; not the turns publishing makes to photograph each angle), `mode_changed` |
 | Garment | `garment_picked` (`garment`), `neck_picked` (`neck`), `shape_edited`, `avatar_picked`, `avatar_measured` |
-| Colour and fabric | `fabric_applied` (`fabric`), `colour_applied`, `pattern_picked` (`pattern`), `finish_picked` (`finish`), `surface_picked` (`surface`), `section_fill_added`, `section_fill_edited`, `fabric_imported` (`result`: `imported`, `rejected`, `upload_failed`, `refused`, `sign_in`, `failed`; never the file or fabric name) |
-| Design tools | `tool_opened` (`tool`: draw, text, graphics, upload), `paint_tool_picked` (`tool`), `paint_colour_changed`, `stroke_drawn`, `ink_cleared`, `text_added`, `text_face_picked` (`face`), `graphic_added`, `image_uploaded`, `print_added` |
-| Guided first run (12 Dec) | `tool_next_pressed` (`source`: the tool Next was pressed in; `tool`: the tool it opened). Tool ids are the rail's: garment, cloth, draw, text, graphics, upload, trims, publish. Sent by `NextToolButton` (`StudioGuide.tsx`) through `trackNextPressed`. Names in `GUIDE_EVENTS` (`analytics.ts`) |
+| Colour and fabric | `fabric_applied` (`fabric`), `colour_applied`, `finish_picked` (`finish`), `surface_picked` (`surface`), `section_fill_added`, `section_fill_edited`, `fabric_imported` (`result`: `imported`, `rejected`, `upload_failed`, `refused`, `sign_in`, `failed`; never the file or fabric name) |
+| Patterns (20 Dec) | `pattern_picked` (`pattern`: a pattern in the designer's colours, or solid for None), `ready_print_applied` (`pattern`: the ready-made print's id), `ready_print_cleared`, `ready_print_edited` (its size). Opening the step is `tool_opened` with `tool = patterns` |
+| Design tools | `tool_opened` (`tool`: patterns, draw, text, graphics, upload), `paint_tool_picked` (`tool`), `paint_colour_changed`, `stroke_drawn`, `ink_cleared`, `text_added` (once a word, at its first letter), `text_repeated` (`action`: this, all), `text_face_picked` (`face`), `graphic_added`, `image_uploaded`, `print_added` |
+| Guided first run (12 Dec) | `tool_next_pressed` (`source`: the tool Next was pressed in; `tool`: the tool it opened). Tool ids are the rail's: garment, cloth, patterns, draw, text, graphics, upload, trims, publish. Sent by `NextToolButton` (`StudioGuide.tsx`) through `trackNextPressed`. Names in `GUIDE_EVENTS` (`analytics.ts`) |
 | Layers | `layer_edited`, `layer_transformed`, `layer_removed`, `layer_duplicated`, `layer_mirrored`, `layer_copied`, `layer_pasted`, `layer_reordered`, `layer_moved_panel` (`panel`), `layer_visibility` |
 | History | `undo`, `redo`, `version_restored`, `template_upgraded` |
 | Pattern | `pattern_beta_enabled`, `pattern_beta_disabled`, `pattern_edit` (`action`: point_added, point_moved, cutout_added, slit_opened, preset, reset, pattern_imported, quick_edit, …), `pattern_edit_refused` (`action`), `pattern_exported` (`format`: svg, dxf; `sizes`: one = the sample size, all = graded XS to XXL, a draft from the studio's own grade rules, docs/grading.md) |
@@ -74,7 +75,7 @@ Studio events come from one wrapper over the editor store's actions (`installStu
 | `design_limit_reached` (`source`) | A create refused because the account has 20 designs |
 | `sketch_refused` (`reason`) | Draw a garment refused the outline and the person stopped to read why (above). By `reason`, the refusals people meet most |
 | `draw_on_orbit` | With Draw on and the 3D view on Orbit, a mouse drag of 6 px or more that starts on the 3D garment's cloth, not the empty stage round it: it turns the garment instead of drawing (the client's clip 2, 11 Dec). At most one per 10 s. Touch draws on Orbit, so it's mouse only. Before the review fixes of 12 Dec, drags on the empty stage counted too |
-| `text_place_abandoned` | A word typed with Tap to place on, then left unplaced: Tap to place switched off, another tool or step, or the page hidden, with the word still in the box (the client's clip 3). Placing it, by tap or Add, or clearing the box isn't. Once per armed word: hiding the tab, coming back and then leaving the same word counts once (before the review fixes of 12 Dec it counted twice) |
+| `text_place_abandoned` | Retired 19 Dec: words show on the garment as they are typed, so none is left waiting to be placed. Nothing sends it now; older events keep their meaning (a word typed with Tap to place on, then left unplaced) |
 
 ## Suggested funnels and insights
 
@@ -89,7 +90,7 @@ Build these in PostHog (the admin links to them). Each visitor is one page load,
 7. **Pattern:** `pattern_beta_enabled` (the name predates Pattern leaving beta) → `pattern_edit` → `design_saved`; plus `pattern_edit_refused` by `action`, and `pattern_exported` by `sizes` (how many want the graded draft) and `format`.
 8. **AI suggestion:** `ai_assist_opened` → `ai_assist_requested` → `ai_assist_result` = suggested → `ai_assist_applied`.
 9. **Friction board:** trends of `undo_burst`, `tool_abandoned` by `tool`, `step_idle` by `step`, `error_shown` by `route`, `$rageclick` by `route`, `save_failed`, `publish_failed`, `design_limit_reached`. Open the replays of sessions with these events.
-10. **Guided first run:** `tool_next_pressed` broken down by `source`, as a funnel within a session: `source = garment` → `cloth` → `draw` → `text` → `graphics` → (`trims`) → `tool = publish`, then `publish_succeeded`. Where the walk stops is where people leave it; compare with sessions that open tools from the rail (`tool_opened` without `tool_next_pressed`).
+10. **Guided first run:** `tool_next_pressed` broken down by `source`, as a funnel within a session: `source = garment` → `cloth` → `patterns` → `draw` → `text` → `graphics` → (`trims`) → `tool = publish`, then `publish_succeeded`. Where the walk stops is where people leave it; compare with sessions that open tools from the rail (`tool_opened` without `tool_next_pressed`).
 11. **Web Vitals:** `vital_lcp`, `vital_inp`, `vital_cls` broken down by `rating`, and by `route`.
 
 ## Dashboards to build (11 Dec round)
@@ -114,7 +115,7 @@ Also as a second breakdown: step 3 by `source`, to see which Start creating peop
 **C. First-minute friction** (the client's three phone blockers). Trends, daily, each also as unique sessions:
 
 - `draw_on_orbit` (total), and as a ratio of unique sessions with `tool_opened` where `tool = draw`;
-- `text_place_abandoned` (total), against `paint_tool_picked` where `tool = type` (Tap to place turned on);
+- `text_place_abandoned` (total), against `paint_tool_picked` where `tool = type`: until 19 Dec only, when both were retired;
 - `tool_abandoned` broken down by `tool`, against `tool_opened` by `tool`;
 - `undo_burst`, `step_idle` by `step`, `error_shown` by `route`, `$rageclick` by `route`.
 

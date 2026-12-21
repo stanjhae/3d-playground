@@ -71,7 +71,7 @@ describe('start from a sketch', () => {
 
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.body).toMatchObject({ garmentId: 'hoodie', template: { id: 'hoodie', version: 1 }, preset: null })
+    expect(result.body).toMatchObject({ garmentId: 'hoodie', template: { id: 'hoodie', version: 2 }, preset: null })
     expect(result.body.ops.map((op) => op.op)).toEqual(['lengthen', 'cutout'])
     expect(result.body.notes).toBe('Started from the hoodie and cropped it. See')
     expect(result.usage).toMatchObject({ outcome: 'answered', costMicros: 240 })

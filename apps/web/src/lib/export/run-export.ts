@@ -2,7 +2,7 @@ import { captureAngleStills } from '../capture-still.ts'
 import { designAtlasCanvas, designSheetCanvas, downloadBlob, exportFileName, SHEET_ATLAS_SIZE } from '../design-export.ts'
 import { activeTemplate, getCanonicalDocument, uploadedAssetOf, useEditorStore, type AngleCameraPreset } from '../editor-store.ts'
 import { getGarment } from '../garments.ts'
-import { waitForDrape } from '../pattern-drape-status.ts'
+import { requireDrape } from '../pattern-drape-status.ts'
 import { naturalSize } from '../image-size.ts'
 import { artworkPlacements } from './artwork-placement.ts'
 import { garmentGlb } from './garment-glb.ts'
@@ -83,10 +83,10 @@ function downloadSource(): CanonicalPattern | null {
 /** One size (the sample size the pattern is drawn in), or every size graded from it. */
 export type PatternSizes = 'one' | 'all'
 
-/** The garment as shown, print baked in; in Pattern mode, once the drape has landed. */
+/** The garment as shown, print baked in; in Pattern mode, once the drape has landed (throws `DrapeNotReady` if it doesn't). */
 export async function downloadModel() {
   if (useEditorStore.getState().document.pattern) {
-    await waitForDrape({ timeoutMs: 60_000 })
+    await requireDrape({ timeoutMs: 60_000 })
   }
 
   const meshes = getStudioGarment()

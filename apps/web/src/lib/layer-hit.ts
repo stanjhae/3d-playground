@@ -1,4 +1,5 @@
 import { MOTIF_LABELS, isMotifId } from './base-motifs'
+import { readyPrintOf } from './ready-prints'
 import { curvedBox } from './text-curve'
 import { LAYER_SCALE_RANGE, clampLayerScale, layerScaleRange } from './layer-scale'
 import type {
@@ -800,7 +801,7 @@ export function layerVoice({
 
   // A whole-panel fill (reader R2), named for what it repeats.
   if (layer.kind === 'fill') {
-    return layer.source.kind === 'image' ? 'Image fill' : layer.source.patternId === 'check' ? 'Check fill' : 'Stripe fill'
+    return layer.source.kind === 'image' ? (readyPrintOf({ src: layer.source.src })?.voice ?? 'Image fill') : layer.source.patternId === 'check' ? 'Check fill' : 'Stripe fill'
   }
 
   return 'Look'

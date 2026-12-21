@@ -1,11 +1,13 @@
 import type { CanonicalPanelId, TemplateId } from './canonical-document.ts'
 import type { PanelId, PanelSurface } from './design-document.ts'
 import { HOODIE_V1 } from './templates/hoodie.ts'
+import { HOODIE_V2 } from './templates/hoodie-v2.ts'
 import { TEE_CREW_SHORT_V4 } from './templates/tee-v4.ts'
 import { TEE_CREW_SHORT_V5 } from './templates/tee-v5.ts'
 import { TEE_CREW_SHORT_V6 } from './templates/tee-v6.ts'
 import { TEE_CREW_SHORT_V7 } from './templates/tee-v7.ts'
 import { MIXED_V1 } from './templates/mixed.ts'
+import { MIXED_V2 } from './templates/mixed-v2.ts'
 import { SLIP_V1 } from './templates/slip.ts'
 import { SLIP_V2 } from './templates/slip-v2.ts'
 import { COAT_V1 } from './templates/coat.ts'
@@ -17,6 +19,7 @@ import { GOWN_V2 } from './templates/gown-v2.ts'
 import { SUIT_V1 } from './templates/suit.ts'
 import { SUIT_V2 } from './templates/suit-v2.ts'
 import { TAILORED_V1 } from './templates/tailored.ts'
+import { TAILORED_V2 } from './templates/tailored-v2.ts'
 import { VEST_V1 } from './templates/vest.ts'
 import { CROP_V1 } from './templates/crop.ts'
 import { DRESS_V1 } from './templates/dress.ts'
@@ -289,8 +292,10 @@ export { TEE_CREW_SHORT_V4, TEE_CREW_SHORT_V5, TEE_CREW_SHORT_V6, TEE_CREW_SHORT
  */
 const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   'tee-crew-short': { 1: TEE_CREW_SHORT_V1, 2: TEE_CREW_SHORT_V2, 3: TEE_CREW_SHORT_V3, 4: TEE_CREW_SHORT_V4, 5: TEE_CREW_SHORT_V5, 6: TEE_CREW_SHORT_V6, 7: TEE_CREW_SHORT_V7 },
-  hoodie: { 1: HOODIE_V1 },
-  mixed: { 1: MIXED_V1 },
+  // @2 (20 Dec, client): printed all round, hood, neckband, cuffs and hem band too, the sleeves phased from the body.
+  hoodie: { 1: HOODIE_V1, 2: HOODIE_V2 },
+  // @2 (20 Dec, client): shirt and skirt printed all round as one, the sleeves phased from the body.
+  mixed: { 1: MIXED_V1, 2: MIXED_V2 },
   slip: { 1: SLIP_V1, 2: SLIP_V2 },
   // @2 (19 Dec, client): the print wraps round the body and each sleeve, and the sleeves are phased from the body.
   coat: { 1: COAT_V1, 2: COAT_V2 },
@@ -298,7 +303,8 @@ const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   gown: { 1: GOWN_V1, 2: GOWN_V2 },
   // @2 (20 Dec, client): jacket, top and shorts printed all round as one, the sleeves phased from the body.
   suit: { 1: SUIT_V1, 2: SUIT_V2 },
-  tailored: { 1: TAILORED_V1 },
+  // @2 (20 Dec, client): jacket, waistcoat and trousers printed all round as one, the sleeves phased from the body.
+  tailored: { 1: TAILORED_V1, 2: TAILORED_V2 },
   // Roadmap D1: baked from their pattern recipes (scripts/bake-pattern-glb.mjs).
   vest: { 1: VEST_V1 },
   crop: { 1: CROP_V1 },

@@ -236,6 +236,8 @@ const MIXED_SPEC = sleevedSpec({ sleeve: { min: -0.6, max: 0.15 }, length: { min
 /** Template versions with a shape map besides the tee (`id@version`). */
 const SPECS: Record<string, ShapeSpec> = {
   'hoodie@1': HOODIE_SPEC,
+  // The same model, its print wrapped round the body, sleeves and hood.
+  'hoodie@2': HOODIE_SPEC,
   'vest@1': VEST_SPEC,
   'crop@1': CROP_SPEC,
   'dress@1': DRESS_SPEC,
@@ -255,7 +257,11 @@ const SPECS: Record<string, ShapeSpec> = {
   // The same model, its print wrapped all round.
   'suit@2': SUIT_SPEC,
   'tailored@1': TAILORED_SPEC,
+  // The same model, its print wrapped all round.
+  'tailored@2': TAILORED_SPEC,
   'mixed@1': MIXED_SPEC,
+  // The same model, its print wrapped all round.
+  'mixed@2': MIXED_SPEC,
 }
 
 

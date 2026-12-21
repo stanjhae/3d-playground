@@ -33,12 +33,12 @@ import { COAT_V2 } from './templates/coat-v2'
 import { CROP_V1 } from './templates/crop'
 import { DRESS_V1 } from './templates/dress'
 import { GOWN_V2 } from './templates/gown-v2'
-import { HOODIE_V1 } from './templates/hoodie'
-import { MIXED_V1 } from './templates/mixed'
+import { HOODIE_V2 } from './templates/hoodie-v2'
+import { MIXED_V2 } from './templates/mixed-v2'
 import { OVERALL_V2 } from './templates/overall-v2'
 import { SLIP_V2 } from './templates/slip-v2'
 import { SUIT_V2 } from './templates/suit-v2'
-import { TAILORED_V1 } from './templates/tailored'
+import { TAILORED_V2 } from './templates/tailored-v2'
 import { TROUSERS_V2 } from './templates/trousers-v2'
 import { VEST_V1 } from './templates/vest'
 import type { TemplateManifest } from './template-manifest'
@@ -106,7 +106,7 @@ type Garment = {
 }
 
 const GARMENTS: Record<string, TemplateManifest> = {
-  hoodie: HOODIE_V1,
+  hoodie: HOODIE_V2,
   vest: VEST_V1,
   crop: CROP_V1,
   dress: DRESS_V1,
@@ -116,8 +116,8 @@ const GARMENTS: Record<string, TemplateManifest> = {
   gown: GOWN_V2,
   coat: COAT_V2,
   suit: SUIT_V2,
-  tailored: TAILORED_V1,
-  mixed: MIXED_V1,
+  tailored: TAILORED_V2,
+  mixed: MIXED_V2,
 }
 
 const loaded: Record<string, Garment> = {}

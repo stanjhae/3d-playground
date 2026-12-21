@@ -1,6 +1,7 @@
 import type { PublicationLicence, RemixLink } from './flp-api/contract'
 import type { MotifId } from './base-motifs'
 import { isLibraryAssetId } from './library-assets'
+import { isReadyPrintLayer, readyPrint, storedPrintTile } from './ready-prints'
 import { patternAvailable, patternFit } from './pattern-fit'
 import type { CanonicalPattern, PatternFabric } from './pattern/pattern-document'
 import type { CanonicalCustomFabric } from './fabric-import/custom-fabric'
@@ -51,6 +52,7 @@ import {
   READABLE_WORD_SCALE,
   fittedTextScale,
   layerBox,
+  panelTrueAspect,
   placeablePoseMatches,
   type LayerEdit,
   placementScale,
@@ -136,7 +138,9 @@ import {
   textStylePatchChanges,
   tidyTextContent,
 } from './text-style'
+import { letterHeightCm, panelPrintSize } from './print-resolution'
 import { normalizeRecolor } from './svg-recolor'
+import { type TextRepeatResult, repeatSpots } from './text-repeat'
 import type { DrawView } from './studio-camera'
 import type { DesignTool } from './studio-entries'
 
@@ -392,6 +396,18 @@ type EditorState = {
       | { kind: 'pattern'; pattern: FillPattern; colors: [string, string] }
     sides: 'this' | 'all'
   }) => string[]
+  /**
+   * The Patterns step's ready-made prints (`ready-prints.ts`): an ordinary
+   * image `fill` layer on one side or every side, as one undo step. A
+   * ready-made print already there is swapped, keeping its place, size and
+   * turn; nothing else on the side is touched, and a locked one stays.
+   * Returns the new layer ids.
+   */
+  applyReadyPrint: ({ printId, side }: { printId: string; side: PanelId | 'all' }) => string[]
+  /** Take the ready-made prints off one side or every side, as one undo step; returns how many went. */
+  clearReadyPrints: ({ side }: { side: PanelId | 'all' }) => number
+  /** Their repeat, as one undo step: a share of the front's width, the same length of cloth on every side. */
+  sizeReadyPrints: ({ side, tile }: { side: PanelId | 'all'; tile: number }) => void
   /** Change a fill's repeat, turn, phase or colours as one undo step (writer W). */
   updateFill: ({ layerId, patch }: { layerId: string; patch: FillPatch }) => void
   undoLast: () => void
@@ -452,7 +468,8 @@ type EditorState = {
     capturingAngles: boolean
   }) => void
   setBackground: ({ background }: { background: BackgroundId }) => void
-  setBasePattern: ({ patternId }: { patternId: BasePatternId }) => void
+  /** `ink` is the second colour a plain garment's first pattern takes; the brush's colour if left out. */
+  setBasePattern: ({ patternId, ink }: { patternId: BasePatternId; ink?: string }) => void
   /**
    * A patterned base's two colours, size (repeat as a share of the side) or
    * turn in radians, on a canonical garment (2 Dec). One undo step each.
@@ -572,6 +589,22 @@ type EditorState = {
     layerId: string
     patch: LayerPatch
   }) => void
+  // Text and Graphics (19 Dec): `typeText` and `repeatText`, kept together.
+  /**
+   * A word as it is typed: put on the middle of the chest of `panel` at the
+   * first letter, on top of everything there, then kept to what the box
+   * says. All of one `session` is one undo step, unless something else
+   * changed the design in between. Emptying the box takes the word off.
+   * Returns the word's id; null when it is gone, locked or refused.
+   */
+  typeText: ({ layerId, content, session, panel, scale }: { layerId: string | null; content: string; session: string; panel?: PanelId; scale?: number }) => string | null
+  /**
+   * Repeats a word over its side, or every side, as one undo step: ordinary
+   * words, a group on each side, at the size the word prints. `spacing` is
+   * the gap in heights of the word; `angle` turns the words and their rows.
+   * A side holds so many layers: `placed` under `wanted` says it was cut short.
+   */
+  repeatText: ({ layerId, sides, spacing, angle }: { layerId: string; sides: 'this' | 'all'; spacing: number; angle: number }) => TextRepeatResult | null
   /** Show or hide several layers in one undo step; locked ones too. */
   setLayersVisible: ({ layerIds, visible }: { layerIds: string[]; visible: boolean }) => void
   setTextFace: ({ textFace }: { textFace: TextFace }) => void
@@ -1057,6 +1090,35 @@ function placeableLayer({ document, layerId }: { document: DesignDocument; layer
   return layer && (layer.kind === 'graphic' || layer.kind === 'text' || layer.kind === 'pattern') ? layer : null
 }
 
+/** The sides a ready-made print goes on: canonical panels, each with the render panel it is drawn as. */
+function readyPrintSides({ document, side }: { document: CanonicalDocument; side: PanelId | 'all' }) {
+  const { template } = document
+  const manifest = resolveTemplate(template)
+  return panelIdsOf({ document })
+    .map((panel) => ({ panel, renderPanel: ((manifest.ok ? manifest.manifest.regions[panel]?.renderPanel : undefined) ?? panel) as PanelId }))
+    .filter(({ renderPanel }) => side === 'all' || renderPanel === side)
+}
+
+/** Runs the Patterns step's print commands as one undo step, dropping a selection they removed. False when refused or nothing changed. */
+function runReadyPrints({ commands }: { commands: CanonicalCommand[] }) {
+  if (commands.length === 0) {
+    return false
+  }
+
+  const step = runTeeCommand({ engine: tee, command: { type: 'batch', commands } })
+
+  if (step.refusal || !step.changed) {
+    useEditorStore.setState(syncFromStack({ extra: step.refusal ? { limitNotice: step.refusal } : {} }))
+    return false
+  }
+
+  tee = step.engine
+  const { selectedLayerId } = useEditorStore.getState()
+  const gone = commands.some((command) => command.type === 'removeLayer' && command.layerId === selectedLayerId)
+  useEditorStore.setState(syncFromStack({ extra: gone ? { selectedLayerId: null, activeLayerEdit: null } : {} }))
+  return true
+}
+
 /**
  * Where a new section fill goes in a panel's stack (bottom 0): just above
  * the highest fill there, else at the bottom, so it sits under every
@@ -1529,6 +1591,54 @@ function dropNewestStep() {
   } else {
     commandStack = { ...commandStack, past: commandStack.past.slice(0, -1) }
   }
+}
+
+/** The word being typed (`typeText`), so the next letter can merge into its step. */
+let lastTyped: {
+  session: string
+  marker: unknown
+  layer: TextLayer
+  /** The size asked for, and the size that fitted the side. */
+  wanted: number
+  fitted: number
+  /** Started by typing, not a word that was there before. */
+  created: boolean
+  /** Whether it has an undo step: none while a new word's box is empty again. */
+  stepped: boolean
+} | null = null
+
+/**
+ * A word at the size and place its letters fit: no wider than its side, nor
+ * than the part of it that faces you (`print-face.ts`), as reopening the
+ * design would fit it. One put out on a side stays there.
+ */
+function fittedWord({ layer }: { layer: TextLayer }): { x: number; scale: number } {
+  const sized = { ...layer, scaleY: undefined, scale: fittedTextScale({ layer }) }
+  const face = teeActive() ? printFace({ template: tee.stack.document.template, panel: layer.panel }) : undefined
+  const [fitted] = fitToPrintFace({ layers: [sized], face, measure: true })
+  return { x: fitted!.x, scale: fitted!.scale }
+}
+
+/** A new word at the chest of its side, clear of the other words there but over everything else. */
+function typedWord({ state, content, panel, scale }: { state: EditorState; content: string; panel: PanelId; scale: number }) {
+  const surface = teeActive() ? renderPanelSurface({ panel, template: tee.stack.document.template }) : undefined
+  const layer: TextLayer = {
+    id: createObjectId({ prefix: 'word' }),
+    kind: 'text',
+    panel,
+    content,
+    face: state.textFace,
+    ...textStyleOf(state.textStyle),
+    color: textInkFor({ textColor: state.textColor, document: state.document }),
+    x: 0.5,
+    y: 0.38,
+    scale,
+    rotation: 0,
+    opacity: 1,
+    visible: true,
+  }
+  const words = { ...state.document, layers: state.document.layers.filter((other) => other.kind === 'text') }
+  return placedForYou({ layer: { ...layer, surface, scale: fittedTextScale({ layer: { ...layer, surface } }) }, document: words })
 }
 
 /**
@@ -2020,6 +2130,86 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     set(syncFromStack({ extra: { selectedLayerId: selected, activeLayerEdit: null } }))
     return ids
   },
+  applyReadyPrint: ({ printId, side }) => {
+    const print = readyPrint({ id: printId })
+
+    if (!teeActive() || !print) {
+      return []
+    }
+
+    const document = tee.stack.document
+    const sides = readyPrintSides({ document, side })
+    const commands: CanonicalCommand[] = []
+    const ids: string[] = []
+
+    for (const { panel, renderPanel } of sides) {
+      const layers = document.panels[panel]?.layers ?? []
+      const old = layers.filter((layer) => isReadyPrintLayer({ layer }) && !layer.locked) as CanonicalFillLayer[]
+
+      // The same print again changes nothing.
+      if (old.length === 1 && 'assetId' in old[0]!.source && old[0]!.source.assetId === print.assetId && old[0]!.visible) {
+        continue
+      }
+
+      const kept = layers.filter((layer) => !old.some((entry) => entry.id === layer.id))
+      const last = old.at(-1)
+      const toIndex = last ? layers.slice(0, layers.indexOf(last)).filter((layer) => kept.includes(layer)).length : sectionFillIndex({ layers: kept })
+      const id = createObjectId({ prefix: 'fill' })
+      ids.push(id)
+      commands.push(
+        ...old.map((layer) => ({ type: 'removeLayer' as const, layerId: layer.id })),
+        {
+          type: 'addLayer',
+          panel,
+          layer: {
+            id,
+            kind: 'fill',
+            visible: true,
+            opacity: last?.opacity ?? 1,
+            source: { assetId: print.assetId, aspect: 1 },
+            tile: last?.tile ?? storedPrintTile({ document: get().document, panel: renderPanel, tile: print.tile }),
+            rotation: last?.rotation ?? 0,
+          },
+        },
+        ...(toIndex < kept.length ? [{ type: 'moveLayer' as const, layerId: id, toIndex }] : []),
+      )
+    }
+
+    return runReadyPrints({ commands }) ? ids : []
+  },
+  clearReadyPrints: ({ side }) => {
+    if (!teeActive()) {
+      return 0
+    }
+
+    const document = tee.stack.document
+    const commands = readyPrintSides({ document, side }).flatMap(({ panel }) =>
+      (document.panels[panel]?.layers ?? [])
+        .filter((layer) => isReadyPrintLayer({ layer }) && !layer.locked)
+        .map((layer): CanonicalCommand => ({ type: 'removeLayer', layerId: layer.id })),
+    )
+
+    return runReadyPrints({ commands }) ? commands.length : 0
+  },
+  sizeReadyPrints: ({ side, tile }) => {
+    if (!teeActive()) {
+      return
+    }
+
+    const document = tee.stack.document
+    const commands = readyPrintSides({ document, side }).flatMap(({ panel, renderPanel }) =>
+      (document.panels[panel]?.layers ?? [])
+        .filter((layer) => isReadyPrintLayer({ layer }) && !layer.locked)
+        .map(
+          (layer): CanonicalCommand => ({
+            type: 'updateFill',
+            layerId: layer.id,
+            patch: { tile: storedPrintTile({ document: get().document, panel: renderPanel, tile }) },
+          }),
+        ),
+    )
+    runReadyPrints({ commands })
+  },
   updateFill: ({ layerId, patch }) => {
     if (!teeActive()) {
       return
@@ -2352,13 +2542,13 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   setOutlineOnly: ({ outlineOnly }) => {
     set({ outlineOnly })
   },
-  setBasePattern: ({ patternId }) => {
+  setBasePattern: ({ patternId, ink }) => {
     set((state) => {
       if (teeActive()) {
         const command = basePatternCommand({
           engine: tee,
           patternId,
-          fillColor: state.paintColor,
+          fillColor: ink ?? state.paintColor,
         })
 
         if (!command) {
@@ -3264,6 +3454,157 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
         extra: { selectedLayerId: layerId },
       })
     })
+  },
+  typeText: ({ layerId, content, session, panel, scale }) => {
+    const state = get()
+    const words = textLines(tidyTextContent(content)).join('\n')
+    const before = historyMarker()
+    const typing = lastTyped?.session === session && lastTyped.marker === before ? lastTyped : null
+    const found = state.document.layers.find((entry): entry is TextLayer => entry.id === layerId && entry.kind === 'text')
+
+    if (!words) {
+      if (!found || isLockedLayer({ layer: found })) {
+        return null
+      }
+    } else if (found && found.content === words) {
+      // A letter refused before was taken out again.
+      if (state.limitNotice) {
+        set(syncFromStack())
+      }
+
+      return found.id
+    }
+
+    // Emptied and typed again: the same word, where it was.
+    const base = found ?? (typing && typing.layer)
+    let next: TextLayer
+    let wanted: number
+
+    if (base) {
+      wanted = typing && base.scale === typing.fitted ? typing.wanted : base.scale
+      const fitted = fittedWord({ layer: { ...base, content: words || base.content, scale: wanted } })
+      // One already wider than that was made so by hand, and stays.
+      const byHand = wanted === base.scale && fittedWord({ layer: base }).scale < base.scale * 0.999
+      const size = words && !byHand ? fitted.scale : base.scale
+      next = {
+        ...base,
+        content: words || base.content,
+        x: words && !byHand ? fitted.x : base.x,
+        scale: size,
+        ...(base.scaleY === undefined ? {} : { scaleY: (base.scaleY * size) / base.scale }),
+      }
+    } else {
+      wanted = scale ?? state.textScale
+      next = typedWord({ state, content: words, panel: panel ?? state.paintPanel, scale: wanted })
+    }
+
+    const command: DesignCommand = !words
+      ? { type: 'removeLayer', layerId: next.id }
+      : found
+        ? {
+            type: 'updateLayer',
+            layerId: next.id,
+            patch: { content: next.content, ...(next.x === found.x ? {} : { x: next.x }), ...(next.scale === found.scale ? {} : { scale: next.scale, ...(next.scaleY === undefined ? {} : { scaleY: next.scaleY }) }) },
+          }
+        : { type: 'addText', layer: next }
+    const extra = { selectedLayerId: words ? next.id : null, multiSelection: [], activeLayerEdit: null }
+    const result = runCommand({ command, extra })
+
+    // Refused (a letter the face can't draw, a full side): the notice says why.
+    if (historyMarker() === before) {
+      set(result)
+      return null
+    }
+
+    if (typing?.stepped) {
+      dropNewestStep()
+    }
+
+    // A new word taken back letter by letter leaves nothing to undo.
+    const created = typing ? typing.created : !base
+    const stepped = Boolean(words) || !created
+
+    if (!stepped) {
+      dropNewestStep()
+    }
+
+    lastTyped = { session, marker: historyMarker(), layer: next, wanted, fitted: next.scale, created, stepped }
+    set(typing ? syncFromStack({ extra: { ...extra, paintPanel: next.panel } }) : { ...result, paintPanel: next.panel })
+    return words ? next.id : null
+  },
+  repeatText: ({ layerId, sides, spacing, angle }) => {
+    const state = get()
+    const word = state.document.layers.find((entry): entry is TextLayer => entry.id === layerId && entry.kind === 'text')
+
+    if (!word || !teeActive() || isLockedLayer({ layer: word })) {
+      return null
+    }
+
+    const document = tee.stack.document
+    const template = document.template
+    const tall = ({ panel, scale, surface }: { panel: PanelId; scale: number; surface?: TextLayer['surface'] }) =>
+      letterHeightCm({ layer: { ...word, panel, scale, scaleY: undefined, surface }, panelSize: panelPrintSize({ template, panel, panelAspect: surface?.panelAspect }) })
+    const rotation = wrapAngle({ value: angle })
+    const commands: DesignCommand[] = []
+    const own: string[] = [word.id]
+    let placed = 0
+    let wanted = 0
+
+    for (const canonical of sides === 'all' ? panelIdsOf({ document }) : [canonicalPanel({ renderPanel: word.panel, template })]) {
+      const panel = renderPanel({ panel: canonical, template })
+      const here = panel === word.panel
+      const surface = here ? word.surface : renderPanelSurface({ panel, template })
+      const ratio = here ? 1 : tall({ panel: word.panel, scale: 1, surface: word.surface }) / Math.max(0.001, tall({ panel, scale: 1, surface }))
+      const resized: TextLayer = {
+        ...word,
+        panel,
+        surface,
+        rotation,
+        scale: clampLayerScale(word.scale * ratio, { kind: 'text' }),
+        ...(word.scaleY === undefined ? {} : { scaleY: clampLayerScale(word.scaleY * ratio, { kind: 'text' }) }),
+        ...(here ? {} : { x: 0.5, y: 0.5 }),
+      }
+      // A narrow side (a sleeve) takes a long word smaller, rather than cut off.
+      const fit = here ? 1 : fittedTextScale({ layer: resized }) / resized.scale
+
+      if (fit < 1) {
+        resized.scale *= fit
+
+        if (resized.scaleY !== undefined) {
+          resized.scaleY *= fit
+        }
+      }
+
+      const spots = repeatSpots({ box: layerBox({ layer: resized }), aspect: panelTrueAspect({ layer: resized }), anchor: { x: resized.x, y: resized.y }, spacing, angle: rotation })
+      // The word itself is one of them: it moves to the nearest place in the pattern.
+      const room = Math.max(0, CANONICAL_LIMITS.layersPerPanel - document.panels[canonical].layers.length + (here ? 1 : 0))
+      const kept = spots.slice(0, room)
+      const group = kept.length > 1 ? createObjectId({ prefix: 'group' }) : null
+      wanted += spots.length
+      placed += kept.length
+
+      for (const [index, spot] of kept.entries()) {
+        if (here && index === 0) {
+          commands.push({ type: 'updateLayer', layerId: word.id, patch: { ...spot, rotation, group } })
+          continue
+        }
+
+        const { command, id } = copyCommand({ layer: { ...resized, ...spot }, ...(group ? { group } : {}) })
+        commands.push(command)
+
+        if (here) {
+          own.push(id)
+        }
+      }
+    }
+
+    const before = historyMarker()
+    const result = runCommand({
+      command: { type: 'batch', commands },
+      extra: { selectedLayerId: word.id, multiSelection: own.length > 1 ? own : [], activeLayerEdit: null },
+    })
+    set(result)
+    return historyMarker() === before && placed > 1 ? null : { placed, wanted, sides }
   },
   setLayersVisible: ({ layerIds, visible }) => {
     set((state) => {

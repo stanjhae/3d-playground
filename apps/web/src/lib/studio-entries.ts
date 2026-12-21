@@ -57,7 +57,7 @@ export const STUDIO_ENTRIES: readonly StudioEntry[] = [
   { id: 'garment', label: 'Garment', step: 'select', advanced: false },
   // Colour, fabric and surface in one panel (collaborator, 5 Dec, point 15).
   { id: 'cloth', label: 'Colour & fabric', barLabel: 'Colour', tip: 'Colour & fabric', step: 'color', advanced: false },
-  // Patterns in your colours and ready-made prints (plan K2). Hidden until its panel exists (`PATTERNS_STEP`).
+  // Patterns in your colours and ready-made prints (plan K2). On with `PATTERNS_STEP`.
   { id: 'patterns', label: 'Patterns', step: 'design', tool: 'patterns', advanced: false, flag: 'patterns' },
   { id: 'draw', label: 'Draw', step: 'design', tool: 'draw', advanced: false },
   { id: 'text', label: 'Text', step: 'design', tool: 'text', advanced: false },
@@ -79,12 +79,8 @@ export const STUDIO_ENTRIES: readonly StudioEntry[] = [
   { id: 'publish', label: 'Publish', step: 'share', advanced: false },
 ]
 
-/**
- * Temporary: the Patterns entry stays out of the bar until its panel exists
- * (plan K2). Its slot (`PatternsStepPanel`) is in place; the session that
- * builds the panel turns this on.
- */
-export const PATTERNS_STEP = false
+/** The Patterns step (`PatternsStepPanel`): on since its panel was built (client, 19 Dec). */
+export const PATTERNS_STEP = true
 
 /** What this build has on (`studio-flags.ts`); tests pass their own. */
 export function buildEntryFlags(): StudioEntryFlags {

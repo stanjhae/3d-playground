@@ -8,7 +8,7 @@ import { garmentCredit, garmentPanels } from '../garments'
 import { HOUSE_COPY } from '../house-copy'
 import { toRenderDocument } from '../render-projection'
 import { resolveTemplate, TEE_CREW_SHORT_V3, templateForGarment, type TemplateManifest } from '../template-manifest'
-import { HOODIE_V1 } from './hoodie'
+import { HOODIE_V2 } from './hoodie-v2'
 import { TEE_CREW_SHORT_V4 } from './tee-v4'
 import { TEE_CREW_SHORT_V5 } from './tee-v5'
 import { TEE_CREW_SHORT_V6 } from './tee-v6'
@@ -17,13 +17,13 @@ import { COAT_V1 } from './coat'
 import { COAT_V2 } from './coat-v2'
 import { GOWN_V1 } from './gown'
 import { GOWN_V2 } from './gown-v2'
-import { MIXED_V1 } from './mixed'
+import { MIXED_V2 } from './mixed-v2'
 import { OVERALL_V1 } from './overall'
 import { OVERALL_V2 } from './overall-v2'
 import { SLIP_V1 } from './slip'
 import { SLIP_V2 } from './slip-v2'
 import { SUIT_V2 } from './suit-v2'
-import { TAILORED_V1 } from './tailored'
+import { TAILORED_V2 } from './tailored-v2'
 import { VEST_V1 } from './vest'
 import { BOMBER_V1 } from './bomber'
 import { CROP_V1 } from './crop'
@@ -50,12 +50,12 @@ function glbJson({ bytes }: { bytes: Uint8Array }) {
 }
 
 const TEMPLATES: Array<{ manifest: TemplateManifest; panels: string[] }> = [
-  { manifest: HOODIE_V1, panels: ['front', 'back', 'left', 'right', 'hood-left', 'hood-right'] },
+  { manifest: HOODIE_V2, panels: ['front', 'back', 'left', 'right', 'hood-left', 'hood-right'] },
   { manifest: TEE_CREW_SHORT_V7, panels: ['front', 'back', 'left', 'right'] },
-  { manifest: MIXED_V1, panels: ['front', 'back', 'left', 'right'] },
+  { manifest: MIXED_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: COAT_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SUIT_V2, panels: ['front', 'back', 'left', 'right'] },
-  { manifest: TAILORED_V1, panels: ['front', 'back', 'left', 'right'] },
+  { manifest: TAILORED_V2, panels: ['front', 'back', 'left', 'right'] },
   { manifest: SLIP_V2, panels: ['front', 'back'] },
   { manifest: OVERALL_V2, panels: ['front', 'back'] },
   { manifest: GOWN_V2, panels: ['front', 'back'] },

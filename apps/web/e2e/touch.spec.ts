@@ -3,8 +3,9 @@ import { expect, type Page, test } from '@playwright/test'
 import { chiffonIsSeeThrough, printShowsOnSheerCloth, surfacesDiffer } from './cloth-look'
 import { backInView, expectEverySideShaped, expectFirstZipJacketShaped, turnOnPattern } from './flat-shapes'
 import { openPatternPieces, saveDraft } from './garment-step'
-import { chooseTool, clothPoint, cloudDesignCount, createTee, deleteAccounts, expectSaved, fingers, newEmail, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, startDesign, STUDIO_STAGE, touchStroke } from './helpers'
+import { chooseTool, clothPoint, cloudDesignCount, createTee, deleteAccounts, expectSaved, fingers, newEmail, openEntry, openPanel, panelCanvas, savedStrokes, showPanels, signIn, stageStill, startDesign, STUDIO_STAGE, touchStroke } from './helpers'
 import { printSurvivesEveryChange } from './print-survives'
+import { expectPrintedPocket } from './printed-2d'
 
 /**
  * Touch input on a phone-sized and an iPad-sized Chromium (Q2): a finger
@@ -957,74 +958,147 @@ test('Draw on the 3D garment: choosing it on Orbit picks a view, two fingers tur
   await expect.poll(() => savedStrokes({ page }), { timeout: 30_000 }).toHaveLength(1)
 })
 
-test('a word goes on by Add text, and by Tap to place and a tap on the 3D garment', async ({ page }) => {
-  // Client clip 3 and photo 9 (11 Dec): text did not work on a phone.
+type FrontLayer = { kind: string; content?: string; x: number; y: number; rotation: number }
+
+/** The front's saved layers, once the latest change is saved. */
+async function savedFrontLayers({ page }: { page: Page }): Promise<FrontLayer[]> {
+  await expectSaved({ page })
+  return page.evaluate(async (id) => {
+    const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
+    const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+    return (await response.json()).head.content.panels.front.layers
+  }, new URL(page.url()).searchParams.get('cloud')!)
+}
+
+test('a word shows on the chest as it is typed, a tap moves it, and it repeats over the side in one undo step', async ({ page }) => {
+  // Client clip 3 (11 Dec): text did not work on a phone. Review, 19 Dec: no Add, no mode; type, then drag or tap.
   test.setTimeout(150_000)
+  await page.setViewportSize({ width: 392, height: 850 })
   const email = newEmail({ label: 'touch-text' })
   emails.push(email)
   await signIn({ page, email })
   await createTee({ page, tool: null })
   await expect(page).toHaveURL(/\/create\?cloud=/)
   await expectSaved({ page })
-  const words = async () => {
-    await expectSaved({ page })
-    const designId = new URL(page.url()).searchParams.get('cloud')!
-    return page.evaluate(async (id) => {
-      const token = JSON.parse(localStorage.getItem('flp-auth')!).access_token
-      const response = await fetch(`/api/flp/designs/${id}`, { headers: { Authorization: `Bearer ${token}` } })
-      const { head } = await response.json()
-      type Layer = { kind: string; content?: string }
-      return (head.content.panels.front.layers as Layer[]).filter((layer) => layer.kind === 'text').map((layer) => layer.content)
-    }, designId)
-  }
+  const front = () => savedFrontLayers({ page })
+
+  // A graphic over most of the front first: the word still lands, and still takes the taps.
+  await chooseTool({ page, tool: 'Graphics' })
+  await page.locator('[data-graphic-tile]').first().tap()
+  const size = page.getByRole('textbox', { name: 'Size, percent' })
+  await size.fill('80')
+  await size.press('Enter')
+  await expect.poll(async () => (await front()).map((layer) => layer.kind), { timeout: 30_000 }).toEqual(['image'])
 
   await chooseTool({ page, tool: 'Text' })
-  const field = page.getByRole('textbox', { name: 'Your text' })
+  const tools = page.locator('[data-studio-part="tools"]')
+  await expect(tools.locator('[data-place-text]')).toHaveText('Type, then drag or tap to place.')
+  await expect(page.getByRole('button', { name: 'Add text', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Tap to place' })).toHaveCount(0)
+  await page.getByRole('textbox', { name: 'Your text' }).fill('HELLO')
+  await expect(page.getByRole('button', { name: 'Rotate handle', exact: true })).toBeVisible({ timeout: 30_000 })
+  await expect.poll(async () => (await front()).map((layer) => layer.content ?? layer.kind), { timeout: 30_000 }).toEqual(['image', 'HELLO'])
+  const [graphic, chest] = (await front()) as [FrontLayer, FrontLayer]
+  expect(chest.y).toBeGreaterThan(0.6)
+  // One set of controls for it.
+  for (const name of ['Style', 'Size', 'Colour']) {
+    await expect(tools.locator('[data-option-group] > div > button > span:first-child').filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(1)
+  }
 
-  // Add text: the word lands on the front, and a line says so.
-  await field.fill('HELLO')
-  await page.getByRole('button', { name: 'Add text', exact: true }).tap()
-  await expect(page.locator('[data-text-added]')).toContainText('HELLO added to the front')
-  await expect.poll(words, { timeout: 30_000 }).toEqual(['HELLO'])
-
-  // Tap to place: a clear prompt, then a tap on the garment puts the word there.
   const garment = page.getByRole('radio', { name: '3D view' })
 
   if (await garment.isVisible()) {
     await garment.tap()
   }
 
-  await expect(page.locator(STUDIO_STAGE)).toBeVisible()
-  await field.fill('WORLD')
-  await page.getByRole('button', { name: 'Tap to place' }).tap()
-  await expect(page.getByText('Tap the garment where the text goes').first()).toBeVisible()
   await stageStill({ page })
-  // Clear of HELLO, which a press would take hold of: with the phone's stage
-  // framed closer (13 Dec), the front's middle at 0.75 is on the word.
-  const spot = await clothPoint({ page, panel: 'front', x: 0.3, y: 0.85 })
+  const touch = await fingers({ page })
+  // Below the action bar, which rides under the word.
+  const spot = await clothPoint({ page, panel: 'front', x: 0.6, y: 0.25 })
   expect(spot, 'the front is in view').not.toBeNull()
+  // A phone's tap slides a few pixels and rests a moment: the word goes there, over the graphic, and stays the only one.
+  await touch.tap(spot!, { drift: { x: 5, y: 4 }, ms: 250 })
+  await expect.poll(async () => Math.round((await front())[1]!.y * 20) / 20, { timeout: 30_000 }).toBe(0.25)
+  const moved = await front()
+  expect(moved.map((layer) => layer.content ?? layer.kind)).toEqual(['image', 'HELLO'])
+  expect({ x: moved[0]!.x, y: moved[0]!.y }, 'the graphic under the tap stays').toEqual({ x: graphic.x, y: graphic.y })
+
+  // Repeat over the side, and one undo.
+  await page.getByRole('button', { name: 'Repeat over this side' }).tap()
+  await expect(page.locator('[data-text-repeated]')).toBeVisible()
+  await expect.poll(async () => (await front()).filter((layer) => layer.content === 'HELLO').length, { timeout: 30_000 }).toBeGreaterThan(3)
+  await page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first().tap()
+  await expect.poll(async () => (await front()).filter((layer) => layer.content === 'HELLO').length, { timeout: 30_000 }).toBe(1)
+
+  // A second word is asked for.
+  await page.getByRole('button', { name: 'Another word', exact: true }).tap()
+  await expect(page.getByRole('textbox', { name: 'Your text' })).toHaveValue('')
+  await page.getByRole('textbox', { name: 'Your text' }).fill('WORLD')
+  await expect.poll(async () => (await front()).flatMap((layer) => layer.content ?? []).sort(), { timeout: 30_000 }).toEqual(['HELLO', 'WORLD'])
+})
+
+test('a thumb scrolls the graphics library without adding one; only a short, still tap adds', async ({ page }) => {
+  // Review, 19 Dec: scrolling the library on a phone put graphics on the shirt and fought the page.
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 392, height: 850 })
+  const email = newEmail({ label: 'touch-library' })
+  emails.push(email)
+  await signIn({ page, email })
+  await createTee({ page, tool: null })
+  await expectSaved({ page })
+  await chooseTool({ page, tool: 'Graphics' })
+  const tools = page.locator('[data-studio-part="tools"]')
+  const library = page.getByRole('list', { name: 'Graphics library' })
+  // One scroll area: the list is as tall as what it holds.
+  expect(await library.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
+  const scrolled = () => tools.evaluate((node) => node.scrollTop)
+  const sheet = (await tools.boundingBox())!
+  const tile = page.locator('[data-graphic-tile]').nth(4)
+  const cdp = await page.context().newCDPSession(page)
+  const middle = async () => {
+    await tile.scrollIntoViewIfNeeded()
+    const box = (await tile.boundingBox())!
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const layers = () => page.locator('[data-layer-control="select"], [data-layer-panel] button').count()
+  const none = await layers()
   const touch = await fingers({ page })
 
-  // A swipe that starts on the garment turns it and places nothing; the word stays armed.
-  await touch.swipe([{ from: spot!, to: { x: spot!.x + 60, y: spot!.y } }], 8)
-  // The swipe's turn drifts on (Orbit's damping, per frame): the tap below is
-  // measured once the garment is still, so it lands where it was measured.
-  await stageStill({ page })
-  expect(await words()).toEqual(['HELLO'])
-  await expect(page.getByRole('button', { name: 'Tap to place' })).toHaveAttribute('aria-pressed', 'true')
-  // It says why nothing went on, on the stage and aloud (review of #556: it said nothing).
-  const why = 'That turned the garment, so the text was not placed. Tap without moving to place it.'
-  await expect(page.getByText(why).first()).toBeVisible()
-  await expect(page.locator('p[role="status"][aria-live="polite"]').filter({ hasText: why })).toHaveCount(1)
+  // Swipes on a tile and in the gutter both scroll the one page of tools.
+  for (const x of [(await middle()).x, sheet.x + 14, sheet.x + sheet.width - 14]) {
+    const from = await scrolled()
+    await touch.swipe([{ from: { x, y: sheet.y + sheet.height - 60 }, to: { x, y: sheet.y + 60 } }], 10)
+    await expect.poll(scrolled).toBeGreaterThan(from + 40)
+  }
 
-  // Clear of HELLO (a press on a placed word takes hold of it). A phone's
-  // tap slides a few pixels and rests a moment: it still places the word.
-  const again = await clothPoint({ page, panel: 'front', x: 0.3, y: 0.85 })
-  expect(again, 'the front is still in view').not.toBeNull()
-  await touch.tap(again!, { drift: { x: 7, y: 6 }, ms: 300 })
-  await expect.poll(async () => (await words()).sort(), { timeout: 30_000 }).toEqual(['HELLO', 'WORLD'])
-  // The prompts are back to where to tap (the screen reader's region keeps the last thing said).
-  await expect(page.locator('[data-place-prompt], [data-place-stage-note]').filter({ hasText: why })).toHaveCount(0)
+  // A finger that creeps past a tap, and a long press lifted where it began, add nothing.
+  const creep = await middle()
+  await touch.swipe([{ from: creep, to: { x: creep.x, y: creep.y - 13 } }], 4)
+  const hold = await middle()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...hold, id: 1 }] })
+  await expect(page.locator('[data-graphic-ghost]')).toBeVisible()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(page.locator('[data-graphic-ghost]')).toHaveCount(0)
+  await page.waitForTimeout(400)
+  expect(await layers()).toBe(none)
+  expect((await savedFrontLayers({ page })).length).toBe(0)
+
+  // Then a plain tap does.
+  await touch.tap(await middle(), { ms: 80 })
+  await expect.poll(async () => (await savedFrontLayers({ page })).length, { timeout: 30_000 }).toBe(1)
+})
+
+test('a printed pocket from Printed 2D shows on the garment, and one undo takes it off', async ({ page }) => {
+  test.skip(process.env.VITE_FLP_TRIMS !== 'true', 'Trims are off')
+  test.setTimeout(150_000)
+  await page.setViewportSize({ width: 392, height: 850 })
+  const email = newEmail({ label: 'touch-printed-pocket' })
+  emails.push(email)
+  await signIn({ page, email })
+  await createTee({ page, tool: null })
+  await expectSaved({ page })
+  await openEntry({ page, id: 'sewing', tap: true })
+  await expectPrintedPocket({ page, press: 'tap' })
 })
 
 test('a design of yours just published shows that its pictures are being made, then its picture, with no broken image', async ({ page }) => {
@@ -1138,6 +1212,7 @@ test('on a phone the command search shows no key badges and no keyboard shortcut
 /** The rail's ids for the names Next says (`STUDIO_TOOL_NAMES`). */
 const TOOL_IDS: Record<string, string> = {
   'Colour & fabric': 'cloth',
+  Patterns: 'patterns',
   Draw: 'draw',
   Text: 'text',
   Graphics: 'graphics',
@@ -1167,7 +1242,7 @@ test.describe('the guided first run (12 Dec)', () => {
     await expect(hint).toContainText('Sleeves are named as worn')
     const walked: string[] = []
 
-    for (let step = 0; step < 8; step += 1) {
+    for (let step = 0; step < 10; step += 1) {
       const next = tools.getByRole('button', { name: /^Next: / })
 
       if ((await next.count()) === 0) {
@@ -1212,7 +1287,7 @@ test.describe('the guided first run (12 Dec)', () => {
       }
 
       if (id === 'text') {
-        await expect(tools.locator('[data-tool-empty="text"]')).toHaveText('No words yet. Type one in the box, then press Add text.')
+        await expect(tools.locator('[data-place-text]')).toHaveText('Type, then drag or tap to place.')
       }
 
       if (id === 'graphics') {
@@ -1226,7 +1301,7 @@ test.describe('the guided first run (12 Dec)', () => {
     }
 
     // The basic entries in the bar's order, Upload included (15 Dec); the advanced ones are skipped (17 Dec).
-    expect(walked).toEqual(['Colour & fabric', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
+    expect(walked).toEqual(['Colour & fabric', 'Patterns', 'Draw', 'Text', 'Graphics', 'Upload', 'Publish'])
     expect(walked.at(-1)).toBe('Publish')
     await expect(page).toHaveURL(/step=share/)
     // Publish is the last: no Next, and the publish panel is there.

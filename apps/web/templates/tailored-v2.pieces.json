@@ -1,0 +1,379 @@
+{
+  "$comment": "Tailored suit @2 (client, 19 Dec: areas not fully coloured, sleeves not matching the body): the @1 model with the jacket, the waistcoat, the shirt, the tie and the trousers wrapped round the body as one front and one back, so a stripe runs on from one to the next, and each sleeve wrapped all round its arm. The undersleeves and the sleeve heads are pieces of the body's nodes, told apart by where they lie (where). The cloth is a thick shell, most of it with the same fabric UVs on both sides: what faces out prints and the inside stays plain (outerSheet), the trouser backs told leg by leg (faces: out). @1 stays as it is.",
+  "templateId": "tailored",
+  "version": 2,
+  "garmentId": "tailored",
+  "glb": "public/models/tailored.glb",
+  "out": "public/models/tailored-v2.glb",
+  "manifest": "src/lib/templates/tailored-v2.ts",
+  "atlas": 2048,
+  "padding": 16,
+  "frames": true,
+  "torsoSplit": true,
+  "torsoLift": 0.1,
+  "torsoSmooth": 12,
+  "torsoBlend": 10,
+  "torsoFlat": 68,
+  "torsoFollow": true,
+  "legs": {
+    "x": 0.09,
+    "below": 0.85
+  },
+  "outerSheet": true,
+  "sleeveAxis": "normals",
+  "closeSleeveSeam": true,
+  "mirrorSleeves": true,
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "view": "front",
+      "pieces": [
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              -0.19,
+              -0.15
+            ],
+            "y": [
+              1.1,
+              1.16
+            ],
+            "z": [
+              -0.02,
+              0.01
+            ]
+          },
+          "faces": "both"
+        },
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ],
+            "z": [
+              0.01,
+              0.2
+            ]
+          }
+        },
+        {
+          "node": "body-1"
+        },
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              -0.04,
+              -0.01
+            ],
+            "y": [
+              1.1,
+              1.16
+            ],
+            "z": [
+              -0.12,
+              -0.09
+            ]
+          },
+          "faces": "both"
+        },
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ]
+          }
+        },
+        {
+          "node": "body-3",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ]
+          }
+        },
+        {
+          "node": "body-4"
+        },
+        {
+          "node": "body-6",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ]
+          }
+        },
+        {
+          "node": "body-7"
+        },
+        {
+          "node": "body-8"
+        },
+        {
+          "node": "body-9",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ]
+          }
+        },
+        {
+          "node": "body-10"
+        },
+        {
+          "node": "body-12",
+          "where": {
+            "y": [
+              0.3,
+              1
+            ]
+          },
+          "faces": "out"
+        },
+        {
+          "node": "body-12",
+          "where": {
+            "y": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "node": "body-13"
+        },
+        {
+          "node": "body-14"
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "view": "back",
+      "pieces": [
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              -0.19,
+              -0.15
+            ],
+            "y": [
+              1.1,
+              1.16
+            ],
+            "z": [
+              -0.02,
+              0.01
+            ]
+          },
+          "faces": "both"
+        },
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ],
+            "z": [
+              0.01,
+              0.2
+            ]
+          }
+        },
+        {
+          "node": "body-1"
+        },
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              -0.04,
+              -0.01
+            ],
+            "y": [
+              1.1,
+              1.16
+            ],
+            "z": [
+              -0.12,
+              -0.09
+            ]
+          },
+          "faces": "both"
+        },
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ]
+          }
+        },
+        {
+          "node": "body-3",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ]
+          }
+        },
+        {
+          "node": "body-4"
+        },
+        {
+          "node": "body-6",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ]
+          }
+        },
+        {
+          "node": "body-7"
+        },
+        {
+          "node": "body-8"
+        },
+        {
+          "node": "body-9",
+          "where": {
+            "x": [
+              -0.19,
+              0.19
+            ]
+          }
+        },
+        {
+          "node": "body-10"
+        },
+        {
+          "node": "body-12",
+          "where": {
+            "y": [
+              0.3,
+              1
+            ]
+          },
+          "faces": "out"
+        },
+        {
+          "node": "body-12",
+          "where": {
+            "y": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "node": "body-13"
+        },
+        {
+          "node": "body-14"
+        }
+      ],
+      "wrap": "torso"
+    },
+    {
+      "id": "left",
+      "label": "Left sleeve",
+      "view": "left",
+      "pieces": [
+        {
+          "node": "body-5"
+        },
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              0.19,
+              1
+            ]
+          }
+        },
+        {
+          "node": "body-2",
+          "where": {
+            "x": [
+              0.19,
+              1
+            ]
+          }
+        },
+        {
+          "node": "body-3",
+          "where": {
+            "x": [
+              0.19,
+              1
+            ]
+          }
+        },
+        {
+          "node": "body-6",
+          "where": {
+            "x": [
+              0.19,
+              1
+            ]
+          }
+        }
+      ],
+      "wrap": true
+    },
+    {
+      "id": "right",
+      "label": "Right sleeve",
+      "view": "right",
+      "pieces": [
+        {
+          "node": "body-11"
+        },
+        {
+          "node": "body",
+          "where": {
+            "x": [
+              -1,
+              -0.19
+            ]
+          }
+        },
+        {
+          "node": "body-3",
+          "where": {
+            "x": [
+              -1,
+              -0.19
+            ]
+          }
+        },
+        {
+          "node": "body-9",
+          "where": {
+            "x": [
+              -1,
+              -0.19
+            ]
+          }
+        }
+      ],
+      "wrap": true
+    }
+  ]
+}

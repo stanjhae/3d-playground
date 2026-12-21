@@ -7,6 +7,21 @@
 - **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale.
 - **Saved designs keep their look** until moved: the studio offers the new version. Pictures: `docs/evidence/shorts-suit-2026-12-20/`.
 
+### Fixed (client, 19 Dec: the hoodie's print)
+- **Stripes and fills cover the whole hoodie:** new hoodies get Hoodie @2, printed right round the body, both sleeves and the hood, and on the neckband, cuffs and hem band, which no print reached before. All of the outside prints, against 73% of the body, 54% and 57% of the sleeves and 77–79% of the hood (by area, as seen from outside: `scripts/print-coverage.mjs`). The inside of the hood, neck and cuffs stays plain.
+- **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale, and a check runs on across the hood's two halves.
+- **Saved hoodies keep their look** until moved: the studio offers "Use the new Hoodie". Pictures: `docs/evidence/hoodie-2026-12-20/`.
+
+### Fixed (client, 19 Dec: the shirt and skirt's print)
+- **Stripes and fills cover the whole shirt and skirt:** new designs get Shirt and skirt @2, printed right round the shirt, both sleeves and the skirt, which print as one front and one back, so a stripe runs on from shirt to skirt. Seen from all round, 97.0%, 99.6% and 98.2% of it prints, against 93.2% of the shirt and skirt, 67.7% of the left sleeve and 61.9% of the right (`scripts/print-coverage.mjs`). Still plain: the inside of the collar, the cuffs, the open front and the skirt, and the buttons.
+- **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale.
+- **Saved designs keep their look** until moved: the studio offers the new version. Pictures: `docs/evidence/shirt-and-skirt-2026-12-20/`.
+
+### Fixed (client, 19 Dec: the trouser suit's print)
+- **Stripes and fills cover the whole trouser suit:** new designs get Trouser suit @2, printed right round the jacket, the waistcoat, the shirt and tie, both sleeves and the trousers, lapels too. Seen from all round, 98.8%, 99.6% and 99.7% of it prints, against 94.9% of the body, 85.8% of the left sleeve and 89.0% of the right (`scripts/print-coverage.mjs`). Still plain: the linings at the neck, the cuffs, the hems and the jacket's front edge, and the buttons.
+- **The sleeves' pattern meets the body's** at the top of each shoulder, in the same scale.
+- **Saved designs keep their look** until moved: the studio offers the new version. Pictures: `docs/evidence/trouser-suit-2026-12-20/`.
+
 ### Fixed (client review, 19 Dec: flat sides shown as rectangles)
 - **Pattern mode and sketched garments** show each flat side in the shape of its own pieces, cut-outs included. Every side was a plain rectangle once the garment had draped. Downloaded sheets use the same shapes.
 - **The small pictures of the sides** under the side being worked on are the garment's shape too; they were always rectangles.

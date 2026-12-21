@@ -81,9 +81,11 @@ describe('the step bar (client review, 17 Dec)', () => {
     expect(studioEntries({ flags: { ...NONE, trims: true } }).map((entry) => entry.id)).not.toContain('sketch')
   })
 
-  test('Patterns stays out of the bar until its panel exists', () => {
-    expect(PATTERNS_STEP).toBe(false)
-    expect(studioEntries().map((entry) => entry.id)).not.toContain('patterns')
+  test('Patterns is on, a basic step between Colour & fabric and Draw (client, 19 Dec)', () => {
+    expect(PATTERNS_STEP).toBe(true)
+    const ids = studioEntries().map((entry) => entry.id)
+    expect(ids.slice(1, 4)).toEqual(['cloth', 'patterns', 'draw'])
+    expect(nextEntry({ from: 'cloth' })).toBe('patterns')
   })
 })
 

@@ -77,7 +77,7 @@ describe('the guided first run (12 Dec)', () => {
   })
 
   test('a tool that adds things names the first action until one is on', () => {
-    expect(toolEmptyState({ tool: 'text', touch: true })).toBe('No words yet. Type one in the box, then press Add text.')
+    expect(toolEmptyState({ tool: 'text', touch: true })).toBe('Type, then drag or tap to place.')
     expect(toolEmptyState({ tool: 'draw', touch: true })).toContain('one finger')
     expect(toolEmptyState({ tool: 'graphics', touch: true })).toContain('Tap one')
     expect(toolEmptyState({ tool: 'graphics', touch: false })).toContain('Click one')
@@ -110,8 +110,8 @@ describe('the guided first run (12 Dec)', () => {
 
 describe('studio hints', () => {
   test('one short tip per tool, for the open tool only', () => {
-    // Every entry has its tip but the two whose panels are placeholders today (Patterns, Edit sketch).
-    const tipped = STUDIO_TOOL_IDS.filter((tool) => tool !== 'patterns' && tool !== 'sketch')
+    // Every entry has its tip but the one whose panel is a placeholder today (Edit sketch).
+    const tipped = STUDIO_TOOL_IDS.filter((tool) => tool !== 'sketch')
     expect(STUDIO_HINTS.map((hint) => hint.id).sort()).toEqual([...tipped].sort())
 
     for (const tool of tipped) {

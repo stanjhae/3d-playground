@@ -9,6 +9,10 @@ https://creativecommons.org/publicdomain/zero/1.0/
 `logo-flv.svg` is the Fashion Leader Vote brand mark. It is not CC0 and is
 not redrawn by the script.
 
+The ready-made prints (`print-*.svg`) were drawn the same way, by
+`scripts/build-prints.mjs` (with the shapes in `scripts/prints/`), and are
+CC0 1.0 too. They are listed in `src/lib/ready-prints.gen.ts`.
+
 This file is generated. To add a graphic, draw it under `scripts/graphics/`
 and run `pnpm graphics`.
 

@@ -29,11 +29,16 @@ const TOUCH_SPECS = [
   'avatar-panel.spec.ts',
   'colour-palette.spec.ts',
   'dark-theme.spec.ts',
+  'figure-drape.spec.ts',
+  'hoodie-print.spec.ts',
   'landing-demo.spec.ts',
+  'mixed-print.spec.ts',
+  'patterns-step.spec.ts',
   'selection-frame.spec.ts',
   'sketch-editor.spec.ts',
   'smoke.spec.ts',
   'suit-print.spec.ts',
+  'tailored-print.spec.ts',
   'touch.spec.ts',
   'trim-pick-3d.spec.ts',
   'zip-jacket.spec.ts',
@@ -88,6 +93,7 @@ const FLAG_KEYS = [
   // Taken away on beta (client review, 17 Dec): see HELD_BACK below.
   'VITE_FLP_LANDING_DEMO',
   'VITE_FLP_STRAIN_MAP',
+  'VITE_FLP_FIGURE_DRAPE',
 ] as const
 type FlagKey = (typeof FLAG_KEYS)[number]
 
@@ -117,6 +123,8 @@ const BETA_FLAGS_ON: readonly FlagKey[] = [
   'VITE_FLP_PATTERN_IMPORT',
   // Unset on beta, which is on since the 14 Dec default.
   'VITE_FLP_ROUND_DRAPE',
+  // Unset on beta, which is on since the 20 Dec default.
+  'VITE_FLP_FIGURE_DRAPE',
 ]
 
 /**
@@ -131,8 +139,8 @@ const BETA_FLAGS_ON: readonly FlagKey[] = [
  * still to switch on (client review, 17 Dec: the landing's Live Demo, the
  * strain map). The default run leaves them off, as beta does, so the suite
  * by default proves what beta shows rather than passing with them on; their
- * own specs skip, saying so. `E2E_FLAGS=every` turns them on too, to run
- * those specs.
+ * own specs skip, saying so.
+ * `E2E_FLAGS=every` turns them all on, to run those specs.
  */
 const HELD_BACK: readonly FlagKey[] = ['VITE_FLP_LANDING_DEMO', 'VITE_FLP_STRAIN_MAP']
 

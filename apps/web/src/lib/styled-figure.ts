@@ -761,9 +761,22 @@ export function clothTriangles(garment: Object3D) {
  * Leaves out the skin the cloth wraps (`avatar-cover.ts`): the body draws
  * only triangles with a corner showing. `hideLimbs` leaves the arms and
  * hands out whatever the cloth (a jacket worn over the shoulders, its sleeves
- * empty: `ArmPose.covered`). Returns how many triangles were left out.
+ * empty: `ArmPose.covered`). `bareAbove` keeps the neck of a figure the cloth
+ * was draped on: the collar already lies on its skin, and leaving triangles
+ * out there frayed the neckline. Returns how many triangles were left out.
  */
-export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: StyledFigure; cloth: Float32Array; hideLimbs?: boolean }) {
+export function coverSkin({
+  figure,
+  cloth,
+  hideLimbs = false,
+  bareAbove = Infinity,
+}: {
+  figure: StyledFigure
+  cloth: Float32Array
+  hideLimbs?: boolean
+  /** Skin higher than this (the room's metres) is drawn as it is, whatever lies over it. */
+  bareAbove?: number
+}) {
   const body = figure.body
 
   if (!body) {
@@ -805,7 +818,7 @@ export function coverSkin({ figure, cloth, hideLimbs = false }: { figure: Styled
       segment = segments.get(bone[i]) ?? null
     }
 
-    if (segment) {
+    if (segment && v.y < bareAbove) {
       // A thigh's skin above its hip joint (the groin, the front of the hip) is
       // measured square to the thigh: from the joint, its rays tilted up into a
       // top's hem above it, and the skin below the hem was left out, opening

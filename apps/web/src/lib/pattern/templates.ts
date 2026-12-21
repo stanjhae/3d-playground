@@ -442,6 +442,59 @@ const shortsSuitRecipe: Recipe = {
   },
 }
 
+/** The hoodie: a round-necked fleece top with long sleeves and a hood sewn round its neck. */
+const hoodieRecipe: Recipe = {
+  patternVersion: 1,
+  build: () => {
+    const top = upper({
+      spec: { hemHalf: 270, armpitHalf: 275, armpitY: 400, shoulderHalf: 190, shoulderY: 600, neckHalf: 100, neckY: 640, frontNeckDip: 90, backNeckDip: 30, ...SHIRT_NECK, armholeIn: 20 },
+      sleeve: { length: 600, cuffHalf: 120, capHeight: 80 },
+      fabric: 'fleece',
+    })
+    const head = hood({ front: top.front, back: top.back, height: 360 })
+    return { pieces: [...top.pieces, ...head.pieces], seams: [...top.seams, ...head.seams] }
+  },
+}
+
+/** The shirt and skirt: a long-sleeved shirt over a satin skirt, each hung from its own seams. */
+const shirtAndSkirtRecipe: Recipe = {
+  patternVersion: 1,
+  build: () => {
+    const shirt = upper({
+      spec: { hemHalf: 255, armpitHalf: 250, armpitY: 420, shoulderHalf: 180, shoulderY: 620, neckHalf: 75, neckY: 660, frontNeckDip: 80, backNeckDip: 25, ...SHIRT_NECK },
+      sleeve: { length: 580, cuffHalf: 110, capHeight: 80 },
+      fabric: 'woven',
+    })
+    const lower = skirt({ spec: { length: 800, waistHalf: 150, hipHalf: 255, hipY: 640, hemHalf: 400, waistAt: 0.92 }, fabric: 'satin' })
+    return { pieces: [...shirt.pieces, ...lower.pieces], seams: [...shirt.seams, ...lower.seams] }
+  },
+}
+
+/** The trouser suit as one long coat (@1). */
+const tailoredRecipe: Recipe = {
+  patternVersion: 1,
+  build: () =>
+    upper({
+      spec: {
+        hemHalf: 380,
+        waist: { half: 250, y: 920 },
+        armpitHalf: 280,
+        armpitY: 1130,
+        shoulderHalf: 195,
+        shoulderY: 1340,
+        neckHalf: 88,
+        neckY: 1380,
+        frontNeckDip: 380,
+        backNeckDip: 25,
+        neck: 'v',
+        backNeck: 'round',
+        armholeIn: 20,
+      },
+      sleeve: { length: 620, cuffHalf: 130, capHeight: 90 },
+      fabric: 'woven',
+    }),
+}
+
 /** A suit: a deep-necked jacket, its hem at 0 and this long to the neck, over trousers cut their own length. */
 function jacketOver({ neckY, hemHalf, armpitHalf, frontNeckDip, legs }: { neckY: number; hemHalf: number; armpitHalf: number; frontNeckDip: number; legs: TrouserSpec }): Built {
   const jacket = upper({
@@ -463,18 +516,9 @@ const RECIPES: Record<string, Recipe> = {
   // New pattern designs start from the drafted block (pattern version 2); saved ones keep their own pieces.
   'tee-crew-short@7': teeBlockRecipe,
 
-  'hoodie@1': {
-    patternVersion: 1,
-    build: () => {
-      const top = upper({
-        spec: { hemHalf: 270, armpitHalf: 275, armpitY: 400, shoulderHalf: 190, shoulderY: 600, neckHalf: 100, neckY: 640, frontNeckDip: 90, backNeckDip: 30, ...SHIRT_NECK, armholeIn: 20 },
-        sleeve: { length: 600, cuffHalf: 120, capHeight: 80 },
-        fabric: 'fleece',
-      })
-      const head = hood({ front: top.front, back: top.back, height: 360 })
-      return { pieces: [...top.pieces, ...head.pieces], seams: [...top.seams, ...head.seams] }
-    },
-  },
+  'hoodie@1': hoodieRecipe,
+  // The same pieces on the model printed all round: wider frames, so a print keeps its size.
+  'hoodie@2': hoodieRecipe,
 
   'coat@1': {
     patternVersion: 1,
@@ -492,42 +536,13 @@ const RECIPES: Record<string, Recipe> = {
   // Its own pieces (20 Dec): a jacket to mid-thigh over shorts to the knee, as the model wears. @1's add full trousers.
   'suit@2': { patternVersion: 1, build: () => jacketOver({ neckY: 800, hemHalf: 290, armpitHalf: 285, frontNeckDip: 420, legs: { ...TROUSER_SPEC, length: 550, hipY: 460, crotchY: 310, cuffOuter: 240, cuffInner: 20 } }) },
 
-  'tailored@1': {
-    patternVersion: 1,
-    build: () =>
-      upper({
-        spec: {
-          hemHalf: 380,
-          waist: { half: 250, y: 920 },
-          armpitHalf: 280,
-          armpitY: 1130,
-          shoulderHalf: 195,
-          shoulderY: 1340,
-          neckHalf: 88,
-          neckY: 1380,
-          frontNeckDip: 380,
-          backNeckDip: 25,
-          neck: 'v',
-          backNeck: 'round',
-          armholeIn: 20,
-        },
-        sleeve: { length: 620, cuffHalf: 130, capHeight: 90 },
-        fabric: 'woven',
-      }),
-  },
+  'tailored@1': tailoredRecipe,
+  // Its own pieces (20 Dec): a hip-length jacket over trousers, as the model wears. @1's are one long coat.
+  'tailored@2': { patternVersion: 1, build: () => jacketOver({ neckY: 760, hemHalf: 275, armpitHalf: 280, frontNeckDip: 420, legs: TROUSER_SPEC }) },
 
-  'mixed@1': {
-    patternVersion: 1,
-    build: () => {
-      const shirt = upper({
-        spec: { hemHalf: 255, armpitHalf: 250, armpitY: 420, shoulderHalf: 180, shoulderY: 620, neckHalf: 75, neckY: 660, frontNeckDip: 80, backNeckDip: 25, ...SHIRT_NECK },
-        sleeve: { length: 580, cuffHalf: 110, capHeight: 80 },
-        fabric: 'woven',
-      })
-      const lower = skirt({ spec: { length: 800, waistHalf: 150, hipHalf: 255, hipY: 640, hemHalf: 400, waistAt: 0.92 }, fabric: 'satin' })
-      return { pieces: [...shirt.pieces, ...lower.pieces], seams: [...shirt.seams, ...lower.seams] }
-    },
-  },
+  'mixed@1': shirtAndSkirtRecipe,
+  // The same pieces on the model printed all round: wider frames, so a print keeps its size.
+  'mixed@2': shirtAndSkirtRecipe,
 
   'slip@1': slipRecipe,
   // The same slip, its front and back wrapped round to the side seams: wider body frames.

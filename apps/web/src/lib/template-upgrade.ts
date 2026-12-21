@@ -291,6 +291,12 @@ const UPGRADE_NEWS: Readonly<Record<string, string>> = {
   trousers: 'The new ones have depth at the seat and thighs, and the waistband sits on the figure',
   // coat@2 (19 Dec, client): printed all round, the sleeves' patterns phased from the body's.
   coat: 'The new one prints right round the body and both sleeves, and a pattern on the sleeves meets the body’s at the shoulder',
+  // tailored@2 (20 Dec, client): printed all round.
+  tailored: 'The new one prints right round the body, both sleeves, the lapels and the trousers, and a pattern on the sleeves meets the body’s at the shoulder',
+  // mixed@2 (20 Dec, client): printed all round.
+  mixed: 'The new one prints right round the body, both sleeves and the skirt, and a pattern on the sleeves meets the body’s at the shoulder',
+  // hoodie@2 (20 Dec, client): printed all round, hood and bands too.
+  hoodie: 'The new one prints right round the body, both sleeves and the hood, and a pattern on the sleeves meets the body’s at the shoulder',
   // suit@2 (20 Dec, client): printed all round.
   suit: 'The new one prints right round the body, both sleeves, the lapels and the shorts, and a pattern on the sleeves meets the body’s at the shoulder',
 }

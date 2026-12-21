@@ -2,6 +2,63 @@
 
 Decisions that change scope or behaviour for the alpha (17 November until the entry of 9 Nov 2026, then 1 December until the entry of 11 Nov 2026), with the reason and who decided. Newest first. Each one links the issues it affects; an issue that a decision defers stays open, with a comment pointing here.
 
+## 20 Dec 2026: Trouser suit @2 prints the outside of its cloth; its lining stays plain
+
+**Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
+
+- **A new version:** `tailored@1` keeps its model, print space and pattern; `atlas-goldens.test.ts` and `e2e/tailored-print.spec.ts` pin how it draws.
+- **Only the outside prints** (`outerSheet`): a print on the lining would show the outside's art mirrored through the openings. Plain, then: the linings at the neck, the cuffs, the hems and the jacket's front edge, and the buttons.
+- **Each leg is lined up by its outer side seam** (`LEGS_SINCE`), so a check can break along the inner leg.
+- **Pattern mode** has a recipe of its own: a hip-length jacket over trousers, without the waistcoat, shirt and tie. `@1`'s is one long coat; the switch says the pieces are simpler.
+
+## 20 Dec 2026: Patterns is its own step, with two kinds told apart
+
+**Decided by:** the client's review (19 Dec), built as the Patterns step the step bar had kept a place for.
+
+- **The step is on** (`PATTERNS_STEP`), between Colour & fabric and Draw on phone and desktop, and Next walks through it. Pattern choices left Colour & fabric, which keeps colour, fabric and surface.
+- **Two kinds, two tabs, each with its own None.** "Patterns in your colours" is the garment's base: one at a time, over the cloth colour, with a second colour of its own. "Ready-made prints" bring their own colours and go on one side or every side. Picking or clearing one never changes the other, or anything drawn, typed or placed.
+- **The saved format did not change.** A pattern in your colours is the base pattern it always was, with more names allowed; a ready-made print is an image fill layer whose picture is a library asset. An app version from before 20 Dec refuses a design that uses one of the new pattern names, so a rollback past this release would leave those designs unopenable until it is rolled forward.
+- **One size everywhere.** Sizes are told in centimetres. A print's size is kept as a share of the front, and on a garment whose sides are not measured to one scale a side's stored share is corrected, so sleeves match the body.
+- **The catalogue is drawn in code** (`base-motifs.ts`, `scripts/prints/`), so it is ours and every tile meets itself; `docs/asset-rights.md` has a line per group.
+
+## 20 Dec 2026: figures wear Pattern designs by default, ready garments keep their own size, and the fit is said in words
+
+**Decided by:** owner (client review, 19 Dec: "the result remains identical regardless of the selected body size").
+
+- **On by default (`VITE_FLP_FIGURE_DRAPE`, off with `false`).** Publishing, downloads, thumbnails and the virtual shoot now wait for the figure's own drape. If it doesn't settle in time, nothing is made and the studio says why; a half-draped picture is never published.
+- **Each figure's drape is stored, with no migration.** It is kept in `flp_pattern_meshes` beside the standard one, under a hash of the pattern and the body together. The plain pattern's hash hasn't changed, so older builds, saved designs and the publish check read what they always read. Figure drapes stop being stored at 200 of an owner's 300, so they can't crowd out the ones publishing needs.
+- **A ready garment is one size, whoever wears it (`true-size.ts`).** It used to be scaled with the figure, which is why every body wore the same fit. What it hangs from still follows the figure (the collar, shoulders and armholes, or the waistband); below that it keeps its own girth and length. This covers every ready model. Trousers and the fitted dress widen slowly down from the waist or bodice, because all at once they swelled at the belly.
+- **Too small a size is drawn close but reported as it is.** Cloth isn't drawn in past 87% of its girth on the figure, since its layers would crumple; the room it lacks still counts, so the fit says tight.
+- **The fit is measured from the cloth that is worn:** tight (touches the body), comfortable or loose, by chest, waist, hips and sleeves, in a sentence and as a three-colour map with a key. The old estimate from a size chart is gone. The strain map stays a pro tool behind `VITE_FLP_STRAIN_MAP`.
+- **Pictures and the share page show size M,** the size the models are drawn in: the size picker is a studio view and isn't saved with the design.
+
+## 20 Dec 2026: figures wear Pattern designs, draped on their own body on the device (prototype, off)
+
+**Decided by:** owner (client review, 19 Dec: no avatar was displayed for a Pattern design, and the fit didn't change with the body).
+
+- **The cloth collides with the figure that is drawn,** not with a capsule stand-in and not with an SMPL-derived body: the styled figure's mesh, posed and scaled as on the stage (`avatar-body-mesh.ts`). `three-mesh-bvh` (now 0.10.1) measures the distance from its skin once, on a 12 mm grid that is exact near the skin (`cloth/body-field.ts`), and the solver reads the grid. Asking the tree at every particle and substep would be about five million questions a drape.
+- **The garment keeps its size.** Only where the pieces start moves to the figure's shoulders, hips and arms (`pattern/body-start.ts`); the pattern's lengths don't change. That is what makes one tee loose on Long line and close on Broad.
+- **It runs on the device, in a worker, and is kept per figure; it is not precomputed.** Any change to the pattern changes every figure's drape, so there is nothing to compute ahead. Measured on the tee (1,506 particles), on a laptop busy with other work: 0.8 to 1.2 s a figure (grid 420 to 580 ms, solve 380 to 600 ms), and 3.3 to 4.6 s with the CPU slowed 4 times, as a phone. The main thread isn't held: frames stay at 17 ms once the figure is up. Trying a figure on again costs nothing (kept in memory). Storing each figure's drape with the design, so a reload doesn't repeat it, comes next.
+- **Settled or not:** the drape status names the body the cloth on show was draped on (`usePatternDrape`, `body`), and each finished drape is a `pattern-drape` measure on the browser's timeline.
+- **Off by default (`VITE_FLP_FIGURE_DRAPE`)** until publishing waits for a figure's drape, so no one publishes a half-draped picture. The standard drape, its stored meshes and the publish check are unchanged.
+- **A worker of its own** (`figure-cloth.worker.ts`, 71 KB gzip): the ordinary drape's worker doesn't grow.
+
+## 20 Dec 2026: Shirt and skirt @2 prints the outside of its cloth; its lining stays plain
+
+**Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
+
+- **A new version:** `mixed@1` keeps its model, print space and pattern; `atlas-goldens.test.ts` and `e2e/mixed-print.spec.ts` pin how it draws.
+- **Only the outside prints** (`outerSheet`): a print on the lining would show the outside's art mirrored through the openings. Plain, then: the inside of the collar, the cuffs, the open front and the skirt, and the buttons.
+- **Pattern mode** keeps `@1`'s recipe (a shirt over a two-piece skirt), with frames cut to the new panels; the switch says it is simpler.
+
+## 20 Dec 2026: Hoodie @2 prints the outside of its cloth; its lining stays plain
+
+**Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
+
+- **A new version, as for the zip jacket:** `hoodie@1` keeps its model, print space and pattern; `atlas-goldens.test.ts` pins how it draws.
+- **Only the outer sheet of the thick cloth prints** (`outerSheet`), not both faces as on `coat@2`: the hood, neck and cuffs are open, and a print on their inside would show the outside's art mirrored. The plain lining is what shows there.
+- **The hood is measured from its centre-back seam**, not from the body: its two halves meet there, so a check runs on from one to the other.
+- **Sleeve rows stay square to the arm.** The sleeves hang forward, so a stripe meets the body exactly at the top of the shoulder and is up to 4.2 cm out by the underarm, behind the arm. Slanting the rows to hide that would slant every print on the sleeve.
 
 ## 20 Dec 2026: Shorts suit @2 prints the outside of its cloth; its lining stays plain
 
@@ -46,7 +103,7 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 **Decided by:** the owner, from the client's review of 17 Dec (phone and laptop), as the shared model the round's sessions build on.
 
 - **One step bar, the same on phone and desktop:** Garment · Colour & fabric · Patterns · Draw · Text · Graphics · Upload · Edit sketch\* · Sewing pattern & pockets\* · Publish. One ordered list, `STUDIO_ENTRIES` in `apps/web/src/lib/studio-entries.ts`, drives the desktop rail, the phone bar (`phoneBarEntries`), Next (`nextEntry`) and the guided first run; nothing else keeps an order of its own. Each entry names the panel it opens as the store keeps it: one of the four `createStep` values, unchanged (`select|color|design|share`, carried as `?step=` and in `step_viewed`), and on the design step a `designTool` (`tool_opened`). New entries are new ids, not new steps: `patterns` and `sketch` are tools of their own; `sewing` opens the old `trims` tool, so `tool_opened { tool: 'trims' }` keeps its meaning.
-- **Flags hide entries:** Edit sketch needs `VITE_FLP_SKETCH`, Sewing pattern & pockets `VITE_FLP_TRIMS`; Patterns stays out of the bar behind `PATTERNS_STEP` (a constant, false) until its panel exists.
+- **Flags hide entries:** Edit sketch needs `VITE_FLP_SKETCH`, Sewing pattern & pockets `VITE_FLP_TRIMS`; Patterns stays out of the bar behind `PATTERNS_STEP` (a constant, false) until its panel exists. (On since 20 Dec, above.)
 - **Panel slots:** each new entry's panel is a component in its own file under `components/editor/steps/` (`PatternsStepPanel`, `SketchStepPanel`, `SewingStepPanel`), mounted by `StepSlot` in `routes/create.tsx`. A later session replaces its slot file, not the switch. Today: Patterns links to the pattern choice on Colour & fabric; Edit sketch holds today's sketch entry; Sewing pattern & pockets holds today's Pockets & buttons panel.
 - **The advanced rule:** an entry marked `advanced` (Edit sketch, Sewing pattern & pockets) is for experienced designers. It is drawn in the soft orange (the flare's tone, its words in the darker flare ink for contrast) with an asterisk, and says "advanced" to a screen reader. Its panel opens with a written "Advanced" tag and one line, "For experienced designers. You can skip this step." (`AdvancedStepHeader`), in a section named "<entry>, advanced". Next walks the basic entries only: from Upload it goes to Publish and offers "Advanced steps" as a quieter link to the first advanced entry; from an advanced entry it goes on through the rest of them to Publish.
 - **Only the current step is highlighted:** the orange flare and "new" dot on Graphics (`railEntryFlare`, 5 Dec, point 7) are gone; the orange now means advanced.

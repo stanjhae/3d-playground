@@ -1,97 +1,69 @@
-import { useMemo } from 'react'
-import { retryableLazy } from '../../lib/retryable-lazy'
-import { ToolSuspense } from '../ui/ToolBoundary'
-
 import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
-import { easeLegendBands, easeLegendGradient, estimateFit, FIT_SIZES, fitSummary } from '../../lib/fit-estimate'
+import { FIT_SIZES, sizeToTry } from '../../lib/fit-estimate'
 import { useFitViewStore } from '../../lib/fit-view-store'
 import { choiceClass, chromeKickerClass, chromeMutedClass, chromeTextClass } from '../../lib/studio-chrome'
-import { STRAIN_MAP } from '../../lib/studio-flags'
+import { FIT_KEY, keyColor, wornFitSummary } from '../../lib/worn-fit'
+import { useWornFit } from '../../lib/worn-fit-store'
 import { RadioGroup } from '../ui/RadioGroup'
 
-// A design with a pattern shows its strain map in place of the estimate.
-const StrainMapControls = retryableLazy(() => import('../pattern/StrainMapControls').then((module) => ({ default: module.StrainMapControls })))
-
 /**
- * Size and fit, under the figures: pick a size and see how it would sit on
- * the figure, in words and (Fit map) in colour on the garment. A design
- * with a pattern has its drape to go by instead: its strain map. A view
- * setting: nothing here is saved with the design.
+ * How the garment fits the figure, under the figures: in a sentence, and
+ * (Fit map) in three colours on the garment with a key. Measured on the
+ * stage from the cloth and the body (`WornFitMap`), in words anyone
+ * shopping uses; the pattern maker's strain map stays in the pattern
+ * editor. A ready garment can be tried on in other sizes; a Pattern design
+ * is the size its pieces are cut. A view setting: nothing here is saved
+ * with the design.
  */
 export default function FitPanel() {
-  const garmentId = useEditorStore((state) => state.garmentId)
-  const measurements = useEditorStore((state) => state.avatarMeasurements)
   const size = useFitViewStore((state) => state.size)
   const setSize = useFitViewStore((state) => state.setSize)
   const fitMap = useFitViewStore((state) => state.fitMap)
   const setFitMap = useFitViewStore((state) => state.setFitMap)
-  const summary = useMemo(
-    () => fitSummary({ fits: estimateFit({ garmentId, size, measurements }), size }),
-    [garmentId, measurements, size],
-  )
-  const legend = useMemo(() => ({ gradient: easeLegendGradient(), bands: easeLegendBands() }), [])
   const hasPattern = useEditorStore((state) => Boolean(state.document.pattern))
-
-  if (hasPattern) {
-    // The strain map is a pro tool, off on beta: a drape has no size estimate to show instead.
-    if (!STRAIN_MAP) {
-      return null
-    }
-
-    return (
-      <div className="flex flex-col gap-2" data-testid="fit-panel">
-        <p className={chromeKickerClass()}>Fit</p>
-        <ToolSuspense>
-          <StrainMapControls />
-        </ToolSuspense>
-      </div>
-    )
-  }
+  const zones = useWornFit((state) => state.zones)
+  const next = zones && !hasPattern ? sizeToTry({ size, levels: zones.map((entry) => entry.level) }) : null
 
   return (
     <div className="flex flex-col gap-2" data-testid="fit-panel">
-      <p className={chromeKickerClass()}>Size &amp; fit</p>
-      <RadioGroup className="flex flex-wrap gap-1.5" aria-label="Garment size">
-        {FIT_SIZES.map((entry) => (
-          <button
-            key={entry}
-            type="button"
-            role="radio"
-            aria-checked={size === entry}
-            onClick={() => setSize(entry)}
-            className={cn(choiceClass({ selected: size === entry, padded: false }), 'min-w-11 px-2.5')}
-          >
-            {entry}
-          </button>
-        ))}
-      </RadioGroup>
-      <p className={chromeTextClass()} data-testid="fit-summary">
-        {summary}
+      <p className={chromeKickerClass()}>{hasPattern ? 'Fit' : 'Size & fit'}</p>
+      {hasPattern ? null : (
+        <RadioGroup className="flex flex-wrap gap-1.5" aria-label="Garment size">
+          {FIT_SIZES.map((entry) => (
+            <button
+              key={entry}
+              type="button"
+              role="radio"
+              aria-checked={size === entry}
+              onClick={() => setSize(entry)}
+              className={cn(choiceClass({ selected: size === entry, padded: false }), 'min-w-11 px-2.5')}
+            >
+              {entry}
+            </button>
+          ))}
+        </RadioGroup>
+      )}
+      <p className={chromeTextClass()} data-testid="fit-summary" aria-live="polite">
+        {zones ? [wornFitSummary({ zones }), next ? `Try ${next.size} for ${next.gives}.` : ''].filter(Boolean).join(' ') : 'Checking the fit…'}
       </p>
-      <button
-        type="button"
-        aria-pressed={fitMap}
-        onClick={() => setFitMap(!fitMap)}
-        className={cn(choiceClass({ selected: fitMap }), 'self-start')}
-      >
+      <button type="button" aria-pressed={fitMap} onClick={() => setFitMap(!fitMap)} className={cn(choiceClass({ selected: fitMap }), 'self-start')}>
         Fit map
       </button>
       {fitMap ? (
-        <div className="flex flex-col gap-1" role="group" aria-label="Fit map key">
-          {/* In proportion: each colour at its own ease, each word as wide as its share. */}
-          <div className="h-2 rounded-full" style={{ background: legend.gradient }} data-testid="fit-legend" />
-          <div className={cn('flex', chromeMutedClass())}>
-            {legend.bands.map((band) => (
-              <span key={band.feel} className="truncate text-center text-xs leading-tight" style={{ width: `${band.width}%` }}>
-                {band.label}
+        <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Fit map key">
+          {FIT_KEY.map((entry) => (
+            <li key={entry.level} className={cn('flex items-center gap-2', chromeTextClass())}>
+              <span aria-hidden className="size-4 shrink-0 rounded-full border border-flv-line" style={{ background: keyColor(entry) }} />
+              <span>
+                {entry.label}: {entry.meaning}
               </span>
-            ))}
-          </div>
-        </div>
+            </li>
+          ))}
+        </ul>
       ) : null}
       <p className={chromeMutedClass()}>
-        An estimate from a standard size chart and the garment&rsquo;s usual cut, not a measured pattern.
+        {hasPattern ? 'Measured from your pattern draped on this figure.' : 'Measured from the 3D garment on this figure. The sizes are a guide, not a graded pattern.'}
       </p>
     </div>
   )
