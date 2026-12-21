@@ -16,9 +16,7 @@ import type { MadeSketch, SketchCurrent } from './SketchEditor'
 import { createSketchedDesign } from './create-design'
 
 /**
- * Redrawing the open design, for both places that do it: the Edit sketch
- * step (`SketchStep`, the panel layout) and the Garment step's button
- * (`SketchRailEntry`, the dialog).
+ * Redrawing the open design, in the Edit sketch step (`SketchStep`).
  */
 
 /** Drawings changed this visit, with their undo steps, so leaving the step and coming back loses neither. */

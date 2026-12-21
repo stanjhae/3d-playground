@@ -19,7 +19,7 @@ describe('a new design opens on Garment with no tool of the last one', () => {
     const store = () => useEditorStore.getState()
     store().loadCanonical({ document: createEmptyCanonicalDocument(), cloud: { designId: 'first', headSeq: 1, title: 'First' } })
     store().setDesignTool({ designTool: 'text' })
-    store().setPaintTool({ paintTool: 'type' })
+    store().setPaintTool({ paintTool: 'eraser' })
     expect(store().designTool).toBe('text')
 
     // The same design again (a restore, or the head reloaded): the tool stays.

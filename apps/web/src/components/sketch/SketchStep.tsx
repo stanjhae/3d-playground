@@ -48,7 +48,6 @@ function StepEditor({ redraw, labelledBy }: { redraw: ReturnType<typeof useRedra
   return (
     <div ref={top}>
       <SketchEditor
-        layout="panel"
         labelledBy={labelledBy}
         initial={start.initial}
         history={start.history}

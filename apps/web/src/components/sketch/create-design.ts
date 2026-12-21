@@ -4,7 +4,7 @@ import { createOwnedDesign } from '../../lib/flp-api/client'
 import { failureSentence } from '../../lib/flp-api/plain-messages'
 import { untitledTitle } from '../../lib/my-studio-list'
 import { saveSketch } from '../../lib/sketch/store'
-import type { MadeSketch } from './SketchStudio'
+import type { MadeSketch } from './SketchEditor'
 
 /**
  * "Work on a copy" (the late-edit guard, client 18 Dec): the new garment's
