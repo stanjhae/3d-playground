@@ -77,7 +77,9 @@ function PatternTile({ id, label, name = label, selected, picture, onPick }: { i
       <span aria-hidden className="relative block aspect-square w-full overflow-hidden rounded-md border border-flv-line">
         {picture}
       </span>
-      <span className="font-body text-xs leading-tight font-medium break-words">{label}</span>
+      <span className="font-body text-xs leading-tight font-medium break-words" data-pattern-name>
+        {label}
+      </span>
       {selected ? (
         <span aria-hidden className="absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-flv-accent text-white ring-2 ring-white" data-pattern-tick>
           <Check className="size-3.5" strokeWidth={3} />
@@ -109,7 +111,8 @@ function TileRow({ title, settings = null, children }: { title: string; settings
   return (
     <div role="group" aria-label={title} className="flex flex-col gap-1.5">
       <p className={chromeKickerClass()}>{title}</p>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] gap-1.5">{children}</div>
+      {/* Wide enough for the longest word of any name (Basketweave) on one line: three a row in the rail and on a phone. */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5">{children}</div>
       {settings ? (
         <button
           type="button"
