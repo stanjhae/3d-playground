@@ -38,6 +38,7 @@ export const PATTERN_TEMPLATE_FIT: Readonly<Record<string, PatternFit>> = {
   // Its own pieces (20 Dec): jacket over trousers, without the waistcoat, shirt and tie.
   'tailored@2': 'simplified',
   'mixed@1': 'simplified',
+  'mixed@2': 'simplified',
   'slip@1': 'simplified',
   'slip@2': 'simplified',
   'overall@1': 'simplified',

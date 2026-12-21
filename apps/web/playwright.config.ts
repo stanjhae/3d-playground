@@ -31,6 +31,7 @@ const TOUCH_SPECS = [
   'dark-theme.spec.ts',
   'figure-drape.spec.ts',
   'landing-demo.spec.ts',
+  'mixed-print.spec.ts',
   'patterns-step.spec.ts',
   'selection-frame.spec.ts',
   'sketch-editor.spec.ts',
