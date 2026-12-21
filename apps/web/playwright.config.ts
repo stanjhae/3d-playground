@@ -35,6 +35,7 @@ const TOUCH_SPECS = [
   'landing-demo.spec.ts',
   'mixed-print.spec.ts',
   'patterns-step.spec.ts',
+  'phone-stage.spec.ts',
   'save-exit.spec.ts',
   'selection-frame.spec.ts',
   'sketch-editor.spec.ts',

@@ -39,4 +39,13 @@ describe('placeToolbar', () => {
     const placed = placeToolbar({ mark: { top: 150, bottom: 715, x: 700 }, size, frame, bounds, viewport, preferBelow: false })
     expect(placed.top).toBe(102)
   })
+
+  test('a toolbar wider than the flat sides stays on screen rather than run off it', () => {
+    // A 392 px phone: the Flat view's canvas between 24 px gutters, a 370 px toolbar.
+    const phone = { width: 392, height: 850 }
+    const box = { left: 24, top: 120, right: 368, bottom: 500 }
+    const placed = placeToolbar({ mark: { top: 300, bottom: 340, x: 300 }, size: { width: 370, height: 44 }, frame: box, bounds: box, viewport: phone, preferBelow: false })
+    expect(placed.left).toBeGreaterThanOrEqual(8)
+    expect(placed.left + 370).toBeLessThanOrEqual(392 - 8)
+  })
 })

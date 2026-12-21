@@ -238,8 +238,15 @@ export function studioPhoneStageClass({ singleScroll = false }: { singleScroll?:
     : 'relative min-h-48 flex-1 lg:hidden'
 }
 
+/**
+ * Below lg, the gutter each side of the Flat view's canvas and the tool
+ * sheet (client review, 21 Dec): a thumb there scrolls the column past a
+ * canvas or a grid of tiles without drawing or picking anything.
+ */
+export const PHONE_GUTTER = 'px-6'
+
 export function studioPhoneDrawClass() {
-  return 'flex h-[min(70dvh,34rem)] min-h-72 shrink-0 flex-col px-3 pb-2'
+  return `flex h-[min(70dvh,34rem)] min-h-72 shrink-0 flex-col ${PHONE_GUTTER} pb-2`
 }
 
 /**
@@ -258,7 +265,7 @@ export function studioPhoneBarClass() {
  */
 export const PHONE_STUDIO_CHROME = 184
 /**
- * The stage a short phone keeps before the sheet takes its 42% (client,
+ * The stage a short phone keeps before the sheet takes its share (client,
  * 392 px Android with Chrome's address bar showing, 13 Dec): at 740 px tall
  * the 42% sheet left a 249 px stage, and the tee drew at a fifth of its width.
  */
@@ -267,18 +274,24 @@ export const PHONE_STAGE_FLOOR = 300
 const SHORT_SHEET_SHARE = 0.3
 
 /**
- * Below lg, the tool sheet's height when nothing has dragged it. With the
- * 11 Dec layout (`STUDIO_LAYOUT`) about 42% of the screen, whatever the tool
- * (client feedback: the panel was too small, and the garment changed size
- * from tool to tool), less on a short screen, so the stage keeps
- * `PHONE_STAGE_FLOOR` (the sheet never below 30%); before, 32% at most 288 px.
+ * Below lg, the tool sheet's height when nothing has dragged it: the drawer's
+ * `half` stop. With the 11 Dec layout (`STUDIO_LAYOUT`) about 37% of the
+ * screen, whatever the tool (client feedback: the panel was too small, and
+ * the garment changed size from tool to tool), less on a short screen, so
+ * the stage keeps `PHONE_STAGE_FLOOR` (the sheet never below 30%); before,
+ * 32% at most 288 px. It was 42% with Flat view / 3D view heading the sheet
+ * in a row of its own; in the stage's one compact row since 21 Dec (client
+ * review), the 46 px that row and the old handle took go to the garment,
+ * and the tools keep the room they had.
  */
+export const RESTING_SHEET_SHARE = 0.37
+
 export function restingSheetHeight({ viewportHeight, layout = STUDIO_LAYOUT }: { viewportHeight: number; layout?: boolean }) {
   if (!layout) {
     return Math.round(Math.min(viewportHeight * 0.32, 288))
   }
 
-  const share = Math.min(viewportHeight * 0.42, viewportHeight - PHONE_STUDIO_CHROME - PHONE_STAGE_FLOOR)
+  const share = Math.min(viewportHeight * RESTING_SHEET_SHARE, viewportHeight - PHONE_STUDIO_CHROME - PHONE_STAGE_FLOOR)
   return Math.round(Math.max(viewportHeight * SHORT_SHEET_SHARE, share))
 }
 
@@ -295,6 +308,42 @@ export function sheetHeightRange({ viewportHeight, layout = STUDIO_LAYOUT }: { v
   }
 
   return { min: 120, max: Math.max(160, Math.round(viewportHeight - 400)) }
+}
+
+/** The phone's tool drawer rests at one of three stops (client review, 21 Dec). */
+export type SheetStop = 'peek' | 'half' | 'full'
+
+export const SHEET_STOP_ORDER: readonly SheetStop[] = ['peek', 'half', 'full']
+
+/** What each stop is called where it is said or shown. */
+export const SHEET_STOP_WORDS: Record<SheetStop, string> = { peek: 'lowered', half: 'half open', full: 'fully open' }
+
+/**
+ * The drawer's three heights: lowered to its handle and a line of the tool
+ * (`peek`), resting (`half`, `restingSheetHeight`), and as tall as the
+ * garment's floor allows (`full`). Always in `sheetHeightRange`.
+ */
+export function sheetStops({ viewportHeight, layout = STUDIO_LAYOUT }: { viewportHeight: number; layout?: boolean }): Record<SheetStop, number> {
+  const range = sheetHeightRange({ viewportHeight, layout })
+  const half = Math.min(range.max, Math.max(range.min, restingSheetHeight({ viewportHeight, layout })))
+  return { peek: range.min, half, full: Math.max(half, range.max) }
+}
+
+/** Which stop a height is at, or null between stops (mid-drag, or an old height kept from before). */
+export function sheetStopAt({ height, stops }: { height: number; stops: Record<SheetStop, number> }): SheetStop | null {
+  return SHEET_STOP_ORDER.find((stop) => Math.abs(stops[stop] - height) < 1) ?? null
+}
+
+/** A tap on the handle: up a stop, and from the top back down to the lowest, so every stop is a tap or two away. */
+export function nextSheetStop({ height, stops }: { height: number; stops: Record<SheetStop, number> }): SheetStop {
+  const at = sheetStopAt({ height, stops })
+
+  if (at === null) {
+    // Between stops: the next one up, or the lowest past the top.
+    return SHEET_STOP_ORDER.find((stop) => stops[stop] > height) ?? 'peek'
+  }
+
+  return SHEET_STOP_ORDER[(SHEET_STOP_ORDER.indexOf(at) + 1) % SHEET_STOP_ORDER.length]!
 }
 
 /**
@@ -349,15 +398,15 @@ export function studioPhoneToolsClass({
 } = {}) {
   // With the Draw canvas in flow the whole column scrolls, so tools keep their height.
   if (drawInFlow) {
-    return 'pointer-events-auto flex shrink-0 flex-col gap-2 px-3'
+    return `pointer-events-auto flex shrink-0 flex-col gap-2 ${PHONE_GUTTER}`
   }
 
   if (pinned) {
-    const pinnedBase = 'pointer-events-auto flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 max-lg:min-h-20 max-lg:flex-1 lg:px-0'
+    const pinnedBase = `pointer-events-auto flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain ${PHONE_GUTTER} max-lg:min-h-20 max-lg:flex-1 lg:px-0`
     return singleScroll ? `${pinnedBase} lg:shrink-0 lg:grow lg:overflow-visible` : `${pinnedBase} lg:flex-1`
   }
 
-  const base = 'pointer-events-auto flex max-h-[min(32vh,18rem)] min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 lg:max-h-none lg:px-0'
+  const base = `pointer-events-auto flex max-h-[min(32vh,18rem)] min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain ${PHONE_GUTTER} lg:max-h-none lg:px-0`
 
   // In a single-scroll column (`studioToolColumnClass`) the tools keep their
   // own height and grow to fill a short column.
@@ -378,7 +427,7 @@ export function studioPhoneToolsClass({
  */
 export function studioPhonePublishClass({ singleScroll = false }: { singleScroll?: boolean } = {}) {
   // Below lg the tool bar under it keeps clear of the phone's home indicator.
-  const base = 'pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain px-3 pb-2 empty:hidden focus-visible:outline-offset-[-2px]! lg:px-0 lg:pb-0'
+  const base = `pointer-events-auto flex max-h-[min(34vh,24rem)] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain ${PHONE_GUTTER} pb-2 empty:hidden focus-visible:outline-offset-[-2px]! lg:px-0 lg:pb-0`
 
   // In a single-scroll column (Preview & Publish) it follows the options at
   // lg, in its flow (client mockup, 11 Dec: choose the figure and the

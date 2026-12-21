@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { beforeEach, describe, expect, test } from 'vitest'
 
 import { BackgroundChoice } from '../components/editor/BackgroundChoice'
-import { backgroundCss, BACKGROUND_IDS, DEFAULT_BACKGROUND, isBackgroundId, STAGE_BACKGROUNDS, stageBackground } from './backgrounds'
+import { backgroundCss, BACKGROUND_IDS, groundCrop, GROUND_ZOOM, DEFAULT_BACKGROUND, isBackgroundId, STAGE_BACKGROUNDS, stageBackground } from './backgrounds'
 import { applyCanonicalCommand, createCanonicalStack } from './canonical-commands'
 import { createEmptyCanonicalDocument, validateCanonicalDocument } from './canonical-document'
 import { hashCanonicalDocument } from './canonical-hash'
@@ -125,5 +125,33 @@ describe('the studio saves the background with the design', () => {
     useEditorStore.getState().loadCanonical({ document: { ...createEmptyCanonicalDocument(), background: { id: 'night-sky' } }, cloud: { designId: 'd1', headSeq: 1, title: 'Later' } })
     expect(useEditorStore.getState().background).toBe('white')
     expect(getCanonicalDocument().background).toEqual({ id: 'night-sky' })
+  })
+})
+
+/** The garment stands on the sand, not at the waterline (client review, 21 Dec). */
+describe('grounded pictures', () => {
+  test('Beach and Forest have ground, low in the picture; the gradients have none', () => {
+    expect(STAGE_BACKGROUNDS.filter((entry) => entry.ground !== undefined).map((entry) => entry.id)).toEqual(['forest', 'beach'])
+    // Past the surf, which ends about 63% down the beach picture.
+    expect(stageBackground({ id: 'beach' }).ground).toBeGreaterThan(0.7)
+    expect(stageBackground({ id: 'forest' }).ground).toBeGreaterThan(0.8)
+  })
+
+  test("the picture's ground row lands on the floor's place on screen", () => {
+    for (const floorAt of [0.75, 0.82, 0.9]) {
+      const crop = groundCrop({ ground: 0.8, floorAt })
+      // The screen row floorAt, read through the crop, is the picture's row 0.8.
+      const v = crop.offsetY + crop.repeat * (1 - floorAt)
+      expect(1 - v).toBeCloseTo(0.8, 5)
+    }
+  })
+
+  test('never slides past the picture\'s edges, and keeps it centred side to side', () => {
+    const high = groundCrop({ ground: 0.9, floorAt: 0.2 })
+    expect(high.offsetY).toBe(0)
+    const low = groundCrop({ ground: 0.1, floorAt: 1 })
+    expect(low.offsetY).toBeCloseTo(1 - GROUND_ZOOM)
+    expect(groundCrop({ ground: 0.8, floorAt: Number.NaN }).offsetY).toBeGreaterThanOrEqual(0)
+    expect(high.offsetX).toBeCloseTo((1 - GROUND_ZOOM) / 2)
   })
 })

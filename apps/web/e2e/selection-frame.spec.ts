@@ -186,18 +186,12 @@ test('a word turns by its rotate handle on the 3D garment and on its flat side, 
   const handle = await middleOf(rotate)
   expect(handle.y, 'above the word').toBeLessThan(Math.min(...corners.map((at) => at.y)))
 
-  // The action bar covers none of the handles: beside the frame at laptop width; on a
-  // phone off the garment altogether, where a tap by the word is meant for the word.
+  // The action bar rides beside the frame on every screen, a phone's too (client review,
+  // 21 Dec: not a row of the tool panel), and covers none of the handles.
   const bar = page.getByTestId('selection-actions').filter({ visible: true })
   await expect(bar).toHaveCount(1)
   const barBox = (await bar.boundingBox())!
-
-  if (touch(testInfo)) {
-    const stage = (await page.locator('canvas[aria-describedby="studio-scene-description"]').boundingBox())!
-    expect(barBox.y, 'the bar is below the garment').toBeGreaterThanOrEqual(stage.y + stage.height)
-  } else {
-    await expect(page.getByTestId('riding-selection-actions').getByTestId('selection-actions')).toBeVisible()
-  }
+  await expect(page.getByTestId('riding-selection-actions').getByTestId('selection-actions')).toBeVisible()
 
   for (const at of [...corners, handle]) {
     const inside = at.x > barBox.x && at.x < barBox.x + barBox.width && at.y > barBox.y && at.y < barBox.y + barBox.height

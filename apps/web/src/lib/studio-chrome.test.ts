@@ -13,6 +13,10 @@ import {
   PHONE_STUDIO_CHROME,
   restingSheetHeight,
   sheetHeightRange,
+  nextSheetStop,
+  sheetStopAt,
+  sheetStops,
+  studioPhoneDrawClass,
   studioHeaderClass,
   studioLayersDockClass,
   studioLayersDockBodyClass,
@@ -209,10 +213,10 @@ describe('the studio workspace (2 Dec)', () => {
     expect(sheetHeightRange({ viewportHeight: 400, layout: false })).toEqual({ min: 120, max: 160 })
   })
 
-  test('with the 11 Dec layout the tool sheet rests at about 42% of the screen, and its resting height is always in range', () => {
+  test('with the 11 Dec layout the tool sheet rests at about 37% of the screen, and its resting height is always in range', () => {
     // On by default.
-    expect(restingSheetHeight({ viewportHeight: 850 })).toBe(357)
-    expect(restingSheetHeight({ viewportHeight: 915 })).toBe(384)
+    expect(restingSheetHeight({ viewportHeight: 850 })).toBe(315)
+    expect(restingSheetHeight({ viewportHeight: 915 })).toBe(339)
     for (const viewportHeight of [480, 640, 740, 850, 915]) {
       const range = sheetHeightRange({ viewportHeight })
       const resting = restingSheetHeight({ viewportHeight })
@@ -230,8 +234,8 @@ describe('the studio workspace (2 Dec)', () => {
     // Shorter still, the sheet keeps 30%: its title and first controls.
     expect(restingSheetHeight({ viewportHeight: 640 })).toBe(192)
     expect(restingSheetHeight({ viewportHeight: 480 })).toBe(144)
-    // Tall enough, it is the 42% it was.
-    expect(restingSheetHeight({ viewportHeight: 840 })).toBe(Math.round(840 * 0.42))
+    // Tall enough, it is its 37%.
+    expect(restingSheetHeight({ viewportHeight: 840 })).toBe(Math.round(840 * 0.37))
     // Never taller as the screen gets shorter.
     let last = Infinity
     for (let viewportHeight = 1000; viewportHeight >= 480; viewportHeight -= 10) {
@@ -294,5 +298,38 @@ describe('choiceClass (client photos 6, 9, 11)', () => {
   test('padding can be left to the caller, so two paddings never fight', () => {
     expect(choiceClass({ selected: false }).split(' ')).toContain('px-3')
     expect(choiceClass({ selected: false, padded: false }).split(' ')).not.toContain('px-3')
+  })
+})
+
+describe('the phone tool drawer (client review, 21 Dec)', () => {
+  test('has three stops, lowest to highest, each in range, the middle one the resting height', () => {
+    for (const viewportHeight of [480, 640, 740, 850, 915]) {
+      const stops = sheetStops({ viewportHeight })
+      const range = sheetHeightRange({ viewportHeight })
+      expect(stops.peek).toBe(range.min)
+      expect(stops.half).toBe(restingSheetHeight({ viewportHeight }))
+      expect(stops.full).toBe(range.max)
+      expect(stops.peek).toBeLessThan(stops.half)
+      expect(stops.half).toBeLessThanOrEqual(stops.full)
+    }
+    expect(sheetStops({ viewportHeight: 850 })).toEqual({ peek: 120, half: 315, full: 530 })
+  })
+
+  test('a tap moves up a stop, and from the top back to the lowest', () => {
+    const stops = sheetStops({ viewportHeight: 850 })
+    expect(nextSheetStop({ height: stops.peek, stops })).toBe('half')
+    expect(nextSheetStop({ height: stops.half, stops })).toBe('full')
+    expect(nextSheetStop({ height: stops.full, stops })).toBe('peek')
+    // Between stops: the next one up.
+    expect(nextSheetStop({ height: 200, stops })).toBe('half')
+    expect(sheetStopAt({ height: 200, stops })).toBeNull()
+    expect(sheetStopAt({ height: 315, stops })).toBe('half')
+  })
+
+  test('the Flat view and the tools keep a gutter each side for a thumb to scroll in', () => {
+    expect(studioPhoneDrawClass().split(' ')).toContain('px-6')
+    expect(studioPhoneToolsClass({ pinned: true }).split(' ')).toContain('px-6')
+    expect(studioPhoneToolsClass({ pinned: true }).split(' ')).toContain('lg:px-0')
+    expect(studioPhonePublishClass().split(' ')).toContain('px-6')
   })
 })
