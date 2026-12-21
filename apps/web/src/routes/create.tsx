@@ -44,7 +44,7 @@ import {
   PublishBar,
   PublishThumbnailSync,
 } from '../components/editor/PublishBar'
-import { SelectionActions } from '../components/editor/SelectionActions'
+import { RidingSelectionActions, SelectionActions } from '../components/editor/SelectionActions'
 import { SilhouetteSwitch } from '../components/editor/SilhouetteSwitch'
 import { AtelierScene } from '../components/scene/AtelierScene'
 import { TermsGate } from '../components/auth/TermsGate'
@@ -126,10 +126,14 @@ import { resolveFetchedLook } from '../lib/fetched-look'
 import { HOUSE_COPY, remixCaption } from '../lib/house-copy'
 import { consumeLandingHandoff } from '../lib/landing-handoff'
 import {
+  SHEET_STOP_WORDS,
   emptyStepClass,
+  nextSheetStop,
   pinnedStageHeight,
   restingSheetHeight,
   sheetHeightRange,
+  sheetStopAt,
+  sheetStops,
   studioLayersDockBodyClass,
   studioLayersDockClass,
   studioLayersDockHeaderClass,
@@ -146,6 +150,7 @@ import { toolPanel } from '../components/ui/ToolBoundary'
 import { layersDockCollapsed, useStudioChromePrefs } from '../lib/studio-chrome-prefs'
 import { MOOD_BOARD, STUDIO_LAYOUT } from '../lib/studio-flags'
 import { cn } from '../lib/cn'
+import { announce } from '../lib/studio-announcer'
 
 // The mood board loads only when it is opened: the studio's first load doesn't pay for it.
 // Only in a build with it on: `MOOD_BOARD` (studio-flags.ts) written out, since
@@ -848,6 +853,9 @@ function AtelierHome() {
   const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
   const sheetRange = sheetHeightRange({ viewportHeight })
   const sheetValue = Math.min(sheetRange.max, Math.max(sheetRange.min, sheetHeight ?? restingSheetHeight({ viewportHeight })))
+  // Its three stops (client review, 21 Dec): lowered, half and fully open.
+  const stops = sheetStops({ viewportHeight })
+  const sheetStop = sheetStopAt({ height: sheetValue, stops })
   // With the 11 Dec layout the stage is pinned instead, so the garment keeps its size from tool to tool.
   const pinned = STUDIO_LAYOUT && !lgUp && !drawInFlow && mode === 'design' && !cloudFailed
   // A phone's Publish step is one scroll that ends with Publish and Save
@@ -1021,9 +1029,26 @@ function AtelierHome() {
               tool sheet instead of sitting over the stage, so the garment
               fills the stage (`PHONE_STAGE_FILL`) and nothing covers its hem.
             */}
+            {/*
+              One short row (client review, 21 Dec): Flat / 3D and the camera
+              views together, so the garment gets the room the two rows took.
+            */}
             {!lgUp && mode === 'design' ? (
-              <div data-stage-bar className="pointer-events-auto absolute inset-x-2 bottom-2 flex justify-center">
-                <CameraPresetBar compact note={false} />
+              <div data-stage-bar className="pointer-events-auto absolute inset-x-2 bottom-2 flex flex-col items-center gap-1">
+                {/* The design's colourways, when it has any: at lg they are in the studio bar. */}
+                <ColourwaySwitch />
+                <div
+                  data-stage-row
+                  className="flex max-w-full items-center gap-0.5 rounded-full border border-flv-line bg-flv-paper/92 p-0.5 shadow-sm"
+                >
+                  {phoneViewToggle && !drawInFlow ? (
+                    <>
+                      <StudioViewToggle compact />
+                      <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-flv-line" />
+                    </>
+                  ) : null}
+                  <CameraPresetBar compact note={false} />
+                </div>
               </div>
             ) : null}
             {/* On a phone the publish column has no room to spare: Download image rides the stage. */}
@@ -1042,7 +1067,13 @@ function AtelierHome() {
               singleScroll: showsShareRail({ step: createStep }),
             })}
           >
-            {/* Below lg the tool sheet can be dragged taller (or shorter) by its top edge. */}
+            {/*
+              Below lg the tool sheet is a drawer (client review, 21 Dec): its
+              handle drags it, and only the handle, between three stops, and a
+              tap or Enter moves it up a stop (from the top, back to the
+              lowest). The handle is 32 px tall, and its touch area reaches
+              8 px past each edge: 48 px in all.
+            */}
             {!lgUp && !drawInFlow ? (
               <Splitter
                 label="Resize tools"
@@ -1051,22 +1082,48 @@ function AtelierHome() {
                 min={sheetRange.min}
                 max={sheetRange.max}
                 step={48}
-                valueText={`Tools ${Math.round((sheetValue / viewportHeight) * 100)}% of the screen`}
-                onChange={({ value }) => setSheetHeight({ height: value })}
+                stops={pinned ? [stops.peek, stops.half, stops.full] : undefined}
+                valueText={
+                  sheetStop
+                    ? `Tools ${SHEET_STOP_WORDS[sheetStop]}`
+                    : `Tools ${Math.round((sheetValue / viewportHeight) * 100)}% of the screen`
+                }
+                onChange={({ value }) => {
+                  setSheetHeight({ height: value })
+                  const at = sheetStopAt({ height: value, stops })
+                  if (at && at !== sheetStop) {
+                    announce({ message: `Tools ${SHEET_STOP_WORDS[at]}` })
+                  }
+                }}
+                onTap={
+                  pinned
+                    ? () => {
+                        const next = nextSheetStop({ height: sheetValue, stops })
+                        setSheetHeight({ height: stops[next] })
+                        announce({ message: `Tools ${SHEET_STOP_WORDS[next]}` })
+                      }
+                    : undefined
+                }
                 fromDrag={({ start, dy }) => start - dy}
-                className="pointer-events-auto h-6 shrink-0 bg-flv-paper"
-              />
+                className="pointer-events-auto relative z-10 h-8 shrink-0 bg-flv-paper before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']"
+              >
+                <span
+                  aria-hidden
+                  data-drawer-handle
+                  className="h-1.5 w-12 rounded-full bg-flv-muted transition-colors group-hover:bg-flv-accent group-focus-visible:bg-flv-accent group-active:bg-flv-accent"
+                />
+              </Splitter>
             ) : null}
-            {/* Below lg, Flat view / 3D view and the Draw note head the sheet, off the stage (15 Dec). Text's note is in its panel. */}
-            {!lgUp && !drawInFlow && phoneViewToggle ? (
-              <div className="pointer-events-auto flex shrink-0 flex-col items-center gap-0.5 bg-flv-paper px-3 pb-1" data-studio-part="sheet-head">
-                <StudioViewToggle />
-                <StageNote only="draw" line />
-              </div>
-            ) : null}
-            {/* With the 11 Dec layout, Remove and the rest for what is picked head the panel rather than cover the garment. */}
+            {/*
+              Remove and the rest for what is picked ride beside the selection
+              on the garment (client review, 21 Dec), as at lg. With no frame
+              on screen (the garment turned away) the bar heads the panel.
+            */}
             {pinned && canPaint && showsDualStudio({ step: createStep }) ? (
-              <SelectionActions className="mx-3 mb-1 self-center" />
+              <>
+                <RidingSelectionActions />
+                <SelectionActions className="mx-6 mb-1 self-center" />
+              </>
             ) : null}
             <div
               ref={toolsRef}
@@ -1075,6 +1132,8 @@ function AtelierHome() {
               data-hint-keep-clear
               data-studio-part="tools"
             >
+              {/* Below lg the Draw note heads the tools, off the stage (15 Dec). Text's note is in its panel. */}
+              {!lgUp && !drawInFlow ? <StageNote only="draw" line className="shrink-0" /> : null}
               {/* A garment tile's draft says so if its first save fails. */}
               <DesignStart fresh={Boolean(search.fresh)} />
               {/* A guest's blank first run has its own one line; the hints follow once something is on. */}
@@ -1120,7 +1179,13 @@ function AtelierHome() {
               {/* The guided first run (12 Dec): every panel ends with Next, in design order. One mounted button, so focus stays on it from panel to panel. */}
               <NextToolButton />
               {/* At lg they hold the column's foot instead (`studioLayersDockClass`). Below lg they follow Next. */}
-              {showsDesignRails({ step: createStep }) && canPaint && !lgUp ? (
+              {/*
+                Not on Edit sketch or Sewing pattern & pockets: those change the
+                garment's cut and trims, not the marks on it, and Layers with
+                "Start from a layout" under them read as part of those panels
+                (client review, 21 Dec). At lg the dock is the column's foot, apart.
+              */}
+              {showsDesignRails({ step: createStep }) && canPaint && !lgUp && designTool !== 'sketch' && designTool !== 'trims' ? (
                 <>
                   <LayerRail starters={!guestFirstRun} />
                   <HistoryPanel />
