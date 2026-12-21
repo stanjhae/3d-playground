@@ -186,8 +186,9 @@ jobs:
     # part 1 ran 42-44 minutes on passing runs in Dec 2026, so a slow runner
     # (one retry of a 3-minute test) ran out at 50. 65 left room until part 1
     # reached 64 minutes (12 Dec, #556) and passed 65 with #558-#561's tests;
-    # 90 leaves room again. A fourth part would rename the required checks in
-    # branch protection.
+    # 90 then held until part 2 was cancelled at it on several PRs (20 Dec),
+    # so 150 leaves room again. A fourth part would rename the required checks
+    # in branch protection.
     timeout-minutes: 150
     strategy:
       fail-fast: false
