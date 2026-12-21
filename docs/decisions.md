@@ -51,6 +51,15 @@ Decisions that change scope or behaviour for the alpha (17 November until the en
 - **Only the outside prints** (`outerSheet`): a print on the lining would show the outside's art mirrored through the openings. Plain, then: the inside of the collar, the cuffs, the open front and the skirt, and the buttons.
 - **Pattern mode** keeps `@1`'s recipe (a shirt over a two-piece skirt), with frames cut to the new panels; the switch says it is simpler.
 
+## 20 Dec 2026: Hoodie @2 prints the outside of its cloth; its lining stays plain
+
+**Decided by:** the client's review of 19 Dec ("some areas have not been fully colored"), by the zip jacket's method.
+
+- **A new version, as for the zip jacket:** `hoodie@1` keeps its model, print space and pattern; `atlas-goldens.test.ts` pins how it draws.
+- **Only the outer sheet of the thick cloth prints** (`outerSheet`), not both faces as on `coat@2`: the hood, neck and cuffs are open, and a print on their inside would show the outside's art mirrored. The plain lining is what shows there.
+- **The hood is measured from its centre-back seam**, not from the body: its two halves meet there, so a check runs on from one to the other.
+- **Sleeve rows stay square to the arm.** The sleeves hang forward, so a stripe meets the body exactly at the top of the shoulder and is up to 4.2 cm out by the underarm, behind the arm. Slanting the rows to hide that would slant every print on the sleeve.
+
 ## 19 Dec 2026: every flat side is its garment's true shape, Pattern mode included
 
 **Decided by:** the client's review of 19 Dec (a zip jacket whose flat sides were plain rectangles).

@@ -242,48 +242,71 @@ const HOODIE_CUFF = [
   [0.027, 0.14],
 ] as const
 
+const HOODIE_STILL: StillExtras = {
+  extent: { left: -0.13, right: 1.13, bottom: 0, top: 1.17 },
+  behind: [
+    // The hood, down at the back of the neck.
+    [
+      [0.24, 0.88],
+      [0.22, 0.98],
+      [0.235, 1.05],
+      [0.27, 1.1],
+      [0.33, 1.14],
+      [0.41, 1.16],
+      [0.5, 1.165],
+      [0.59, 1.16],
+      [0.67, 1.14],
+      [0.73, 1.1],
+      [0.765, 1.05],
+      [0.78, 0.98],
+      [0.76, 0.88],
+    ],
+    [...HOODIE_SLEEVE],
+    mirrored(HOODIE_SLEEVE),
+  ],
+  seams: [
+    [...HOODIE_CUFF],
+    mirrored(HOODIE_CUFF),
+    // Drawstrings, and the front pouch pocket.
+    [
+      [0.44, 0.92],
+      [0.43, 0.74],
+    ],
+    [
+      [0.56, 0.92],
+      [0.57, 0.74],
+    ],
+    [
+      [0.24, 0.1],
+      [0.32, 0.34],
+      [0.68, 0.34],
+      [0.76, 0.1],
+    ],
+  ],
+}
+
+/** A place on the hoodie @1's flat front (54 × 63 cm), on @2's wrapped one (75 × 68 cm, the hem band under it). */
+const onWrappedHoodie = ([x, y]: readonly [number, number]) => [0.5 + ((x - 0.5) * 54) / 75.1, (y * 63.1 + 4) / 67.6] as const
+const WRAPPED_SLEEVE = [
+  [0.09, 0.82],
+  [-0.17, 0.2],
+  [-0.18, 0.09],
+  [-0.05, 0.08],
+  [-0.04, 0.2],
+  [0.2, 0.6],
+] as const
+const WRAPPED_CUFF = [
+  [-0.172, 0.19],
+  [-0.041, 0.18],
+] as const
+
 export const STILL_EXTRAS: Readonly<Record<string, StillExtras>> = {
-  'hoodie@1': {
-    extent: { left: -0.13, right: 1.13, bottom: 0, top: 1.17 },
-    behind: [
-      // The hood, down at the back of the neck.
-      [
-        [0.24, 0.88],
-        [0.22, 0.98],
-        [0.235, 1.05],
-        [0.27, 1.1],
-        [0.33, 1.14],
-        [0.41, 1.16],
-        [0.5, 1.165],
-        [0.59, 1.16],
-        [0.67, 1.14],
-        [0.73, 1.1],
-        [0.765, 1.05],
-        [0.78, 0.98],
-        [0.76, 0.88],
-      ],
-      [...HOODIE_SLEEVE],
-      mirrored(HOODIE_SLEEVE),
-    ],
-    seams: [
-      [...HOODIE_CUFF],
-      mirrored(HOODIE_CUFF),
-      // Drawstrings, and the front pouch pocket.
-      [
-        [0.44, 0.92],
-        [0.43, 0.74],
-      ],
-      [
-        [0.56, 0.92],
-        [0.57, 0.74],
-      ],
-      [
-        [0.24, 0.1],
-        [0.32, 0.34],
-        [0.68, 0.34],
-        [0.76, 0.1],
-      ],
-    ],
+  'hoodie@1': HOODIE_STILL,
+  // The wrapped front runs on round the sides, so its sleeves hang outside it, from the shoulders' ends.
+  'hoodie@2': {
+    extent: { left: -0.2, right: 1.2, bottom: 0, top: onWrappedHoodie([0, 1.17])[1] },
+    behind: [HOODIE_STILL.behind[0]!.map(onWrappedHoodie), [...WRAPPED_SLEEVE], mirrored(WRAPPED_SLEEVE)],
+    seams: [[...WRAPPED_CUFF], mirrored(WRAPPED_CUFF), ...HOODIE_STILL.seams.slice(2).map((points) => points.map(onWrappedHoodie))],
   },
 }
 

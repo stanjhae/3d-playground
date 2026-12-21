@@ -1,6 +1,7 @@
 import type { CanonicalPanelId, TemplateId } from './canonical-document.ts'
 import type { PanelId, PanelSurface } from './design-document.ts'
 import { HOODIE_V1 } from './templates/hoodie.ts'
+import { HOODIE_V2 } from './templates/hoodie-v2.ts'
 import { TEE_CREW_SHORT_V4 } from './templates/tee-v4.ts'
 import { TEE_CREW_SHORT_V5 } from './templates/tee-v5.ts'
 import { TEE_CREW_SHORT_V6 } from './templates/tee-v6.ts'
@@ -290,7 +291,8 @@ export { TEE_CREW_SHORT_V4, TEE_CREW_SHORT_V5, TEE_CREW_SHORT_V6, TEE_CREW_SHORT
  */
 const TEMPLATE_ARCHIVE: Record<string, Record<number, TemplateManifest>> = {
   'tee-crew-short': { 1: TEE_CREW_SHORT_V1, 2: TEE_CREW_SHORT_V2, 3: TEE_CREW_SHORT_V3, 4: TEE_CREW_SHORT_V4, 5: TEE_CREW_SHORT_V5, 6: TEE_CREW_SHORT_V6, 7: TEE_CREW_SHORT_V7 },
-  hoodie: { 1: HOODIE_V1 },
+  // @2 (20 Dec, client): printed all round, hood, neckband, cuffs and hem band too, the sleeves phased from the body.
+  hoodie: { 1: HOODIE_V1, 2: HOODIE_V2 },
   // @2 (20 Dec, client): shirt and skirt printed all round as one, the sleeves phased from the body.
   mixed: { 1: MIXED_V1, 2: MIXED_V2 },
   slip: { 1: SLIP_V1, 2: SLIP_V2 },

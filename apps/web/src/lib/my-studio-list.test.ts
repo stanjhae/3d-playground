@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
+import { HOODIE_V2 } from './templates/hoodie-v2'
 import { STILL_EXTRAS, stillExtrasOf, stillFrontBox, storedRenderSrc, teeOutlinePoints, teeStillScale, thumbnailKey } from './design-thumbnail'
 import { FRONT_OUTLINES } from './front-outlines.gen'
 import type { DesignSummary } from './flp-api/client'
@@ -201,11 +202,14 @@ describe('stillFrontBox', () => {
     }
   })
 
-  test('a hoodie card draws a hood and sleeves around its front, all of it inside the card', () => {
-    const extras = stillExtrasOf({ template: { id: 'hoodie', version: 1 } })!
+  test.each([
+    [1, 0.855643],
+    [2, HOODIE_V2.regions.front!.surface!.panelAspect],
+  ])('a hoodie @%i card draws a hood and sleeves around its front, all of it inside the card', (version, aspect) => {
+    const extras = stillExtrasOf({ template: { id: 'hoodie', version } })!
     expect(extras.behind.length).toBeGreaterThanOrEqual(3)
-    const box = stillFrontBox({ tee: false, aspect: 0.855643, width: 240, height: 260, extent: extras.extent })
-    expect(box.width / box.height).toBeCloseTo(0.855643)
+    const box = stillFrontBox({ tee: false, aspect, width: 240, height: 260, extent: extras.extent })
+    expect(box.width / box.height).toBeCloseTo(aspect)
 
     for (const [x, y] of [...extras.behind, ...extras.seams].flat()) {
       expect(x).toBeGreaterThanOrEqual(extras.extent.left)
