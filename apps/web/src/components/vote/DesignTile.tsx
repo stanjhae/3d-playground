@@ -89,12 +89,13 @@ export function DesignTile({
           />
         )}
       </div>
-      <h2 className="font-display text-base leading-tight text-flv-ink [overflow-wrap:anywhere] sm:text-lg">
+      <h2 className="font-display text-base leading-6 text-flv-ink [overflow-wrap:anywhere] sm:text-lg sm:leading-6">
         {/* One link per card: it stretches over the whole card, so the picture opens it too. */}
         <Link
           to="/s/$slug"
           params={{ slug: design.slug }}
-          className="after:absolute after:inset-0 after:rounded-[inherit] hover:text-flv-accent"
+          // A block a line tall: the link itself is a 24 px target (WCAG 2.5.8), whatever the type size.
+          className="inline-block after:absolute after:inset-0 after:rounded-[inherit] hover:text-flv-accent"
         >
           {design.title}
         </Link>
