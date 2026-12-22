@@ -22,7 +22,7 @@ import {
   readDismissedHints,
   writeDismissedHints,
 } from '../../lib/studio-hints'
-import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
+import { chromeKickerClass, chromeMutedClass, chromeTextClass, framedCardClass } from '../../lib/studio-chrome'
 import { cn } from '../../lib/cn'
 import { useTouchFirst } from '../../lib/viewport'
 import { activeRailEntry } from './StudioRail'
@@ -316,7 +316,7 @@ export function StudioHint({
           side
             ? // The rail frame, at a card's width.
               'flv-panel fixed top-0 left-0 z-40 flex w-[min(18rem,calc(100vw-2rem))] flex-col gap-3 p-3 shadow-[0_12px_32px_rgb(0_0_0/0.16)]'
-            : cn(railFrameClass(), 'max-sm:gap-1 max-sm:py-1.5')
+            : cn(framedCardClass(), 'max-sm:gap-1 max-sm:py-1.5')
         }
         onKeyDown={(event) => {
           if (event.key === 'Escape') {

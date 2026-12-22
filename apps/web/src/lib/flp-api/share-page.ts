@@ -44,7 +44,7 @@ export const SLEEVE_GRID_CLASS = 'grid grid-cols-2 gap-3 sm:mx-auto sm:w-2/3 sm:
 export const SLEEVE_DETAIL_GRID_CLASS = 'grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4'
 /** Must match `SHARE_STAGE_CLASS` in `components/share/ShareStage.tsx`: the 3D view's poster box. */
 export const SHARE_STAGE_CLASS =
-  'relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_27rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
+  'relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_25.5rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
 
 type ShellLoader = (origin: string) => Promise<string | null>
 
@@ -179,7 +179,7 @@ function staticShareMarkup({ payload }: { payload: PublicDesign }) {
   // The 3D view's poster: the garment's front view, where the 3D view will draw.
   const stage = `<div class="${SHARE_STAGE_CLASS}"><img src="${escapeHtml({ value: heroPicture({ renders: payload.renders }) })}" alt="" class="absolute inset-0 h-full w-full object-contain" /></div>`
 
-  return `<div id="${STATIC_SHARE_ELEMENT_ID}" tabindex="0" class="fixed inset-0 z-50 overflow-auto bg-flv-paper text-flv-ink"><main class="relative min-h-dvh bg-flv-paper text-flv-ink"><section class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16"><header class="flex flex-col gap-1"><p class="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p><h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">${title}</h1><p class="font-body text-sm text-flv-muted">${byline}</p></header>${stage}<ul class="grid grid-cols-3 gap-3 sm:gap-4">${views}</ul>${lookList}${sleeveList}</section></main></div>`
+  return `<div id="${STATIC_SHARE_ELEMENT_ID}" tabindex="0" class="fixed inset-0 z-50 overflow-auto bg-flv-paper text-flv-ink"><main class="relative min-h-dvh bg-flv-paper text-flv-ink"><section class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-6 pb-12 sm:gap-6 sm:pt-10"><header class="flex flex-col gap-1"><p class="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Shared design</p><h1 class="font-display text-4xl leading-tight [overflow-wrap:anywhere]">${title}</h1><p class="font-body text-sm text-flv-muted">${byline}</p></header>${stage}<ul class="grid grid-cols-3 gap-3 sm:gap-4">${views}</ul>${lookList}${sleeveList}</section></main></div>`
 }
 
 /**

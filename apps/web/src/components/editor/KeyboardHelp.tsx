@@ -6,7 +6,7 @@ import { useShortcutsHelp } from '../../lib/shortcuts-help'
 import {
   chromeMutedClass,
   chromeTextClass,
-  railFrameClass,
+  framedCardClass,
 } from '../../lib/studio-chrome'
 import { studioKeyList } from '../../lib/studio-keys'
 
@@ -135,7 +135,7 @@ function KeyList() {
  */
 export function KeyboardHelp() {
   return (
-    <div className={cn(railFrameClass(), 'gap-2')}>
+    <div className={cn(framedCardClass(), 'gap-2')}>
       <ShortcutsButton showLabel className="justify-start px-0" />
     </div>
   )

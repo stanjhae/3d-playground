@@ -500,7 +500,18 @@ export function optionGroupHeaderClass() {
   return 'flex min-h-11 w-full items-center gap-2 py-1 text-left font-body text-sm font-semibold text-flv-ink hover:text-flv-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-flv-accent'
 }
 
+/**
+ * A step's panel. At lg it is a card in the tool column. Below lg the tool
+ * sheet is already the surface, so the panel is not a second card inside it
+ * (owner, 22 Dec: no cards within cards, no wasted width on a phone): no
+ * frame, no side padding, a hairline between one panel and the next.
+ */
 export function railFrameClass() {
+  return 'flv-panel flex w-full flex-col gap-3 p-3 max-lg:rounded-none max-lg:border-x-0 max-lg:border-t-0 max-lg:bg-transparent max-lg:px-0 max-lg:shadow-none max-lg:last:border-b-0'
+}
+
+/** A card at every width: a callout or a button that must read as one thing. */
+export function framedCardClass() {
   return 'flv-panel flex w-full flex-col gap-3 p-3'
 }
 

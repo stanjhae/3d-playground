@@ -292,7 +292,7 @@ function SharedDesign() {
   })
 
   return (
-    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-16">
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 pt-6 pb-12 sm:gap-6 sm:pt-10">
       {/* Title and vote, the picture, then the share and remix buttons: the
           order a phone shows them in (beta pass, 2 Dec), and so the order
           they are read and tabbed in on every screen. Wider, a grid puts the

@@ -42,7 +42,7 @@ import { CUTOUT_SHAPES, type CutoutShape, PATTERN_OP_LIMITS, closeSlit } from '.
 import { PATTERN_LIMITS } from '../../lib/pattern/pattern-document'
 import { patternPresetFor, patternPresetsFor, patternTemplateFor } from '../../lib/pattern/templates'
 import { usePatternDrape } from '../../lib/pattern-drape-status'
-import { chromeKickerClass, chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
+import { chromeKickerClass, chromeMutedClass, chromeTextClass, framedCardClass } from '../../lib/studio-chrome'
 import { patternKeyAction, patternKeyList } from '../../lib/studio-keys'
 import { PATTERN_BUILD, STRAIN_MAP, TRIMS } from '../../lib/studio-flags'
 import { pickedSide, usePatternBuild } from '../../lib/pattern/build-store'
@@ -598,7 +598,7 @@ export default function PatternEditor() {
       className={
         expanded
           ? 'flv-panel fixed inset-2 z-[100] flex flex-col gap-3 overflow-auto bg-flv-paper p-4 shadow-xl sm:inset-6 lg:overflow-hidden'
-          : cn(railFrameClass(), 'gap-3')
+          : cn(framedCardClass(), 'gap-3')
       }
       data-testid="pattern-editor"
       data-expanded={expanded}
