@@ -61,12 +61,12 @@ function afterFirstEngagement({ run }: { run: () => void }) {
  * was a big, mostly empty box that pushed the garment below the fold of a
  * 1366×768 laptop (collaborator point 8): the stage is 4:3, as tall as the
  * screen leaves under the title and actions and above its view buttons
- * (27rem), centred, so the design and the buttons that turn it are above the
+ * (25.5rem), centred, so the design and the buttons that turn it are above the
  * fold at every laptop size (beta audit, 6 Dec). Runway scrolls it clear of
  * the site's sticky header (`scroll-mt-24`).
  */
 export const SHARE_STAGE_CLASS =
-  'relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_27rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
+  'relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] sm:mx-auto sm:aspect-[4/3] sm:self-center sm:h-[clamp(18rem,calc(100svh_-_25.5rem),40rem)] sm:w-auto sm:max-w-full scroll-mt-24'
 
 type StageState = 'poster' | 'ask' | 'loading' | 'ready' | 'failed'
 

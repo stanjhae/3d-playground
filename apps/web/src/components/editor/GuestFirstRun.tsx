@@ -5,7 +5,7 @@ import { cn } from '../../lib/cn'
 import { useEditorStore } from '../../lib/editor-store'
 import { useHasCut } from '../../lib/use-has-cut'
 import { getGarment } from '../../lib/garments'
-import { chromeMutedClass, chromeTextClass, railFrameClass } from '../../lib/studio-chrome'
+import { chromeMutedClass, chromeTextClass, framedCardClass } from '../../lib/studio-chrome'
 import { useTouchFirst } from '../../lib/viewport'
 import { StarterPicker } from './StarterPicker'
 
@@ -72,7 +72,7 @@ export function GuestFirstRun() {
   }, [])
 
   return (
-    <section aria-labelledby={headingId} data-first-run className={railFrameClass()}>
+    <section aria-labelledby={headingId} data-first-run className={framedCardClass()}>
       <h2 id={headingId} className="font-display text-lg leading-tight text-flv-ink">
         {FIRST_RUN_HEADING}
       </h2>
@@ -106,7 +106,7 @@ export function AdvancedShape({ children }: { children: ReactNode }) {
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className={cn(railFrameClass(), 'flex-row items-center justify-between text-left', chromeTextClass())}
+        className={cn(framedCardClass(), 'flex-row items-center justify-between text-left', chromeTextClass())}
       >
         <span className="flex flex-col gap-0.5">
           {ADVANCED_SHAPE_LABEL}

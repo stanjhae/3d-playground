@@ -56,7 +56,7 @@ function StarterPreview({
   const note = side !== 'front' ? sideName(side) : others.length > 0 ? `+ ${others.map(sideName).join(', ')}` : null
 
   return (
-    <span aria-hidden className="relative flex h-[4.5rem] w-full items-center justify-center overflow-hidden rounded-lg bg-flv-soft">
+    <span aria-hidden className="relative flex h-[4.5rem] w-full items-center justify-center overflow-hidden bg-flv-soft">
       <svg viewBox={viewBox} aria-hidden className="h-16 w-16">
         <path d={path} className="fill-white stroke-flv-muted" strokeWidth={0.6} strokeLinejoin="round" />
         {shown.map((item, index) => {
@@ -134,14 +134,14 @@ export function StarterPicker({ heading = 'Start from a layout', showHeading = t
             <button
               type="button"
               data-tip={starter.description}
-              className="flex w-full flex-col items-stretch gap-1 rounded-xl border border-flv-line p-1 text-left transition-colors hover:border-flv-ink"
+              className="flex w-full flex-col items-stretch gap-1 overflow-hidden rounded-xl border border-flv-line pb-1 text-left transition-colors hover:border-flv-ink"
               onClick={() => {
                 useEditorStore.getState().applyStarter({ starterId: starter.id })
                 announce({ message: `${starter.name} added. Every part of it can be changed, and Undo takes it away.` })
               }}
             >
               <StarterPreview starter={starter} shape={shape} sideName={sideName} />
-              <span className="truncate px-0.5 font-body text-[11px] text-flv-ink">
+              <span className="truncate px-1.5 font-body text-[11px] text-flv-ink">
                 {starter.name}
                 <span className="sr-only">: {starter.description}</span>
               </span>

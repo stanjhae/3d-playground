@@ -64,7 +64,7 @@ function ChosenGarment({ garmentId }: { garmentId: GarmentId }) {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="flex shrink-0 justify-center rounded-xl bg-flv-soft p-2 text-flv-ink">
+      <span className="flex shrink-0 justify-center overflow-hidden rounded-xl text-flv-ink">
         <GarmentPicture garmentId={garmentId} size="lg" />
       </span>
       <div className="flex min-w-0 flex-col gap-1">
