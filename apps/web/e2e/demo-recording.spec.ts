@@ -344,7 +344,7 @@ test('landing trailer', async ({ browser }) => {
     await expect(scene).toBeVisible({ timeout: 60_000 })
     await page.waitForTimeout(2_000)
 
-    // Colour, fabric and a pattern.
+    // Colour and fabric.
     await openPanel({ page, name: 'Colour & fabric' })
     await reel.cut({
       id: 'colour',
@@ -369,13 +369,26 @@ test('landing trailer', async ({ browser }) => {
         await press({ page, target: page.getByRole('button', { name: 'Linen Medium', exact: true }) })
       },
     })
+    // The Patterns step: two colours blended, then patterns in the garment's own colours.
+    const patterns = page.getByRole('region', { name: 'Patterns', exact: true }).filter({ visible: true })
+    await reel.cut({
+      id: 'gradient',
+      page,
+      reel: 'studio',
+      run: async () => {
+        await press({ page, target: page.locator('[data-rail-entry="patterns"]').filter({ visible: true }).first() })
+        await press({ page, target: patterns.getByRole('tab', { name: /^Patterns in your colours/ }) })
+        await press({ page, target: patterns.getByRole('button', { name: 'Gradient', exact: true }) })
+      },
+    })
     await reel.cut({
       id: 'pattern',
       page,
       reel: 'studio',
       run: async () => {
-        await press({ page, target: page.locator('[data-rail-entry="patterns"]').filter({ visible: true }).first() })
-        await press({ page, target: page.getByRole('button', { name: 'Stripe', exact: true }) })
+        await press({ page, target: patterns.getByRole('button', { name: 'Houndstooth', exact: true }) })
+        await page.waitForTimeout(700)
+        await press({ page, target: patterns.getByRole('button', { name: 'Stripe', exact: true }) })
         // Navy on ivory, as its pattern settings would set it.
         await store({ page, action: 'setBaseStyle', args: { colors: ['#1f2a44', '#f3efe6'] } })
       },
@@ -434,6 +447,10 @@ test('landing trailer', async ({ browser }) => {
       reel: 'studio',
       run: async () => {
         await chooseTool({ page, tool: 'Graphics' })
+        // The library shows its first page: the wreath is found by name.
+        const search = page.getByRole('textbox', { name: /^Search/ }).or(page.getByPlaceholder(/^Search: /)).first()
+        await press({ page, target: search })
+        await page.keyboard.type('laurel', { delay: 60 })
         await press({ page, target: graphicTile({ page, label: 'Laurel Wreath' }) })
         await moveSelected({ page, x: 0.4, y: 0.42 })
         await hideFlatSides({ page })
@@ -459,6 +476,9 @@ test('landing trailer', async ({ browser }) => {
           await page.waitForTimeout(600)
         }
         await expect(page.getByText('Nothing sewn on yet')).toHaveCount(0)
+        // Let go of the button just sewn on, so its toolbar doesn't cover the garment.
+        // Without hovering it: once nothing is picked, its tooltip would stay up ("Select an item first").
+        await page.getByRole('button', { name: 'Deselect', exact: true }).dispatchEvent('click')
         await hideFlatSides({ page })
       },
     })

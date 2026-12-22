@@ -5,17 +5,18 @@
   "height": 900,
   "cuts": [
     { "id": "finished", "seconds": 2.6 },
-    { "id": "garment", "seconds": 2.2 },
+    { "id": "garment", "seconds": 2.0 },
     { "id": "colour", "seconds": 1.8 },
     { "id": "fabric", "seconds": 1.8 },
+    { "id": "gradient", "seconds": 2.0 },
     { "id": "pattern", "seconds": 2.2 },
     { "id": "draw", "seconds": 2.4 },
     { "id": "text", "seconds": 2.2 },
     { "id": "graphics", "seconds": 2.2 },
     { "id": "trims", "seconds": 2.2 },
-    { "id": "turn", "seconds": 2.4 },
-    { "id": "shoot", "seconds": 2.6 },
+    { "id": "turn", "seconds": 2.0 },
+    { "id": "shoot", "seconds": 2.4 },
     { "id": "publish", "seconds": 2.2 },
-    { "id": "vote", "seconds": 2.2 }
+    { "id": "vote", "seconds": 2.0 }
   ]
 }

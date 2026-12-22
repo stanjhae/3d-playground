@@ -282,7 +282,11 @@ export function StudioStrip({ mode }: { mode: LandingMode }) {
       <ul
         tabIndex={railScrolls ? 0 : undefined}
         aria-label={railScrolls ? strip.title : undefined}
-        className="flv-rail -mx-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-5 sm:overflow-visible sm:px-0 sm:pb-0"
+        // Rows that end full: five across, or four when there are more than ten (Edit sketch on).
+        className={cn(
+          'flv-rail -mx-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:grid sm:snap-none sm:overflow-visible sm:px-0 sm:pb-0',
+          items.length > 10 ? 'sm:grid-cols-4' : 'sm:grid-cols-5',
+        )}
       >
         {items.map((item) => (
           <li key={item.id} data-claim="working" data-strip-item={item.id} className="flex w-[8.5rem] shrink-0 snap-start flex-col gap-1 sm:w-auto">

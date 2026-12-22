@@ -5,7 +5,7 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
 
 import { LANDING_COPY } from '../src/lib/landing-copy'
 import { createGarment } from './blank-design'
-import { openPatternPieces } from './garment-step'
+import { openPatternPieces, openSketchStep } from './garment-step'
 import { chooseTool, deleteAccounts, expectSaved, focusSide, graphicTile, materialsTab, newEmail, openPanel, panelCanvas, showPanels, signIn, pickPattern } from './helpers'
 
 /**
@@ -144,11 +144,12 @@ test('bake the studio strip', async ({ page }) => {
     await page.getByPlaceholder('Your text').fill('ATELIER')
     await page.getByPlaceholder('Your text').press('Enter')
     await letGo({ page })
-    await bake({ page, id: 'text', target: scene(page), zoom: 1.25 })
+    await bake({ page, id: 'text', target: scene(page), zoom: 1.05 })
 
     // Graphics, on a fresh tee.
     await newTee({ page })
     await chooseTool({ page, tool: 'Graphics' })
+    await page.getByPlaceholder(/^Search: /).fill('rose')
     await graphicTile({ page, label: 'Rose' }).click()
     await letGo({ page })
     await bake({ page, id: 'graphics', target: scene(page), zoom: 1.25 })
@@ -177,11 +178,19 @@ test('bake the studio strip', async ({ page }) => {
     await bake({ page, id: 'shape', target: page.locator('[data-piece-fill="front"]'), zoom: 0.8 })
     await editor.getByRole('button', { name: 'Done' }).click()
 
+    // Edit sketch: the outline the garment is cut from, with its points.
+    await newTee({ page })
+    const sketch = (await openSketchStep({ page })).getByTestId('sketch-editor')
+    await expect(sketch.locator('[data-sketch-point]').first()).toBeVisible()
+    await bake({ page, id: 'sketch', target: sketch.getByTestId('sketch-surface'), zoom: 1.05 })
+
     // On a model, in a setting: the photoshoot on the Publish step.
     await newTee({ page })
     await openPanel({ page, name: 'Colour & fabric' })
+    await materialsTab({ page, name: 'Colour' })
     await page.getByRole('button', { name: 'Ivory', exact: true }).click()
     await chooseTool({ page, tool: 'Graphics' })
+    await page.getByPlaceholder(/^Search: /).fill('sunflower')
     await graphicTile({ page, label: 'Sunflower' }).click()
     await openPanel({ page, name: 'Publish' })
     await page.getByRole('button', { name: 'Long line · Female', exact: true }).click()

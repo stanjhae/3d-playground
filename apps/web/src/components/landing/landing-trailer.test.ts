@@ -75,9 +75,10 @@ describe('the hero without the demo', () => {
   })
 
   it('has the studio strip, one picture per capability', () => {
-    const items = studioStripItems({ trims: true, sketch: false })
+    const items = studioStripItems({ trims: true, sketch: true })
 
-    expect(items.map((item) => item.id)).toEqual(['garments', 'colour', 'fabric', 'patterns', 'draw', 'text', 'graphics', 'trims', 'shape', 'shoot'])
+    expect(items.map((item) => item.id)).toEqual(['garments', 'colour', 'fabric', 'patterns', 'draw', 'text', 'graphics', 'trims', 'shape', 'sketch', 'shoot'])
+    expect(studioStripItems({ trims: false, sketch: false }).map((item) => item.id)).not.toContain('sketch')
 
     // Every still is baked; the page shows those this build's flags allow.
     for (const item of items) {
