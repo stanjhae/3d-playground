@@ -287,7 +287,7 @@ function MyStudio() {
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-12">
+    <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-3 pt-5 pb-12 sm:gap-8 sm:px-6 sm:pt-10">
       <Backfill />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-2">
@@ -475,7 +475,7 @@ function MyStudio() {
         ) : (
         <ul
           data-layout={view.layout}
-          className={view.layout === 'list' ? 'flex flex-col gap-3' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}
+          className={view.layout === 'list' ? 'flex flex-col gap-3' : 'grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4'}
         >
           {shown.map((design) => (
             <li key={design.id} className="min-w-0">
@@ -606,8 +606,8 @@ function NewDesign({ limitNote, guest = false }: { limitNote: string | null; gue
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-12">
-      <h1 tabIndex={-1} data-focus-target className="font-display text-4xl">
+    <section className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-3 pt-5 pb-12 sm:gap-6 sm:px-6 sm:pt-10">
+      <h1 tabIndex={-1} data-focus-target className="font-display text-3xl sm:text-4xl">
         Pick a garment
       </h1>
       {/* Only at the 20-design cap, where a draft couldn't be saved. */}
@@ -624,20 +624,21 @@ function NewDesign({ limitNote, guest = false }: { limitNote: string | null; gue
           </Link>
         </div>
       ) : null}
-      <ul aria-label="Garments" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <ul aria-label="Garments" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
         {designableGarments().map((garment) => (
           <li key={garment.id} className="flex min-w-0">
             <button
               type="button"
               data-garment-tile={garment.id}
               onClick={() => (kept ? setReplacing(garment.id) : start({ garmentId: garment.id }))}
-              className="flv-panel flex min-h-24 w-full flex-col items-start gap-2 p-4 text-left transition-colors hover:border-flv-ink"
+              className="flv-panel flex min-h-24 w-full flex-col items-start text-left transition-colors hover:border-flv-ink"
             >
-              <span className="flex w-full justify-center rounded-xl bg-flv-soft py-3 text-flv-ink">
-                <GarmentPicture garmentId={garment.id} />
+              {/* The picture is the top of the card: no box inside a box inside the card (owner, 22 Dec). */}
+              <span className="flex w-full justify-center overflow-hidden rounded-t-[inherit] border-b border-flv-line bg-[linear-gradient(180deg,#efefef,#e1e1e0)] text-neutral-800">
+                <GarmentPicture garmentId={garment.id} size="lg" className="rounded-none" />
               </span>
-              <span className="font-display text-lg text-flv-ink">{garment.label}</span>
-              <span className="font-body text-xs text-flv-muted">
+              <span className="px-2.5 pt-2 font-display text-base text-flv-ink sm:px-3 sm:text-lg">{garment.label}</span>
+              <span className="px-2.5 pb-2.5 font-body text-xs text-flv-muted sm:px-3">
                 Prints on: {printAreas({ garmentId: garment.id })}
               </span>
             </button>
@@ -680,11 +681,11 @@ function CardSkeletons({ layout }: { layout: 'grid' | 'list' }) {
       <p role="status" className="sr-only">
         Loading your designs…
       </p>
-      <ul aria-hidden className={list ? 'flex flex-col gap-3' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
+      <ul aria-hidden className={list ? 'flex flex-col gap-3' : 'grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4'}>
         {Array.from({ length: list ? 4 : 6 }, (_, index) => (
-          <li key={index} className={cn('flv-panel flex min-w-0 gap-3 p-4', list ? 'flex-row items-center' : 'flex-col')}>
-            <div className={cn('aspect-[4/3] animate-pulse rounded-xl bg-flv-soft', list ? 'w-24 shrink-0 sm:w-32' : 'w-full')} />
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <li key={index} className={cn('flv-panel flex min-w-0', list ? 'flex-row items-center gap-3 p-3 sm:p-4' : 'flex-col overflow-hidden')}>
+            <div className={cn('aspect-[4/3] animate-pulse bg-flv-soft', list ? 'w-24 shrink-0 rounded-xl sm:w-32' : 'w-full')} />
+            <div className={cn('flex min-w-0 flex-1 flex-col gap-3', { 'p-3': !list })}>
               <div className="h-5 w-2/3 animate-pulse rounded bg-flv-soft" />
               <div className="flex gap-2">
                 <div className="h-11 w-16 animate-pulse rounded-full bg-flv-soft" />

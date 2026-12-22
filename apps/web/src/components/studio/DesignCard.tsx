@@ -130,7 +130,8 @@ export function DesignCard({
   return (
     <div
       data-layout={layout}
-      className={`flv-panel flex min-h-20 min-w-0 gap-3 p-4 ${layout === 'list' ? 'flex-row items-start' : 'flex-col'}`}
+      // Grid: the picture is the top of the card, to its edges (owner, 22 Dec: no card inside a card).
+      className={`flv-panel flex min-h-20 min-w-0 ${layout === 'list' ? 'flex-row items-start gap-3 p-3 sm:p-4' : 'flex-col'}`}
     >
       {/* The picture opens the design too; the Edit button is its named twin. */}
       <Link
@@ -138,11 +139,11 @@ export function DesignCard({
         search={{ cloud: design.id, step: 'design' }}
         tabIndex={-1}
         aria-hidden
-        className={layout === 'list' ? 'w-24 shrink-0 sm:w-32' : undefined}
+        className={layout === 'list' ? 'w-24 shrink-0 sm:w-32' : 'overflow-hidden rounded-t-[inherit] border-b border-flv-line'}
       >
-        <CardThumbnail design={design} />
+        <CardThumbnail design={design} flush={layout !== 'list'} />
       </Link>
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <div className={`flex min-w-0 flex-1 flex-col gap-3 ${layout === 'list' ? '' : 'p-3'}`}>
       {mode === 'rename' ? (
         <form
           className="flex flex-wrap items-center gap-2"
@@ -397,7 +398,7 @@ export function DesignCard({
  * has loaded too. A flat still is replaced by a 3D one as soon as My Studio
  * has drawn it (`thumbnail-backfill.ts`).
  */
-function CardThumbnail({ design }: { design: DesignSummary }) {
+function CardThumbnail({ design, flush = false }: { design: DesignSummary; flush?: boolean }) {
   const frame = useRef<HTMLDivElement>(null)
   const key = thumbnailKey({ design })
   const [loaded, setLoaded] = useState<{ key: string; thumbnail: DesignThumbnail | null } | null>(null)
@@ -485,7 +486,7 @@ function CardThumbnail({ design }: { design: DesignSummary }) {
       data-thumbnail={shown?.kind ?? 'placeholder'}
       // Until a picture is ready (`designThumbnail` waits for it to load), a
       // soft pulse, not an empty box.
-      className={`grid aspect-[4/3] grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-xl text-flv-muted ${
+      className={`grid aspect-[4/3] grid-cols-1 grid-rows-1 place-items-center overflow-hidden text-flv-muted ${flush ? '' : 'rounded-xl'} ${
         studioStill ? STUDIO_BACKDROP_CLASS : `bg-flv-soft ${waiting ? 'animate-pulse' : ''}`
       }`}
     >

@@ -11,10 +11,10 @@ export function FeedLoading({ gridClass, label = 'Loading designs…' }: { gridC
       <span className="sr-only">{label}</span>
       <ul aria-hidden className={gridClass}>
         {Array.from({ length: 6 }, (_, index) => (
-          <li key={index} className="rounded-flv border border-flv-line bg-white p-3">
-            <div className="aspect-[4/5] w-full animate-pulse rounded-xl bg-flv-soft motion-reduce:animate-none" />
-            <div className="mt-3 h-5 w-2/3 animate-pulse rounded bg-flv-soft motion-reduce:animate-none" />
-            <div className="mt-2 h-4 w-1/3 animate-pulse rounded bg-flv-soft motion-reduce:animate-none" />
+          <li key={index} className="overflow-hidden rounded-flv border border-flv-line bg-white pb-3">
+            <div className="aspect-[4/5] w-full animate-pulse bg-flv-soft motion-reduce:animate-none" />
+            <div className="mx-2.5 mt-3 h-5 w-2/3 animate-pulse rounded bg-flv-soft motion-reduce:animate-none" />
+            <div className="mx-2.5 mt-2 h-4 w-1/3 animate-pulse rounded bg-flv-soft motion-reduce:animate-none" />
           </li>
         ))}
       </ul>
