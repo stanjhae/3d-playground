@@ -265,3 +265,98 @@ export function gradientPlace({
     down: (box.y1 - py) / Math.max(1e-9, box.y1 - box.y0),
   }
 }
+
+/**
+ * Colour blend areas (client, 21 Dec: "define specific areas directly on
+ * the 3D garment model and create smooth color transitions between them").
+ * A gradient whose stops are points placed on the garment rather than ends
+ * set by a direction: every pixel takes a weighted mix of the points'
+ * colours, each weighted by how near it is (inverse distance), so the cloth
+ * is a point's own colour at that point and blends smoothly to the next.
+ *
+ * Distances are measured in the same garment frame the two-colour gradient
+ * uses (the print space, `gradientPlace`), with depth added (`blendDepth`):
+ * the front's middle stands out toward the viewer and the back's away, the
+ * two meeting at the side seams, so a point on the front colours the front,
+ * not the back behind it, and the blend runs on round the sides.
+ */
+export const BLEND_LIMITS = { minPoints: 2, maxPoints: 6 } as const
+
+/**
+ * How quickly a point's pull falls off with distance (inverse distance to
+ * this power). Higher keeps each colour's area more its own; 3 holds a
+ * point's colour round it and blends across the middle between two.
+ */
+export const BLEND_POWER = 3
+
+/** How deep the body is, as a share of its half-width: front to back is about 0.6 of side to side. */
+export const BLEND_DEPTH = 0.6
+
+/**
+ * A pixel's depth in the garment frame: `sign` 1 on the front, −1 on the
+ * back, 0 on a sleeve or hood (which sit at the sides); `s` where it is
+ * across between the side seams (−1 at one, 1 at the other); `halfDepth`
+ * the body's depth from its middle. Zero at the seams, so front and back
+ * meet there; most at the middle.
+ */
+export function blendDepth({ s, sign, halfDepth }: { s: number; sign: number; halfDepth: number }) {
+  if (sign === 0) {
+    return 0
+  }
+
+  const t = Math.min(1, Math.abs(s))
+  return sign * halfDepth * Math.sqrt(1 - t * t)
+}
+
+/**
+ * Each point's share of the colour at a place, from the squared distances
+ * to each point: inverse distance to `BLEND_POWER`, summing to 1. `soften`
+ * (squared, the frame's units) keeps a place right on a point finite.
+ */
+export function blendWeights({ distances2, soften = 1e-8 }: { distances2: readonly number[]; soften?: number }) {
+  const raw = distances2.map((d2) => {
+    const s = Math.max(0, d2) + soften
+    return 1 / (s * Math.sqrt(s))
+  })
+  const total = raw.reduce((sum, value) => sum + value, 0)
+  return raw.map((value) => value / total)
+}
+
+/** The blend's colour from the points' colours and the place's squared distance to each. */
+export function blendRgb({ colors, distances2, soften }: { colors: readonly Rgb[]; distances2: readonly number[]; soften?: number }): Rgb {
+  const weights = blendWeights({ distances2, soften })
+  let r = 0
+  let g = 0
+  let b = 0
+
+  weights.forEach((weight, index) => {
+    r += colors[index]!.r * weight
+    g += colors[index]!.g * weight
+    b += colors[index]!.b * weight
+  })
+
+  return { r: Math.round(r), g: Math.round(g), b: Math.round(b) }
+}
+
+/** A colour point of a blend: on a panel, at a panel point (0–1 each way), with its colour. */
+export type BlendPoint = { panel: string; x: number; y: number; color: string }
+
+/** The colour at a point in the blend's frame, as `#rrggbb` (for tests and pictures). */
+export function blendColorAt({
+  points,
+  at,
+}: {
+  points: ReadonlyArray<{ position: readonly [number, number, number]; color: string }>
+  at: readonly [number, number, number]
+}) {
+  const { r, g, b } = blendRgb({
+    colors: points.map((point) => rgbOf({ color: point.color })),
+    distances2: points.map(({ position }) => (position[0] - at[0]) ** 2 + (position[1] - at[1]) ** 2 + (position[2] - at[2]) ** 2),
+  })
+  return `#${[r, g, b].map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}
+
+/** A CSS picture of a blend's colours (a tile, a summary): its points' colours in turn. */
+export function blendCss({ colors }: { colors: readonly string[] }) {
+  return colors.length > 1 ? `linear-gradient(135deg, ${colors.join(', ')})` : (colors[0] ?? 'transparent')
+}

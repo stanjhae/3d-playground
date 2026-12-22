@@ -1,9 +1,10 @@
 import { Ban, Check } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react'
 
-import { GRADIENT_CSS_ANGLE } from '../../../lib/base-gradient'
+import { GRADIENT_CSS_ANGLE, blendCss } from '../../../lib/base-gradient'
 import { COLOUR_PATTERN_GROUPS, COLOUR_PATTERN_LABELS, type ColourPatternId } from '../../../lib/base-motifs'
-import { CANONICAL_LIMITS } from '../../../lib/canonical-document'
+import { useBlendPoints } from '../../../lib/blend-points'
+import { CANONICAL_LIMITS, basePair } from '../../../lib/canonical-document'
 import { contrastBetween } from '../../../lib/cloth-color'
 import { cn } from '../../../lib/cn'
 import { colourName } from '../../../lib/colour-palette'
@@ -148,8 +149,19 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
   const cloth = useEditorStore((state) => state.overrides.find((entry) => entry.meshName === 'body')?.color ?? '#f1efea')
   const patterned = base && base.kind !== 'solid' ? base : null
   const settings = useRef<HTMLDivElement | null>(null)
-  const ground = patterned ? patterned.colors[0] : cloth
-  const ink = patterned ? patterned.colors[1] : firstPatternInk({ ground, inHand })
+  const blendOn = base?.kind === 'blend'
+
+  // Leaving colour areas (another pattern, undo) puts away a point being added or picked.
+  useEffect(() => {
+    if (!blendOn) {
+      useBlendPoints.setState({ placing: false, selected: null, dragging: null })
+    }
+  }, [blendOn])
+
+  // Leaving the step puts away "Add a colour point".
+  useEffect(() => () => useBlendPoints.setState({ placing: false, dragging: null }), [])
+  const ground = patterned ? basePair({ base: patterned })[0] : cloth
+  const ink = patterned ? basePair({ base: patterned })[1] : firstPatternInk({ ground, inHand })
   // A model without a template draws only these two, and a fade.
   const groups = canonical ? COLOUR_PATTERN_GROUPS : [{ id: 'plain', label: 'Patterns', patterns: ['stripe', 'check'] as const }]
 
@@ -161,7 +173,9 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
           ? 'Pattern removed. Your cloth colour stays.'
           : pattern === 'gradient'
             ? 'Gradient on, from your cloth colour at the top to a second colour at the hem.'
-            : `${label} pattern on, over your cloth colour.`,
+            : pattern === 'blend'
+              ? 'Colour areas on, with two colour points on the front. Drag them, or add more.'
+              : `${label} pattern on, over your cloth colour.`,
     })
   }
 
@@ -179,8 +193,8 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
       {/* The chosen pattern's settings come before the rest of the catalogue, so a phone needn't scroll past it to change a colour. */}
       {canonical && patterned ? (
         <div ref={settings} tabIndex={-1} className="flex scroll-mt-2 flex-col gap-3 outline-none">
-          {/* A gradient's first colour is the cloth colour, picked in its own settings. */}
-          {patterned.kind === 'gradient' ? null : (
+          {/* A gradient's or a blend's first colour is the cloth colour, picked in its own settings. */}
+          {patterned.kind === 'gradient' || patterned.kind === 'blend' ? null : (
             <div className="flex flex-wrap items-center gap-x-2 font-body text-sm text-flv-ink" data-testid="pattern-ground">
               <span aria-hidden className="size-5 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: ground }} />
               Cloth: {colourName({ color: ground })}
@@ -194,7 +208,16 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
       ) : null}
       {/* Two colours blended over the whole garment (client, 21 Dec), one at a time with the patterns. */}
       {canonical ? (
-        <TileRow title="Two-colour blend" settings={patterned && picked === 'gradient' ? { label: 'Change its colours and direction', target: settings } : null}>
+        <TileRow
+          title="Blends"
+          settings={
+            patterned && picked === 'gradient'
+              ? { label: 'Change its colours and direction', target: settings }
+              : patterned && picked === 'blend'
+                ? { label: 'Change its colour points', target: settings }
+                : null
+          }
+        >
           <PatternTile
             id="gradient"
             label={HOUSE_COPY.gradient}
@@ -208,6 +231,25 @@ function ColourPatterns({ canonical, covered, onShowPrints }: { canonical: boole
                     patterned?.kind === 'gradient'
                       ? `linear-gradient(${GRADIENT_CSS_ANGLE[patterned.direction]}, ${patterned.colors[0]}, ${patterned.colors[1]})`
                       : `linear-gradient(180deg, ${ground}, ${ink})`,
+                }}
+              />
+            }
+          />
+          {/* Colour blend areas (21 Dec): colours placed on the garment itself, blending between them. */}
+          <PatternTile
+            id="blend"
+            label={HOUSE_COPY.blend}
+            name={`${HOUSE_COPY.blend}: colours you place on the garment, blending between them`}
+            selected={picked === 'blend'}
+            onPick={() => pick({ pattern: 'blend', label: HOUSE_COPY.blend })}
+            picture={
+              <span
+                className="absolute inset-0"
+                style={{
+                  backgroundImage:
+                    patterned?.kind === 'blend'
+                      ? `radial-gradient(circle at 25% 25%, ${patterned.points[0]!.color}, transparent 60%), ${blendCss({ colors: patterned.points.map((point) => point.color) })}`
+                      : `radial-gradient(circle at 25% 25%, ${ground}, transparent 60%), radial-gradient(circle at 75% 80%, ${ink}, transparent 60%), linear-gradient(135deg, ${ground}, ${ink})`,
                 }}
               />
             }
@@ -381,7 +423,7 @@ export default function PatternsStepPanel() {
       : null
 
   const chosen: Record<Kind, string> = {
-    colour: patternId === 'solid' ? NONE : patternId === 'gradient' ? HOUSE_COPY.gradient : COLOUR_PATTERN_LABELS[patternId],
+    colour: patternId === 'solid' ? NONE : patternId === 'gradient' ? HOUSE_COPY.gradient : patternId === 'blend' ? HOUSE_COPY.blend : COLOUR_PATTERN_LABELS[patternId],
     print: on.size === 0 ? NONE : [...new Set([...on.values()].map((entry) => entry.print.label))].join(', '),
   }
 

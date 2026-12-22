@@ -353,10 +353,10 @@ describe('image proportions (template @3)', () => {
 describe('approved presets', () => {
   test('the base pattern ids are pinned, because saved designs and the buttons refer to them', () => {
     // `motif` holds the further patterns by name (tester, 22 Nov).
-    // `gradient` (21 Dec) is appended: earlier kinds keep their places.
-    expect(BASE_KINDS).toEqual(['solid', 'stripes', 'check', 'motif', 'gradient'])
+    // `gradient` and `blend` (21 Dec) are appended: earlier kinds keep their places.
+    expect(BASE_KINDS).toEqual(['solid', 'stripes', 'check', 'motif', 'gradient', 'blend'])
 
-    for (const [patternId, kind] of [['stripe', 'stripes'], ['check', 'check'], ['solid', 'solid'], ['honeycomb', 'motif'], ['gradient', 'gradient']] as const) {
+    for (const [patternId, kind] of [['stripe', 'stripes'], ['check', 'check'], ['solid', 'solid'], ['honeycomb', 'motif'], ['gradient', 'gradient'], ['blend', 'blend']] as const) {
       store().setBasePattern({ patternId })
       expect(getCanonicalDocument().base.kind).toBe(kind)
     }

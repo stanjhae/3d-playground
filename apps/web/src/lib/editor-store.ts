@@ -82,6 +82,7 @@ import {
   type TeeEngine,
   basePatternCommand,
   baseStyleCommand,
+  blendPointsCommand,
   createTeeEngine,
   limitMessage,
   loadTeeEngine,
@@ -99,6 +100,7 @@ import { newColourwayCloth } from './colourway-cloth'
 import { cleanColourwayName, nextColourwayName } from './colourways'
 import { type ImportNote, toColor, wrapAngle } from './legacy-import'
 import {
+  type CanonicalBlendPoint,
   type CanonicalColourway,
   type Color,
   type CanonicalDocument,
@@ -110,6 +112,7 @@ import {
   type FillPattern,
   CANONICAL_LIMITS,
   panelIdsOf,
+  withClothColor,
 } from './canonical-document'
 import {
   type CanonicalFillPatch,
@@ -179,7 +182,7 @@ export type CreateStep = CreateStepId
 export { DESIGN_TOOLS, type DesignTool } from './studio-entries'
 export type CameraPreset = 'front' | 'threeQuarter' | 'back' | 'left' | 'right' | 'orbit'
 export type AngleCameraPreset = Exclude<CameraPreset, 'orbit'>
-export type BasePatternId = 'solid' | 'stripe' | 'check' | 'gradient' | MotifId
+export type BasePatternId = 'solid' | 'stripe' | 'check' | 'gradient' | 'blend' | MotifId
 
 export type { AvatarMeasurements } from './avatar-geometry'
 
@@ -489,6 +492,12 @@ type EditorState = {
     direction?: GradientDirection
     midpoint?: number
   }) => void
+  /**
+   * Colour blend areas (21 Dec): the blend's points after one change (a
+   * point added, moved, recoloured or removed). One undo step; false when
+   * refused or nothing changed.
+   */
+  setBlendPoints: ({ points }: { points: CanonicalBlendPoint[] }) => boolean
   setBaseFinish: ({ finishId }: { finishId: BaseFinishId }) => void
   setSurface: ({ surface }: { surface: SurfaceChoice }) => void
   setOutlineOnly: ({ outlineOnly }: { outlineOnly: boolean }) => void
@@ -2024,7 +2033,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ? undefined
       : base.kind === 'solid'
         ? { type: 'setBase', base: { kind: 'solid', color: tone } }
-        : { type: 'setBase', base: { ...base, colors: [tone, base.colors[1]] } }
+        : { type: 'setBase', base: withClothColor({ base, color: tone }) }
     const drape = patternDrapeCommand({ fabric: customFabric.drape })
     const commands: CanonicalCommand[] = [
       ...(recolour ? [recolour] : []),
@@ -2604,14 +2613,15 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           next.layers.push({
             id: layerId,
             kind: 'pattern',
-            patternId,
+            // A garment without a template has no colour points: a fade stands in.
+            patternId: patternId === 'blend' ? 'gradient' : patternId,
             panel,
             color: state.paintColor,
             x: 0.5,
             y: 0.5,
             scale: 1.05,
             rotation: 0,
-            opacity: patternId === 'gradient' ? 0.85 : 1,
+            opacity: patternId === 'gradient' || patternId === 'blend' ? 0.85 : 1,
             visible: true,
           })
         }
@@ -2660,6 +2670,28 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       tee = step.engine
       return syncFromStack()
     })
+  },
+  setBlendPoints: ({ points }) => {
+    if (!teeActive()) {
+      return false
+    }
+
+    const command = blendPointsCommand({ document: tee.stack.document, points })
+
+    if (!command) {
+      return false
+    }
+
+    const step = runTeeCommand({ engine: tee, command })
+
+    if (step.refusal) {
+      set(syncFromStack({ extra: { limitNotice: step.refusal } }))
+      return false
+    }
+
+    tee = step.engine
+    set(syncFromStack())
+    return true
   },
   setBaseFinish: ({ finishId }) => {
     set((state) => {

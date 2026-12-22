@@ -27,6 +27,7 @@ const DEV_ONLY = /@dev-server/
 // One per line, in alphabetical order, so two branches adding a spec don't collide.
 const TOUCH_SPECS = [
   'avatar-panel.spec.ts',
+  'blend.spec.ts',
   'colour-palette.spec.ts',
   'dark-theme.spec.ts',
   'figure-drape.spec.ts',

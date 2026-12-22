@@ -8,6 +8,7 @@ import {
   type ValidationIssue,
   CANONICAL_LIMITS,
   MAX_ANGLE,
+  baseClothColor,
   createEmptyCanonicalDocument,
   validateCanonicalDocument,
 } from './canonical-document.ts'
@@ -763,7 +764,7 @@ export function convertLegacyDesign({ value }: { value: unknown }): ConvertResul
       id.startsWith('base-fill') &&
       (layer.patternId === 'stripe' || layer.patternId === 'check')
     ) {
-      const ground = document.base.kind === 'solid' ? document.base.color : document.base.colors[0]
+      const ground = baseClothColor({ base: document.base })
       // v1 stamped the base fill at 55% by default; v2 draws it at full
       // strength, so the fill is pre-mixed over the ground to keep the look.
       const fill = mixColor({
