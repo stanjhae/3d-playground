@@ -114,7 +114,7 @@ function Lookbook({ designs }: { designs: readonly ProfileDesign[] }) {
           </div>
         ) : null}
       </div>
-      <ul data-testid="lookbook" className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 md:grid-cols-3 lg:grid-cols-4">
+      <ul data-testid="lookbook" className="grid grid-cols-2 gap-x-2 gap-y-5 sm:gap-x-4 sm:gap-y-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {shown.map((design, index) => (
           <Look key={design.slug} design={design} eager={index < 4} />
         ))}
@@ -188,7 +188,7 @@ function ProfilePage() {
   const total = profile.designs.reduce((sum, design) => sum + design.votes, 0)
 
   return (
-    <section className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16">
+    <section className="mx-auto flex w-full max-w-[96rem] flex-col gap-5 px-3 pt-5 pb-12 sm:gap-6 sm:px-6 sm:pt-10">
       {/* Who and Follow on the left; sharing beside them on a wide screen, under them on a phone (MVP pass, 8 Dec). */}
       <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
         <div className="flex min-w-0 flex-col gap-1">

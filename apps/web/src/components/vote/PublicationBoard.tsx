@@ -14,7 +14,7 @@ import { getGarment } from '../../lib/garments'
 import { VoteTally } from '../share/VoteTally'
 import { chipClass } from '../ui/Button'
 import { FeedFailed, FeedLoading } from './FeedStates'
-import { DesignTile, designTileGridClass } from './DesignTile'
+import { DesignTile, designTileGridClass, listingPageClass } from './DesignTile'
 import { HowVotesCount } from './HowVotesCount'
 
 type Load = { state: 'loading' } | { state: 'ready'; designs: BoardEntry[] } | { state: 'failed' }
@@ -77,10 +77,10 @@ export function PublicationBoard() {
   const designs = ranked
 
   return (
-    <section className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-8 pb-16 sm:pt-10">
+    <section className={cn(listingPageClass(), 'gap-3 pt-4 pb-12 sm:gap-4 sm:pt-8')}>
       <header className="flex flex-col gap-1">
-        <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Fashion Leader Vote</p>
-        <h1 className="font-display text-4xl">Ranking</h1>
+        <p className="hidden font-body text-xs tracking-[0.16em] text-flv-muted uppercase sm:block">Fashion Leader Vote</p>
+        <h1 className="font-display text-3xl sm:text-4xl">Ranking</h1>
         <p className="font-body text-sm text-flv-muted">
           The top designs, ranked by head-to-head picks first, then by votes. New designs that need votes are on{' '}
           <Link to="/vote" search={{}} className="underline">
@@ -119,14 +119,14 @@ export function PublicationBoard() {
       ) : null}
 
       {sort === 'top' ? (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Ranking period">
+        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0" role="group" aria-label="Ranking period">
           {BOARD_WINDOWS.map((id) => (
             <button
               key={id}
               type="button"
               aria-pressed={window === id}
               onClick={() => setWindow(id)}
-              className={chipClass({ selected: window === id })}
+              className={cn(chipClass({ selected: window === id }), 'shrink-0')}
             >
               {BOARD_WINDOW_LABEL[id]}
             </button>
@@ -135,14 +135,14 @@ export function PublicationBoard() {
       ) : null}
 
       {garments.length > 0 && !following ? (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by garment">
+        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0" role="group" aria-label="Filter by garment">
           {[null, ...garments].map((id) => (
             <button
               key={id ?? 'all'}
               type="button"
               aria-pressed={garmentId === id}
               onClick={() => setGarmentId(id)}
-              className={chipClass({ selected: garmentId === id })}
+              className={cn(chipClass({ selected: garmentId === id }), 'shrink-0')}
             >
               {id ? getGarment({ garmentId: id }).label : 'All garments'}
             </button>

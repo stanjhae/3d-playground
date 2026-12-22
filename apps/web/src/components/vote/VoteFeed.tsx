@@ -12,7 +12,7 @@ import { YOURS_COPY, ownDesignNote } from '../../lib/vote-yours'
 import { VOTE_RULE, getVoteFeed } from '../../lib/flp-api/votes'
 import { takePrefetchedVoteFeed } from '../../lib/vote-feed-prefetch'
 import { getGarment } from '../../lib/garments'
-import { DesignTile, designTileGridClass } from './DesignTile'
+import { DesignTile, designTileGridClass, listingPageClass } from './DesignTile'
 import { feedGarments } from '../../lib/vote-feed-garments'
 import { ComparePair } from './ComparePair'
 import { HowVotesCount } from './HowVotesCount'
@@ -80,7 +80,7 @@ function YoursRow({ designs }: { designs: OwnFeedEntry[] }) {
         </h2>
         <p className="font-body text-sm text-flv-muted">{YOURS_COPY.intro}</p>
       </div>
-      <ul className="-mx-4 grid auto-cols-[14rem] grid-flow-col grid-rows-[repeat(5,auto)] gap-x-3 gap-y-1.5 overflow-x-auto px-4 pb-2 snap-x sm:auto-cols-[16rem]">
+      <ul className="-mx-3 grid auto-cols-[10.5rem] grid-flow-col grid-rows-[repeat(5,auto)] gap-x-2 gap-y-1 overflow-x-auto px-3 pb-2 snap-x sm:-mx-6 sm:auto-cols-[14rem] sm:gap-x-3 sm:px-6">
         {designs.map((design, index) => (
             <DesignTile
               key={design.slug}
@@ -241,7 +241,7 @@ export function VoteFeed() {
   const yours = feed.state === 'ready' && signedIn ? feed.yours : []
 
   return (
-    <section className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-8 pb-16 sm:pt-10">
+    <section className={cn(listingPageClass(), 'gap-3 pt-4 pb-12 sm:gap-4 sm:pt-8')}>
       {/*
         A short header, so the first row of designs starts on a 768 px
         laptop and on a phone's first screen (visual audit, 6 Dec): the
@@ -249,9 +249,10 @@ export function VoteFeed() {
         shares one with How votes count.
       */}
       <header className="flex flex-col gap-1">
-        <p className="font-body text-xs tracking-[0.16em] text-flv-muted uppercase">Fashion Leader Vote</p>
+        {/* The logo already says it on a phone. */}
+        <p className="hidden font-body text-xs tracking-[0.16em] text-flv-muted uppercase sm:block">Fashion Leader Vote</p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="font-display text-4xl">Vote</h1>
+          <h1 className="font-display text-3xl sm:text-4xl">Vote</h1>
           <Link
             to="/vote"
             search={comparing ? {} : { mode: 'compare' }}
@@ -321,14 +322,15 @@ export function VoteFeed() {
       )}
 
       {comparing || garments.length === 0 ? null : (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by garment">
+        // One row that scrolls sideways on a phone, where the chips wrapped to three (owner, 22 Dec).
+        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0" role="group" aria-label="Filter by garment">
           {[null, ...garments].map((id) => (
             <button
               key={id ?? 'all'}
               type="button"
               aria-pressed={garmentId === id}
               onClick={() => setGarmentId(id)}
-              className={chipClass({ selected: garmentId === id })}
+              className={cn(chipClass({ selected: garmentId === id }), 'shrink-0')}
             >
               {id ? getGarment({ garmentId: id }).label : 'All garments'}
             </button>
