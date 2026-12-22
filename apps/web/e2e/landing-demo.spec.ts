@@ -271,7 +271,7 @@ test.describe('the hero without the demo: trailer, strip and header (client revi
     await strip.scrollIntoViewIfNeeded()
     const items = strip.locator('[data-strip-item]')
     expect(await items.evaluateAll((list) => list.map((item) => item.getAttribute('data-strip-item')))).toEqual(
-      LANDING_COPY.strip.items.filter((item) => item.flag !== 'sketch' && (item.flag !== 'trims' || process.env.VITE_FLP_TRIMS === 'true')).map((item) => item.id),
+      LANDING_COPY.strip.items.filter((item) => (item.flag !== 'sketch' || process.env.VITE_FLP_SKETCH === 'true') && (item.flag !== 'trims' || process.env.VITE_FLP_TRIMS === 'true')).map((item) => item.id),
     )
 
     for (const picture of await strip.locator('img').all()) {
