@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed (22 Dec: a word nudged on the flat front jumped off the chest)
+- **Dragging a word or graphic on a side snaps it to the body's centre line,** where the studio places it, not the side's middle. A garment's front wraps round to the side seams, so on the T-shirt the body's middle is 60% of the way across it; a word dragged near it used to snap to 50%, 6 cm to the wearer's right.
+
 ### Fixed (client, 21 Dec: the T-shirt's sleeves didn't match the body)
 - **A pattern on the T-shirt's sleeves meets the body's** at the top of each shoulder, in the same scale: new T-shirts get T-shirt @8, whose sleeves are measured from the body. Round the armhole a sleeve now reads within 2.6 cm of the body cloth it is sewn to, against about 50 cm before. A two-colour blend runs on from the body into each sleeve instead of each sleeve taking an estimated colour.
 - **Saved T-shirts keep their look** until moved: the studio offers "Use the new 3D T-shirt". Pictures: `docs/evidence/tee-sleeves-2026-12-21/`.

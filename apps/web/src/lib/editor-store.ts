@@ -1466,6 +1466,16 @@ const INITIAL_EDITOR_STATE = {
   outlineOnly: false,
 }
 
+/**
+ * The body's centre line across a side, in panel x: the middle of its print
+ * face on a wrapped side (`print-face.ts`), where a word or graphic is
+ * placed for you, else the side's middle. Drag snapping pulls to it.
+ */
+export function bodyCentreX({ panel }: { panel: PanelId }): number {
+  const face = teeActive() ? printFace({ template: tee.stack.document.template, panel }) : undefined
+  return face ? faceMiddle({ face }) : 0.5
+}
+
 /** The tee's canonical v2 document, for cloud saving (S04 #173). */
 export function getCanonicalDocument(): CanonicalDocument {
   return tee.stack.document
