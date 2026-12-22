@@ -6,6 +6,7 @@ import {
   Group,
   InstancedMesh,
   Matrix3,
+  Color,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -16,7 +17,7 @@ import {
   type Texture,
 } from 'three'
 
-import { inkMapOf } from '../apply-ink.ts'
+import { BASE_TINT_ATTRIBUTE, BASE_TINT_ON, inkMapOf } from '../apply-ink.ts'
 import type { ExportCredit } from '../licence-credit.ts'
 
 /**
@@ -189,7 +190,20 @@ function glTFNormalMap({ texture, cache }: { texture: Texture; cache: ExportCach
 }
 
 /** A material GLTFExporter writes as the studio shows it, print baked in where it has one. */
-function exportMaterial({ material, atlas, channel, cache }: { material: Material; atlas: HTMLCanvasElement; channel: number; cache: ExportCache }) {
+function exportMaterial({
+  material,
+  atlas,
+  channel,
+  cache,
+  tinted = false,
+}: {
+  material: Material
+  atlas: HTMLCanvasElement
+  channel: number
+  cache: ExportCache
+  /** The mesh carries its unprinted trim's colours per vertex (`tintedColors`): the bake's border is white under them. */
+  tinted?: boolean
+}) {
   const out = material.clone()
   // The studio's notes would go out as glTF extras (the live print is `inkMapOf`'s, not among them).
   out.userData = {}
@@ -214,8 +228,9 @@ function exportMaterial({ material, atlas, channel, cache }: { material: Materia
     // An imported fabric's colour is its map, dyed by a near-white tint; the
     // bake is flat, so it takes the garment colour the map averages to.
     const clothColor = typeof material.userData.clothColor === 'string' ? material.userData.clothColor : `#${material.color.getHexString()}`
-    out.map = bakedTexture({ color: clothColor, atlas, channel, cache })
+    out.map = bakedTexture({ color: tinted ? '#ffffff' : clothColor, atlas, channel, cache })
     out.color.set('#ffffff')
+    out.vertexColors = tinted
   }
 
   cache.made.add(out)
@@ -367,7 +382,14 @@ export function garmentExportScene({ meshes, trims, atlas }: { meshes: readonly 
       geometry.addGroup(group.start, group.count, group.materialIndex)
     }
 
-    const baked = materials.map((material) => exportMaterial({ material, atlas, channel: printUv, cache }))
+    // Unprinted trim following a gradient or blend base (`tintUnprinted`): its colours go out per vertex.
+    const tint = inked && !instanced ? tintedColors({ geometry: source, materials }) : null
+
+    if (tint) {
+      geometry.setAttribute('color', tint)
+    }
+
+    const baked = materials.map((material) => exportMaterial({ material, atlas, channel: printUv, cache, tinted: tint !== null }))
     const copy = new Mesh(geometry, Array.isArray(mesh.material) ? baked : baked[0])
     copy.name = mesh.name
     mesh.updateWorldMatrix(true, false)
@@ -414,4 +436,46 @@ export async function garmentGlb({
   } finally {
     dispose()
   }
+}
+
+/**
+ * A mesh's vertex colours for the file when its unprinted trim takes a
+ * gradient or blend base's colours (`BASE_TINT_ATTRIBUTE`): white where it
+ * prints (the baked texture carries the colour), the tint where the trim
+ * follows the base, and the cloth colour elsewhere. Null when nothing is
+ * tinted. Linear, as glTF's COLOR_0 is.
+ */
+export function tintedColors({ geometry, materials }: { geometry: BufferGeometry; materials: readonly Material[] }) {
+  const tint = geometry.getAttribute(BASE_TINT_ATTRIBUTE)
+  // Printed as the file prints it: by its own print UVs (`bakedPrintUv`).
+  const print = geometry.getAttribute('uv1') ?? geometry.getAttribute('inkUv')
+
+  if (!tint || !print) {
+    return null
+  }
+
+  let any = false
+
+  for (let at = 0; at < tint.count && !any; at += 1) {
+    any = tint.getW(at) > BASE_TINT_ON - 0.5
+  }
+
+  if (!any) {
+    return null
+  }
+
+  const first = materials[0]
+  const cloth = new Color(first instanceof MeshStandardMaterial ? (typeof first.userData.clothColor === 'string' ? first.userData.clothColor : `#${first.color.getHexString()}`) : '#ffffff')
+  const out = new Float32Array(tint.count * 3)
+
+  for (let at = 0; at < tint.count; at += 1) {
+    const printed = print.getX(at) >= 0 && print.getY(at) >= 0
+    const tinted = tint.getW(at) > BASE_TINT_ON - 0.5
+    const [r, g, b] = printed ? [1, 1, 1] : tinted ? [tint.getX(at), tint.getY(at), tint.getZ(at)] : [cloth.r, cloth.g, cloth.b]
+    out[at * 3] = r
+    out[at * 3 + 1] = g
+    out[at * 3 + 2] = b
+  }
+
+  return new BufferAttribute(out, 3)
 }

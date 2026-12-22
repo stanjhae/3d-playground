@@ -99,6 +99,7 @@ import {
   zoomAt,
   zoomLabel,
 } from '../../lib/panel-zoom'
+import { BlendPointsOverlay } from './BlendPointsOverlay'
 
 /** Older templates draw every panel at 6:7; `@3` at each region's own shape. */
 // Trims anywhere on each side (`VITE_FLP_TRIMS` builds only; its chunk loads with the first side).
@@ -1985,6 +1986,7 @@ function PaintSurface({
           </ToolSuspense>
         ) : null}
         {snapGuides.length ? <SnapGuideOverlay guides={snapGuides} zoom={view.zoom} /> : null}
+        <BlendPointsOverlay panel={panel} zoom={view.zoom} />
         {marquee ? (
           <div
             aria-hidden

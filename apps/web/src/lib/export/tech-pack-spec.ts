@@ -1,6 +1,6 @@
 import { GRADIENT_DIRECTION_LABELS, GRADIENT_ENDS } from '../base-gradient.ts'
 import { MOTIF_LABELS, repeatFactor } from '../base-motifs.ts'
-import type { CanonicalDocument, CanonicalLayer } from '../canonical-document.ts'
+import { type CanonicalDocument, type CanonicalLayer, baseClothColor } from '../canonical-document.ts'
 import type { MaterialOverride } from '../design-schema.ts'
 import { getFabricById } from '../fabrics.ts'
 import { DEFAULT_FIT_SIZE, FIT_SIZES, type FitSize } from '../fit-estimate.ts'
@@ -186,6 +186,13 @@ function baseRows({ document }: { document: CanonicalDocument }): SpecRow[] {
       })
       break
     }
+    case 'blend':
+      rows.push({
+        label: 'Colour blend',
+        value: `${base.points.length} colour points blending into each other: ${base.points.map((point) => `${point.color} on the ${point.panel}`).join(', ')}`,
+        swatches: base.points.map((point) => point.color),
+      })
+      break
   }
 
   return rows
@@ -194,7 +201,7 @@ function baseRows({ document }: { document: CanonicalDocument }): SpecRow[] {
 /** Every colour the design names, in the order first seen. */
 export function designColors({ document, overrides = [] }: { document: CanonicalDocument; overrides?: readonly MaterialOverride[] }) {
   const { base } = document
-  const colors: string[] = base.kind === 'solid' ? [base.color] : [...base.colors]
+  const colors: string[] = base.kind === 'solid' ? [base.color] : base.kind === 'blend' ? base.points.map((point) => point.color) : [...base.colors]
 
   for (const override of overrides) {
     if (override.color) {
@@ -350,7 +357,7 @@ function patternTrimRows({ trims, collar }: { trims: CanonicalPattern['trims']; 
 
 /** The design's first colour: the thread is matched to it. */
 function mainColor({ document }: { document: CanonicalDocument }) {
-  return (document.base.kind === 'solid' ? document.base.color : document.base.colors[0]!).toLowerCase()
+  return baseClothColor({ base: document.base }).toLowerCase()
 }
 
 /**

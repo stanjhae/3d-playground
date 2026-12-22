@@ -18,7 +18,8 @@ import {
   type Texture,
 } from 'three'
 
-import { bindInkMap } from '../../lib/apply-ink'
+import { bindInkMap, tintUnprinted } from '../../lib/apply-ink'
+import { useBlendPoints, withDraggedPoint } from '../../lib/blend-points'
 import {
   applyLiveOverrides,
   captureMeshMaterials,
@@ -47,7 +48,7 @@ import { garmentSrc } from '../../lib/garment-parts'
 import { applyLayerEdit } from '../../lib/layer-hit'
 import { useLayerImageLoad } from '../../lib/layer-images'
 import { ATLAS_COMPILER_VERSION, artworkState, useAtlasBuild } from '../../lib/atlas-status'
-import { createLiveAtlas } from '../../lib/paint-atlas'
+import { baseColorSampler, createLiveAtlas } from '../../lib/paint-atlas'
 import { activeOutlineOpacity, ACTIVE_OUTLINE_HOLD_MS, usePanelPointer, watchPanelPointer } from '../../lib/selection-chrome'
 import { hasTrims } from '../../lib/trims/garment-trims'
 import { textFacesVersion, useTextFacesVersion } from '../../lib/text-faces'
@@ -71,6 +72,7 @@ const PatternGarment = retryableLazy(() => import('./PatternGarment'))
 const GarmentTrims = import.meta.env.VITE_FLP_TRIMS === 'true' ? retryableLazy(() => import('./GarmentTrims')) : null
 // Corner handles on the 3D garment: their own chunk, fetched once something is selected to resize.
 const StudioResizeHandles = retryableLazy(() => import('./StudioResizeHandles'))
+const BlendPointHandles = retryableLazy(() => import('./StudioResizeHandles').then((module) => ({ default: module.BlendPointHandles })))
 
 const DRACO_DECODER_PATH = '/draco/'
 const DEFAULT_GARMENT_SRC = garmentSrc({ garmentId: 'gown' })
@@ -184,6 +186,8 @@ function useInkDocument({
   document?: DesignDocument
 }) {
   const storeDocument = useEditorStore((state) => state.document)
+  // A colour point mid-drag shows where it is now (colour blend areas).
+  const blendDragging = useBlendPoints((state) => state.dragging)
 
   return useMemo(() => {
     if (documentProp) {
@@ -202,10 +206,13 @@ function useInkDocument({
     }
 
     return picking
-      ? storeDocument
+      ? blendDragging
+        ? withDraggedPoint({ document: storeDocument, canonical: getCanonicalDocument(), dragging: blendDragging })
+        : storeDocument
       : createEmptyDocument({ garmentId })
   }, [
     artMap,
+    blendDragging,
     documentProp,
     garmentId,
     overrides,
@@ -580,6 +587,11 @@ export function SeatedForm({
       (state.designTool === 'trims' ? Boolean(GarmentTrims && state.selectedTrimId && !['collar', 'cuffs', 'hem'].includes(state.selectedTrimId)) : Boolean(state.selectedLayerId)),
   )
 
+  // Colour blend areas: the points' handles, in the Patterns step, on a blend.
+  const blendHandles = useEditorStore(
+    (state) => picking && state.mode === 'design' && state.createStep === 'design' && state.designTool === 'patterns' && state.garmentBase?.kind === 'blend',
+  )
+
   // Parametric shape: the studio's slider preview while dragging, else the document's.
   const shapePreview = useEditorStore((state) => state.shapePreview)
   const shape = picking && shapePreview ? shapePreview : inkDocument.shape
@@ -886,6 +898,11 @@ export function SeatedForm({
         boundInk.current = { texture: inkMap, meshes, printUv }
       }
 
+      // Unprinted trim (the neck rib, cuffs, hem bands) follows a gradient or blend base.
+      if (printUv && !draft) {
+        tintUnprinted({ meshes, colorAt: inkMap ? baseColorSampler({ document: inkDocument }) : null })
+      }
+
       if (!inFrame) {
         invalidate()
       }
@@ -1011,6 +1028,11 @@ export function SeatedForm({
       {resizing ? (
         <ToolSuspense quiet>
           <StudioResizeHandles root={tree.object} meshes={meshes} toGarment={toGarment} inkDocument={inkDocument} />
+        </ToolSuspense>
+      ) : null}
+      {blendHandles ? (
+        <ToolSuspense quiet>
+          <BlendPointHandles root={tree.object} meshes={meshes} toGarment={toGarment} inkDocument={inkDocument} />
         </ToolSuspense>
       ) : null}
     </>

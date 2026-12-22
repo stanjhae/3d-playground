@@ -210,3 +210,6 @@ export default function StudioResizeHandles({
 
   return <CornerHandles map={surface.map} frame={root} target={target} onBegin={onBegin} onDrag={onDrag} onEnd={onEnd} />
 }
+
+// Colour blend areas' 3D handles load with these: one lazy chunk for the studio's handles, not two.
+export { default as BlendPointHandles } from './BlendPointHandles'

@@ -6,7 +6,11 @@ import {
   GRADIENT_LIMITS,
 } from '../../lib/base-gradient'
 import { repeatFactor } from '../../lib/base-motifs'
-import { CANONICAL_LIMITS, type GradientBase } from '../../lib/canonical-document'
+import { BLEND_LIMITS } from '../../lib/base-gradient'
+import { blendPanelLabel, blendPointKey, blendPointLabel, canAddPoint, canRemovePoint, removeBlendPoint, useBlendPoints } from '../../lib/blend-points'
+import { type BlendBase, CANONICAL_LIMITS, type Color, type GradientBase } from '../../lib/canonical-document'
+import { colourName } from '../../lib/colour-palette'
+import { announce } from '../../lib/studio-announcer'
 import { cn } from '../../lib/cn'
 import { activeTemplate, useEditorStore } from '../../lib/editor-store'
 import { repeatCm } from '../../lib/print-resolution'
@@ -42,6 +46,10 @@ export function BasePatternControls() {
 
   if (base.kind === 'gradient') {
     return <GradientControls base={base} />
+  }
+
+  if (base.kind === 'blend') {
+    return <BlendControls base={base} />
   }
 
   const factor = base.kind === 'motif' ? repeatFactor({ pattern: base.motif }) : 1
@@ -180,6 +188,112 @@ function GradientControls({ base }: { base: GradientBase }) {
           onCommit={({ value }) => setBaseStyle({ midpoint: value })}
         />
       </OptionGroup>
+    </section>
+  )
+}
+
+/** The plain line that says what colour blend areas are (and that they are not the voters' colour versions). */
+export const BLEND_LINE = 'Tap spots on the garment and give each a colour. The cloth fades smoothly from one to the next.'
+
+/**
+ * Colour blend areas' settings (21 Dec): the points, each a colour on a
+ * spot of the garment. "Add a colour point" arms a tap on the garment (3D
+ * or a flat side) that places one; a picked point takes a colour from the
+ * studio palette or is removed. Points are dragged on the garment, or moved
+ * with the arrow keys from their handle or their row here. Each change is
+ * one undo step.
+ */
+function BlendControls({ base }: { base: BlendBase }) {
+  const setBlendPoints = useEditorStore((state) => state.setBlendPoints)
+  const placing = useBlendPoints((state) => state.placing)
+  const picked = useBlendPoints((state) => state.selected)
+  const template = activeTemplate()
+  const selected = picked !== null && picked < base.points.length ? picked : null
+  const point = selected === null ? null : base.points[selected]!
+
+  function setPoints(points: BlendBase['points'], message: string) {
+    if (setBlendPoints({ points })) {
+      announce({ message })
+    }
+  }
+
+  function togglePlacing() {
+    const next = !placing
+    useBlendPoints.setState({ placing: next })
+    announce({ message: next ? 'Tap the garment where the new colour should go.' : 'Adding a colour point cancelled.' })
+  }
+
+  return (
+    <section aria-label="Colour blend settings" className="flex flex-col gap-2 border-t border-flv-line pt-3" data-testid="base-pattern-controls">
+      <p className={cn(chromeKickerClass())}>Colour blend settings</p>
+      <p className={chromeMutedClass()} data-testid="blend-line">
+        {BLEND_LINE}
+      </p>
+      <ol aria-label="Colour points" className="flex flex-col gap-1" data-testid="blend-points">
+        {base.points.map((entry, index) => (
+          <li key={index}>
+            <button
+              type="button"
+              aria-pressed={selected === index}
+              aria-label={blendPointLabel({ index, point: entry })}
+              aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Delete"
+              data-blend-point-row={index}
+              onClick={() => useBlendPoints.setState({ selected: selected === index ? null : index, placing: false })}
+              onKeyDown={(event) => blendPointKey({ key: event.key, index }) && event.preventDefault()}
+              className={cn(choiceClass({ selected: selected === index }), 'flex min-h-11 w-full items-center gap-2 py-1.5 text-left')}
+            >
+              <span aria-hidden className="flv-blend-dot shrink-0" style={{ backgroundColor: entry.color }}>
+                {index + 1}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {colourName({ color: entry.color })} · {template ? blendPanelLabel({ template, panel: entry.panel }) : entry.panel}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        aria-pressed={placing}
+        disabled={!placing && !canAddPoint({ points: base.points })}
+        data-testid="blend-add-point"
+        onClick={togglePlacing}
+        className={cn(choiceClass({ selected: placing }), 'min-h-11 self-start')}
+      >
+        {placing ? 'Cancel adding' : 'Add a colour point'}
+      </button>
+      <p className={chromeMutedClass()} role="status" data-testid="blend-hint">
+        {placing
+          ? 'Now tap the garment (or a flat side) where the new colour should go.'
+          : canAddPoint({ points: base.points })
+            ? 'Drag a point on the garment to move it, or pick one here to recolour it.'
+            : `That is the most points (${BLEND_LIMITS.maxPoints}). Remove one to add another.`}
+      </p>
+      {point && selected !== null ? (
+        <div className="flex flex-col gap-2" data-testid="blend-point-settings">
+          <ColourChoice
+            label={`Colour of point ${selected + 1}`}
+            value={point.color}
+            presetName={({ preset }) => `Point ${selected + 1} ${preset.name}`}
+            onChange={({ color }) =>
+              setPoints(
+                base.points.map((entry, at) => (at === selected ? { ...entry, color: color as Color } : entry)),
+                `Colour point ${selected + 1} is now ${colourName({ color })}.`,
+              )
+            }
+          />
+          <button
+            type="button"
+            disabled={!canRemovePoint({ points: base.points })}
+            data-testid="blend-remove-point"
+            onClick={() => removeBlendPoint({ index: selected })}
+            className={cn(choiceClass({ selected: false }), 'min-h-11 self-start')}
+          >
+            Remove point {selected + 1}
+          </button>
+          {selected === 0 ? <p className={chromeMutedClass()}>Point 1’s colour is also your cloth colour.</p> : null}
+        </div>
+      ) : null}
     </section>
   )
 }

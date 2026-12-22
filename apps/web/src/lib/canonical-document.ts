@@ -17,7 +17,7 @@
  */
 
 import { MOTIF_IDS, type MotifId } from './base-motifs.ts'
-import { GRADIENT_DIRECTIONS, GRADIENT_LIMITS, type GradientDirection } from './base-gradient.ts'
+import { BLEND_LIMITS, GRADIENT_DIRECTIONS, GRADIENT_LIMITS, type GradientDirection } from './base-gradient.ts'
 import {
   type GarmentShape,
   isNeutralShape,
@@ -56,7 +56,8 @@ export type CanonicalPanelId = string
 export type TemplateId = string
 
 // 'gradient' (21 Dec): a build before it refuses a design with one, as it refuses any unknown kind.
-export const BASE_KINDS = ['solid', 'stripes', 'check', 'motif', 'gradient'] as const
+// 'blend' (21 Dec, colour blend areas): likewise refused by every build before it.
+export const BASE_KINDS = ['solid', 'stripes', 'check', 'motif', 'gradient', 'blend'] as const
 
 export type BaseKind = (typeof BASE_KINDS)[number]
 
@@ -166,10 +167,76 @@ export type GradientBase = BaseFabric & {
   midpoint: number
 }
 
+/** A colour point of a blend: a canonical panel point (as a layer's `x`, `y`) and its colour. */
+export type CanonicalBlendPoint = {
+  panel: CanonicalPanelId
+  x: number
+  y: number
+  color: Color
+}
+
+/**
+ * Colour blend areas (21 Dec, `base-gradient.ts`): two to six colour points
+ * placed on the garment, the cloth blending smoothly between them. The
+ * first point's colour is the cloth colour (what unprinted trim and older
+ * pictures show).
+ */
+export type BlendBase = BaseFabric & {
+  kind: 'blend'
+  points: CanonicalBlendPoint[]
+}
+
 /** The patterned bases that repeat: they have a size and may turn. */
 export type RepeatBase = StripesBase | CheckBase | MotifBase
 
-export type GarmentBase = SolidBase | RepeatBase | GradientBase
+export type GarmentBase = SolidBase | RepeatBase | GradientBase | BlendBase
+
+/**
+ * A base's cloth colour and its second colour: a solid's colour twice, a
+ * blend's first two points', any other base's pair.
+ */
+export function basePair({ base }: { base: GarmentBase }): [Color, Color] {
+  if (base.kind === 'solid') {
+    return [base.color, base.color]
+  }
+
+  if (base.kind === 'blend') {
+    return [base.points[0]!.color, (base.points[1] ?? base.points[0]!).color]
+  }
+
+  return base.colors
+}
+
+/** The cloth colour of any base: the colour under everything, and of unprinted trim. */
+export function baseClothColor({ base }: { base: GarmentBase }): Color {
+  return basePair({ base })[0]
+}
+
+/** The base with its cloth colour changed: a solid's colour, a blend's first point's, any other base's first colour. */
+export function withClothColor({ base, color }: { base: GarmentBase; color: Color }): GarmentBase {
+  if (base.kind === 'solid') {
+    return { ...base, color }
+  }
+
+  if (base.kind === 'blend') {
+    return { ...base, points: base.points.map((point, index) => (index === 0 ? { ...point, color } : point)) }
+  }
+
+  return { ...base, colors: [color, base.colors[1]] }
+}
+
+/** The base with its second colour changed (a blend's second point's); a solid is unchanged. */
+export function withSecondColor({ base, color }: { base: GarmentBase; color: Color }): GarmentBase {
+  if (base.kind === 'solid') {
+    return base
+  }
+
+  if (base.kind === 'blend') {
+    return { ...base, points: base.points.map((point, index) => (index === 1 ? { ...point, color } : point)) }
+  }
+
+  return { ...base, colors: [base.colors[0], color] }
+}
 
 export type BrushStroke = {
   id: string
@@ -750,10 +817,13 @@ function checkBase({
   context,
   value,
   path,
+  panels,
 }: {
   context: Context
   value: unknown
   path: string
+  /** The document's panels, which a blend's points must name. */
+  panels: readonly string[]
 }) {
   if (!isRecord(value)) {
     report({ context, path, message: 'expected an object' })
@@ -795,6 +865,37 @@ function checkBase({
       path: `${path}.midpoint`,
       min: GRADIENT_LIMITS.minMidpoint,
       max: GRADIENT_LIMITS.maxMidpoint,
+    })
+    return
+  }
+
+  if (value.kind === 'blend') {
+    if (!checkRecord({ context, value, path, required: ['kind', 'points'], optional: ['fabric', 'customFabric'] })) {
+      return
+    }
+
+    const points = checkArray({ context, value: value.points, path: `${path}.points`, max: BLEND_LIMITS.maxPoints })
+
+    if (!points) {
+      return
+    }
+
+    if (points.length < BLEND_LIMITS.minPoints) {
+      report({ context, path: `${path}.points`, message: `fewer than ${BLEND_LIMITS.minPoints} points` })
+    }
+
+    points.forEach((point, index) => {
+      const at = `${path}.points[${index}]`
+
+      if (!checkRecord({ context, value: point, path: at, required: ['panel', 'x', 'y', 'color'] })) {
+        return
+      }
+
+      const entry = point as Record<string, unknown>
+      checkEnum({ context, value: entry.panel, path: `${at}.panel`, options: panels })
+      checkNumber({ context, value: entry.x, path: `${at}.x`, min: 0, max: 1 })
+      checkNumber({ context, value: entry.y, path: `${at}.y`, min: 0, max: 1 })
+      checkColor({ context, value: entry.color, path: `${at}.color` })
     })
     return
   }
@@ -1546,7 +1647,7 @@ export function validateCanonicalDocument({
     }
 
     if ('base' in root) {
-      checkBase({ context, value: root.base, path: '$.base' })
+      checkBase({ context, value: root.base, path: '$.base', panels: isRecord(root.panels) ? Object.keys(root.panels) : [] })
     }
 
     if ('panels' in root) {

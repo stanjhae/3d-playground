@@ -1,4 +1,5 @@
 import { MOTIF_LABELS, isMotifId } from './base-motifs'
+import { HOUSE_COPY } from './house-copy'
 import { readyPrintOf } from './ready-prints'
 import { curvedBox } from './text-curve'
 import { LAYER_SCALE_RANGE, clampLayerScale, layerScaleRange } from './layer-scale'
@@ -782,6 +783,11 @@ export function layerVoice({
   }
 
   if (layer.kind === 'pattern') {
+    // A gradient or colour-areas base draws through a pattern stamp: named for what it is, not "Stripe".
+    if (layer.gradient) {
+      return layer.gradient.points ? HOUSE_COPY.blend : HOUSE_COPY.gradient
+    }
+
     return isMotifId(layer.patternId) ? MOTIF_LABELS[layer.patternId] : layer.patternId === 'check' ? 'Check' : 'Stripe'
   }
 
