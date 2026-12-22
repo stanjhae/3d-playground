@@ -280,8 +280,10 @@ test.describe('the hero without the demo: trailer, strip and header (client revi
       await expect.poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(320)
     }
 
+    // The garment tiles, signed out too (beta audit, 22 Dec).
     await strip.getByRole('link', { name: 'Start creating' }).click()
-    await expect(page).toHaveURL(/\/create\?step=design/)
+    await expect(page).toHaveURL(/\/studio\?new=true/)
+    await expect(page.getByRole('heading', { name: 'Pick a garment' })).toBeVisible()
   })
 
   test('the showcase shows finished designs from the studio', async ({ page }) => {

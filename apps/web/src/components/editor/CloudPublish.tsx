@@ -542,9 +542,8 @@ export function CloudPublish() {
         licence,
       })
 
-      setBusy(null)
-
       if (!result.ok) {
+        setBusy(null)
         void trackAssumption({ name: 'publish_failed' })
         setMessage(failureSentence({ lead: 'Not published', reason: result.message }))
         return
@@ -573,8 +572,15 @@ export function CloudPublish() {
             }),
           ),
         }).catch(() => false)
-        setBusy(null)
       }
+
+      // Read before the review closes: for the moment in between the panel
+      // said "Private until you publish" over "Shared by link", with a
+      // Publish button (beta audit, 22 Dec).
+      setBusy('publishing')
+      setProgress('Publishing…')
+      await refreshStatus({ force: true })
+      setBusy(null)
 
       setNotice(
         wasLive
@@ -587,7 +593,6 @@ export function CloudPublish() {
       // The review closes; focus goes to the published state once it shows.
       setFocusLive(true)
       setReviewing(false)
-      await refreshStatus({ force: true })
     } catch (error) {
       const lead = refresh ? 'The pictures could not be refreshed' : 'Not published'
 

@@ -22,6 +22,7 @@ import { STATIC_SHARE_ELEMENT_ID, takeEmbeddedPublicDesign } from '../lib/public
 import { colourwayHasPicture, tilePicture } from '../lib/published-pictures'
 import { heroPicture } from '../lib/share-hero'
 import { creditLine } from '../lib/licence-credit'
+import { useSessionStore } from '../lib/auth/session-store'
 
 /**
  * Public, read-only page for a published design (P04 #182). No sign-in to
@@ -115,15 +116,24 @@ type PageState =
 
 /** The acquisition moment: a visitor from a shared link starts their own (`make_your_own_clicked`). */
 function MakeYourOwn() {
-  return (
-    <Link
-      to="/create"
-      search={{}}
-      className={buttonClass({ variant: 'primary' })}
-      onClick={() => void track({ name: 'make_your_own_clicked', properties: { source: 'share_page' } })}
-    >
+  const signedIn = useSessionStore((state) => state.status === 'signed-in')
+  const className = buttonClass({ variant: 'primary' })
+  const onClick = () => void track({ name: 'make_your_own_clicked', properties: { source: 'share_page' } })
+  const label = (
+    <>
       <Sparkles aria-hidden className="size-4" />
       Make your own
+    </>
+  )
+
+  // A guest starts on the garment tiles, as an account does (beta audit, 22 Dec).
+  return signedIn ? (
+    <Link to="/create" search={{}} className={className} onClick={onClick}>
+      {label}
+    </Link>
+  ) : (
+    <Link to="/studio" search={{ new: true }} className={className} onClick={onClick}>
+      {label}
     </Link>
   )
 }

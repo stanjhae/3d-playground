@@ -44,6 +44,8 @@ import { track } from '../lib/assumption-events'
 import { inPickerOrder } from '../lib/landing-demo'
 import { buttonClass } from '../components/ui/Button'
 import { GarmentPicture } from '../components/ui/GarmentGlyph'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import type { GarmentId } from '../lib/design-schema'
 
 // Its own chunk, loaded once a card asks for a 3D still; a failed load leaves the cards flat.
 const ThumbnailBackfill = lazy(() => import('../components/studio/ThumbnailBackfill').catch(() => ({ default: () => <></> })))
@@ -75,7 +77,9 @@ export const Route = createFileRoute('/studio')({
 
     const session = await waitForSession({ client: getSupabaseClient() })
 
-    if (session.status !== 'signed-in') {
+    // Create's page (the garment tiles) is open to a guest: they design
+    // first and are asked to sign up when there is something to keep.
+    if (session.status !== 'signed-in' && !isOn((location.search as { new?: unknown }).new)) {
       throw redirect({ to: '/sign-in', search: { returnTo: location.href } })
     }
   },
@@ -109,6 +113,18 @@ function GuardedStudio() {
         Cloud designs are not available in this environment.
       </section>
     )
+  }
+
+  return <StudioOrTiles />
+}
+
+/** Signed out, `?new=1` is the garment tiles alone; everything else of My Studio needs the account. */
+function StudioOrTiles() {
+  const search = Route.useSearch()
+  const status = useSessionStore((state) => state.status)
+
+  if (search.new === true && status === 'signed-out') {
+    return <NewDesign limitNote={null} guest />
   }
 
   return (
@@ -540,17 +556,54 @@ function MyStudio() {
 
 // It reaches the editor store, which My Studio doesn't need: loaded with the tiles, not with the page.
 const loadDesignStart = () => import('../lib/design-start')
+// A guest's start (`guest-start.ts`): loaded with the tiles too.
+const loadGuestStart = () => import('../lib/guest-start')
 
 /**
  * Create: the garments, and nothing else (client review, 17 Dec). A tap
  * opens the studio on a draft of that garment; the account gets a design on
  * its first real change (`design-start.ts`).
  */
-function NewDesign({ limitNote }: { limitNote: string | null }) {
+function NewDesign({ limitNote, guest = false }: { limitNote: string | null; guest?: boolean }) {
   const navigate = useNavigate()
+  // A guest's one design, kept on this device: offered back, and never replaced unasked.
+  const [kept, setKept] = useState(false)
+  const [replacing, setReplacing] = useState<GarmentId | null>(null)
 
   // Ready by the time a tile is tapped.
   useEffect(() => void loadDesignStart().catch(() => {}), [])
+
+  useEffect(() => {
+    if (!guest) {
+      return
+    }
+
+    let gone = false
+    void loadGuestStart()
+      .then(({ guestDraftHasWork }) => guestDraftHasWork())
+      .then((has) => {
+        if (!gone) {
+          setKept(has)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      gone = true
+    }
+  }, [guest])
+
+  function start({ garmentId }: { garmentId: GarmentId }) {
+    // A tile is a blank garment: a home-page sketch still waiting would otherwise open on it.
+    clearLandingHandoff()
+
+    if (guest) {
+      void loadGuestStart().then(({ startGuestDesign }) => startGuestDesign({ garmentId, navigate }))
+      return
+    }
+
+    void loadDesignStart().then(({ startDesignFromGarment }) => startDesignFromGarment({ garmentId, navigate }))
+  }
 
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-12">
@@ -563,17 +616,21 @@ function NewDesign({ limitNote }: { limitNote: string | null }) {
           {limitNote}
         </p>
       ) : null}
+      {kept ? (
+        <div data-guest-draft className="flv-panel flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="font-body text-sm text-flv-ink">You have a design saved on this device.</p>
+          <Link to="/create" search={{ step: 'design' }} className={primaryButton}>
+            Continue your design
+          </Link>
+        </div>
+      ) : null}
       <ul aria-label="Garments" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {designableGarments().map((garment) => (
           <li key={garment.id} className="flex min-w-0">
             <button
               type="button"
               data-garment-tile={garment.id}
-              onClick={() => {
-                // A tile is a blank garment: a home-page sketch still waiting would otherwise open on it.
-                clearLandingHandoff()
-                void loadDesignStart().then(({ startDesignFromGarment }) => startDesignFromGarment({ garmentId: garment.id, navigate }))
-              }}
+              onClick={() => (kept ? setReplacing(garment.id) : start({ garmentId: garment.id }))}
               className="flv-panel flex min-h-24 w-full flex-col items-start gap-2 p-4 text-left transition-colors hover:border-flv-ink"
             >
               <span className="flex w-full justify-center rounded-xl bg-flv-soft py-3 text-flv-ink">
@@ -587,6 +644,26 @@ function NewDesign({ limitNote }: { limitNote: string | null }) {
           </li>
         ))}
       </ul>
+      <ConfirmDialog
+        open={replacing !== null}
+        title="Start a new design?"
+        confirmLabel="Start a new one"
+        cancelLabel="Keep my design"
+        onConfirm={() => {
+          const garmentId = replacing
+          setReplacing(null)
+
+          if (garmentId) {
+            start({ garmentId })
+          }
+        }}
+        onCancel={() => setReplacing(null)}
+      >
+        <p>
+          Without an account this device keeps one design, and a new one replaces it. Sign up from the studio (Save &amp; exit)
+          to keep every design.
+        </p>
+      </ConfirmDialog>
     </section>
   )
 }

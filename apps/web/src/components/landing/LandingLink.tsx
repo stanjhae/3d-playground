@@ -13,10 +13,10 @@ import { LANDING_DEMO } from '../../lib/studio-flags'
 export type LandingMode = 'static' | 'live'
 
 /**
- * Start creating, everywhere on the landing. Signed out, it opens the
- * studio and the hero sketch comes along; sign-in waits until save or
- * publish. Signed in, it starts a new design in My Studio. In the
- * prerendered page it is a plain link, so it works before scripts.
+ * Start creating, everywhere on the landing: the garment tiles, signed in
+ * or not; sign-in waits until save or publish. Where the hero demo is on, a
+ * guest's sketch opens in the studio instead. In the prerendered page it is
+ * a plain link, so it works before scripts.
  */
 export function CreateCta({
   mode,
@@ -48,8 +48,8 @@ export function CreateCta({
 
 /**
  * The unstyled Start creating link, so every landing entry (hero, final
- * call, footer) lands in the same place: Create with no sign-up when
- * signed out, a new design in My Studio when signed in.
+ * call, footer) lands in the same place: the garment tiles, with no
+ * sign-up asked.
  */
 export function CreateLink({
   mode,
@@ -71,9 +71,11 @@ export function CreateLink({
     if (LANDING_DEMO) handOffLandingDesign()
   }
 
-  // Signed out, the studio opens on Design with the starters first (beginner
-  // audit, 10 Dec, P1-3), not on the garment picker's pattern tools.
-  if (!signedIn) {
+  // The hero sketch (where the demo is on) is drawn on a tee: a guest's
+  // opens in the studio at once. Otherwise everyone starts on the garment
+  // tiles, signed in or not (beta audit, 22 Dec: a guest landed on a tee in
+  // Draw, past Garment, Colour & fabric and Patterns).
+  if (!signedIn && LANDING_DEMO) {
     if (mode === 'static') {
       return (
         <a href="/create?step=design" className={className} data-cta={dataCta}>

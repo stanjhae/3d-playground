@@ -91,6 +91,7 @@ function RootShell() {
   const isStudio = location.pathname === '/create'
   const footer = showsSiteFooter({ pathname: location.pathname })
   const tab = activeNav({ pathname: location.pathname, search: location.search as Record<string, unknown> })
+  const signedIn = useSessionStore((state) => state.status === 'signed-in')
   const main = useRef<HTMLElement | null>(null)
   // The page actually on screen, unlike `location`, which moves first.
   const shownPath = useRouterState({ select: (state) => state.resolvedLocation?.pathname })
@@ -167,7 +168,18 @@ function RootShell() {
               <span className="hidden md:contents">
                 <NavLink to="/" label="Home" active={tab === 'home'} />
               </span>
-              <NavLink to="/create" label="Create" active={tab === 'create'} />
+              {/*
+                Create starts on the garment tiles. Signed in, /create gets
+                there after saving a sketch made as a guest; a guest goes
+                straight to them (beta audit, 22 Dec).
+              */}
+              {signedIn ? (
+                <NavLink to="/create" label="Create" active={tab === 'create'} />
+              ) : (
+                <Link to="/studio" search={{ new: true }} aria-current={tab === 'create' ? 'page' : undefined} className={navLinkClass({ active: tab === 'create' })}>
+                  Create
+                </Link>
+              )}
               {/* Voting is the point: Vote (find designs) and Ranking (the top ones) are in the main nav in every build. */}
               <NavLink to="/vote" label="Vote" active={tab === 'vote'} />
               <NavLink to="/ranking" label="Ranking" active={tab === 'ranking'} />

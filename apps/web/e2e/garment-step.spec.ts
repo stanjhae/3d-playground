@@ -53,17 +53,54 @@ test('a tile opens the studio with nothing saved until a real change, and My Stu
   expect(await cloudDesignCount({ page })).toBe(1)
 })
 
-test('the landing’s Start creating leads a signed-in designer to the garment tiles, and a guest to a tee to design on', async ({ page }) => {
-  test.setTimeout(120_000)
+test('the landing’s Start creating leads everyone to the garment tiles; a guest’s one design is offered back and never replaced unasked', async ({ page }) => {
+  test.setTimeout(180_000)
   const start = page.getByRole('main').getByRole('link', { name: 'Start creating' }).first()
+  const preview = page.getByRole('img', { name: /^3D preview: / })
 
-  // Signed out: the studio at once, on Design.
+  // Signed out: the tiles, with no sign-in asked (beta audit, 22 Dec: it was a tee, in Draw).
   await page.goto('/')
   await start.click()
-  await expect(page).toHaveURL(/\/create\?.*step=design/)
-  await expect(page.getByRole('img', { name: /^3D preview: / })).toBeVisible({ timeout: 30_000 })
+  await expect(page).toHaveURL(/\/studio\?new=true/)
+  await expect(page.getByRole('heading', { name: 'Pick a garment' })).toBeVisible()
+  await expect(page.locator('[data-guest-draft]')).toHaveCount(0)
 
-  // Signed in: the new-design page, whose tile opens a draft with nothing saved.
+  // A tile opens the studio on that garment, on Garment, the first step.
+  await page.locator('[data-garment-tile="hoodie"]').click()
+  await expect(page).toHaveURL(/\/create\?step=select/)
+  await expect(preview).toHaveAccessibleName(/hoodie/i, { timeout: 30_000 })
+
+  // A reload opens the same garment: the device's draft, not a tee.
+  await page.reload()
+  await expect(preview).toHaveAccessibleName(/hoodie/i, { timeout: 30_000 })
+
+  // With work on it, the tiles offer it back, and ask before another garment replaces it.
+  await page.getByRole('radiogroup', { name: 'Tools' }).getByRole('radio', { name: 'Text', exact: true }).click()
+  await page.getByPlaceholder('Your text').fill('MINE')
+  await expect(preview).toHaveAccessibleDescription(/“MINE”/)
+  await page.waitForTimeout(1_800)
+  await page.goto('/')
+  await start.click()
+  const kept = page.locator('[data-guest-draft]')
+  await expect(kept).toContainText('You have a design saved on this device.')
+  await page.locator('[data-garment-tile="tee"]').click()
+  const ask = page.getByRole('dialog', { name: 'Start a new design?' })
+  await expect(ask).toBeVisible()
+  await ask.getByRole('button', { name: 'Keep my design' }).click()
+  await expect(page).toHaveURL(/\/studio\?new=true/)
+  await kept.getByRole('link', { name: 'Continue your design' }).click()
+  await expect(page).toHaveURL(/\/create\?step=design/)
+  await expect(preview).toHaveAccessibleName(/hoodie/i, { timeout: 30_000 })
+  await expect(preview).toHaveAccessibleDescription(/“MINE”/)
+
+  // The rest of My Studio still needs the account.
+  await page.goto('/studio')
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=/)
+})
+
+test('signed in, Start creating leads to the garment tiles, and a tile opens a draft with nothing saved', async ({ page }) => {
+  test.setTimeout(120_000)
+  const start = page.getByRole('main').getByRole('link', { name: 'Start creating' }).first()
   const email = newEmail({ label: 'landing-start' })
   emails.push(email)
   await signIn({ page, email })

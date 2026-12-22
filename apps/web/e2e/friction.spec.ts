@@ -32,7 +32,8 @@ test('a server failure reads differently from an unpublished design, and Try aga
   await expect(page.getByRole('heading', { name: 'This design can’t load right now' })).toBeVisible()
   await expect(page.getByText('The problem is on our side')).toBeVisible()
   await expect(page).toHaveTitle('This design can’t load right now · Fashion Leader Vote')
-  await expect(page.getByRole('link', { name: 'Make your own' })).toHaveAttribute('href', '/create')
+  // Signed out: the garment tiles, where a design starts (beta audit, 22 Dec).
+  await expect(page.getByRole('link', { name: 'Make your own' })).toHaveAttribute('href', '/studio?new=true')
 
   failing = false
   await page.getByRole('button', { name: 'Try again' }).click()
