@@ -40,6 +40,7 @@ const TOUCH_SPECS = [
   'publish-step.spec.ts',
   'save-exit.spec.ts',
   'selection-frame.spec.ts',
+  'centre-snap.spec.ts',
   'sketch-editor.spec.ts',
   'smoke.spec.ts',
   'suit-print.spec.ts',

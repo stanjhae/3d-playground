@@ -16,7 +16,7 @@ import { forgetFailedModel } from '../scene/forget-failed-model'
 import { documentHasInk } from '../../lib/design-document'
 import { trackAssumption } from '../../lib/assumption-events'
 import type { DesignDocument, PanelId, Stroke } from '../../lib/design-document'
-import { type DesignTool, groupMemberIds, liveStrokeLayerId, useEditorStore, useSelectionIds } from '../../lib/editor-store'
+import { bodyCentreX, type DesignTool, groupMemberIds, liveStrokeLayerId, useEditorStore, useSelectionIds } from '../../lib/editor-store'
 import { marqueeHits, shiftMoves, unionBounds } from '../../lib/multi-select'
 import { isTapStroke, surfaceGesture } from '../../lib/surface-gesture'
 import { pickTappedLayer } from '../../lib/tap-pick'
@@ -1558,7 +1558,7 @@ function PaintSurface({
           : snapMove({
               x,
               y,
-              targets: snapTargets({ document: liveDocument, panel, layerId: selected.id, withChest: teeGuides }),
+              targets: snapTargets({ document: liveDocument, panel, layerId: selected.id, withChest: teeGuides, centre: bodyCentreX({ panel }) }),
               withinX: SNAP_PIXELS / Math.max(1, rect.width),
               withinY: SNAP_PIXELS / Math.max(1, rect.height),
             })
