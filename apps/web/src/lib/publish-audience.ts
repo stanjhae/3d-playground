@@ -23,7 +23,7 @@ export const AUDIENCE_COPY = {
     hint: 'Not in Vote, Ranking or on your profile.',
     live: 'Only people with the link can see it. It’s not in Vote, so it can’t get votes.',
     /** Where to find it again (client clip 15, 11 Dec). */
-    whereYours: 'You’ll find it under Yours on Vote.',
+    whereYours: 'To find it again: My Studio, or your own Yours row on Vote, which only you see.',
     published: 'Shared by link. Only people you send it to can find it.',
     switchTo: 'Make it link-only',
     switched: 'Now link-only: it has left Vote, Ranking and your profile. Its link still works.',

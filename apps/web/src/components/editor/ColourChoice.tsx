@@ -233,8 +233,9 @@ export function ColourChoice({
                 setAt(null)
               }
             }}
+            // The white surface is for the dark theme only (colours read true on it); on the light theme it would be a box inside the panel.
             // In a toolbar's popover the palette keeps the compact view's height and scrolls: the popover is placed once, by its first size.
-            className="w-fit max-w-full overflow-x-auto overscroll-x-contain rounded-xl bg-white p-1 [scrollbar-width:thin] in-[[role=dialog]]:max-h-56 in-[[role=dialog]]:overflow-y-auto"
+            className="-m-1 w-fit max-w-full overflow-x-auto overscroll-x-contain rounded-xl p-1 dark:m-0 dark:bg-white [scrollbar-width:thin] in-[[role=dialog]]:max-h-56 in-[[role=dialog]]:overflow-y-auto"
           >
             {groups.map((group) => (
               <div key={group.id} role="rowgroup" aria-label={group.title} className="w-max">
