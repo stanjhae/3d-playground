@@ -37,6 +37,11 @@ describe('snap targets', () => {
     expect(snapTargets({ document, panel: 'left', layerId: 'moving' })).toEqual({ xs: [0.5], ys: [] })
     expect(snapTargets({ document, panel: 'front', layerId: 'moving', withChest: false })).toEqual({ xs: [0.5], ys: [] })
   })
+
+  test('the centre line is the body’s where it is given, in place of the panel’s middle', () => {
+    const document = withLayers([mark('moving'), mark('other', { x: 0.7, y: 0.2 })])
+    expect(snapTargets({ document, panel: 'front', layerId: 'moving', withChest: false, centre: 0.6 })).toEqual({ xs: [0.6, 0.7], ys: [0.2] })
+  })
 })
 
 describe('snapping a move', () => {

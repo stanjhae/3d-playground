@@ -3,9 +3,15 @@ import { panelGuides } from './panel-guides'
 
 /**
  * Snapping while an item is dragged on a 2D panel (A4). A moving item's
- * centre pulls to the panel's centre line, the chest (or shoulder-blade)
+ * centre pulls to the body's centre line, the chest (or shoulder-blade)
  * line, and the centres of the other items on the same panel. Rotation pulls
  * to the nearest quarter turn. Holding Alt (Option) turns it off.
+ *
+ * The body's centre line is the panel's middle, except on a panel wrapped
+ * round the body (`print-face.ts`): there it is the middle of the panel's
+ * face, where a word or graphic is placed for you. On the T-shirt from `@6`
+ * that is 0.6 across the front, and the panel's middle 6 cm to the wearer's
+ * right (22 Dec: a word placed at the chest snapped off it when nudged).
  *
  * Panel units throughout: x from the left, y from the bottom, both 0 to 1.
  */
@@ -32,14 +38,17 @@ export function snapTargets({
   panel,
   layerId,
   withChest = true,
+  centre = 0.5,
 }: {
   document: DesignDocument
   panel: string
   layerId: string
   /** Concept garments have no measured chest. */
   withChest?: boolean
+  /** The body's centre line across the panel (`faceMiddle`), where the panel has a face. */
+  centre?: number
 }): SnapTargets {
-  const xs = [0.5]
+  const xs = [centre]
   const ys: number[] = []
   const chest = withChest ? chestLineY({ panel }) : null
 
