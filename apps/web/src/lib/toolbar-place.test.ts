@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { placeToolbar } from './toolbar-place'
+import { dockToolbar, placeToolbar } from './toolbar-place'
 
 const viewport = { width: 1440, height: 900 }
 const bounds = { left: 420, top: 80, right: 1000, bottom: 880 }
@@ -47,5 +47,32 @@ describe('placeToolbar', () => {
     const placed = placeToolbar({ mark: { top: 300, bottom: 340, x: 300 }, size: { width: 370, height: 44 }, frame: box, bounds: box, viewport: phone, preferBelow: false })
     expect(placed.left).toBeGreaterThanOrEqual(8)
     expect(placed.left + 370).toBeLessThanOrEqual(392 - 8)
+  })
+})
+
+describe('dockToolbar (a phone’s Flat view, 21 Dec)', () => {
+  const phone = { width: 392, height: 850 }
+  // The side between the Flat view's gutters, and the zoom's row under it.
+  const side = { left: 79, top: 225, right: 313, bottom: 513 }
+  const row = { left: 36, top: 525, right: 356, bottom: 573 }
+
+  test('a toolbar wider than the side docks in the row under it, off the cloth', () => {
+    const placed = dockToolbar({ size: { width: 258, height: 42 }, frame: side, dock: row, viewport: phone })!
+    expect(placed.top).toBeGreaterThanOrEqual(side.bottom)
+    expect(placed.left).toBe(67)
+    expect(placed.top).toBe(528)
+  })
+
+  test('stays on screen when the row is wider than the toolbar is not', () => {
+    const placed = dockToolbar({ size: { width: 370, height: 84 }, frame: side, dock: row, viewport: phone })!
+    expect(placed.left).toBeGreaterThanOrEqual(8)
+    expect(placed.left + 370).toBeLessThanOrEqual(392 - 8)
+    expect(placed.top).toBe(row.top)
+  })
+
+  test('a side with room across keeps the toolbar riding beside the item', () => {
+    const wide = { left: 460, top: 140, right: 960, bottom: 720 }
+    expect(dockToolbar({ size: { width: 258, height: 42 }, frame: wide, dock: { left: 460, top: 730, right: 960, bottom: 770 }, viewport: { width: 1440, height: 900 } })).toBeNull()
+    expect(dockToolbar({ size: { width: 258, height: 42 }, frame: side, dock: null, viewport: phone })).toBeNull()
   })
 })

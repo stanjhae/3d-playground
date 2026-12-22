@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { startDesign } from './helpers'
+import { openPanel, startDesign, STUDIO_STAGE } from './helpers'
 
 /**
  * The studio's stage and tool drawer (client review, 21 Dec), as a guest so
@@ -175,6 +175,123 @@ test('Remove and the rest ride beside what is picked on the garment, not in a ro
   // It works from there.
   await riding.getByRole('button', { name: /Remove/ }).click()
   await expect(riding.getByRole('toolbar')).toHaveCount(0)
+})
+
+/**
+ * The garment as drawn, in CSS px from each edge of the stage's canvas, by
+ * the stage's own hit test (`flvPanelPointAt`, as `panel-rough-edges` reads it).
+ */
+async function garmentMargins({ page }: { page: Page }) {
+  return page.locator(STUDIO_STAGE).evaluate((node) => {
+    type Probe = (clientX: number, clientY: number) => unknown
+    const probe = (node as HTMLCanvasElement & { flvPanelPointAt?: Probe }).flvPanelPointAt
+    const rect = node.getBoundingClientRect()
+
+    if (!probe) {
+      return null
+    }
+
+    const STEP = 2
+    const b = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
+    for (let y = 0; y <= rect.height; y += STEP) {
+      for (let x = 0; x <= rect.width; x += STEP) {
+        if (probe(rect.left + x, rect.top + y) !== null) {
+          b.left = Math.min(b.left, x)
+          b.right = Math.max(b.right, x)
+          b.top = Math.min(b.top, y)
+          b.bottom = Math.max(b.bottom, y)
+        }
+      }
+    }
+
+    return Number.isFinite(b.top) ? { left: b.left, right: rect.width - b.right, top: b.top, bottom: rect.height - b.bottom } : null
+  })
+}
+
+/** The margins once the camera has stopped moving (the stage is measured every 400 ms and eases to its seat). */
+async function settledMargins({ page }: { page: Page }) {
+  let last = ''
+  let margins: Awaited<ReturnType<typeof garmentMargins>> = null
+  await expect(async () => {
+    margins = await garmentMargins({ page })
+    const now = JSON.stringify(margins)
+    const same = margins !== null && now === last
+    last = now
+    expect(same).toBe(true)
+  }).toPass({ timeout: 30_000, intervals: [700] })
+  return margins!
+}
+
+/** At least this much room, CSS px, between the garment and each side of a 392 px stage. */
+const SIDE_ROOM = 20
+
+test('the garment keeps a margin from the stage’s sides at every drawer stop, view and step', async ({ page }) => {
+  test.skip(!phone(page), 'A phone layout')
+  test.setTimeout(300_000)
+  await openStudio({ page })
+
+  const handle = page.getByRole('separator', { name: 'Resize tools' })
+  const camera = page.locator('[data-stage-row]').getByRole('radiogroup', { name: 'Camera' })
+  const check = async (what: string) => {
+    const margins = await settledMargins({ page })
+    test.info().annotations.push({ type: 'margins', description: `${what}: ${JSON.stringify(margins)}` })
+    expect(margins.left, `${what}: left`).toBeGreaterThanOrEqual(SIDE_ROOM)
+    expect(margins.right, `${what}: right`).toBeGreaterThanOrEqual(SIDE_ROOM)
+    // Never cut off at the top or the bottom either.
+    expect(margins.top, `${what}: top`).toBeGreaterThan(0)
+    expect(margins.bottom, `${what}: bottom`).toBeGreaterThan(0)
+  }
+
+  // Lowered is the tallest stage, so the closest the garment comes.
+  for (const key of ['Home', 'ArrowUp', 'ArrowUp']) {
+    await handle.focus()
+    await page.keyboard.press(key)
+    const stop = (await handle.getAttribute('aria-valuetext'))!
+    // Orbit after a sleeve view: it used to turn about the 3/4 view's aim and swing a sleeve to the edge.
+    for (const view of ['Front', '3/4', 'Back', 'Right sleeve', 'Left sleeve', 'Orbit']) {
+      await camera.getByRole('radio', { name: view, exact: true }).click()
+      await check(`${stop}, ${view}`)
+    }
+    await camera.getByRole('radio', { name: '3/4', exact: true }).click()
+  }
+
+  // The other steps, with the drawer lowered.
+  await handle.focus()
+  await page.keyboard.press('Home')
+  for (const step of ['Garment', 'Colour & fabric', 'Publish'] as const) {
+    await openPanel({ page, name: step })
+    const lowered = await handle.count()
+    if (lowered > 0) {
+      await handle.focus()
+      await page.keyboard.press('Home')
+    }
+    await check(`${step} step${lowered > 0 ? ', lowered' : ''}`)
+  }
+})
+
+test('in the Flat view on a phone the picked item’s toolbar docks under the side, not over the cloth', async ({ page }) => {
+  test.skip(!phone(page), 'A phone layout')
+  await openStudio({ page })
+  await page.locator('[data-stage-row]').getByRole('radio', { name: 'Flat view' }).click()
+  await page.locator('[data-studio-part="tools"] button[draggable="true"]').first().click()
+  // The tile is below the side in the one scroll: back up to the side, where the toolbar shows.
+  const side = page.locator('canvas[aria-label^="Design panel"]').filter({ visible: true }).first()
+  await side.scrollIntoViewIfNeeded()
+
+  const toolbar = page.getByRole('toolbar', { name: /actions$/ }).filter({ visible: true })
+  await expect(toolbar).toHaveCount(1, { timeout: 30_000 })
+  await expect(async () => {
+    const bar = (await toolbar.boundingBox())!
+    const cloth = (await side.boundingBox())!
+    // Wholly below the side and on screen: nothing of the garment is under it.
+    expect(bar.y).toBeGreaterThanOrEqual(cloth.y + cloth.height)
+    expect(bar.x).toBeGreaterThanOrEqual(0)
+    expect(bar.x + bar.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  }).toPass({ timeout: 10_000 })
+  // The zoom, whose row it takes, stands aside meanwhile, and comes back once nothing is picked.
+  await expect(page.locator('[data-toolbar-dock] [data-zoom-control]')).toBeHidden()
+  await toolbar.getByRole('button', { name: /^Remove/ }).click()
+  await expect(page.locator('[data-toolbar-dock] [data-zoom-control]')).toBeVisible()
 })
 
 test('a wide screen shows none of the phone chrome', async ({ page }) => {

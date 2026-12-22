@@ -92,6 +92,8 @@ export function useStageFit({
   const controls = useThree((state) => state.controls) as { target: Vector3; addEventListener?: (type: string, listener: () => void) => void; removeEventListener?: (type: string, listener: () => void) => void } | null
   const invalidate = useThree((state) => state.invalidate)
   const [measured, setMeasured] = useState<{ box: Box; insets: StageInsets; outline: Vec3[] | null } | null>(null)
+  // A free camera framed from where it looked (below): its aim is the middle it turns about.
+  const [freeCentre, setFreeCentre] = useState<FittedView | null>(null)
   const handled = useRef(false)
 
   // What is shown changed: frame it afresh, whatever the hand did to the last one.
@@ -156,12 +158,25 @@ export function useStageFit({
     const at = (name: CameraPresetName) => stageView({ box: measured.box, direction: viewDirection({ preset: name }), fov, aspect, ...framing(measured) })
     return { seat: at(preset), centre: at('threeQuarter') }
   }, [active, aspect, measured, preset])
+  // Orbit turns about the middle it was framed round. The 3/4 view's aim is
+  // centred for the 3/4 direction only: on a phone it is slid across to centre
+  // that view's outline, so Orbit picked from Front or a sleeve eased its pivot
+  // there and swung the tee sideways, a sleeve 8 px from the stage's edge
+  // (client review, 21 Dec).
+  const centred = useMemo(() => (views && free && freeCentre ? { seat: views.seat, centre: freeCentre } : views), [free, freeCentre, views])
   const near = useClothGlide((state) => state.near)
   const glide = useMemo(
-    () => (views && measured && near ? { seat: glideView({ view: views.seat, box: measured.box }), centre: glideView({ view: views.centre, box: measured.box }) } : null),
-    [measured, near, views],
+    () => (centred && measured && near ? { seat: glideView({ view: centred.seat, box: measured.box }), centre: glideView({ view: centred.centre, box: measured.box }) } : null),
+    [centred, measured, near],
   )
   useFreeGlide({ glide: free ? glide : null, free })
+
+  // A view picked, or another garment shown, forgets the middle Orbit was framed round.
+  useEffect(() => {
+    if (!free) {
+      setFreeCentre(null)
+    }
+  }, [free, reframe])
 
   // A free camera (Orbit, or let go by hand) not yet turned since this was
   // shown is framed too, from where it looks now.
@@ -180,13 +195,14 @@ export function useStageFit({
     camera.position.set(...fitted.position)
     controls.target.set(...fitted.target)
     camera.lookAt(...fitted.target)
+    setFreeCentre(fitted)
     invalidate()
     // Only a new measure or shape reframes it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [views])
 
   // A view holds its seat by easing to it, so a nearer seat is the whole glide there.
-  return glide ?? views
+  return glide ?? centred
 }
 
 /** The share of the way left that a glide covers in a second, as `StudioCamera` eases to a seat. */

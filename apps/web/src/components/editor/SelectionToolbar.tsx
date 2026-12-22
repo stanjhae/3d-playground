@@ -13,7 +13,7 @@ import { FRAME_STALK_PX, FRAME_TARGET_PX } from '../../lib/selection-frame'
 import { announce } from '../../lib/studio-announcer'
 import { STUDIO_SHORTCUT } from '../../lib/studio-keys'
 import { TEXT_FACE_CATALOGUE } from '../../lib/text-face-catalogue'
-import { placeToolbar } from '../../lib/toolbar-place'
+import { dockToolbar, placeToolbar } from '../../lib/toolbar-place'
 import { ColourChoice } from './ColourChoice'
 
 export const BUTTON =
@@ -161,6 +161,8 @@ export function useFollowAnchor({
 
     const frameNode = mark.closest<HTMLElement>('[data-panel-frame]')
     const boundsNode = mark.closest<HTMLElement>('[data-toolbar-bounds]')
+    // The row under the one side shown (a phone's Flat view): the toolbar docks there when the side is too narrow for it.
+    const dockNode = boundsNode?.querySelector<HTMLElement>('[data-toolbar-dock]') ?? null
     let frame = 0
     let last = ''
 
@@ -180,26 +182,36 @@ export function useFollowAnchor({
       })
       const whole = { left: 0, top: 0, right: viewport.width, bottom: viewport.height }
       const bounds = boundsNode?.getBoundingClientRect() ?? whole
-      const { left, top } = placeToolbar({
-        mark: { top: point.top, bottom: point.bottom, x: point.left },
-        size: { width: element.offsetWidth, height: element.offsetHeight },
-        frame: frameNode?.getBoundingClientRect() ?? bounds,
-        bounds,
-        viewport,
-        preferBelow: mark.dataset.below === 'true',
-      })
-      const next = `${left},${top},${hidden}`
+      const size = { width: element.offsetWidth, height: element.offsetHeight }
+      const side = frameNode?.getBoundingClientRect() ?? bounds
+      const docked = dockToolbar({ size, frame: side, dock: dockNode?.getBoundingClientRect() ?? null, viewport })
+      const { left, top } =
+        docked ??
+        placeToolbar({
+          mark: { top: point.top, bottom: point.bottom, x: point.left },
+          size,
+          frame: side,
+          bounds,
+          viewport,
+          preferBelow: mark.dataset.below === 'true',
+        })
+      const next = `${left},${top},${hidden},${Boolean(docked)}`
 
       if (next !== last) {
         last = next
         element.style.left = `${left}px`
         element.style.top = `${top}px`
         element.style.visibility = hidden ? 'hidden' : 'visible'
+        // The zoom stands aside while the toolbar has its row.
+        dockNode?.toggleAttribute('data-docked', Boolean(docked) && !hidden)
       }
     }
 
     follow()
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      dockNode?.removeAttribute('data-docked')
+    }
   })
 
 }
