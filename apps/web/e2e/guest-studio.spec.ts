@@ -155,8 +155,8 @@ test.describe('as a guest', () => {
   test('a blank first run starts with the layouts and one line, then the hints follow', async ({ page }) => {
     // The suite starts with hints hidden (playwright.config.ts); a guest's first visit has them.
     await page.addInitScript(() => window.localStorage.removeItem('flp-hints-dismissed'))
-    await page.goto('/')
-    await page.getByRole('link', { name: 'Start creating' }).first().click()
+    // Straight to Design: the landing leads to the garment tiles now (`garment-step.spec.ts`).
+    await page.goto('/create?step=design')
     await expect(page).toHaveURL(/\/create\?step=design/)
 
     const firstRun = page.getByRole('region', { name: 'Start with a look' })

@@ -164,7 +164,11 @@ function GradientControls({ base }: { base: GradientBase }) {
               role="radio"
               aria-checked={base.direction === direction}
               data-gradient-direction={direction}
-              onClick={() => setBaseStyle({ direction })}
+              onClick={() => {
+                setBaseStyle({ direction })
+                // Replaces "from … at the top to … at the hem", said when the gradient went on.
+                announce({ message: `Gradient direction: ${GRADIENT_DIRECTION_LABELS[direction].toLowerCase()}.` })
+              }}
               className={cn(choiceClass({ selected: base.direction === direction }), 'flex items-center justify-start gap-2 py-1.5 text-left')}
             >
               <span

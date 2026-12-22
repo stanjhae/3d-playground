@@ -165,9 +165,10 @@ describe('prerendered landing', () => {
     expect(body).not.toMatch(/\sstyle="/)
     expect(body).not.toMatch(/<canvas\b/)
     expect(body).not.toContain('/stills/')
-    // Every Start creating goes where the hero does, with no sign-up.
-    // On Design, where a guest's first run starts (beginner audit, 10 Dec).
-    expect(body).toContain('href="/create?step=design"')
+    // Every Start creating goes where the hero does, with no sign-up: the
+    // garment tiles, where a design starts for everyone (beta audit, 22 Dec).
+    expect(body).toContain('href="/studio?new=true"')
+    expect(body).not.toContain('href="/create?step=design"')
     expect(body).not.toContain('href="/studio"')
   })
 

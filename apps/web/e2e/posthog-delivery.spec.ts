@@ -95,7 +95,7 @@ test('the landing and its Start creating reach PostHog without the demo', async 
   await page.goto('/')
   await expect(page.locator('[data-hero-trailer]')).toBeVisible()
   await page.locator('main').getByRole('link', { name: 'Start creating' }).first().click()
-  await expect(page).toHaveURL(/\/create/)
+  await expect(page).toHaveURL(/\/studio\?new=true/)
 
   await expect.poll(() => posthog.named('landing_cta_clicked'), { timeout: 30_000 }).toEqual([expect.objectContaining({ source: 'hero' })])
   expect(posthog.named('viewed_demo')).toHaveLength(1)
